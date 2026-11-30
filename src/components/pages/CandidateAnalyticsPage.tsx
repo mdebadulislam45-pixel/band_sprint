@@ -184,7 +184,7 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
 
   if (isLoading && activeEvents.length === 0) {
     return (
-      <div className="w-full max-w-6xl mx-auto p-4 sm:p-6 space-y-6 animate-pulse">
+      <div className="w-full p-4 sm:p-6 space-y-6 animate-pulse">
         <div className="h-28 bg-slate-200 dark:bg-slate-800 rounded-3xl" />
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
@@ -220,7 +220,7 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
     comparableTrend.trend.delta !== null;
 
   return (
-    <div className="w-full max-w-6xl mx-auto p-2 sm:p-4 space-y-6 pb-24">
+    <div className="w-full min-h-[calc(100dvh-7rem)] p-2 sm:p-4 space-y-6 pb-24">
       {/* 1. Header Banner & Exam Format / Date Filters */}
       <div className="bg-[#0F4C45] dark:bg-[#0D3833] text-white rounded-2xl p-6 sm:p-8 border border-[#1F8A70]/35 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

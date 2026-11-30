@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import {
   Play,
   Clock,
@@ -11,7 +11,10 @@ import {
   Sliders,
   History,
   Sparkles,
-  Cloud
+  Cloud,
+  Volume2,
+  CheckCircle2,
+  FileText
 } from 'lucide-react';
 import { UserProfile, ExamHistoryRecord } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
@@ -20,6 +23,25 @@ import {
   describeExamHistoryDisplay
 } from '../../utils/userStorage';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
+import { MOCK_EXAM_SETS } from '../../data/mockExams';
+import { loadExamSetup, saveExamSetup } from '../../services/examSetupService';
+import { PageLoader } from '../common/LoadingStates';
+import { useFullScreenSection } from '../../hooks/useFullScreenSection';
+
+const CDIELTSExamMode = lazy(() =>
+  import('../cdielts/CDIELTSExamMode').then((m) => ({ default: m.CDIELTSExamMode }))
+);
+const CDIELTSSpeakingSuite = lazy(() =>
+  import('../cdielts/CDIELTSSpeakingSuite').then((m) => ({ default: m.CDIELTSSpeakingSuite }))
+);
+
+export type CDMockModule = 'full_mock' | 'listening' | 'reading' | 'writing' | 'speaking';
+
+interface ActiveExamSession {
+  mode: CDMockModule;
+  setId: string;
+  launchKey: number;
+}
 
 interface MockTestPageProps {
   user: UserProfile;
@@ -28,18 +50,109 @@ interface MockTestPageProps {
   onOpenBandModal: () => void;
 }
 
+const PENDING_LAUNCH_STORAGE_KEY = 'bandsprint_pending_cd_launch';
+
 export const MockTestPage: React.FC<MockTestPageProps> = ({
   user,
   onNavigate,
+  onShowToast,
   onOpenBandModal
 }) => {
   const history: ExamHistoryRecord[] = user.progress.examHistory || [];
   const historySummary = summarizeExamHistoryCounts(history);
   const historyAgg = aggregateExamHistory(history);
 
-  const launchMockPreflight = (module: 'full_mock' | 'listening' | 'reading' | 'writing' | 'speaking') => {
+  const [selectedSetId, setSelectedSetId] = useState<string>(() => {
+    const setup = loadExamSetup();
+    if (setup.mockSetId && MOCK_EXAM_SETS.some((s) => s.id === setup.mockSetId)) {
+      return setup.mockSetId;
+    }
+    return MOCK_EXAM_SETS[0]?.id || 'practice-16';
+  });
+
+  const [activeExamSession, setActiveExamSession] = useState<ActiveExamSession | null>(null);
+  const { overlayClassName } = useFullScreenSection(Boolean(activeExamSession));
+
+  const selectedSet =
+    MOCK_EXAM_SETS.find((s) => s.id === selectedSetId) || MOCK_EXAM_SETS[0];
+
+  const startExamSession = useCallback(
+    (mode: CDMockModule, explicitSetId?: string) => {
+      const targetSetId =
+        explicitSetId && MOCK_EXAM_SETS.some((s) => s.id === explicitSetId)
+          ? explicitSetId
+          : selectedSetId;
+      setSelectedSetId(targetSetId);
+      const currentSetup = loadExamSetup();
+      saveExamSetup({
+        ...currentSetup,
+        mockSetId: targetSetId,
+        scope: mode === 'full_mock' ? 'full' : mode
+      });
+      setActiveExamSession({
+        mode,
+        setId: targetSetId,
+        launchKey: Date.now()
+      });
+    },
+    [selectedSetId]
+  );
+
+  // Consume any pending launch queued by PreExamHardwareCheck or ExamSetup
+  useEffect(() => {
+    const consumePendingLaunch = () => {
+      try {
+        const raw = sessionStorage.getItem(PENDING_LAUNCH_STORAGE_KEY);
+        if (!raw) return;
+        sessionStorage.removeItem(PENDING_LAUNCH_STORAGE_KEY);
+        const parsed = JSON.parse(raw) as { module?: CDMockModule; setId?: string };
+        const validModules: CDMockModule[] = ['full_mock', 'listening', 'reading', 'writing', 'speaking'];
+        const targetModule: CDMockModule =
+          parsed?.module && validModules.includes(parsed.module) ? parsed.module : 'full_mock';
+        startExamSession(targetModule, parsed?.setId);
+      } catch {
+        // ignore malformed sessionStorage payload
+      }
+    };
+
+    consumePendingLaunch();
+
+    const handleLaunchEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ module?: CDMockModule; setId?: string }>).detail;
+      try {
+        sessionStorage.removeItem(PENDING_LAUNCH_STORAGE_KEY);
+      } catch {}
+      const validModules: CDMockModule[] = ['full_mock', 'listening', 'reading', 'writing', 'speaking'];
+      const targetModule: CDMockModule =
+        detail?.module && validModules.includes(detail.module) ? detail.module : 'full_mock';
+      startExamSession(targetModule, detail?.setId);
+    };
+
+    window.addEventListener('launch_cdielts_exam_room', handleLaunchEvent);
+    return () => {
+      window.removeEventListener('launch_cdielts_exam_room', handleLaunchEvent);
+    };
+  }, [startExamSession]);
+
+  const openAudioHardwareCheck = (module: CDMockModule) => {
     soundManager.playBeep(560, 0.035);
-    window.dispatchEvent(new CustomEvent('open_cdielts_preflight', { detail: { module } }));
+    window.dispatchEvent(
+      new CustomEvent('open_cdielts_preflight', {
+        detail: { module, setId: selectedSetId }
+      })
+    );
+  };
+
+  const handleSelectPaper = (setId: string) => {
+    soundManager.playBeep(520, 0.025);
+    setSelectedSetId(setId);
+    const currentSetup = loadExamSetup();
+    const chosen = MOCK_EXAM_SETS.find((s) => s.id === setId);
+    saveExamSetup({
+      ...currentSetup,
+      mockSetId: setId,
+      examMode: chosen?.format === 'General Training' ? 'General Training' : 'Academic'
+    });
   };
 
   const skillMocks = [
@@ -69,8 +182,59 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
     }
   ];
 
+  // Full-screen Computer-Delivered IELTS Exam Workstation Overlay
+  if (activeExamSession) {
+    if (activeExamSession.mode === 'speaking') {
+      return (
+        <div
+          className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514] overflow-y-auto`}
+          data-testid="cdielts-speaking-overlay"
+        >
+          <Suspense fallback={<PageLoader label="Loading CD-IELTS Speaking Interview…" />}>
+            <CDIELTSSpeakingSuite
+              key={activeExamSession.launchKey}
+              candidateName={user?.name}
+              onExit={() => setActiveExamSession(null)}
+              onShowToast={onShowToast}
+              onOpenPracticeLabs={() => {
+                setActiveExamSession(null);
+                onNavigate('/practice/speaking');
+              }}
+            />
+          </Suspense>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514]`}
+        data-testid="cdielts-exam-overlay"
+      >
+        <Suspense fallback={<PageLoader label="Launching Computer-Delivered IELTS Exam Room…" />}>
+          <CDIELTSExamMode
+            key={`${activeExamSession.setId}-${activeExamSession.mode}-${activeExamSession.launchKey}`}
+            candidateName={user?.name}
+            initialSkill={activeExamSession.mode}
+            initialSetId={activeExamSession.setId}
+            standaloneSkill={activeExamSession.mode !== 'full_mock'}
+            onNavigateToSpeaking={() =>
+              setActiveExamSession({
+                mode: 'speaking',
+                setId: activeExamSession.setId,
+                launchKey: Date.now()
+              })
+            }
+            onExit={() => setActiveExamSession(null)}
+            onShowToast={onShowToast}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 animate-fade-in pb-12">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-12">
       {/* 1. Full Mock Hero — BandSprint Pine */}
       <section className="rounded-2xl bg-[#0F4C45] dark:bg-[#0D3833] text-white p-6 sm:p-8 border border-[#1F8A70]/35 shadow-sm">
         <div className="space-y-5">
@@ -121,6 +285,50 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
             })}
           </div>
 
+          {/* Mock Paper Selector */}
+          <div className="space-y-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-mono font-semibold uppercase tracking-wider text-white/80 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-[#F4A62A]" />
+                Select Mock Test Paper ({MOCK_EXAM_SETS.length} Full Sets)
+              </span>
+              <span className="text-[11px] text-white/75 font-mono">
+                Active: <strong className="text-white">{selectedSet?.title}</strong>
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {MOCK_EXAM_SETS.map((paper) => {
+                const isSelected = paper.id === selectedSetId;
+                return (
+                  <button
+                    key={paper.id}
+                    type="button"
+                    onClick={() => handleSelectPaper(paper.id)}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start justify-between gap-2 ${
+                      isSelected
+                        ? 'bg-white text-[#0E1F1E] border-[#F4A62A] shadow-sm'
+                        : 'bg-white/10 hover:bg-white/15 text-white border-white/15'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">{paper.title}</div>
+                      <div
+                        className={`text-[11px] font-mono mt-0.5 ${
+                          isSelected ? 'text-[#0F4C45]' : 'text-white/75'
+                        }`}
+                      >
+                        {paper.format || 'Academic'} · {paper.level || 'Full 40+40 Qs'}
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <CheckCircle2 className="w-4 h-4 text-[#0F4C45] shrink-0 mt-0.5" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Timing & Scale Row */}
           <div className="flex flex-wrap items-center gap-5 text-xs text-white/85 font-mono tabular-nums">
             <span className="flex items-center gap-1.5">
@@ -134,12 +342,13 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
           </div>
 
           {/* Primary Actions */}
-          <div className="pt-2 flex flex-col sm:flex-row gap-3">
+          <div className="pt-2 flex flex-wrap gap-3">
             <button
               type="button"
+              data-testid="start-full-cd-mock-btn"
               onClick={() => {
                 soundManager.playSuccess();
-                launchMockPreflight('full_mock');
+                startExamSession('full_mock', selectedSetId);
               }}
               className="min-h-[48px] px-6 py-3 rounded-xl bg-[#F4A62A] hover:bg-[#E0951B] text-[#0E1F1E] font-bold text-sm transition flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -149,11 +358,20 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
 
             <button
               type="button"
+              onClick={() => openAudioHardwareCheck('full_mock')}
+              className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs border border-white/25 transition flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Volume2 className="w-4 h-4 text-[#F4A62A]" />
+              <span>Audio &amp; Mic Check</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 soundManager.playBeep(560, 0.03);
                 onNavigate('/learn/diagnostic');
               }}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs border border-white/25 transition flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs border border-white/25 transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="w-4 h-4 text-[#F4A62A]" />
               <span>10-Min Quick Diagnostic</span>
@@ -162,7 +380,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
             <button
               type="button"
               onClick={onOpenBandModal}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs border border-white/25 transition flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs border border-white/25 transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Sliders className="w-4 h-4 text-[#F4A62A]" />
               <span>Band Calculator &amp; OSR</span>
@@ -175,7 +393,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-[#96B0AC]">
-            Single-Skill Timed Mocks
+            Single-Skill Timed Mocks ({selectedSet?.title})
           </h2>
           <button
             type="button"
@@ -193,7 +411,11 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
               <button
                 key={skill.module}
                 type="button"
-                onClick={() => launchMockPreflight(skill.module)}
+                data-testid={`start-skill-mock-${skill.module}`}
+                onClick={() => {
+                  soundManager.playBeep(560, 0.035);
+                  startExamSession(skill.module, selectedSetId);
+                }}
                 className="p-4 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] dark:hover:border-[#4DB6A4] transition text-left cursor-pointer flex items-center justify-between gap-3 group"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -256,7 +478,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => launchMockPreflight('full_mock')}
+              onClick={() => startExamSession('full_mock', selectedSetId)}
               className="mt-1 px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer"
             >
               <span>Start First Mock Exam</span>

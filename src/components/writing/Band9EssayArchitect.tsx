@@ -31,6 +31,10 @@ import {
   validateClientWritingEvaluation
 } from '../../utils/scoringIntegrity';
 import { setBarnabyAnalyzing } from '../../utils/getBarnabyState';
+import {
+  notifyExaminerFeedbackSpeaking,
+  triggerBarnabyPerformanceReaction,
+} from '../../utils/barnabyStateEngine';
 import { BarnabyRig } from '../BarnabyRig';
 import {
   getCurrentUser,
@@ -544,6 +548,11 @@ export const Band9EssayArchitect: React.FC = () => {
     setAiEvalMessage(null);
     setAiVerdict(null);
     setBarnabyAnalyzing(true, 'Grading Writing essay against IELTS Band Descriptors...');
+    triggerBarnabyPerformanceReaction({
+      lab: 'Writing Lab',
+      outcome: 'thinking',
+      detailText: 'Reviewing Task Response, Cohesion, Lexis, and Grammar...'
+    });
 
     try {
       const token = getStoredSessionToken();
@@ -592,6 +601,16 @@ export const Band9EssayArchitect: React.FC = () => {
           setTopWeakness(lowest, 'writing');
         }
         soundManager.playSuccess();
+        triggerBarnabyPerformanceReaction({
+          lab: 'Writing Lab',
+          outcome: 'summary',
+          bandScore: parsed.scores.overall ?? undefined
+        });
+        notifyExaminerFeedbackSpeaking({
+          speaking: true,
+          source: 'writing_examiner_feedback',
+          text: parsed.barnabyVerdict || parsed.verdict || 'Writing evaluation ready.'
+        });
       } else {
         soundManager.playBeep(360, 0.08);
       }

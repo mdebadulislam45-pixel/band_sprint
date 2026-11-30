@@ -27,6 +27,7 @@ import { getMistakes } from '../../utils/vaultStorage';
 import { ChubbyMascotAvatar, MascotMood } from './ChubbyMascotAvatar';
 import { C1_IDIOMS_AND_PHRASES, C1IdiomEntry } from '../../data/c1IdiomsAndPhrasesData';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
+import { withBarnabyThinking } from '../../utils/barnabyStateEngine';
 
 export interface TutorContextPayload {
   module?: string;
@@ -344,17 +345,21 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
     };
 
     try {
-      const res = await fetch('/api/tutor/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: query,
-          history: historyPayload,
-          persona: selectedPersona,
-          model: selectedModel,
-          context: mergedContext
-        })
-      });
+      const res = await withBarnabyThinking(
+        () =>
+          fetch('/api/tutor/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: query,
+              history: historyPayload,
+              persona: selectedPersona,
+              model: selectedModel,
+              context: mergedContext
+            })
+          }),
+        'contextual_ai_tutor'
+      );
 
       if (res.ok) {
         const data: TutorResponse = await res.json();

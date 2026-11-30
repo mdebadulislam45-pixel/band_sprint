@@ -257,7 +257,7 @@ export const BritishCouncilSpeakingResult: React.FC<BritishCouncilSpeakingResult
   ];
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-6 animate-fade-in pb-16">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-16">
       {/* ================= TOP SEGMENTED TAB SWITCHER ================= */}
       <div className="flex items-center justify-between flex-wrap gap-3 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
         <div

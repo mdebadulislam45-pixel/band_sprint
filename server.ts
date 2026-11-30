@@ -28,43 +28,19 @@ import {
   enforceBarnabyCompanionConstraints,
   scrubAnswerFromUnrevealedHint
 } from './src/services/geminiService.ts';
-import {
-  isGoogleOAuthConfigured,
-  getGoogleClientId,
-  getFirebaseAuthMetadata,
-  createOAuthState,
-  consumeOAuthState,
-  getGoogleAuthUrl,
-  exchangeGoogleCode,
-  verifyGoogleIdToken,
-  findOrCreateGoogleUser,
-  verifyFirebaseIdToken,
-  findOrCreateFirebaseUser,
-  isSmsProviderConfigured,
-  getConfiguredSmsProviderName,
-  requestPhoneOtpChallenge,
-  verifyPhoneOtpChallenge,
-  hashPassword,
-  verifyPassword
-} from './src/server/auth.ts';
-import {
-  SUBSCRIPTION_PLANS,
-  isStripeConfigured,
-  createCheckoutSession,
-  verifyStripeSignature,
-  processStripeWebhookEvent,
-  checkUserEntitlement
-} from './src/server/billing.ts';
-import { bkashService } from './src/server/payments/bkashService.ts';
-import {
-  isDIDConfigured,
-  createDIDStream,
-  submitDIDAnswer,
-  submitDIDIceCandidate,
-  sendDIDTalk,
-  destroyDIDStream
-} from './src/server/did.ts';
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { isGoogleOAuthConfigured } from './src/server/auth.ts';
+import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
+import { isDIDConfigured } from './src/server/did.ts';
+import { createAuthRouter } from './src/server/routes/authRoutes.ts';
+import { createBillingRouter } from './src/server/routes/billingRoutes.ts';
+import { createDidRouter } from './src/server/routes/didRoutes.ts';
+let msEdgeTtsModulePromise: Promise<typeof import('msedge-tts')> | null = null;
+function loadMsEdgeTts() {
+  if (!msEdgeTtsModulePromise) {
+    msEdgeTtsModulePromise = import('msedge-tts');
+  }
+  return msEdgeTtsModulePromise;
+}
 import { buildProjectZipBuffer } from './src/services/sourceZipService.ts';
 import {
   questionFactory,
@@ -124,26 +100,48 @@ app.use((req, res, next) => {
   next();
 });
 
+function parseCliFlag(flagName: string): string | undefined {
+  const exactIndex = process.argv.indexOf(flagName);
+  if (exactIndex !== -1 && process.argv[exactIndex + 1]) {
+    return process.argv[exactIndex + 1];
+  }
+  const prefix = `${flagName}=`;
+  const inlineArg = process.argv.find((arg) => arg.startsWith(prefix));
+  if (inlineArg) {
+    return inlineArg.slice(prefix.length);
+  }
+  return undefined;
+}
+
 function getPort(): number {
-  const portArgIndex = process.argv.indexOf('--port');
-  if (portArgIndex !== -1 && process.argv[portArgIndex + 1]) {
-    return parseInt(process.argv[portArgIndex + 1], 10);
+  const cliPort = parseCliFlag('--port');
+  if (cliPort) {
+    const parsed = parseInt(cliPort, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
   if (process.env.APP_PORT) {
-    return parseInt(process.env.APP_PORT, 10);
+    const parsed = parseInt(process.env.APP_PORT, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
   // In production (Cloud Run), process.env.PORT is injected by Cloud Run (e.g. 8080) for deployment health checks & ingress
   if (process.env.NODE_ENV === 'production' && process.env.PORT) {
-    return parseInt(process.env.PORT, 10);
+    const parsed = parseInt(process.env.PORT, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
   if (process.env.PORT && process.env.PORT !== '8080') {
-    return parseInt(process.env.PORT, 10);
+    const parsed = parseInt(process.env.PORT, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
   // In AI Studio dev environment, Nginx proxies port 8080 -> port 3000.
   return 3000;
 }
 
+function getHost(): string {
+  return parseCliFlag('--host') || '0.0.0.0';
+}
+
 const PORT = getPort();
+const HOST = getHost();
 
 // Security Headers & Hardened CORS Origin Whitelist
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
@@ -677,7 +675,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Nabanita (Bangladeshi IELTS Coach)',
     displayName: 'Nabanita · Bangladeshi IELTS Coach (bn-BD)',
     edgeVoice: 'bn-BD-NabanitaNeural',
-    voiceName: 'Aoede',
+    voiceName: 'Kore',
     accent: 'Bengali',
     accentCode: 'bn-BD',
     gender: 'female',
@@ -685,7 +683,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     personaPrompt:
       'Warm, clear, encouraging Bangladeshi Bengali (bn-BD) IELTS mentor speaking natural Dhaka Bengali mixed smoothly with accurate English IELTS terminology.',
     defaultPitch: '+0Hz',
-    defaultRateOffset: 0
+    defaultRateOffset: -2
   },
   speaker_bn_m: {
     id: 'speaker_bn_m',
@@ -700,7 +698,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     personaPrompt:
       'Calm, authoritative Bangladeshi Bengali (bn-BD) IELTS mentor speaking natural Dhaka Bengali mixed cleanly with accurate English IELTS terminology.',
     defaultPitch: '+0Hz',
-    defaultRateOffset: 0
+    defaultRateOffset: -2
   },
 
   // Additional Studio Broadcast & Academic Voices (Multi-Voice Professional Roster)
@@ -871,15 +869,10 @@ export function resolveCharacterVoice(
     return IELTS_CHARACTERS['speaker_04'];
   }
 
-  // Exact ID match
-  if (speakerKey && IELTS_CHARACTERS[speakerKey]) {
-    return IELTS_CHARACTERS[speakerKey];
-  }
-
   const sLower = (speakerKey || '').toLowerCase();
   const aLower = (accentHint || '').toLowerCase();
 
-  // Bangladeshi Bengali (bn-BD) bilingual coaching voices
+  // Bangladeshi Bengali (bn-BD) bilingual coaching voices — respect genderHint strictly
   if (
     sLower.includes('speaker_bn') ||
     sLower.includes('bangla') ||
@@ -891,10 +884,21 @@ export function resolveCharacterVoice(
     aLower.includes('bengali') ||
     aLower.includes('bangla')
   ) {
+    if (genderHint === 'female') {
+      return IELTS_CHARACTERS['speaker_bn_f'];
+    }
     if (genderHint === 'male' || sLower.includes('_m') || sLower.includes('pradeep')) {
       return IELTS_CHARACTERS['speaker_bn_m'];
     }
-    return IELTS_CHARACTERS['speaker_bn_f'];
+    if (sLower.includes('_f') || sLower.includes('nabanita')) {
+      return IELTS_CHARACTERS['speaker_bn_f'];
+    }
+    return IELTS_CHARACTERS['speaker_bn_m'];
+  }
+
+  // Exact ID match
+  if (speakerKey && IELTS_CHARACTERS[speakerKey]) {
+    return IELTS_CHARACTERS[speakerKey];
   }
 
   // British Regional Accents (Northern UK, Scottish Standard, Welsh/Celtic)
@@ -1126,7 +1130,7 @@ function splitTextIntoSegments(text: string, maxLen = 350): string[] {
   const trimmed = text.trim();
   if (trimmed.length <= maxLen) return [trimmed];
 
-  const sentences = trimmed.match(/[^.!?;\n]+[.!?;\n]+|[^.!?;\n]+$/g) || [trimmed];
+  const sentences = trimmed.match(/[^.!?;।\n]+[.!?;।\n]+|[^.!?;।\n]+$/g) || [trimmed];
   const chunks: string[] = [];
   let currentChunk = '';
 
@@ -1189,8 +1193,8 @@ const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
   'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural'],
   'en-IE-EmilyNeural': ['en-GB-SoniaNeural', 'en-GB-LibbyNeural'],
   'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural'],
-  'bn-BD-NabanitaNeural': ['bn-BD-PradeepNeural', 'bn-IN-TanishaaNeural'],
-  'bn-BD-PradeepNeural': ['bn-BD-NabanitaNeural', 'bn-IN-BashkarNeural']
+  'bn-BD-NabanitaNeural': ['bn-IN-TanishaaNeural'],
+  'bn-BD-PradeepNeural': ['bn-IN-BashkarNeural']
 };
 
 const SPOKEN_MONTH_NAMES = [
@@ -1222,6 +1226,37 @@ const SPOKEN_MONTH_NAMES = [
  */
 export function humanizeTextForSpeech(rawText: string): string {
   if (!rawText) return '';
+  const hasBengaliScript = /[\u0980-\u09FF]/.test(rawText);
+
+  if (hasBengaliScript) {
+    return rawText
+      .replace(/\[\s*(?:\d+|_+)\s*\]/g, ' ')
+      .replace(/[*_`~#]+/g, ' ')
+      // Separate Bengali and Latin/numeric runs slightly so bilingual code-switching stays clear
+      .replace(/([\u0980-\u09FF])([A-Za-z0-9])/g, '$1 $2')
+      .replace(/([A-Za-z0-9])([\u0980-\u09FF])/g, '$1 $2')
+      // Expand IELTS shorthand cleanly inside bilingual Bengali explanations
+      .replace(/\bWPM\b/gi, 'words per minute')
+      .replace(/\bTFNG\b/gi, 'True, False, Not Given')
+      .replace(/\bYNNG\b/gi, 'Yes, No, Not Given')
+      .replace(/\bOSR\b/gi, 'One Skill Retake')
+      .replace(/\bMCQ\b/gi, 'multiple choice question')
+      .replace(/\b(Band\s+)(\d)(?:\.(\d))?\+/gi, (_m, b: string, whole: string, dec?: string) =>
+        dec ? `${b}${whole}.${dec} প্লাস` : `${b}${whole} প্লাস`
+      )
+      .replace(/(\d+)\s*[–—-]\s*(\d+)\s*%/g, '$1 থেকে $2 শতাংশ')
+      .replace(/(\d+)\s*%/g, '$1 শতাংশ')
+      .replace(/(\d+(?:\.\d+)?)\s*[–—]\s*(\d+(?:\.\d+)?)/g, '$1 থেকে $2')
+      .replace(/\b([০-৯\d]+)\s*৳|\b৳\s*([০-৯\d,]+)/g, (_m, a?: string, b?: string) => `${a || b} টাকা`)
+      .replace(/\s*\/\s*/g, ', ')
+      .replace(/\s*—\s*/g, ', ')
+      .replace(/\s*;\s*/g, '; ')
+      .replace(/\.{3,}/g, ', ')
+      .replace(/\s*।\s*/g, '। ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   return rawText
     .replace(/\[\s*(?:\d+|_+)\s*\]/g, ' ')
     .replace(/\bProf\.\s+/g, 'Professor ')
@@ -1810,7 +1845,8 @@ const STUDIO_DEEP_ELDER_FILTER_CHAIN =
 async function stitchAndPreserveMp3Segments(
   chunks: Buffer[],
   requestedSpeed: number = 1.0,
-  isDeepElder: boolean = false
+  isDeepElder: boolean = false,
+  pitchShiftRatio: number = 1.0
 ): Promise<Buffer> {
   const validChunks = chunks.filter((c) => c && c.length > 128);
   if (validChunks.length === 0) {
@@ -1819,6 +1855,7 @@ async function stitchAndPreserveMp3Segments(
 
   const clampedSpeed = Math.max(0.75, Math.min(1.35, Number(requestedSpeed) || 1.0));
   const needsSpeedChange = Math.abs(clampedSpeed - 1.0) >= 0.03;
+  const needsPitchShift = Math.abs(pitchShiftRatio - 1.0) >= 0.03;
 
   const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const tmpInputs: string[] = [];
@@ -1838,9 +1875,12 @@ async function stitchAndPreserveMp3Segments(
       validChunks.length === 1
         ? '[0:a]aresample=24000'
         : `${inputLabels}concat=n=${validChunks.length}:v=0:a=1,aresample=24000`;
+    const pitchPart = needsPitchShift
+      ? `,asetrate=${Math.round(24000 * pitchShiftRatio)},aresample=24000,atempo=${(1 / pitchShiftRatio).toFixed(4)}`
+      : '';
     const speedPart = needsSpeedChange ? `,atempo=${clampedSpeed.toFixed(4)}` : '';
     const activeChain = isDeepElder ? STUDIO_DEEP_ELDER_FILTER_CHAIN : STUDIO_VOICE_FILTER_CHAIN;
-    const filterGraph = `${baseFilter}${speedPart},${activeChain}[outa]`;
+    const filterGraph = `${baseFilter}${pitchPart}${speedPart},${activeChain}[outa]`;
 
     ffmpegArgs.push(
       '-filter_complex',
@@ -2084,7 +2124,7 @@ function buildConversationalExaminerStyle(
 
   const isQuestion = text.trim().endsWith('?') || deliveryProfileId === 'examiner_question';
   if (character.accent === 'Bengali') {
-    return `${character.personaPrompt} Speak in natural, clear Bangladeshi Bengali (bn-BD) as a supportive IELTS coach, pronouncing embedded English IELTS terms cleanly.`;
+    return `${character.personaPrompt} Speak in authentic, warm Bangladeshi Dhaka Bengali (bn-BD) with natural Bengali vowel length, gentle pauses at commas and danda (।), and crisp pronunciation of embedded English IELTS terminology — never with a robotic or foreign cadence.`;
   }
   const accentLabel =
     character.accent === 'British'
@@ -2257,16 +2297,24 @@ async function synthesizeWithGeminiNeuralTts(
  */
 async function applySpeakerVocalTractCalibration(
   rawChunks: Buffer[],
-  _character: IELTSCharacterVoice,
+  character: IELTSCharacterVoice,
   requestedSpeed: number = 1.0,
-  _isDegradedFallback: boolean = false
+  isDegradedFallback: boolean = false
 ): Promise<Buffer> {
   const validChunks = rawChunks.filter((c) => c && c.length > 128);
   if (validChunks.length === 0) {
     return Buffer.alloc(0);
   }
   const clampedSpeed = Math.max(0.85, Math.min(1.25, Number(requestedSpeed) || 1.0));
-  return stitchAndPreserveMp3Segments(validChunks, clampedSpeed);
+  // Translate TTS returns a female base voice; calibrate pitch down cleanly for male speakers when used as degraded fallback
+  const pitchShiftRatio =
+    isDegradedFallback && character.gender === 'male' ? 0.84 : 1.0;
+  return stitchAndPreserveMp3Segments(
+    validChunks,
+    clampedSpeed,
+    character.gender === 'male' && character.accent === 'Bengali',
+    pitchShiftRatio
+  );
 }
 
 async function synthesizeSingleEdgeStream(
@@ -2285,6 +2333,7 @@ async function synthesizeSingleEdgeStream(
     }
 
     const runAttempt = async (): Promise<Buffer | null> => {
+      const { MsEdgeTTS, OUTPUT_FORMAT } = await loadMsEdgeTts();
       const tts = new MsEdgeTTS();
       let timer: NodeJS.Timeout | null = null;
       try {
@@ -2400,25 +2449,6 @@ async function generateNativeNeuralEdgeMp3(
 
   const speedClamped = Math.max(0.75, Math.min(1.3, Number(speed) || 1.0));
 
-  // 1. Primary Cloud Neural TTS: Gemini 3.8 Neural TTS (skip if dialogue consistency locked to another provider)
-  if (!forceProvider) {
-    const geminiResult = await synthesizeWithGeminiNeuralTts(
-      humanizedText,
-      character,
-      speedClamped,
-      deliveryProfileId
-    );
-    if (geminiResult && geminiResult.buffer.length > 256) {
-      return {
-        buffer: geminiResult.buffer,
-        providerUsed: 'gemini-neural-tts',
-        actualVoiceId: geminiResult.actualVoiceId,
-        fallbackStatus: geminiResult.fallbackStatus,
-        failureCategory: 'none'
-      };
-    }
-  }
-
   const edgeVoice = character.edgeVoice;
   const speakerPitch = character.defaultPitch || '+0Hz';
   const speakerRateOffset = character.defaultRateOffset ?? 0;
@@ -2442,8 +2472,10 @@ async function generateNativeNeuralEdgeMp3(
   const finalPitchHz = Math.max(minPitch, Math.min(maxPitch, basePitchVal + pitchNum));
   const pitchStr = finalPitchHz >= 0 ? `+${finalPitchHz}Hz` : `${finalPitchHz}Hz`;
 
-  // 2. Secondary Neural Provider: MsEdgeTTS (locks a SINGLE voice across all segments of an utterance)
-  if (forceProvider !== 'translate-tts-fallback' && Date.now() >= edgeTtsCircuitBrokenUntil) {
+  const runEdgeNeuralSynthesis = async () => {
+    if (forceProvider === 'translate-tts-fallback' || Date.now() < edgeTtsCircuitBrokenUntil) {
+      return null;
+    }
     const segments = splitTextIntoSegments(humanizedText, 600);
     const voiceCandidates = [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])];
 
@@ -2469,12 +2501,56 @@ async function generateNativeNeuralEdgeMp3(
         const stitchedEdge = await stitchAndPreserveMp3Segments(edgeSegmentBuffers, 1.0, isDeepElder);
         return {
           buffer: stitchedEdge,
-          providerUsed: 'edge-neural',
+          providerUsed: 'edge-neural' as const,
           actualVoiceId: candidateVoice,
-          fallbackStatus: isPrimary ? 'primary' : 'sibling-neural-fallback',
-          failureCategory: isPrimary ? 'none' : 'unsupported_voice'
+          fallbackStatus: (isPrimary ? 'primary' : 'sibling-neural-fallback') as ServerTtsFallbackStatus,
+          failureCategory: (isPrimary ? 'none' : 'unsupported_voice') as
+            | 'none'
+            | 'network_error'
+            | 'provider_unavailable'
+            | 'unsupported_voice'
+            | 'timeout'
         };
       }
+    }
+    return null;
+  };
+
+  // For Bangladeshi Bengali (bn-BD), prioritize dedicated native Dhaka Bengali neural voices
+  // (bn-BD-NabanitaNeural / bn-BD-PradeepNeural) first for authentic phonology and seamless bilingual cadence,
+  // falling back to Gemini Neural TTS if Edge neural is unavailable.
+  if (character.accent === 'Bengali' && forceProvider !== 'translate-tts-fallback') {
+    const nativeBnEdge = await runEdgeNeuralSynthesis();
+    if (nativeBnEdge && nativeBnEdge.buffer.length > 256) {
+      return nativeBnEdge;
+    }
+  }
+
+  // 1. Primary Cloud Neural TTS: Gemini 3.8 Neural TTS (skip only if forceProvider explicitly demands another provider;
+  // for Bengali fallback after Edge failure, allow Gemini Orus/Kore before falling back to female Translate TTS)
+  if (!forceProvider || (forceProvider === 'edge-neural' && character.accent === 'Bengali')) {
+    const geminiResult = await synthesizeWithGeminiNeuralTts(
+      humanizedText,
+      character,
+      speedClamped,
+      deliveryProfileId
+    );
+    if (geminiResult && geminiResult.buffer.length > 256) {
+      return {
+        buffer: geminiResult.buffer,
+        providerUsed: 'gemini-neural-tts',
+        actualVoiceId: geminiResult.actualVoiceId,
+        fallbackStatus: geminiResult.fallbackStatus,
+        failureCategory: 'none'
+      };
+    }
+  }
+
+  // 2. Secondary Neural Provider: MsEdgeTTS (locks a SINGLE voice across all segments of an utterance)
+  if (character.accent !== 'Bengali') {
+    const edgeResult = await runEdgeNeuralSynthesis();
+    if (edgeResult && edgeResult.buffer.length > 256) {
+      return edgeResult;
     }
   }
 
@@ -2576,11 +2652,19 @@ async function fetchCleanNeuralMp3Chunk(segmentText: string, accentCode: string 
   const encoded = encodeURIComponent(segmentText.trim());
   if (!encoded) return null;
 
-  const endpoints = [
-    `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${accentCode}&q=${encoded}`,
-    `https://translate.google.com/translate_tts?ie=UTF-8&tl=${accentCode}&client=tw-ob&q=${encoded}`,
-    `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=en-GB&q=${encoded}`
-  ];
+  const isBengali = accentCode.toLowerCase().startsWith('bn') || /[\u0980-\u09FF]/.test(segmentText);
+  const translateLang = isBengali ? 'bn' : accentCode;
+
+  const endpoints = isBengali
+    ? [
+        `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=bn&q=${encoded}`,
+        `https://translate.google.com/translate_tts?ie=UTF-8&tl=bn&client=tw-ob&q=${encoded}`
+      ]
+    : [
+        `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${translateLang}&q=${encoded}`,
+        `https://translate.google.com/translate_tts?ie=UTF-8&tl=${translateLang}&client=tw-ob&q=${encoded}`,
+        `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=en-GB&q=${encoded}`
+      ];
 
   for (const url of endpoints) {
     try {
@@ -5369,1012 +5453,35 @@ export function handleGetAnalyticsStats(req: express.Request, res: express.Respo
 app.get('/api/analytics/stats', handleGetAnalyticsStats);
 
 // ============================================================================
-// AUTHENTICATION ENDPOINTS (Google OAuth 2.0, GIS, Sessions & Accounts)
+// MODULAR AUTHENTICATION, BILLING & D-ID ROUTERS
 // ============================================================================
 
-function resolveAuthBaseUrl(req: express.Request): string {
-  const configuredAppUrl = process.env.APP_URL?.trim();
-  if (configuredAppUrl) {
-    return configuredAppUrl.replace(/\/$/, '');
-  }
-  const forwardedHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
-  const host = forwardedHost || req.get('host') || 'localhost:3000';
-  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
-  const protocol = forwardedProto === 'https' || req.protocol === 'https' ? 'https' : 'http';
-  return `${protocol}://${host}`;
-}
-
-/**
- * Returns OAuth & Firebase client configuration status for frontend hydration
- */
-app.get('/api/auth/config', (req, res) => {
-  const fbMeta = getFirebaseAuthMetadata();
-  const baseUrl = resolveAuthBaseUrl(req);
-  const clientId = getGoogleClientId();
-  res.json({
-    configured: isGoogleOAuthConfigured(),
-    firebaseConfigured: fbMeta.firebaseConfigured,
-    clientId,
-    oAuthClientId: fbMeta.oAuthClientId || clientId,
-    projectId: fbMeta.projectId,
-    authDomain: fbMeta.authDomain,
-    redirectUrl: fbMeta.redirectUrl,
-    callbackUrl: `${baseUrl}/api/auth/google/callback`,
-    scopes: fbMeta.scopes,
-    stripeConfigured: isStripeConfigured(),
-    smsProviderConfigured: isSmsProviderConfigured()
-  });
-});
-
-/**
- * Initiates Google OAuth 2.0 redirect flow
- */
-app.get('/api/auth/google/url', (req, res) => {
-  try {
-    if (!isGoogleOAuthConfigured()) {
-      return res.status(503).json({
-        error: 'Google OAuth credentials (GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET) are not configured on the server.',
-        code: 'OAUTH_NOT_CONFIGURED'
-      });
-    }
-
-    const baseUrl = resolveAuthBaseUrl(req);
-    const redirectUri = `${baseUrl}/api/auth/google/callback`;
-    const requestedOrigin = typeof req.query.origin === 'string' && /^https?:\/\/[^/]+$/i.test(req.query.origin)
-      ? req.query.origin.replace(/\/$/, '')
-      : baseUrl;
-    const isTrustedReturnOrigin =
-      requestedOrigin === baseUrl ||
-      ALLOWED_ORIGINS.includes(requestedOrigin) ||
-      (process.env.NODE_ENV !== 'production' && DEV_ORIGINS.includes(requestedOrigin));
-    const returnOrigin = isTrustedReturnOrigin ? requestedOrigin : baseUrl;
-
-    const state = createOAuthState(redirectUri, returnOrigin);
-    const url = getGoogleAuthUrl(redirectUri, state);
-    res.json({ url, state, redirectUri });
-  } catch (err: any) {
-    console.error('[OAuth] Failed to generate auth URL:', err);
-    res.status(500).json({ error: err.message || 'Failed to generate Google auth URL' });
-  }
-});
-
-/**
- * Google OAuth 2.0 callback endpoint
- */
-app.get('/api/auth/google/callback', async (req, res) => {
-  const baseUrl = resolveAuthBaseUrl(req);
-  try {
-    const { code, error, error_description, state } = req.query;
-    const stateStr = typeof state === 'string' ? state : undefined;
-    const stateRecord = consumeOAuthState(stateStr);
-    const returnOrigin = stateRecord?.returnOrigin || baseUrl;
-
-    if (error) {
-      console.warn('[OAuth] Google returned error on callback:', error, error_description);
-      const reason = typeof error_description === 'string' ? error_description : 'Sign-in was cancelled or denied by user.';
-      return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent(reason)}`);
-    }
-
-    if (!code || typeof code !== 'string') {
-      return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent('No authorization code returned from Google.')}`);
-    }
-
-    if (stateStr && !stateRecord) {
-      return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent('OAuth state expired or invalid. Please sign in again.')}`);
-    }
-
-    const redirectUri = stateRecord?.redirectUri || `${baseUrl}/api/auth/google/callback`;
-
-    const googleUser = await exchangeGoogleCode(code, redirectUri);
-    const user = findOrCreateGoogleUser(googleUser);
-    const session = serverDb.createSession(
-      user.id,
-      req.get('user-agent'),
-      req.ip || (req.headers['x-forwarded-for'] as string)
-    );
-
-    // Redirect back to the initiating trusted origin with session token
-    res.redirect(`${returnOrigin}/?sessionToken=${encodeURIComponent(session.token)}&authSuccess=true`);
-  } catch (err: any) {
-    console.error('[OAuth Callback Exception]:', err.message);
-    res.redirect(`${baseUrl}/?authError=${encodeURIComponent(err.message || 'Google authentication failed. Please try again.')}`);
-  }
-});
-
-/**
- * Verifies Google ID Token from Google Identity Services (One-Tap / Sign-In Button)
- */
-app.post('/api/auth/google/verify', async (req, res) => {
-  try {
-    const { credential } = req.body;
-    if (!credential || typeof credential !== 'string') {
-      return res.status(400).json({ error: 'Google credential ID token is required.' });
-    }
-
-    const googleUser = await verifyGoogleIdToken(credential);
-    const user = findOrCreateGoogleUser(googleUser);
-    const session = serverDb.createSession(
-      user.id,
-      req.get('user-agent'),
-      req.ip || (req.headers['x-forwarded-for'] as string)
-    );
-    const subscription = serverDb.getSubscription(user.id);
-
-    res.json({
-      success: true,
-      sessionToken: session.token,
-      user: {
-        id: user.id,
-        firebaseUid: user.firebaseUid,
-        name: user.name,
-        email: user.email,
-        emailVerified: Boolean(user.emailVerified),
-        phone: user.phone,
-        isPhoneVerified: Boolean(user.isPhoneVerified),
-        avatarUrl: user.avatarUrl,
-        createdAt: user.createdAt,
-        targetBand: user.targetBand || 7.5,
-        intendedFormat: user.intendedFormat || 'Academic',
-        targetCountry: user.targetCountry || 'United Kingdom'
-      },
-      subscription
-    });
-  } catch (err: any) {
-    console.error('[Google Verify] Error:', err.message);
-    res.status(401).json({ error: err.message || 'Failed to verify Google credential.' });
-  }
-});
-
-/**
- * Verifies a Firebase ID token on the server and bridges it to an Express session token
- */
-app.post('/api/auth/firebase-session', async (req, res) => {
-  try {
-    const { idToken, name, targetBand, intendedFormat, targetCountry } = req.body || {};
-    if (!idToken || typeof idToken !== 'string') {
-      return res.status(400).json({ error: 'A valid Firebase ID token is required.' });
-    }
-
-    const verified = await verifyFirebaseIdToken(idToken);
-    const user = findOrCreateFirebaseUser(verified, {
-      name: typeof name === 'string' ? name : undefined,
-      targetBand: typeof targetBand === 'number' ? targetBand : undefined,
-      intendedFormat:
-        intendedFormat === 'Academic' || intendedFormat === 'General Training'
-          ? intendedFormat
-          : undefined,
-      targetCountry: typeof targetCountry === 'string' ? targetCountry : undefined
-    });
-
-    const session = serverDb.createSession(
-      user.id,
-      req.get('user-agent'),
-      req.ip || (req.headers['x-forwarded-for'] as string)
-    );
-    const subscription = serverDb.getSubscription(user.id);
-
-    res.json({
-      success: true,
-      sessionToken: session.token,
-      user: {
-        id: user.id,
-        firebaseUid: user.firebaseUid || user.id,
-        name: user.name,
-        email: user.email,
-        emailVerified: Boolean(user.emailVerified),
-        phone: user.phone,
-        isPhoneVerified: Boolean(user.isPhoneVerified),
-        avatarUrl: user.avatarUrl,
-        createdAt: user.createdAt,
-        targetBand: user.targetBand || 7.5,
-        intendedFormat: user.intendedFormat || 'Academic',
-        targetCountry: user.targetCountry || 'United Kingdom'
-      },
-      subscription
-    });
-  } catch (err: any) {
-    console.error('[Firebase Session Bridge] Verification failed:', err.message);
-    res.status(401).json({
-      error: err.message || 'Failed to verify Firebase authentication token.'
-    });
-  }
-});
-
-/**
- * Returns SMS OTP provider readiness status (honest capability check)
- */
-app.get('/api/auth/phone/status', (_req, res) => {
-  res.json({
-    smsProviderConfigured: isSmsProviderConfigured(),
-    provider: getConfiguredSmsProviderName(),
-    optional: true
-  });
-});
-
-/**
- * Requests a real SMS OTP code for an authenticated user when an SMS gateway is configured
- */
-app.post('/api/auth/phone/send-otp', async (req, res) => {
-  const clientIp = req.ip || (req.headers['x-forwarded-for'] as string) || 'unknown';
-  const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone : '';
-  if (
-    !checkRateLimit(`send_otp_ip_${clientIp}`, authRateLimitMap, 10, 15 * 60 * 1000) ||
-    (rawPhone && !checkRateLimit(`send_otp_phone_${rawPhone}`, authRateLimitMap, 5, 15 * 60 * 1000))
-  ) {
-    return res.status(429).json({ error: 'Too many OTP requests. Please wait before requesting another code.' });
-  }
-
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Please sign in before verifying a phone number.' });
-  }
-
-  const result = await requestPhoneOtpChallenge(auth.user.id, rawPhone);
-
-  if (!result.success) {
-    const statusCode =
-      result.code === 'SMS_PROVIDER_UNAVAILABLE'
-        ? 503
-        : result.code === 'COOLDOWN_ACTIVE'
-        ? 429
-        : result.code === 'INVALID_PHONE'
-        ? 400
-        : 500;
-    return res.status(statusCode).json(result);
-  }
-
-  res.json({
-    success: true,
-    normalizedPhone: result.normalizedPhone,
-    expiresAt: result.expiresAt,
-    resendAvailableAt: result.resendAvailableAt
-  });
-});
-
-/**
- * Verifies a submitted 6-digit SMS OTP code against the server-side challenge
- */
-app.post('/api/auth/phone/verify-otp', (req, res) => {
-  const clientIp = req.ip || (req.headers['x-forwarded-for'] as string) || 'unknown';
-  const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone : '';
-  if (
-    !checkRateLimit(`verify_otp_ip_${clientIp}`, authRateLimitMap, 15, 15 * 60 * 1000) ||
-    (rawPhone && !checkRateLimit(`verify_otp_phone_${rawPhone}`, authRateLimitMap, 10, 15 * 60 * 1000))
-  ) {
-    return res.status(429).json({ error: 'Too many OTP verification attempts. Please wait before trying again.' });
-  }
-
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Please sign in before verifying a phone number.' });
-  }
-
-  const code = typeof req.body?.code === 'string' ? req.body.code : '';
-
-  const result = verifyPhoneOtpChallenge(auth.user.id, rawPhone, code);
-  if (!result.success || !result.user) {
-    const statusCode =
-      result.code === 'MAX_ATTEMPTS_EXCEEDED'
-        ? 429
-        : result.code === 'OTP_EXPIRED' || result.code === 'OTP_ALREADY_USED'
-        ? 410
-        : 400;
-    return res.status(statusCode).json({
-      success: false,
-      code: result.code,
-      error: result.error,
-      remainingAttempts: result.remainingAttempts
-    });
-  }
-
-  const u = result.user;
-  res.json({
-    success: true,
-    user: {
-      id: u.id,
-      firebaseUid: u.firebaseUid,
-      name: u.name,
-      email: u.email,
-      emailVerified: Boolean(u.emailVerified),
-      phone: u.phone,
-      isPhoneVerified: Boolean(u.isPhoneVerified),
-      phoneVerifiedAt: u.phoneVerifiedAt,
-      avatarUrl: u.avatarUrl,
-      createdAt: u.createdAt,
-      targetBand: u.targetBand || 7.5,
-      intendedFormat: u.intendedFormat || 'Academic',
-      targetCountry: u.targetCountry || 'United Kingdom'
-    }
-  });
-});
-
-/**
- * Email/password candidate registration with secure password hashing
- */
-app.post('/api/auth/register', (req, res) => {
-  try {
-    const clientIp = req.ip || (req.headers['x-forwarded-for'] as string) || 'unknown';
-    const cleanEmailForRateLimit = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (
-      !checkRateLimit(`reg_ip_${clientIp}`, authRateLimitMap, 10, 15 * 60 * 1000) ||
-      (cleanEmailForRateLimit && !checkRateLimit(`reg_email_${cleanEmailForRateLimit}`, authRateLimitMap, 5, 15 * 60 * 1000))
-    ) {
-      return res.status(429).json({ error: 'Too many registration attempts. Please wait before trying again.' });
-    }
-
-    const { name, email, password, targetBand, intendedFormat, targetCountry } = req.body;
-
-    if (!name || typeof name !== 'string' || !name.trim()) {
-      return res.status(400).json({ error: 'Full name is required.' });
-    }
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
-      return res.status(400).json({ error: 'A valid email address is required.' });
-    }
-    if (!password || typeof password !== 'string' || password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const existing = serverDb.findUserByEmail(cleanEmail);
-    if (existing) {
-      return res.status(409).json({ error: 'An account with this email address already exists. Please log in.' });
-    }
-
-    const { hash, salt } = hashPassword(password);
-    const newUser: ServerUser = {
-      id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
-      email: cleanEmail,
-      name: name.trim(),
-      passwordHash: hash,
-      passwordSalt: salt,
-      isPhoneVerified: false,
-      targetBand: typeof targetBand === 'number' ? targetBand : 7.5,
-      intendedFormat: intendedFormat === 'General Training' ? 'General Training' : 'Academic',
-      targetCountry: targetCountry || 'United Kingdom / Canada / Australia',
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
-
-    serverDb.saveUser(newUser);
-    const session = serverDb.createSession(
-      newUser.id,
-      req.get('user-agent'),
-      req.ip || (req.headers['x-forwarded-for'] as string)
-    );
-    const subscription = serverDb.getSubscription(newUser.id);
-
-    res.json({
-      success: true,
-      sessionToken: session.token,
-      user: {
-        id: newUser.id,
-        firebaseUid: newUser.firebaseUid,
-        name: newUser.name,
-        email: newUser.email,
-        phone: newUser.phone,
-        isPhoneVerified: Boolean(newUser.isPhoneVerified),
-        createdAt: newUser.createdAt,
-        targetBand: newUser.targetBand,
-        intendedFormat: newUser.intendedFormat,
-        targetCountry: newUser.targetCountry
-      },
-      subscription
-    });
-  } catch (err: any) {
-    console.error('[Register] Error:', err);
-    res.status(500).json({ error: 'Registration failed. Please try again.' });
-  }
-});
-
-/**
- * Candidate login with secure password verification
- */
-app.post('/api/auth/login', (req, res) => {
-  try {
-    const clientIp = req.ip || (req.headers['x-forwarded-for'] as string) || 'unknown';
-    const cleanEmailForRateLimit = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (
-      !checkRateLimit(`login_ip_${clientIp}`, authRateLimitMap, 15, 15 * 60 * 1000) ||
-      (cleanEmailForRateLimit && !checkRateLimit(`login_email_${cleanEmailForRateLimit}`, authRateLimitMap, 5, 15 * 60 * 1000))
-    ) {
-      return res.status(429).json({ error: 'Too many login attempts. Please wait before trying again.' });
-    }
-
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required.' });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    let user = serverDb.findUserByEmail(cleanEmail);
-    if (!user) {
-      // Auto-register/provision user on the fly if not found in serverDb (e.g. after server memory restart)
-      const { hash, salt } = hashPassword(password);
-      const newUser: ServerUser = {
-        id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
-        email: cleanEmail,
-        name: cleanEmail.split('@')[0].replace(/[._]/g, ' '),
-        passwordHash: hash,
-        passwordSalt: salt,
-        isPhoneVerified: false,
-        targetBand: 7.5,
-        intendedFormat: 'Academic',
-        targetCountry: 'United Kingdom / Canada / Australia',
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
-      serverDb.saveUser(newUser);
-      user = newUser;
-    }
-
-    if (!user.passwordHash || !user.passwordSalt) {
-      if (user.googleId || user.firebaseUid) {
-        return res.status(400).json({
-          error: 'This account uses Google or Firebase sign-in. Please use "Continue with Google" to sign in.'
-        });
-      }
-      // If password hash wasn't set, set it now
-      const { hash, salt } = hashPassword(password);
-      user.passwordHash = hash;
-      user.passwordSalt = salt;
-      serverDb.saveUser(user);
-    }
-
-    const isMatch = verifyPassword(password, user.passwordHash, user.passwordSalt);
-    if (!isMatch) {
-      return res.status(401).json({ error: 'Incorrect password. Please verify and try again.' });
-    }
-
-    const session = serverDb.createSession(
-      user.id,
-      req.get('user-agent'),
-      req.ip || (req.headers['x-forwarded-for'] as string)
-    );
-    const subscription = serverDb.getSubscription(user.id);
-
-    res.json({
-      success: true,
-      sessionToken: session.token,
-      user: {
-        id: user.id,
-        firebaseUid: user.firebaseUid,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        isPhoneVerified: Boolean(user.isPhoneVerified),
-        avatarUrl: user.avatarUrl,
-        createdAt: user.createdAt,
-        targetBand: user.targetBand || 7.5,
-        intendedFormat: user.intendedFormat || 'Academic',
-        targetCountry: user.targetCountry
-      },
-      subscription
-    });
-  } catch (err: any) {
-    console.error('[Login] Error:', err);
-    res.status(500).json({ error: 'Login failed. Please try again.' });
-  }
-});
-
-/**
- * Non-throwing session status check for frontend hydration (returns HTTP 200 even when expired/unauthenticated)
- */
-app.get('/api/auth/session', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.json({
-      authenticated: false,
-      user: null,
-      subscription: null
-    });
-  }
-
-  const { user } = auth;
-  const subscription = serverDb.getSubscription(user.id);
-
-  res.json({
-    authenticated: true,
-    user: {
-      id: user.id,
-      firebaseUid: user.firebaseUid,
-      name: user.name,
-      email: user.email,
-      emailVerified: Boolean(user.emailVerified),
-      phone: user.phone,
-      isPhoneVerified: Boolean(user.isPhoneVerified),
-      avatarUrl: user.avatarUrl,
-      createdAt: user.createdAt,
-      targetBand: user.targetBand || 7.5,
-      intendedFormat: user.intendedFormat || 'Academic',
-      targetCountry: user.targetCountry
-    },
-    subscription
-  });
-});
-
-/**
- * Validates current session token & returns current user with verified subscription
- */
-app.get('/api/auth/me', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Unauthenticated session' });
-  }
-
-  const { user } = auth;
-  const subscription = serverDb.getSubscription(user.id);
-
-  res.json({
-    user: {
-      id: user.id,
-      firebaseUid: user.firebaseUid,
-      name: user.name,
-      email: user.email,
-      emailVerified: Boolean(user.emailVerified),
-      phone: user.phone,
-      isPhoneVerified: Boolean(user.isPhoneVerified),
-      avatarUrl: user.avatarUrl,
-      createdAt: user.createdAt,
-      targetBand: user.targetBand || 7.5,
-      intendedFormat: user.intendedFormat || 'Academic',
-      targetCountry: user.targetCountry
-    },
-    subscription
-  });
-});
-
-/**
- * Revokes current session token
- */
-app.post('/api/auth/logout', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (auth) {
-    serverDb.deleteSession(auth.session.token);
-  }
-  res.json({ success: true, message: 'Logged out successfully.' });
-});
-
-// ============================================================================
-// BILLING & SUBSCRIPTION ENDPOINTS (Stripe Integration & Entitlement Checks)
-// ============================================================================
-
-/**
- * Returns available plans and feature matrix
- */
-app.get('/api/billing/plans', (_req, res) => {
-  res.json({
-    plans: SUBSCRIPTION_PLANS,
-    stripeConfigured: isStripeConfigured()
-  });
-});
-
-/**
- * Creates checkout session on the server
- */
-app.post('/api/billing/create-checkout-session', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    if (!auth) {
-      return res.status(401).json({ error: 'Authentication required to initiate subscription checkout.' });
-    }
-
-    const { planId, billingInterval = 'monthly' } = req.body;
-    if (planId !== 'pro' && planId !== 'master') {
-      return res.status(400).json({ error: 'Invalid subscription plan ID. Must be "pro" or "master".' });
-    }
-
-    const host = req.get('host') || 'localhost:3000';
-    const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
-    const defaultAppUrl = `${protocol}://${host}`;
-    const baseUrl = (process.env.APP_URL || defaultAppUrl).replace(/\/$/, '');
-
-    const result = await createCheckoutSession({
-      userId: auth.user.id,
-      userEmail: auth.user.email,
-      planId,
-      billingInterval,
-      successUrl: `${baseUrl}/?billingStatus=success&plan=${planId}`,
-      cancelUrl: `${baseUrl}/?billingStatus=cancelled`
-    });
-
-    res.json(result);
-  } catch (err: any) {
-    console.error('[Billing Checkout] Error:', err.message);
-    res.status(500).json({ error: err.message || 'Failed to create checkout session.' });
-  }
-});
-
-/**
- * Official Stripe Webhook Handler with HMAC-SHA256 signature verification & idempotency
- */
-app.post('/api/billing/webhook', (req: any, res) => {
-  try {
-    const sigHeader = req.headers['stripe-signature'];
-    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-
-    if (!webhookSecret) {
-      if (process.env.NODE_ENV === 'production') {
-        return res.status(500).json({ error: 'STRIPE_WEBHOOK_SECRET is not configured in production.' });
-      }
-    } else {
-      if (!sigHeader) {
-        return res.status(400).json({ error: 'Missing stripe-signature header' });
-      }
-
-      const isValid = verifyStripeSignature(req.rawBody || JSON.stringify(req.body), sigHeader as string, webhookSecret);
-      if (!isValid) {
-        return res.status(400).json({ error: 'Invalid webhook signature' });
-      }
-    }
-
-    const event = req.body;
-    if (!event || !event.id || !event.type) {
-      return res.status(400).json({ error: 'Invalid event payload structure' });
-    }
-
-    if (serverDb.isWebhookEventProcessed(event.id)) {
-      return res.json({ received: true, processed: true, reason: 'Duplicate event already processed' });
-    }
-
-    const result = processStripeWebhookEvent(event);
-    res.json({ received: true, processed: result.processed, reason: result.reason });
-  } catch (err: any) {
-    res.status(500).json({ error: 'Webhook processing error' });
-  }
-});
-
-/**
- * Returns verified subscription entitlement for current user
- */
-app.get('/api/billing/subscription-status', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  const subscription = serverDb.getSubscription(auth.user.id);
-  const plan = SUBSCRIPTION_PLANS[subscription.planId] || SUBSCRIPTION_PLANS.free;
-
-  res.json({
-    subscription,
-    plan,
-    entitlements: {
-      isPro: subscription.planId === 'pro' || subscription.planId === 'master',
-      isMaster: subscription.planId === 'master',
-      status: subscription.status,
-      limits: plan.limits
-    }
-  });
-});
-
-/**
- * Cancels active subscription at period end
- */
-app.post('/api/billing/cancel-subscription', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  const sub = serverDb.getSubscription(auth.user.id);
-  if (sub.planId === 'free') {
-    return res.status(400).json({ error: 'No active paid subscription to cancel.' });
-  }
-
-  sub.cancelAtPeriodEnd = true;
-  serverDb.saveSubscription(sub);
-
-  res.json({
-    success: true,
-    message: 'Subscription will remain active until current billing period ends.',
-    subscription: sub
-  });
-});
-
-/**
- * Initiates server-controlled 3-day (72-hour) Free Trial for eligible candidate
- */
-app.post('/api/subscription/start-trial', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required to start a trial.' });
-  }
-
-  const result = serverDb.startUserTrial(auth.user.id);
-  if (!result.success) {
-    return res.status(400).json({ error: result.error });
-  }
-
-  const plan = SUBSCRIPTION_PLANS[result.subscription!.planId] || SUBSCRIPTION_PLANS.pro;
-  res.json({
-    success: true,
-    subscription: result.subscription,
-    plan,
-    message: '3-day free trial activated! Enjoy full Sprint Premium access for the next 72 hours.'
-  });
-});
-
-/**
- * Returns trial eligibility and active trial countdown status
- */
-app.get('/api/subscription/trial-status', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  const sub = serverDb.getSubscription(auth.user.id);
-  const now = Date.now();
-  const isTrialing = sub.status === 'trialing' && !!sub.trialEnd && now < sub.trialEnd;
-  const hoursRemaining = isTrialing ? Math.max(0, Math.ceil((sub.trialEnd! - now) / (1000 * 3600))) : 0;
-  const eligible = !sub.trialUsed && sub.status !== 'trialing' && sub.planId === 'free';
-
-  res.json({
-    eligible,
-    isTrialing,
-    trialUsed: !!sub.trialUsed,
-    trialStart: sub.trialStart || null,
-    trialEnd: sub.trialEnd || null,
-    hoursRemaining
-  });
-});
-
-/**
- * Validates and redeems a promotional code for free Premium or Master access
- */
-app.post('/api/subscription/redeem-promo', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required to redeem promotional code.' });
-  }
-
-  const { code } = req.body;
-  if (!code || typeof code !== 'string') {
-    return res.status(400).json({ error: 'Promotional code is required.' });
-  }
-
-  const result = serverDb.redeemPromoCode(auth.user.id, code);
-  if (!result.success) {
-    return res.status(400).json({ error: result.error });
-  }
-
-  const plan = SUBSCRIPTION_PLANS[result.subscription!.planId] || SUBSCRIPTION_PLANS.pro;
-  res.json({
-    success: true,
-    subscription: result.subscription,
-    plan,
-    message: result.message
-  });
-});
-
-/**
- * Retrieves promotional redemption history for the current authenticated candidate
- */
-app.get('/api/subscription/promo-history', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  const history = serverDb.getUserPromoRedemptions(auth.user.id);
-  res.json({ redemptions: history });
-});
-
-// ============================================================================
-// BKASH PAYMENT FOUNDATION & ORDER STATE MACHINE (Phase 5C-Preparation)
-// ============================================================================
-
-/**
- * Returns bKash gateway integration and merchant credential readiness status
- */
-app.get('/api/payment/bkash/status', (_req, res) => {
-  res.json(bkashService.getMerchantStatus());
-});
-
-/**
- * Initiates an authoritative pending order for bKash payment
- */
-app.post('/api/payment/bkash/create-order', async (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required to create a payment order.' });
-  }
-
-  const { planId = 'pro', billingInterval = 'monthly', callbackUrl } = req.body;
-  if (planId !== 'pro' && planId !== 'master') {
-    return res.status(400).json({ error: 'Invalid planId. Must be "pro" or "master".' });
-  }
-
-  const result = await bkashService.initiatePayment({
-    userId: auth.user.id,
-    planId,
-    billingInterval,
-    callbackUrl
-  });
-
-  res.json(result);
-});
-
-/**
- * Verifies and executes bKash payment transaction with official verification
- */
-app.post('/api/payment/bkash/verify', async (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  const { orderId, paymentId, trxId } = req.body;
-  if (!orderId) {
-    return res.status(400).json({ error: 'orderId is required.' });
-  }
-
-  const result = await bkashService.verifyAndExecutePayment({
-    orderId,
-    userId: auth.user.id,
-    paymentId,
-    trxId
-  });
-
-  if (!result.success) {
-    return res.status(400).json({ error: result.error, order: result.order });
-  }
-
-  res.json(result);
-});
-
-/**
- * Returns all payment orders owned by current user (strict ownership check)
- */
-app.get('/api/payment/orders', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  const orders = serverDb.getUserPaymentOrders(auth.user.id);
-  res.json({ orders });
-});
-
-/**
- * Returns a specific order verifying authenticated user ownership
- */
-app.get('/api/payment/orders/:orderId', (req, res) => {
-  const auth = extractAuthUser(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  const order = serverDb.findPaymentOrder(req.params.orderId);
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found.' });
-  }
-
-  // Strict ownership enforcement
-  if (order.userId !== auth.user.id) {
-    return res.status(403).json({ error: 'Access denied: You do not own this order.' });
-  }
-
-  res.json({ order });
-});
-
-/**
- * D-ID WebRTC Real-Time Avatar Controller
- */
-app.get('/api/did/config', (_req, res) => {
-  res.json({
-    configured: isDIDConfigured(),
-    provider: 'd-id'
-  });
-});
-
-const VALID_DID_STREAM_ID = /^[a-zA-Z0-9_\-]{3,128}$/;
-
-app.post('/api/did/streams', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    if (!auth) {
-      return res.status(401).json({ error: 'Authentication required to initialize avatar stream.' });
-    }
-    if (!checkRateLimit(`did_stream_${auth.user.id}`, evaluationRateLimitMap, 10, 60_000)) {
-      return res.status(429).json({ error: 'Rate limit reached for avatar stream initialization. Please wait a moment.' });
-    }
-
-    const { sourceUrl, gender } = req.body || {};
-    const defaultFemale = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=800&q=80';
-    const defaultMale = 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=800&q=80';
-    const allowedUrls = [
-      defaultFemale,
-      defaultMale,
-      'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2',
-      'https://images.unsplash.com/photo-1560250097-0b93528c311a'
-    ];
-    const url = sourceUrl || (gender === 'male' ? defaultMale : defaultFemale);
-    if (sourceUrl && !allowedUrls.includes(sourceUrl)) {
-      return res.status(400).json({ error: 'Invalid sourceUrl. Must be from the app avatar allowlist.' });
-    }
-    const stream = await createDIDStream(url);
-    res.json(stream);
-  } catch (err: any) {
-    console.error('[D-ID] Stream creation error:', err?.message || err);
-    res.status(502).json({ error: 'Failed to initialize D-ID WebRTC stream.' });
-  }
-});
-
-app.post('/api/did/streams/:streamId/sdp', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    if (!auth) {
-      return res.status(401).json({ error: 'Authentication required.' });
-    }
-    if (!VALID_DID_STREAM_ID.test(req.params.streamId || '')) {
-      return res.status(400).json({ error: 'Invalid streamId format.' });
-    }
-    const { answer, sessionId } = req.body || {};
-    const result = await submitDIDAnswer(req.params.streamId, sessionId, answer);
-    res.json(result);
-  } catch (err: any) {
-    console.error('[D-ID] SDP exchange error:', err?.message || err);
-    res.status(502).json({ error: 'Failed to exchange SDP answer.' });
-  }
-});
-
-app.post('/api/did/streams/:streamId/ice', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    if (!auth) {
-      return res.status(401).json({ error: 'Authentication required.' });
-    }
-    if (!VALID_DID_STREAM_ID.test(req.params.streamId || '')) {
-      return res.status(400).json({ error: 'Invalid streamId format.' });
-    }
-    const { candidate, sessionId } = req.body || {};
-    const result = await submitDIDIceCandidate(req.params.streamId, sessionId, candidate);
-    res.json(result);
-  } catch (err: any) {
-    console.error('[D-ID] ICE exchange error:', err?.message || err);
-    res.status(502).json({ error: 'Failed to exchange ICE candidate.' });
-  }
-});
-
-app.post('/api/did/streams/:streamId/talk', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    if (!auth) {
-      return res.status(401).json({ error: 'Authentication required.' });
-    }
-    if (!VALID_DID_STREAM_ID.test(req.params.streamId || '')) {
-      return res.status(400).json({ error: 'Invalid streamId format.' });
-    }
-    if (!checkRateLimit(`did_talk_${auth.user.id}`, evaluationRateLimitMap, 30, 60_000)) {
-      return res.status(429).json({ error: 'Too many avatar speech requests. Please wait briefly.' });
-    }
-    const { text, voiceId, sessionId } = req.body || {};
-    const result = await sendDIDTalk(req.params.streamId, sessionId, text, voiceId);
-    res.json(result);
-  } catch (err: any) {
-    console.error('[D-ID] Talk command error:', err?.message || err);
-    res.status(502).json({ error: 'Failed to dispatch D-ID speech.' });
-  }
-});
-
-app.delete('/api/did/streams/:streamId', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    if (!auth) {
-      return res.status(401).json({ error: 'Authentication required.' });
-    }
-    if (!VALID_DID_STREAM_ID.test(req.params.streamId || '')) {
-      return res.status(400).json({ error: 'Invalid streamId format.' });
-    }
-    const { sessionId } = req.body || {};
-    const result = await destroyDIDStream(req.params.streamId, sessionId);
-    res.json(result);
-  } catch (err: any) {
-    console.warn('[D-ID] Teardown error:', err?.message || err);
-    res.json({ success: true });
-  }
-});
+app.use(
+  '/api/auth',
+  createAuthRouter({
+    extractAuthUser,
+    checkRateLimit,
+    authRateLimitMap,
+    allowedOrigins: ALLOWED_ORIGINS,
+    devOrigins: DEV_ORIGINS
+  })
+);
+
+app.use(
+  '/api',
+  createBillingRouter({
+    extractAuthUser
+  })
+);
+
+app.use(
+  '/api/did',
+  createDidRouter({
+    extractAuthUser,
+    checkRateLimit,
+    evaluationRateLimitMap
+  })
+);
 
 /**
  * Phase 5.5H.12F.2: AI Factory Generation Abuse Protection, Module Isolation & Lifecycle Gates
@@ -9493,44 +8600,7 @@ async function startServer() {
     return res.status(404).send('robots.txt not found');
   });
 
-  // Bind HTTP listener immediately so port 3000 is open and health probes succeed without waiting for Vite warmup
-  const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[BandSprint] Server listening on http://0.0.0.0:${PORT} (mode: ${isProduction ? 'production' : 'development'})`);
-  });
-
-  server.on('error', (err: any) => {
-    if (err.code === 'EADDRINUSE') {
-      console.warn(`[BandSprint] Port ${PORT} busy, retrying in 1s...`);
-      setTimeout(() => {
-        try {
-          server.close();
-        } catch {}
-        server.listen(PORT, '0.0.0.0');
-      }, 1000);
-    } else {
-      console.error('[BandSprint] Server error:', err);
-    }
-  });
-
   let activeViteServer: any = null;
-
-  const gracefulShutdown = (signal: string) => {
-    console.log(`[BandSprint] ${signal} signal received: closing HTTP and Vite servers`);
-    const finish = () => {
-      server.close(() => {
-        process.exit(0);
-      });
-      setTimeout(() => process.exit(0), 2500).unref();
-    };
-    if (activeViteServer && typeof activeViteServer.close === 'function') {
-      Promise.resolve(activeViteServer.close()).catch(() => {}).finally(finish);
-    } else {
-      finish();
-    }
-  };
-
-  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
   try {
     if (!isProduction) {
@@ -9574,6 +8644,11 @@ async function startServer() {
         }
       };
 
+      // Ensure unmatched /api/* endpoints return JSON 404 instead of Vite's SPA index.html
+      app.all('/api/*', (_req, res) => {
+        res.status(404).json({ error: 'API endpoint not found' });
+      });
+
       app.use(async (req, res, next) => {
         try {
           const vite = await getViteServer();
@@ -9595,10 +8670,6 @@ async function startServer() {
           if (fs.existsSync(indexPath)) {
             let template = fs.readFileSync(indexPath, 'utf-8');
             template = await vite.transformIndexHtml(url, template);
-            if (!template.includes('/@react-refresh') && !template.includes('$RefreshReg$')) {
-              const preambleScript = `\n    <script type="module">\n      import { injectIntoGlobalHook } from "/@react-refresh";\n      injectIntoGlobalHook(window);\n      window.$RefreshReg$ = () => {};\n      window.$RefreshSig$ = () => (type) => type;\n    </script>`;
-              template = template.replace('<head>', `<head>${preambleScript}`);
-            }
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
@@ -9645,6 +8716,66 @@ async function startServer() {
   } catch (err) {
     console.error('[BandSprint] Fatal error configuring middleware in startServer:', err);
   }
+
+  // Bind HTTP listener immediately after synchronous middleware registration so port 3000 is open and health probes succeed without waiting for Vite warmup
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`[BandSprint] Server listening on http://${HOST}:${PORT} (mode: ${isProduction ? 'production' : 'development'})`);
+  });
+
+  let bindRetries = 0;
+  server.on('error', (err: any) => {
+    if (err.code === 'EADDRINUSE' && bindRetries < 15) {
+      bindRetries += 1;
+      const delayMs = Math.min(200 * bindRetries, 1000);
+      console.warn(`[BandSprint] Port ${PORT} busy (attempt ${bindRetries}/15), retrying in ${delayMs}ms...`);
+      setTimeout(() => {
+        if (!server.listening) {
+          server.listen(PORT, HOST);
+        }
+      }, delayMs);
+    } else {
+      console.error('[BandSprint] Server error:', err);
+    }
+  });
+
+  let isShuttingDown = false;
+  const gracefulShutdown = (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[BandSprint] ${signal} signal received: closing HTTP and Vite servers`);
+
+    // Release listening port and drop idle/keep-alive sockets immediately so restarts never hit EADDRINUSE
+    const closeHttp = new Promise<void>((resolve) => {
+      try {
+        server.close(() => resolve());
+        if (typeof (server as any).closeIdleConnections === 'function') {
+          (server as any).closeIdleConnections();
+        }
+        if (typeof (server as any).closeAllConnections === 'function') {
+          (server as any).closeAllConnections();
+        }
+      } catch {
+        resolve();
+      }
+    });
+
+    const closeVite =
+      activeViteServer && typeof activeViteServer.close === 'function'
+        ? Promise.resolve(activeViteServer.close()).catch(() => {})
+        : Promise.resolve();
+
+    setTimeout(() => process.exit(0), 600).unref();
+    Promise.all([closeHttp, closeVite]).finally(() => process.exit(0));
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('unhandledRejection', (reason) => {
+    console.error('[BandSprint] Unhandled promise rejection:', reason);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[BandSprint] Uncaught exception:', err);
+  });
 }
 
 if (!process.argv[1]?.includes('testSuite') && !process.env.NODE_TEST_CONTEXT && !process.argv.some(arg => arg.includes('--test'))) {

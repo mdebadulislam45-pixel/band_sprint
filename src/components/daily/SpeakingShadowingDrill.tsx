@@ -17,7 +17,9 @@ import { SpeechRecognitionService } from '../../services/SpeechRecognitionServic
 import { audioManager } from '../../services/AudioManager';
 import { addMistake } from '../../utils/vaultStorage';
 import { speakBritish } from '../../utils/britishVoice';
+import { speakBanglaCue } from '../../utils/banglaSpeech';
 import { getStoredSessionToken } from '../../services/authService';
+import { withBarnabyThinking } from '../../utils/barnabyStateEngine';
 
 export interface PronunciationWordIssue {
   word: string;
@@ -328,17 +330,21 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const resp = await fetch('/api/evaluate-pronunciation', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          audioBase64,
-          mimeType: blob.type || 'audio/webm',
-          transcript: `${transcript} ${interimText}`.trim(),
-          targetPhrases: card.targetPhrases,
-          prompt: `${card.topicTitle}: ${card.cuePrompt}`
-        })
-      });
+      const resp = await withBarnabyThinking(
+        () =>
+          fetch('/api/evaluate-pronunciation', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              audioBase64,
+              mimeType: blob.type || 'audio/webm',
+              transcript: `${transcript} ${interimText}`.trim(),
+              targetPhrases: card.targetPhrases,
+              prompt: `${card.topicTitle}: ${card.cuePrompt}`
+            })
+          }),
+        'pronunciation_audit'
+      );
 
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok || typeof data.pronunciationBand !== 'number') {
@@ -582,9 +588,26 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
               {pronunciationAudit.claritySummaryEn}
             </p>
             {pronunciationAudit.claritySummaryBn && (
-              <p className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium leading-relaxed">
-                <strong>বাংলা উচ্চারণ বিশ্লেষণ:</strong> {pronunciationAudit.claritySummaryBn}
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium leading-relaxed flex-1 min-w-[200px]">
+                  <strong>বাংলা উচ্চারণ বিশ্লেষণ:</strong> {pronunciationAudit.claritySummaryBn}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakBanglaCue(
+                      pronunciationAudit.claritySummaryBn,
+                      pronunciationAudit.claritySummaryEn
+                    )
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  title="বাংলা উচ্চারণ বিশ্লেষণ শুনুন"
+                  aria-label="Listen to Bangla pronunciation analysis"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>শুনুন (বাংলা)</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -690,18 +713,30 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
           </div>
 
           <div className="p-3 rounded-xl bg-white dark:bg-[#11201E] border border-[#1F8A70]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-            <p className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium leading-relaxed">
+            <p className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium leading-relaxed flex-1">
               <strong>বাংলা কোচ:</strong> {analysis.banglaFeedback}
             </p>
-            <button
-              type="button"
-              onClick={handleSaveFluencyGap}
-              disabled={savedTrap}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] disabled:opacity-60 text-[#0F4C45] dark:text-[#6EE7B7] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              {savedTrap ? <Check className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
-              <span>{savedTrap ? 'Queued in Daily Sprint' : 'Save to Daily Sprint'}</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => speakBanglaCue(analysis.banglaFeedback)}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                title="বাংলা কোচের ফিডব্যাক শুনুন"
+                aria-label="Listen to Bangla Coach feedback"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>শুনুন</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveFluencyGap}
+                disabled={savedTrap}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] disabled:opacity-60 text-[#0F4C45] dark:text-[#6EE7B7] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                {savedTrap ? <Check className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
+                <span>{savedTrap ? 'Queued in Daily Sprint' : 'Save to Daily Sprint'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -13,6 +13,7 @@ import {
 } from '../utils/scoringIntegrity';
 import { Task1VisualPromptStudio } from './writing/Task1VisualPromptStudio';
 import { loadActiveLabDrafts, saveActiveLabDrafts } from '../services/adaptivePreferencesStore';
+import { withBarnabyThinking } from '../utils/barnabyStateEngine';
 
 /**
  * Pure parser for /api/evaluate-writing responses used by AIMockSuite.
@@ -414,15 +415,19 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const resp = await fetch('/api/evaluate-writing', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          essayText,
-          prompt,
-          testType
-        })
-      });
+      const resp = await withBarnabyThinking(
+        () =>
+          fetch('/api/evaluate-writing', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              essayText,
+              prompt,
+              testType
+            })
+          }),
+        'ai_mock_writing'
+      );
 
       const data = await resp.json().catch(() => null);
       result = parseAIMockWritingResponse({

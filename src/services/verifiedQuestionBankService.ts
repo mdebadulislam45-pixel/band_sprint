@@ -8,12 +8,23 @@ import {
   updateDoc,
   where
 } from 'firebase/firestore';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { withBarnabyThinking } from '../utils/barnabyStateEngine';
 
-// Configure pdf.js browser worker cleanly via Vite asset URL
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
+async function loadPdfJs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = (async () => {
+      const [pdfjsLib, workerMod] = await Promise.all([
+        import('pdfjs-dist'),
+        import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+      ]);
+      pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
+      return pdfjsLib;
+    })();
+  }
+  return pdfjsPromise;
+}
 
 export type VerifiedModule = 'reading' | 'listening' | 'writing' | 'speaking';
 export type VerifiedExamTrack = 'Academic' | 'General Training';
@@ -319,12 +330,16 @@ export async function generateVerifiedDrillViaApi(
   externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
 
   try {
-    const res = await fetch('/api/questions/generate-verified-drill', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(req),
-      signal: controller.signal
-    });
+    const res = await withBarnabyThinking(
+      () =>
+        fetch('/api/questions/generate-verified-drill', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(req),
+          signal: controller.signal
+        }),
+      'generate_verified_drill'
+    );
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.drill) {
@@ -449,7 +464,7 @@ export function markQuestionCompleted(
  * ============================================================================ */
 
 export async function inspectPdfFile(file: File): Promise<{ pageCount: number; fileName: string }> {
-  const arrayBuffer = await file.arrayBuffer();
+  const [pdfjsLib, arrayBuffer] = await Promise.all([loadPdfJs(), file.arrayBuffer()]);
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdf = await loadingTask.promise;
   const pageCount = pdf.numPages;
@@ -464,7 +479,7 @@ export async function extractTextFromPdfFile(
   startPage: number,
   endPage: number
 ): Promise<{ text: string; pagesExtracted: number; totalPages: number }> {
-  const arrayBuffer = await file.arrayBuffer();
+  const [pdfjsLib, arrayBuffer] = await Promise.all([loadPdfJs(), file.arrayBuffer()]);
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdf = await loadingTask.promise;
   const totalPages = pdf.numPages;

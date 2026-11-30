@@ -35,6 +35,7 @@ export interface VocabularyEntry {
 }
 
 import { MASTER_1000_VOCAB_DATABASE } from './masterVocabDatabase';
+import { IELTS_LISTENING_1200_WORDS } from './ieltsListening1200Words';
 
 const CORE_VOCABULARY_ENTRIES: VocabularyEntry[] = [
   {
@@ -1731,6 +1732,28 @@ function buildCompleteVocabularyData(): VocabularyEntry[] {
         ...(m.collocations ? { collocations: m.collocations } : {}),
         ...(m.commonMistakes ? { warning: m.commonMistakes } : {}),
         ...(m.ieltsUsage ? { ielts_usage: m.ieltsUsage } : {})
+      });
+    }
+  }
+  for (const l of IELTS_LISTENING_1200_WORDS) {
+    const key = l.word.toLowerCase();
+    if (!seenWords.has(key)) {
+      seenWords.add(key);
+      mapped.push({
+        id: l.id,
+        word: l.word,
+        meaning_bn: `${l.categoryBn} (${l.category})`,
+        pronunciation_bn: l.word,
+        definition: `High-frequency IELTS ${l.sectionTag} term from the 1,200 Most Commonly Repeated Listening Words (${l.category}).`,
+        synonyms: [l.category, l.sectionTag],
+        antonyms: [],
+        example: l.dictationSentence,
+        level: l.cefr,
+        topic: l.vocabTopic,
+        category: l.word.includes(' ') ? 'phrase' : 'word',
+        part_of_speech: l.word.includes(' ') ? 'Listening Phrase' : 'Listening Word',
+        ielts_usage: `${l.sectionTag} · 1,200 IELTS Listening Words (${l.category})`,
+        warning: 'Check exact spelling (double letters, silent letters, and hyphens) in IELTS Listening gap-fill answers.'
       });
     }
   }

@@ -424,7 +424,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
   // Full Split-Screen CD-IELTS Runner for any Blind-Verified Drill
   if (activeVerifiedDrill) {
     return (
-      <div className="w-full max-w-6xl mx-auto">
+      <div className="w-full min-h-[calc(100dvh-7rem)]">
         <VerifiedDrillPlayer
           drill={activeVerifiedDrill}
           onBack={() => setActiveVerifiedDrill(null)}
@@ -436,7 +436,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
   }
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 animate-fade-in pb-16">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-16">
       {/* Editorial Pine Hero Banner */}
       <div className="bg-[#0F4C45] dark:bg-[#0D3833] text-white p-6 sm:p-7 rounded-2xl border border-[#1F8A70]/35 shadow-sm flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5">

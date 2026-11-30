@@ -384,8 +384,9 @@ export function evaluateAchievements(
           (ev.record.totalQuestions > 0 && ev.record.correctCount === ev.record.totalQuestions))
     );
 
-  // Speaking highest score (strictly from validated evaluated Speaking)
+  // Speaking & Writing highest scores (strictly from validated evaluated history)
   const highestSpeakingBand = historyAgg.skills.speaking.best ?? 0;
+  const highestWritingBand = historyAgg.skills.writing.best ?? 0;
 
   // Overall accuracy
   const totalAttempted =
@@ -751,6 +752,20 @@ export function evaluateAchievements(
       unit: 'words',
       xpReward: 450,
       howToEarn: 'Write and submit essays in the Writing Lab or timed Mock Test.'
+    },
+    {
+      id: 'writing_band_75',
+      title: 'Writing Score 7.5+',
+      subtitle: 'Band 7.5+ Essay Mastery',
+      description: 'Earn Band 7.5 or higher on an evaluated IELTS Writing Task 1 or Task 2 submission.',
+      category: 'writing',
+      tier: 'gold',
+      iconName: 'PenTool',
+      milestoneGoal: 7.5,
+      currentValue: highestWritingBand,
+      unit: 'Band',
+      xpReward: 700,
+      howToEarn: 'Score Band 7.5 or higher in the Writing Lab or a Full Mock Exam.'
     }
   ];
 

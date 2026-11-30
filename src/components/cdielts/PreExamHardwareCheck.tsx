@@ -35,7 +35,7 @@ interface PreExamHardwareCheckProps {
   onClose: () => void;
   onProceedToExam: () => void;
   testTitle?: string;
-  moduleType?: 'reading' | 'listening' | 'full_mock' | 'speaking';
+  moduleType?: 'reading' | 'listening' | 'writing' | 'full_mock' | 'speaking';
 }
 
 export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
@@ -386,8 +386,9 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
   const meterPercent = Math.max(0, Math.min(100, ((currentDecibels + 60) / 60) * 100));
   const activeSegments = Math.round((meterPercent / 100) * 20);
 
+  const needsAudioCheck = moduleType === 'listening' || moduleType === 'full_mock' || moduleType === 'speaking';
   const canProceed =
-    hasTestedAudio &&
+    (hasTestedAudio || !needsAudioCheck) &&
     (hasTestedMic || moduleType !== 'speaking') &&
     confirmedRules;
 
@@ -714,7 +715,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
 
         {/* ================= 3. FOOTER ACTIONS ================= */}
         <footer
-          className={`px-4 sm:px-6 py-3 border-t-2 ${theme.border} ${theme.headerBg} flex items-center justify-between shrink-0 font-mono`}
+          className={`px-4 sm:px-6 py-3 border-t-2 ${theme.border} ${theme.headerBg} flex flex-wrap items-center justify-between gap-2 shrink-0 font-mono`}
         >
           <button
             type="button"
@@ -722,23 +723,33 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
               stopLiveMicMonitoring();
               onClose();
             }}
-            className="px-4 py-2 text-xs font-bold text-gray-300 hover:text-white border border-gray-600 hover:bg-gray-800 cursor-pointer"
+            className="px-4 py-2 text-xs font-bold text-gray-300 hover:text-white border border-gray-600 hover:bg-gray-800 cursor-pointer rounded-md"
           >
-            Cancel & Exit
+            Cancel &amp; Exit
           </button>
 
-          <button
-            type="button"
-            disabled={!canProceed}
-            onClick={handleEnterFullscreenAndStart}
-            className={`px-6 py-2.5 text-xs sm:text-sm font-bold uppercase transition flex items-center gap-2 cursor-pointer rounded-md ${
-              canProceed ? 'bg-[#F4A62A] hover:bg-[#D0891F] text-[#0E1F1E]' : 'bg-white/15 text-white/50 cursor-not-allowed'
-            }`}
-          >
-            <Maximize2 className="w-4 h-4" />
-            <span>Launch Practice Exam Workstation</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleEnterFullscreenAndStart}
+              className="px-4 py-2.5 text-xs font-bold text-white/90 hover:text-white border border-white/30 hover:bg-white/10 transition cursor-pointer rounded-md"
+            >
+              Skip Check &amp; Launch Now
+            </button>
+
+            <button
+              type="button"
+              disabled={!canProceed}
+              onClick={handleEnterFullscreenAndStart}
+              className={`px-5 py-2.5 text-xs sm:text-sm font-bold uppercase transition flex items-center gap-2 cursor-pointer rounded-md ${
+                canProceed ? 'bg-[#F4A62A] hover:bg-[#D0891F] text-[#0E1F1E]' : 'bg-white/15 text-white/50 cursor-not-allowed'
+              }`}
+            >
+              <Maximize2 className="w-4 h-4" />
+              <span>Launch Exam Workstation</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </footer>
       </div>
     </div>

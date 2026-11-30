@@ -314,7 +314,7 @@ export const BarnabyDragonAvatar: React.FC<BarnabyDragonAvatarProps> = ({
       aria-label={`Barnaby — ${meta.ariaStatus}`}
       className={`relative inline-flex items-center justify-center shrink-0 select-none ${SIZE_CLASSES[size]} ${FRAME_CLASSES[framed]} ${className}`}
     >
-      <div className={`w-full h-full ${facing === 'left' ? '-scale-x-100' : ''}`}>
+      <div className="w-full h-full">
         <BarnabyRig
           expression={expression}
           mode={mode}
@@ -329,8 +329,10 @@ export const BarnabyDragonAvatar: React.FC<BarnabyDragonAvatarProps> = ({
               ? 'focused'
               : 'idle'
           }
+          facingDirection={facing === 'left' ? 'left' : 'right'}
           isSpeaking={isSpeaking && !paused}
           interactive={!paused}
+          lightweightBadge={size === 'xs' || size === 'sm'}
           testId={`${testId}-rig`}
         />
       </div>

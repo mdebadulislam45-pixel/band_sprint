@@ -280,7 +280,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   }, [diagnostic, activeSession, weakestLabel, targetBand, surveyWeakest, dailyPaceMins]);
 
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-6 pb-24 md:pb-16 select-none animate-fade-in">
+    <div className="w-full space-y-6 pb-24 md:pb-16 select-none animate-fade-in">
       {/* =====================================================================
           1. FOCUSED COMMAND HEADER (Single Dominant Focal Anchor)
       ===================================================================== */}

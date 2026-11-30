@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -21,6 +21,7 @@ import {
 import { IELTS_GRAMMAR_DATA, GRAMMAR_CATEGORIES, GrammarRule } from '../../data/grammarData';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
+import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
 
 interface GrammarLabPageProps {
   onBack: () => void;
@@ -35,6 +36,7 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedQuizId, setExpandedQuizId] = useState<string | null>(null);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
+  const correctStreakRef = useRef(0);
 
   const filteredRules = IELTS_GRAMMAR_DATA.filter((rule) => {
     const matchCategory = selectedCategory === 'All' || rule.category === selectedCategory;
@@ -76,16 +78,30 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
   const handleSelectAnswer = (ruleId: string, optionIdx: number, correctIdx: number) => {
     setSelectedAnswers((prev) => ({ ...prev, [ruleId]: optionIdx }));
     if (optionIdx === correctIdx) {
+      const nextStreak = correctStreakRef.current + 1;
+      correctStreakRef.current = nextStreak;
       soundManager.playSuccess();
       onShowToast('Correct! Great grammatical precision.');
+      triggerBarnabyPerformanceReaction({
+        lab: 'Grammar Lab',
+        outcome: nextStreak >= 3 ? 'streak' : 'correct',
+        streakCount: nextStreak
+      });
     } else {
+      const brokenStreak = correctStreakRef.current;
+      correctStreakRef.current = 0;
       soundManager.playBeep(400, 0.08);
       onShowToast('Incorrect option. Review the explanation below.');
+      triggerBarnabyPerformanceReaction({
+        lab: 'Grammar Lab',
+        outcome: 'wrong',
+        brokenStreak
+      });
     }
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-6 animate-fade-in pb-16">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-16">
       {/* Top Bar with Back Button & Breadcrumbs */}
       <div className="flex items-center justify-between gap-3">
         <button

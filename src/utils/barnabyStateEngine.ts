@@ -1,17 +1,160 @@
 import type {
   BarnabyAuraTone,
   BarnabyCanonicalPose,
+  BarnabyEmoteEventDetail,
+  BarnabyEmoteId,
   BarnabyExpression,
   BarnabyExpressionConfig,
   BarnabyMode,
   BarnabyVisibilitySetting,
 } from '../types/barnaby';
+import { recordLabScoreAndCheckPersonalBest } from './barnabyPerformanceFlair';
 import type { BarnabyPoseState } from './getBarnabyState';
 
 export const BARNABY_VISIBILITY_STORAGE_KEY = 'bandsprint_barnaby_visibility_v1';
 export const BARNABY_VISIBILITY_EVENT = 'bandsprint_barnaby_visibility_updated';
+export const BARNABY_FOCUS_MODE_STORAGE_KEY = 'bandsprint_barnaby_focus_mode_v1';
+export const BARNABY_FOCUS_MODE_EVENT = 'bandsprint_barnaby_focus_mode_updated';
 export const BARNABY_CELEBRATION_EVENT = 'bandsprint_barnaby_celebration_triggered';
 export const BARNABY_CELEBRATION_DURATION_MS = 4000;
+export const BARNABY_EMOTE_EVENT = 'bandsprint_barnaby_emote_triggered';
+export const BARNABY_EXAMINER_SPEAKING_EVENT = 'bandsprint_examiner_speaking';
+export const BARNABY_USER_AFFIRMATION_EVENT = 'bandsprint_user_affirmation';
+export const BARNABY_THINKING_EVENT = 'bandsprint_barnaby_thinking';
+
+export interface BarnabyExaminerSpeakingDetail {
+  speaking: boolean;
+  source?: string;
+  speakerId?: string;
+  text?: string;
+  simulatedDurationMs?: number;
+}
+
+export interface BarnabyUserAffirmationDetail {
+  label?: string;
+  source?: string;
+}
+
+export interface BarnabyThinkingDetail {
+  thinking: boolean;
+  source?: string;
+  label?: string;
+}
+
+export function estimateSimulatedSpeechMs(text?: string | null): number {
+  const words = (text || '').trim().split(/\s+/).filter(Boolean).length;
+  if (words <= 0) return 2800;
+  return Math.max(2000, Math.min(5400, Math.round((words / 2.6) * 1000)));
+}
+
+export function notifyExaminerFeedbackSpeaking(
+  detail: BarnabyExaminerSpeakingDetail
+): void {
+  if (typeof window === 'undefined') return;
+  const simulatedDurationMs =
+    detail.speaking && detail.simulatedDurationMs === undefined
+      ? estimateSimulatedSpeechMs(detail.text)
+      : detail.simulatedDurationMs;
+  window.dispatchEvent(
+    new CustomEvent<BarnabyExaminerSpeakingDetail>(BARNABY_EXAMINER_SPEAKING_EVENT, {
+      detail: {
+        ...detail,
+        simulatedDurationMs,
+      },
+    })
+  );
+}
+
+export function notifyUserAffirmation(label?: string, source?: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<BarnabyUserAffirmationDetail>(BARNABY_USER_AFFIRMATION_EVENT, {
+      detail: { label, source },
+    })
+  );
+}
+
+export function notifyBarnabyThinking(
+  thinking: boolean,
+  source?: string,
+  label?: string
+): void {
+  if (typeof window === 'undefined') return;
+  const win = window as unknown as Record<string, unknown>;
+  const currentCount =
+    typeof win.__BANDSPRINT_BARNABY_THINKING_COUNT__ === 'number'
+      ? (win.__BANDSPRINT_BARNABY_THINKING_COUNT__ as number)
+      : 0;
+  const nextCount = thinking ? currentCount + 1 : Math.max(0, currentCount - 1);
+  win.__BANDSPRINT_BARNABY_THINKING_COUNT__ = nextCount;
+  const isThinking = nextCount > 0;
+  win.__BANDSPRINT_BARNABY_THINKING__ = isThinking;
+  window.dispatchEvent(
+    new CustomEvent<BarnabyThinkingDetail>(BARNABY_THINKING_EVENT, {
+      detail: { thinking: isThinking, source, label },
+    })
+  );
+}
+
+export function getGlobalBarnabyThinking(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as Record<string, unknown>;
+  return Boolean(win.__BANDSPRINT_BARNABY_THINKING__);
+}
+
+export async function withBarnabyThinking<T>(
+  task: () => Promise<T>,
+  source?: string,
+  label?: string
+): Promise<T> {
+  notifyBarnabyThinking(true, source, label);
+  try {
+    return await task();
+  } finally {
+    notifyBarnabyThinking(false, source, label);
+  }
+}
+
+export const BARNABY_EMOTE_META: Record<
+  BarnabyEmoteId,
+  {
+    label: string;
+    expression: BarnabyExpression;
+    defaultDurationMs: number;
+    auraTone: BarnabyAuraTone;
+  }
+> = {
+  celebrating: {
+    label: 'Celebrating',
+    expression: 'celebrating',
+    defaultDurationMs: 4200,
+    auraTone: 'gold',
+  },
+  proud: {
+    label: 'Proud',
+    expression: 'proud',
+    defaultDurationMs: 3200,
+    auraTone: 'gold',
+  },
+  thinking: {
+    label: 'Thinking',
+    expression: 'thinking',
+    defaultDurationMs: 3800,
+    auraTone: 'lavender',
+  },
+  encouraging: {
+    label: 'Encouraging',
+    expression: 'encouraging',
+    defaultDurationMs: 3600,
+    auraTone: 'emerald',
+  },
+  surprised: {
+    label: 'Trap Alert',
+    expression: 'surprised',
+    defaultDurationMs: 3200,
+    auraTone: 'lavender',
+  },
+};
 
 const AURA_STYLES: Record<
   BarnabyAuraTone,
@@ -219,6 +362,32 @@ export function setBarnabyVisibility(setting: BarnabyVisibilitySetting): void {
   }
 }
 
+export function getBarnabyFocusMode(): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  try {
+    return localStorage.getItem(BARNABY_FOCUS_MODE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setBarnabyFocusMode(enabled: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(BARNABY_FOCUS_MODE_STORAGE_KEY, String(enabled));
+    }
+  } catch {
+    // ignore storage write errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<boolean>(BARNABY_FOCUS_MODE_EVENT, {
+        detail: enabled,
+      })
+    );
+  }
+}
+
 export function triggerBarnabyCelebration(reason?: string): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(
@@ -232,4 +401,134 @@ export function triggerBarnabyCelebration(reason?: string): void {
       }
     )
   );
+}
+
+export function triggerBarnabyEmote(detail: BarnabyEmoteEventDetail): void {
+  if (typeof window === 'undefined') return;
+  const meta = BARNABY_EMOTE_META[detail.emote];
+  window.dispatchEvent(
+    new CustomEvent<BarnabyEmoteEventDetail>(BARNABY_EMOTE_EVENT, {
+      detail: {
+        ...detail,
+        durationMs: detail.durationMs ?? meta.defaultDurationMs,
+        intensity: detail.intensity ?? 'normal',
+      },
+    })
+  );
+}
+
+export interface BarnabyPerformanceReactionInput {
+  lab: string;
+  outcome: 'correct' | 'wrong' | 'hint' | 'thinking' | 'streak' | 'summary';
+  streakCount?: number;
+  brokenStreak?: number;
+  scorePct?: number;
+  bandScore?: number;
+  detailText?: string;
+}
+
+/**
+ * Translates real practice-lab user performance into a specific 3D Barnaby emote
+ * (celebrating, proud, thinking, encouraging, or surprised) with a concise coaching cue.
+ */
+export function triggerBarnabyPerformanceReaction(
+  input: BarnabyPerformanceReactionInput
+): BarnabyEmoteId {
+  const { lab, outcome, streakCount = 0, brokenStreak = 0, scorePct, bandScore, detailText } = input;
+
+  let emote: BarnabyEmoteId = 'proud';
+  let message = detailText;
+  let intensity: BarnabyEmoteEventDetail['intensity'] = 'normal';
+
+  if (outcome === 'streak' || (outcome === 'correct' && streakCount >= 3)) {
+    emote = 'celebrating';
+    intensity = 'high';
+    message =
+      detailText ||
+      `${streakCount >= 3 ? `${streakCount} in a row` : 'Hot streak'} in ${lab}! Band 8.5 focus!`;
+  } else if (outcome === 'summary') {
+    const newPersonalBest = recordLabScoreAndCheckPersonalBest({
+      labKey: lab,
+      labLabel: lab,
+      bandScore,
+      scorePct,
+    });
+    const isHighBand = typeof bandScore === 'number' && bandScore >= 7.0;
+    const isHighPct = typeof scorePct === 'number' && scorePct >= 75;
+    const isSolidBand = typeof bandScore === 'number' && bandScore >= 6.0;
+    const isSolidPct = typeof scorePct === 'number' && scorePct >= 55;
+
+    if (newPersonalBest || isHighBand || isHighPct) {
+      emote = 'celebrating';
+      intensity = 'high';
+      const metric =
+        typeof bandScore === 'number'
+          ? `Band ${bandScore.toFixed(1)}`
+          : typeof scorePct === 'number'
+          ? `${scorePct}%`
+          : 'top marks';
+      message =
+        detailText ||
+        (newPersonalBest
+          ? `New personal high in ${lab} (${metric})! Performance flair unlocked!`
+          : `Outstanding ${lab} score (${metric})! Keep this momentum rolling.`);
+    } else if (isSolidBand || isSolidPct) {
+      emote = 'proud';
+      intensity = 'normal';
+      const metric =
+        typeof bandScore === 'number'
+          ? `Band ${bandScore.toFixed(1)}`
+          : typeof scorePct === 'number'
+          ? `${scorePct}%`
+          : 'solid progress';
+      message = detailText || `Solid ${lab} run (${metric}). Review the missed traps to push higher.`;
+    } else {
+      emote = 'encouraging';
+      intensity = 'normal';
+      const metric =
+        typeof bandScore === 'number'
+          ? `Band ${bandScore.toFixed(1)}`
+          : typeof scorePct === 'number'
+          ? `${scorePct}%`
+          : 'this round';
+      message =
+        detailText ||
+        `Good diagnostic effort in ${lab} (${metric}). Every trap spotted now saves exam marks!`;
+    }
+  } else if (outcome === 'correct') {
+    emote = 'proud';
+    intensity = 'normal';
+    message = detailText || `Spot-on in ${lab}! Clean Band 8+ accuracy.`;
+  } else if (outcome === 'hint' || outcome === 'thinking') {
+    emote = 'thinking';
+    intensity = 'subtle';
+    message =
+      detailText ||
+      (outcome === 'hint'
+        ? `Let's examine the clue together in ${lab}.`
+        : `Analyzing your ${lab} response carefully...`);
+  } else if (outcome === 'wrong') {
+    if (brokenStreak >= 3) {
+      emote = 'surprised';
+      intensity = 'normal';
+      message =
+        detailText ||
+        `Whoa—tricky IELTS distractor broke a ${brokenStreak}-streak! Check the trap cue.`;
+    } else {
+      emote = 'encouraging';
+      intensity = 'normal';
+      message =
+        detailText ||
+        `Close one in ${lab}! Review the pattern and nail the next one.`;
+    }
+  }
+
+  triggerBarnabyEmote({
+    emote,
+    lab,
+    message,
+    intensity,
+  });
+
+  return emote;
 }

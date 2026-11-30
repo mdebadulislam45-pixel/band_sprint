@@ -33,15 +33,6 @@ import {
   switchActiveUser,
   exportAllUserData
 } from '../../utils/userStorage';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
-import {
-  getPreferredVoiceGender,
-  setPreferredVoiceGender,
-  getPreferredAccent,
-  setPreferredAccent,
-  OfficialIELTSAccent,
-  ACCENT_METADATA
-} from '../../config/voiceConfig';
 import { soundManager } from '../../utils/audioEffects';
 import { logoutCandidate } from '../../services/authService';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
@@ -92,7 +83,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onLogout,
   subpage
 }) => {
-  const [isPlayingVoice, setIsPlayingVoice] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isAccentModalOpen, setIsAccentModalOpen] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
@@ -132,8 +122,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [editExamDate, setEditExamDate] = useState(safeExamDate);
   const [newPassword, setNewPassword] = useState('');
 
-  const [voiceGender, setVoiceGender] = useState<'male' | 'female'>(() => getPreferredVoiceGender());
-  const [activeVoicePlaying, setActiveVoicePlaying] = useState<'male' | 'female' | null>(null);
   const [barnabyVisibility, setBarnabyVisibilityState] = useState<BarnabyVisibilitySetting>(() =>
     getBarnabyVisibility()
   );
@@ -150,63 +138,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         : 'Hidden / Focus Only';
     onShowToast(`Barnaby Companion visibility set to ${label}.`);
   };
-
-  const handleSelectVoiceGender = (gender: 'male' | 'female') => {
-    setVoiceGender(gender);
-    setPreferredVoiceGender(gender);
-    onShowToast(`Default examiner voice set to British ${gender === 'female' ? 'Female (Dr. Clara Sterling)' : 'Male (Arthur Davies)'}.`);
-  };
-
-  const handleTestVoice = (overrideGender?: 'male' | 'female') => {
-    const targetGender = overrideGender || voiceGender;
-    if (activeVoicePlaying === targetGender) {
-      stopSpeech();
-      setActiveVoicePlaying(null);
-      setIsPlayingVoice(false);
-      return;
-    }
-    stopSpeech();
-    setActiveVoicePlaying(targetGender);
-    setIsPlayingVoice(true);
-
-    if (targetGender === 'female') {
-      speakBritish(
-        "Good afternoon. I am Dr. Clara Sterling, your IELTS speaking examiner. Natural British Received Pronunciation is active with clear acoustic delivery.",
-        {
-          speakerId: 'speaker_05',
-          gender: 'female',
-          deliveryProfile: 'natural_conversation',
-          onEnd: () => {
-            setActiveVoicePlaying(null);
-            setIsPlayingVoice(false);
-          },
-          onError: () => {
-            setActiveVoicePlaying(null);
-            setIsPlayingVoice(false);
-          }
-        }
-      );
-    } else {
-      speakBritish(
-        "Good afternoon. I am Arthur Davies, your AI IELTS speaking examiner. Natural British Received Pronunciation is active.",
-        {
-          speakerId: 'speaker_04',
-          gender: 'male',
-          deliveryProfile: 'natural_conversation',
-          onEnd: () => {
-            setActiveVoicePlaying(null);
-            setIsPlayingVoice(false);
-          },
-          onError: () => {
-            setActiveVoicePlaying(null);
-            setIsPlayingVoice(false);
-          }
-        }
-      );
-    }
-  };
-
-  const [preferredAccent, setPreferredAccentState] = useState<OfficialIELTSAccent>(() => getPreferredAccent());
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -295,7 +226,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     ];
 
     return (
-      <div className="w-full max-w-5xl mx-auto space-y-6 animate-fade-in pb-16">
+      <div className="w-full space-y-6 animate-fade-in pb-16">
         {/* Unified BandSprint Pine Header */}
         <section className="p-5 sm:p-7 rounded-2xl bg-[#0F4C45] text-white border border-[#0B3833] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
@@ -392,7 +323,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   // Subpage: Details / Settings / Subscription / Help
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-6 animate-fade-in pb-20 select-none">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-20 select-none">
       {/* Subpage Header Card */}
       <div className="bg-white dark:bg-[#101B32] rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-xs space-y-6">
 

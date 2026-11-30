@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  Moon,
   RotateCcw,
   Send,
   Sparkles,
@@ -21,6 +22,7 @@ import {
 import { BarnabyPoseState } from '../utils/getBarnabyState';
 import {
   poseToDefaultExpression,
+  setBarnabyFocusMode,
   triggerBarnabyCelebration,
 } from '../utils/barnabyStateEngine';
 import { askBarnabyCompanion, enforceBarnabyCompanionConstraints } from '../services/geminiService';
@@ -49,6 +51,15 @@ import {
   loadSelectedBarnabyFlair,
   saveSelectedBarnabyFlair,
 } from '../utils/barnabyFlair';
+import {
+  BARNABY_ANIMATION_BADGES,
+  BARNABY_BADGE_ANIM_UPDATED_EVENT,
+  isBarnabyBadgeAnimationUnlocked,
+  loadEquippedBarnabyBadgeAnimation,
+  saveEquippedBarnabyBadgeAnimation,
+  triggerBarnabyBadgeAnimationPreview,
+  type BarnabyBadgeAnimationId,
+} from '../utils/barnabyBadgeAnimations';
 
 export type BarnabyDrawerTab = 'coach' | 'warmup' | 'flair';
 
@@ -150,12 +161,19 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   const [warmupEvaluating, setWarmupEvaluating] = useState(false);
   const [warmupComplete, setWarmupComplete] = useState(false);
   const [isListeningMic, setIsListeningMic] = useState(false);
+  const [warmupMicLevel, setWarmupMicLevel] = useState(0);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
   const recognitionRef = useRef<any>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const micRafRef = useRef<number | null>(null);
 
-  // Flair Locker state
+  // Flair Locker & Badge Animations state
   const [selectedFlair, setSelectedFlair] = useState<BarnabyFlairId>(() =>
     loadSelectedBarnabyFlair()
+  );
+  const [equippedBadgeAnim, setEquippedBadgeAnim] = useState<BarnabyBadgeAnimationId>(() =>
+    loadEquippedBarnabyBadgeAnimation()
   );
   const [unlockedBadgesMap, setUnlockedBadgesMap] = useState<Record<string, number>>(
     () => loadAchievementsState().unlockedAtById
@@ -168,18 +186,26 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
-      setUnlockedBadgesMap(loadAchievementsState().unlockedAtById);
+      const map = loadAchievementsState().unlockedAtById;
+      setUnlockedBadgesMap(map);
       setSelectedFlair(loadSelectedBarnabyFlair());
+      setEquippedBadgeAnim(loadEquippedBarnabyBadgeAnimation(map));
     }
   }, [isOpen, initialTab]);
 
   useEffect(() => {
     const syncAchievements = () => {
-      setUnlockedBadgesMap(loadAchievementsState().unlockedAtById);
+      const map = loadAchievementsState().unlockedAtById;
+      setUnlockedBadgesMap(map);
       setSelectedFlair(loadSelectedBarnabyFlair());
+      setEquippedBadgeAnim(loadEquippedBarnabyBadgeAnimation(map));
     };
     window.addEventListener(ACHIEVEMENTS_SAVED_EVENT, syncAchievements);
-    return () => window.removeEventListener(ACHIEVEMENTS_SAVED_EVENT, syncAchievements);
+    window.addEventListener(BARNABY_BADGE_ANIM_UPDATED_EVENT, syncAchievements);
+    return () => {
+      window.removeEventListener(ACHIEVEMENTS_SAVED_EVENT, syncAchievements);
+      window.removeEventListener(BARNABY_BADGE_ANIM_UPDATED_EVENT, syncAchievements);
+    };
   }, []);
 
   // Countdown timer during active 60-second spoken warm-up
@@ -195,13 +221,83 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     return () => window.clearInterval(id);
   }, [warmupActive, warmupComplete, warmupSecondsLeft, isOpen]);
 
-  // Stop mic & speech cleanly on unmount / close
-  useEffect(() => {
-    if (!isOpen) {
-      stopWarmupMic();
-      stopSpeech();
+  const stopMicMeter = () => {
+    if (micRafRef.current !== null) {
+      cancelAnimationFrame(micRafRef.current);
+      micRafRef.current = null;
     }
-  }, [isOpen]);
+    if (micStreamRef.current) {
+      try {
+        micStreamRef.current.getTracks().forEach((track) => track.stop());
+      } catch {
+        // ignore
+      }
+      micStreamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      try {
+        void audioCtxRef.current.close();
+      } catch {
+        // ignore
+      }
+      audioCtxRef.current = null;
+    }
+    setWarmupMicLevel(0);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('bandsprint_barnaby_mic_level', {
+          detail: { level: 0, active: false },
+        })
+      );
+    }
+  };
+
+  const startMicMeter = async () => {
+    stopMicMeter();
+    if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx: AudioContext = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      source.connect(analyser);
+
+      const data = new Uint8Array(analyser.fftSize);
+      let lastEmit = 0;
+
+      const tick = (now: number) => {
+        if (!audioCtxRef.current) return;
+        if (now - lastEmit >= 48) {
+          lastEmit = now;
+          analyser.getByteTimeDomainData(data);
+          let sumSq = 0;
+          for (let i = 0; i < data.length; i++) {
+            const centered = (data[i] - 128) / 128;
+            sumSq += centered * centered;
+          }
+          const rms = Math.sqrt(sumSq / data.length);
+          const normalized = Math.min(1, Math.max(0, rms * 4.2));
+          setWarmupMicLevel(normalized);
+          window.dispatchEvent(
+            new CustomEvent('bandsprint_barnaby_mic_level', {
+              detail: { level: normalized, active: true },
+            })
+          );
+        }
+        micRafRef.current = requestAnimationFrame(tick);
+      };
+
+      micRafRef.current = requestAnimationFrame(tick);
+    } catch {
+      // SpeechRecognition can still operate even if raw audio meter permission is unavailable
+    }
+  };
 
   const stopWarmupMic = () => {
     if (recognitionRef.current) {
@@ -212,8 +308,23 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       }
       recognitionRef.current = null;
     }
+    stopMicMeter();
     setIsListeningMic(false);
   };
+
+  // Stop mic & speech cleanly on close or unmount
+  useEffect(() => {
+    if (!isOpen) {
+      stopWarmupMic();
+      stopSpeech();
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      stopWarmupMic();
+    };
+  }, []);
 
   const handleToggleMessageAudio = (msgId: string, text: string) => {
     if (isAvatarSpeaking && spokenMessageId === msgId) {
@@ -486,17 +597,21 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       setWarmupDraft(transcript.trim());
     };
     recognition.onerror = () => {
+      stopMicMeter();
       setIsListeningMic(false);
       setSpeechNotice('Microphone paused. You can tap the mic again or type your reply.');
     };
     recognition.onend = () => {
+      stopMicMeter();
       setIsListeningMic(false);
     };
     recognitionRef.current = recognition;
     setIsListeningMic(true);
+    void startMicMeter();
     try {
       recognition.start();
     } catch {
+      stopMicMeter();
       setIsListeningMic(false);
     }
   };
@@ -569,12 +684,12 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       data-testid="barnaby-tutor-drawer"
       data-barnaby-mode="companion"
     >
-      {/* Clean Subtle Backdrop */}
+      {/* Clean Subtle Backdrop (no backdrop-blur over WebGL canvas) */}
       <button
         type="button"
         aria-label="Close Ask Barnaby drawer"
         onClick={onClose}
-        className="fixed inset-0 bg-[#0E1F1E]/35 dark:bg-black/60 backdrop-blur-[2px] cursor-pointer"
+        className="fixed inset-0 bg-[#0E1F1E]/40 dark:bg-black/65 cursor-pointer"
       />
 
       {/* Non-Overlapping Slide-Over Panel */}
@@ -586,11 +701,24 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
               <BarnabyRig
                 expression={drawerExpression}
                 mode={pose === 'celebrating' ? 'celebration' : 'companion'}
+                felineBehavior={
+                  isReplying || warmupEvaluating
+                    ? 'thinking'
+                    : pose === 'celebrating'
+                    ? 'proud'
+                    : pose === 'encouraging'
+                    ? 'encouraging'
+                    : isAvatarSpeaking
+                    ? 'speaking'
+                    : 'idle'
+                }
                 animationState={
                   isReplying || warmupEvaluating
                     ? 'focused'
                     : pose === 'celebrating'
-                    ? 'celebratory'
+                    ? 'proud'
+                    : pose === 'encouraging'
+                    ? 'encouraging'
                     : isAvatarSpeaking
                     ? 'speaking'
                     : 'idle'
@@ -599,9 +727,12 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                   isReplying || warmupEvaluating
                     ? 'focused'
                     : pose === 'celebrating'
-                    ? 'celebratory'
+                    ? 'proud'
+                    : pose === 'encouraging'
+                    ? 'encouraging'
                     : 'neutral'
                 }
+                micLevel={warmupMicLevel}
                 spokenText={spokenMessageText}
                 speakSignal={speakSignal}
                 stopSpeakSignal={stopSpeakSignal}
@@ -610,7 +741,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                   setIsAvatarSpeaking(speaking);
                   if (!speaking) setSpokenMessageId(null);
                 }}
-                isSpeaking={isReplying || isAvatarSpeaking}
+                isSpeaking={isAvatarSpeaking}
                 interactive
                 canvasClassName="w-full h-full pointer-events-none select-none"
                 testId="barnaby-drawer-rig"
@@ -657,6 +788,21 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                 <span className="hidden sm:inline">Voice</span>
               </button>
             )}
+            <button
+              type="button"
+              data-testid="barnaby-drawer-focus-toggle"
+              onClick={() => {
+                soundManager.playBeep(440, 0.03);
+                setBarnabyFocusMode(true);
+                onClose();
+              }}
+              title="Enable Focus Mode (sleep Barnaby while studying)"
+              aria-label="Enable Focus Mode"
+              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-xl text-[11px] font-semibold border bg-[#F4F7F6] dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] border-[#134E41]/15 hover:bg-[#E5ECEA] dark:hover:bg-[#18302C] transition cursor-pointer shrink-0"
+            >
+              <Moon className="w-3.5 h-3.5 text-[#566664] dark:text-slate-400" />
+              <span className="hidden sm:inline">Focus</span>
+            </button>
             <button
               type="button"
               onClick={onClose}
@@ -1127,6 +1273,84 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                   </button>
                 );
               })}
+            </div>
+            <div className="pt-3 border-t border-[#134E41]/15 dark:border-[#1F8A70]/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="font-display text-xs font-bold text-[#0E1F1E] dark:text-white">
+                    Milestone Badge Animations
+                  </h4>
+                  <p className="text-[11px] text-[#566664] dark:text-slate-400">
+                    Unlock custom Barnaby motions via IELTS milestones.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigate('/progress/badges');
+                  }}
+                  className="text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <span>Full Gallery</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {BARNABY_ANIMATION_BADGES.map((badge) => {
+                  const unlocked = isBarnabyBadgeAnimationUnlocked(badge.id, unlockedBadgesMap);
+                  const equipped = equippedBadgeAnim === badge.id;
+                  return (
+                    <button
+                      key={badge.id}
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={() => {
+                        if (!unlocked) return;
+                        soundManager.playBeep(700, 0.05);
+                        const saved = saveEquippedBarnabyBadgeAnimation(
+                          equipped ? 'classic_calm' : badge.id,
+                          unlockedBadgesMap
+                        );
+                        setEquippedBadgeAnim(saved);
+                        if (saved !== 'classic_calm') {
+                          triggerBarnabyBadgeAnimationPreview(saved);
+                        }
+                        setPose('celebrating');
+                      }}
+                      className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between gap-3 ${
+                        equipped
+                          ? 'bg-[#0F4C45]/10 dark:bg-[#1F8A70]/20 border-[#0F4C45] dark:border-[#6EE7B7] cursor-pointer'
+                          : unlocked
+                          ? 'bg-[#F4F7F6] dark:bg-[#11201E] border-[#134E41]/15 dark:border-[#1F8A70]/30 hover:border-[#0F4C45] cursor-pointer'
+                          : 'bg-[#F7F9F8]/60 dark:bg-[#0B1514]/70 border-[#D3DDDA]/60 dark:border-[#1F8A70]/15 opacity-65 cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#0E1F1E] dark:text-white truncate">
+                          {badge.animationName}
+                        </div>
+                        <div className="text-[11px] text-[#566664] dark:text-slate-400 truncate">
+                          {badge.badgeTitle} · {badge.milestoneSubtitle}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-[11px] font-bold">
+                        {equipped ? (
+                          <span className="inline-flex items-center gap-1 text-[#0F4C45] dark:text-[#6EE7B7]">
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Active</span>
+                          </span>
+                        ) : unlocked ? (
+                          <span className="text-[#0F4C45] dark:text-[#F4A62A]">Equip</span>
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-slate-400" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

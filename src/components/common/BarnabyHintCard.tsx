@@ -108,6 +108,7 @@ export const BarnabyHintCard: React.FC<BarnabyHintCardProps> = ({
             mode={isCelebrating ? 'celebration' : 'tutor'}
             isSpeaking={phase === 'hint_attempt_1'}
             interactive
+            lightweightBadge
             className="w-full h-full p-0.5"
             testId="barnaby-hint-rig"
           />

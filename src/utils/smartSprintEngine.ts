@@ -17,7 +17,10 @@ import {
 } from '../data/dailyBanglaSprintData';
 import { MASTER_1000_VOCAB_DATABASE } from '../data/masterVocabDatabase';
 import { C1_IDIOMS_AND_PHRASES } from '../data/c1IdiomsAndPhrasesData';
-import { IELTS_SPELLING_TRAPS } from '../data/ieltsSpellingData';
+import {
+  IELTS_SPELLING_TRAPS,
+  LISTENING_1200_CATEGORIES
+} from '../data/ieltsSpellingData';
 import { IELTS_GRAMMAR_DATA } from '../data/grammarData';
 import { loadDiagnosticResult, DiagnosticSkill } from '../services/diagnosticResultStore';
 import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
@@ -196,6 +199,34 @@ export function getFullPhrasePool(): DailySprintPhraseItem[] {
   return cachedFullPhrasePool;
 }
 
+export const LISTENING_1200_CATEGORY_LIST: string[] = LISTENING_1200_CATEGORIES;
+
+let cachedListening1200SpellingItems: DailySprintSpellingItem[] | null = null;
+
+export function getListening1200SpellingItems(category?: string): DailySprintSpellingItem[] {
+  if (!cachedListening1200SpellingItems) {
+    cachedListening1200SpellingItems = IELTS_SPELLING_TRAPS.filter((item) => item.isListening1200).map(
+      (item) => ({
+        id: `sp_${item.id}`,
+        word: item.word,
+        phonetic: item.phonetic || `/${item.word.toLowerCase()}/`,
+        banglaMeaning: item.meaning_bn,
+        trapNote: item.memoryTrick_bn || item.memoryTrick || item.hint,
+        sectionContext: item.sectionTag || 'Listening Sec 1'
+      })
+    );
+  }
+  if (!category || category === 'All') {
+    return cachedListening1200SpellingItems;
+  }
+  const matchingIds = new Set(
+    IELTS_SPELLING_TRAPS.filter(
+      (item) => item.isListening1200 && item.listeningCategory === category
+    ).map((item) => `sp_${item.id}`)
+  );
+  return cachedListening1200SpellingItems.filter((item) => matchingIds.has(item.id));
+}
+
 export function getFullSpellingPool(): DailySprintSpellingItem[] {
   if (cachedFullSpellingPool) return cachedFullSpellingPool;
   const seen = new Set<string>(DAILY_SPRINT_SPELLING_TARGETS.map((s) => s.word.trim().toLowerCase()));
@@ -205,20 +236,22 @@ export function getFullSpellingPool(): DailySprintSpellingItem[] {
     const w = item.word.trim();
     if (!w || seen.has(w.toLowerCase()) || !item.meaning_bn) continue;
     seen.add(w.toLowerCase());
+    const sectionContext: DailySprintSpellingItem['sectionContext'] =
+      item.sectionTag ||
+      (item.category === 'Listening Traps'
+        ? 'Listening Sec 1'
+        : item.category === 'Academic Writing'
+        ? 'Writing Task 2'
+        : 'Listening Sec 3');
     extras.push({
       id: `sp_${item.id}`,
       word: w,
       phonetic: item.phonetic || `/${w.toLowerCase()}/`,
       banglaMeaning: item.meaning_bn,
       trapNote: item.memoryTrick_bn || item.memoryTrick || item.hint,
-      sectionContext:
-        item.category === 'Listening Traps'
-          ? 'Listening Sec 1'
-          : item.category === 'Academic Writing'
-          ? 'Writing Task 2'
-          : 'Listening Sec 3'
+      sectionContext
     });
-    if (extras.length >= 160) break;
+    if (extras.length >= 420) break;
   }
 
   cachedFullSpellingPool = [...DAILY_SPRINT_SPELLING_TARGETS, ...extras];

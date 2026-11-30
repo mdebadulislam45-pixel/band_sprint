@@ -12,6 +12,7 @@ import { firebaseSyncService } from './services/firebaseSyncService';
 
 // Router & Common UI
 import { useAppRouter } from './router/useAppRouter';
+import { useFullScreenSection } from './hooks/useFullScreenSection';
 import { Breadcrumbs } from './components/common/Breadcrumbs';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -23,15 +24,10 @@ import { AppHeader } from './components/navigation/AppHeader';
 import { BottomNav } from './components/navigation/BottomNav';
 import { DesktopSidebar } from './components/navigation/DesktopSidebar';
 import { MobileSidebarDrawer } from './components/navigation/MobileSidebarDrawer';
-import { FloatingBarnaby } from './components/FloatingBarnaby';
-import { DailyReminderManager } from './components/reminders/DailyReminderManager';
 
 // Theme Provider
 import { ThemeProvider } from './context/ThemeContext';
 import { audioManager } from './services/AudioManager';
-
-// Primary Dashboard (Eagerly loaded so initial authenticated view never fails dynamic chunk fetch)
-import { HomeDashboard } from './components/HomeDashboard';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
@@ -53,7 +49,10 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
   });
 }
 
-// Lazy-Loaded Pre-Login Landing & Modals (Excluded from Main Initial Chunk)
+// Lazy-Loaded Primary Dashboard, Companion & Pre-Login Landing (Excluded from Main Initial Chunk)
+const HomeDashboard = lazyWithRetry(() => import('./components/HomeDashboard').then(m => ({ default: m.HomeDashboard })));
+const FloatingBarnaby = lazyWithRetry(() => import('./components/FloatingBarnaby').then(m => ({ default: m.FloatingBarnaby })));
+const DailyReminderManager = lazyWithRetry(() => import('./components/reminders/DailyReminderManager').then(m => ({ default: m.DailyReminderManager })));
 const PreLoginLanding = lazyWithRetry(() => import('./components/landing/PreLoginLanding').then(m => ({ default: m.PreLoginLanding })));
 const ProductionAuthModal = lazyWithRetry(() => import('./components/auth/ProductionAuthModal').then(m => ({ default: m.ProductionAuthModal })));
 const GlobalSearchModal = lazyWithRetry(() => import('./components/modals/GlobalSearchModal').then(m => ({ default: m.GlobalSearchModal })));
@@ -76,6 +75,8 @@ const ProfilePage = lazyWithRetry(() => import('./components/pages/ProfilePage')
 
 // Lazy-Loaded Practice Labs & Tools
 const ListeningLab = lazyWithRetry(() => import('./components/ListeningLab').then(m => ({ default: m.ListeningLab })));
+const ListeningExamMockMode = lazyWithRetry(() => import('./components/listening/ListeningExamMockMode').then(m => ({ default: m.ListeningExamMockMode })));
+const ListeningPracticeMode = lazyWithRetry(() => import('./components/listening/ListeningPracticeMode').then(m => ({ default: m.ListeningPracticeMode })));
 const ReadingLab = lazyWithRetry(() => import('./components/ReadingLab').then(m => ({ default: m.ReadingLab })));
 const SpeakingLabPage = lazyWithRetry(() => import('./components/pages/SpeakingLabPage').then(m => ({ default: m.SpeakingLabPage })));
 const WritingLabPage = lazyWithRetry(() => import('./components/pages/WritingLabPage').then(m => ({ default: m.WritingLabPage })));
@@ -83,6 +84,7 @@ const MockTestPage = lazyWithRetry(() => import('./components/pages/MockTestPage
 const QuestionBankPage = lazyWithRetry(() => import('./components/pages/QuestionBankPage').then(m => ({ default: m.QuestionBankPage })));
 const AIToolsPage = lazyWithRetry(() => import('./components/pages/AIToolsPage').then(m => ({ default: m.AIToolsPage })));
 const DailySprintPage = lazyWithRetry(() => import('./components/pages/DailySprintPage').then(m => ({ default: m.DailySprintPage })));
+const SpeedReadingPage = lazyWithRetry(() => import('./components/pages/SpeedReadingPage').then(m => ({ default: m.SpeedReadingPage })));
 
 // Lazy-Loaded Learning Labs & Decks
 const VocabDeck = lazyWithRetry(() => import('./components/VocabDeck').then(m => ({ default: m.VocabDeck })));
@@ -150,7 +152,8 @@ function AppContent() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isHardwareCheckOpen, setIsHardwareCheckOpen] = useState(false);
-  const [preflightModule, setPreflightModule] = useState<'reading' | 'listening' | 'speaking' | 'full_mock'>('listening');
+  const [preflightModule, setPreflightModule] = useState<'reading' | 'listening' | 'writing' | 'speaking' | 'full_mock'>('full_mock');
+  const [preflightSetId, setPreflightSetId] = useState<string | undefined>(undefined);
 
   // Commercial & Legal Modal States
   const [isShowcaseOpen, setIsShowcaseOpen] = useState(false);
@@ -337,6 +340,7 @@ function AppContent() {
     const handleOpenOnboarding = () => setIsOnboardingOpen(true);
     const handleOpenCdIeltsPreflight = (e: any) => {
       if (e?.detail?.module) setPreflightModule(e.detail.module);
+      setPreflightSetId(typeof e?.detail?.setId === 'string' ? e.detail.setId : undefined);
       setIsHardwareCheckOpen(true);
     };
 
@@ -544,7 +548,11 @@ function AppContent() {
       case '/practice':
         return <PracticePage onNavigate={navigate} onShowToast={showToast} />;
       case '/practice/listening':
-        return <ListeningLab onShowToast={showToast} onBack={goBack} />;
+        return <ListeningLab onShowToast={showToast} onBack={goBack} onNavigate={navigate} />;
+      case '/practice/listening/exam':
+        return <ListeningExamMockMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
+      case '/practice/listening/practice':
+        return <ListeningPracticeMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
       case '/practice/reading':
         return <ReadingLab onShowToast={showToast} onBack={goBack} />;
       case '/practice/writing':
@@ -572,6 +580,8 @@ function AppContent() {
         return <QuestionBankPage onBack={goBack} onShowToast={showToast} />;
       case '/practice/sprint':
         return <DailySprintPage user={user} onNavigate={navigate} onShowToast={showToast} />;
+      case '/practice/speed-reading':
+        return <SpeedReadingPage onBack={goBack} onShowToast={showToast} />;
       case '/practice/ai-tools':
         return <AIToolsPage onNavigate={navigate} onShowToast={showToast} />;
 
@@ -636,6 +646,19 @@ function AppContent() {
             onOpenVault={() => setIsVaultOpen(true)}
             user={user}
             mistakeCount={mistakeCount}
+            initialTab="readiness"
+          />
+        );
+      case '/progress/badges':
+        return (
+          <ProgressPage
+            onNavigate={navigate}
+            onShowToast={showToast}
+            onOpenBandModal={() => setIsBandModalOpen(true)}
+            onOpenVault={() => setIsVaultOpen(true)}
+            user={user}
+            mistakeCount={mistakeCount}
+            initialTab="badges"
           />
         );
       case '/progress/analytics':
@@ -733,22 +756,38 @@ function AppContent() {
   };
 
   const canGoBack = currentPath !== '/' && currentPath !== '/home';
+  const isFullScreenSection = !isNotFound && !routeInfo.isHub;
+  const fullScreenLayout = useFullScreenSection(isFullScreenSection);
+  const fullScreenScrollRef = React.useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (isFullScreenSection && fullScreenScrollRef.current) {
+      fullScreenScrollRef.current.scrollTo({ top: 0 });
+    }
+  }, [currentPath, isFullScreenSection]);
 
   return (
     <>
-      <div className="min-h-screen bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] flex flex-col md:flex-row font-sans selection:bg-[#0F4C45] selection:text-white transition-colors">
-      {/* 1. Desktop Sidebar */}
-      <DesktopSidebar
-        activeHub={hub}
-        currentPath={currentPath}
-        onNavigate={navigate}
-        mistakeCount={mistakeCount}
-        onOpenVault={() => setIsVaultOpen(true)}
-        onOpenBandModal={() => setIsBandModalOpen(true)}
-        onSignOut={handleSignOut}
-      />
+      <div
+        data-fullscreen-section={isFullScreenSection ? 'true' : 'false'}
+        className={`${
+          isFullScreenSection ? fullScreenLayout.sectionClassName : 'min-h-screen'
+        } bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] flex flex-col md:flex-row font-sans selection:bg-[#0F4C45] selection:text-white transition-colors`}
+      >
+      {/* 1. Desktop Sidebar (Hub pages only; dedicated sections open full-screen) */}
+      {!isFullScreenSection && (
+        <DesktopSidebar
+          activeHub={hub}
+          currentPath={currentPath}
+          onNavigate={navigate}
+          mistakeCount={mistakeCount}
+          onOpenVault={() => setIsVaultOpen(true)}
+          onOpenBandModal={() => setIsBandModalOpen(true)}
+          onSignOut={handleSignOut}
+        />
+      )}
 
-      {/* Mobile Drawer */}
+      {/* Slide-Over Navigation Drawer */}
       <MobileSidebarDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
@@ -763,14 +802,21 @@ function AppContent() {
         onSignOut={handleSignOut}
       />
 
-      {/* Main Viewport Workspace (offset on desktop for fixed rock-steady sidebar) */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen md:pl-64 lg:pl-72 pb-20 md:pb-8">
+      {/* Main Viewport Workspace (full-screen edge-to-edge on dedicated sections) */}
+      <div
+        className={
+          isFullScreenSection
+            ? fullScreenLayout.workspaceClassName
+            : 'flex-1 flex flex-col min-w-0 min-h-screen md:pl-64 lg:pl-72 pb-20 md:pb-8'
+        }
+      >
         {/* App Header */}
         <AppHeader
           currentPage={currentPath}
           onNavigate={navigate}
           onBack={goBack}
           canGoBack={canGoBack}
+          isFullScreenSection={isFullScreenSection}
           onOpenSearch={() => setIsSearchOpen(true)}
           onOpenVault={() => setIsVaultOpen(true)}
           onOpenProfile={() => navigate('/profile')}
@@ -782,11 +828,18 @@ function AppContent() {
           onExamModeChange={setExamMode}
         />
 
-        {/* Content Container */}
-        <main className="flex-1 px-3 sm:px-6 pt-4 sm:pt-6">
+        {/* Full-Width Content Container */}
+        <main
+          ref={fullScreenScrollRef}
+          className={
+            isFullScreenSection
+              ? `${fullScreenLayout.scrollClassName} px-4 sm:px-6 lg:px-8 py-4 sm:py-6`
+              : 'flex-1 w-full px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 sm:pt-5'
+          }
+        >
           {/* Breadcrumb Navigation on Inner Pages */}
           {breadcrumbItems.length > 0 && (
-            <div className="max-w-5xl mx-auto">
+            <div className="w-full">
               <Breadcrumbs
                 items={breadcrumbItems}
                 onNavigate={navigate}
@@ -802,6 +855,7 @@ function AppContent() {
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="w-full"
               >
                 {renderActiveRoute()}
               </motion.div>
@@ -810,8 +864,8 @@ function AppContent() {
         </main>
       </div>
 
-      {/* 2. Mobile Bottom Navigation (Hidden during active full-screen IELTS exams) */}
-      {!['/practice/listening', '/practice/reading', '/practice/writing', '/practice/speaking'].includes(currentPath) && (
+      {/* 2. Mobile Bottom Navigation (Hubs only; dedicated sections open full-screen) */}
+      {!isFullScreenSection && (
         <BottomNav
           activeHub={hub}
           onNavigate={navigate}
@@ -922,9 +976,19 @@ function AppContent() {
             onClose={() => setIsHardwareCheckOpen(false)}
             onProceedToExam={() => {
               setIsHardwareCheckOpen(false);
-              navigate('/practice/mock-tests');
+              const launchPayload = {
+                module: preflightModule,
+                setId: preflightSetId
+              };
+              try {
+                sessionStorage.setItem('bandsprint_pending_cd_launch', JSON.stringify(launchPayload));
+              } catch {}
+              if (currentPath !== '/practice/mock-tests') {
+                navigate('/practice/mock-tests');
+              }
+              window.dispatchEvent(new CustomEvent('launch_cdielts_exam_room', { detail: launchPayload }));
             }}
-            moduleType={preflightModule as any}
+            moduleType={preflightModule}
           />
         </Suspense>
       )}
@@ -952,22 +1016,26 @@ function AppContent() {
 
       {/* Root-Level Recurring Daily BandSprint Browser Notification Scheduler */}
       {isLoggedIn && (
-        <DailyReminderManager
-          currentPath={currentPath}
-          user={user}
-          onNavigate={navigate}
-          onShowToast={showToast}
-        />
+        <Suspense fallback={null}>
+          <DailyReminderManager
+            currentPath={currentPath}
+            user={user}
+            onNavigate={navigate}
+            onShowToast={showToast}
+          />
+        </Suspense>
       )}
 
       {/* Root-Level Persistent Draggable Floating 3D Barnaby Companion (Auto-unmounts in timed exams) */}
-      <FloatingBarnaby
-        currentPath={currentPath}
-        user={user}
-        examMode={examMode}
-        onNavigate={navigate}
-        isLoading={isDashboardLoading}
-      />
+      <Suspense fallback={null}>
+        <FloatingBarnaby
+          currentPath={currentPath}
+          user={user}
+          examMode={examMode}
+          onNavigate={navigate}
+          isLoading={isDashboardLoading}
+        />
+      </Suspense>
     </>
   );
 }

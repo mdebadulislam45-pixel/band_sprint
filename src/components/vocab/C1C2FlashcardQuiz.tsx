@@ -307,7 +307,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
         : 'Band 6.5 (Review Needed)';
 
     return (
-      <div className="w-full max-w-3xl mx-auto bg-white rounded-3xl border-2 border-indigo-200 p-6 sm:p-8 shadow-md space-y-6 animate-fade-in">
+      <div className="w-full bg-white rounded-3xl border-2 border-indigo-200 p-6 sm:p-8 shadow-md space-y-6 animate-fade-in">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-blue-600 text-white flex items-center justify-center shadow-md shrink-0">
@@ -476,7 +476,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
   const currentAttempt = isAnswered ? attempts[attempts.length - 1] : null;
 
   return (
-    <div className="w-full max-w-3xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full space-y-5 animate-fade-in">
       {/* ================= TOP QUIZ CONTROL & TELEMETRY BAR ================= */}
       <div className="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">

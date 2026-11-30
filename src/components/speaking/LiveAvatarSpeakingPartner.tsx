@@ -33,6 +33,7 @@ import {
   getPreferredBritishRegionalAccent,
   setPreferredBritishRegionalAccent,
   getPreferredVoiceGender,
+  setPreferredVoiceGender,
   resolveRegionalExaminerSpeaker
 } from '../../config/voiceConfig';
 import { soundManager } from '../../utils/audioEffects';
@@ -1240,11 +1241,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
     setIsAvatarSpeaking(false);
     setSelectedCharacter(targetCharacter);
     setAvatarGender(newGender);
-    try {
-      localStorage.setItem('ielts_selected_examiner_gender_v1', newGender);
-      localStorage.setItem('ielts_sprint_preferred_voice_gender_v2', newGender);
-      window.dispatchEvent(new CustomEvent('ielts_voice_gender_changed', { detail: { gender: newGender } }));
-    } catch {}
+    setPreferredVoiceGender(newGender);
     const scenario = FREE_TALK_SCENARIOS[freeTalkScenarioIndex] || FREE_TALK_SCENARIOS[0];
     const greetingMeta = buildSpeakingPartnerGreeting({
       character: targetCharacter,

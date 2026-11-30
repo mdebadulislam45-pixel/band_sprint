@@ -1,5 +1,6 @@
 import { UserProfile, UserProgress, ExamHistoryRecord } from '../types';
 import { trackLogin } from '../services/analyticsService';
+import { recordLabScoreAndCheckPersonalBest } from './barnabyPerformanceFlair';
 
 export const ACTIVE_USER_KEY = 'ielts_active_user_id_v1';
 export const USERS_DIR_KEY = 'ielts_users_directory_v1';
@@ -810,6 +811,24 @@ export function recordExamAttempt(
   const sanitizedWriting = sanitizeOptionalExamBand(record.writingBand, false);
   const sanitizedSpeaking = sanitizeOptionalExamBand(record.speakingBand, false);
 
+  // Snapshot previous personal bests before inserting the new attempt
+  const prevHistory = user.progress.examHistory;
+  const maxPrev = (getter: (rec: ExamHistoryRecord) => number | null | undefined): number | null => {
+    let best: number | null = null;
+    for (const item of prevHistory) {
+      const v = getter(item);
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        best = best === null ? v : Math.max(best, v);
+      }
+    }
+    return best;
+  };
+  const prevBestOverall = maxPrev((r) => r.overallBand);
+  const prevBestListening = maxPrev((r) => r.listeningBand);
+  const prevBestReading = maxPrev((r) => r.readingBand);
+  const prevBestWriting = maxPrev((r) => r.writingBand);
+  const prevBestSpeaking = maxPrev((r) => r.speakingBand);
+
   const newRecord: ExamHistoryRecord = {
     ...record,
     id: examId,
@@ -852,6 +871,40 @@ export function recordExamAttempt(
   }
 
   saveUser(user);
+
+  // Trigger Barnaby Performance Flair if this attempt achieved a new personal high score
+  if (typeof window !== 'undefined') {
+    if (isFullMockExamRecord(newRecord) && typeof newRecord.overallBand === 'number' && newRecord.overallBand > 0) {
+      recordLabScoreAndCheckPersonalBest({
+        labKey: 'mock_exam_overall',
+        labLabel: 'Full Mock Exam',
+        bandScore: newRecord.overallBand,
+        historicalBestBand: prevBestOverall,
+      });
+    } else {
+      const skillChecks: Array<{
+        key: string;
+        label: string;
+        score: number | null | undefined;
+        prev: number | null;
+      }> = [
+        { key: 'listening_lab', label: 'Listening Lab', score: newRecord.listeningBand, prev: prevBestListening },
+        { key: 'reading_lab', label: 'Reading Lab', score: newRecord.readingBand, prev: prevBestReading },
+        { key: 'writing_lab', label: 'Writing Lab', score: newRecord.writingBand, prev: prevBestWriting },
+        { key: 'speaking_lab', label: 'Speaking Lab', score: newRecord.speakingBand, prev: prevBestSpeaking },
+      ];
+      for (const check of skillChecks) {
+        if (typeof check.score === 'number' && check.score > 0) {
+          recordLabScoreAndCheckPersonalBest({
+            labKey: check.key,
+            labLabel: check.label,
+            bandScore: check.score,
+            historicalBestBand: check.prev,
+          });
+        }
+      }
+    }
+  }
 }
 
 export function exportAllUserData(): string {

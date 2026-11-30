@@ -16,13 +16,16 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
 
   // Practice Hub & Subpages
   '/practice': { path: '/practice', hub: 'practice', title: 'Practice Hub', isHub: true },
-  '/practice/listening': { path: '/practice/listening', hub: 'practice', subpage: 'listening', title: 'Listening Lab', isHub: false },
+  '/practice/listening': { path: '/practice/listening', hub: 'practice', subpage: 'listening', title: 'Listening', isHub: false },
+  '/practice/listening/exam': { path: '/practice/listening/exam', hub: 'practice', subpage: 'listening-exam', title: 'Listening · CD Exam Mock Test', isHub: false },
+  '/practice/listening/practice': { path: '/practice/listening/practice', hub: 'practice', subpage: 'listening-practice', title: 'Listening · Practice', isHub: false },
   '/practice/reading': { path: '/practice/reading', hub: 'practice', subpage: 'reading', title: 'Reading Lab', isHub: false },
   '/practice/writing': { path: '/practice/writing', hub: 'practice', subpage: 'writing', title: 'Writing Lab', isHub: false },
   '/practice/speaking': { path: '/practice/speaking', hub: 'practice', subpage: 'speaking', title: 'Speaking Lab', isHub: false },
   '/practice/mock-tests': { path: '/practice/mock-tests', hub: 'practice', subpage: 'mock-tests', title: 'Mock Tests & Exam Room', isHub: false },
   '/practice/question-bank': { path: '/practice/question-bank', hub: 'practice', subpage: 'question-bank', title: 'Question Bank', isHub: false },
   '/practice/sprint': { path: '/practice/sprint', hub: 'practice', subpage: 'sprint', title: 'Pomodoro & Daily IELTS Sprint Hub', isHub: false },
+  '/practice/speed-reading': { path: '/practice/speed-reading', hub: 'practice', subpage: 'speed-reading', title: 'Speed Reading Lab', isHub: false },
   '/practice/ai-tools': { path: '/practice/ai-tools', hub: 'practice', subpage: 'ai-tools', title: 'AI Tools', isHub: false },
 
   // Learn Hub & Subpages
@@ -52,6 +55,7 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/progress/saved': { path: '/progress/saved', hub: 'progress', subpage: 'saved', title: 'Saved Items & Mistake Vault', isHub: false },
   '/progress/mistakes': { path: '/progress/mistakes', hub: 'progress', subpage: 'saved', title: 'Mistake Vault', isHub: false },
   '/progress/calendar': { path: '/progress/calendar', hub: 'progress', subpage: 'calendar', title: 'Sprint Calendar', isHub: false },
+  '/progress/badges': { path: '/progress/badges', hub: 'progress', subpage: 'badges', title: 'Barnaby Badges & Rewards', isHub: false },
   '/progress/admin-analytics': { path: '/progress/admin-analytics', hub: 'progress', subpage: 'admin-analytics', title: 'Operational Analytics', isHub: false },
 
   // Profile Hub & Subpages
@@ -67,14 +71,18 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'home': '/',
   'practice': '/practice',
   'listening': '/practice/listening',
+  'listening-exam': '/practice/listening/exam',
+  'listening-practice': '/practice/listening/practice',
   'reading': '/practice/reading',
-  'speedreading': '/practice/reading',
+  'speedreading': '/practice/speed-reading',
+  'speed-reading': '/practice/speed-reading',
   'writing': '/practice/writing',
   'scratchpad': '/practice/writing',
   'speaking': '/practice/speaking',
   'examiner': '/practice/speaking',
   'mock-tests': '/practice/mock-tests',
   'mocktest': '/practice/mock-tests',
+  'livemock': '/practice/mock-tests',
   'cdielts': '/practice/mock-tests',
   'question-bank': '/practice/question-bank',
   'sprint': '/practice/sprint',
@@ -85,6 +93,7 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'mastery-exam': '/learn/daily-sprint',
   'vocab': '/learn/vocabulary',
   'vocabulary': '/learn/vocabulary',
+  'vocabflashcards': '/learn/vocabulary',
   'phrases': '/learn/phrases',
   'idioms': '/learn/idioms',
   'c1idioms': '/learn/idioms',
@@ -100,6 +109,7 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'bandcalculator': '/progress',
   'diagnostic': '/learn/diagnostic',
   'study-plan': '/learn/study-plan',
+  'studyplan': '/learn/study-plan',
   'bangla-guide': '/learn/bangla-guide',
   'beginner-101': '/learn/beginner-101',
   'slide-guide': '/learn/slide-guide',
@@ -115,6 +125,7 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'mistakes': '/progress/mistakes',
   'vault': '/progress/mistakes',
   'calendar': '/progress/calendar',
+  'badges': '/progress/badges',
   'admin-analytics': '/progress/admin-analytics',
   'profile': '/profile',
   'details': '/profile/details',
@@ -125,7 +136,8 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
 
 const ROUTE_PATH_ALIASES: Record<string, string> = {
   '/learn/vocab': '/learn/vocabulary',
-  '/learn/vault': '/progress/mistakes'
+  '/learn/vault': '/progress/mistakes',
+  '/daily-sprint': '/learn/daily-sprint'
 };
 
 export function normalizeRoutePath(raw: string): string {
@@ -160,16 +172,20 @@ const ROUTE_PREFETCH_LOADERS: Record<string, RouteLoader> = {
   '/practice': () => import('../components/pages/PracticePage'),
   '/learn': () => import('../components/pages/LearnPage'),
   '/progress': () => import('../components/pages/ProgressPage'),
+  '/progress/badges': () => import('../components/pages/ProgressPage'),
   '/profile': () => import('../components/pages/ProfilePage'),
   // Heaviest subpages: exam mode, AI tools (3D), labs, diagnostic + plan
   '/practice/mock-tests': () => import('../components/pages/MockTestPage'),
   '/practice/ai-tools': () => import('../components/pages/AIToolsPage'),
   '/practice/listening': () => import('../components/ListeningLab'),
+  '/practice/listening/exam': () => import('../components/listening/ListeningExamMockMode'),
+  '/practice/listening/practice': () => import('../components/listening/ListeningPracticeMode'),
   '/practice/reading': () => import('../components/ReadingLab'),
   '/practice/writing': () => import('../components/pages/WritingLabPage'),
   '/practice/speaking': () => import('../components/pages/SpeakingLabPage'),
   '/practice/question-bank': () => import('../components/pages/QuestionBankPage'),
   '/practice/sprint': () => import('../components/pages/DailySprintPage'),
+  '/practice/speed-reading': () => import('../components/pages/SpeedReadingPage'),
   '/learn/daily-sprint': () => import('../components/pages/DailySprintPage'),
   '/learn/diagnostic': () => import('../components/pages/DiagnosticTestPage'),
   '/learn/study-plan': () => import('../components/pages/StudyPlanPage'),

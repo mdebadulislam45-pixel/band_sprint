@@ -14,11 +14,13 @@ import {
   ACCENT_METADATA,
   getPreferredAccent,
   getPreferredStudioSpeakerId,
+  getPreferredVoiceGender,
   IELTS_ACCENTS,
   OfficialIELTSAccent,
   PROFESSIONAL_STUDIO_VOICES,
   setPreferredAccent,
   setPreferredStudioSpeakerId,
+  setPreferredVoiceGender,
   StudioVoicePersona,
 } from '../../config/voiceConfig';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
@@ -40,6 +42,9 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
   onShowToast,
   compact = false,
 }) => {
+  const [voiceGender, setVoiceGender] = useState<'male' | 'female'>(() =>
+    getPreferredVoiceGender()
+  );
   const [selectedAccent, setSelectedAccent] = useState<OfficialIELTSAccent>(() =>
     getPreferredAccent()
   );
@@ -65,14 +70,17 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
 
   useEffect(() => {
     getOfflinePackStatus().then(setPackStatus).catch(() => {});
-    const onAccentSync = () => {
+    const onVoicePrefSync = () => {
+      setVoiceGender(getPreferredVoiceGender());
       setSelectedAccent(getPreferredAccent());
       setSelectedSpeakerId(getPreferredStudioSpeakerId());
     };
-    window.addEventListener('ielts_accent_changed', onAccentSync);
+    window.addEventListener('ielts_accent_changed', onVoicePrefSync);
+    window.addEventListener('ielts_voice_gender_changed', onVoicePrefSync);
     return () => {
       stopSpeech();
-      window.removeEventListener('ielts_accent_changed', onAccentSync);
+      window.removeEventListener('ielts_accent_changed', onVoicePrefSync);
+      window.removeEventListener('ielts_voice_gender_changed', onVoicePrefSync);
     };
   }, []);
 
@@ -95,9 +103,30 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
     onShowToast(`Primary IELTS accent set to ${ACCENT_METADATA[accent].label}.`);
   };
 
+  const handleSelectVoiceGender = (nextGender: 'male' | 'female') => {
+    stopSpeech();
+    setPlayingSpeakerId(null);
+    setLoadingSpeakerId(null);
+    setVoiceGender(nextGender);
+    setPreferredVoiceGender(nextGender);
+    if (nextGender === 'female' && voiceFilter === 'elder') {
+      setVoiceFilter('accent');
+    }
+    const nextSpeakerId = getPreferredStudioSpeakerId();
+    setSelectedSpeakerId(nextSpeakerId);
+    const nextPersona =
+      PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === nextSpeakerId) ||
+      PROFESSIONAL_STUDIO_VOICES[0];
+    soundManager.playBeep(nextGender === 'male' ? 520 : 620, 0.035);
+    onShowToast(
+      `Voice profile switched to ${nextGender === 'female' ? 'Female' : 'Male'} (${nextPersona.name}).`
+    );
+  };
+
   const handleSelectVoice = (voice: StudioVoicePersona) => {
     const saved = setPreferredStudioSpeakerId(voice.speakerId);
     if (saved) {
+      setVoiceGender(saved.gender);
       setSelectedSpeakerId(saved.speakerId);
       setSelectedAccent(saved.accent);
       soundManager.playSuccess();
@@ -207,6 +236,47 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
             </>
           )}
         </button>
+      </div>
+
+      {/* Voice Profile Selector (Male / Female) */}
+      <div
+        data-testid="profile-voice-gender-selector"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25"
+      >
+        <div className="space-y-0.5 min-w-0">
+          <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
+            Voice Profile (AI Examiner, Listening &amp; Bangla Coach)
+          </div>
+          <p className="text-xs text-[#0E1F1E] dark:text-slate-200 font-medium">
+            Saved locally and applied automatically during AI speaking sessions.
+          </p>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Voice gender profile"
+          className="inline-flex items-center p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 self-start sm:self-center"
+        >
+          {(['male', 'female'] as const).map((g) => {
+            const isActive = voiceGender === g;
+            return (
+              <button
+                key={g}
+                type="button"
+                data-testid={`profile-voice-gender-${g}`}
+                aria-pressed={isActive}
+                onClick={() => handleSelectVoiceGender(g)}
+                className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0F4C45] text-white'
+                    : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
+                }`}
+              >
+                {g === 'male' ? 'Male Voice' : 'Female Voice'}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* 6 Official IELTS Accent Selector + Deep Elder / Grandpa Voices Toggle */}

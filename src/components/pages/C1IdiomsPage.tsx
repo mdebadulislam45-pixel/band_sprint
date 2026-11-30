@@ -169,7 +169,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 pb-20 animate-fade-in">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 pb-20 animate-fade-in">
       {/* Top Bar Navigation */}
       <div className="flex items-center justify-between">
         <button

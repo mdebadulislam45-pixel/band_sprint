@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Sparkles,
   Volume2,
@@ -30,6 +30,7 @@ import { InstantSpeakingFeedback, DetailedGrammarError } from '../../types/speak
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { addMistake } from '../../utils/vaultStorage';
+import { notifyExaminerFeedbackSpeaking } from '../../utils/barnabyStateEngine';
 
 interface InstantSpeakingFeedbackModalProps {
   feedback: InstantSpeakingFeedback;
@@ -122,6 +123,25 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
 
     return axes;
   }, [feedback]);
+
+  useEffect(() => {
+    if (!isOpen || !feedback) return;
+    const summaryText =
+      feedback.band8Answer?.modelAnswer ||
+      feedback.questionText ||
+      'Your speaking performance evaluation is ready.';
+    notifyExaminerFeedbackSpeaking({
+      speaking: true,
+      source: 'speaking_feedback_modal',
+      text: summaryText,
+    });
+    return () => {
+      notifyExaminerFeedbackSpeaking({
+        speaking: false,
+        source: 'speaking_feedback_modal',
+      });
+    };
+  }, [isOpen, feedback]);
 
   if (!isOpen || !feedback) return null;
 

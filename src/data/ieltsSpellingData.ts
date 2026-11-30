@@ -8,6 +8,10 @@ import { VOCABULARY_DATA } from './vocabularyData';
 import { EXTENDED_VOCAB_DATABASE } from './richVocabulary';
 import { B2_IDIOMS_AND_WORDS } from './b2IdiomsWords';
 import { C1_IDIOMS_AND_PHRASES } from './c1IdiomsAndPhrasesData';
+import {
+  IELTS_LISTENING_1200_WORDS,
+  IELTS_LISTENING_1200_CATEGORY_NAMES
+} from './ieltsListening1200Words';
 
 export type SpellingCategory =
   | 'Double Letters'
@@ -30,6 +34,26 @@ export interface SpellingTrapItem {
   cefr?: string;
   topic?: string;
   isCoreTrap?: boolean;
+  isListening1200?: boolean;
+  listeningCategory?: string;
+  listeningCategoryBn?: string;
+  sectionTag?: 'Listening Sec 1' | 'Listening Sec 2' | 'Listening Sec 3' | 'Listening Sec 4';
+}
+
+export function normalizeSpellingForComparison(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[-–—]/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+export function isSpellingAnswerMatch(input: string, target: string): boolean {
+  const cleanInput = input.trim().toLowerCase().replace(/\s+/g, ' ');
+  const cleanTarget = target.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (cleanInput === cleanTarget) return true;
+  return normalizeSpellingForComparison(cleanInput) === normalizeSpellingForComparison(cleanTarget);
 }
 
 const CORE_SPELLING_TRAPS: SpellingTrapItem[] = [
@@ -635,10 +659,75 @@ function extractCleanSingleWord(raw: string): string | null {
   return cleaned;
 }
 
+function extractListeningSpellingTerm(raw: string): string | null {
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!/^[a-zA-Z][a-zA-Z0-9\s'-]{1,38}$/.test(cleaned)) return null;
+  return cleaned;
+}
+
 function buildFullSpellingBank(): SpellingTrapItem[] {
-  const result: SpellingTrapItem[] = [...CORE_SPELLING_TRAPS];
-  const seen = new Set<string>(CORE_SPELLING_TRAPS.map((item) => item.word.toLowerCase()));
+  const result: SpellingTrapItem[] = CORE_SPELLING_TRAPS.map((item) => ({ ...item }));
+  const indexByKey = new Map<string, number>();
+  result.forEach((item, idx) => {
+    indexByKey.set(item.word.toLowerCase(), idx);
+  });
+  const seen = new Set<string>(indexByKey.keys());
   let counter = CORE_SPELLING_TRAPS.length + 1;
+
+  // 0. Official 1,200 Most Commonly Repeated IELTS Listening Words (all 37 PDF categories)
+  for (const entry of IELTS_LISTENING_1200_WORDS) {
+    const term = extractListeningSpellingTerm(entry.word);
+    if (!term) continue;
+    const key = term.toLowerCase();
+    const existingIdx = indexByKey.get(key);
+    if (existingIdx !== undefined) {
+      result[existingIdx] = {
+        ...result[existingIdx],
+        isListening1200: true,
+        listeningCategory: entry.category,
+        listeningCategoryBn: entry.categoryBn,
+        sectionTag: entry.sectionTag
+      };
+      continue;
+    }
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const category = classifySpellingCategory(term, `${entry.vocabTopic} listening`, entry.sectionTag);
+    const commonError = buildCommonError(term);
+    const meaningBn = `${entry.categoryBn} (${entry.category})`;
+    const { hint, memoryTrick, memoryTrick_bn } = buildHintAndTricks(
+      term,
+      category,
+      meaningBn,
+      undefined,
+      `${entry.sectionTag} · ${entry.category}`
+    );
+
+    const nextIdx = result.length;
+    indexByKey.set(key, nextIdx);
+    result.push({
+      id: `sp_${entry.id}`,
+      word: term,
+      category,
+      commonError,
+      phonetic: `/${term.toLowerCase()}/`,
+      meaning_bn: meaningBn,
+      memoryTrick,
+      memoryTrick_bn,
+      dictationSentence: entry.dictationSentence,
+      hint: term.includes(' ')
+        ? `${term.split(' ').length} words · ${hint}`
+        : hint,
+      cefr: entry.cefr,
+      topic: entry.vocabTopic,
+      isCoreTrap: false,
+      isListening1200: true,
+      listeningCategory: entry.category,
+      listeningCategoryBn: entry.categoryBn,
+      sectionTag: entry.sectionTag
+    });
+  }
 
   const tryAdd = (params: {
     rawWord: string;
@@ -651,7 +740,28 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
     usage?: string;
   }) => {
     const word = extractCleanSingleWord(params.rawWord);
-    if (!word || seen.has(word)) return;
+    if (!word) return;
+    const existingIdx = indexByKey.get(word);
+    if (existingIdx !== undefined) {
+      // Enrich Listening 1200 entry with richer Bangla meaning/phonetic if available
+      const existing = result[existingIdx];
+      if (
+        existing.isListening1200 &&
+        !existing.isCoreTrap &&
+        params.meaningBn &&
+        !params.meaningBn.includes(`(${existing.listeningCategory})`)
+      ) {
+        result[existingIdx] = {
+          ...existing,
+          meaning_bn: params.meaningBn.trim(),
+          phonetic: params.pronunciationBn
+            ? `উচ্চারণ: ${params.pronunciationBn}`
+            : existing.phonetic
+        };
+      }
+      return;
+    }
+    if (seen.has(word)) return;
     seen.add(word);
 
     const meaningBn = (params.meaningBn || '').trim() || 'একাডেমিক ইংরেজি শব্দ';
@@ -668,6 +778,7 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
       (params.example || '').trim() ||
       `Academic candidates should accurately spell and apply the word ${word} in formal responses.`;
 
+    indexByKey.set(word, result.length);
     result.push({
       id: `sp_${counter++}`,
       word,
@@ -822,3 +933,5 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
 }
 
 export const IELTS_SPELLING_TRAPS: SpellingTrapItem[] = buildFullSpellingBank();
+export const LISTENING_1200_TRAPS_COUNT = IELTS_SPELLING_TRAPS.filter((w) => w.isListening1200).length;
+export const LISTENING_1200_CATEGORIES: string[] = IELTS_LISTENING_1200_CATEGORY_NAMES;

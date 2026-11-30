@@ -1569,7 +1569,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
       : Math.min(100, Math.round(((LISTENING_AUDIO_TIME - audioSecondsRemaining) / LISTENING_AUDIO_TIME) * 100));
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-4 animate-fade-in pb-20 select-none">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-4 animate-fade-in pb-20 select-none">
       {/* Restored In-Progress Session Dialog */}
       {restoredSessionModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in">

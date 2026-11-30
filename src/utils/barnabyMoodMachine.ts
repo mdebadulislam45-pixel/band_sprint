@@ -15,9 +15,17 @@ export const BARNABY_AUTO_DISAPPEAR_MS = 25 * 1000;
 /** Dwell time after an encouraging or celebratory appearance before smoothly fading out again. */
 export const BARNABY_MOOD_APPEAR_DWELL_MS = 18 * 1000;
 
+/** Quiet idle threshold before Barnaby enters the playful 'bored' state. */
+export const BARNABY_BORED_IDLE_MS = 45 * 1000;
+
+/** Streak milestone threshold that triggers Barnaby's celebratory dashboard excitement. */
+export const BARNABY_STREAK_CELEBRATION_DAYS = 7;
+
 export type BarnabyBehaviorMood =
   | 'happy'
+  | 'proud'
   | 'encouraging'
+  | 'bored'
   | 'focused'
   | 'curious'
   | 'auto_hidden';
@@ -39,14 +47,32 @@ export interface BarnabyMoodMachineInput {
   isManuallyMinimized: boolean;
   /** True when user explicitly woke Barnaby or an encouraging nudge just triggered */
   encouragementWindowActive: boolean;
+  /** Consecutive active study streak days */
+  currentStreak?: number;
+  /** Recent band change (latest minus previous sitting, e.g. +0.5 or -0.5) */
+  recentBandDelta?: number | null;
+  /** Days since last recorded study session */
+  daysInactive?: number;
+  /** True when the candidate has repeated unresolved mistakes in the vault */
+  hasRepeatedMistakes?: boolean;
+  /** True when user has been idle long enough to trigger the gentle 'bored' state */
+  isSessionBored?: boolean;
+  /** True when the candidate is currently viewing the main dashboard */
+  isViewingDashboard?: boolean;
 }
 
 export interface BarnabyMoodResolution {
   mood: BarnabyBehaviorMood;
   /** Triggers joyful celebratory spinning animation */
   shouldSpin: boolean;
+  /** True when viewing the dashboard on a 7+ day study streak */
+  isSevenDayStreakCelebration: boolean;
   /** Triggers warm rhythmic encouraging idle animation */
   shouldEncourageIdle: boolean;
+  /** Triggers proud strut / trophy highlight */
+  shouldShowProud: boolean;
+  /** Triggers subtle bored sigh animation */
+  shouldShowBored: boolean;
   /** Whether the floating companion should be rendered on screen or softly disappeared */
   isVisible: boolean;
   expression: BarnabyExpression;
@@ -124,13 +150,15 @@ export function evaluateDailyGoalProgress(
 }
 
 /**
- * Deterministic finite state machine for Barnaby's mood-based behavior & auto-disappear lifecycle:
- * 1. 'happy'       -> Active when a daily goal is met / celebrating (triggers celebratory spin).
- * 2. 'encouraging' -> Triggered once user has been inactive for >= 5 minutes (gentle encouraging idle sway).
- * 3. 'auto_hidden' -> After BARNABY_AUTO_DISAPPEAR_MS without companion interaction (and not celebrating
- *                     or in an active encouragement window), Barnaby gracefully disappears from view.
- * 4. 'focused'     -> Active during analysis or direct study engagement.
- * 5. 'curious'     -> Calm attentive default while visible.
+ * Deterministic finite state machine for Barnaby's mood-based behavior:
+ * 1. 'happy'       -> Active celebration burst (triggers celebratory hop/stars).
+ * 2. 'encouraging' -> Triggered after 5+ min inactivity, returning after 2+ days off,
+ *                     a recent score dip, or an active encouragement window.
+ * 3. 'focused'     -> Active during live AI analysis or selection lookup.
+ * 4. 'proud'       -> Triggered when today's goal is met, a 3+ day streak is active,
+ *                     or a verified +0.5 band jump is recorded.
+ * 5. 'bored'       -> Triggered during quiet mid-session stalls before deep sleep.
+ * 6. 'curious'     -> Calm attentive default while visible.
  */
 export function resolveBarnabyMoodMachine(
   input: BarnabyMoodMachineInput
@@ -139,68 +167,52 @@ export function resolveBarnabyMoodMachine(
     return {
       mood: 'auto_hidden',
       shouldSpin: false,
+      isSevenDayStreakCelebration: false,
       shouldEncourageIdle: false,
+      shouldShowProud: false,
+      shouldShowBored: false,
       isVisible: false,
       expression: 'relaxed',
       moodState: 'neutral',
       animationState: 'idle',
-      felineBehavior: 'thinking',
+      felineBehavior: 'idle',
       statusLabel: 'Docked',
     };
   }
 
-  // 1. Happy celebratory state (daily goal met or active celebration burst)
+  const isSevenDayStreakCelebration = Boolean(
+    input.isViewingDashboard && (input.currentStreak ?? 0) >= BARNABY_STREAK_CELEBRATION_DAYS
+  );
+
+  // 1. Active celebration burst
   if (input.isCelebrating) {
     return {
       mood: 'happy',
       shouldSpin: true,
+      isSevenDayStreakCelebration,
       shouldEncourageIdle: false,
+      shouldShowProud: false,
+      shouldShowBored: false,
       isVisible: true,
       expression: 'celebrating',
       moodState: 'celebratory',
       animationState: 'celebratory',
       felineBehavior: 'energetic',
-      statusLabel: 'Goal Reached',
+      statusLabel: isSevenDayStreakCelebration
+        ? `${input.currentStreak}d Streak!`
+        : 'Goal Reached',
     };
   }
 
-  // 2. Encouraging idle state when user has been inactive for > 5 minutes
-  const isInactiveOverFiveMin = input.userInactiveMs >= BARNABY_INACTIVITY_ENCOURAGE_MS;
-  if (isInactiveOverFiveMin && (input.encouragementWindowActive || input.isUserEngagedWithBarnaby)) {
-    return {
-      mood: 'encouraging',
-      shouldSpin: false,
-      shouldEncourageIdle: true,
-      isVisible: true,
-      expression: 'encouraging',
-      moodState: 'encouraging',
-      animationState: 'idle',
-      felineBehavior: 'hovering',
-      statusLabel: 'Encouraging',
-    };
-  }
-
-  // 3. Auto-disappear after dwell period when not actively engaged
-  if (!input.isUserEngagedWithBarnaby && input.companionIdleMs >= BARNABY_AUTO_DISAPPEAR_MS) {
-    return {
-      mood: 'auto_hidden',
-      shouldSpin: false,
-      shouldEncourageIdle: false,
-      isVisible: false,
-      expression: 'relaxed',
-      moodState: 'neutral',
-      animationState: 'idle',
-      felineBehavior: 'thinking',
-      statusLabel: 'Resting',
-    };
-  }
-
-  // 4. Focused coaching state while analyzing or engaged
+  // 2. Focused coaching state while analyzing or researching
   if (input.isAnalyzingOrFocused) {
     return {
       mood: 'focused',
       shouldSpin: false,
+      isSevenDayStreakCelebration: false,
       shouldEncourageIdle: false,
+      shouldShowProud: false,
+      shouldShowBored: false,
       isVisible: true,
       expression: 'analytical',
       moodState: 'focused',
@@ -210,31 +222,105 @@ export function resolveBarnabyMoodMachine(
     };
   }
 
-  // 5. Daily goal already met (warm happy glow without continuous spin)
-  if (input.dailyGoalMet) {
+  // 3. Dedicated 7-day streak celebratory excitement when viewing the dashboard
+  if (isSevenDayStreakCelebration) {
     return {
       mood: 'happy',
       shouldSpin: false,
+      isSevenDayStreakCelebration: true,
       shouldEncourageIdle: false,
+      shouldShowProud: false,
+      shouldShowBored: false,
       isVisible: true,
-      expression: 'happy',
+      expression: 'celebrating',
       moodState: 'celebratory',
-      animationState: 'energetic',
+      animationState: 'celebratory',
       felineBehavior: 'energetic',
-      statusLabel: 'Happy',
+      statusLabel: `${input.currentStreak}d Streak!`,
     };
   }
 
-  // 6. Default attentive curious state
+  // 4. Encouraging state: 5+ min quiet window, multi-day absence, score dip, or repeated mistakes
+  const isInactiveOverFiveMin = input.userInactiveMs >= BARNABY_INACTIVITY_ENCOURAGE_MS;
+  const needsWarmEncouragement =
+    (isInactiveOverFiveMin && (input.encouragementWindowActive || input.isUserEngagedWithBarnaby)) ||
+    input.encouragementWindowActive ||
+    (typeof input.recentBandDelta === 'number' && input.recentBandDelta < 0) ||
+    (typeof input.daysInactive === 'number' && input.daysInactive >= 2 && !input.dailyGoalMet) ||
+    Boolean(input.hasRepeatedMistakes && !input.dailyGoalMet);
+
+  if (needsWarmEncouragement) {
+    return {
+      mood: 'encouraging',
+      shouldSpin: false,
+      isSevenDayStreakCelebration: false,
+      shouldEncourageIdle: true,
+      shouldShowProud: false,
+      shouldShowBored: false,
+      isVisible: true,
+      expression: 'encouraging',
+      moodState: 'encouraging',
+      animationState: 'encouraging',
+      felineBehavior: 'encouraging',
+      statusLabel: 'Encouraging',
+    };
+  }
+
+  // 5. Proud state: daily goal achieved, 3+ day streak momentum, or verified band gain
+  const hasStreakPride = (input.currentStreak ?? 0) >= 3;
+  const hasBandGainPride = typeof input.recentBandDelta === 'number' && input.recentBandDelta >= 0.5;
+  if (input.dailyGoalMet || hasStreakPride || hasBandGainPride) {
+    return {
+      mood: 'proud',
+      shouldSpin: false,
+      isSevenDayStreakCelebration: false,
+      shouldEncourageIdle: false,
+      shouldShowProud: true,
+      shouldShowBored: false,
+      isVisible: true,
+      expression: 'proud',
+      moodState: 'proud',
+      animationState: 'proud',
+      felineBehavior: 'proud',
+      statusLabel: hasBandGainPride
+        ? 'Band Up'
+        : hasStreakPride
+        ? `${input.currentStreak}d Streak`
+        : 'Proud',
+    };
+  }
+
+  // 6. Bored state: quiet mid-session stall before deep sleep
+  if (input.isSessionBored && !input.isUserEngagedWithBarnaby) {
+    return {
+      mood: 'bored',
+      shouldSpin: false,
+      isSevenDayStreakCelebration: false,
+      shouldEncourageIdle: false,
+      shouldShowProud: false,
+      shouldShowBored: true,
+      isVisible: true,
+      expression: 'sleepy',
+      moodState: 'bored',
+      animationState: 'bored',
+      felineBehavior: 'bored',
+      statusLabel: 'Bored',
+    };
+  }
+
+  // 7. Default attentive friendly state
   return {
     mood: 'curious',
     shouldSpin: false,
+    isSevenDayStreakCelebration: false,
     shouldEncourageIdle: false,
+    shouldShowProud: false,
+    shouldShowBored: false,
     isVisible: true,
     expression: 'curious',
     moodState: 'curious',
     animationState: 'idle',
-    felineBehavior: 'thinking',
+    felineBehavior: 'idle',
     statusLabel: 'Attentive',
   };
 }

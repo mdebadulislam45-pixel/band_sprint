@@ -9,17 +9,21 @@ export type BarnabyMoodState =
   | 'neutral'
   | 'focused'
   | 'bored'
+  | 'proud'
   | 'celebratory'
   | 'curious'
   | 'sleepy'
   | 'encouraging';
 
 export type BarnabyFelineBehavior =
+  | 'idle'
   | 'patrol'
   | 'walking'
   | 'paw-licking'
   | 'grooming'
   | 'energetic'
+  | 'proud'
+  | 'encouraging'
   | 'bored'
   | 'hovering'
   | 'thinking'
@@ -32,6 +36,8 @@ export type BarnabyAnimationState =
   | 'paw-licking'
   | 'grooming'
   | 'energetic'
+  | 'proud'
+  | 'encouraging'
   | 'hovering'
   | 'focused'
   | 'thinking'
@@ -88,6 +94,21 @@ export interface BarnabyExpressionConfig {
   ringClasses: string;
   pillClasses: string;
   hoverDurationSec: number;
+}
+
+export type BarnabyEmoteId =
+  | 'celebrating'
+  | 'proud'
+  | 'thinking'
+  | 'encouraging'
+  | 'surprised';
+
+export interface BarnabyEmoteEventDetail {
+  emote: BarnabyEmoteId;
+  message?: string;
+  lab?: string;
+  durationMs?: number;
+  intensity?: 'subtle' | 'normal' | 'high';
 }
 
 export const BARNABY_CORE_TAGLINE = 'Your little companion for big dreams.';

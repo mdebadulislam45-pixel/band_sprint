@@ -38,6 +38,7 @@ import {
   getStudentContextSnapshot,
   generateContextAwareCoachTip
 } from '../../services/barnabyCompanionStore';
+import { speakBanglaCue } from '../../utils/banglaSpeech';
 import {
   BarnabyCompanionEventDetail,
   BarnabyFacing,
@@ -1481,9 +1482,20 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           </p>
                         )}
                         {msg.bengaliTip && (
-                          <p className="text-[11px] font-bengali text-[#384543] dark:text-[#D3DDDA]">
-                            {msg.bengaliTip}
-                          </p>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-[11px] font-bengali text-[#384543] dark:text-[#D3DDDA] flex-1">
+                              {msg.bengaliTip}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => speakBanglaCue(msg.bengaliTip!)}
+                              className="p-1 rounded-md bg-white/80 dark:bg-[#0B1514] border border-[#F4A62A]/40 text-[#0F4C45] dark:text-[#F6C25B] hover:bg-white shrink-0 cursor-pointer"
+                              title="বাংলা টিপস শুনুন"
+                              aria-label="Listen to Bangla tip"
+                            >
+                              <Volume2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         )}
                         {msg.collocations && msg.collocations.length > 0 && (
                           <div className="flex flex-wrap gap-1 pt-0.5">

@@ -1,13 +1,90 @@
 /**
  * Studio-grade bilingual speech helper for English (en-GB) and Bangla (bn-BD).
- * Primary: Server-side cached Neural TTS (/api/tts/stream with bn-BD-NabanitaNeural & en-GB-SoniaNeural).
- * Fallback: Client-side Web Speech API when offline or unavailable.
+ * Primary: Server-side cached Neural TTS (/api/tts/stream with bn-BD-NabanitaNeural / bn-BD-PradeepNeural & en-GB-SoniaNeural).
+ * Fallback: Client-side Web Speech API with voice-ready waiting and Bengali danda chunking when offline or unavailable.
  */
 
-export type SpeechPlaybackMode = 'english' | 'bangla' | 'fallback' | 'unsupported';
+import { getPreferredVoiceGender } from '../config/voiceConfig';
 
+export type SpeechPlaybackMode = 'english' | 'bangla' | 'fallback' | 'unsupported';
+export type BanglaVoiceGender = 'female' | 'male';
+
+export interface BanglaSpeakOptions {
+  speaker?: BanglaVoiceGender;
+  speed?: number;
+  englishFallback?: string;
+  onStart?: () => void;
+  onEnd?: () => void;
+}
+
+const BANGLA_VOICE_STORAGE_KEY = 'bandsprint_bangla_voice_gender_v2';
+const LEGACY_BANGLA_VOICE_STORAGE_KEY = 'bandsprint_bangla_voice_gender';
 const clientAudioCache = new Map<string, string>();
 let activeHtmlAudio: HTMLAudioElement | null = null;
+let browserSpeechToken = 0;
+
+export function getPreferredBanglaVoiceGender(): BanglaVoiceGender {
+  if (typeof window === 'undefined') return 'male';
+  try {
+    const stored = window.localStorage.getItem(BANGLA_VOICE_STORAGE_KEY);
+    if (stored === 'male' || stored === 'female') return stored;
+    return getPreferredVoiceGender();
+  } catch {
+    return 'male';
+  }
+}
+
+export function setPreferredBanglaVoiceGender(gender: BanglaVoiceGender): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(BANGLA_VOICE_STORAGE_KEY, gender);
+    window.localStorage.setItem(LEGACY_BANGLA_VOICE_STORAGE_KEY, gender);
+    window.dispatchEvent(new CustomEvent('bandsprint_bangla_voice_changed', { detail: { gender } }));
+  } catch {}
+}
+
+export function normalizeBanglaForSpeech(rawText: string): string {
+  return rawText
+    .replace(/[*_`~#]+/g, ' ')
+    .replace(/([\u0980-\u09FF])([A-Za-z0-9])/g, '$1 $2')
+    .replace(/([A-Za-z0-9])([\u0980-\u09FF])/g, '$1 $2')
+    .replace(/\bWPM\b/gi, 'words per minute')
+    .replace(/\bTFNG\b/gi, 'True, False, Not Given')
+    .replace(/\bYNNG\b/gi, 'Yes, No, Not Given')
+    .replace(/\bOSR\b/gi, 'One Skill Retake')
+    .replace(/\bMCQ\b/gi, 'multiple choice question')
+    .replace(/\b(Band\s+)(\d)(?:\.(\d))?\+/gi, (_m, b: string, whole: string, dec?: string) =>
+      dec ? `${b}${whole}.${dec} প্লাস` : `${b}${whole} প্লাস`
+    )
+    .replace(/(\d+)\s*[–—-]\s*(\d+)\s*%/g, '$1 থেকে $2 শতাংশ')
+    .replace(/(\d+)\s*%/g, '$1 শতাংশ')
+    .replace(/(\d+(?:\.\d+)?)\s*[–—]\s*(\d+(?:\.\d+)?)/g, '$1 থেকে $2')
+    .replace(/\s*\/\s*/g, ', ')
+    .replace(/\s*—\s*/g, ', ')
+    .replace(/\s*।\s*/g, '। ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitBanglaChunks(text: string, maxLen = 190): string[] {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxLen) return [trimmed];
+  const clauses = trimmed.match(/[^.!?;।\n]+[.!?;।\n]+|[^.!?;।\n]+$/g) || [trimmed];
+  const chunks: string[] = [];
+  let buf = '';
+  for (const clause of clauses) {
+    const clean = clause.trim();
+    if (!clean) continue;
+    if ((buf + ' ' + clean).trim().length <= maxLen) {
+      buf = buf ? `${buf} ${clean}` : clean;
+    } else {
+      if (buf) chunks.push(buf);
+      buf = clean;
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks.length > 0 ? chunks : [trimmed];
+}
 
 function stopHtmlAudioOnly(): void {
   if (activeHtmlAudio) {
@@ -20,6 +97,7 @@ function stopHtmlAudioOnly(): void {
 }
 
 export function stopAllSpeech(): void {
+  browserSpeechToken += 1;
   stopHtmlAudioOnly();
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
@@ -41,6 +119,79 @@ function pickVoice(voices: SpeechSynthesisVoice[], langPrefixes: string[]): Spee
   return null;
 }
 
+function pickBestBanglaVoice(
+  voices: SpeechSynthesisVoice[],
+  preferredGender: BanglaVoiceGender
+): { voice: SpeechSynthesisVoice | null; isExplicitMaleMatch: boolean } {
+  const banglaCandidates = voices.filter((v) => {
+    const lang = v.lang.toLowerCase();
+    const name = v.name.toLowerCase();
+    return (
+      lang.startsWith('bn') ||
+      name.includes('bengali') ||
+      name.includes('bangla') ||
+      name.includes('বাংলা') ||
+      name.includes('nabanita') ||
+      name.includes('pradeep') ||
+      name.includes('tanishaa') ||
+      name.includes('bashkar')
+    );
+  });
+
+  if (banglaCandidates.length === 0) return { voice: null, isExplicitMaleMatch: false };
+
+  const maleKeywords = ['pradeep', 'bashkar', 'male', 'man'];
+  const femaleKeywords = ['nabanita', 'tanishaa', 'female', 'woman'];
+
+  const scored = banglaCandidates
+    .map((v) => {
+      const lang = v.lang.toLowerCase();
+      const name = v.name.toLowerCase();
+      let score = 0;
+      if (lang === 'bn-bd') score += 40;
+      else if (lang === 'bn-in') score += 25;
+      else if (lang.startsWith('bn')) score += 18;
+      if (name.includes('natural') || name.includes('neural')) score += 20;
+
+      const matchesMale = maleKeywords.some((kw) => name.includes(kw));
+      const matchesFemale = femaleKeywords.some((kw) => name.includes(kw));
+
+      if (preferredGender === 'male') {
+        if (matchesMale) score += 60;
+        if (matchesFemale) score -= 50;
+      } else {
+        if (matchesFemale || name.includes('google')) score += 35;
+        if (matchesMale) score -= 50;
+      }
+      return { voice: v, score, matchesMale };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const top = scored[0];
+  return {
+    voice: top?.voice || null,
+    isExplicitMaleMatch: Boolean(top?.matchesMale)
+  };
+}
+
+async function waitForVoices(): Promise<SpeechSynthesisVoice[]> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const immediate = window.speechSynthesis.getVoices();
+  if (immediate.length > 0) return immediate;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.speechSynthesis.removeEventListener('voiceschanged', finish);
+      resolve(window.speechSynthesis.getVoices());
+    };
+    window.speechSynthesis.addEventListener('voiceschanged', finish);
+    window.setTimeout(finish, 260);
+  });
+}
+
 function speakWithBrowserEnglish(text: string, rate = 0.94): SpeechPlaybackMode {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) {
     return 'unsupported';
@@ -60,21 +211,53 @@ function speakWithBrowserEnglish(text: string, rate = 0.94): SpeechPlaybackMode 
   }
 }
 
-function speakWithBrowserBangla(banglaText: string, englishPhoneticFallback?: string): SpeechPlaybackMode {
+async function speakWithBrowserBangla(
+  banglaText: string,
+  englishPhoneticFallback?: string,
+  options?: BanglaSpeakOptions
+): Promise<SpeechPlaybackMode> {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    options?.onEnd?.();
     return 'unsupported';
   }
+  const token = ++browserSpeechToken;
   try {
     window.speechSynthesis.cancel();
-    const voices = window.speechSynthesis.getVoices();
-    const bnVoice = pickVoice(voices, ['bn-BD', 'bn-IN', 'bn']);
+    const voices = await waitForVoices();
+    if (token !== browserSpeechToken) return 'bangla';
+
+    const preferredGender = options?.speaker || getPreferredBanglaVoiceGender();
+    const { voice: bnVoice, isExplicitMaleMatch } = pickBestBanglaVoice(voices, preferredGender);
 
     if (bnVoice || !englishPhoneticFallback) {
-      const utter = new SpeechSynthesisUtterance(banglaText.trim());
-      if (bnVoice) utter.voice = bnVoice;
-      utter.lang = bnVoice?.lang || 'bn-BD';
-      utter.rate = 0.95;
-      window.speechSynthesis.speak(utter);
+      const normalized = normalizeBanglaForSpeech(banglaText);
+      const chunks = splitBanglaChunks(normalized, 190);
+      options?.onStart?.();
+
+      const speakChunkAt = (index: number) => {
+        if (token !== browserSpeechToken || index >= chunks.length) {
+          options?.onEnd?.();
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(chunks[index]);
+        if (bnVoice) utter.voice = bnVoice;
+        utter.lang = bnVoice?.lang || 'bn-BD';
+        utter.rate = options?.speed ?? 0.94;
+        utter.pitch = preferredGender === 'male' ? (isExplicitMaleMatch ? 0.94 : 0.78) : 1.03;
+        utter.onend = () => {
+          if (index + 1 < chunks.length) {
+            speakChunkAt(index + 1);
+          } else {
+            options?.onEnd?.();
+          }
+        };
+        utter.onerror = () => {
+          options?.onEnd?.();
+        };
+        window.speechSynthesis.speak(utter);
+      };
+
+      speakChunkAt(0);
       return bnVoice ? 'bangla' : 'fallback';
     }
 
@@ -83,20 +266,25 @@ function speakWithBrowserBangla(banglaText: string, englishPhoneticFallback?: st
     if (gbVoice) utter.voice = gbVoice;
     utter.lang = gbVoice?.lang || 'en-GB';
     utter.rate = 0.92;
+    utter.onstart = () => options?.onStart?.();
+    utter.onend = () => options?.onEnd?.();
+    utter.onerror = () => options?.onEnd?.();
     window.speechSynthesis.speak(utter);
     return 'fallback';
   } catch {
+    options?.onEnd?.();
     return 'unsupported';
   }
 }
 
-export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v1';
+export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v2';
 
 export function buildTtsStreamUrl(
   text: string,
   speakerId: string,
   accent: string,
-  speed: number
+  speed: number,
+  gender?: BanglaVoiceGender
 ): string {
   const params = new URLSearchParams({
     text: text.trim(),
@@ -104,8 +292,11 @@ export function buildTtsStreamUrl(
     accent,
     speed: String(speed),
     profile: accent === 'bn-BD' ? 'friendly_conversation' : 'pronunciation_model',
-    v: 'bn_v2'
+    v: 'bn_v4'
   });
+  if (gender) {
+    params.set('gender', gender);
+  }
   return `/api/tts/stream?${params.toString()}`;
 }
 
@@ -136,14 +327,18 @@ async function playCachedNeuralStream(
   speakerId: string,
   accent: string,
   speed: number,
-  onFallback: () => void
+  onFallback: () => void,
+  callbacks?: { onStart?: () => void; onEnd?: () => void; gender?: BanglaVoiceGender }
 ): Promise<void> {
-  if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') {
+    onFallback();
+    return;
+  }
   const trimmed = text.trim();
   if (!trimmed) return;
 
-  const cacheKey = `${speakerId}::${accent}::${speed.toFixed(2)}::${trimmed}`;
-  const streamUrl = buildTtsStreamUrl(trimmed, speakerId, accent, speed);
+  const cacheKey = `${speakerId}::${callbacks?.gender || 'auto'}::${accent}::${speed.toFixed(2)}::${trimmed}`;
+  const streamUrl = buildTtsStreamUrl(trimmed, speakerId, accent, speed, callbacks?.gender);
 
   try {
     let playUrl = clientAudioCache.get(cacheKey);
@@ -183,8 +378,12 @@ async function playCachedNeuralStream(
     stopAllSpeech();
     const audio = new Audio(playUrl);
     activeHtmlAudio = audio;
+    audio.onplay = () => {
+      callbacks?.onStart?.();
+    };
     audio.onended = () => {
       if (activeHtmlAudio === audio) activeHtmlAudio = null;
+      callbacks?.onEnd?.();
     };
     audio.onerror = () => {
       if (activeHtmlAudio === audio) activeHtmlAudio = null;
@@ -216,6 +415,9 @@ export async function precacheDailyAudioPack(
   }
   const urls: string[] = [];
   const seen = new Set<string>();
+  const preferredBanglaGender = getPreferredBanglaVoiceGender();
+  const preferredBanglaSpeakerId =
+    preferredBanglaGender === 'male' ? 'speaker_bn_m' : 'speaker_bn_f';
 
   for (const item of items) {
     if (item.english && item.english.trim()) {
@@ -226,7 +428,14 @@ export async function precacheDailyAudioPack(
       }
     }
     if (item.bangla && item.bangla.trim()) {
-      const u = buildTtsStreamUrl(item.bangla.trim(), 'speaker_bn_f', 'bn-BD', 0.96);
+      const normalizedBn = normalizeBanglaForSpeech(item.bangla);
+      const u = buildTtsStreamUrl(
+        normalizedBn,
+        preferredBanglaSpeakerId,
+        'bn-BD',
+        0.95,
+        preferredBanglaGender
+      );
       if (!seen.has(u)) {
         seen.add(u);
         urls.push(u);
@@ -294,15 +503,32 @@ export function speakEnglishTerm(text: string, rate = 0.94): SpeechPlaybackMode 
 
 export function speakBanglaCue(
   banglaText: string,
-  englishPhoneticFallback?: string
+  englishPhoneticFallbackOrOptions?: string | BanglaSpeakOptions,
+  maybeOptions?: BanglaSpeakOptions
 ): SpeechPlaybackMode {
-  const trimmed = banglaText.trim();
-  if (!trimmed) return 'unsupported';
+  const opts: BanglaSpeakOptions =
+    typeof englishPhoneticFallbackOrOptions === 'string'
+      ? { englishFallback: englishPhoneticFallbackOrOptions, ...(maybeOptions || {}) }
+      : englishPhoneticFallbackOrOptions || maybeOptions || {};
+
+  const normalized = normalizeBanglaForSpeech(banglaText);
+  if (!normalized) return 'unsupported';
   stopAllSpeech();
 
-  // Studio-quality Bangladeshi Bengali (bn-BD-NabanitaNeural) with persistent cache & fallback
-  void playCachedNeuralStream(trimmed, 'speaker_bn_f', 'bn-BD', 0.96, () => {
-    speakWithBrowserBangla(trimmed, englishPhoneticFallback);
-  });
+  const gender = opts.speaker || getPreferredBanglaVoiceGender();
+  const speakerId = gender === 'male' ? 'speaker_bn_m' : 'speaker_bn_f';
+  const speed = opts.speed ?? 0.95;
+
+  // Studio-quality Bangladeshi Bengali (bn-BD-PradeepNeural / bn-BD-NabanitaNeural) with persistent cache & fallback
+  void playCachedNeuralStream(
+    normalized,
+    speakerId,
+    'bn-BD',
+    speed,
+    () => {
+      void speakWithBrowserBangla(normalized, opts.englishFallback, { ...opts, speaker: gender });
+    },
+    { onStart: opts.onStart, onEnd: opts.onEnd, gender }
+  );
   return 'bangla';
 }

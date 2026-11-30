@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Volume2,
@@ -17,6 +17,9 @@ import {
 import {
   IELTS_SPELLING_TRAPS,
   CORE_SPELLING_TRAPS_COUNT,
+  LISTENING_1200_TRAPS_COUNT,
+  LISTENING_1200_CATEGORIES,
+  isSpellingAnswerMatch,
   SpellingCategory,
   SpellingTrapItem
 } from '../../data/ieltsSpellingData';
@@ -26,6 +29,7 @@ import {
   loadSpellingProgress,
   saveSpellingProgress
 } from '../../utils/spellingProgressStore';
+import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
 
 interface SpellingLabPageProps {
   onBack: () => void;
@@ -44,8 +48,9 @@ const CATEGORIES: Array<'All' | SpellingCategory> = [
 const WORDS_PER_PAGE = 24;
 
 export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShowToast }) => {
-  const [deckMode, setDeckMode] = useState<'all' | 'core'>('all');
+  const [deckMode, setDeckMode] = useState<'all' | 'listening1200' | 'core'>('listening1200');
   const [selectedCategory, setSelectedCategory] = useState<'All' | SpellingCategory>('All');
+  const [selectedListeningTopic, setSelectedListeningTopic] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeWordIndex, setActiveWordIndex] = useState(0);
   const [userSpellingInput, setUserSpellingInput] = useState('');
@@ -70,6 +75,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
   });
   const [browserOpen, setBrowserOpen] = useState(false);
   const [browserPage, setBrowserPage] = useState(0);
+  const correctStreakRef = useRef(0);
 
   useEffect(() => {
     const handleCloudSync = () => {
@@ -88,10 +94,19 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
     return () => window.removeEventListener('bandsprint_cloud_sync_updated', handleCloudSync);
   }, []);
 
-  const deckBase = useMemo(
-    () => (deckMode === 'core' ? IELTS_SPELLING_TRAPS.filter((w) => w.isCoreTrap) : IELTS_SPELLING_TRAPS),
-    [deckMode]
-  );
+  const deckBase = useMemo(() => {
+    if (deckMode === 'core') {
+      return IELTS_SPELLING_TRAPS.filter((w) => w.isCoreTrap);
+    }
+    if (deckMode === 'listening1200') {
+      return IELTS_SPELLING_TRAPS.filter((w) => {
+        if (!w.isListening1200) return false;
+        if (selectedListeningTopic === 'All') return true;
+        return w.listeningCategory === selectedListeningTopic;
+      });
+    }
+    return IELTS_SPELLING_TRAPS;
+  }, [deckMode, selectedListeningTopic]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { All: deckBase.length };
@@ -111,7 +126,9 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
         item.word.toLowerCase().includes(q) ||
         item.meaning_bn.toLowerCase().includes(q) ||
         item.commonError.toLowerCase().includes(q) ||
-        (item.topic || '').toLowerCase().includes(q)
+        (item.topic || '').toLowerCase().includes(q) ||
+        (item.listeningCategory || '').toLowerCase().includes(q) ||
+        (item.listeningCategoryBn || '').toLowerCase().includes(q)
       );
     });
   }, [deckBase, selectedCategory, searchQuery]);
@@ -171,8 +188,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
     }
     if (!userSpellingInput.trim()) return;
 
-    const isMatch =
-      userSpellingInput.trim().toLowerCase() === currentWord.word.toLowerCase();
+    const isMatch = isSpellingAnswerMatch(userSpellingInput, currentWord.word);
 
     const nextScore = {
       correct: isMatch ? score.correct + 1 : score.correct,
@@ -202,11 +218,33 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
     });
 
     if (isMatch) {
+      const nextStreak = correctStreakRef.current + 1;
+      correctStreakRef.current = nextStreak;
       soundManager.playSuccess();
       onShowToast(`Correct — "${currentWord.word}"`);
+      triggerBarnabyPerformanceReaction({
+        lab: 'Spelling Lab',
+        outcome: nextStreak >= 3 ? 'streak' : 'correct',
+        streakCount: nextStreak,
+        detailText:
+          nextStreak >= 3
+            ? `${nextStreak} accurate spellings in a row! "${currentWord.word}" mastered.`
+            : `Spot-on spelling of "${currentWord.word}"!`
+      });
     } else {
+      const brokenStreak = correctStreakRef.current;
+      correctStreakRef.current = 0;
       soundManager.playBeep(350, 0.08);
       onShowToast(`Review the spelling of "${currentWord.word}".`);
+      triggerBarnabyPerformanceReaction({
+        lab: 'Spelling Lab',
+        outcome: 'wrong',
+        brokenStreak,
+        detailText:
+          brokenStreak >= 3
+            ? `Whoa—"${currentWord.word}" broke your ${brokenStreak}x streak! Lock in the memory trick.`
+            : `Watch the trap in "${currentWord.word}"—review the memory trick!`
+      });
     }
   };
 
@@ -236,7 +274,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
   const isExactMatch =
     showAnswer &&
     currentWord &&
-    userSpellingInput.trim().toLowerCase() === currentWord.word.toLowerCase();
+    isSpellingAnswerMatch(userSpellingInput, currentWord.word);
 
   const renderHighlightedSentence = (sentence: string, word: string) => {
     const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -257,7 +295,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-5 animate-fade-in pb-16">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-5 animate-fade-in pb-16">
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
@@ -295,17 +333,34 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
               Train accurate British spelling under dictation
             </h1>
             <p className="text-sm text-[#EEF3F1]/80 leading-relaxed">
-              Listening Section 1–4 answers are marked wrong for a single missing letter. Practice the {CORE_SPELLING_TRAPS_COUNT} highest-risk examiner traps or drill all {IELTS_SPELLING_TRAPS.length.toLocaleString()} BandSprint academic words.
+              Listening Section 1–4 answers are marked wrong for a single missing letter. Drill all {LISTENING_1200_TRAPS_COUNT.toLocaleString()} official IELTS Listening Words across 37 exam categories, the {CORE_SPELLING_TRAPS_COUNT} highest-risk traps, or all {IELTS_SPELLING_TRAPS.length.toLocaleString()} BandSprint entries.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex rounded-xl bg-[#0B3833] p-1 border border-white/10">
+            <div className="inline-flex flex-wrap rounded-xl bg-[#0B3833] p-1 border border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeckMode('listening1200');
+                  setSelectedCategory('All');
+                  setBrowserPage(0);
+                  selectWordAt(0);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  deckMode === 'listening1200'
+                    ? 'bg-[#F4A62A] text-[#0E1F1E]'
+                    : 'text-[#EEF3F1]/80 hover:text-white'
+                }`}
+              >
+                1,200 Listening ({LISTENING_1200_TRAPS_COUNT})
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   setDeckMode('all');
                   setSelectedCategory('All');
+                  setSelectedListeningTopic('All');
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
@@ -322,6 +377,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
                 onClick={() => {
                   setDeckMode('core');
                   setSelectedCategory('All');
+                  setSelectedListeningTopic('All');
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
@@ -399,6 +455,47 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
           </div>
         </div>
 
+        {/* 37 Official IELTS Listening Topic Filter (visible in 1,200 Listening mode) */}
+        {deckMode === 'listening1200' && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-[#EEF3F1] dark:border-[#1F8A70]/20">
+            <div className="text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
+              Listening PDF Topic Filter (37 Categories)
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={selectedListeningTopic}
+                onChange={(e) => {
+                  setSelectedListeningTopic(e.target.value);
+                  setBrowserPage(0);
+                  selectWordAt(0);
+                }}
+                aria-label="Filter by 1,200 IELTS Listening category"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45] cursor-pointer"
+              >
+                <option value="All">All 37 Listening Categories ({LISTENING_1200_TRAPS_COUNT})</option>
+                {LISTENING_1200_CATEGORIES.map((topicName) => (
+                  <option key={topicName} value={topicName}>
+                    {topicName}
+                  </option>
+                ))}
+              </select>
+              {selectedListeningTopic !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedListeningTopic('All');
+                    setBrowserPage(0);
+                    selectWordAt(0);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#566664] hover:text-[#0E1F1E] dark:text-slate-300 border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Category Filter Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
           {CATEGORIES.map((cat) => {
@@ -458,6 +555,22 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
               <span className="font-mono font-semibold text-[#0F4C45] dark:text-[#F4A62A] uppercase tracking-wide">
                 {currentWord.category}
               </span>
+              {currentWord.isListening1200 && currentWord.listeningCategory && (
+                <>
+                  <span className="text-[#D3DDDA] dark:text-slate-700">|</span>
+                  <span className="font-mono font-semibold text-[#1F8A70] dark:text-emerald-300">
+                    1200 PDF · {currentWord.listeningCategory}
+                  </span>
+                </>
+              )}
+              {currentWord.sectionTag && (
+                <>
+                  <span className="text-[#D3DDDA] dark:text-slate-700">|</span>
+                  <span className="font-mono text-[#566664] dark:text-slate-300">
+                    {currentWord.sectionTag}
+                  </span>
+                </>
+              )}
               <span className="text-[#D3DDDA] dark:text-slate-700">|</span>
               <span className="font-mono text-[#566664] dark:text-slate-400 tabular-nums">
                 Word {safeIndex + 1} of {filteredTraps.length}
@@ -551,11 +664,17 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
             {showHint && !showAnswer && (
               <div className="px-4 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs text-[#0E1F1E] dark:text-[#EEF3F1]">
                 <span className="font-mono font-semibold text-[#0F4C45] dark:text-[#F4A62A] mr-2">
-                  {currentWord.word[0].toUpperCase()}
-                  {' _ '.repeat(Math.max(1, currentWord.word.length - 1))}
+                  {currentWord.word
+                    .split(' ')
+                    .map((segment) =>
+                      segment.length <= 1
+                        ? segment.toUpperCase()
+                        : `${segment[0].toUpperCase()}${' _'.repeat(segment.length - 1)}`
+                    )
+                    .join('   /   ')}
                 </span>
                 <span className="text-[#566664] dark:text-slate-400">
-                  ({currentWord.word.length} letters · {currentWord.hint})
+                  ({currentWord.word.replace(/\s+/g, '').length} letters · {currentWord.hint})
                 </span>
               </div>
             )}
@@ -587,7 +706,17 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowHint((h) => !h)}
+                  onClick={() => {
+                    const willOpen = !showHint;
+                    setShowHint(willOpen);
+                    if (willOpen && currentWord) {
+                      triggerBarnabyPerformanceReaction({
+                        lab: 'Spelling Lab',
+                        outcome: 'hint',
+                        detailText: `Inspecting clue: ${currentWord.hint}`
+                      });
+                    }
+                  }}
                   className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs hover:border-[#0F4C45] transition inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Lightbulb className="w-3.5 h-3.5 text-[#F4A62A]" />

@@ -13,6 +13,7 @@ import { ArgumentMatrix } from '../ArgumentMatrix';
 import { CDIELTSWritingExamRoom, convertDraftToWritingTestSet } from '../cdielts/CDIELTSWritingExamRoom';
 import { CandidateAiPilotPanel } from '../common/CandidateAiPilotPanel';
 import { soundManager } from '../../utils/audioEffects';
+import { useFullScreenSection } from '../../hooks/useFullScreenSection';
 
 interface WritingLabPageProps {
   onBack: () => void;
@@ -32,11 +33,12 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'cd_exam_room' | 'task2' | 'task1' | 'pestle' | 'ai_pilots'>('cd_exam_room');
   const [customPilotSet, setCustomPilotSet] = useState<any>(null);
+  const { overlayClassName } = useFullScreenSection(activeTab === 'cd_exam_room');
 
   // Default 100vh CD-IELTS Writing Practice Room
   if (activeTab === 'cd_exam_room') {
     return (
-      <div className="fixed inset-0 z-40 bg-[#F7F9F8] dark:bg-[#0B1514] overflow-hidden">
+      <div className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514]`}>
         <CDIELTSWritingExamRoom
           onExit={onBack}
           onShowToast={onShowToast}
@@ -61,7 +63,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
   }
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-5 animate-fade-in pb-16">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-5 animate-fade-in pb-16">
       {/* Top Bar with Back Button & Tab Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button

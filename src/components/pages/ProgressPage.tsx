@@ -5,6 +5,7 @@ import {
   BookmarkCheck,
   Calendar,
   ArrowRight,
+  Award,
   Target,
   Printer,
   LucideIcon
@@ -47,6 +48,7 @@ import { AITutorWidget } from '../home/AITutorWidget';
 import { SmartRecommendationBanner } from '../home/SmartRecommendationBanner';
 import { DailyBandTrendChart } from '../progress/DailyBandTrendChart';
 import { ExamReadinessCurveCard } from '../progress/ExamReadinessCurveCard';
+import { BarnabyBadgesModule } from '../progress/BarnabyBadgesModule';
 
 interface ProgressItem {
   id: string;
@@ -65,9 +67,10 @@ interface ProgressPageProps {
   onOpenVault?: () => void;
   user?: UserProfile | null;
   mistakeCount?: number;
+  initialTab?: ProgressTab;
 }
 
-type ProgressTab = 'readiness' | 'skills' | 'tools';
+type ProgressTab = 'readiness' | 'skills' | 'badges' | 'tools';
 
 export const ProgressPage: React.FC<ProgressPageProps> = ({
   onNavigate,
@@ -75,12 +78,17 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   onOpenBandModal,
   onOpenVault,
   user,
-  mistakeCount = 0
+  mistakeCount = 0,
+  initialTab = 'readiness'
 }) => {
-  const [activeTab, setActiveTab] = useState<ProgressTab>('readiness');
+  const [activeTab, setActiveTab] = useState<ProgressTab>(initialTab);
   const [showPrintReport, setShowPrintReport] = useState(false);
   const [sprintState, setSprintState] = useState(() => loadDailySprintProgress());
   const diagnostic = loadDiagnosticResult();
+
+  React.useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   React.useEffect(() => {
     const syncSprint = () => setSprintState(loadDailySprintProgress());
@@ -200,17 +208,27 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       description: 'Daily study activity log, active streak history, and exam countdown.',
       icon: Calendar,
       meta: `${streakDays}d Streak`
+    },
+    {
+      id: 'badges',
+      path: '/progress/badges',
+      title: 'Barnaby Badges',
+      shortName: 'Badges',
+      description: 'Unlock custom Barnaby CSS animations by completing mock exams and Band milestones.',
+      icon: Award,
+      meta: '6 Rewards'
     }
   ];
 
   const tabs: Array<{ id: ProgressTab; label: string }> = [
     { id: 'readiness', label: 'Band & Readiness' },
     { id: 'skills', label: 'Skills & Activity' },
+    { id: 'badges', label: 'Badges & Rewards' },
     { id: 'tools', label: 'Quick AI & Drills' }
   ];
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 animate-fade-in pb-16">
+    <div className="w-full space-y-6 animate-fade-in pb-16">
       {/* Unified BandSprint Pine Header */}
       <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -589,6 +607,15 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               onShowToast={onShowToast}
             />
           </div>
+        )}
+
+        {activeTab === 'badges' && (
+          <BarnabyBadgesModule
+            user={user}
+            mistakeCount={mistakeCount}
+            onNavigate={onNavigate}
+            onShowToast={onShowToast}
+          />
         )}
 
         {activeTab === 'tools' && (

@@ -1,0 +1,325 @@
+import express from 'express';
+import { serverDb, type ServerUser, type ServerSession } from '../db.ts';
+import {
+  SUBSCRIPTION_PLANS,
+  isStripeConfigured,
+  createCheckoutSession,
+  verifyStripeSignature,
+  processStripeWebhookEvent
+} from '../billing.ts';
+import { bkashService } from '../payments/bkashService.ts';
+
+export interface BillingRouterDeps {
+  extractAuthUser: (req: express.Request) => { user: ServerUser; session: ServerSession } | null;
+}
+
+export function createBillingRouter(deps: BillingRouterDeps): express.Router {
+  const router = express.Router();
+  const { extractAuthUser } = deps;
+
+  /**
+   * Returns available plans and feature matrix
+   */
+  router.get('/billing/plans', (_req, res) => {
+    res.json({
+      plans: SUBSCRIPTION_PLANS,
+      stripeConfigured: isStripeConfigured()
+    });
+  });
+
+  /**
+   * Creates checkout session on the server
+   */
+  router.post('/billing/create-checkout-session', async (req, res) => {
+    try {
+      const auth = extractAuthUser(req);
+      if (!auth) {
+        return res.status(401).json({ error: 'Authentication required to initiate subscription checkout.' });
+      }
+
+      const { planId, billingInterval = 'monthly' } = req.body;
+      if (planId !== 'pro' && planId !== 'master') {
+        return res.status(400).json({ error: 'Invalid subscription plan ID. Must be "pro" or "master".' });
+      }
+
+      const host = req.get('host') || 'localhost:3000';
+      const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
+      const defaultAppUrl = `${protocol}://${host}`;
+      const baseUrl = (process.env.APP_URL || defaultAppUrl).replace(/\/$/, '');
+
+      const result = await createCheckoutSession({
+        userId: auth.user.id,
+        userEmail: auth.user.email,
+        planId,
+        billingInterval,
+        successUrl: `${baseUrl}/?billingStatus=success&plan=${planId}`,
+        cancelUrl: `${baseUrl}/?billingStatus=cancelled`
+      });
+
+      res.json(result);
+    } catch (err: any) {
+      console.error('[Billing Checkout] Error:', err.message);
+      res.status(500).json({ error: err.message || 'Failed to create checkout session.' });
+    }
+  });
+
+  /**
+   * Official Stripe Webhook Handler with HMAC-SHA256 signature verification & idempotency
+   */
+  router.post('/billing/webhook', (req: any, res) => {
+    try {
+      const sigHeader = req.headers['stripe-signature'];
+      const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+      if (!webhookSecret) {
+        if (process.env.NODE_ENV === 'production') {
+          return res.status(500).json({ error: 'STRIPE_WEBHOOK_SECRET is not configured in production.' });
+        }
+      } else {
+        if (!sigHeader) {
+          return res.status(400).json({ error: 'Missing stripe-signature header' });
+        }
+
+        const isValid = verifyStripeSignature(req.rawBody || JSON.stringify(req.body), sigHeader as string, webhookSecret);
+        if (!isValid) {
+          return res.status(400).json({ error: 'Invalid webhook signature' });
+        }
+      }
+
+      const event = req.body;
+      if (!event || !event.id || !event.type) {
+        return res.status(400).json({ error: 'Invalid event payload structure' });
+      }
+
+      if (serverDb.isWebhookEventProcessed(event.id)) {
+        return res.json({ received: true, processed: true, reason: 'Duplicate event already processed' });
+      }
+
+      const result = processStripeWebhookEvent(event);
+      res.json({ received: true, processed: result.processed, reason: result.reason });
+    } catch {
+      res.status(500).json({ error: 'Webhook processing error' });
+    }
+  });
+
+  /**
+   * Returns verified subscription entitlement for current user
+   */
+  router.get('/billing/subscription-status', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const subscription = serverDb.getSubscription(auth.user.id);
+    const plan = SUBSCRIPTION_PLANS[subscription.planId] || SUBSCRIPTION_PLANS.free;
+
+    res.json({
+      subscription,
+      plan,
+      entitlements: {
+        isPro: subscription.planId === 'pro' || subscription.planId === 'master',
+        isMaster: subscription.planId === 'master',
+        status: subscription.status,
+        limits: plan.limits
+      }
+    });
+  });
+
+  /**
+   * Cancels active subscription at period end
+   */
+  router.post('/billing/cancel-subscription', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const sub = serverDb.getSubscription(auth.user.id);
+    if (sub.planId === 'free') {
+      return res.status(400).json({ error: 'No active paid subscription to cancel.' });
+    }
+
+    sub.cancelAtPeriodEnd = true;
+    serverDb.saveSubscription(sub);
+
+    res.json({
+      success: true,
+      message: 'Subscription will remain active until current billing period ends.',
+      subscription: sub
+    });
+  });
+
+  /**
+   * Initiates server-controlled 3-day (72-hour) Free Trial for eligible candidate
+   */
+  router.post('/subscription/start-trial', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required to start a trial.' });
+    }
+
+    const result = serverDb.startUserTrial(auth.user.id);
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
+    }
+
+    const plan = SUBSCRIPTION_PLANS[result.subscription!.planId] || SUBSCRIPTION_PLANS.pro;
+    res.json({
+      success: true,
+      subscription: result.subscription,
+      plan,
+      message: '3-day free trial activated! Enjoy full Sprint Premium access for the next 72 hours.'
+    });
+  });
+
+  /**
+   * Returns trial eligibility and active trial countdown status
+   */
+  router.get('/subscription/trial-status', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const sub = serverDb.getSubscription(auth.user.id);
+    const now = Date.now();
+    const isTrialing = sub.status === 'trialing' && !!sub.trialEnd && now < sub.trialEnd;
+    const hoursRemaining = isTrialing ? Math.max(0, Math.ceil((sub.trialEnd! - now) / (1000 * 3600))) : 0;
+    const eligible = !sub.trialUsed && sub.status !== 'trialing' && sub.planId === 'free';
+
+    res.json({
+      eligible,
+      isTrialing,
+      trialUsed: !!sub.trialUsed,
+      trialStart: sub.trialStart || null,
+      trialEnd: sub.trialEnd || null,
+      hoursRemaining
+    });
+  });
+
+  /**
+   * Validates and redeems a promotional code for free Premium or Master access
+   */
+  router.post('/subscription/redeem-promo', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required to redeem promotional code.' });
+    }
+
+    const { code } = req.body;
+    if (!code || typeof code !== 'string') {
+      return res.status(400).json({ error: 'Promotional code is required.' });
+    }
+
+    const result = serverDb.redeemPromoCode(auth.user.id, code);
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
+    }
+
+    const plan = SUBSCRIPTION_PLANS[result.subscription!.planId] || SUBSCRIPTION_PLANS.pro;
+    res.json({
+      success: true,
+      subscription: result.subscription,
+      plan,
+      message: result.message
+    });
+  });
+
+  /**
+   * Retrieves promotional redemption history for the current authenticated candidate
+   */
+  router.get('/subscription/promo-history', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const history = serverDb.getUserPromoRedemptions(auth.user.id);
+    res.json({ redemptions: history });
+  });
+
+  // ============================================================================
+  // BKASH PAYMENT FOUNDATION & ORDER STATE MACHINE
+  // ============================================================================
+
+  router.get('/payment/bkash/status', (_req, res) => {
+    res.json(bkashService.getMerchantStatus());
+  });
+
+  router.post('/payment/bkash/create-order', async (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required to create a payment order.' });
+    }
+
+    const { planId = 'pro', billingInterval = 'monthly', callbackUrl } = req.body;
+    if (planId !== 'pro' && planId !== 'master') {
+      return res.status(400).json({ error: 'Invalid planId. Must be "pro" or "master".' });
+    }
+
+    const result = await bkashService.initiatePayment({
+      userId: auth.user.id,
+      planId,
+      billingInterval,
+      callbackUrl
+    });
+
+    res.json(result);
+  });
+
+  router.post('/payment/bkash/verify', async (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const { orderId, paymentId, trxId } = req.body;
+    if (!orderId) {
+      return res.status(400).json({ error: 'orderId is required.' });
+    }
+
+    const result = await bkashService.verifyAndExecutePayment({
+      orderId,
+      userId: auth.user.id,
+      paymentId,
+      trxId
+    });
+
+    if (!result.success) {
+      return res.status(400).json({ error: result.error, order: result.order });
+    }
+
+    res.json(result);
+  });
+
+  router.get('/payment/orders', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const orders = serverDb.getUserPaymentOrders(auth.user.id);
+    res.json({ orders });
+  });
+
+  router.get('/payment/orders/:orderId', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const order = serverDb.findPaymentOrder(req.params.orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    if (order.userId !== auth.user.id) {
+      return res.status(403).json({ error: 'Access denied: You do not own this order.' });
+    }
+
+    res.json({ order });
+  });
+
+  return router;
+}

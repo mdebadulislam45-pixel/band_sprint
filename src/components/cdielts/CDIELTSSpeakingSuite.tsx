@@ -658,7 +658,17 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   }, [isHiddenForExam]);
 
   useEffect(() => {
+    const handleGenderSync = (e: Event) => {
+      const custom = e as CustomEvent<{ gender?: 'male' | 'female' }>;
+      if (custom.detail?.gender === 'male' || custom.detail?.gender === 'female') {
+        setExaminerGender(custom.detail.gender);
+      } else {
+        setExaminerGender(getPreferredVoiceGender());
+      }
+    };
+    window.addEventListener('ielts_voice_gender_changed', handleGenderSync);
     return () => {
+      window.removeEventListener('ielts_voice_gender_changed', handleGenderSync);
       if (typeof window !== 'undefined') {
         (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
         window.dispatchEvent(new Event('barnaby-float-show'));

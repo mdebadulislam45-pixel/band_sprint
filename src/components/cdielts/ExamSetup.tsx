@@ -44,16 +44,16 @@ const SCOPE_OPTIONS: { id: ExamScope; label: string; detail: string; icon: typeo
 
 function BarnabyBox({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-left">
+    <div className="flex gap-3 p-4 rounded-2xl bg-amber-50 dark:bg-[#2A2010] border border-amber-200 dark:border-[#F4A62A]/35 text-left">
       <div className="w-9 h-9 shrink-0 rounded-full bg-[#0F4C45] text-amber-300 flex items-center justify-center font-black text-sm">
         B
       </div>
       <div>
-        <div className="text-[11px] font-black uppercase tracking-wider text-[#0F4C45] flex items-center gap-1">
+        <div className="text-[11px] font-black uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
           <Sparkles className="w-3.5 h-3.5 text-amber-500" />
           Barnaby says
         </div>
-        <p className="text-xs text-slate-700 leading-relaxed mt-1">{children}</p>
+        <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed mt-1">{children}</p>
       </div>
     </div>
   );
@@ -101,26 +101,37 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
     soundManager.playSuccess();
     saveExamSetup(setup);
     onClose();
-    onNavigate(setup.scope === 'full' ? '/practice/mock-tests' : `/practice/${setup.scope}`);
+    if (setup.scope === 'full') {
+      const payload = { module: 'full_mock' as const, setId: setup.mockSetId };
+      try {
+        sessionStorage.setItem('bandsprint_pending_cd_launch', JSON.stringify(payload));
+      } catch {}
+      onNavigate('/practice/mock-tests');
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('launch_cdielts_exam_room', { detail: payload }));
+      }, 60);
+      return;
+    }
+    onNavigate(`/practice/${setup.scope}`);
   };
 
   const selectedSet = MOCK_EXAM_SETS.find((s) => s.id === setup.mockSetId) || MOCK_EXAM_SETS[0];
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-100 overflow-y-auto" role="dialog" aria-label="Exam setup">
+    <div className="fixed inset-0 z-50 bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] overflow-y-auto" role="dialog" aria-label="Exam setup">
       {/* Official-style top bar */}
-      <div className="sticky top-0 z-10 bg-white border-b-2 border-[#0F4C45]">
+      <div className="sticky top-0 z-10 bg-white dark:bg-[#11201E] border-b-2 border-[#0F4C45] dark:border-[#1F8A70]">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#0F4C45]">
+            <div className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#0F4C45] dark:text-[#4DB6A4]">
               BandSprint Exam Room
             </div>
-            <div className="text-xs text-slate-500">Set up your exam — then Barnaby guides you through it</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">Set up your exam — then Barnaby guides you through it</div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+            className="p-2 rounded-xl bg-slate-100 dark:bg-[#0B1514] hover:bg-slate-200 dark:hover:bg-[#182C29] text-slate-700 dark:text-slate-200 cursor-pointer"
             aria-label="Close exam setup"
           >
             <X className="w-5 h-5" />
@@ -129,16 +140,16 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
       </div>
 
       <div className="max-w-3xl mx-auto px-4 py-6 space-y-6 pb-16">
-        <p className="text-[11px] text-slate-500 leading-relaxed bg-white border border-slate-200 rounded-xl px-4 py-3">
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed bg-white dark:bg-[#11201E] border border-slate-200 dark:border-[#1E3330] rounded-xl px-4 py-3">
           Practice simulation — not the official IELTS test. BandSprint is not affiliated with Cambridge,
           British Council or IDP. Scores shown here are estimates to help you practise.
         </p>
 
         {/* Step 1 — Exam type */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-5 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#0F4C45] text-white text-xs font-black flex items-center justify-center">1</span>
-            <h2 className="text-base font-black text-slate-900">Which exam are you preparing for?</h2>
+            <h2 className="text-base font-black text-slate-900 dark:text-white">Which exam are you preparing for?</h2>
           </div>
           <div className="grid grid-cols-2 gap-3">
             {(['Academic', 'General Training'] as ExamMode[]).map((mode) => (
@@ -148,15 +159,15 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
                 onClick={() => handleModeChange(mode)}
                 className={`p-4 rounded-2xl border-2 text-left cursor-pointer transition ${
                   setup.examMode === mode
-                    ? 'border-[#0F4C45] bg-[#0F4C45]/5 ring-2 ring-[#0F4C45]/20'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
+                    ? 'border-[#0F4C45] dark:border-[#4DB6A4] bg-[#0F4C45]/5 dark:bg-[#1F8A70]/15 ring-2 ring-[#0F4C45]/20'
+                    : 'border-slate-200 dark:border-[#1E3330] bg-white dark:bg-[#0B1514] hover:border-slate-300 dark:hover:border-[#1F8A70]/60'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-black text-slate-900">{mode}</span>
-                  {setup.examMode === mode && <Check className="w-4 h-4 text-[#0F4C45]" />}
+                  <span className="text-sm font-black text-slate-900 dark:text-white">{mode}</span>
+                  {setup.examMode === mode && <Check className="w-4 h-4 text-[#0F4C45] dark:text-[#4DB6A4]" />}
                 </div>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                   {mode === 'Academic'
                     ? 'For university study and professional registration.'
                     : 'For migration, work and training below degree level.'}
@@ -172,10 +183,10 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </section>
 
         {/* Step 2 — Aim band */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-5 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#0F4C45] text-white text-xs font-black flex items-center justify-center">2</span>
-            <h2 className="text-base font-black text-slate-900">What is your aim band?</h2>
+            <h2 className="text-base font-black text-slate-900 dark:text-white">What is your aim band?</h2>
           </div>
           <div className="flex flex-wrap gap-2">
             {AIM_BANDS.map((band) => (
@@ -186,7 +197,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
                 className={`min-w-[52px] px-3 py-2.5 rounded-xl border-2 font-mono font-black text-sm cursor-pointer transition ${
                   setup.targetBand === band
                     ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-[#0F4C45]/50'
+                    : 'bg-white dark:bg-[#0B1514] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#1E3330] hover:border-[#0F4C45]/50'
                 }`}
               >
                 {band.toFixed(1)}
@@ -194,14 +205,14 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
             ))}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
-              <Target className="w-4 h-4 text-[#0F4C45]" />
-              <span className="text-xs font-black text-slate-800">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#1E3330] overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-[#0B1514] border-b border-slate-200 dark:border-[#1E3330] flex items-center gap-2">
+              <Target className="w-4 h-4 text-[#0F4C45] dark:text-[#4DB6A4]" />
+              <span className="text-xs font-black text-slate-800 dark:text-slate-100">
                 What Band {setup.targetBand.toFixed(1)} needs — approximate
               </span>
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-[#1E3330]">
               {AIM_BANDS.map((band) => {
                 const range = BAND_RAW_SCORE[band];
                 const selected = band === setup.targetBand;
@@ -209,7 +220,9 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
                   <div
                     key={band}
                     className={`flex items-center justify-between px-4 py-1.5 text-xs ${
-                      selected ? 'bg-amber-50 font-black text-slate-900' : 'text-slate-600'
+                      selected
+                        ? 'bg-amber-50 dark:bg-[#2A2010] font-black text-slate-900 dark:text-[#F4A62A]'
+                        : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     <span className="font-mono">Band {band.toFixed(1)}</span>
@@ -220,7 +233,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
                 );
               })}
             </div>
-            <p className="px-4 py-2 text-[11px] text-slate-500 bg-slate-50 border-t border-slate-200">
+            <p className="px-4 py-2 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-[#0B1514] border-t border-slate-200 dark:border-[#1E3330]">
               Approximate conversions for Listening &amp; Academic Reading. General Training Reading uses a
               slightly different scale. These are guide numbers, not official scores.
             </p>
@@ -233,10 +246,10 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </section>
 
         {/* Step 3 — Exam date (optional) */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-5 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#0F4C45] text-white text-xs font-black flex items-center justify-center">3</span>
-            <h2 className="text-base font-black text-slate-900">When is your exam? <span className="text-xs font-bold text-slate-400">(optional)</span></h2>
+            <h2 className="text-base font-black text-slate-900 dark:text-white">When is your exam? <span className="text-xs font-bold text-slate-400">(optional)</span></h2>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -244,7 +257,9 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
               type="button"
               onClick={() => handleDateToggle(true)}
               className={`px-4 py-2.5 rounded-xl border-2 text-xs font-bold cursor-pointer transition ${
-                hasDate ? 'border-[#0F4C45] bg-[#0F4C45]/5 text-[#0F4C45]' : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                hasDate
+                  ? 'border-[#0F4C45] dark:border-[#4DB6A4] bg-[#0F4C45]/5 dark:bg-[#1F8A70]/15 text-[#0F4C45] dark:text-[#4DB6A4]'
+                  : 'border-slate-200 dark:border-[#1E3330] text-slate-600 dark:text-slate-300 hover:border-slate-300'
               }`}
             >
               <CalendarDays className="w-4 h-4 inline mr-1.5 -mt-0.5" />
@@ -254,7 +269,9 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
               type="button"
               onClick={() => handleDateToggle(false)}
               className={`px-4 py-2.5 rounded-xl border-2 text-xs font-bold cursor-pointer transition ${
-                !hasDate ? 'border-[#0F4C45] bg-[#0F4C45]/5 text-[#0F4C45]' : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                !hasDate
+                  ? 'border-[#0F4C45] dark:border-[#4DB6A4] bg-[#0F4C45]/5 dark:bg-[#1F8A70]/15 text-[#0F4C45] dark:text-[#4DB6A4]'
+                  : 'border-slate-200 dark:border-[#1E3330] text-slate-600 dark:text-slate-300 hover:border-slate-300'
               }`}
             >
               I don&apos;t have a date yet
@@ -268,10 +285,10 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
                 min={todayStr}
                 value={setup.examDate || ''}
                 onChange={(e) => update({ examDate: e.target.value || null })}
-                className="w-full sm:w-auto px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-[#0F4C45] outline-none text-sm font-bold text-slate-900"
+                className="w-full sm:w-auto px-4 py-3 rounded-xl border-2 border-slate-200 dark:border-[#1E3330] bg-white dark:bg-[#0B1514] focus:border-[#0F4C45] dark:focus:border-[#4DB6A4] outline-none text-sm font-bold text-slate-900 dark:text-white"
               />
               {setup.examDate && daysLeft !== null && (
-                <p className="text-xs font-bold text-[#0F4C45]">
+                <p className="text-xs font-bold text-[#0F4C45] dark:text-[#4DB6A4]">
                   {daysLeft === 0
                     ? 'Your exam is today — good luck!'
                     : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left until ${formatExamDate(setup.examDate)}.`}
@@ -279,7 +296,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
               )}
             </div>
           ) : (
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               No deadline — Barnaby will pace you by your target band.
             </p>
           )}
@@ -296,10 +313,10 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </section>
 
         {/* Step 4 — What to practise */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-5 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#0F4C45] text-white text-xs font-black flex items-center justify-center">4</span>
-            <h2 className="text-base font-black text-slate-900">What do you want to practise?</h2>
+            <h2 className="text-base font-black text-slate-900 dark:text-white">What do you want to practise?</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -312,32 +329,34 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
                   type="button"
                   onClick={() => update({ scope: opt.id })}
                   className={`p-3.5 rounded-2xl border-2 text-left cursor-pointer transition flex items-start gap-3 ${
-                    selected ? 'border-[#0F4C45] bg-[#0F4C45]/5 ring-2 ring-[#0F4C45]/20' : 'border-slate-200 bg-white hover:border-slate-300'
+                    selected
+                      ? 'border-[#0F4C45] dark:border-[#4DB6A4] bg-[#0F4C45]/5 dark:bg-[#1F8A70]/15 ring-2 ring-[#0F4C45]/20'
+                      : 'border-slate-200 dark:border-[#1E3330] bg-white dark:bg-[#0B1514] hover:border-slate-300 dark:hover:border-[#1F8A70]/60'
                   }`}
                 >
-                  <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${selected ? 'bg-[#0F4C45] text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${selected ? 'bg-[#0F4C45] text-white' : 'bg-slate-100 dark:bg-[#11201E] text-slate-600 dark:text-slate-300'}`}>
                     <Icon className="w-4.5 h-4.5" />
                   </span>
                   <span>
-                    <span className="block text-sm font-black text-slate-900">{opt.label}</span>
-                    <span className="block text-[11px] text-slate-500 mt-0.5">{opt.detail}</span>
-                    <span className="block text-[11px] font-bold text-[#0F4C45] mt-1">{MODULE_TIMINGS[opt.id].minutes}</span>
+                    <span className="block text-sm font-black text-slate-900 dark:text-white">{opt.label}</span>
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{opt.detail}</span>
+                    <span className="block text-[11px] font-bold text-[#0F4C45] dark:text-[#4DB6A4] mt-1">{MODULE_TIMINGS[opt.id].minutes}</span>
                   </span>
-                  {selected && <Check className="w-4 h-4 text-[#0F4C45] ml-auto shrink-0 mt-1" />}
+                  {selected && <Check className="w-4 h-4 text-[#0F4C45] dark:text-[#4DB6A4] ml-auto shrink-0 mt-1" />}
                 </button>
               );
             })}
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-black text-slate-800 uppercase tracking-wider" htmlFor="exam-mock-set">
+            <label className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider" htmlFor="exam-mock-set">
               Which mock test?
             </label>
             <select
               id="exam-mock-set"
               value={setup.mockSetId}
               onChange={(e) => update({ mockSetId: e.target.value })}
-              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-[#0F4C45] outline-none text-sm font-bold text-slate-900 bg-white cursor-pointer"
+              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 dark:border-[#1E3330] focus:border-[#0F4C45] dark:focus:border-[#4DB6A4] outline-none text-sm font-bold text-slate-900 dark:text-white bg-white dark:bg-[#0B1514] cursor-pointer"
             >
               {MOCK_EXAM_SETS.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -345,7 +364,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
                 </option>
               ))}
             </select>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               {selectedSet.title} · {MODULE_TIMINGS[setup.scope].label} · {MODULE_TIMINGS[setup.scope].minutes}
             </p>
           </div>

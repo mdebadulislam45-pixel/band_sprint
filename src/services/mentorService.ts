@@ -2,6 +2,7 @@
  * Client-side service for the contextual 'Ask Mentor' feature in Reading & Listening labs.
  * Communicates exclusively with the server-side Gemini endpoint (/api/mentor/explain).
  */
+import { withBarnabyThinking } from '../utils/barnabyStateEngine';
 
 export interface MentorExplanationRequest {
   module: 'reading' | 'listening';
@@ -45,16 +46,18 @@ export async function requestMentorExplanation(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch('/api/mentor/explain', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload)
-  });
+  return withBarnabyThinking(async () => {
+    const response = await fetch('/api/mentor/explain', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload)
+    });
 
-  if (!response.ok) {
-    const errBody = await response.json().catch(() => ({}));
-    throw new Error(errBody.error || `Mentor request failed (${response.status})`);
-  }
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => ({}));
+      throw new Error(errBody.error || `Mentor request failed (${response.status})`);
+    }
 
-  return response.json();
+    return response.json();
+  }, 'mentor_explain');
 }

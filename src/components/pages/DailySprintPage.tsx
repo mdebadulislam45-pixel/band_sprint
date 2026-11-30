@@ -303,7 +303,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
   return (
     <div
       data-testid="daily-sprint-dedicated-page"
-      className="w-full max-w-6xl mx-auto space-y-6 pb-24 md:pb-16 animate-fade-in"
+      className="w-full min-h-[calc(100dvh-7rem)] space-y-6 pb-24 md:pb-16 animate-fade-in"
     >
       {/* =====================================================================
           1. SMART DAILY SPRINT STUDIO HEADER

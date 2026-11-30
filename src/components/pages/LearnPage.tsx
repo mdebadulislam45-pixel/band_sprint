@@ -216,7 +216,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-7 animate-fade-in pb-16">
+    <div className="w-full space-y-7 animate-fade-in pb-16">
       {/* Unified BandSprint Pine Header */}
       <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-2">
         <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">

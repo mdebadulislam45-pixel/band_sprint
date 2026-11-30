@@ -933,7 +933,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
   }
 
   return (
-    <div className="w-full max-w-5xl mx-auto pb-16">
+    <div className="w-full min-h-[calc(100dvh-7rem)] pb-16">
       <div className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-7 shadow-xs">
         {content}
       </div>

@@ -197,7 +197,7 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 sm:space-y-8 animate-fade-in select-none">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 sm:space-y-8 animate-fade-in select-none">
       {/* ================= HEADER ================= */}
       <div className="p-5 sm:p-7 rounded-2xl sm:rounded-3xl bg-[#101B32] text-white border border-slate-700/80 shadow-md relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />

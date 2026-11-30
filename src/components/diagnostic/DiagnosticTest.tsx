@@ -388,7 +388,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
   };
 
   return (
-    <div className="w-full max-w-3xl mx-auto space-y-6 pb-16 animate-fade-in">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 pb-16 animate-fade-in">
       <button type="button" onClick={onBack} className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer">
         <ArrowLeft className="w-4 h-4" /> Back
       </button>

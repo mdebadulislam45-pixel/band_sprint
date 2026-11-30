@@ -26,6 +26,8 @@ import {
   getPreferredAccent,
   getPreferredStudioSpeakerId,
   getPreferredVoiceGender,
+  IELTS_ACCENTS,
+  OfficialIELTSAccent,
   resolveSpeakerForAccentAndGender,
   setPreferredVoiceGender as setConfigVoiceGender,
   selectBestDeviceMaleVoice,
@@ -613,6 +615,7 @@ class AudioService {
   private timeUpdateInterval: any = null;
   private isDialogueCancelled = false;
   private playbackGeneration = 0;
+  private lastDispatchedExaminerSpeaking = false;
 
   // Playlist tracking for seekable multi-line Listening tests
   private currentPlaylist: DialogueLine[] = [];
@@ -824,6 +827,25 @@ class AudioService {
   private updateState(partial: Partial<AudioPlaybackState>) {
     this.state = { ...this.state, ...partial };
     const snapshot = { ...this.state };
+    const isActivelySpeaking = Boolean(
+      snapshot.isPlaying && !snapshot.isPaused && !snapshot.isLoading
+    );
+    if (
+      typeof window !== 'undefined' &&
+      isActivelySpeaking !== this.lastDispatchedExaminerSpeaking
+    ) {
+      this.lastDispatchedExaminerSpeaking = isActivelySpeaking;
+      window.dispatchEvent(
+        new CustomEvent('bandsprint_examiner_speaking', {
+          detail: {
+            speaking: isActivelySpeaking,
+            source: 'audio_service',
+            speakerId: snapshot.currentSpeakerId,
+            text: snapshot.activeText,
+          },
+        })
+      );
+    }
     this.listeners.forEach((l) => {
       try {
         l(snapshot);
@@ -1379,21 +1401,41 @@ class AudioService {
    */
   public speakText(
     text: string,
-    speakerId: string = 'speaker_04',
+    speakerId?: string,
     options?: SpeakOptions
   ): Promise<void> {
-    const resolvedSpeakerId =
-      options?.gender === 'female' && (!speakerId || speakerId === 'speaker_04')
-        ? 'speaker_05'
-        : options?.gender === 'male' && speakerId === 'speaker_05'
-        ? 'speaker_04'
-        : speakerId || (options?.gender === 'female' ? 'speaker_05' : 'speaker_04');
+    const preferredGender = options?.gender || getPreferredVoiceGender();
+    const preferredAccent = getPreferredAccent();
+    const optionAccent =
+      options?.accent && (IELTS_ACCENTS as readonly string[]).includes(options.accent)
+        ? (options.accent as OfficialIELTSAccent)
+        : undefined;
+
+    let resolvedSpeakerId = speakerId;
+    if (!resolvedSpeakerId) {
+      resolvedSpeakerId = optionAccent
+        ? resolveSpeakerForAccentAndGender(optionAccent, preferredGender)
+        : options?.gender
+        ? resolveSpeakerForAccentAndGender(preferredAccent, options.gender)
+        : getPreferredStudioSpeakerId();
+    } else if (options?.gender && !isBarnabyCompanionVoice(resolvedSpeakerId)) {
+      const explicitMeta = IELTS_SPEAKERS[resolvedSpeakerId];
+      if (explicitMeta && explicitMeta.gender !== options.gender) {
+        const targetAccent =
+          optionAccent ||
+          ((IELTS_ACCENTS as readonly string[]).includes(explicitMeta.accent)
+            ? (explicitMeta.accent as OfficialIELTSAccent)
+            : preferredAccent);
+        resolvedSpeakerId = resolveSpeakerForAccentAndGender(targetAccent, options.gender);
+      }
+    }
+
     const speakerMeta = IELTS_SPEAKERS[resolvedSpeakerId];
     const resolvedGender: 'male' | 'female' =
       options?.gender ||
       speakerMeta?.gender ||
-      getPreferredVoiceGender();
-    const activeAccent = options?.accent || speakerMeta?.accent;
+      preferredGender;
+    const activeAccent = options?.accent || speakerMeta?.accent || preferredAccent;
 
     // Automatically segment multi-speaker transcripts or very long scripts (>850 chars) into sequential turns
     // while preserving rate, accent, deliveryProfile, and exact start/end callbacks
@@ -2043,9 +2085,11 @@ class AudioService {
         return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: 'male' };
       }
 
-      // Default British Male Examiner (Prof. Arthur Pendelton)
-      const sp = IELTS_SPEAKERS['speaker_04'];
-      return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: defaultGender && line.gender ? line.gender : 'male' };
+      // Default fallback speaker matching active voice gender profile
+      const fallbackGender = line.gender || defaultGender;
+      const fallbackSpeakerId = resolveSpeakerForAccentAndGender(getPreferredAccent(), fallbackGender);
+      const sp = IELTS_SPEAKERS[fallbackSpeakerId] || IELTS_SPEAKERS[fallbackGender === 'female' ? 'speaker_05' : 'speaker_04'];
+      return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: fallbackGender };
     };
 
     const effectiveRate = options?.rate || this.state.playbackRate || 1.0;

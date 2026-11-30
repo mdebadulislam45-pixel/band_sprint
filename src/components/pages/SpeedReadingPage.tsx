@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SPEED_READING_DRILLS, ReadingDrillItem } from '../../data/speedReadingData';
 import { soundManager } from '../../utils/audioEffects';
+import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
 
 interface SpeedReadingPageProps {
   onBack: () => void;
@@ -33,6 +34,7 @@ export const SpeedReadingPage: React.FC<SpeedReadingPageProps> = ({ onBack, onSh
   const activeDrill: ReadingDrillItem = SPEED_READING_DRILLS[selectedDrillIndex] || SPEED_READING_DRILLS[0];
 
   const paceIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const correctStreakRef = useRef(0);
 
   useEffect(() => {
     if (isPacing) {
@@ -47,6 +49,11 @@ export const SpeedReadingPage: React.FC<SpeedReadingPageProps> = ({ onBack, onSh
             soundManager.playSuccess();
             onShowToast('Pacing drill complete! Test your retention below.');
             setShowQuiz(true);
+            triggerBarnabyPerformanceReaction({
+              lab: 'Speed Reading',
+              outcome: 'thinking',
+              detailText: `${wpmPace} WPM skim complete — ready to test your retention!`
+            });
             return prev;
           }
           return prev + 1;
@@ -77,16 +84,30 @@ export const SpeedReadingPage: React.FC<SpeedReadingPageProps> = ({ onBack, onSh
     setSelectedAnswers((prev) => ({ ...prev, [qIdx]: optIdx }));
     const isCorrect = optIdx === activeDrill.questions[qIdx].correctIndex;
     if (isCorrect) {
+      const nextStreak = correctStreakRef.current + 1;
+      correctStreakRef.current = nextStreak;
       soundManager.playSuccess();
       onShowToast('Correct comprehension answer!');
+      triggerBarnabyPerformanceReaction({
+        lab: 'Speed Reading',
+        outcome: nextStreak >= 3 ? 'streak' : 'correct',
+        streakCount: nextStreak
+      });
     } else {
+      const brokenStreak = correctStreakRef.current;
+      correctStreakRef.current = 0;
       soundManager.playBeep(350, 0.08);
       onShowToast('Incorrect option. Re-scan the topic sentence.');
+      triggerBarnabyPerformanceReaction({
+        lab: 'Speed Reading',
+        outcome: 'wrong',
+        brokenStreak
+      });
     }
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-6 animate-fade-in pb-16">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-16">
       {/* Top Bar with Back Button */}
       <div className="flex items-center justify-between gap-3">
         <button

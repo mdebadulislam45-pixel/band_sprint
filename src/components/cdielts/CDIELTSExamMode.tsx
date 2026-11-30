@@ -108,6 +108,7 @@ interface CDIELTSExamModeProps {
   candidateName?: string;
   candidateId?: string;
   initialSkill?: 'reading' | 'listening' | 'writing' | 'full_mock';
+  initialSetId?: string;
   onNavigateToSpeaking?: () => void;
   customPilotSet?: MockExamSet | null;
   standaloneSkill?: boolean;
@@ -126,6 +127,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   candidateName: propCandidateName,
   candidateId: propCandidateId,
   initialSkill,
+  initialSetId,
   onNavigateToSpeaking,
   customPilotSet,
   standaloneSkill = false,
@@ -143,20 +145,44 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   const [showBarnabyGuide, setShowBarnabyGuide] = useState(false);
   const examDaysLeft = daysUntilExam(examSetup.examDate);
 
-  // Load cached session state (skip cached set/answers when launching an isolated customPilotSet)
+  // Resolve requested initial set index (explicit prop takes precedence over cached session)
+  const requestedSetIdx = React.useMemo(() => {
+    const targetId = initialSetId || examSetup.mockSetId;
+    if (!targetId) return -1;
+    return MOCK_EXAM_SETS.findIndex((s) => s.id === targetId);
+  }, [initialSetId, examSetup.mockSetId]);
+
+  // Load cached session state (skip cached answers when launching an isolated pilot or a different paper)
   const cachedState = React.useMemo(() => {
     if (customPilotSet) return null;
     try {
       const saved = localStorage.getItem('cdielts_session_data');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (
+          initialSetId &&
+          requestedSetIdx >= 0 &&
+          typeof parsed?.selectedSetIdx === 'number' &&
+          parsed.selectedSetIdx !== requestedSetIdx
+        ) {
+          return null;
+        }
+        return parsed;
+      }
     } catch {
       // ignore
     }
     return null;
-  }, [customPilotSet]);
+  }, [customPilotSet, initialSetId, requestedSetIdx]);
 
   // Practice Exam Set Selector
-  const [selectedSetIdx, setSelectedSetIdx] = useState<number>(() => cachedState?.selectedSetIdx ?? 0);
+  const [selectedSetIdx, setSelectedSetIdx] = useState<number>(() => {
+    if (initialSetId && requestedSetIdx >= 0) return requestedSetIdx;
+    if (typeof cachedState?.selectedSetIdx === 'number' && MOCK_EXAM_SETS[cachedState.selectedSetIdx]) {
+      return cachedState.selectedSetIdx;
+    }
+    return requestedSetIdx >= 0 ? requestedSetIdx : 0;
+  });
   const currentSet: MockExamSet = customPilotSet || MOCK_EXAM_SETS[selectedSetIdx] || MOCK_EXAM_SETS[0];
 
   // Resolve initial skill module from prop or cache
@@ -1432,7 +1458,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       window.scrollTo(0, 0);
     };
     return (
-      <div className="min-h-screen w-full bg-slate-950 text-slate-100 font-sans">
+      <div className="h-full min-h-screen w-full overflow-y-auto bg-slate-950 text-slate-100 font-sans pb-10">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
           <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 text-slate-900 p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -10,7 +10,9 @@ import {
   setPreferredAccent,
   getPreferredAccent,
   getPreferredStudioSpeakerId,
+  getPreferredVoiceGender,
   setPreferredStudioSpeakerId,
+  setPreferredVoiceGender,
 } from '../../config/voiceConfig';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 
@@ -27,11 +29,21 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
 }) => {
   const [playingSpeakerId, setPlayingSpeakerId] = useState<string | null>(null);
   const [loadingSpeakerId, setLoadingSpeakerId] = useState<string | null>(null);
+  const [voiceGender, setVoiceGender] = useState<'male' | 'female'>(() => getPreferredVoiceGender());
   const [selectedAccent, setSelectedAccent] = useState<OfficialIELTSAccent>(() => getPreferredAccent());
   const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>(() => getPreferredStudioSpeakerId());
 
   useEffect(() => {
+    const onVoiceSync = () => {
+      setVoiceGender(getPreferredVoiceGender());
+      setSelectedAccent(getPreferredAccent());
+      setSelectedSpeakerId(getPreferredStudioSpeakerId());
+    };
+    window.addEventListener('ielts_voice_gender_changed', onVoiceSync);
+    window.addEventListener('ielts_accent_changed', onVoiceSync);
     return () => {
+      window.removeEventListener('ielts_voice_gender_changed', onVoiceSync);
+      window.removeEventListener('ielts_accent_changed', onVoiceSync);
       stopSpeech();
     };
   }, []);
@@ -80,11 +92,23 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
   const handleSelectStudioSpeaker = (speakerId: string) => {
     const updated = setPreferredStudioSpeakerId(speakerId);
     if (updated) {
+      setVoiceGender(updated.gender);
       setSelectedSpeakerId(updated.speakerId);
       setSelectedAccent(updated.accent);
       soundManager.playSuccess();
       onShowToast(`Active studio voice set to ${updated.name} (${updated.accent}).`);
     }
+  };
+
+  const handleToggleGender = (nextGender: 'male' | 'female') => {
+    stopSpeech();
+    setPlayingSpeakerId(null);
+    setLoadingSpeakerId(null);
+    setVoiceGender(nextGender);
+    setPreferredVoiceGender(nextGender);
+    setSelectedSpeakerId(getPreferredStudioSpeakerId());
+    soundManager.playBeep(nextGender === 'male' ? 520 : 620, 0.035);
+    onShowToast(`Examiner voice profile set to ${nextGender === 'female' ? 'Female' : 'Male'}.`);
   };
 
   return (
@@ -134,25 +158,52 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
             </button>
           </div>
 
-          {/* Accent Filter Bar */}
-          <div className="px-5 py-3 bg-[#F7F9F8] dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/20 flex flex-wrap items-center gap-2">
-            {IELTS_ACCENTS.map((accent) => {
-              const active = selectedAccent === accent;
-              return (
-                <button
-                  key={accent}
-                  type="button"
-                  onClick={() => handleSaveAccent(accent)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                    active
-                      ? 'bg-[#0F4C45] text-white'
-                      : 'bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-slate-200 hover:border-[#0F4C45]'
-                  }`}
-                >
-                  {ACCENT_METADATA[accent].label}
-                </button>
-              );
-            })}
+          {/* Accent & Gender Filter Bar */}
+          <div className="px-5 py-3 bg-[#F7F9F8] dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/20 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {IELTS_ACCENTS.map((accent) => {
+                const active = selectedAccent === accent;
+                return (
+                  <button
+                    key={accent}
+                    type="button"
+                    onClick={() => handleSaveAccent(accent)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[#0F4C45] text-white'
+                        : 'bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-slate-200 hover:border-[#0F4C45]'
+                    }`}
+                  >
+                    {ACCENT_METADATA[accent].label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              role="group"
+              aria-label="Voice gender profile"
+              className="inline-flex items-center p-0.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0"
+            >
+              {(['male', 'female'] as const).map((g) => {
+                const active = voiceGender === g;
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleToggleGender(g)}
+                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                      active
+                        ? 'bg-[#0F4C45] text-white'
+                        : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
+                    }`}
+                  >
+                    {g === 'male' ? 'Male' : 'Female'}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Voices Grid for Active Accent */}

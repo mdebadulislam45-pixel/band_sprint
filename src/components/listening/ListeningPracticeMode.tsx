@@ -1,0 +1,765 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Captions,
+  CheckCircle2,
+  ChevronLeft,
+  Clock,
+  Eye,
+  EyeOff,
+  Headphones,
+  HelpCircle,
+  Lock,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  XCircle
+} from 'lucide-react';
+import { audioService, type AudioPlaybackState, type DialogueLine } from '../../services/audioService';
+import { soundManager } from '../../utils/audioEffects';
+import { useFullScreenSection } from '../../hooks/useFullScreenSection';
+import { CDIELTSSVGMap } from '../cdielts/CDIELTSInteractiveVisuals';
+import {
+  checkSingleListeningQuestion,
+  getListeningModeSets,
+  stripListeningQuestionPrefix,
+  type ListeningModeTestSet
+} from '../../utils/listeningModeContent';
+
+interface ListeningPracticeModeProps {
+  onShowToast: (msg: string) => void;
+  onBack?: () => void;
+  initialSetId?: string;
+}
+
+function formatElapsedTime(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+}
+
+export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
+  onShowToast,
+  onBack,
+  initialSetId
+}) => {
+  const sets = useMemo(() => getListeningModeSets(), []);
+  const [selectedSetId, setSelectedSetId] = useState<string>(() => {
+    if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
+    return sets[0]?.id || 'gt-test-1';
+  });
+
+  const activeSet: ListeningModeTestSet = useMemo(
+    () => sets.find((s) => s.id === selectedSetId) || sets[0],
+    [sets, selectedSetId]
+  );
+
+  const [activePart, setActivePart] = useState<1 | 2 | 3 | 4>(1);
+  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
+  const [checkedQuestions, setCheckedQuestions] = useState<Record<number, boolean>>({});
+
+  // Optional hideable study timer (no timer pressure)
+  const [isTimerVisible, setIsTimerVisible] = useState<boolean>(true);
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+
+  // Live captions & post-answer transcript state
+  const [showLiveCaptions, setShowLiveCaptions] = useState<boolean>(true);
+  const [activeCaptionIndex, setActiveCaptionIndex] = useState<number>(-1);
+  const [activeCaptionLine, setActiveCaptionLine] = useState<DialogueLine | null>(null);
+  const [isTranscriptExpanded, setIsTranscriptExpanded] = useState<boolean>(false);
+
+  // Audio playback tracking
+  const [audioState, setAudioState] = useState<AudioPlaybackState>(audioService.getState());
+  const [hasStartedCurrentPart, setHasStartedCurrentPart] = useState<boolean>(false);
+  const [activePlaybackSetPartKey, setActivePlaybackSetPartKey] = useState<string | null>(null);
+  const playbackTokenRef = useRef<number>(0);
+  const questionRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const { overlayClassName } = useFullScreenSection(true);
+
+  const activeSection = activeSet.sections[activePart];
+  const partQuestions = activeSection.questions;
+  const partStartNum = (activePart - 1) * 10 + 1;
+  const currentSetPartKey = `${activeSet.id}:${activePart}`;
+  const isThisPartActiveStream = activePlaybackSetPartKey === currentSetPartKey;
+
+  // Cleanup audio on unmount
+  useEffect(() => {
+    return () => {
+      playbackTokenRef.current += 1;
+      audioService.stop();
+    };
+  }, []);
+
+  // Subscribe to live playback state
+  useEffect(() => {
+    const unsub = audioService.subscribe((nextState) => {
+      setAudioState(nextState);
+    });
+    return unsub;
+  }, []);
+
+  // Optional relaxed elapsed timer (never locks, never pressures, can be hidden)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const stopPartAudio = useCallback(() => {
+    playbackTokenRef.current += 1;
+    audioService.stop();
+    setHasStartedCurrentPart(false);
+    setActivePlaybackSetPartKey(null);
+    setActiveCaptionIndex(-1);
+    setActiveCaptionLine(null);
+  }, []);
+
+  const startPartAudioFromBeginning = useCallback(() => {
+    const lines = activeSection.dialogueLines;
+    if (!lines || lines.length === 0) {
+      onShowToast(`Dialogue script for Part ${activePart} is unavailable.`);
+      return;
+    }
+
+    const token = ++playbackTokenRef.current;
+    audioService.unlockAudio();
+    setHasStartedCurrentPart(true);
+    setActivePlaybackSetPartKey(currentSetPartKey);
+    setActiveCaptionIndex(0);
+    setActiveCaptionLine(lines[0] || null);
+
+    void audioService.playDialogueSequentially(lines, {
+      examId: activeSet.id,
+      recordingId: `${activeSet.id}-part-${activePart}-practice`,
+      requireAllLinesComplete: false,
+      onLineStart: (idx, line) => {
+        if (playbackTokenRef.current !== token) return;
+        setActiveCaptionIndex(idx);
+        setActiveCaptionLine(line);
+      },
+      onComplete: () => {
+        if (playbackTokenRef.current !== token) return;
+        onShowToast(`Finished Part ${activePart} playback. Press Replay anytime to listen again.`);
+      },
+      onError: (err) => {
+        if (playbackTokenRef.current !== token) return;
+        const msg = err instanceof Error ? err.message : 'Unable to play audio stream.';
+        onShowToast(msg);
+      }
+    });
+  }, [activeSection.dialogueLines, activePart, activeSet.id, currentSetPartKey, onShowToast]);
+
+  const handlePlayOrPause = () => {
+    audioService.unlockAudio();
+    if (isThisPartActiveStream && audioState.isPlaying && !audioState.isPaused) {
+      audioService.pause();
+      return;
+    }
+    if (isThisPartActiveStream && audioState.isPaused) {
+      audioService.resume();
+      return;
+    }
+    startPartAudioFromBeginning();
+  };
+
+  const handleReplay = () => {
+    soundManager.playBeep(560, 0.03);
+    startPartAudioFromBeginning();
+  };
+
+  const handleSelectSet = (newSetId: string) => {
+    stopPartAudio();
+    setSelectedSetId(newSetId);
+    setActivePart(1);
+    setUserAnswers({});
+    setCheckedQuestions({});
+    setIsTranscriptExpanded(false);
+    setElapsedSeconds(0);
+    onShowToast('Loaded Practice set.');
+  };
+
+  const handleSwitchPart = (partNum: 1 | 2 | 3 | 4) => {
+    if (partNum === activePart) return;
+    stopPartAudio();
+    setActivePart(partNum);
+    setIsTranscriptExpanded(false);
+    soundManager.playBeep(520, 0.02);
+  };
+
+  const handleCheckQuestion = (questionId: number) => {
+    const val = (userAnswers[questionId] || '').trim();
+    if (!val) {
+      onShowToast('Enter or select an answer first to view the explanation.');
+      return;
+    }
+    setCheckedQuestions((prev) => ({ ...prev, [questionId]: true }));
+    soundManager.playBeep(620, 0.03);
+  };
+
+  // Count how many questions in the active Part have been answered & checked
+  const checkedInPartCount = partQuestions.filter((q) => Boolean(checkedQuestions[q.id])).length;
+  const answeredInPartCount = partQuestions.filter((q) => Boolean((userAnswers[q.id] || '').trim())).length;
+  // Transcript unlocks strictly AFTER answering (at least one answered/checked question in the active Part)
+  const isTranscriptUnlocked = checkedInPartCount > 0 || answeredInPartCount > 0;
+
+  const isAudioActivelyPlaying = isThisPartActiveStream && audioState.isPlaying && !audioState.isPaused;
+  const isAudioPaused = isThisPartActiveStream && audioState.isPaused;
+  const currentTime = isThisPartActiveStream ? audioState.currentTime : 0;
+  const totalDuration =
+    isThisPartActiveStream && audioState.duration > 0
+      ? audioState.duration
+      : activeSection.estimatedDurationSec;
+
+  const hasMapGroupInPart = partQuestions.some((q) => {
+    const t = (q.type || '').toLowerCase();
+    const p = (q.prompt || '').toLowerCase();
+    return t.includes('map') || p.includes('floor plan');
+  });
+
+  return (
+    <div
+      data-testid="listening-practice-mode"
+      className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] overflow-y-auto font-sans`}
+    >
+      {/* Top Bar: Mode Identity ("Practice"), Set Switcher, Optional Hideable Timer */}
+      <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 py-3">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopPartAudio();
+                  onBack();
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Back</span>
+              </button>
+            )}
+
+            <span
+              data-testid="listening-mode-badge"
+              className="px-2.5 py-1 rounded-md bg-[#F4A62A] text-[#0E1F1E] text-xs font-bold uppercase tracking-wider shrink-0"
+            >
+              Practice
+            </span>
+
+            <span className="text-xs text-[#566664] dark:text-slate-300 font-medium hidden md:inline">
+              Learning Mode · Pause, replay, live captions &amp; explanations enabled (not a timed exam)
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Optional Hideable Study Timer (No timer pressure) */}
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] text-xs">
+              <Clock className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
+              {isTimerVisible ? (
+                <span data-testid="practice-optional-timer" className="font-mono font-bold tabular-nums">
+                  {formatElapsedTime(elapsedSeconds)}
+                </span>
+              ) : (
+                <span className="text-[#566664] dark:text-slate-400 font-medium">Timer hidden</span>
+              )}
+              <button
+                type="button"
+                data-testid="practice-toggle-timer-btn"
+                onClick={() => setIsTimerVisible((v) => !v)}
+                className="ml-1 text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] underline cursor-pointer"
+              >
+                {isTimerVisible ? 'Hide Timer' : 'Show Timer'}
+              </button>
+            </div>
+
+            {/* Same Shared Test Sets Selector */}
+            <select
+              aria-label="Select Practice Test Set"
+              value={selectedSetId}
+              onChange={(e) => handleSelectSet(e.target.value)}
+              className="px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] text-xs font-semibold outline-none focus:border-[#0F4C45] cursor-pointer max-w-[230px]"
+            >
+              {sets.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+        {/* Practice Audio Player + Controls (Play, Pause, Replay, Scrub, Speed, Live Captions Toggle) */}
+        <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 shadow-2xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#0F4C45] text-white flex items-center justify-center shrink-0">
+                <Headphones className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
+                  Practice · Part {activePart} of 4
+                </div>
+                <h1 className="font-display text-base sm:text-lg font-bold truncate">
+                  {activeSection.title}
+                </h1>
+              </div>
+            </div>
+
+            {/* Free Part 1-4 Navigation Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {([1, 2, 3, 4] as const).map((partNum) => {
+                const isActive = partNum === activePart;
+                return (
+                  <button
+                    key={partNum}
+                    type="button"
+                    data-testid={`practice-part-tab-${partNum}`}
+                    onClick={() => handleSwitchPart(partNum)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                      isActive
+                        ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                        : 'bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-slate-200 border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45]'
+                    }`}
+                  >
+                    Part {partNum}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Scrubbable Audio Timeline */}
+          <div className="space-y-1.5">
+            <input
+              type="range"
+              aria-label="Seek practice audio"
+              min={0}
+              max={totalDuration > 0 ? totalDuration : 100}
+              step={1}
+              value={Math.min(currentTime, totalDuration || 100)}
+              onChange={(e) => {
+                if (!hasStartedCurrentPart) {
+                  startPartAudioFromBeginning();
+                  return;
+                }
+                audioService.seek(parseFloat(e.target.value));
+              }}
+              className="w-full h-2 bg-[#EEF3F1] dark:bg-[#0B1514] rounded-lg accent-[#0F4C45] cursor-pointer"
+            />
+            <div className="flex items-center justify-between text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
+              <span>{formatElapsedTime(currentTime)}</span>
+              <span>
+                {isAudioActivelyPlaying
+                  ? 'Playing Practice Audio'
+                  : isAudioPaused
+                  ? 'Paused'
+                  : 'Ready · Replay & Pause Enabled'}
+              </span>
+              <span>{formatElapsedTime(totalDuration)}</span>
+            </div>
+          </div>
+
+          {/* Player Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="practice-play-pause-btn"
+                onClick={handlePlayOrPause}
+                className="px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                {isAudioActivelyPlaying ? (
+                  <>
+                    <Pause className="w-4 h-4 fill-current" />
+                    <span>Pause</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>{isAudioPaused ? 'Resume' : 'Play'}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="practice-replay-btn"
+                onClick={handleReplay}
+                className="px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Replay</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => hasStartedCurrentPart && audioService.seekRelative(-10)}
+                disabled={!hasStartedCurrentPart}
+                className="px-2.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/40 text-xs font-mono font-bold disabled:opacity-40 cursor-pointer"
+              >
+                -10s
+              </button>
+              <button
+                type="button"
+                onClick={() => hasStartedCurrentPart && audioService.seekRelative(10)}
+                disabled={!hasStartedCurrentPart}
+                className="px-2.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/40 text-xs font-mono font-bold disabled:opacity-40 cursor-pointer"
+              >
+                +10s
+              </button>
+
+              <button
+                type="button"
+                data-testid="practice-live-captions-toggle"
+                onClick={() => setShowLiveCaptions((v) => !v)}
+                className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                  showLiveCaptions
+                    ? 'bg-[#FEF6E6] border-[#F4A62A] text-[#0E1F1E]'
+                    : 'bg-white dark:bg-[#0B1514] border-[#D3DDDA] text-[#566664]'
+                }`}
+              >
+                <Captions className="w-4 h-4 text-[#0F4C45]" />
+                <span>Live Captions: {showLiveCaptions ? 'On' : 'Off'}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 border border-[#D3DDDA] dark:border-[#1F8A70]/40 rounded-lg p-0.5 text-[11px] font-mono font-bold">
+                {[0.75, 1.0, 1.25].map((speed) => (
+                  <button
+                    key={speed}
+                    type="button"
+                    onClick={() => audioService.setPlaybackRate(speed)}
+                    className={`px-2 py-1 rounded-md cursor-pointer ${
+                      Math.abs(audioState.playbackRate - speed) < 0.05
+                        ? 'bg-[#0F4C45] text-white'
+                        : 'text-[#566664] dark:text-slate-300'
+                    }`}
+                  >
+                    {speed}×
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => audioService.setVolume(audioState.volume > 0 ? 0 : 0.9)}
+                aria-label="Toggle mute"
+                className="p-2 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 cursor-pointer"
+              >
+                {audioState.volume === 0 ? (
+                  <VolumeX className="w-4 h-4 text-rose-500" />
+                ) : (
+                  <Volume2 className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* LIVE CAPTIONS STRIP */}
+          {showLiveCaptions && (
+            <div
+              data-testid="practice-live-captions-box"
+              className="p-3.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
+                <span className="flex items-center gap-1.5">
+                  <Captions className="w-3.5 h-3.5" />
+                  <span>Live Captions</span>
+                </span>
+                {activeCaptionLine?.speaker && (
+                  <span>Speaker: {activeCaptionLine.speaker}</span>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-[#0E1F1E] dark:text-slate-100 leading-relaxed">
+                {activeCaptionLine?.text ||
+                  (audioState.activeText && isThisPartActiveStream
+                    ? audioState.activeText
+                    : 'Press Play to start Part ' + activePart + ' audio with live captions.')}
+              </p>
+            </div>
+          )}
+        </section>
+
+        {/* Main Split: Left Questions (with Per-Question Explanation) + Right Quick Jump & Transcript After Answering */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Questions Column */}
+          <div className="lg:col-span-8 space-y-4">
+            {hasMapGroupInPart && (
+              <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4">
+                <CDIELTSSVGMap
+                  currentAnswer=""
+                  onSelectPin={(letter) => {
+                    const targetMapQ = partQuestions.find(
+                      (q) =>
+                        (q.type || '').toLowerCase().includes('map') &&
+                        !(userAnswers[q.id] || '').trim()
+                    ) || partQuestions.find((q) => (q.type || '').toLowerCase().includes('map'));
+                    if (targetMapQ) {
+                      setUserAnswers((prev) => ({ ...prev, [targetMapQ.id]: letter }));
+                    }
+                  }}
+                />
+              </div>
+            )}
+
+            {partQuestions.map((q, localIdx) => {
+              const displayNum = partStartNum + localIdx;
+              const cleanPrompt = stripListeningQuestionPrefix(q.prompt, displayNum);
+              const val = userAnswers[q.id] || '';
+              const isChecked = Boolean(checkedQuestions[q.id]);
+              const isCorrect = isChecked && checkSingleListeningQuestion(q, val);
+
+              return (
+                <div
+                  key={q.id}
+                  ref={(el) => {
+                    questionRefs.current[q.id] = el;
+                  }}
+                  data-testid={`practice-question-card-${displayNum}`}
+                  className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 space-y-3 shadow-2xs"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <span className="inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-lg bg-[#0F4C45] text-white text-xs font-mono font-bold tabular-nums shrink-0">
+                        {displayNum}
+                      </span>
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400">
+                          {q.type}
+                        </span>
+                        <p className="text-sm sm:text-[15px] font-semibold leading-snug">
+                          {cleanPrompt}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Answer Input or MCQ/Matching Options */}
+                  {q.options && q.options.length > 0 ? (
+                    <div className="space-y-2 pl-10">
+                      {q.options.map((opt) => {
+                        const letter = opt.split(/[).]/)[0]?.trim() || opt;
+                        const labelText = opt.replace(/^[A-Z][).]\s*/, '');
+                        const isSelected = val === opt || val === letter;
+                        return (
+                          <label
+                            key={opt}
+                            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm cursor-pointer transition ${
+                              isSelected
+                                ? 'bg-[#EEF3F1] dark:bg-[#0B1514] border-[#0F4C45] font-semibold'
+                                : 'bg-white dark:bg-[#11201E] border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45]'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name={`practice-q-${q.id}`}
+                              checked={isSelected}
+                              onChange={() => {
+                                setUserAnswers((prev) => ({ ...prev, [q.id]: letter }));
+                              }}
+                              className="w-4 h-4 accent-[#0F4C45] shrink-0"
+                            />
+                            <span className="font-bold text-xs">{letter}</span>
+                            <span>{labelText}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="pl-10">
+                      <input
+                        type="text"
+                        value={val}
+                        onChange={(e) => {
+                          setUserAnswers((prev) => ({ ...prev, [q.id]: e.target.value }));
+                        }}
+                        placeholder="Type your answer..."
+                        aria-label={`Practice question ${displayNum} answer`}
+                        className="w-full sm:max-w-sm px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#F7F9F8] dark:bg-[#0B1514] text-sm font-medium outline-none focus:border-[#0F4C45]"
+                      />
+                    </div>
+                  )}
+
+                  {/* Per-Question Check Answer Action */}
+                  <div className="pl-10 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid={`practice-check-q-${displayNum}`}
+                      onClick={() => handleCheckQuestion(q.id)}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] text-xs font-bold cursor-pointer"
+                    >
+                      {isChecked ? 'Re-check Answer' : 'Check Answer & Explain'}
+                    </button>
+                  </div>
+
+                  {/* Explanation Shown Right After Answering/Checking Each Question */}
+                  {isChecked && (
+                    <div
+                      data-testid={`practice-explanation-${displayNum}`}
+                      className={`ml-10 p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                        isCorrect
+                          ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 text-emerald-950 dark:text-emerald-200'
+                          : 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 text-amber-950 dark:text-amber-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold">
+                        <span className="flex items-center gap-1.5">
+                          {isCorrect ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-rose-600" />
+                          )}
+                          <span>{isCorrect ? 'Correct' : 'Review Answer'}</span>
+                        </span>
+                        <span className="font-mono">
+                          Answer: {q.correctAnswer}
+                        </span>
+                      </div>
+                      <p className="leading-relaxed">
+                        <strong>Explanation:</strong> {q.explanation || 'Check the audio transcript for details.'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Right Column: Question Jump Bar + Transcript (Gated Until After Answering) */}
+          <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
+            {/* Free Question Navigator */}
+            <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-mono font-bold uppercase tracking-wider">
+                  Part {activePart} Questions
+                </h2>
+                <span className="text-xs font-mono text-[#566664] dark:text-slate-400">
+                  {checkedInPartCount}/{partQuestions.length} checked
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-2">
+                {partQuestions.map((q, idx) => {
+                  const displayNum = partStartNum + idx;
+                  const answered = Boolean((userAnswers[q.id] || '').trim());
+                  const checked = Boolean(checkedQuestions[q.id]);
+                  const right = checked && checkSingleListeningQuestion(q, userAnswers[q.id] || '');
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => questionRefs.current[q.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                      className={`min-h-[38px] rounded-lg border text-xs font-mono font-bold cursor-pointer transition ${
+                        checked && right
+                          ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
+                          : checked
+                          ? 'bg-amber-100 border-amber-400 text-amber-900'
+                          : answered
+                          ? 'bg-[#EEF3F1] border-[#0F4C45] text-[#0F4C45]'
+                          : 'bg-white dark:bg-[#0B1514] border-[#D3DDDA] text-[#566664]'
+                      }`}
+                    >
+                      {displayNum}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Transcript Card — Unlocked STRICTLY After Answering */}
+            <div
+              data-testid="practice-transcript-card"
+              className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[#D3DDDA] dark:border-[#1F8A70]/25 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
+                  <h2 className="text-xs font-mono font-bold uppercase tracking-wider">
+                    Part {activePart} Transcript
+                  </h2>
+                </div>
+
+                {isTranscriptUnlocked ? (
+                  <button
+                    type="button"
+                    data-testid="practice-transcript-toggle"
+                    onClick={() => setIsTranscriptExpanded((v) => !v)}
+                    className="text-xs font-bold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1 cursor-pointer"
+                  >
+                    {isTranscriptExpanded ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <span>{isTranscriptExpanded ? 'Hide Transcript' : 'Show Transcript'}</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#566664] dark:text-slate-400">
+                    <Lock className="w-3 h-3" />
+                    <span>Locked</span>
+                  </span>
+                )}
+              </div>
+
+              {!isTranscriptUnlocked ? (
+                <div
+                  data-testid="practice-transcript-locked-msg"
+                  className="p-4 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-dashed border-[#D3DDDA] dark:border-[#1F8A70]/30 text-center space-y-2"
+                >
+                  <HelpCircle className="w-5 h-5 text-[#0F4C45] dark:text-[#F4A62A] mx-auto" />
+                  <p className="text-xs text-[#566664] dark:text-slate-300 leading-relaxed">
+                    Transcript unlocks after answering. Type or select an answer in Part {activePart} to view the full dialogue script.
+                  </p>
+                </div>
+              ) : isTranscriptExpanded ? (
+                <div
+                  data-testid="practice-transcript-content"
+                  className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1 text-xs"
+                >
+                  {activeSection.dialogueLines.map((line, i) => {
+                    const isActiveLine = isThisPartActiveStream && activeCaptionIndex === i;
+                    return (
+                      <div
+                        key={i}
+                        className={`p-3 rounded-xl border space-y-1 transition ${
+                          isActiveLine
+                            ? 'bg-[#FEF6E6] dark:bg-[#192E2A] border-[#F4A62A]'
+                            : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/25'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">
+                            {line.speaker || 'Speaker'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              audioService.speakText(line.text, line.speakerId || 'speaker_04', {
+                                gender: line.gender
+                              })
+                            }
+                            className="text-[11px] font-bold text-[#566664] hover:text-[#0F4C45] flex items-center gap-1 cursor-pointer"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                            <span>Play Line</span>
+                          </button>
+                        </div>
+                        <p className="text-[#0E1F1E] dark:text-slate-200 leading-relaxed">{line.text}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-[#566664] dark:text-slate-300">
+                  Transcript unlocked! Click <strong>Show Transcript</strong> above to review every spoken line in Part {activePart}.
+                </p>
+              )}
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  );
+};

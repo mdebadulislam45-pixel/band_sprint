@@ -175,7 +175,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-5 animate-fade-in pb-16">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-5 animate-fade-in pb-16">
       {/* Top Bar with Back Button */}
       <div className="flex items-center justify-between gap-3">
         <button

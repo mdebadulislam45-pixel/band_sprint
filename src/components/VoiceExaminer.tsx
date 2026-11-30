@@ -42,6 +42,8 @@ import {
   BRITISH_REGIONAL_ACCENT_METADATA,
   getPreferredBritishRegionalAccent,
   setPreferredBritishRegionalAccent,
+  getPreferredVoiceGender,
+  setPreferredVoiceGender,
   resolveRegionalExaminerSpeaker
 } from '../config/voiceConfig';
 import { questionEngine } from '../services/QuestionEngine';
@@ -221,13 +223,9 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
   const [silenceCountdown, setSilenceCountdown] = useState<number | null>(null);
   const [expandedTurns, setExpandedTurns] = useState<Record<number, boolean>>({});
   const [examinerArtStyle] = useState<ExaminerArtStyle>('humanoid');
-  const [examinerGender, setExaminerGender] = useState<'male' | 'female'>(() => {
-    try {
-      const saved = localStorage.getItem('ielts_selected_examiner_gender_v1');
-      if (saved === 'male' || saved === 'female') return saved;
-    } catch {}
-    return 'male';
-  });
+  const [examinerGender, setExaminerGender] = useState<'male' | 'female'>(() =>
+    getPreferredVoiceGender()
+  );
   const [regionalAccent, setRegionalAccent] = useState<BritishRegionalAccent>(() =>
     getPreferredBritishRegionalAccent()
   );
@@ -826,11 +824,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     stopSpeech();
     setIsExaminerSpeaking(false);
     setExaminerGender(nextGender);
-    try {
-      localStorage.setItem('ielts_selected_examiner_gender_v1', nextGender);
-      localStorage.setItem('ielts_sprint_preferred_voice_gender_v2', nextGender);
-      window.dispatchEvent(new CustomEvent('ielts_voice_gender_changed', { detail: { gender: nextGender } }));
-    } catch {}
+    setPreferredVoiceGender(nextGender);
     soundManager.playBeep(580, 0.04);
     const nextName = nextGender === 'female' ? 'Examiner Clara, AI' : 'Examiner Arthur, AI';
     onShowToast(
@@ -2613,7 +2607,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
   const isPart3 = stage === 'PART_3';
 
   return (
-    <div className="w-full max-w-4xl mx-auto flex flex-col min-h-[calc(100dvh-5.5rem)] md:min-h-0 space-y-4 animate-fade-in pb-24 md:pb-12 select-none">
+    <div className="w-full flex flex-col min-h-[calc(100dvh-5.5rem)] space-y-4 animate-fade-in pb-24 md:pb-12 select-none">
       {/* 1. Sticky Top Header: Examiner Selection Tabs & Stage Status */}
       <div className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md text-white rounded-2xl p-3 sm:p-4 shadow-md flex flex-col gap-2.5 border border-slate-800">
         {/* AI Pilot Banner if active */}

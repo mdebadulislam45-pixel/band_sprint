@@ -30,6 +30,7 @@ import {
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { addMistake } from '../../utils/vaultStorage';
+import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
 
 export interface VerifiedDrillPlayerProps {
   drill?: VerifiedQuestionSet;
@@ -430,6 +431,15 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
     }
     const percent = total > 0 ? Math.round((correct / total) * 100) : 100;
     soundManager.playSuccess();
+    triggerBarnabyPerformanceReaction({
+      lab: 'Question Bank',
+      outcome: 'summary',
+      scorePct: percent,
+      detailText:
+        total > 0
+          ? `${correct}/${total} correct (${percent}%) — evidence unlocked!`
+          : 'Practice session complete!'
+    });
     if (onComplete) {
       onComplete(activeId, percent);
     }

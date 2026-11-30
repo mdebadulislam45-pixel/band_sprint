@@ -248,7 +248,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 animate-fade-in pb-20 print:p-0 print:max-w-none">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-20 print:p-0 print:max-w-none">
       {/* Top Header Bar */}
       <div className="flex items-center justify-between gap-3 print:hidden">
         <button

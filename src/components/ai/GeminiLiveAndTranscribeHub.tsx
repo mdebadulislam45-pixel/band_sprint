@@ -17,6 +17,7 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { addMistake } from '../../utils/vaultStorage';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
+import { withBarnabyThinking } from '../../utils/barnabyStateEngine';
 
 interface GeminiLiveAndTranscribeHubProps {
   mode: 'live-voice' | 'transcriber' | 'multi-chat';
@@ -120,18 +121,22 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
         text: t.text
       }));
 
-      const res = await fetch('/api/ai/live-voice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          candidateText: params.text || '',
-          audioBase64: params.audioBase64 || '',
-          mimeType: params.mimeType || 'audio/webm',
-          part: livePart,
-          voiceName: liveVoiceName,
-          history: historyPayload
-        })
-      });
+      const res = await withBarnabyThinking(
+        () =>
+          fetch('/api/ai/live-voice', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              candidateText: params.text || '',
+              audioBase64: params.audioBase64 || '',
+              mimeType: params.mimeType || 'audio/webm',
+              part: livePart,
+              voiceName: liveVoiceName,
+              history: historyPayload
+            })
+          }),
+        'gemini_live_voice'
+      );
 
       const data = await res.json();
       const userSpoken = data.candidateTranscript || params.text || 'Spoken response';
@@ -278,15 +283,19 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
             reader.readAsDataURL(blob);
           });
 
-          const res = await fetch('/api/ai/transcribe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              audioBase64: base64Audio,
-              mimeType: blob.type || 'audio/webm',
-              contextPrompt: 'IELTS Speaking & Academic Vocabulary Practice'
-            })
-          });
+          const res = await withBarnabyThinking(
+            () =>
+              fetch('/api/ai/transcribe', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  audioBase64: base64Audio,
+                  mimeType: blob.type || 'audio/webm',
+                  contextPrompt: 'IELTS Speaking & Academic Vocabulary Practice'
+                })
+              }),
+            'gemini_transcribe'
+          );
 
           const data = await res.json();
           setTranscribeResult({
@@ -349,17 +358,21 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
     setIsSendingChat(true);
 
     try {
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: query,
-          history: historyPayload,
-          persona: chatPersona,
-          model: chatModel,
-          context: { module: 'aitools', examMode: 'Academic' }
-        })
-      });
+      const res = await withBarnabyThinking(
+        () =>
+          fetch('/api/ai/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: query,
+              history: historyPayload,
+              persona: chatPersona,
+              model: chatModel,
+              context: { module: 'aitools', examMode: 'Academic' }
+            })
+          }),
+        'gemini_multi_chat'
+      );
 
       const data = await res.json();
       const replyText = data.reply || 'Focus on clear topic sentences and verifiable examples.';

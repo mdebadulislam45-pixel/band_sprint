@@ -1,0 +1,986 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Headphones,
+  HelpCircle,
+  Lock,
+  Play,
+  Settings,
+  Volume2,
+  VolumeX,
+  AlertTriangle,
+  CheckCircle2,
+  X
+} from 'lucide-react';
+import { audioService, AudioPlaybackState } from '../../services/audioService';
+import { soundManager } from '../../utils/audioEffects';
+import { useFullScreenSection } from '../../hooks/useFullScreenSection';
+import { CDIELTSListeningSheet } from '../cdielts/CDIELTSListeningSheet';
+import type { ColorScheme, ZoomLevel } from '../cdielts/CDIELTSExamMode';
+import {
+  evaluateListeningExam,
+  getListeningModeSets,
+  type ListeningExamEvaluationSummary,
+  type ListeningModeTestSet
+} from '../../utils/listeningModeContent';
+
+interface ListeningExamMockModeProps {
+  onShowToast: (msg: string) => void;
+  onBack?: () => void;
+  initialSetId?: string;
+}
+
+type PartAudioStatus = 'ready' | 'playing' | 'played';
+type ExamStage = 'lobby' | 'active' | 'results';
+
+const FINAL_CHECK_SECONDS = 120; // Standard 2-minute check on computer IELTS (NO 10-minute transfer time)
+
+function formatTimerClock(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
+  onShowToast,
+  onBack,
+  initialSetId
+}) => {
+  const sets = useMemo(() => getListeningModeSets(), []);
+  const [selectedSetId, setSelectedSetId] = useState<string>(() => {
+    if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
+    return sets[0]?.id || 'gt-test-1';
+  });
+
+  const activeSet: ListeningModeTestSet = useMemo(
+    () => sets.find((s) => s.id === selectedSetId) || sets[0],
+    [sets, selectedSetId]
+  );
+
+  const [stage, setStage] = useState<ExamStage>('lobby');
+  const [activePart, setActivePart] = useState<1 | 2 | 3 | 4>(1);
+  const [activeQuestionIdx, setActiveQuestionIdx] = useState<number>(0);
+  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<number>>(new Set());
+
+  const [partAudioStatus, setPartAudioStatus] = useState<Record<1 | 2 | 3 | 4, PartAudioStatus>>({
+    1: 'ready',
+    2: 'ready',
+    3: 'ready',
+    4: 'ready'
+  });
+  const [partAudioError, setPartAudioError] = useState<string | null>(null);
+  const [audioProgressState, setAudioProgressState] = useState<{ currentTime: number; duration: number }>({
+    currentTime: 0,
+    duration: 0
+  });
+  const [isFinalCheckPhase, setIsFinalCheckPhase] = useState<boolean>(false);
+  const [finalCheckRemainingSec, setFinalCheckRemainingSec] = useState<number>(FINAL_CHECK_SECONDS);
+
+  const [timeRemainingSec, setTimeRemainingSec] = useState<number>(() => {
+    const initial = sets.find((s) => s.id === selectedSetId) || sets[0];
+    return (initial?.totalAudioSeconds || 1680) + FINAL_CHECK_SECONDS;
+  });
+
+  const [volume, setVolume] = useState<number>(0.9);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [colorScheme, setColorScheme] = useState<ColorScheme>('standard');
+  const [zoomLevel, setZoomLevel] = useState<ZoomLevel>('100%');
+  const [showOptionsMenu, setShowOptionsMenu] = useState<boolean>(false);
+  const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
+  const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
+  const [showExitModal, setShowExitModal] = useState<boolean>(false);
+  const [evaluationResult, setEvaluationResult] = useState<ListeningExamEvaluationSummary | null>(null);
+  const [scrollTrigger, setScrollTrigger] = useState<{ questionId: number; nonce: number } | null>(null);
+
+  const playbackTokenRef = useRef<number>(0);
+  const optionsRef = useRef<HTMLDivElement | null>(null);
+  const { overlayClassName } = useFullScreenSection(true);
+
+  const allQuestions = activeSet.allQuestions;
+  const activePartSection = activeSet.sections[activePart];
+  const currentQuestion = allQuestions[activeQuestionIdx] || allQuestions[0];
+  const partStartIdx = (activePart - 1) * 10;
+  const partEndIdx = Math.min(allQuestions.length - 1, partStartIdx + 9);
+
+  // Suppress floating companion strictly during active exam room
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (stage === 'active') {
+      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = true;
+      window.dispatchEvent(new CustomEvent('barnaby-float-hide'));
+    } else {
+      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
+      window.dispatchEvent(new CustomEvent('barnaby-float-show'));
+    }
+    return () => {
+      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
+      window.dispatchEvent(new CustomEvent('barnaby-float-show'));
+    };
+  }, [stage]);
+
+  // Cleanup audio when unmounting
+  useEffect(() => {
+    return () => {
+      playbackTokenRef.current += 1;
+      audioService.stop();
+    };
+  }, []);
+
+  // Subscribe to audioService strictly for progress bar time/duration (NO captions/activeText exposed)
+  useEffect(() => {
+    const unsub = audioService.subscribe((s: AudioPlaybackState) => {
+      setAudioProgressState({
+        currentTime: s.currentTime || 0,
+        duration: s.duration || activePartSection.estimatedDurationSec || 1
+      });
+    });
+    return unsub;
+  }, [activePartSection.estimatedDurationSec]);
+
+  // Submit & score helper
+  const submitExam = useCallback(() => {
+    playbackTokenRef.current += 1;
+    audioService.stop();
+    const result = evaluateListeningExam(allQuestions, userAnswers);
+    setEvaluationResult(result);
+    setShowSubmitModal(false);
+    setShowExitModal(false);
+    setStage('results');
+    soundManager.playBeep(660, 0.15);
+  }, [allQuestions, userAnswers]);
+
+  // Top Exam Countdown Timer (NO 10-minute transfer time)
+  useEffect(() => {
+    if (stage !== 'active') return;
+    const interval = setInterval(() => {
+      setTimeRemainingSec((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          submitExam();
+          return 0;
+        }
+        return prev - 1;
+      });
+      if (isFinalCheckPhase) {
+        setFinalCheckRemainingSec((prev) => {
+          if (prev <= 1) {
+            submitExam();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [stage, isFinalCheckPhase, submitExam]);
+
+  // Close Display Options popover on outside click
+  useEffect(() => {
+    if (!showOptionsMenu) return;
+    const onOutside = (e: MouseEvent) => {
+      if (optionsRef.current && !optionsRef.current.contains(e.target as Node)) {
+        setShowOptionsMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [showOptionsMenu]);
+
+  const handleStartExam = () => {
+    playbackTokenRef.current += 1;
+    audioService.stop();
+    audioService.unlockAudio();
+    audioService.setPlaybackRate(1.0);
+    setActivePart(1);
+    setActiveQuestionIdx(0);
+    setUserAnswers({});
+    setFlaggedQuestions(new Set());
+    setPartAudioStatus({ 1: 'ready', 2: 'ready', 3: 'ready', 4: 'ready' });
+    setPartAudioError(null);
+    setIsFinalCheckPhase(false);
+    setFinalCheckRemainingSec(FINAL_CHECK_SECONDS);
+    setTimeRemainingSec((activeSet.totalAudioSeconds || 1680) + FINAL_CHECK_SECONDS);
+    setEvaluationResult(null);
+    setStage('active');
+    onShowToast('CD Exam Mock Test started. Press Play in the audio bar when ready for Part 1.');
+  };
+
+  // Single Play Trigger — audio plays strictly ONCE per section (no pause, no replay, no scrub)
+  const handleSinglePlayPart = () => {
+    const currentStatus = partAudioStatus[activePart];
+    if (currentStatus !== 'ready') return;
+
+    const lines = activePartSection.dialogueLines;
+    if (!lines || lines.length === 0) {
+      setPartAudioError(`Audio script for Part ${activePart} is unavailable.`);
+      return;
+    }
+
+    const token = ++playbackTokenRef.current;
+    setPartAudioError(null);
+    audioService.unlockAudio();
+    audioService.setPlaybackRate(1.0);
+    audioService.setVolume(isMuted ? 0 : volume);
+
+    setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'playing' }));
+
+    void audioService.playDialogueSequentially(lines, {
+      examId: activeSet.id,
+      recordingId: `${activeSet.id}-part-${activePart}-mock`,
+      rate: 1.0,
+      requireAllLinesComplete: true,
+      onComplete: () => {
+        if (playbackTokenRef.current !== token) return;
+        setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
+        if (activePart === 4) {
+          setIsFinalCheckPhase(true);
+          setFinalCheckRemainingSec(FINAL_CHECK_SECONDS);
+          onShowToast('Part 4 audio completed. You have 2 minutes to check your answers (no 10-minute transfer time).');
+        } else {
+          onShowToast(`Part ${activePart} audio completed. Proceed to Part ${activePart + 1} in order.`);
+        }
+      },
+      onError: (err) => {
+        if (playbackTokenRef.current !== token) return;
+        const msg = err instanceof Error ? err.message : 'Audio playback error occurred.';
+        setPartAudioError(msg);
+        // Reset only back to ready if playback failed before completing so the candidate isn't stuck with zero audio
+        setPartAudioStatus((prev) => ({
+          ...prev,
+          [activePart]: prev[activePart] === 'played' ? 'played' : 'ready'
+        }));
+      }
+    });
+  };
+
+  // Advance strictly in order to the next Part (1 -> 2 -> 3 -> 4). Never backward or out of order.
+  const handleProceedToNextPart = () => {
+    if (partAudioStatus[activePart] !== 'played') return;
+    if (activePart < 4) {
+      const nextPart = (activePart + 1) as 1 | 2 | 3 | 4;
+      setActivePart(nextPart);
+      const nextStartIdx = (nextPart - 1) * 10;
+      setActiveQuestionIdx(nextStartIdx);
+      setPartAudioError(null);
+      setAudioProgressState({ currentTime: 0, duration: activeSet.sections[nextPart].estimatedDurationSec });
+      const firstQ = allQuestions[nextStartIdx];
+      if (firstQ) {
+        setScrollTrigger({ questionId: firstQ.id, nonce: Date.now() });
+      }
+      soundManager.playBeep(540, 0.03);
+    }
+  };
+
+  // Strictly sequential forward question advancement inside current Part (NO backward / random jumps)
+  const handleNextQuestionInOrder = () => {
+    if (activeQuestionIdx >= partEndIdx) return;
+    const nextIdx = activeQuestionIdx + 1;
+    const nextQ = allQuestions[nextIdx];
+    setActiveQuestionIdx(nextIdx);
+    if (nextQ) {
+      setScrollTrigger({ questionId: nextQ.id, nonce: Date.now() });
+    }
+    soundManager.playBeep(520, 0.02);
+  };
+
+  const progressPercentage = useMemo(() => {
+    if (partAudioStatus[activePart] === 'played') return 100;
+    if (partAudioStatus[activePart] === 'ready') return 0;
+    const dur = audioProgressState.duration || activePartSection.estimatedDurationSec || 1;
+    return Math.min(100, Math.max(0, (audioProgressState.currentTime / dur) * 100));
+  }, [activePart, partAudioStatus, audioProgressState, activePartSection.estimatedDurationSec]);
+
+  const themeSurface = useMemo(() => {
+    switch (colorScheme) {
+      case 'black-on-yellow':
+        return {
+          shell: 'bg-[#FFF100] text-black',
+          header: 'bg-[#FFE600] text-black border-black',
+          bar: 'bg-[#FFEE33] text-black border-black',
+          footer: 'bg-[#FFE600] text-black border-black',
+          card: 'bg-[#FFF777] text-black border-black'
+        };
+      case 'yellow-on-black':
+        return {
+          shell: 'bg-black text-[#FFF100]',
+          header: 'bg-[#111111] text-[#FFF100] border-[#FFF100]',
+          bar: 'bg-[#181818] text-[#FFF100] border-[#FFF100]',
+          footer: 'bg-[#111111] text-[#FFF100] border-[#FFF100]',
+          card: 'bg-[#0D0D0D] text-[#FFF100] border-[#FFF100]'
+        };
+      case 'white-on-black':
+        return {
+          shell: 'bg-black text-white',
+          header: 'bg-[#111111] text-white border-white',
+          bar: 'bg-[#181818] text-white border-white',
+          footer: 'bg-[#111111] text-white border-white',
+          card: 'bg-[#111111] text-white border-white'
+        };
+      case 'standard':
+      default:
+        return {
+          shell: 'bg-[#EAEEF2] text-[#111827]',
+          header: 'bg-white text-[#111827] border-[#CBD5E1]',
+          bar: 'bg-[#F1F5F9] text-[#1E293B] border-[#CBD5E1]',
+          footer: 'bg-[#F8FAFC] text-[#111827] border-[#CBD5E1]',
+          card: 'bg-white text-[#111827] border-[#CBD5E1]'
+        };
+    }
+  }, [colorScheme]);
+
+  // ==================== SCREEN 1: PRE-TEST MOCK EXAM LOBBY ====================
+  if (stage === 'lobby') {
+    return (
+      <div
+        data-testid="cd-exam-mock-lobby"
+        className={`${overlayClassName} bg-[#EAEEF2] text-[#111827] overflow-y-auto p-4 sm:p-8 flex items-center justify-center font-sans`}
+      >
+        <div className="max-w-2xl w-full bg-white border border-[#CBD5E1] shadow-sm p-6 sm:p-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+            <div className="space-y-1">
+              <span
+                data-testid="listening-mode-badge"
+                className="inline-block px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#0F172A] text-white"
+              >
+                CD Exam Mock Test
+              </span>
+              <h1 className="text-xl sm:text-2xl font-bold text-[#111827] tracking-tight">
+                IELTS on Computer · Listening Simulation
+              </h1>
+            </div>
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="px-3 py-1.5 text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155] cursor-pointer"
+              >
+                Back
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="cd-mock-set-select" className="block text-xs font-bold uppercase tracking-wide text-[#475569]">
+              Select Listening Exam Paper
+            </label>
+            <select
+              id="cd-mock-set-select"
+              value={selectedSetId}
+              onChange={(e) => setSelectedSetId(e.target.value)}
+              className="w-full px-3 py-2.5 border border-[#94A3B8] bg-white text-[#111827] text-sm font-medium outline-none focus:border-[#0066CC]"
+            >
+              {sets.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title} ({s.format} · 40 Questions)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="bg-[#F8FAFC] border border-[#CBD5E1] p-4 space-y-2 text-xs text-[#334155] leading-relaxed">
+            <div className="font-bold text-[#0F172A] uppercase tracking-wide">
+              CD Exam Mock Test Conditions
+            </div>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>One audio player with a single Play button. Each section plays <strong>once only</strong> — no replay, no pause-and-resume, and no scrubbing.</li>
+              <li>Parts 1–4 and all 40 questions proceed <strong>strictly in order</strong>. Jumping to other parts or questions out of order is disabled.</li>
+              <li>Type or select your answers directly on the worksheet while listening.</li>
+              <li>No transcript button and no live captions are available.</li>
+              <li>Includes a 2-minute check at the end of Part 4. There is <strong>no 10-minute transfer time</strong> on computer IELTS.</li>
+            </ul>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                audioService.unlockAudio();
+                audioService.speakText(
+                  'This is a headset volume check for your CD Exam Mock Test. Adjust your volume to a comfortable level.',
+                  'speaker_04',
+                  { rate: 1.0 }
+                );
+              }}
+              className="px-4 py-2.5 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-semibold flex items-center gap-2 cursor-pointer"
+            >
+              <Headphones className="w-4 h-4 text-[#0066CC]" />
+              <span>Test Headset Sound</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="begin-cd-exam-mock-btn"
+              onClick={handleStartExam}
+              className="px-6 py-2.5 bg-[#0066CC] hover:bg-[#0052A3] text-white text-sm font-bold flex items-center gap-2 cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Start CD Exam Mock Test</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== SCREEN 3: MOCK TEST RESULTS ====================
+  if (stage === 'results' && evaluationResult) {
+    return (
+      <div
+        data-testid="cd-exam-mock-results"
+        className={`${overlayClassName} bg-[#EAEEF2] text-[#111827] overflow-y-auto p-4 sm:p-8 font-sans`}
+      >
+        <div className="max-w-3xl mx-auto bg-white border border-[#CBD5E1] shadow-sm p-6 sm:p-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+            <div className="space-y-1">
+              <span
+                data-testid="listening-mode-badge"
+                className="inline-block px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#0F172A] text-white"
+              >
+                CD Exam Mock Test · Completed
+              </span>
+              <h1 className="text-xl sm:text-2xl font-bold text-[#111827]">
+                {activeSet.title}
+              </h1>
+            </div>
+            <CheckCircle2 className="w-8 h-8 text-[#0066CC]" />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-5 border border-[#CBD5E1] bg-[#F8FAFC]">
+              <div className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
+                Estimated Listening Band
+              </div>
+              <div className="text-4xl font-bold text-[#0F172A] tabular-nums mt-1">
+                Band {evaluationResult.bandScore.toFixed(1)}
+              </div>
+            </div>
+            <div className="p-5 border border-[#CBD5E1] bg-[#F8FAFC]">
+              <div className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
+                Raw Score
+              </div>
+              <div className="text-4xl font-bold text-[#0F172A] tabular-nums mt-1">
+                {evaluationResult.correctCount} / {evaluationResult.totalQuestions}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {([1, 2, 3, 4] as const).map((p) => {
+              const stat = evaluationResult.perPart[p];
+              return (
+                <div key={p} className="p-3.5 border border-[#CBD5E1] bg-white">
+                  <div className="text-xs font-bold text-[#475569]">Part {p}</div>
+                  <div className="text-lg font-bold text-[#111827] tabular-nums mt-0.5">
+                    {stat.correct}/{stat.total}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="border-t border-[#E2E8F0] pt-4 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setStage('lobby')}
+              className="px-4 py-2 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-bold cursor-pointer"
+            >
+              Take Another CD Exam Mock Test
+            </button>
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold cursor-pointer"
+              >
+                Return to Practice Hub
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== SCREEN 2: ACTIVE CD EXAM MOCK TEST WORKSTATION ====================
+  const answeredCount = allQuestions.filter((q) => Boolean(userAnswers[q.id]?.trim())).length;
+  const partQuestions = activePartSection.questions;
+  const currentPartStatus = partAudioStatus[activePart];
+
+  return (
+    <div
+      data-testid="cd-exam-mock-active"
+      className={`${overlayClassName} flex flex-col overflow-hidden font-sans select-none ${themeSurface.shell}`}
+    >
+      {/* 1. TOP WORKSTATION HEADER WITH MODE LABEL & TIMER AT THE TOP */}
+      <header className={`w-full h-12 px-3 sm:px-5 border-b flex items-center justify-between gap-3 shrink-0 ${themeSurface.header}`}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setShowExitModal(true)}
+            className="px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer flex items-center gap-1 shrink-0"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            <span>Exit</span>
+          </button>
+
+          <span
+            data-testid="listening-mode-badge"
+            className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#0F172A] text-white rounded-[2px] shrink-0"
+          >
+            CD Exam Mock Test
+          </span>
+
+          <span className="hidden lg:inline text-xs font-semibold truncate opacity-80">
+            {activeSet.title}
+          </span>
+        </div>
+
+        {/* Center: Timer at the top */}
+        <div
+          data-testid="mock-exam-timer"
+          className={`flex items-center gap-2 px-3 py-1 rounded border text-xs sm:text-sm font-bold tabular-nums shrink-0 ${
+            timeRemainingSec <= 120
+              ? 'bg-rose-50 text-rose-700 border-rose-400'
+              : 'bg-[#F8FAFC] text-[#0F172A] border-[#CBD5E1]'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5 opacity-75" />
+          <span>{formatTimerClock(timeRemainingSec)}</span>
+        </div>
+
+        {/* Right: Volume + Help + Display Options (NO practice aids!) + Finish */}
+        <div className="flex items-center gap-2 shrink-0 relative">
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#CBD5E1] bg-[#F8FAFC] text-[#111827]">
+            <button
+              type="button"
+              onClick={() => {
+                const nextMuted = !isMuted;
+                setIsMuted(nextMuted);
+                audioService.setVolume(nextMuted ? 0 : volume);
+              }}
+              aria-label="Toggle headset mute"
+              className="cursor-pointer"
+            >
+              {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-600" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={isMuted ? 0 : volume}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                setVolume(val);
+                setIsMuted(val === 0);
+                audioService.setVolume(val);
+              }}
+              aria-label="Headset Volume"
+              className="w-16 accent-[#0066CC] cursor-pointer h-1.5"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowHelpModal(true)}
+            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span>Help</span>
+          </button>
+
+          {/* Display Options (Contrast & Size ONLY — strictly zero transcripts/captions/practice aids) */}
+          <div className="relative" ref={optionsRef}>
+            <button
+              type="button"
+              onClick={() => setShowOptionsMenu((v) => !v)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer"
+              aria-expanded={showOptionsMenu}
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Display</span>
+            </button>
+
+            {showOptionsMenu && (
+              <div className="absolute right-0 mt-1.5 w-64 bg-white text-[#111827] border border-[#CBD5E1] rounded shadow-xl p-3.5 space-y-3 z-50 text-xs">
+                <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-1.5">
+                  <span className="font-bold">Display Settings</span>
+                  <button type="button" onClick={() => setShowOptionsMenu(false)} className="p-0.5 cursor-pointer">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-semibold text-[#475569]">Text Size</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(['100%', '125%', '150%'] as ZoomLevel[]).map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setZoomLevel(lvl)}
+                        className={`py-1 rounded border text-xs font-medium cursor-pointer ${
+                          zoomLevel === lvl
+                            ? 'bg-[#0066CC] text-white border-[#0066CC]'
+                            : 'bg-white text-[#334155] border-[#CBD5E1]'
+                        }`}
+                      >
+                        {lvl === '100%' ? 'Std' : lvl === '125%' ? 'Large' : 'XL'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="mock-contrast-select" className="block font-semibold text-[#475569]">
+                    Contrast
+                  </label>
+                  <select
+                    id="mock-contrast-select"
+                    value={colorScheme}
+                    onChange={(e) => setColorScheme(e.target.value as ColorScheme)}
+                    className="w-full px-2 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs"
+                  >
+                    <option value="standard">Black on white (Standard)</option>
+                    <option value="black-on-yellow">Black on yellow</option>
+                    <option value="yellow-on-black">Yellow on black</option>
+                    <option value="white-on-black">White on black</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            data-testid="mock-finish-test-btn"
+            onClick={() => setShowSubmitModal(true)}
+            className="px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer whitespace-nowrap"
+          >
+            Finish Test
+          </button>
+        </div>
+      </header>
+
+      {/* 2. ONE AUDIO PLAYER WITH SINGLE PLAY BUTTON + PROGRESS BAR UNDER PLAYER (NO REPLAY / NO PAUSE / NO SCRUB) */}
+      <div
+        data-testid="mock-single-audio-player"
+        className={`w-full px-3 sm:px-5 py-2.5 border-b shrink-0 ${themeSurface.bar}`}
+      >
+        <div className="max-w-[920px] mx-auto space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs">
+              <span className="font-bold">
+                Part {activePart} of 4
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="opacity-80 tabular-nums">
+                Questions {partStartIdx + 1}–{partEndIdx + 1}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {/* SINGLE PLAY BUTTON: Enabled ONLY while 'ready'. Once clicked, plays once with NO pause, NO replay, NO scrub */}
+              <button
+                type="button"
+                data-testid="mock-single-play-btn"
+                onClick={handleSinglePlayPart}
+                disabled={currentPartStatus !== 'ready'}
+                className={`px-3.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition ${
+                  currentPartStatus === 'ready'
+                    ? 'bg-[#0066CC] hover:bg-[#0052A3] text-white cursor-pointer'
+                    : 'bg-[#CBD5E1] text-[#475569] cursor-not-allowed'
+                }`}
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>
+                  {currentPartStatus === 'ready'
+                    ? `Play Part ${activePart} Audio`
+                    : currentPartStatus === 'playing'
+                    ? `Playing Part ${activePart} (Once Only)`
+                    : `Part ${activePart} Audio Played`}
+                </span>
+              </button>
+
+              {isFinalCheckPhase && (
+                <span className="text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-1 rounded border border-amber-300 tabular-nums">
+                  Final Answer Check: {formatTimerClock(finalCheckRemainingSec)}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Non-interactive visual progress bar directly under the audio player */}
+          <div
+            role="progressbar"
+            aria-label={`Part ${activePart} audio playback progress`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progressPercentage)}
+            className="w-full h-2 bg-[#CBD5E1] rounded-full overflow-hidden"
+          >
+            <div
+              className="h-full bg-[#0066CC] transition-all duration-300"
+              style={{ width: `${progressPercentage}%` }}
+            />
+          </div>
+
+          {partAudioError && (
+            <div className="px-3 py-1.5 rounded border border-amber-500 bg-amber-50 text-amber-950 text-xs flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                <span>{partAudioError}</span>
+              </span>
+              {currentPartStatus === 'ready' && (
+                <button
+                  type="button"
+                  onClick={handleSinglePlayPart}
+                  className="px-2.5 py-0.5 rounded bg-[#1E293B] text-white font-semibold text-[11px] cursor-pointer"
+                >
+                  Retry Stream
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 3. OFFICIAL QUESTION SHEET VIEWPORT (TYPED DIRECTLY WHILE LISTENING, IN ORDER, ZERO PRACTICE AIDS) */}
+      <main className="flex-1 w-full overflow-y-auto min-h-0">
+        <CDIELTSListeningSheet
+          listeningSection={activePart}
+          allListeningQuestions={allQuestions}
+          userAnswers={userAnswers}
+          flaggedQuestions={flaggedQuestions}
+          activeQuestionId={currentQuestion?.id ?? 1}
+          isLocked={false}
+          colorScheme={colorScheme}
+          zoomLevel={zoomLevel}
+          onAnswerChange={(qId, value) => {
+            setUserAnswers((prev) => ({ ...prev, [qId]: value }));
+            soundManager.playBeep(540, 0.02);
+          }}
+          onToggleFlag={(qId) => {
+            setFlaggedQuestions((prev) => {
+              const next = new Set(prev);
+              if (next.has(qId)) next.delete(qId);
+              else next.add(qId);
+              return next;
+            });
+          }}
+          onFocusQuestion={(_qId, globalIdx) => {
+            // Restrict navigation state updates strictly to forward/current order inside active Part
+            if (globalIdx >= partStartIdx && globalIdx <= partEndIdx && globalIdx >= activeQuestionIdx) {
+              setActiveQuestionIdx(globalIdx);
+            }
+          }}
+          onSwitchPart={() => {
+            // Disabled in CD Exam Mock Test: Parts strictly follow 1 -> 2 -> 3 -> 4 in order
+          }}
+          renderHighlightedText={(text) => text}
+          scrollTrigger={scrollTrigger}
+        />
+      </main>
+
+      {/* 4. BOTTOM SECTION TABS (PARTS 1-4 IN ORDER) & ORDERED QUESTION STATUS */}
+      <footer className={`w-full border-t px-3 sm:px-5 py-2 shrink-0 ${themeSurface.footer}`}>
+        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
+          {/* Parts 1-4 Tabs (Strictly locked to current active Part — no jumping out of order) */}
+          <div className="flex items-center gap-2 overflow-x-auto py-0.5 flex-1 min-w-0">
+            {([1, 2, 3, 4] as const).map((partNum) => {
+              const isCurrentPart = activePart === partNum;
+              const isCompletedPart = partNum < activePart;
+              return (
+                <div key={partNum} className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    data-testid={`mock-part-tab-${partNum}`}
+                    disabled={!isCurrentPart}
+                    aria-current={isCurrentPart ? 'step' : undefined}
+                    title={
+                      isCurrentPart
+                        ? `Current Section: Part ${partNum}`
+                        : 'Parts must be completed in order (1 → 4)'
+                    }
+                    className={`px-2.5 py-1 text-xs font-bold rounded border flex items-center gap-1 whitespace-nowrap ${
+                      isCurrentPart
+                        ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                        : isCompletedPart
+                        ? 'bg-[#E2E8F0] text-[#475569] border-[#CBD5E1] cursor-not-allowed'
+                        : 'bg-white text-[#94A3B8] border-[#CBD5E1] cursor-not-allowed'
+                    }`}
+                  >
+                    {!isCurrentPart && <Lock className="w-3 h-3 opacity-70" />}
+                    <span>Part {partNum}</span>
+                  </button>
+
+                  {/* Non-clickable ordered question indicators inside current Part */}
+                  {isCurrentPart && (
+                    <div className="flex items-center gap-1 pl-1" aria-label={`Part ${partNum} questions in order`}>
+                      {partQuestions.map((q, localIdx) => {
+                        const globalIdx = partStartIdx + localIdx;
+                        const displayNum = globalIdx + 1;
+                        const isAnswered = Boolean(userAnswers[q.id]?.trim());
+                        const isCurrentQ = activeQuestionIdx === globalIdx;
+                        return (
+                          <span
+                            key={q.id}
+                            data-testid={`mock-q-indicator-${displayNum}`}
+                            aria-current={isCurrentQ ? 'step' : undefined}
+                            className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-xs font-bold tabular-nums rounded-[3px] border shrink-0 ${
+                              isAnswered
+                                ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                                : 'bg-white text-[#1E293B] border-[#94A3B8]'
+                            } ${isCurrentQ ? 'ring-2 ring-[#0066CC] ring-offset-1' : ''}`}
+                          >
+                            {displayNum}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Strict Forward-Only Progression Controls */}
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden sm:inline text-xs font-medium text-[#475569] tabular-nums">
+              {answeredCount}/{allQuestions.length} Answered
+            </span>
+
+            <button
+              type="button"
+              data-testid="mock-next-question-btn"
+              disabled={activeQuestionIdx >= partEndIdx}
+              onClick={handleNextQuestionInOrder}
+              className="px-3 py-1.5 text-xs font-semibold rounded border border-[#94A3B8] bg-white hover:bg-[#F1F5F9] text-[#1E293B] disabled:opacity-40 cursor-pointer flex items-center gap-1"
+            >
+              <span>Next Question</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+
+            {activePart < 4 ? (
+              <button
+                type="button"
+                data-testid="mock-next-part-btn"
+                disabled={currentPartStatus !== 'played'}
+                onClick={handleProceedToNextPart}
+                className="px-3.5 py-1.5 text-xs font-bold rounded bg-[#0066CC] hover:bg-[#0052A3] text-white disabled:bg-[#CBD5E1] disabled:text-[#475569] disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+              >
+                <span>Next: Part {activePart + 1}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="mock-submit-final-btn"
+                onClick={() => setShowSubmitModal(true)}
+                className="px-3.5 py-1.5 text-xs font-bold rounded bg-[#1E293B] hover:bg-[#0F172A] text-white cursor-pointer"
+              >
+                Submit Mock Test
+              </button>
+            )}
+          </div>
+        </div>
+      </footer>
+
+      {/* Help Modal */}
+      {showHelpModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-white text-[#111827] border border-[#CBD5E1] p-6 max-w-lg w-full space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
+              <h2 className="text-base font-bold">CD Exam Mock Test — Instructions</h2>
+              <button type="button" onClick={() => setShowHelpModal(false)} className="p-1 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-xs text-[#334155] space-y-2 leading-relaxed">
+              <p><strong>Single Audio Rule:</strong> Click Play once for each Part. Audio cannot be paused, replayed, or scrubbed.</p>
+              <p><strong>Strict Order:</strong> Parts 1–4 and Questions 1–40 follow strict numerical order with no out-of-order jumping.</p>
+              <p><strong>No 10-Minute Transfer Time:</strong> Type or select your answers directly while listening. You get 2 minutes after Part 4 finishes to review before submitting.</p>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowHelpModal(false)}
+                className="px-4 py-2 bg-[#1E293B] text-white text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Submit Confirmation Modal */}
+      {showSubmitModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-white text-[#111827] border-2 border-[#0F172A] p-6 max-w-md w-full space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#CBD5E1] pb-2">
+              <h2 className="text-base font-bold uppercase">Finish CD Exam Mock Test</h2>
+              <button type="button" onClick={() => setShowSubmitModal(false)} className="p-1 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-xs text-[#334155] space-y-1.5">
+              <p>Answered: <strong>{answeredCount}</strong> of <strong>{allQuestions.length}</strong> questions</p>
+              <p>Submitting now will lock your answers and calculate your Band score.</p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowSubmitModal(false)}
+                className="px-4 py-2 border border-[#CBD5E1] text-xs font-bold cursor-pointer"
+              >
+                Return to Test
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-mock-submit-btn"
+                onClick={submitExam}
+                className="px-4 py-2 bg-[#0066CC] text-white text-xs font-bold cursor-pointer"
+              >
+                Submit &amp; Score
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Exit Confirmation Modal */}
+      {showExitModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-white text-[#111827] border-2 border-[#0F172A] p-6 max-w-md w-full space-y-4 shadow-2xl">
+            <h2 className="text-base font-bold">Leave CD Exam Mock Test?</h2>
+            <p className="text-xs text-[#334155]">
+              Your active audio session will stop if you exit before submitting.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowExitModal(false)}
+                className="px-4 py-2 border border-[#CBD5E1] text-xs font-bold cursor-pointer"
+              >
+                Stay in Test
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playbackTokenRef.current += 1;
+                  audioService.stop();
+                  onBack?.();
+                }}
+                className="px-4 py-2 bg-[#1E293B] text-white text-xs font-bold cursor-pointer"
+              >
+                Exit Test
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

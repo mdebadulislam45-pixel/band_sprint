@@ -1,0 +1,156 @@
+import React from 'react';
+import { ArrowRight, Menu, X } from 'lucide-react';
+import { BandSprintMark } from '../common/BandSprintMark';
+
+export interface LandingHeaderProps {
+  focusRing: string;
+  mobileMenuOpen: boolean;
+  onToggleMobileMenu: () => void;
+  onCloseMobileMenu: () => void;
+  onSignIn: (targetRoute?: string) => void;
+  onStartFree: (targetRoute?: string) => void;
+}
+
+export const LandingHeader: React.FC<LandingHeaderProps> = ({
+  focusRing,
+  mobileMenuOpen,
+  onToggleMobileMenu,
+  onCloseMobileMenu,
+  onSignIn,
+  onStartFree,
+}) => (
+  <header className="sticky top-0 z-40 border-b border-[#D3DDDA] bg-[#F7F9F8]/95 backdrop-blur-sm">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-8">
+      <a
+        href="#top"
+        className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg py-1 ${focusRing}`}
+        aria-label="BandSprint Home"
+      >
+        <BandSprintMark size={30} />
+        <span className="font-display text-lg font-bold tracking-tight text-[#0E1F1E] whitespace-nowrap">
+          BandSprint
+        </span>
+      </a>
+
+      <nav
+        aria-label="Primary Navigation"
+        className="hidden md:flex items-center gap-7 text-sm font-medium text-[#566664]"
+      >
+        <a
+          href="#practice"
+          className={`hover:text-[#0E1F1E] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${focusRing}`}
+        >
+          Live Demo
+        </a>
+        <a
+          href="#how-it-works"
+          className={`hover:text-[#0E1F1E] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${focusRing}`}
+        >
+          How It Works
+        </a>
+        <a
+          href="#library"
+          className={`hover:text-[#0E1F1E] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${focusRing}`}
+        >
+          Library
+        </a>
+        <a
+          href="#why-bandsprint"
+          className={`hover:text-[#0E1F1E] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${focusRing}`}
+        >
+          vs. Coaching
+        </a>
+        <a
+          href="#pricing"
+          className={`hover:text-[#0E1F1E] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${focusRing}`}
+        >
+          Plans
+        </a>
+      </nav>
+
+      <div className="hidden md:flex items-center gap-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => onSignIn('/')}
+          className={`min-h-[42px] px-4 py-2 rounded-xl border border-[#D3DDDA] bg-white hover:bg-[#EEF3F1] text-[#0E1F1E] text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
+        >
+          Log in
+        </button>
+        <button
+          type="button"
+          onClick={() => onStartFree('/')}
+          className={`min-h-[42px] px-5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
+        >
+          <span>Start free</span>
+          <ArrowRight className="w-4 h-4 shrink-0" />
+        </button>
+      </div>
+
+      <div className="flex md:hidden items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => onSignIn('/')}
+          className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-[#0E1F1E] border border-[#D3DDDA] bg-white whitespace-nowrap ${focusRing}`}
+        >
+          Log in
+        </button>
+        <button
+          type="button"
+          onClick={onToggleMobileMenu}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-nav-drawer"
+          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-[#D3DDDA] bg-white text-[#0E1F1E] ${focusRing}`}
+        >
+          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
+      </div>
+    </div>
+
+    {mobileMenuOpen && (
+      <nav
+        id="mobile-nav-drawer"
+        aria-label="Mobile Navigation"
+        className="md:hidden border-t border-[#D3DDDA] bg-white px-4 pt-3 pb-5 space-y-3"
+      >
+        <div className="grid grid-cols-1 gap-1">
+          {[
+            { label: 'Live Feedback Demo', href: '#practice' },
+            { label: 'How It Works', href: '#how-it-works' },
+            { label: 'Free Learning Library', href: '#library' },
+            { label: 'BandSprint vs. Coaching', href: '#why-bandsprint' },
+            { label: 'Plans & Access', href: '#pricing' },
+            { label: 'FAQ', href: '#faq' }
+          ].map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              onClick={onCloseMobileMenu}
+              className={`min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-[#0E1F1E] hover:bg-[#EEF3F1] ${focusRing}`}
+            >
+              <span>{item.label}</span>
+              <ArrowRight className="w-4 h-4 text-[#566664]" />
+            </a>
+          ))}
+        </div>
+        <div className="pt-2 border-t border-[#D3DDDA] grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => onSignIn('/')}
+            className={`min-h-[44px] w-full rounded-xl border border-[#D3DDDA] bg-[#F7F9F8] text-[#0E1F1E] text-sm font-semibold ${focusRing}`}
+          >
+            Log in
+          </button>
+          <button
+            type="button"
+            onClick={() => onStartFree('/')}
+            className={`min-h-[44px] w-full rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold flex items-center justify-center gap-1.5 ${focusRing}`}
+          >
+            <span>Start free</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </nav>
+    )}
+  </header>
+);

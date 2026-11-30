@@ -106,6 +106,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       subItems: [
         { label: 'Listening Lab', path: '/practice/listening' },
         { label: 'Reading Lab', path: '/practice/reading' },
+        { label: 'Speed Reading Lab', path: '/practice/speed-reading' },
         { label: 'Writing Lab', path: '/practice/writing' },
         { label: 'Speaking Lab', path: '/practice/speaking' },
         { label: 'Mock Exam Room', path: '/practice/mock-tests', badge: 'CD' },
@@ -122,7 +123,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         { label: 'Vocabulary Deck', path: '/learn/vocabulary' },
         { label: 'Idiom Lab', path: '/learn/idioms' },
         { label: 'Phrases & Collocations', path: '/learn/phrases' },
-        { label: 'Spelling Lab (683)', path: '/learn/spelling' },
+        { label: 'Spelling Lab', path: '/learn/spelling' },
         { label: 'Grammar Lab', path: '/learn/grammar' },
         { label: '10-Min Diagnostic', path: '/learn/diagnostic' }
       ]
@@ -136,6 +137,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         { label: 'Candidate Analytics', path: '/progress/analytics' },
         { label: 'Practice History', path: '/progress/history' },
         { label: 'Sprint Calendar', path: '/progress/calendar' },
+        { label: 'Badges & Rewards', path: '/progress/badges' },
         { label: 'Mistake Vault', path: '/progress/saved' }
       ]
     },
@@ -482,6 +484,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   expression="focused"
                   mode="ambient"
                   interactive={false}
+                  lightweightBadge
                   className="w-full h-full"
                   ariaLabel="Barnaby study tip badge"
                 />

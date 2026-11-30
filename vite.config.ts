@@ -23,6 +23,8 @@ export default defineConfig({
     ]
   },
   optimizeDeps: {
+    // Only scan the real app entry instead of dist/ or public verification HTML files
+    entries: ['index.html'],
     include: [
       'react',
       'react-dom',
@@ -30,15 +32,53 @@ export default defineConfig({
       'react/jsx-runtime',
       'react/jsx-dev-runtime',
       'framer-motion',
-      'lucide-react'
+      'motion/react',
+      'lucide-react',
+      'canvas-confetti',
+      'idb',
+      'recharts',
+      'three',
+      'firebase/app',
+      'firebase/auth',
+      'firebase/firestore'
     ]
   },
   server: {
     port: 3000,
+    strictPort: false,
     host: '0.0.0.0',
+    // Keep both hmr and ws disabled for iframe/middlewareMode stability:
+    // - ws: false creates a no-op WebSocket shim so Vite never binds port 24678
+    // - hmr: false signals @vitejs/plugin-react to skip Fast Refresh cleanly
     hmr: false,
     ws: false,
-    allowedHosts: true
+    allowedHosts: true,
+    watch: {
+      // Ignore runtime-mutated backend storage, caches, build artifacts, and server-only files
+      // anchored to __dirname so /app/applet/src remains properly watched
+      ignored: [
+        path.resolve(__dirname, '.data/**'),
+        path.resolve(__dirname, '.audio_cache/**'),
+        path.resolve(__dirname, '.aistudio/**'),
+        path.resolve(__dirname, '.barnaby_qa_shots/**'),
+        path.resolve(__dirname, '.sp5_shots/**'),
+        path.resolve(__dirname, 'dist/**'),
+        path.resolve(__dirname, 'docs/**'),
+        path.resolve(__dirname, 'scripts/**'),
+        path.resolve(__dirname, 'tmp/**'),
+        path.resolve(__dirname, 'app/**'),
+        path.resolve(__dirname, 'server.ts'),
+        path.resolve(__dirname, 'src/server/**')
+      ]
+    },
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        path.resolve(__dirname, '.data'),
+        path.resolve(__dirname, '.audio_cache')
+      ]
+    }
   },
   build: {
     outDir: 'dist',
@@ -74,6 +114,9 @@ export default defineConfig({
             }
             if (id.includes('lucide-react')) {
               return 'icons-vendor';
+            }
+            if (id.includes('framer-motion') || id.includes('/motion/')) {
+              return 'motion-vendor';
             }
             return 'vendor';
           }

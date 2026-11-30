@@ -37,6 +37,7 @@ import { LiveAvatarSpeakingPartner } from '../speaking/LiveAvatarSpeakingPartner
 import { Part23StressTestStudio } from '../speaking/Part23StressTestStudio';
 import { soundManager } from '../../utils/audioEffects';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { notifyExaminerFeedbackSpeaking } from '../../utils/barnabyStateEngine';
 import {
   BritishRegionalAccent,
   BRITISH_REGIONAL_ACCENT_LIST,
@@ -52,6 +53,7 @@ import { evaluateSingleSpeakingTurn } from '../../services/SpeakingEvaluationSer
 import { InstantSpeakingFeedback, SpeakingAnswerRecord } from '../../types/speakingTypes';
 import { CandidateAiPilotPanel } from '../common/CandidateAiPilotPanel';
 import { CDIELTSSpeakingSuite } from '../cdielts/CDIELTSSpeakingSuite';
+import { useFullScreenSection } from '../../hooks/useFullScreenSection';
 
 interface SpeakingLabPageProps {
   onBack: () => void;
@@ -210,6 +212,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
 
   // AI Speaking Pilot State (launched only from APPROVED drafts)
   const [activePilotSet, setActivePilotSet] = useState<any | null>(null);
+  const { overlayClassName } = useFullScreenSection(!showPracticeLabs);
 
   useEffect(() => {
     const handleRegionalSync = (e: Event) => {
@@ -466,6 +469,11 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
       setLiveEvaluation(result);
       setSelectedPresetId('live_session');
       soundManager.playSuccess();
+      notifyExaminerFeedbackSpeaking({
+        speaking: true,
+        source: 'speaking_lab_feedback',
+        text: result.feedbackEn || result.band8Answer?.modelAnswer || 'Speaking evaluation ready.',
+      });
       onShowToast(
         result.overallBand !== null
           ? 'Updated Fluency vs. Coherence Spider Chart with your speech analysis!'
@@ -541,7 +549,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
 
   if (!showPracticeLabs) {
     return (
-      <div className="fixed inset-0 z-40 bg-[#EAEEF2] overflow-hidden">
+      <div className={`${overlayClassName} bg-[#EAEEF2]`}>
         <CDIELTSSpeakingSuite
           onExit={onBack}
           onShowToast={onShowToast}
@@ -552,7 +560,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
   }
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-4 animate-fade-in pb-24 md:pb-12">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-4 animate-fade-in pb-24 md:pb-12">
       {/* Top Bar with Back Button & Sticky Module Switcher */}
       <div className="sticky top-0 z-30 bg-[#F7F9F8]/95 dark:bg-[#0B1514]/95 backdrop-blur-md p-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5 shrink-0">

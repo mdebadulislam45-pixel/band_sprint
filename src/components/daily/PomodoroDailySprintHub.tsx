@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -34,8 +34,12 @@ import {
   loadTodayMasteryExamSummary
 } from './DailyMasteryExamModal';
 import { audioManager } from '../../services/AudioManager';
-import { triggerBarnabyCelebration } from '../../utils/barnabyStateEngine';
+import {
+  triggerBarnabyCelebration,
+  triggerBarnabyPerformanceReaction
+} from '../../utils/barnabyStateEngine';
 import { PomodoroStarConfettiOverlay } from './PomodoroStarConfettiOverlay';
+import { useFullScreenSection } from '../../hooks/useFullScreenSection';
 import {
   DailySprintProgressState,
   DAILY_SPRINT_SYNCED_EVENT,
@@ -44,17 +48,23 @@ import {
   saveDailySprintProgress
 } from '../../utils/dailySprintProgressStore';
 import {
+  BanglaVoiceGender,
   countOfflineAudioPackClips,
+  getPreferredBanglaVoiceGender,
   precacheDailyAudioPack,
+  setPreferredBanglaVoiceGender,
   speakBanglaCue,
   speakEnglishTerm
 } from '../../utils/banglaSpeech';
 import {
   computeSmartSprintBrief,
   DailySprintRotatedPools,
+  getListening1200SpellingItems,
   getRotatedDailySprintPools,
+  LISTENING_1200_CATEGORY_LIST,
   SmartSprintBrief
 } from '../../utils/smartSprintEngine';
+import { isSpellingAnswerMatch } from '../../data/ieltsSpellingData';
 import { UserProfile } from '../../types';
 
 export type DailySprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar';
@@ -95,6 +105,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
 }) => {
   const [sprintState, setSprintState] = useState<DailySprintProgressState>(() =>
     loadDailySprintProgress()
+  );
+  const [banglaVoice, setBanglaVoice] = useState<BanglaVoiceGender>(() =>
+    getPreferredBanglaVoiceGender()
   );
   const [internalCycleOffset, setInternalCycleOffset] = useState<number>(0);
   const effectiveCycleOffset = propCycleOffset ?? internalCycleOffset;
@@ -141,6 +154,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   );
 
   // Spelling Quick-Check / Type-the-Word Drill State
+  const [spellingSourceMode, setSpellingSourceMode] = useState<'daily' | 'listening1200'>('daily');
+  const [listening1200Category, setListening1200Category] = useState<string>('All');
   const [spellingDrillIdx, setSpellingDrillIdx] = useState<number>(0);
   const [spellingInput, setSpellingInput] = useState<string>('');
   const [spellingFeedback, setSpellingFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle');
@@ -163,6 +178,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     total: 0
   });
   const [offlineClipsCount, setOfflineClipsCount] = useState<number>(0);
+  const spellingStreakRef = useRef(0);
 
   useEffect(() => {
     void countOfflineAudioPackClips().then((cnt) => {
@@ -185,11 +201,18 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       setSprintState(loadDailySprintProgress());
       setExamSummary(loadTodayMasteryExamSummary());
     };
+    const syncBanglaVoice = () => {
+      setBanglaVoice(getPreferredBanglaVoiceGender());
+    };
     window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, syncFromStore);
     window.addEventListener('bandsprint_cloud_sync_updated', syncFromStore);
+    window.addEventListener('bandsprint_bangla_voice_changed', syncBanglaVoice);
+    window.addEventListener('ielts_voice_gender_changed', syncBanglaVoice);
     return () => {
       window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, syncFromStore);
       window.removeEventListener('bandsprint_cloud_sync_updated', syncFromStore);
+      window.removeEventListener('bandsprint_bangla_voice_changed', syncBanglaVoice);
+      window.removeEventListener('ielts_voice_gender_changed', syncBanglaVoice);
     };
   }, []);
 
@@ -220,11 +243,10 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     }
   }, [enterFullscreenFocus, exitFullscreenFocus, isFullscreenFocus]);
 
+  const { overlayClassName } = useFullScreenSection(isFullscreenFocus);
+
   useEffect(() => {
     if (!isFullscreenFocus) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         audioManager.playUiClick('soft');
@@ -233,7 +255,6 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [exitFullscreenFocus, isFullscreenFocus]);
@@ -288,9 +309,17 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     [activePhraseList, pendingOnly, qLower, sprintState.masteredPhraseIds]
   );
 
+  const displayedSpellingList = useMemo(
+    () =>
+      spellingSourceMode === 'listening1200'
+        ? getListening1200SpellingItems(listening1200Category)
+        : activeSpellingList,
+    [spellingSourceMode, listening1200Category, activeSpellingList]
+  );
+
   const filteredSpellingList = useMemo(
     () =>
-      activeSpellingList.filter((item) => {
+      displayedSpellingList.filter((item) => {
         if (pendingOnly && sprintState.masteredSpellingIds.includes(item.id)) return false;
         if (!qLower) return true;
         return (
@@ -299,7 +328,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           item.trapNote.toLowerCase().includes(qLower)
         );
       }),
-    [activeSpellingList, pendingOnly, qLower, sprintState.masteredSpellingIds]
+    [displayedSpellingList, pendingOnly, qLower, sprintState.masteredSpellingIds]
   );
 
   const filteredGrammarList = useMemo(
@@ -550,24 +579,44 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   };
 
   const currentDrillSpellingItem =
-    activeSpellingList[spellingDrillIdx % Math.max(1, activeSpellingList.length)] ||
-    activeSpellingList[0];
+    displayedSpellingList[spellingDrillIdx % Math.max(1, displayedSpellingList.length)] ||
+    displayedSpellingList[0];
 
   const handleVerifySpellingDrill = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentDrillSpellingItem) return;
-    const cleaned = spellingInput.trim().toLowerCase();
-    const expected = currentDrillSpellingItem.word.toLowerCase();
-    if (cleaned === expected) {
+    if (isSpellingAnswerMatch(spellingInput, currentDrillSpellingItem.word)) {
+      const nextStreak = spellingStreakRef.current + 1;
+      spellingStreakRef.current = nextStreak;
       audioManager.playPomodoroStart();
       setSpellingFeedback('correct');
       if (!sprintState.masteredSpellingIds.includes(currentDrillSpellingItem.id)) {
         toggleItemMastered('masteredSpellingIds', currentDrillSpellingItem.id);
       }
       window.dispatchEvent(new CustomEvent('bandsprint_spelling_progress_saved'));
+      triggerBarnabyPerformanceReaction({
+        lab: 'Daily Sprint',
+        outcome: nextStreak >= 3 ? 'streak' : 'correct',
+        streakCount: nextStreak,
+        detailText:
+          nextStreak >= 3
+            ? `${nextStreak}x spelling streak! "${currentDrillSpellingItem.word}" locked in.`
+            : `Accurate spelling of "${currentDrillSpellingItem.word}"!`
+      });
     } else {
+      const brokenStreak = spellingStreakRef.current;
+      spellingStreakRef.current = 0;
       audioManager.playPomodoroPause();
       setSpellingFeedback('wrong');
+      triggerBarnabyPerformanceReaction({
+        lab: 'Daily Sprint',
+        outcome: 'wrong',
+        brokenStreak,
+        detailText:
+          brokenStreak >= 3
+            ? `Whoa—"${currentDrillSpellingItem.word}" snapped your ${brokenStreak}x streak! Check the letters.`
+            : `Watch the tricky letters in "${currentDrillSpellingItem.word}"!`
+      });
     }
   };
 
@@ -837,6 +886,28 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="bangla-voice-gender-btn"
+            onClick={() => {
+              const next: BanglaVoiceGender = banglaVoice === 'female' ? 'male' : 'female';
+              setBanglaVoice(next);
+              setPreferredBanglaVoiceGender(next);
+              audioManager.playUiClick('toggle');
+              speakBanglaCue(
+                next === 'female'
+                  ? 'হ্যালো, আমি নবনীতা। চলুন আজকের স্প্রিন্ট শুরু করি।'
+                  : 'হ্যালো, আমি প্রদীপ। চলুন আজকের স্প্রিন্ট শুরু করি।',
+                { speaker: next }
+              );
+            }}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer transition"
+            title="Switch Bangladeshi Bangla Coach Voice (Nabanita / Pradeep)"
+          >
+            <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
+            <span>বাংলা: {banglaVoice === 'female' ? 'Nabanita' : 'Pradeep'}</span>
+          </button>
+
           <button
             type="button"
             data-testid="save-offline-audio-pack-btn"
@@ -1762,6 +1833,67 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       {/* TAB 4: DAILY SPELLING TARGETS + INTERACTIVE TYPE-THE-WORD DRILL */}
       {activeTab === 'spelling' && (
         <div data-testid="sprint-panel-spelling" className="space-y-4">
+          {/* Source Selector: Daily Targets vs Full 1,200 IELTS Listening Words PDF Pack */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30">
+            <div className="inline-flex rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] p-0.5 border border-[#D3DDDA] dark:border-[#1F8A70]/25">
+              <button
+                type="button"
+                onClick={() => {
+                  audioManager.playUiClick('toggle');
+                  setSpellingSourceMode('daily');
+                  setSpellingDrillIdx(0);
+                  setSpellingInput('');
+                  setSpellingFeedback('idle');
+                }}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
+                  spellingSourceMode === 'daily'
+                    ? 'bg-[#0F4C45] text-white'
+                    : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
+                }`}
+              >
+                Daily Targets ({activeSpellingList.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  audioManager.playUiClick('toggle');
+                  setSpellingSourceMode('listening1200');
+                  setSpellingDrillIdx(0);
+                  setSpellingInput('');
+                  setSpellingFeedback('idle');
+                }}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
+                  spellingSourceMode === 'listening1200'
+                    ? 'bg-[#0F4C45] text-white'
+                    : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
+                }`}
+              >
+                1,200 Listening PDF ({getListening1200SpellingItems('All').length})
+              </button>
+            </div>
+
+            {spellingSourceMode === 'listening1200' && (
+              <select
+                value={listening1200Category}
+                onChange={(e) => {
+                  setListening1200Category(e.target.value);
+                  setSpellingDrillIdx(0);
+                  setSpellingInput('');
+                  setSpellingFeedback('idle');
+                }}
+                aria-label="Filter 1,200 IELTS Listening category"
+                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer"
+              >
+                <option value="All">All 37 Listening Topics</option>
+                {LISTENING_1200_CATEGORY_LIST.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
           {currentDrillSpellingItem && (
             <form
               onSubmit={handleVerifySpellingDrill}
@@ -1771,8 +1903,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7]">
                   <Sparkles className="w-4 h-4" />
                   <span>
-                    Interactive Spelling Drill ({(spellingDrillIdx % activeSpellingList.length) + 1}/
-                    {activeSpellingList.length})
+                    Interactive Spelling Drill ({(spellingDrillIdx % Math.max(1, displayedSpellingList.length)) + 1}/
+                    {displayedSpellingList.length})
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1853,7 +1985,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                     type="button"
                     onClick={() => {
                       audioManager.playUiClick('soft');
-                      setSpellingDrillIdx((i) => (i + 1) % activeSpellingList.length);
+                      setSpellingDrillIdx((i) => (i + 1) % Math.max(1, displayedSpellingList.length));
                       setSpellingInput('');
                       setSpellingFeedback('idle');
                     }}
@@ -1880,9 +2012,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
-            {filteredSpellingList.map((item, idx) => {
+            {filteredSpellingList.slice(0, 120).map((item, idx) => {
               const isDone = sprintState.masteredSpellingIds.includes(item.id);
-              const originalIdx = activeSpellingList.findIndex((s) => s.id === item.id);
+              const originalIdx = displayedSpellingList.findIndex((s) => s.id === item.id);
               return (
                 <div
                   key={item.id}
@@ -2142,7 +2274,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-0 z-[95] bg-[#061513] text-white flex flex-col justify-between p-5 sm:p-8 select-none overflow-hidden"
+            className={`${overlayClassName} z-[95] bg-[#061513] text-white flex flex-col justify-between p-5 sm:p-8 select-none`}
           >
             <div
               className="pointer-events-none absolute inset-0 opacity-45"
@@ -2155,7 +2287,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               aria-hidden="true"
             />
 
-            <div className="relative z-10 w-full max-w-4xl mx-auto flex items-center justify-between gap-3">
+            <div className="relative z-10 w-full flex items-center justify-between gap-3">
               <div className="text-xs font-mono uppercase tracking-widest text-[#EEF3F1]/65">
                 {activePreset.label} · {pomodoroPhase === 'focus' ? 'Deep Focus' : 'Recovery Break'}
               </div>

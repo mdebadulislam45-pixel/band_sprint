@@ -12,7 +12,9 @@ import {
   User as UserIcon,
   Target,
   Flame,
-  BookmarkCheck
+  BookmarkCheck,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { audioManager } from '../../services/AudioManager';
@@ -27,6 +29,7 @@ export interface AppHeaderProps {
   onNavigate: (page: string) => void;
   onBack: () => void;
   canGoBack: boolean;
+  isFullScreenSection?: boolean;
   backLabel?: string;
   onOpenSearch: () => void;
   onOpenVault: () => void;
@@ -45,6 +48,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onNavigate,
   onBack,
   canGoBack,
+  isFullScreenSection = false,
   backLabel,
   onOpenSearch,
   onOpenVault,
@@ -60,7 +64,28 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const { isInstallable, isInstalled, promptInstall } = usePWAInstall();
   const [showPwaModal, setShowPwaModal] = useState(false);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncFullscreen = () => {
+      setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  const toggleBrowserFullscreen = async () => {
+    if (typeof document === 'undefined') return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {}
+  };
 
   const [examMode, setExamMode] = useState<'Academic' | 'General Training'>(() => {
     if (propExamMode) return propExamMode;
@@ -116,13 +141,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     const clean = page.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
     if (clean === '/' || clean === '/home') return 'Command Center';
     if (clean === '/practice') return 'Practice Hub';
-    if (clean === '/practice/listening') return 'Listening Lab';
+    if (clean === '/practice/listening') return 'Listening';
+    if (clean === '/practice/listening/exam') return 'CD Exam Mock Test';
+    if (clean === '/practice/listening/practice') return 'Listening Practice';
     if (clean === '/practice/reading') return 'Reading Lab';
     if (clean === '/practice/writing') return 'Writing Lab';
     if (clean === '/practice/speaking') return 'Speaking Lab';
     if (clean === '/practice/mock-tests') return 'Mock Tests & Exam Room';
     if (clean === '/practice/question-bank') return 'Question Bank';
     if (clean === '/practice/sprint') return 'Pomodoro & Daily Sprint';
+    if (clean === '/practice/speed-reading') return 'Speed Reading Lab';
     if (clean === '/practice/ai-tools') return 'AI Tools';
     if (clean === '/learn') return 'Learning Library';
     if (clean === '/learn/daily-sprint') return 'Pomodoro & Daily Sprint';
@@ -147,6 +175,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/progress/history') return 'Practice History';
     if (clean === '/progress/saved' || clean === '/progress/mistakes') return 'Mistake Vault';
     if (clean === '/progress/calendar') return 'Sprint Calendar';
+    if (clean === '/progress/badges') return 'Badges & Rewards';
     if (clean === '/progress/admin-analytics') return 'Operational Analytics';
     if (clean === '/profile') return 'Candidate Profile';
     if (clean === '/profile/details') return 'Candidate Details';
@@ -179,9 +208,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               onOpenMobileMenu();
             }
           }}
-          className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] md:hidden flex items-center justify-center transition cursor-pointer shrink-0"
-          aria-label="Open mobile navigation drawer"
-          title="Open menu"
+          className={`min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] items-center justify-center transition cursor-pointer shrink-0 ${
+            isFullScreenSection ? 'flex' : 'flex md:hidden'
+          }`}
+          aria-label="Open navigation menu"
+          title="Open navigation menu"
         >
           <Menu className="w-5 h-5" />
         </button>
@@ -308,6 +339,25 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             {isDark ? 'Light' : 'Dark'}
           </span>
         </button>
+
+        {typeof document !== 'undefined' && document.fullscreenEnabled && (
+          <button
+            type="button"
+            onClick={() => {
+              audioManager.playUiClick('toggle');
+              void toggleBrowserFullscreen();
+            }}
+            className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] hover:border-[#0F4C45] transition hidden sm:flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+            title={isBrowserFullscreen ? 'Exit Browser Full Screen' : 'Enter Browser Full Screen'}
+            aria-label={isBrowserFullscreen ? 'Exit browser full screen' : 'Enter browser full screen'}
+          >
+            {isBrowserFullscreen ? (
+              <Minimize2 className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
+            ) : (
+              <Maximize2 className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
+            )}
+          </button>
+        )}
 
         {!isInstalled && (
           <button

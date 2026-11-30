@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Highlighter, Trash2, Sparkles, StickyNote, Compass, BookOpen, CheckCircle2, Clock, Play, Pause, RotateCcw, Gauge, Contrast, Type, Flag, BookmarkPlus, Lock, Unlock } from 'lucide-react';
 import { CefrTerm } from '../types';
 import { soundManager } from '../utils/audioEffects';
@@ -16,10 +16,14 @@ import {
 import { BarnabyHintCard, HintLoopPhase } from './common/BarnabyHintCard';
 import { requestBarnabyPracticeHint } from '../services/geminiService';
 import { setBarnabyAnalyzing } from '../utils/getBarnabyState';
-import { triggerBarnabyCelebration } from '../utils/barnabyStateEngine';
+import {
+  triggerBarnabyCelebration,
+  triggerBarnabyPerformanceReaction
+} from '../utils/barnabyStateEngine';
 import { recordHintRecoveryXp, XP_HINT_RECOVERY } from '../services/streakService';
 import type { MockExamSet } from '../data/mockExams';
 import { EXTRA_READING_LAB_PASSAGES } from '../data/extraReadingLabPassages';
+import { useFullScreenSection } from '../hooks/useFullScreenSection';
 
 interface ReadingLabProps {
   onShowToast: (msg: string) => void;
@@ -673,6 +677,9 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
     READING_LAB_PASSAGES.find((p) => p.id === selectedPassageId) || READING_LAB_PASSAGES[0];
   const [showAiPilotPanel, setShowAiPilotPanel] = useState<boolean>(false);
   const [activeReadingPilotSet, setActiveReadingPilotSet] = useState<MockExamSet | null>(null);
+  const { overlayClassName } = useFullScreenSection(
+    Boolean(activeReadingPilotSet) || readingViewMode === 'cdielts_workstation'
+  );
 
   const [activeTooltip, setActiveTooltip] = useState<CefrTerm | null>(null);
   const [highlightColor, setHighlightColor] = useState<HighlightColor>('amber');
@@ -711,6 +718,7 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
   const [activeQuestionNum, setActiveQuestionNum] = useState<1 | 2 | 3 | 4>(1);
   const [flaggedByPassage, setFlaggedByPassage] = useState<Record<string, Record<number, boolean>>>({});
   const [pushedMissedByPassage, setPushedMissedByPassage] = useState<Record<string, boolean>>({});
+  const readingStreakRef = useRef(0);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -882,8 +890,18 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
       const isRight = val === qObj.correctAnswer;
 
       if (!existingHint) {
-        if (!isRight) {
+        if (isRight) {
+          const nextStreak = readingStreakRef.current + 1;
+          readingStreakRef.current = nextStreak;
+          triggerBarnabyPerformanceReaction({
+            lab: 'Reading Lab',
+            outcome: nextStreak >= 3 ? 'streak' : 'correct',
+            streakCount: nextStreak
+          });
+        } else {
           // Intercept Attempt 1 incorrect selection: switch Barnaby to analyzing, fetch hint, then encouraging
+          const brokenStreak = readingStreakRef.current;
+          readingStreakRef.current = 0;
           setActiveQuestionNum(qNum);
           setHintLoopByQuestion((prev) => ({
             ...prev,
@@ -893,6 +911,15 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
             }
           }));
           setBarnabyAnalyzing(true, 'Analyzing Reading distractor trap...');
+          triggerBarnabyPerformanceReaction({
+            lab: 'Reading Lab',
+            outcome: brokenStreak >= 3 ? 'wrong' : 'thinking',
+            brokenStreak,
+            detailText:
+              brokenStreak >= 3
+                ? `Whoa—that distractor broke your ${brokenStreak}x streak! Checking the qualifier clue...`
+                : 'Analyzing Reading distractor trap—check the qualifier!'
+          });
           soundManager.playBeep(420, 0.06);
 
           const passageSnippet = `Paragraph [${qObj.evidencePara}]: ${activePassage.paragraphs[qObj.evidencePara]}`;
@@ -950,9 +977,17 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
           return;
         }
         if (isRight) {
+          const nextStreak = readingStreakRef.current + 1;
+          readingStreakRef.current = nextStreak;
           soundManager.playSuccess();
           recordHintRecoveryXp(qKey);
           triggerBarnabyCelebration('Reading Attempt 2 recovered');
+          triggerBarnabyPerformanceReaction({
+            lab: 'Reading Lab',
+            outcome: 'streak',
+            streakCount: Math.max(3, nextStreak),
+            detailText: 'Attempt 2 recovered! Great qualifier check.'
+          });
           setHintLoopByQuestion((prev) => ({
             ...prev,
             [qKey]: {
@@ -964,7 +999,13 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
           }));
           onShowToast(`Attempt 2 correct — +${XP_HINT_RECOVERY} XP awarded.`);
         } else {
+          readingStreakRef.current = 0;
           soundManager.playBeep(340, 0.08);
+          triggerBarnabyPerformanceReaction({
+            lab: 'Reading Lab',
+            outcome: 'wrong',
+            detailText: 'Tricky passage trap! Review the highlighted evidence.'
+          });
           addMistake({
             module: 'reading',
             title: qObj.trapTitle,
@@ -1131,6 +1172,18 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
       });
     });
 
+    const scorePct =
+      currentPassageScore.total > 0
+        ? Math.round((currentPassageScore.correct / currentPassageScore.total) * 100)
+        : 0;
+    triggerBarnabyPerformanceReaction({
+      lab: 'Reading Lab',
+      outcome: 'summary',
+      scorePct,
+      bandScore: currentPassageScore.band,
+      detailText: `${currentPassageScore.correct}/${currentPassageScore.total} correct · Est. Band ${currentPassageScore.band.toFixed(1)}`
+    });
+
     onShowToast(
       `Reading Scored: ${currentPassageScore.correct}/${currentPassageScore.total} Correct · Band ${currentPassageScore.band.toFixed(1)}`
     );
@@ -1207,7 +1260,7 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
 
   if (activeReadingPilotSet) {
     return (
-      <div className="fixed inset-0 z-40 bg-[#F5F7F6] overflow-hidden">
+      <div className={`${overlayClassName} bg-[#F5F7F6]`}>
         <CDIELTSExamMode
           customPilotSet={activeReadingPilotSet}
           initialSkill="reading"
@@ -1224,7 +1277,7 @@ export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) =
 
   if (readingViewMode === 'cdielts_workstation') {
     return (
-      <div className="fixed inset-0 z-40 bg-[#F5F7F6] overflow-hidden">
+      <div className={`${overlayClassName} bg-[#F5F7F6]`}>
         <CDIELTSExamMode
           initialSkill="reading"
           standaloneSkill={true}

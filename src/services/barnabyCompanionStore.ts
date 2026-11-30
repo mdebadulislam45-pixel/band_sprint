@@ -10,6 +10,7 @@ import {
 } from '../utils/historyAggregation';
 import { auth } from '../lib/firebase';
 import { getStoredSessionToken } from './authService';
+import { withBarnabyThinking } from '../utils/barnabyStateEngine';
 
 export const BARNABY_CORE_PHILOSOPHY =
   "I'm not here to study instead of you. I'm here to help you become better than yesterday.";
@@ -961,42 +962,46 @@ export async function sendBarnabyChatMessage(
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const res = await fetch('/api/tutor/chat', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        message: query,
-        history,
-        persona: 'lexical_barnaby',
-        context: {
-          module: currentPage.includes('reading')
-            ? 'reading'
-            : currentPage.includes('writing')
-            ? 'writing'
-            : currentPage.includes('listening')
-            ? 'listening'
-            : currentPage.includes('speaking')
-            ? 'speaking'
-            : 'general',
-          examMode: ctx.examMode,
-          mistakeCount: ctx.mistakeCount,
-          userName: ctx.userName,
-          targetBand: ctx.targetBand,
-          daysUntilExam: ctx.daysUntilExam,
-          latestVerifiedOverallBand: ctx.latestVerifiedOverallBand,
-          completedFullMockCount: ctx.completedFullMockCount,
-          diagnosticEstimateBand: ctx.diagnosticEstimate?.overall ?? null,
-          weakestSkill: ctx.weakestSkill || '',
-          weakestSkillSource: ctx.weakestSkillSource,
-          topMistake: ctx.topMistake,
-          recurringMistakeCategory: ctx.recurringMistakePattern?.category || '',
-          recurringMistakeCount: ctx.recurringMistakePattern?.count || 0,
-          currentActivity: ctx.currentActivity,
-          currentPage,
-          bondStage: bond.title
-        }
-      })
-    });
+    const res = await withBarnabyThinking(
+      () =>
+        fetch('/api/tutor/chat', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            message: query,
+            history,
+            persona: 'lexical_barnaby',
+            context: {
+              module: currentPage.includes('reading')
+                ? 'reading'
+                : currentPage.includes('writing')
+                ? 'writing'
+                : currentPage.includes('listening')
+                ? 'listening'
+                : currentPage.includes('speaking')
+                ? 'speaking'
+                : 'general',
+              examMode: ctx.examMode,
+              mistakeCount: ctx.mistakeCount,
+              userName: ctx.userName,
+              targetBand: ctx.targetBand,
+              daysUntilExam: ctx.daysUntilExam,
+              latestVerifiedOverallBand: ctx.latestVerifiedOverallBand,
+              completedFullMockCount: ctx.completedFullMockCount,
+              diagnosticEstimateBand: ctx.diagnosticEstimate?.overall ?? null,
+              weakestSkill: ctx.weakestSkill || '',
+              weakestSkillSource: ctx.weakestSkillSource,
+              topMistake: ctx.topMistake,
+              recurringMistakeCategory: ctx.recurringMistakePattern?.category || '',
+              recurringMistakeCount: ctx.recurringMistakePattern?.count || 0,
+              currentActivity: ctx.currentActivity,
+              currentPage,
+              bondStage: bond.title
+            }
+          })
+        }),
+      'barnaby_companion_store'
+    );
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();

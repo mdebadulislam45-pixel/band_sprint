@@ -48,6 +48,7 @@ import {
   detectLowestWritingCriterion
 } from '../../utils/userStorage';
 import { setBarnabyAnalyzing } from '../../utils/getBarnabyState';
+import { notifyExaminerFeedbackSpeaking } from '../../utils/barnabyStateEngine';
 import { questionEngine } from '../../services/QuestionEngine';
 import { SHADOWING_ITEMS } from '../../data/shadowingSentences';
 import {
@@ -312,6 +313,11 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         setSpeakingResult(data);
         setSpeakingStep('result');
         soundManager.playSuccess();
+        notifyExaminerFeedbackSpeaking({
+          speaking: true,
+          source: 'ai_tools_speaking_feedback',
+          text: data?.feedbackEn || data?.feedback || 'Speaking evaluation ready.',
+        });
         onShowToast('Speaking diagnostic report ready!');
       })
       .catch(() => {
@@ -406,6 +412,11 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         setTopWeakness(lowestCriterion, 'writing');
       }
       soundManager.playSuccess();
+      notifyExaminerFeedbackSpeaking({
+        speaking: true,
+        source: 'ai_tools_writing_feedback',
+        text: data?.feedbackEn || data?.verdict || data?.feedback || 'Writing evaluation ready.',
+      });
       onShowToast('Writing evaluation completed!');
     } catch {
       setWritingResult({
@@ -745,7 +756,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
   }, [categoryFilter, searchQuery]);
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 sm:space-y-7 animate-fade-in pb-16 select-none">
+    <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 sm:space-y-7 animate-fade-in pb-16 select-none">
       {/* ================= HEADER ================= */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div>

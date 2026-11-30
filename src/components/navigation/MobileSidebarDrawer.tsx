@@ -94,7 +94,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
     { id: 'mock-tests', label: 'CD-IELTS Mock Room', icon: Target, route: '/practice/mock-tests' },
     { id: 'practice', label: 'Practice Hub', icon: Sparkles, route: '/practice' },
     { id: 'learn', label: 'Learn Library', icon: BookOpen, route: '/learn' },
-    { id: 'spelling', label: 'Spelling Lab (683)', icon: SpellCheck, route: '/learn/spelling' },
+    { id: 'spelling', label: 'Spelling Lab', icon: SpellCheck, route: '/learn/spelling' },
     { id: 'progress', label: 'Progress & Analytics', icon: BarChart3, route: '/progress' },
     { id: 'history', label: 'Exam History', icon: History, route: '/progress/history' },
     { id: 'saved', label: 'Mistake Vault', icon: BookmarkCheck, route: '/progress/saved', isAction: true },
@@ -120,7 +120,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div className="fixed inset-0 z-50 flex">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}

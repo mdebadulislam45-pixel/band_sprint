@@ -200,6 +200,17 @@ export class SpeechRecognitionService {
         };
 
         this.callbacks.onAcousticMetrics?.(this.lastAcousticTelemetry);
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('bandsprint_barnaby_mic_level', {
+              detail: {
+                level: Math.min(1, Math.max(0, volumeRms / 100)),
+                active: true,
+              },
+            })
+          );
+        }
       }, 120);
     } catch {
       // Gracefully continue with SpeechRecognition if raw audio stream is blocked
@@ -224,6 +235,13 @@ export class SpeechRecognitionService {
       this.audioContext = null;
     }
     this.analyserNode = null;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('bandsprint_barnaby_mic_level', {
+          detail: { level: 0, active: false },
+        })
+      );
+    }
   }
 
   public getLastAcousticTelemetry(): AcousticTelemetry | undefined {

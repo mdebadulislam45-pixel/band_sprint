@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Zap,
@@ -16,13 +16,20 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getDueMistakes, getMistakes, recordSM2Review, addMistake } from '../../utils/vaultStorage';
-import { IELTS_SPELLING_TRAPS, SpellingTrapItem } from '../../data/ieltsSpellingData';
+import {
+  IELTS_SPELLING_TRAPS,
+  isSpellingAnswerMatch,
+  SpellingTrapItem
+} from '../../data/ieltsSpellingData';
 import { loadSpellingProgress, saveSpellingProgress } from '../../utils/spellingProgressStore';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { MistakeItem } from '../../types';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
-import { triggerBarnabyCelebration } from '../../utils/barnabyStateEngine';
+import {
+  triggerBarnabyCelebration,
+  triggerBarnabyPerformanceReaction
+} from '../../utils/barnabyStateEngine';
 
 interface TFNGTrapQuestion {
   id: string;
@@ -118,16 +125,19 @@ function buildAdaptiveDrillDeck(): SmartDrillItem[] {
     deck.push({ kind: 'vault', id: `vault_${m.id}`, mistake: m });
   });
 
-  // 2. Pull up to 2 weak or unmastered Spelling Lab words (683 bank)
+  // 2. Pull up to 2 weak or unmastered Spelling Lab words (prioritizing 1,200 IELTS Listening Words & core traps)
   const sp = loadSpellingProgress();
   const masteredSet = new Set(sp.masteredWords);
   const wrongSet = new Set(sp.wrongWords);
 
   const prioritizedSpelling = [
     ...IELTS_SPELLING_TRAPS.filter((w) => wrongSet.has(w.id)),
+    ...IELTS_SPELLING_TRAPS.filter(
+      (w) => (w.isListening1200 || w.isCoreTrap) && !masteredSet.has(w.id) && !wrongSet.has(w.id)
+    ),
     ...IELTS_SPELLING_TRAPS.filter((w) => !masteredSet.has(w.id) && !wrongSet.has(w.id))
   ];
-  const shuffledSpelling = [...prioritizedSpelling.slice(0, 30)].sort(() => Math.random() - 0.5);
+  const shuffledSpelling = [...prioritizedSpelling.slice(0, 80)].sort(() => Math.random() - 0.5);
   shuffledSpelling.slice(0, 2).forEach((trap) => {
     deck.push({ kind: 'spelling', id: `spell_${trap.id}`, trap });
   });
@@ -168,6 +178,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
   const [correctCount, setCorrectCount] = useState(0);
   const [vaultReviewedCount, setVaultReviewedCount] = useState(0);
   const [spellingUpdatedCount, setSpellingUpdatedCount] = useState(0);
+  const drillStreakRef = useRef(0);
 
   const startFreshSession = () => {
     stopSpeech();
@@ -182,6 +193,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     setCorrectCount(0);
     setVaultReviewedCount(0);
     setSpellingUpdatedCount(0);
+    drillStreakRef.current = 0;
   };
 
   useEffect(() => {
@@ -237,7 +249,13 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     if (currentIdx + 1 >= deck.length) {
       setIsFinished(true);
       soundManager.playSuccess();
-      triggerBarnabyCelebration('5-Minute Smart Drill complete');
+      const finalPct = deck.length > 0 ? Math.round((correctCount / deck.length) * 100) : 100;
+      triggerBarnabyPerformanceReaction({
+        lab: 'Smart Drill',
+        outcome: 'summary',
+        scorePct: finalPct,
+        detailText: `5-Minute Smart Drill complete (${correctCount}/${deck.length} correct)!`
+      });
       onShowToast('5-Minute Smart Drill complete! Progress synced.');
       return;
     }
@@ -254,35 +272,61 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     recordSM2Review(currentItem.mistake.id, quality);
     setVaultReviewedCount((c) => c + 1);
     if (quality === 5) {
+      const nextStreak = drillStreakRef.current + 1;
+      drillStreakRef.current = nextStreak;
       setCorrectCount((c) => c + 1);
       setAnsweredState('correct');
       soundManager.playSuccess();
+      triggerBarnabyPerformanceReaction({
+        lab: 'Smart Drill',
+        outcome: nextStreak >= 3 ? 'streak' : 'correct',
+        streakCount: nextStreak
+      });
     } else {
+      const brokenStreak = drillStreakRef.current;
+      drillStreakRef.current = 0;
       setAnsweredState('wrong');
       soundManager.playBeep(360, 0.06);
+      triggerBarnabyPerformanceReaction({
+        lab: 'Smart Drill',
+        outcome: 'wrong',
+        brokenStreak
+      });
     }
   };
 
   const handleCheckSpelling = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentItem || currentItem.kind !== 'spelling' || answeredState !== 'idle') return;
-    const cleanInput = spellingInput.trim().toLowerCase();
-    const target = currentItem.trap.word.trim().toLowerCase();
-    const isCorrect = cleanInput === target;
+    const isCorrect = isSpellingAnswerMatch(spellingInput, currentItem.trap.word);
 
     const currentProgress = loadSpellingProgress();
     const mastered = new Set(currentProgress.masteredWords);
     const wrong = new Set(currentProgress.wrongWords);
     if (isCorrect) {
+      const nextStreak = drillStreakRef.current + 1;
+      drillStreakRef.current = nextStreak;
       mastered.add(currentItem.trap.id);
       wrong.delete(currentItem.trap.id);
       setCorrectCount((c) => c + 1);
       setAnsweredState('correct');
       soundManager.playSuccess();
+      triggerBarnabyPerformanceReaction({
+        lab: 'Smart Drill',
+        outcome: nextStreak >= 3 ? 'streak' : 'correct',
+        streakCount: nextStreak
+      });
     } else {
+      const brokenStreak = drillStreakRef.current;
+      drillStreakRef.current = 0;
       wrong.add(currentItem.trap.id);
       setAnsweredState('wrong');
       soundManager.playBeep(340, 0.08);
+      triggerBarnabyPerformanceReaction({
+        lab: 'Smart Drill',
+        outcome: 'wrong',
+        brokenStreak
+      });
     }
     saveSpellingProgress({
       correctCount: currentProgress.correctCount + (isCorrect ? 1 : 0),
@@ -298,12 +342,26 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     setSelectedTfng(choice);
     const isCorrect = choice === currentItem.question.correct;
     if (isCorrect) {
+      const nextStreak = drillStreakRef.current + 1;
+      drillStreakRef.current = nextStreak;
       setCorrectCount((c) => c + 1);
       setAnsweredState('correct');
       soundManager.playSuccess();
+      triggerBarnabyPerformanceReaction({
+        lab: 'Smart Drill',
+        outcome: nextStreak >= 3 ? 'streak' : 'correct',
+        streakCount: nextStreak
+      });
     } else {
+      const brokenStreak = drillStreakRef.current;
+      drillStreakRef.current = 0;
       setAnsweredState('wrong');
       soundManager.playBeep(340, 0.08);
+      triggerBarnabyPerformanceReaction({
+        lab: 'Smart Drill',
+        outcome: 'wrong',
+        brokenStreak
+      });
       addMistake({
         module: 'reading',
         title: `Smart Drill TFNG Trap: ${currentItem.question.statement.slice(0, 52)}...`,
@@ -548,7 +606,11 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
                         <SpellCheck className="w-4 h-4" />
-                        <span>Listening Spelling Dictation · {currentItem.trap.category}</span>
+                        <span>
+                          {currentItem.trap.isListening1200 && currentItem.trap.listeningCategory
+                            ? `1200 Listening PDF · ${currentItem.trap.listeningCategory}`
+                            : `Listening Spelling Dictation · ${currentItem.trap.category}`}
+                        </span>
                       </div>
                       <span className="text-[11px] font-mono text-[#566664] dark:text-slate-400">
                         {currentItem.trap.word.length} letters

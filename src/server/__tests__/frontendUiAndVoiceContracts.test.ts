@@ -1,0 +1,368 @@
+import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Server } from 'node:http';
+import { app } from '../../../server.ts';
+import {
+  FULLSCREEN_ACTIVE_CLASS,
+  FULLSCREEN_SECTION_CLASS,
+  FULLSCREEN_WORKSPACE_CLASS,
+  FULLSCREEN_SCROLL_CLASS,
+  FULLSCREEN_OVERLAY_CLASS,
+} from '../../hooks/useFullScreenSection.ts';
+import {
+  EXAMINER_VOICE_REGISTRY,
+  getPreferredVoiceGender,
+  setPreferredVoiceGender,
+  getPreferredStudioSpeakerId,
+  setPreferredAccent,
+  resolveExaminerVoiceProfile,
+} from '../../config/voiceConfig.ts';
+import {
+  getPreferredBanglaVoiceGender,
+  setPreferredBanglaVoiceGender,
+} from '../../utils/banglaSpeech.ts';
+import {
+  BARNABY_EXAMINER_SPEAKING_EVENT,
+  BARNABY_FOCUS_MODE_EVENT,
+  BARNABY_THINKING_EVENT,
+  BARNABY_USER_AFFIRMATION_EVENT,
+  estimateSimulatedSpeechMs,
+  getBarnabyFocusMode,
+  setBarnabyFocusMode,
+  triggerBarnabyPerformanceReaction,
+} from '../../utils/barnabyStateEngine.ts';
+import {
+  BARNABY_PERFORMANCE_FLAIR_EVENT,
+  loadActiveBarnabyPerformanceFlair,
+  recordLabScoreAndCheckPersonalBest,
+} from '../../utils/barnabyPerformanceFlair.ts';
+import {
+  BARNABY_ANIMATION_BADGES,
+  evaluateBarnabyAnimationBadges,
+} from '../../utils/barnabyBadgeAnimations.ts';
+import {
+  NATURAL_MOTION_POOL,
+  IDLE_MICRO_ACTION_POOL,
+  pickNextNaturalMotion,
+  pickNextIdleMicroAction,
+  resolveBarnabyCssAnimationClass,
+} from '../../components/barnaby/barnabyFloatingConfig.ts';
+import {
+  evaluateWritingParagraphLive,
+  COACHING_COMPARISON_ROWS,
+  FAQ_ITEMS,
+} from '../../components/landing/landingData.ts';
+
+function createMemoryStorage() {
+  const store = new Map<string, string>();
+  return {
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    clear() {
+      store.clear();
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    get length() {
+      return store.size;
+    },
+  };
+}
+
+describe('Full-screen workspace, voice profile sync, Barnaby, and modular server contracts', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '../../..');
+  const origWindow = (globalThis as any).window;
+  const origLocalStorage = (globalThis as any).localStorage;
+  const origCustomEvent = (globalThis as any).CustomEvent;
+  let dispatchedEvents: Array<{ type: string; detail: unknown }> = [];
+
+  beforeEach(() => {
+    dispatchedEvents = [];
+    const memStorage = createMemoryStorage();
+    class MockCustomEvent<T = unknown> {
+      type: string;
+      detail: T;
+      constructor(type: string, init?: { detail?: T }) {
+        this.type = type;
+        this.detail = init?.detail as T;
+      }
+    }
+    const mockWindow = {
+      localStorage: memStorage,
+      dispatchEvent(ev: { type: string; detail?: unknown }) {
+        dispatchedEvents.push({ type: ev.type, detail: ev.detail });
+        return true;
+      },
+    };
+    (globalThis as any).localStorage = memStorage;
+    (globalThis as any).window = mockWindow;
+    (globalThis as any).CustomEvent = MockCustomEvent;
+  });
+
+  afterEach(() => {
+    (globalThis as any).window = origWindow;
+    (globalThis as any).localStorage = origLocalStorage;
+    (globalThis as any).CustomEvent = origCustomEvent;
+  });
+
+  it('defines unified full-screen CSS classes in hook and src/index.css', () => {
+    assert.equal(FULLSCREEN_ACTIVE_CLASS, 'bandsprint-fullscreen-active');
+    assert.equal(FULLSCREEN_SECTION_CLASS, 'bandsprint-fullscreen-section');
+    assert.equal(FULLSCREEN_WORKSPACE_CLASS, 'bandsprint-fullscreen-workspace');
+    assert.equal(FULLSCREEN_SCROLL_CLASS, 'bandsprint-fullscreen-scroll');
+    assert.equal(FULLSCREEN_OVERLAY_CLASS, 'bandsprint-fullscreen-overlay');
+
+    const indexCss = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+    assert.match(indexCss, /html\.bandsprint-fullscreen-active,\s*\n?body\.bandsprint-fullscreen-active/);
+    assert.match(indexCss, /overflow:\s*hidden\s*!important/);
+    assert.match(indexCss, /\.bandsprint-fullscreen-section\s*\{/);
+    assert.match(indexCss, /\.bandsprint-fullscreen-workspace\s*\{/);
+    assert.match(indexCss, /\.bandsprint-fullscreen-scroll\s*\{/);
+    assert.match(indexCss, /\.bandsprint-fullscreen-overlay\s*\{/);
+
+    const appTsx = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+    assert.match(appTsx, /useFullScreenSection\(/);
+    assert.match(appTsx, /isFullScreenSection/);
+    assert.match(appTsx, /data-fullscreen-section=/);
+  });
+
+  it('synchronizes Male/Female voice profile across localStorage, studio speaker, and Bangla helper', () => {
+    // Default resolves cleanly
+    assert.equal(resolveExaminerVoiceProfile('male').gender, 'male');
+    assert.equal(resolveExaminerVoiceProfile('female').gender, 'female');
+    assert.equal(EXAMINER_VOICE_REGISTRY.arthur.edgeNeuralVoiceId, 'en-GB-RyanNeural');
+    assert.equal(EXAMINER_VOICE_REGISTRY.clara.edgeNeuralVoiceId, 'en-GB-SoniaNeural');
+
+    // Switch to female and verify persistence + studio speaker + bangla sync
+    setPreferredAccent('British');
+    setPreferredVoiceGender('female');
+    assert.equal(getPreferredVoiceGender(), 'female');
+    assert.equal(getPreferredBanglaVoiceGender(), 'female');
+    assert.equal(getPreferredStudioSpeakerId(), 'speaker_05');
+    assert.equal(localStorage.getItem('ielts_sprint_preferred_voice_gender_v2'), 'female');
+    assert.equal(localStorage.getItem('ielts_selected_examiner_gender_v1'), 'female');
+    assert.equal(localStorage.getItem('bandsprint_bangla_voice_gender_v2'), 'female');
+
+    // Switch back to male and verify Bangla male selection and male British speaker sync
+    setPreferredVoiceGender('male');
+    assert.equal(getPreferredVoiceGender(), 'male');
+    assert.equal(getPreferredBanglaVoiceGender(), 'male');
+    assert.equal(getPreferredStudioSpeakerId(), 'speaker_04');
+    assert.ok(
+      dispatchedEvents.some(
+        (ev) => ev.type === 'ielts_voice_gender_changed' && (ev.detail as any)?.gender === 'male'
+      )
+    );
+    assert.ok(
+      dispatchedEvents.some(
+        (ev) => ev.type === 'bandsprint_bangla_voice_changed' && (ev.detail as any)?.gender === 'male'
+      )
+    );
+
+    // Direct Bangla setter stays consistent
+    setPreferredBanglaVoiceGender('male');
+    assert.equal(getPreferredBanglaVoiceGender(), 'male');
+
+    // Verify server.ts keeps separate male/female Bangla Neural voices
+    const serverSrc = fs.readFileSync(path.join(repoRoot, 'server.ts'), 'utf8');
+    assert.match(serverSrc, /bn-BD-PradeepNeural/);
+    assert.match(serverSrc, /bn-BD-NabanitaNeural/);
+    assert.match(serverSrc, /bn-IN-BashkarNeural/);
+  });
+
+  it('tracks Barnaby personal high-score flair, Focus Mode, natural motion, and badge specs', () => {
+    // 1. Performance flair triggers on first >=5.0 score and on beating previous personal best
+    const firstFlair = recordLabScoreAndCheckPersonalBest({
+      labKey: 'listening_lab',
+      labLabel: 'Listening Lab',
+      bandScore: 6.5,
+    });
+    assert.ok(firstFlair?.active);
+    assert.equal(firstFlair?.scoreLabel, 'Band 6.5');
+
+    const lowerAttempt = recordLabScoreAndCheckPersonalBest({
+      labKey: 'listening_lab',
+      labLabel: 'Listening Lab',
+      bandScore: 6.0,
+    });
+    assert.equal(lowerAttempt, null);
+
+    const higherAttempt = recordLabScoreAndCheckPersonalBest({
+      labKey: 'listening_lab',
+      labLabel: 'Listening Lab',
+      bandScore: 7.5,
+    });
+    assert.ok(higherAttempt?.active);
+    assert.equal(higherAttempt?.previousBestLabel, 'Band 6.5');
+    assert.ok(loadActiveBarnabyPerformanceFlair()?.active);
+    assert.ok(dispatchedEvents.some((ev) => ev.type === BARNABY_PERFORMANCE_FLAIR_EVENT));
+
+    // Performance summary reaction preserves celebrating emote on personal best
+    const summaryEmote = triggerBarnabyPerformanceReaction({
+      lab: 'Writing Lab',
+      outcome: 'summary',
+      bandScore: 8.0,
+    });
+    assert.equal(summaryEmote, 'celebrating');
+
+    // 2. Focus Mode persistence & event broadcast
+    assert.equal(getBarnabyFocusMode(), false);
+    setBarnabyFocusMode(true);
+    assert.equal(getBarnabyFocusMode(), true);
+    assert.ok(
+      dispatchedEvents.some((ev) => ev.type === BARNABY_FOCUS_MODE_EVENT && ev.detail === true)
+    );
+
+    // 3. Natural motion, idle micro-action, and CSS state classes
+    assert.ok(NATURAL_MOTION_POOL.some((m) => m.cssClass === 'barnaby-natural-ear-twitch'));
+    assert.ok(NATURAL_MOTION_POOL.some((m) => m.cssClass === 'barnaby-natural-head-tilt'));
+    assert.notEqual(pickNextNaturalMotion('ear_twitch').id, 'ear_twitch');
+    assert.notEqual(pickNextIdleMicroAction('eye_blink').id, 'eye_blink');
+    assert.ok(IDLE_MICRO_ACTION_POOL.length >= 6);
+
+    assert.equal(
+      resolveBarnabyCssAnimationClass({
+        isDragging: false,
+        shouldPlayHappySpin: false,
+        isSevenDayStreakCelebration: false,
+        previewBadgeCssClass: '',
+        equippedBadgeCssClass: '',
+        activeEmote: null,
+        isEnergetic: false,
+        isPurring: false,
+        isLandingToIdle: false,
+        activeFelineBehavior: 'idle',
+        isSleepActive: true,
+        shouldPlayEncouragingIdle: false,
+        shouldPlayProud: false,
+        shouldPlayBored: false,
+        idleMicroAction: 'rest',
+      }),
+      'animate-barnaby-nap'
+    );
+
+    // 4. CSS keyframes & classes for blink, jaw speak, nod, ponder, gaze, and flair exist in src/index.css
+    const indexCss = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+    for (const token of [
+      '.barnaby-flair-aura',
+      'barnaby-flair-aura-pulse',
+      '.barnaby-rig-blink',
+      '.barnaby-rig-speak-jaw',
+      '.barnaby-rig-nod',
+      '.barnaby-rig-ponder',
+      '.barnaby-rig-breathe',
+      '.barnaby-natural-ear-twitch',
+      '.barnaby-natural-head-tilt',
+      '--barnaby-gaze-x',
+      '--barnaby-gaze-y',
+    ]) {
+      assert.ok(indexCss.includes(token), `Expected CSS token ${token} in src/index.css`);
+    }
+
+    assert.equal(BARNABY_EXAMINER_SPEAKING_EVENT, 'bandsprint_examiner_speaking');
+    assert.equal(BARNABY_USER_AFFIRMATION_EVENT, 'bandsprint_user_affirmation');
+    assert.equal(BARNABY_THINKING_EVENT, 'bandsprint_barnaby_thinking');
+    assert.ok(estimateSimulatedSpeechMs('Hello candidate, let us begin Part 1.') >= 2000);
+    assert.equal(BARNABY_ANIMATION_BADGES.length, 6);
+    assert.equal(evaluateBarnabyAnimationBadges(null, 0).length, 6);
+  });
+
+  it('evaluates landing Writing sandbox drafts cleanly', () => {
+    const emptyEval = evaluateWritingParagraphLive('   ');
+    assert.equal(emptyEval.words, 0);
+    assert.equal(emptyEval.scores.overall, 0);
+
+    const strongEval = evaluateWritingParagraphLive(
+      'Subsidizing municipal transit offers a pragmatic remedy for metropolitan gridlock. By eliminating fare barriers, commuters are incentivized to shift from private vehicles to high-capacity rail networks, thereby curbing particulate emissions.'
+    );
+    assert.ok(strongEval.words >= 28);
+    assert.ok(strongEval.scores.overall >= 7.0);
+    assert.ok(COACHING_COMPARISON_ROWS.length >= 4);
+    assert.ok(FAQ_ITEMS.length >= 4);
+  });
+
+  it('keeps PDF.js and dashboard/companion chunks lazy-loaded out of initial static entry', () => {
+    const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /const HomeDashboard = lazyWithRetry/);
+    assert.match(appSrc, /const FloatingBarnaby = lazyWithRetry/);
+    assert.match(appSrc, /const DailyReminderManager = lazyWithRetry/);
+
+    const bankSrc = fs.readFileSync(path.join(repoRoot, 'src/services/verifiedQuestionBankService.ts'), 'utf8');
+    assert.doesNotMatch(bankSrc, /^import \* as pdfjsLib from ['"]pdfjs-dist['"]/m);
+    assert.match(bankSrc, /async function loadPdfJs\(\)/);
+  });
+});
+
+describe('Modular Express routers mounted in server.ts enforce auth and route contracts', () => {
+  let server: Server;
+  let baseUrl = '';
+
+  before(async () => {
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => {
+        const addr = server.address();
+        if (addr && typeof addr !== 'string') {
+          baseUrl = `http://127.0.0.1:${addr.port}`;
+        }
+        resolve();
+      });
+    });
+  });
+
+  after(async () => {
+    if (server) {
+      await new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+  });
+
+  it('serves /api/auth/config, /api/billing/plans, /api/did/config and rejects unauthenticated protected calls with 401', async () => {
+    const [authCfg, billingPlans, didCfg] = await Promise.all([
+      fetch(`${baseUrl}/api/auth/config`),
+      fetch(`${baseUrl}/api/billing/plans`),
+      fetch(`${baseUrl}/api/did/config`),
+    ]);
+
+    assert.equal(authCfg.status, 200);
+    const authJson = (await authCfg.json()) as Record<string, unknown>;
+    assert.equal(typeof authJson.configured, 'boolean');
+
+    assert.equal(billingPlans.status, 200);
+    const plansJson = (await billingPlans.json()) as {
+      plans?: Record<string, { id?: string }>;
+    };
+    assert.equal(plansJson.plans?.free?.id, 'free');
+    assert.equal(plansJson.plans?.pro?.id, 'pro');
+    assert.equal(plansJson.plans?.master?.id, 'master');
+
+    assert.equal(didCfg.status, 200);
+    const didJson = (await didCfg.json()) as { provider?: string };
+    assert.equal(didJson.provider, 'd-id');
+
+    // Unauthenticated protected endpoints across auth, billing, and D-ID routers must return 401
+    const [meRes, subRes, didStreamRes] = await Promise.all([
+      fetch(`${baseUrl}/api/auth/me`),
+      fetch(`${baseUrl}/api/billing/subscription-status`),
+      fetch(`${baseUrl}/api/did/streams`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gender: 'male' }),
+      }),
+    ]);
+
+    assert.equal(meRes.status, 401);
+    assert.equal(subRes.status, 401);
+    assert.equal(didStreamRes.status, 401);
+  });
+});

@@ -4,6 +4,8 @@ export type SmartCoachFocusMode =
   | 'band8_push'
   | 'exam_strategy';
 
+import { withBarnabyThinking } from '../utils/barnabyStateEngine';
+
 export interface SmartCoachMicroStep {
   title: string;
   detail: string;
@@ -83,12 +85,16 @@ export async function requestSmartCoachBrief(
   signal?.addEventListener('abort', onExternalAbort, { once: true });
 
   try {
-    const res = await fetch('/api/ai/smart-coach', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
+    const res = await withBarnabyThinking(
+      () =>
+        fetch('/api/ai/smart-coach', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        }),
+      'smart_coach'
+    );
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.brief) {

@@ -744,8 +744,35 @@ export function setPreferredVoiceGender(gender: 'male' | 'female'): void {
   try {
     localStorage.setItem(STORAGE_KEY_GENDER_PREF, gender);
     localStorage.setItem(STORAGE_KEY_EXAMINER_GENDER, gender);
+    localStorage.setItem('bandsprint_bangla_voice_gender_v2', gender);
+    localStorage.setItem('bandsprint_bangla_voice_gender', gender);
+
+    const savedSpeakerId = localStorage.getItem(STORAGE_KEY_STUDIO_SPEAKER);
+    const savedPersona = savedSpeakerId
+      ? PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === savedSpeakerId)
+      : undefined;
+    let resolvedSpeakerId = savedSpeakerId;
+    let studioSpeakerChanged = false;
+    if (!savedPersona || savedPersona.gender !== gender) {
+      resolvedSpeakerId = resolveSpeakerForAccentAndGender(getPreferredAccent(), gender);
+      localStorage.setItem(STORAGE_KEY_STUDIO_SPEAKER, resolvedSpeakerId);
+      studioSpeakerChanged = true;
+    }
+
     resetLockedVoices();
-    window.dispatchEvent(new CustomEvent('ielts_voice_gender_changed', { detail: { gender } }));
+    window.dispatchEvent(
+      new CustomEvent('ielts_voice_gender_changed', {
+        detail: { gender, speakerId: resolvedSpeakerId }
+      })
+    );
+    window.dispatchEvent(new CustomEvent('bandsprint_bangla_voice_changed', { detail: { gender } }));
+    if (studioSpeakerChanged) {
+      window.dispatchEvent(
+        new CustomEvent('ielts_accent_changed', {
+          detail: { accent: getPreferredAccent(), speakerId: resolvedSpeakerId }
+        })
+      );
+    }
   } catch {}
 }
 
@@ -1158,13 +1185,17 @@ export function resolveSpeakerForAccentAndGender(
 
 export function getPreferredStudioSpeakerId(): string {
   if (typeof window === 'undefined') return 'speaker_04';
+  const preferredGender = getPreferredVoiceGender();
   try {
     const saved = localStorage.getItem(STORAGE_KEY_STUDIO_SPEAKER);
-    if (saved && PROFESSIONAL_STUDIO_VOICES.some((v) => v.speakerId === saved)) {
-      return saved;
+    const savedPersona = saved
+      ? PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === saved)
+      : undefined;
+    if (savedPersona && savedPersona.gender === preferredGender) {
+      return savedPersona.speakerId;
     }
   } catch {}
-  return resolveSpeakerForAccentAndGender(getPreferredAccent(), getPreferredVoiceGender());
+  return resolveSpeakerForAccentAndGender(getPreferredAccent(), preferredGender);
 }
 
 export function setPreferredStudioSpeakerId(speakerId: string): StudioVoicePersona | null {
