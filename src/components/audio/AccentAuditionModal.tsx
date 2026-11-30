@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { X, Volume2, VolumeX, Loader2, CheckCircle2, Globe, ShieldCheck } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import {

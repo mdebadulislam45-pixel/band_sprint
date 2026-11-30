@@ -1,0 +1,224 @@
+import express from 'express';
+import { serverDb, type ServerUser, type ServerSession, type AIDraftExam, type QuestionProblemReport } from '../db.ts';
+import { contentPipelineService, DAILY_ADMIN_GENERATION_CAP } from '../contentPipeline/pipelineService.ts';
+import { TOPIC_BANK } from '../contentPipeline/topics.ts';
+import { logger } from '../utils/logger.ts';
+
+export interface PipelineRouterDeps {
+  extractAuthUser: (req: express.Request) => { user: ServerUser; session: ServerSession } | null;
+  requireAdminAuth: (req: express.Request, res: express.Response) => { user: ServerUser; session: ServerSession } | null;
+  sanitizeAdminDraftDetail: (draft: AIDraftExam) => unknown;
+}
+
+export function createPipelineRouter(deps: PipelineRouterDeps) {
+  const router = express.Router();
+  const { extractAuthUser, requireAdminAuth, sanitizeAdminDraftDetail } = deps;
+
+  router.get('/admin/pipeline/quota', (req, res) => {
+    const auth = requireAdminAuth(req, res);
+    if (!auth) return;
+    const quota = contentPipelineService.checkAdminQuota(auth.user.id);
+    res.json({
+      success: true,
+      quota: {
+        ...quota,
+        adminId: auth.user.id,
+        adminEmail: auth.user.email
+      }
+    });
+  });
+
+  router.get('/admin/pipeline/bank-stats', (req, res) => {
+    const auth = requireAdminAuth(req, res);
+    if (!auth) return;
+    const stats = contentPipelineService.getBankSizeDashboard();
+    res.json({ success: true, stats });
+  });
+
+  router.get('/admin/pipeline/topics', (req, res) => {
+    const auth = requireAdminAuth(req, res);
+    if (!auth) return;
+    res.json({
+      success: true,
+      count: TOPIC_BANK.length,
+      topics: TOPIC_BANK
+    });
+  });
+
+  router.post('/admin/pipeline/generate', async (req, res) => {
+    const auth = requireAdminAuth(req, res);
+    if (!auth) return;
+
+    const { module: targetModule, topicId, count } = req.body || {};
+    const quota = contentPipelineService.checkAdminQuota(auth.user.id);
+    if (!quota.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Daily generation limit of ${DAILY_ADMIN_GENERATION_CAP} reached for today. Used: ${quota.used}.`,
+        code: 'DAILY_CAP_EXCEEDED'
+      });
+    }
+
+    try {
+      if (targetModule === 'academic_reading') {
+        const result = await contentPipelineService.generateAcademicReadingTest({
+          adminId: auth.user.id,
+          topicId
+        });
+        return res.json({
+          success: true,
+          message: 'Academic Reading test generated and verified by second-pass solver.',
+          draft: sanitizeAdminDraftDetail(result.draft),
+          solverReport: result.solverReport
+        });
+      }
+
+      if (targetModule === 'writing_task1') {
+        const results = await contentPipelineService.generateWritingTask1Batch({
+          adminId: auth.user.id,
+          count: count || 1
+        });
+        return res.json({
+          success: true,
+          message: `${results.length} Writing Task 1 prompt(s) with code-drawn charts generated.`,
+          drafts: results.map(r => sanitizeAdminDraftDetail(r.draft)),
+          solverReports: results.map(r => r.solverReport)
+        });
+      }
+
+      if (targetModule === 'writing_task2') {
+        const results = await contentPipelineService.generateWritingTask2Batch({
+          adminId: auth.user.id,
+          count: count || 1
+        });
+        return res.json({
+          success: true,
+          message: `${results.length} Writing Task 2 prompt(s) generated.`,
+          drafts: results.map(r => sanitizeAdminDraftDetail(r.draft)),
+          solverReports: results.map(r => r.solverReport)
+        });
+      }
+
+      if (targetModule === 'speaking_part1') {
+        const result = await contentPipelineService.generateSpeakingPart1Batch({
+          adminId: auth.user.id
+        });
+        return res.json({
+          success: true,
+          message: 'Speaking Part 1 questions generated and audited.',
+          draft: sanitizeAdminDraftDetail(result.draft),
+          solverReport: result.solverReport
+        });
+      }
+
+      return res.status(400).json({
+        success: false,
+        error: `Invalid module "${targetModule}". Supported: academic_reading, writing_task1, writing_task2, speaking_part1.`,
+        code: 'INVALID_MODULE'
+      });
+    } catch (err: any) {
+      logger.error('Pipeline', 'Generation error', { err });
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to generate pipeline item.'
+      });
+    }
+  });
+
+  router.post('/admin/pipeline/run-pilot', async (req, res) => {
+    const auth = requireAdminAuth(req, res);
+    if (!auth) return;
+
+    try {
+      const pilotResults = await contentPipelineService.runPilotGeneration(auth.user.id);
+      return res.json({
+        success: true,
+        message: 'Pilot generation completed: 1 Reading test (40 Qs), 5 Writing Task 1 (with code charts), 5 Writing Task 2, and 10 Speaking Part 1 questions. None are published; all placed in review queue.',
+        pilot: {
+          reading: {
+            draft: sanitizeAdminDraftDetail(pilotResults.reading.draft),
+            solverReport: pilotResults.reading.solverReport
+          },
+          writingTask1: pilotResults.writingTask1.map(w => ({
+            draft: sanitizeAdminDraftDetail(w.draft),
+            solverReport: w.solverReport
+          })),
+          writingTask2: pilotResults.writingTask2.map(w => ({
+            draft: sanitizeAdminDraftDetail(w.draft),
+            solverReport: w.solverReport
+          })),
+          speakingPart1: {
+            draft: sanitizeAdminDraftDetail(pilotResults.speakingPart1.draft),
+            solverReport: pilotResults.speakingPart1.solverReport
+          }
+        }
+      });
+    } catch (err: any) {
+      logger.error('Pipeline', 'Pilot runner error', { err });
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Pilot generation failed.'
+      });
+    }
+  });
+
+  router.post('/feedback/report-question', (req, res) => {
+    const { questionId, moduleId, examId, examTitle, issueType, comment } = req.body || {};
+
+    if (!questionId || !moduleId || !issueType) {
+      return res.status(400).json({
+        success: false,
+        error: 'questionId, moduleId, and issueType are required fields.',
+        code: 'MISSING_FIELDS'
+      });
+    }
+
+    const auth = extractAuthUser(req);
+    const now = Date.now();
+    const reportId = `rep_${now}_${Math.random().toString(36).substring(2, 7)}`;
+
+    const report: QuestionProblemReport = {
+      id: reportId,
+      questionId,
+      moduleId: moduleId as any,
+      examId,
+      examTitle,
+      issueType,
+      comment: comment ? String(comment).slice(0, 1000) : undefined,
+      studentUserId: auth?.user?.id,
+      studentEmail: auth?.user?.email,
+      reportedAt: now,
+      status: 'open'
+    };
+
+    serverDb.saveQuestionProblemReport(report);
+
+    return res.json({
+      success: true,
+      message: 'Thank you! Your feedback has been logged for examination review.',
+      reportId
+    });
+  });
+
+  router.get('/admin/pipeline/reported-questions', (req, res) => {
+    const auth = requireAdminAuth(req, res);
+    if (!auth) return;
+    const reports = serverDb.listQuestionProblemReports();
+    res.json({ success: true, count: reports.length, reports });
+  });
+
+  router.post('/admin/pipeline/reported-questions/:id/resolve', (req, res) => {
+    const auth = requireAdminAuth(req, res);
+    if (!auth) return;
+    const reportId = req.params.id;
+    const report = serverDb.getQuestionProblemReport(reportId);
+    if (!report) {
+      return res.status(404).json({ success: false, error: 'Report not found.' });
+    }
+    report.status = req.body?.status === 'dismissed' ? 'dismissed' : 'resolved';
+    serverDb.saveQuestionProblemReport(report);
+    res.json({ success: true, report });
+  });
+
+  return router;
+}

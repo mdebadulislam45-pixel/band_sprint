@@ -2484,7 +2484,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed right-3 bottom-[74px] md:right-4 md:bottom-4 z-30 select-none group flex flex-col items-end ${
+              className={`fixed right-2 bottom-[68px] md:right-4 md:bottom-4 z-30 select-none group flex flex-col items-end ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
@@ -2506,7 +2506,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 }}
                 aria-label="Ask Barnaby AI Tutor. Tap to chat, right-click for quick actions, double-tap to celebrate, drag to move, or long-press to dock."
                 title="Ask Barnaby · Right-click for Quick Actions · Drag to move"
-                className={`relative w-[84px] h-[84px] sm:w-[96px] sm:h-[96px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl transition-transform duration-200 hover:scale-[1.04] ${
+                className={`relative w-[56px] h-[56px] sm:w-[76px] sm:h-[76px] md:w-[92px] md:h-[92px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-full md:rounded-2xl bg-white/80 dark:bg-[#0B1514]/80 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none shadow-md md:shadow-none border border-[#D3DDDA]/80 dark:border-[#1F8A70]/40 md:border-none transition-transform duration-200 hover:scale-[1.04] ${
                   isDragging
                     ? 'cursor-grabbing'
                     : isSleepActive
@@ -2585,7 +2585,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           gazeRef={gazeRef}
                           testId="floating-barnaby-rig"
                           className="relative w-full h-full"
-                          canvasClassName="w-[84px] h-[84px] sm:w-[96px] sm:h-[96px] pointer-events-none select-none"
+                          canvasClassName="w-[56px] h-[56px] sm:w-[76px] sm:h-[76px] md:w-[92px] md:h-[92px] pointer-events-none select-none"
                         />
                       </div>
                     </div>

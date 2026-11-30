@@ -197,9 +197,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const currentTitle = getPageTitle(currentPage);
 
   return (
-    <header className="sticky top-0 z-40 w-full h-14 sm:h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2.5 sm:px-5 lg:px-7 flex items-center justify-between gap-2 transition-colors select-none pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-0 z-40 w-full h-14 sm:h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2 sm:px-5 lg:px-7 flex items-center justify-between gap-1 sm:gap-2 overflow-hidden transition-colors select-none pt-[env(safe-area-inset-top)]">
       {/* ================= LEFT: BRANDING / HAMBURGER / BACK / BREADCRUMB ================= */}
-      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-3 min-w-0 shrink">
         <button
           type="button"
           onClick={() => {
@@ -208,7 +208,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               onOpenMobileMenu();
             }
           }}
-          className={`min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] items-center justify-center transition cursor-pointer shrink-0 ${
+          className={`w-9 h-9 sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] items-center justify-center transition cursor-pointer shrink-0 ${
             isFullScreenSection ? 'flex' : 'flex md:hidden'
           }`}
           aria-label="Open navigation menu"
@@ -224,7 +224,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               audioManager.playUiClick('soft');
               onBack();
             }}
-            className="min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+            className="h-9 px-2 sm:min-h-[44px] sm:px-3 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
             title="Go back"
             aria-label="Go back"
           >
@@ -240,7 +240,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             audioManager.playUiClick('soft');
             onNavigate('/');
           }}
-          className="flex items-center gap-2 cursor-pointer group py-1 shrink-0 text-left focus-visible:outline-none whitespace-nowrap min-h-[44px]"
+          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-0 text-left focus-visible:outline-none whitespace-nowrap min-h-[36px] sm:min-h-[44px]"
           title="BandSprint Home"
         >
           <BandSprintMark size={32} />
@@ -268,7 +268,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </div>
 
       {/* ================= RIGHT: THEME TOGGLE, SEARCH & CONTROLS ================= */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative" ref={menuRef}>
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0 relative" ref={menuRef}>
         <button
           type="button"
           data-testid="header-daily-sprint-btn"
@@ -312,7 +312,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             audioManager.playUiClick('soft');
             onOpenSearch();
           }}
-          className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#566664] dark:text-slate-300 transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          className="w-9 h-9 sm:w-auto sm:min-w-[44px] sm:min-h-[44px] sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#566664] dark:text-slate-300 transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
           title="Search materials (⌘K)"
           aria-label="Search materials"
         >
@@ -326,7 +326,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             toggleTheme();
             audioManager.playUiClick('toggle');
           }}
-          className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          className="w-9 h-9 sm:w-auto sm:min-w-[44px] sm:min-h-[44px] sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
           title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
@@ -387,7 +387,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             }}
             aria-expanded={showAccountMenu}
             aria-haspopup="menu"
-            className={`relative min-h-[44px] px-2.5 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
+            className={`relative h-9 px-1.5 sm:min-h-[44px] sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
               user
                 ? 'bg-white dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/35 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1]'
                 : 'bg-[#0F4C45] text-white border-[#0F4C45]'

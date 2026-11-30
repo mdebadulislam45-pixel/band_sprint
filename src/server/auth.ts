@@ -13,8 +13,13 @@ function resolveSessionSecret(): string {
     return secret;
   }
   if (process.env.NODE_ENV === 'production') {
+    if (process.env.REQUIRE_PERSISTENT_SESSION_SECRET === 'true') {
+      throw new Error(
+        '[SECURITY FATAL] SESSION_SECRET must be set to at least 32 characters in production (configure it in render.yaml / environment variables).'
+      );
+    }
     console.warn(
-      '[SECURITY WARNING] SESSION_SECRET environment variable is missing or shorter than 32 characters in production. Auto-generating robust ephemeral session secret.'
+      '[SECURITY WARNING] SESSION_SECRET environment variable is missing or shorter than 32 characters in production. Set SESSION_SECRET (>=32 chars) so sessions survive restarts.'
     );
   }
   if (!globalThis.__DEV_SESSION_SECRET__) {

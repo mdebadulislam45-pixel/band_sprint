@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { motion } from 'framer-motion';
 import { ArrowRight, CheckCircle2, ShieldCheck, Sparkles, Award } from 'lucide-react';
 import { BandSprintLogo } from '../common/BandSprintLogo';
 

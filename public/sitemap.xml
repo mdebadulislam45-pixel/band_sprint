@@ -6,7 +6,7 @@
 
   <!-- Home Dashboard -->
   <url>
-    <loc>https://band-sprint.netlify.app/</loc>
+    <loc>https://band-sprint.onrender.com/</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.00</priority>
@@ -14,7 +14,7 @@
 
   <!-- Practice Hub -->
   <url>
-    <loc>https://band-sprint.netlify.app/practice</loc>
+    <loc>https://band-sprint.onrender.com/practice</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
@@ -22,43 +22,43 @@
 
   <!-- Practice Labs -->
   <url>
-    <loc>https://band-sprint.netlify.app/practice/listening</loc>
+    <loc>https://band-sprint.onrender.com/practice/listening</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/practice/reading</loc>
+    <loc>https://band-sprint.onrender.com/practice/reading</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/practice/writing</loc>
+    <loc>https://band-sprint.onrender.com/practice/writing</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/practice/speaking</loc>
+    <loc>https://band-sprint.onrender.com/practice/speaking</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/practice/mock-tests</loc>
+    <loc>https://band-sprint.onrender.com/practice/mock-tests</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/practice/question-bank</loc>
+    <loc>https://band-sprint.onrender.com/practice/question-bank</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/practice/ai-tools</loc>
+    <loc>https://band-sprint.onrender.com/practice/ai-tools</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
@@ -66,85 +66,85 @@
 
   <!-- Learn Hub -->
   <url>
-    <loc>https://band-sprint.netlify.app/learn</loc>
+    <loc>https://band-sprint.onrender.com/learn</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/diagnostic</loc>
+    <loc>https://band-sprint.onrender.com/learn/diagnostic</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/study-plan</loc>
+    <loc>https://band-sprint.onrender.com/learn/study-plan</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/vocabulary</loc>
+    <loc>https://band-sprint.onrender.com/learn/vocabulary</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/phrases</loc>
+    <loc>https://band-sprint.onrender.com/learn/phrases</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/idioms</loc>
+    <loc>https://band-sprint.onrender.com/learn/idioms</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/collocations</loc>
+    <loc>https://band-sprint.onrender.com/learn/collocations</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/grammar</loc>
+    <loc>https://band-sprint.onrender.com/learn/grammar</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/spelling</loc>
+    <loc>https://band-sprint.onrender.com/learn/spelling</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/shadowing</loc>
+    <loc>https://band-sprint.onrender.com/learn/shadowing</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/model-answers</loc>
+    <loc>https://band-sprint.onrender.com/learn/model-answers</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/band-descriptors</loc>
+    <loc>https://band-sprint.onrender.com/learn/band-descriptors</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/bangla-guide</loc>
+    <loc>https://band-sprint.onrender.com/learn/bangla-guide</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/learn/beginner-101</loc>
+    <loc>https://band-sprint.onrender.com/learn/beginner-101</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
@@ -152,25 +152,25 @@
 
   <!-- Progress Hub -->
   <url>
-    <loc>https://band-sprint.netlify.app/progress</loc>
+    <loc>https://band-sprint.onrender.com/progress</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/progress/analytics</loc>
+    <loc>https://band-sprint.onrender.com/progress/analytics</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/progress/history</loc>
+    <loc>https://band-sprint.onrender.com/progress/history</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
   </url>
   <url>
-    <loc>https://band-sprint.netlify.app/progress/calendar</loc>
+    <loc>https://band-sprint.onrender.com/progress/calendar</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
@@ -178,7 +178,7 @@
 
   <!-- Profile Hub -->
   <url>
-    <loc>https://band-sprint.netlify.app/profile</loc>
+    <loc>https://band-sprint.onrender.com/profile</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.70</priority>

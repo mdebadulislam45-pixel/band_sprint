@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion } from 'framer-motion';
 import { Mail, ArrowLeft, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { BandSprintLogo } from '../common/BandSprintLogo';
 import { firebaseSyncService } from '../../services/firebaseSyncService';

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion } from 'framer-motion';
 import { Mail, CheckCircle2, ArrowRight, RotateCw, AlertCircle } from 'lucide-react';
 import { sendEmailVerification } from 'firebase/auth';
 import { auth } from '../../lib/firebase';

@@ -3,10 +3,31 @@ services:
     name: bandsprint
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_ENV
         value: production
       - key: GEMINI_API_KEY
         sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: REQUIRE_PERSISTENT_SESSION_SECRET
+        value: "true"
+      - key: ENFORCE_CSP
+        value: "true"
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: APP_URL
+        value: https://band-sprint.onrender.com
+      - key: ALLOWED_ORIGINS
+        value: https://band-sprint.onrender.com
+      # Optional: Add Supabase credentials below for zero-downtime Postgres persistence on free tier
+      # - key: SUPABASE_URL
+      #   sync: false
+      # - key: SUPABASE_SERVICE_ROLE_KEY
+      #   sync: false
+      # Or uncomment below when attaching a Render Persistent Disk (Starter+ plan)
+      # - key: DATA_DIR
+      #   value: /var/data

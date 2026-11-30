@@ -32,7 +32,6 @@ export default defineConfig({
       'react/jsx-runtime',
       'react/jsx-dev-runtime',
       'framer-motion',
-      'motion/react',
       'lucide-react',
       'canvas-confetti',
       'idb',
@@ -87,7 +86,7 @@ export default defineConfig({
     // files nobody reads on the live site. (Vite default is already off;
     // this pins the intent so a future config change can't re-enable them.)
     sourcemap: false,
-    chunkSizeWarningLimit: 2500,
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
         manualChunks: (id) => {
@@ -128,6 +127,15 @@ export default defineConfig({
           }
           if (id.includes('sprintLibraryData') || id.includes('sprintTestGenerator')) {
             return 'sprint-data';
+          }
+          if (id.includes('comprehensiveQuestionBank') || id.includes('expandedModuleQuestionBank') || id.includes('extraComprehensiveQuestions')) {
+            return 'question-bank-data';
+          }
+          if (id.includes('band7to9PhrasesAndIdioms') || id.includes('c1IdiomsAndPhrasesData') || id.includes('collocationsData')) {
+            return 'idioms-phrases-data';
+          }
+          if (id.includes('cambridgeLibraryData') || id.includes('cambridgeTestGenerator')) {
+            return 'cambridge-data';
           }
         }
       }

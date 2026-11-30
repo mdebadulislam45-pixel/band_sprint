@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { isSupabasePersistenceEnabled, hydrateStoreFromSupabase, syncStoreToSupabase } from './supabaseSync.ts';
 
 export interface ServerUser {
   id: string;
@@ -196,11 +197,23 @@ export const SERVER_PLAN_PRICES: Record<'pro' | 'master', { monthly: number; yea
 
 export const MAX_RETAINED_FAILED_DRAFTS_PER_USER = 20;
 
-const DATA_DIR = path.join(process.cwd(), '.data');
+const CONFIGURED_DATA_DIR = (process.env.DATA_DIR || process.env.RENDER_DISK_PATH || '').trim();
+const DATA_DIR = CONFIGURED_DATA_DIR
+  ? path.resolve(CONFIGURED_DATA_DIR)
+  : process.env.STORE_PATH && path.isAbsolute(process.env.STORE_PATH)
+    ? path.dirname(process.env.STORE_PATH)
+    : path.join(process.cwd(), '.data');
 const DB_FILE_NAME = process.env.STORE_PATH
   ? path.basename(process.env.STORE_PATH)
   : 'sprint_store.json';
 const DB_FILE = path.join(DATA_DIR, DB_FILE_NAME);
+const IS_EPHEMERAL_STORAGE = !CONFIGURED_DATA_DIR && !process.env.STORE_PATH;
+
+if (process.env.NODE_ENV === 'production' && IS_EPHEMERAL_STORAGE) {
+  console.warn(
+    '[DB WARNING] Running with local .data/sprint_store.json on ephemeral container disk. Set DATA_DIR (e.g. /var/data on a Render Persistent Disk) or migrate to Postgres/Firestore so user data survives restarts.'
+  );
+}
 
 const DEFAULT_PROMO_CODES: Record<string, PromoCode> = {
   SPRINT7: {
@@ -292,6 +305,31 @@ class DatabaseStore {
 
   constructor() {
     this.init();
+    const flushOnExit = () => {
+      if (this.saveTimeout) {
+        clearTimeout(this.saveTimeout);
+        this.saveTimeout = null;
+        this.persistSync();
+      }
+    };
+    process.once('SIGTERM', flushOnExit);
+    process.once('SIGINT', flushOnExit);
+    if (isSupabasePersistenceEnabled()) {
+      void hydrateStoreFromSupabase().then((remote) => {
+        if (remote && typeof remote === 'object' && Object.keys(this.data.users).length === 0) {
+          this.data = { ...this.data, ...remote };
+          this.persistSync();
+        }
+      });
+    }
+  }
+
+  public getStorageStatus() {
+    return {
+      mode: isSupabasePersistenceEnabled() ? 'supabase_postgres_sync' : IS_EPHEMERAL_STORAGE ? 'ephemeral_json' : 'persistent_disk_json',
+      dataDir: DATA_DIR,
+      dbFile: DB_FILE
+    };
   }
 
   private init() {
@@ -333,6 +371,7 @@ class DatabaseStore {
       const tmpFile = `${DB_FILE}.${Date.now()}.tmp`;
       fs.writeFileSync(tmpFile, JSON.stringify(this.data, null, 2), 'utf-8');
       fs.renameSync(tmpFile, DB_FILE);
+      syncStoreToSupabase(this.data);
     } catch (err) {
       console.error('[DB] Persist error:', err);
     }
