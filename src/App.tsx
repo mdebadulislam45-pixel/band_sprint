@@ -78,7 +78,11 @@ const ListeningLab = lazyWithRetry(() => import('./components/ListeningLab').the
 const ListeningExamMockMode = lazyWithRetry(() => import('./components/listening/ListeningExamMockMode').then(m => ({ default: m.ListeningExamMockMode })));
 const ListeningPracticeMode = lazyWithRetry(() => import('./components/listening/ListeningPracticeMode').then(m => ({ default: m.ListeningPracticeMode })));
 const ReadingLab = lazyWithRetry(() => import('./components/ReadingLab').then(m => ({ default: m.ReadingLab })));
+const ReadingExamMockMode = lazyWithRetry(() => import('./components/reading/ReadingExamMockMode').then(m => ({ default: m.ReadingExamMockMode })));
+const ReadingPracticeMode = lazyWithRetry(() => import('./components/reading/ReadingPracticeMode').then(m => ({ default: m.ReadingPracticeMode })));
 const SpeakingLabPage = lazyWithRetry(() => import('./components/pages/SpeakingLabPage').then(m => ({ default: m.SpeakingLabPage })));
+const SpeakingExamMockMode = lazyWithRetry(() => import('./components/speaking/SpeakingExamMockMode').then(m => ({ default: m.SpeakingExamMockMode })));
+const SpeakingPracticeMode = lazyWithRetry(() => import('./components/speaking/SpeakingPracticeMode').then(m => ({ default: m.SpeakingPracticeMode })));
 const WritingLabPage = lazyWithRetry(() => import('./components/pages/WritingLabPage').then(m => ({ default: m.WritingLabPage })));
 const MockTestPage = lazyWithRetry(() => import('./components/pages/MockTestPage').then(m => ({ default: m.MockTestPage })));
 const QuestionBankPage = lazyWithRetry(() => import('./components/pages/QuestionBankPage').then(m => ({ default: m.QuestionBankPage })));
@@ -554,7 +558,11 @@ function AppContent() {
       case '/practice/listening/practice':
         return <ListeningPracticeMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
       case '/practice/reading':
-        return <ReadingLab onShowToast={showToast} onBack={goBack} />;
+        return <ReadingLab onShowToast={showToast} onBack={goBack} onNavigate={navigate} />;
+      case '/practice/reading/exam':
+        return <ReadingExamMockMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
+      case '/practice/reading/practice':
+        return <ReadingPracticeMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
       case '/practice/writing':
         return (
           <WritingLabPage
@@ -572,8 +580,13 @@ function AppContent() {
             onGradeInMock={() => navigate('/practice/mock-tests')}
             onShowToast={showToast}
             onNavigateToVault={() => setIsVaultOpen(true)}
+            onNavigate={navigate}
           />
         );
+      case '/practice/speaking/exam':
+        return <SpeakingExamMockMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
+      case '/practice/speaking/practice':
+        return <SpeakingPracticeMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
       case '/practice/mock-tests':
         return <MockTestPage user={user || getCurrentUser()} onNavigate={navigate} onShowToast={showToast} onOpenBandModal={() => setIsBandModalOpen(true)} />;
       case '/practice/question-bank':

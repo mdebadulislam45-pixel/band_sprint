@@ -78,6 +78,13 @@ import {
 } from '../utils/mockExamScoring';
 
 import { QuestionProblemReportModal } from './common/QuestionProblemReportModal';
+import { evaluateSingleWritingTask } from '../utils/cdieltsEvaluationEngine';
+import {
+  normalizeLineByLineCorrections,
+  serializeTask1VisualData,
+  verifyModelAnswerMatchesTask,
+  type WritingLineCorrection
+} from '../utils/writingFeedbackIntegrity';
 
 const MOCK_TEST_PERSISTENCE_KEY = 'ielts_sprint_live_mock_active_session';
 
@@ -158,6 +165,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   const [writingInstantFeedback, setWritingInstantFeedback] = useState<{
     grammaticalErrors: { observed: string; corrected: string; explanation: string; ruleCategory?: string }[];
     vocabUpgrades: { original: string; upgraded: string; explanation: string }[];
+    lineByLineCorrections?: WritingLineCorrection[];
     modelBand8?: string;
     verdict?: string;
   } | null>(null);
@@ -931,10 +939,25 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
       if (res.ok) {
         const data = await res.json();
+        const verifiedModel =
+          verifyModelAnswerMatchesTask({
+            modelAnswer: data.modelAnswerBand9 || data.betterAnswerBand8 || '',
+            taskPrompt: writingPrompt,
+            taskType: 'task2'
+          }) || '';
+        const lineByLineCorrections = normalizeLineByLineCorrections({
+          lineByLineCorrections: data.lineByLineCorrections,
+          sentenceUpgrades: data.sentenceUpgrades,
+          grammaticalErrors: data.grammaticalErrors,
+          vocabUpgrades: data.vocabUpgrades,
+          essayText,
+          taskType: 'task2'
+        });
         setWritingInstantFeedback({
           grammaticalErrors: data.grammaticalErrors || [],
           vocabUpgrades: data.vocabUpgrades || [],
-          modelBand8: data.betterAnswerBand8 || writingModelEssay,
+          lineByLineCorrections,
+          modelBand8: verifiedModel,
           verdict: data.verdict || 'Grammar and lexical review completed.'
         });
         setShowWritingFeedbackCard(true);
@@ -945,7 +968,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
       }
     } catch {}
 
-    // Algorithmic Fallback — only flag real errors present in essayText
+    // Algorithmic Fallback — only flag real errors present in essayText (never inject unrelated model essays)
     const grammarErrors: { observed: string; corrected: string; explanation: string; ruleCategory?: string }[] = [];
     if (/it make\b/i.test(essayText)) {
       grammarErrors.push({
@@ -984,10 +1007,18 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
       .filter(item => item.regex.test(essayText))
       .map(item => ({ original: item.original, upgraded: item.upgraded, explanation: item.explanation }));
 
+    const fallbackLineCorrections = normalizeLineByLineCorrections({
+      grammaticalErrors: grammarErrors,
+      vocabUpgrades: realUpgrades,
+      essayText,
+      taskType: 'task2'
+    });
+
     setWritingInstantFeedback({
       grammaticalErrors: grammarErrors,
       vocabUpgrades: realUpgrades,
-      modelBand8: writingModelEssay,
+      lineByLineCorrections: fallbackLineCorrections,
+      modelBand8: '',
       verdict: `Assessed ${wordCount} words against official descriptors. ${realUpgrades.length > 0 ? 'Review identified vocabulary upgrades.' : 'Grammar checked against candidate draft.'}`
     });
     setShowWritingFeedbackCard(true);
@@ -1793,6 +1824,50 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                   </div>
                 )}
 
+                {/* Line-by-Line Corrections */}
+                {Array.isArray(writingInstantFeedback.lineByLineCorrections) &&
+                  writingInstantFeedback.lineByLineCorrections.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <span className="text-xs font-bold text-slate-800 uppercase block">
+                        Line-by-Line Corrections ({writingInstantFeedback.lineByLineCorrections.length})
+                      </span>
+                      <div className="space-y-2">
+                        {writingInstantFeedback.lineByLineCorrections.map((item, idx) => (
+                          <div key={item.id || `lm-lbl-${idx}`} className="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1 shadow-2xs">
+                            <div className="text-[10px] font-mono font-bold text-purple-700">{item.criterion}</div>
+                            <div className="text-rose-700 line-through">{item.studentSentence}</div>
+                            <div className="text-emerald-800 font-semibold">{item.correctedSentence}</div>
+                            <div className="text-[11px] text-slate-600">{item.oneLineReason}</div>
+                            {Array.isArray(item.changes) && item.changes.length > 1 && (
+                              <ul className="pt-1.5 border-t border-slate-100 space-y-1 text-[11px] text-slate-600">
+                                {item.changes.map((ch, cIdx) => (
+                                  <li key={`lm-ch-${idx}-${cIdx}`}>
+                                    <span className="font-mono font-bold text-purple-700 mr-1">[{ch.criterion}]</span>
+                                    <span className="line-through text-rose-600">"{ch.original}"</span>
+                                    <span className="mx-1 text-emerald-700 font-semibold">→ "{ch.corrected}"</span>
+                                    <span>— {ch.oneLineReason}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {/* Task-Matched Band 9.0 Model (Hidden if unavailable) */}
+                {writingInstantFeedback.modelBand8 && (
+                  <div className="space-y-2 pt-1">
+                    <span className="text-xs font-bold text-slate-800 uppercase block">
+                      Band 9.0 Exemplar Model Response
+                    </span>
+                    <div className="p-3.5 rounded-xl bg-white border border-purple-200 text-xs font-serif text-slate-800 leading-relaxed whitespace-pre-wrap">
+                      {writingInstantFeedback.modelBand8}
+                    </div>
+                  </div>
+                )}
+
                 {/* Lexical Resource Upgrades */}
                 {writingInstantFeedback.vocabUpgrades.length > 0 && (
                   <div className="space-y-2 pt-1">
@@ -2369,15 +2444,46 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   }
 
   // ================= RENDER REVIEW SUBMISSION SCREEN =================
-  const writingModelEssay = currentExam.modelEssay || `In contemporary society, a burgeoning cohort of secondary school graduates elect to undertake an experiential gap year prior to matriculating at university. While this hiatus carries potential pitfalls regarding academic inertia and financial strain, I firmly contend that the pragmatic benefits—predominantly career clarity, intercultural maturity, and experiential autonomy—substantially outweigh any drawbacks.
+  const writingModelEssay =
+    verifyModelAnswerMatchesTask({
+      modelAnswer: writingInstantFeedback?.modelBand8 || currentExam.modelEssay || '',
+      taskPrompt: writingPrompt,
+      taskType: 'task2'
+    }) || '';
 
-On the one hand, skeptics argue that postponing tertiary enrollment may disrupt an adolescent's educational momentum. Students who remain detached from rigorous scholarly routines for twelve months often encounter cognitive friction when attempting to re-acclimate to demanding collegiate curricula. Furthermore, ill-conceived or unguided sabbaticals can devolve into protracted leisure, imposing an unnecessary fiscal burden upon parents without cultivating discernible skills. If graduates lack disciplined structure, the gap period risks becoming an expensive impediment rather than an enriching voyage.
+  const liveMockTask1VisualSummary = serializeTask1VisualData((currentExam as any).task1 || null);
+  const task1ModelAnswer =
+    verifyModelAnswerMatchesTask({
+      modelAnswer: currentExam.task1Model || '',
+      taskPrompt: currentExam.task1Prompt || '',
+      taskType: 'task1',
+      visualDataSummary: liveMockTask1VisualSummary || undefined,
+      bulletPoints: Array.isArray((currentExam as any).task1?.bulletPoints)
+        ? (currentExam as any).task1.bulletPoints
+        : undefined
+    }) || '';
 
-Nevertheless, when strategically harnessed, a gap year functions as an invaluable catalyst for holistic personal maturation. Immersing oneself in vocational internships or foreign volunteer programs exposes young adults to real-world workplace dynamics and socioeconomic realities that secondary academia fails to replicate. Consequently, candidates acquire refined self-discipline and occupational discernment, preventing the prevalent phenomenon of tertiary students switching degrees halfway due to premature career selection. Moreover, stepping beyond familial comfort zones nurtures intercultural competence and resilience, traits highly prized by contemporary multinational employers.
+  const fallbackTask1Audit = evaluateSingleWritingTask(
+    1,
+    task1Text,
+    currentExam.task1Prompt || '',
+    { task1VisualData: (currentExam as any).task1 || null }
+  );
+  const fallbackTask2Audit = evaluateSingleWritingTask(
+    2,
+    essayText,
+    writingPrompt
+  );
 
-In conclusion, although an unstructured interlude may induce temporary academic dislocation, the profound personal, vocational, and psychological dividends yielded by a productive gap year indisputably tip the balance. Educational institutions should therefore establish formalized sabbatical mentorship to optimize this transformative transition.`;
-
-  const task1ModelAnswer = currentExam.task1Model || '';
+  const mergedReviewLineCorrections: WritingLineCorrection[] = normalizeLineByLineCorrections({
+    lineByLineCorrections: [
+      ...(writingInstantFeedback?.lineByLineCorrections || []),
+      ...fallbackTask2Audit.lineByLineCorrections,
+      ...fallbackTask1Audit.lineByLineCorrections
+    ],
+    essayText: [task1Text, essayText].filter(Boolean).join('\n\n'),
+    taskType: 'task2'
+  });
 
   const handleCopyTask1Model = () => {
     if (!task1ModelAnswer) return;
@@ -2388,30 +2494,18 @@ In conclusion, although an unstructured interlude may induce temporary academic 
     setTimeout(() => setCopiedTask1Model(false), 2000);
   };
 
-  const writingLexicalUpgrades = [
-    {
-      colloquial: 'taking a gap year',
-      modelBand9: 'undertaking an experiential sabbatical',
-      reason: 'Replaces everyday phrasal verb with formal academic terminology.'
-    },
-    {
-      colloquial: 'learn practical life skills',
-      modelBand9: 'cultivate pragmatic acumen and occupational discernment',
-      reason: 'Demonstrates Band 9.0 lexical resource precision.'
-    },
-    {
-      colloquial: 'helps get a good job later',
-      modelBand9: 'substantially bolsters post-tertiary employability',
-      reason: 'Elevates casual expression to high-tier academic discourse.'
-    },
-    {
-      colloquial: 'forget how to study',
-      modelBand9: 'encounter cognitive friction and academic inertia',
-      reason: 'Precise psychological terminology for loss of study habits.'
-    }
-  ];
+  const writingLexicalUpgrades = (
+    writingInstantFeedback?.vocabUpgrades && writingInstantFeedback.vocabUpgrades.length > 0
+      ? writingInstantFeedback.vocabUpgrades
+      : [...fallbackTask2Audit.vocabUpgrades, ...fallbackTask1Audit.vocabUpgrades]
+  ).map((v) => ({
+    colloquial: v.original,
+    modelBand9: v.upgraded,
+    reason: v.explanation
+  }));
 
   const handleCopyModelEssay = () => {
+    if (!writingModelEssay) return;
     navigator.clipboard.writeText(writingModelEssay);
     setCopiedModelEssay(true);
     soundManager.playSuccess();
@@ -2916,22 +3010,30 @@ In conclusion, although an unstructured interlude may induce temporary academic 
           <div className="space-y-4 pt-4 border-t border-slate-200">
             <div className="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <span className="text-xs font-bold text-purple-700 uppercase font-mono">Writing Task 2 Model Comparison</span>
+                <span className="text-xs font-bold text-purple-700 uppercase font-mono">
+                  {writingModelEssay ? 'Writing Task 2 Model Comparison' : 'Writing Task 2 Review'}
+                </span>
                 <h3 className="text-lg font-bold text-slate-900 mt-0.5">
-                  Submitted Essay vs. Band 9.0 Benchmark Model Essay
+                  {writingModelEssay
+                    ? 'Submitted Essay vs. Band 9.0 Exemplar Model Response'
+                    : 'Your Submitted Writing Task 2 Response'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Compare your paragraph development, cohesive devices, and lexical density against an authentic Band 9 response.
+                  {writingModelEssay
+                    ? 'Compare your paragraph development, cohesive devices, and lexical density against a task-matched Band 9.0 response.'
+                    : 'Run Instant AI Feedback inside Writing to generate line-by-line corrections and a task-matched exemplar response.'}
                 </p>
               </div>
 
-              <button
-                onClick={handleCopyModelEssay}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 self-start sm:self-auto shrink-0"
-              >
-                {copiedModelEssay ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedModelEssay ? 'Copied Model Essay' : 'Copy Band 9.0 Essay'}</span>
-              </button>
+              {writingModelEssay && (
+                <button
+                  onClick={handleCopyModelEssay}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 self-start sm:self-auto shrink-0"
+                >
+                  {copiedModelEssay ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedModelEssay ? 'Copied Model Essay' : 'Copy Band 9.0 Essay'}</span>
+                </button>
+              )}
             </div>
 
             {/* Assigned Task Prompt */}
@@ -2939,8 +3041,8 @@ In conclusion, although an unstructured interlude may induce temporary academic 
               "{writingPrompt}"
             </div>
 
-            {/* Side-by-Side Essay Columns */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            {/* Side-by-Side Essay Columns (Model hidden completely when unavailable) */}
+            <div className={`grid grid-cols-1 ${writingModelEssay ? 'lg:grid-cols-2' : ''} gap-6 items-start`}>
               {/* Left Column: Candidate's Submitted Essay */}
               <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -2968,31 +3070,30 @@ In conclusion, although an unstructured interlude may induce temporary academic 
                         ? '⏱️ Session timer reached 00:00 before essay response was finalized.'
                         : 'No essay response was submitted for Writing Task 2.'}
                     </p>
-                    <p className="text-[11px] text-slate-400 leading-relaxed max-w-sm mx-auto">
-                      Review the Practice Band 9.0 benchmark model response on the right to master four-paragraph structure, thesis development, and cohesive transition devices.
-                    </p>
                   </div>
                 )}
               </div>
 
-              {/* Right Column: Recommended Band 9.0 Benchmark Model Essay */}
-              <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-50/70 to-blue-50/70 border border-indigo-200 space-y-3">
-                <div className="flex items-center justify-between border-b border-indigo-200 pb-2">
-                  <div>
-                    <span className="text-xs font-bold text-indigo-900 uppercase block">Recommended Band 9.0 Model Essay</span>
-                    <span className="text-[11px] text-indigo-700">Official Practice Examiner Benchmark</span>
+              {/* Right Column: Task-Matched Band 9.0 Exemplar Model Essay (Hidden if absent or mismatched) */}
+              {writingModelEssay && (
+                <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-50/70 to-blue-50/70 border border-indigo-200 space-y-3">
+                  <div className="flex items-center justify-between border-b border-indigo-200 pb-2">
+                    <div>
+                      <span className="text-xs font-bold text-indigo-900 uppercase block">Recommended Band 9.0 Model Essay</span>
+                      <span className="text-[11px] text-indigo-700">Official Practice Examiner Benchmark</span>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-indigo-700 text-white shadow-xs">
+                      Band 9.0 · {writingModelEssay.trim().split(/\s+/).filter(Boolean).length} Words
+                    </span>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-indigo-700 text-white shadow-xs">
-                    Band 9.0 · {writingModelEssay.trim().split(/\s+/).filter(Boolean).length} Words
-                  </span>
-                </div>
 
-                <div className="text-xs sm:text-sm text-slate-800 font-serif leading-relaxed space-y-3 max-h-[500px] overflow-y-auto">
-                  {writingModelEssay.split('\n\n').map((para, pIdx) => (
-                    <p key={pIdx}>{para}</p>
-                  ))}
+                  <div className="text-xs sm:text-sm text-slate-800 font-serif leading-relaxed space-y-3 max-h-[500px] overflow-y-auto">
+                    {writingModelEssay.split('\n\n').map((para, pIdx) => (
+                      <p key={pIdx}>{para}</p>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -3133,42 +3234,81 @@ In conclusion, although an unstructured interlude may induce temporary academic 
             )}
           </div>
 
-          {/* Side-by-Side Lexical Resource Upgrades */}
-          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-            <div>
-              <h4 className="font-bold text-slate-900 text-sm">Key Lexical Upgrades (Everyday ➔ Band 9.0 Collocations)</h4>
-              <p className="text-xs text-slate-500">Transform conversational vocabulary into high-tier academic prose.</p>
-            </div>
+          {/* Side-by-Side Lexical Resource Upgrades (Only when real upgrades exist for this essay) */}
+          {writingLexicalUpgrades.length > 0 && (
+            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+              <div>
+                <h4 className="font-bold text-slate-900 text-sm">Key Lexical Upgrades (Everyday ➔ Band 9.0 Collocations)</h4>
+                <p className="text-xs text-slate-500">Transform conversational vocabulary into high-tier academic prose.</p>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {writingLexicalUpgrades.map((item, idx) => (
-                <div key={idx} className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5 flex flex-col justify-between">
-                  <div>
-                    <div className="text-[11px] text-slate-400 line-through">"{item.colloquial}"</div>
-                    <div className="text-xs font-bold text-indigo-900">➔ "{item.modelBand9}"</div>
-                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{item.reason}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {writingLexicalUpgrades.map((item, idx) => (
+                  <div key={idx} className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5 flex flex-col justify-between">
+                    <div>
+                      <div className="text-[11px] text-slate-400 line-through">"{item.colloquial}"</div>
+                      <div className="text-xs font-bold text-indigo-900">➔ "{item.modelBand9}"</div>
+                      <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{item.reason}</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        addMistake({
+                          module: 'writing',
+                          title: `Essay Collocation: "${item.colloquial}" ➔ "${item.modelBand9}"`,
+                          userAnswer: item.colloquial,
+                          correctAnswer: item.modelBand9,
+                          explanation: item.reason
+                        });
+                        soundManager.playSuccess();
+                        onShowToast(`Saved "${item.modelBand9}" to Mistake Vault!`);
+                      }}
+                      className="mt-2 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 flex items-center gap-1 self-start"
+                    >
+                      <Save className="w-3 h-3" />
+                      <span>Save to Mistake Vault</span>
+                    </button>
                   </div>
-                  <button
-                    onClick={() => {
-                      addMistake({
-                        module: 'writing',
-                        title: `Essay Collocation: "${item.colloquial}" ➔ "${item.modelBand9}"`,
-                        userAnswer: item.colloquial,
-                        correctAnswer: item.modelBand9,
-                        explanation: item.reason
-                      });
-                      soundManager.playSuccess();
-                      onShowToast(`Saved "${item.modelBand9}" to Mistake Vault!`);
-                    }}
-                    className="mt-2 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 flex items-center gap-1 self-start"
-                  >
-                    <Save className="w-3 h-3" />
-                    <span>Save to Mistake Vault</span>
-                  </button>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* Line-by-Line Corrections from Live & Deterministic Evaluation */}
+          {mergedReviewLineCorrections.length > 0 && (
+            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div>
+                <h4 className="font-bold text-slate-900 text-sm">Line-by-Line Corrections</h4>
+                <p className="text-xs text-slate-500">
+                  Sentences that lost marks, corrected Band 8.5+ versions, and one-line reasons.
+                </p>
+              </div>
+              <div className="space-y-2.5">
+                {mergedReviewLineCorrections.map((item, idx) => (
+                  <div key={item.id || `lm-rev-lbl-${idx}`} className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+                      <span>Line #{idx + 1}</span>
+                      <span className="font-bold text-purple-800">{item.criterion}</span>
+                    </div>
+                    <div className="text-rose-700 line-through">{item.studentSentence}</div>
+                    <div className="text-emerald-800 font-semibold">{item.correctedSentence}</div>
+                    <p className="text-slate-600">{item.oneLineReason}</p>
+                    {Array.isArray(item.changes) && item.changes.length > 1 && (
+                      <ul className="pt-1.5 border-t border-slate-100 space-y-1 text-[11px] text-slate-600">
+                        {item.changes.map((ch, cIdx) => (
+                          <li key={`lm-rev-ch-${idx}-${cIdx}`}>
+                            <span className="font-mono font-bold text-purple-700 mr-1">[{ch.criterion}]</span>
+                            <span className="line-through text-rose-600">"{ch.original}"</span>
+                            <span className="mx-1 text-emerald-700 font-semibold">→ "{ch.corrected}"</span>
+                            <span>— {ch.oneLineReason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

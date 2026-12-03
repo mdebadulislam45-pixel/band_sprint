@@ -1173,6 +1173,21 @@ body.bandsprint-fullscreen-active {
   }
 }
 
+@keyframes reading-timer-flash {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(1.03);
+  }
+}
+
+.reading-timer-flash {
+  animation: reading-timer-flash 0.9s ease-in-out infinite;
+}
+
 @media print {
   @page {
     size: A4 portrait;

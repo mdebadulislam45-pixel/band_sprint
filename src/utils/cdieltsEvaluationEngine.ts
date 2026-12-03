@@ -1,4 +1,20 @@
 import { analyzeTextQualitySignals } from './scoringIntegrity';
+import {
+  auditAndFixSentenceAllErrors,
+  normalizeLineByLineCorrections,
+  serializeTask1VisualData,
+  splitEssayIntoSentences,
+  Task1VisualSerializeInput,
+  toOneLineReason,
+  verifyModelAnswerMatchesTask,
+  WritingLineCorrection,
+} from './writingFeedbackIntegrity';
+
+export interface WritingVocabUpgrade {
+  original: string;
+  upgraded: string;
+  explanation: string;
+}
 
 export interface CriterionSubScore {
   code: 'TA' | 'TR' | 'CC' | 'LR' | 'GRA';
@@ -16,6 +32,12 @@ export interface AnnotatedTextSegment {
   correction?: string;
 }
 
+export interface ExemplarModelAnswer {
+  band: number;
+  essay: string;
+  highlights: Array<{ phrase: string; category: 'structure' | 'collocation' | 'grammar'; note: string }>;
+}
+
 export interface WritingTaskAudit {
   taskNumber: 1 | 2;
   wordCount: number;
@@ -28,11 +50,30 @@ export interface WritingTaskAudit {
   finalBand: number;
   criteria: CriterionSubScore[];
   annotatedSegments: AnnotatedTextSegment[];
-  exemplarModelAnswer: {
-    band: number;
-    essay: string;
-    highlights: Array<{ phrase: string; category: 'structure' | 'collocation' | 'grammar'; note: string }>;
-  };
+  lineByLineCorrections: WritingLineCorrection[];
+  vocabUpgrades: WritingVocabUpgrade[];
+  exemplarModelAnswer: ExemplarModelAnswer | null;
+}
+
+export interface EvaluateSingleWritingTaskOptions {
+  candidateModelEssay?: string | null;
+  visualDataSummary?: string | null;
+  task1VisualData?: Task1VisualSerializeInput | null;
+  bulletPoints?: string[] | null;
+  liveLineByLineCorrections?: WritingLineCorrection[];
+  liveVocabUpgrades?: WritingVocabUpgrade[];
+}
+
+export interface EvaluateWritingSuiteOptions {
+  task1ModelCandidate?: string | null;
+  task2ModelCandidate?: string | null;
+  task1VisualData?: Task1VisualSerializeInput | null;
+  task1VisualSummary?: string | null;
+  task1BulletPoints?: string[] | null;
+  task1LineCorrections?: WritingLineCorrection[];
+  task2LineCorrections?: WritingLineCorrection[];
+  task1VocabUpgrades?: WritingVocabUpgrade[];
+  task2VocabUpgrades?: WritingVocabUpgrade[];
 }
 
 export interface SpeakingCriterionAudit {
@@ -199,10 +240,148 @@ function buildAnnotatedSegments(text: string): AnnotatedTextSegment[] {
   return segments;
 }
 
+function extractDeterministicCorrectionsAndUpgrades(
+  essayText: string,
+  taskNumber: 1 | 2,
+  options?: EvaluateSingleWritingTaskOptions
+): {
+  lineByLineCorrections: WritingLineCorrection[];
+  vocabUpgrades: WritingVocabUpgrade[];
+} {
+  const sentences = splitEssayIntoSentences(essayText);
+  const fullLower = (essayText || '').toLowerCase();
+  const mechCount =
+    (fullLower.match(/\bfurthermore\b/g) || []).length +
+    (fullLower.match(/\bmoreover\b/g) || []).length;
+
+  const deterministicEntries: WritingLineCorrection[] = [];
+  const vocabMap = new Map<string, WritingVocabUpgrade>();
+
+  if (Array.isArray(options?.liveVocabUpgrades)) {
+    for (const v of options.liveVocabUpgrades) {
+      if (v && typeof v.original === 'string' && typeof v.upgraded === 'string' && v.original.trim() && v.upgraded.trim()) {
+        vocabMap.set(v.original.trim().toLowerCase(), {
+          original: v.original.trim(),
+          upgraded: v.upgraded.trim(),
+          explanation: (v.explanation || 'Natural academic phrasing upgrade.').trim(),
+        });
+      }
+    }
+  }
+
+  for (let i = 0; i < sentences.length; i += 1) {
+    const original = sentences[i];
+    if (original.split(/\s+/).filter(Boolean).length < 2) continue;
+
+    const audit = auditAndFixSentenceAllErrors(original, {
+      taskType: taskNumber === 1 ? 'task1' : 'task2',
+      includeLexical: true,
+      includeMechanicalCohesion: mechCount >= 2,
+      includeTerminalPunctuation: true,
+    });
+
+    for (const vu of audit.matchedVocabUpgrades) {
+      const key = vu.original.trim().toLowerCase();
+      if (!vocabMap.has(key)) {
+        vocabMap.set(key, vu);
+      }
+    }
+
+    if (audit.changes.length > 0 && audit.correctedSentence !== original) {
+      const primary = audit.changes[0];
+      const combinedReason =
+        audit.changes.length === 1
+          ? primary.oneLineReason
+          : `Fixes ${audit.changes.length} issues (${audit.changes.map((c) => `"${c.original}" -> "${c.corrected}"`).join('; ')}).`;
+
+      deterministicEntries.push({
+        id: `cd_lbl_${taskNumber}_${i + 1}`,
+        studentSentence: original,
+        correctedSentence: audit.correctedSentence,
+        oneLineReason: toOneLineReason(combinedReason),
+        criterion: primary.criterion,
+        category: primary.category,
+        changes: audit.changes,
+      });
+    }
+  }
+
+  const combinedRaw = [
+    ...(Array.isArray(options?.liveLineByLineCorrections) ? options.liveLineByLineCorrections : []),
+    ...deterministicEntries,
+  ];
+
+  const normalized = normalizeLineByLineCorrections({
+    lineByLineCorrections: combinedRaw,
+    vocabUpgrades: Array.from(vocabMap.values()),
+    essayText,
+    taskType: taskNumber === 1 ? 'task1' : 'task2',
+  });
+
+  return {
+    lineByLineCorrections: normalized,
+    vocabUpgrades: Array.from(vocabMap.values()).slice(0, 8),
+  };
+}
+
+function buildVerifiedExemplarHighlights(
+  verifiedEssay: string,
+  taskNumber: 1 | 2
+): ExemplarModelAnswer['highlights'] {
+  const sentences = (verifiedEssay.match(/[^.!?\n]+[.!?]/g) || [])
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 25);
+
+  const highlights: ExemplarModelAnswer['highlights'] = [];
+  const overviewOrThesis = sentences.find((s) =>
+    taskNumber === 1
+      ? /\b(overall|in summary|generally|main trend)\b/i.test(s)
+      : /\b(I contend|I believe|I argue|in my view|while|although)\b/i.test(s)
+  );
+  if (overviewOrThesis) {
+    highlights.push({
+      phrase: overviewOrThesis,
+      category: 'structure',
+      note:
+        taskNumber === 1
+          ? 'Clear Task 1 macro-overview summarizing primary features directly from the prompt'
+          : 'Nuanced thesis statement addressing the exact Task 2 question',
+    });
+  }
+
+  for (const lex of SOPHISTICATED_LEXIS) {
+    const match = verifiedEssay.match(new RegExp(lex.pattern.source, 'i'));
+    if (match && match[0]) {
+      highlights.push({
+        phrase: match[0],
+        category: 'collocation',
+        note: lex.note,
+      });
+      break;
+    }
+  }
+
+  const complexClause = sentences.find(
+    (s) =>
+      s !== overviewOrThesis &&
+      /\b(whereas|although|while|notwithstanding|which|despite|consequently)\b/i.test(s)
+  );
+  if (complexClause) {
+    highlights.push({
+      phrase: complexClause,
+      category: 'grammar',
+      note: 'Natural multi-clause subordinate sentence demonstrating Band 9 syntactic control',
+    });
+  }
+
+  return highlights;
+}
+
 export function evaluateSingleWritingTask(
   taskNumber: 1 | 2,
   essayText: string,
-  promptText: string
+  promptText: string,
+  options?: EvaluateSingleWritingTaskOptions
 ): WritingTaskAudit {
   const minWordsRequired = taskNumber === 1 ? 150 : 250;
   const wordCount = countWords(essayText);
@@ -426,26 +605,31 @@ export function evaluateSingleWritingTask(
     },
   ];
 
-  const exemplarModelAnswer =
-    taskNumber === 1
-      ? {
-          band: 8.5,
-          essay: `The line graph illustrates the proportion of households with high-speed fiber broadband access across four European nations—Sweden, the Netherlands, Germany, and Italy—between 2010 and 2024.\n\nOverall, fiber adoption followed a pronounced upward trajectory in all four countries over the fourteen-year period, though significant regional disparities persisted. While Sweden and the Netherlands maintained a commanding lead throughout, Germany and Italy experienced accelerated catch-up growth during the final four years.\n\nIn 2010, Sweden led the cohort with approximately 38% household penetration, closely followed by the Netherlands at 31%. Over the subsequent decade, both nations expanded their infrastructural coverage steadily, converging at roughly 82% in 2020 before Sweden edged ahead to peak at 94% in 2024.\n\nBy stark contrast, Germany and Italy began the period at negligible levels of 6% and 4%, respectively. Whereas Italian penetration rose gradually to 28% by 2018, German deployment remained comparatively stagnant below 20% until 2019. Thereafter, systemic infrastructural investment triggered a precipitous surge in both nations, with Germany reaching 64% and Italy climbing to 59% by 2024.`,
-          highlights: [
-            { phrase: 'Overall, fiber adoption followed a pronounced upward trajectory', category: 'structure' as const, note: 'Clear Band 9 macro-overview signposted at the start of Paragraph 2' },
-            { phrase: 'significant regional disparities persisted', category: 'collocation' as const, note: 'High-precision C2 academic noun phrase' },
-            { phrase: 'Whereas Italian penetration rose gradually to 28% by 2018, German deployment remained comparatively stagnant', category: 'grammar' as const, note: 'Contrastive subordinate clause comparing two datasets simultaneously' },
-          ],
-        }
-      : {
-          band: 9.0,
-          essay: `The proliferation of autonomous artificial intelligence systems across knowledge-intensive industries has ignited debate over whether governments should mandate universal retraining levies on corporations or leave workforce adaptation to market forces. While excessive regulatory taxation can dampen entrepreneurial agility, I contend that a targeted corporate transition levy is indispensable to mitigate structural unemployment.\n\nProponents of laissez-faire labor markets argue that technological disruption historically generates sufficient replacement roles without state intervention. When enterprises retain their capital rather than paying statutory training taxes, they can reinvest surpluses into research, product expansion, and new job categories. Imposing rigid fiscal mandates risks penalizing early adopters of automation and eroding national competitiveness in globalized sectors.\n\nNotwithstanding these market efficiencies, contemporary algorithmic displacement operates at an unprecedented velocity that outpaces organic labor reabsorption. Unlike nineteenth-century mechanization, generative and analytical AI simultaneously automates routine cognitive and administrative tiers, disproportionately displacing mid-career workers whose skills cannot be recalibrated overnight. By instituting a co-funded corporate reskilling levy, governments establish a sustainable fiscal mechanism that compels beneficiaries of automation to internalize the socioeconomic costs of workforce transition.\n\nIn conclusion, although regulatory overheads must be calibrated carefully to preserve innovation, leaving mid-career displaced workers solely to market forces invites severe socioeconomic disparity. A structured corporate retraining framework offers the most viable equilibrium between technological progress and social cohesion.`,
-          highlights: [
-            { phrase: 'While excessive regulatory taxation can dampen entrepreneurial agility, I contend that', category: 'structure' as const, note: 'Concessive thesis statement establishing a nuanced Band 9 position immediately' },
-            { phrase: 'unprecedented velocity that outpaces organic labor reabsorption', category: 'collocation' as const, note: 'Sophisticated domain-specific academic lexis' },
-            { phrase: 'Notwithstanding these market efficiencies, contemporary algorithmic displacement operates', category: 'grammar' as const, note: 'Organic preposition-based transition replacing mechanical linkers like "On the other hand"' },
-          ],
-        };
+  const visualSummary =
+    (options?.visualDataSummary || '').trim() ||
+    serializeTask1VisualData(options?.task1VisualData || null);
+
+  const verifiedExemplarText = verifyModelAnswerMatchesTask({
+    modelAnswer: options?.candidateModelEssay || null,
+    taskPrompt: promptText,
+    taskType: taskNumber === 1 ? 'task1' : 'task2',
+    visualDataSummary: visualSummary || undefined,
+    bulletPoints: options?.bulletPoints || options?.task1VisualData?.bulletPoints || undefined,
+  });
+
+  const exemplarModelAnswer: ExemplarModelAnswer | null = verifiedExemplarText
+    ? {
+        band: 9.0,
+        essay: verifiedExemplarText,
+        highlights: buildVerifiedExemplarHighlights(verifiedExemplarText, taskNumber),
+      }
+    : null;
+
+  const { lineByLineCorrections, vocabUpgrades } = extractDeterministicCorrectionsAndUpgrades(
+    essayText,
+    taskNumber,
+    options
+  );
 
   return {
     taskNumber,
@@ -459,6 +643,8 @@ export function evaluateSingleWritingTask(
     finalBand,
     criteria,
     annotatedSegments,
+    lineByLineCorrections,
+    vocabUpgrades,
     exemplarModelAnswer,
   };
 }
@@ -467,10 +653,22 @@ export function evaluateCDIELTSWritingSuite(
   task1Text: string,
   task2Text: string,
   task1Prompt: string,
-  task2Prompt: string
+  task2Prompt: string,
+  options?: EvaluateWritingSuiteOptions
 ): ComprehensiveWritingEvaluation {
-  const task1Audit = evaluateSingleWritingTask(1, task1Text, task1Prompt);
-  const task2Audit = evaluateSingleWritingTask(2, task2Text, task2Prompt);
+  const task1Audit = evaluateSingleWritingTask(1, task1Text, task1Prompt, {
+    candidateModelEssay: options?.task1ModelCandidate,
+    visualDataSummary: options?.task1VisualSummary,
+    task1VisualData: options?.task1VisualData,
+    bulletPoints: options?.task1BulletPoints,
+    liveLineByLineCorrections: options?.task1LineCorrections,
+    liveVocabUpgrades: options?.task1VocabUpgrades,
+  });
+  const task2Audit = evaluateSingleWritingTask(2, task2Text, task2Prompt, {
+    candidateModelEssay: options?.task2ModelCandidate,
+    liveLineByLineCorrections: options?.task2LineCorrections,
+    liveVocabUpgrades: options?.task2VocabUpgrades,
+  });
 
   // IELTS Writing weighting: Task 2 carries twice the weight of Task 1 (1/3 Task 1 + 2/3 Task 2)
   const hasT1 = task1Audit.wordCount > 0;

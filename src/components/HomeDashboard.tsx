@@ -21,6 +21,10 @@ import { BarnabyCompanion } from './BarnabyCompanion';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
 import { QuickSmartDrillModal } from './daily/QuickSmartDrillModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
+import {
+  computeDashboardScorePredictor,
+  normalizeCompletedDiagnosticScores
+} from '../utils/scorePredictor';
 import { computeDaysInactive } from '../utils/getBarnabyState';
 import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
 import { getMistakes } from '../utils/vaultStorage';
@@ -43,6 +47,7 @@ import {
 import { SprintVelocityCard } from './home/SprintVelocityCard';
 import { DailySprintProgressRingCard } from './home/DailySprintProgressRingCard';
 import { AISmartCoachCard } from './home/AISmartCoachCard';
+import { ScorePredictorCard } from './home/ScorePredictorCard';
 import { SmartSprintIntelligenceOverlay } from './daily/SmartSprintIntelligenceOverlay';
 
 interface HomeDashboardProps {
@@ -115,6 +120,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     window.addEventListener('bandsprint_onboarding_survey_saved', refresh);
     window.addEventListener('bandsprint_streak_updated', refresh);
     window.addEventListener('bandsprint_tasks_updated', refresh);
+    window.addEventListener('user_progress_updated', refresh);
+    window.addEventListener('user_auth_updated', refresh);
     window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, refresh);
     window.addEventListener(TOP_WEAKNESS_UPDATED_EVENT, refresh);
     window.addEventListener('vault_updated', refresh);
@@ -125,6 +132,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       window.removeEventListener('bandsprint_onboarding_survey_saved', refresh);
       window.removeEventListener('bandsprint_streak_updated', refresh);
       window.removeEventListener('bandsprint_tasks_updated', refresh);
+      window.removeEventListener('user_progress_updated', refresh);
+      window.removeEventListener('user_auth_updated', refresh);
       window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, refresh);
       window.removeEventListener(TOP_WEAKNESS_UPDATED_EVENT, refresh);
       window.removeEventListener('vault_updated', refresh);
@@ -154,15 +163,38 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     }
   }, [testDate]);
 
-  // Compute current band estimate strictly from verified 4-skill Full Mocks, valid diagnostic baseline, or valid self-estimate
-  const currentBandEstimate = useMemo(() => {
-    const agg = aggregateExamHistory(user?.progress?.examHistory || []);
-    if (agg.overall.latest !== null) {
-      return { value: agg.overall.latest, source: 'Latest full mock' };
+  const normalizedDiagnostic = useMemo(
+    () => normalizeCompletedDiagnosticScores(diagnostic),
+    [diagnostic]
+  );
+
+  const scorePredictor = useMemo(() => {
+    let mistakes = [] as ReturnType<typeof getMistakes>;
+    try {
+      mistakes = getMistakes();
+    } catch {
+      mistakes = [];
     }
-    const diagOverall = validateOptionalHalfBand(diagnostic?.scores?.overall, 1.0);
-    if (diagOverall !== null) {
-      return { value: diagOverall, source: 'Diagnostic' };
+    return computeDashboardScorePredictor({
+      examHistory: user?.progress?.examHistory || [],
+      diagnostic,
+      targetBand,
+      mistakes
+    });
+  }, [user?.progress?.examHistory, diagnostic, targetBand, vaultVersion]);
+
+  // Compute current band estimate from Score Predictor (diagnostic + full mocks) or survey self-estimate
+  const currentBandEstimate = useMemo(() => {
+    if (scorePredictor.status === 'ready' && scorePredictor.overallEstimate !== null) {
+      const agg = aggregateExamHistory(user?.progress?.examHistory || []);
+      const mockIsLatest =
+        scorePredictor.hasFullMock &&
+        (!normalizedDiagnostic ||
+          (agg.overall.latestTimestamp ?? 0) >= normalizedDiagnostic.createdAt);
+      return {
+        value: scorePredictor.overallEstimate,
+        source: mockIsLatest ? 'Latest full mock' : 'Diagnostic est.'
+      };
     }
     const selfEst =
       validateOptionalHalfBand(user?.progress?.currentBandEstimate, 1.0) ??
@@ -171,13 +203,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       return { value: selfEst, source: 'Survey est.' };
     }
     return null;
-  }, [user?.progress?.examHistory, user?.progress?.currentBandEstimate, diagnostic, survey]);
+  }, [
+    scorePredictor,
+    normalizedDiagnostic,
+    user?.progress?.examHistory,
+    user?.progress?.currentBandEstimate,
+    survey
+  ]);
 
   const weakestLabel = useMemo(() => {
+    if (scorePredictor.weakestSkill) {
+      return scorePredictor.weakestSkill.label;
+    }
     const key = diagnostic?.weakest || surveyWeakest;
     if (!key) return null;
     return WEAK_SKILL_META[key]?.label || null;
-  }, [diagnostic, surveyWeakest]);
+  }, [scorePredictor, diagnostic, surveyWeakest]);
 
   const topWeakness = useMemo(() => {
     if (storedTopWeakness) {
@@ -270,14 +311,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         isResume: true
       };
     }
-    const diagBand = validateOptionalHalfBand(diagnostic.scores?.overall, 1.0);
+    const diagBand = normalizedDiagnostic?.scores.overall ?? null;
     return {
       label: 'Open My Study Plan',
       hint: `${diagBand !== null ? `Starting band ${diagBand.toFixed(1)}` : 'Diagnostic baseline recorded'} · Priority focus: ${weakestLabel || 'All skills'} · ${dailyPaceMins} min/day.`,
       path: '/learn/study-plan',
       isResume: false
     };
-  }, [diagnostic, activeSession, weakestLabel, targetBand, surveyWeakest, dailyPaceMins]);
+  }, [diagnostic, normalizedDiagnostic, activeSession, weakestLabel, targetBand, surveyWeakest, dailyPaceMins]);
 
   return (
     <div className="w-full space-y-6 pb-24 md:pb-16 select-none animate-fade-in">
@@ -438,6 +479,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       </FadeInSection>
 
       {/* =====================================================================
+          1.75 SCORE PREDICTOR (Diagnostic + Full Mock Estimates, Weakest Skill First)
+      ===================================================================== */}
+      <FadeInSection immediate delay={0.06} y={8}>
+        <ScorePredictorCard predictor={scorePredictor} onNavigate={onNavigate} />
+      </FadeInSection>
+
+      {/* =====================================================================
           2. MAIN 12-COLUMN WORKSPACE (Compact Daily Sprint Launcher + 4-Skill Matrix + Right Sidebar)
       ===================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -577,7 +625,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         <AIWeaknessDetector
           onNavigate={onNavigate}
           onShowToast={onShowToast}
-          weakestSkill={diagnostic?.weakest}
+          weakestSkill={scorePredictor.weakestSkill?.skill ?? diagnostic?.weakest}
         />
       </section>
 

@@ -21,6 +21,7 @@ import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { IELTS_SPELLING_TRAPS } from '../../data/ieltsSpellingData';
 import { BarnabyCompanion } from '../BarnabyCompanion';
 import { InteractiveLearningPath } from '../learn/InteractiveLearningPath';
+import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
 import { getCurrentUser, getTopWeakness } from '../../utils/userStorage';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
 import { getMistakes } from '../../utils/vaultStorage';
@@ -318,6 +319,9 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
           </div>
         </button>
       </section>
+
+      {/* 4-Skill Question Type Breakdown with Toggleable Bangla Layer */}
+      <QuestionTypeBanglaGuide onNavigate={onNavigate} />
 
       {/* Group 1: Language & Lexical Foundations */}
       <section className="space-y-3">

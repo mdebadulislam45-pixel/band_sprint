@@ -56,6 +56,14 @@ import {
   getCDIELTSFontSizeClass
 } from './CDIELTSThemeContainer';
 import { WritingBandDiffStudio } from '../writing/WritingBandDiffStudio';
+import {
+  auditAndFixSentenceAllErrors,
+  normalizeLineByLineCorrections,
+  repairCorrectedSentence,
+  serializeTask1VisualData,
+  verifyModelAnswerMatchesTask,
+  type WritingLineCorrection
+} from '../../utils/writingFeedbackIntegrity';
 
 export type WritingExamFormat = 'Academic' | 'General Training';
 
@@ -118,6 +126,8 @@ export interface WritingDiagnosticResult {
   sentenceUpgrades?: WritingSentenceUpgrade[];
   barnabyVerdict?: string;
   lowestCriterion?: string | null;
+  lineByLineCorrections?: WritingLineCorrection[];
+  modelAnswerBand9?: string | null;
   annotations: SentenceAnnotation[];
   upgradedModelParagraphs: Array<{
     original: string;
@@ -521,6 +531,8 @@ export function buildWritingStructuralPrecheck(
       graScore: null,
       graSummary: gate.feedbackBn,
       annotations: [],
+      lineByLineCorrections: [],
+      modelAnswerBand9: null,
       upgradedModelParagraphs: []
     };
   }
@@ -543,113 +555,110 @@ export function buildWritingStructuralPrecheck(
   let lexicalIssueCount = 0;
   let cohesionIssueCount = 0;
 
-  // Inspect actual candidate sentences for real observable patterns (zero synthetic boilerplate injection)
+  // Inspect actual candidate sentences for ALL observable patterns (fixes grammar, spelling, punctuation, lexical, cohesion together)
   rawSentences.forEach((sentence, idx) => {
     const sLower = sentence.toLowerCase();
-
-    // 1. Repetitive / mechanical linkers ("Furthermore" / "Moreover") -> AMBER (Cohesion)
-    if (
+    const allowMechHere =
       /\b(furthermore|moreover)\b/i.test(sentence) &&
-      (mechanicalLinkerTotal >= 2 || sLower.includes('furthermore, on the other hand'))
-    ) {
-      cohesionIssueCount++;
-      annotations.push({
-        id: `sent_${idx}`,
-        sentence,
-        category: 'cohesion',
-        errorTitle: 'Mechanical & Repetitive Discourse Marker (CC Note)',
-        identifiedIssue: sLower.includes('furthermore, on the other hand')
-          ? 'Contradictory linker stacking ("Furthermore, on the other hand")'
-          : 'Over-reliance on sentence-initial "Furthermore / Moreover"',
-        suggestedCorrection: sentence
-          .replace(/Furthermore,\s*on the other hand,/i, 'Conversely, critics contend that')
-          .replace(/^Furthermore,\s*/i, 'Compounding this trend, ')
-          .replace(/^Moreover,\s*/i, 'Crucially, from an economic standpoint, '),
-        rationaleEn:
-          'Starting consecutive sentences with "Furthermore" or "Moreover" can appear mechanical. Vary cohesion naturally using demonstrative reference ("This trajectory...", "Compounding this...") or subordinate clauses.',
-        rationaleBn:
-          'বারবার বাক্যের শুরুতে "Furthermore" বা "Moreover" ব্যবহার করলে লেখা যান্ত্রিক মনে হতে পারে। স্বাভাবিক প্রবাহ বজায় রাখতে "Compounding this trend" বা "Crucially"-এর মতো রেফারেন্সিং ব্যবহার করুন।'
-      });
-      return;
-    }
+      (mechanicalLinkerTotal >= 2 || sLower.includes('furthermore, on the other hand'));
 
-    // 2. Common Grammatical & Agreement slips -> RED (Grammar)
-    if (
-      /\b(chart and table shows|usage increase|goes up|compare to|fees is|every students|they afraid|citizens pays|children education|informations|peoples|discuss about|lack of|datas)\b/i.test(
-        sentence
-      ) ||
-      /\b(is|are)\s+(becoming|having)\s+a\s+huge\b/i.test(sentence)
-    ) {
-      grammarIssueCount++;
-      let issueDesc = 'Subject-verb agreement & tense consistency check';
-      const corrected = sentence
-        .replace(/chart and table shows/i, 'bar chart and accompanying table illustrate')
-        .replace(/usage increase/i, 'generation expanded substantially')
-        .replace(/goes up steadily/i, 'rose steadily')
-        .replace(/compare to/i, 'compared with')
-        .replace(/tuition fees is becoming/i, 'university tuition fees have become')
-        .replace(/every students/i, 'all prospective students')
-        .replace(/they afraid of/i, 'they are deterred by the prospect of')
-        .replace(/citizens pays/i, 'graduates contribute substantially more in')
-        .replace(/children education/i, "children's tertiary education");
+    // Apply all deterministic grammar, spelling, apostrophe/punctuation, lexical & cohesion fixes sequentially
+    const audit = auditAndFixSentenceAllErrors(sentence, {
+      taskType,
+      includeLexical: true,
+      includeMechanicalCohesion: allowMechHere,
+      includeTerminalPunctuation: true
+    });
 
-      if (sLower.includes('every students')) {
-        issueDesc = 'Quantifier agreement error ("every students" → "every student" / "all students")';
-      } else if (sLower.includes('they afraid')) {
-        issueDesc = 'Missing auxiliary copula verb ("they afraid" → "they are afraid / deterred")';
-      } else if (
-        sLower.includes('chart and table shows') ||
-        sLower.includes('fees is') ||
-        sLower.includes('citizens pays')
-      ) {
-        issueDesc = 'Plural subject with singular verb inflection (Subject-Verb Disagreement)';
+    let workingCorrected = audit.correctedSentence;
+    const extraChanges = [...audit.changes];
+
+    // Targeted idiomatic Academic IELTS pattern enhancements layered cleanly without losing earlier fixes
+    const idiomaticPairs: Array<{ re: RegExp; rep: string; cat: 'grammar' | 'lexical' | 'cohesion'; title: string }> = [
+      { re: /\bgoes up steadily\b/i, rep: 'rose steadily', cat: 'lexical', title: 'Academic reporting verb' },
+      { re: /\btuition fees is becoming\b/i, rep: 'university tuition fees have become', cat: 'grammar', title: 'Subject-verb agreement' },
+      { re: /\bevery students\b/i, rep: 'all prospective students', cat: 'grammar', title: 'Quantifier concord' },
+      { re: /\bthey afraid of\b/i, rep: 'they are deterred by the prospect of', cat: 'grammar', title: 'Missing copula verb' },
+      { re: /\bcitizens pays\b/i, rep: 'graduates contribute substantially more in', cat: 'grammar', title: 'Subject-verb agreement' },
+      { re: /\bhad a very big growth in green electricity\b/i, rep: 'registered a dramatic surge in renewable output', cat: 'lexical', title: 'Academic collocation' },
+      { re: /\bthe UK number jumped to\b/i, rep: 'the British proportion soared fivefold to', cat: 'lexical', title: 'Task 1 reporting precision' },
+      { re: /\binvested a lot of money to make their electricity cleaner\b/i, rep: 'allocated substantial capital toward grid decarbonisation', cat: 'lexical', title: 'Formal register' },
+      { re: /\bLots of smart students\b/i, rep: 'Numerous academically gifted candidates', cat: 'lexical', title: 'Formal quantifier' },
+      { re: /\bbig bank loans\b/i, rep: 'burdensome student debt', cat: 'lexical', title: 'Academic collocation' },
+      { re: /\bvery good for the economy\b/i, rep: 'a vital catalyst for macroeconomic productivity', cat: 'lexical', title: 'Academic collocation' },
+      { re: /\bvery popular all over the world\b/i, rep: 'increasingly prevalent across global industries', cat: 'lexical', title: 'Formal register' },
+      { re: /\bhuge benefits\b/i, rep: 'substantial socioeconomic dividends', cat: 'lexical', title: 'Academic collocation' },
+      { re: /\bbigger than\b/i, rep: 'far outweigh', cat: 'lexical', title: 'Comparative register' },
+      { re: /\bsave a lot of time and money\b/i, rep: 'curtail both commuting expenditure and unproductive transit hours', cat: 'lexical', title: 'Academic phrasing' }
+    ];
+
+    for (const pair of idiomaticPairs) {
+      if (pair.re.test(workingCorrected)) {
+        const m = workingCorrected.match(pair.re)?.[0] || '';
+        const next = workingCorrected.replace(pair.re, pair.rep);
+        if (next !== workingCorrected) {
+          workingCorrected = next;
+          extraChanges.push({
+            original: m,
+            corrected: pair.rep,
+            oneLineReason: `${pair.title}: upgrades "${m}" to "${pair.rep}".`,
+            criterion: pair.cat === 'grammar' ? 'GRA' : pair.cat === 'cohesion' ? 'CC' : 'LR',
+            category: pair.cat
+          });
+        }
       }
-
-      annotations.push({
-        id: `sent_${idx}`,
-        sentence,
-        category: 'grammar',
-        errorTitle: 'Grammatical Range & Accuracy (GRA) Slip',
-        identifiedIssue: issueDesc,
-        suggestedCorrection: corrected,
-        rationaleEn:
-          'Check subject-verb agreement ("fees is", "citizens pays"), determiner-noun concord ("every students"), and auxiliary verbs to strengthen grammatical accuracy.',
-        rationaleBn:
-          'Subject-Verb Agreement-এর ভুল (যেমন "fees is", "citizens pays" বা "every students") এবং অক্সিলিয়ারি ভার্ব বাদ পড়া ("they afraid") সংশোধন করলে ব্যাকরণগত নির্ভুলতা বাড়বে।'
-      });
-      return;
     }
 
-    // 3. Informal / Vague Vocabulary -> BLUE (Lexical Resource)
-    if (
-      /\b(very big|a lot of|lots of|good for|big bank|huge benefits|bigger than|very popular|jumped to)\b/i.test(
-        sentence
-      )
-    ) {
-      lexicalIssueCount++;
-      const corrected = sentence
-        .replace(/had a very big growth in green electricity/i, 'registered a dramatic surge in renewable output')
-        .replace(/the UK number jumped to/i, 'the British proportion soared fivefold to')
-        .replace(/invested a lot of money to make their electricity cleaner/i, 'allocated substantial capital toward grid decarbonisation')
-        .replace(/Lots of smart students/i, 'Numerous academically gifted candidates')
-        .replace(/big bank loans/i, 'burdensome student debt')
-        .replace(/very good for the economy/i, 'a vital catalyst for macroeconomic productivity')
-        .replace(/very popular all over the world/i, 'increasingly prevalent across global industries')
-        .replace(/huge benefits/i, 'substantial socioeconomic dividends')
-        .replace(/bigger than/i, 'far outweigh')
-        .replace(/save a lot of time and money/i, 'curtail both commuting expenditure and unproductive transit hours');
+    const finalRepaired = repairCorrectedSentence({
+      candidateCorrected: workingCorrected,
+      studentSentence: sentence,
+      taskType
+    });
+    workingCorrected = finalRepaired.repairedSentence || workingCorrected;
+
+    const hasGrammar =
+      extraChanges.some((c) => c.category === 'grammar') ||
+      /\b(fees is|every students|they afraid|citizens pays|children education|informations|peoples|discuss about|datas)\b/i.test(sentence);
+    const hasCohesion =
+      extraChanges.some((c) => c.category === 'cohesion') || allowMechHere;
+    const hasLexical =
+      extraChanges.some((c) => c.category === 'lexical');
+
+    if (hasGrammar) grammarIssueCount++;
+    if (hasCohesion) cohesionIssueCount++;
+    if (hasLexical) lexicalIssueCount++;
+
+    if (extraChanges.length > 0 && workingCorrected !== sentence.replace(/\s+/g, ' ').trim()) {
+      const primaryCategory: SentenceAnnotation['category'] = hasGrammar
+        ? 'grammar'
+        : hasCohesion
+        ? 'cohesion'
+        : 'lexical';
+
+      const issueSummary =
+        extraChanges.length === 1
+          ? extraChanges[0].oneLineReason
+          : `${extraChanges.length} issues fixed: ${extraChanges.map((c) => `"${c.original}" -> "${c.corrected}"`).join('; ')}`;
 
       annotations.push({
         id: `sent_${idx}`,
         sentence,
-        category: 'lexical',
-        errorTitle: 'Informal Register & Low-Band Collocation (LR Upgrade)',
-        identifiedIssue: 'Conversational phrasing ("a lot of", "very big", "lots of", "very good")',
-        suggestedCorrection: corrected,
-        rationaleEn:
-          'In Academic Writing, conversational quantifiers ("a lot of", "lots of") and vague adjectives ("very big", "very good") weaken formal register. Replace them with precise academic collocations.',
+        category: primaryCategory,
+        errorTitle:
+          primaryCategory === 'grammar'
+            ? 'Grammatical & Mechanical Accuracy (GRA)'
+            : primaryCategory === 'cohesion'
+            ? 'Mechanical & Repetitive Discourse Marker (CC Note)'
+            : 'Informal Register & Low-Band Collocation (LR Upgrade)',
+        identifiedIssue: issueSummary,
+        suggestedCorrection: workingCorrected,
+        rationaleEn: issueSummary,
         rationaleBn:
-          'IELTS Academic Writing-এ কথ্য শব্দ যেমন "a lot of", "lots of", "very big", বা "very good"-এর পরিবর্তে সুনির্দিষ্ট একাডেমিক Collocation ব্যবহার করুন।'
+          primaryCategory === 'grammar'
+            ? 'Subject-Verb Agreement, Apostrophe/Punctuation ও ব্যাকরণগত সব ভুল একসাথে সংশোধন করলে ব্যাকরণগত নির্ভুলতা (GRA) বাড়বে।'
+            : primaryCategory === 'cohesion'
+            ? 'বারবার বাক্যের শুরুতে যান্ত্রিক লিঙ্কার ব্যবহার না করে স্বাভাবিক রেফারেন্সিং ব্যবহার করুন।'
+            : 'IELTS Academic Writing-এ কথ্য শব্দের পরিবর্তে সঠিক বানান ও একাডেমিক Collocation ব্যবহার করুন।'
       });
       return;
     }
@@ -662,62 +671,14 @@ export function buildWritingStructuralPrecheck(
     });
   });
 
-  // Reference model paragraphs (labeled as practice reference until live AI generates custom essay upgrades)
-  const upgradedModelParagraphs =
-    taskType === 1
-      ? [
-          {
-            original:
-              rawText.split(/\n\n+/)[0] ||
-              'The bar chart and table shows the proportion of electricity produced from renewable energy in four different countries between 2010 and 2025.',
-            upgradedHtml: [
-              { text: 'The bar chart and accompanying statistical table ', isUpgrade: false },
-              { text: 'delineate the proportion of national electricity generated from renewable sources', isUpgrade: true },
-              { text: ' across four nations between 2010 and 2025. ', isUpgrade: false },
-              { text: 'Overall, every surveyed country experienced a pronounced upward trajectory in clean energy adoption,', isUpgrade: true },
-              { text: ' with Norway consistently maintaining an unassailable lead throughout the fifteen-year timeframe.', isUpgrade: true }
-            ]
-          },
-          {
-            original:
-              rawText.split(/\n\n+/)[1] ||
-              'Looking at the details, Norway started at 62% in 2010 and goes up steadily to 88% in 2025. Furthermore, Germany and the UK had a very big growth in green electricity.',
-            upgradedHtml: [
-              { text: 'Examining the specific national trajectories, Norway ', isUpgrade: false },
-              { text: 'commenced at a commanding 62% in 2010 before ascending steadily to peak at 88% by 2025.', isUpgrade: true },
-              { text: ' Meanwhile, both Germany and the United Kingdom ', isUpgrade: false },
-              { text: 'registered dramatic structural surges in grid decarbonisation.', isUpgrade: true },
-              { text: ' Despite generating a mere 9% from renewables in 2010, ', isUpgrade: false },
-              { text: 'Britain’s renewable share soared more than fivefold to reach 49% in 2025.', isUpgrade: true }
-            ]
-          }
-        ]
-      : [
-          {
-            original:
-              rawText.split(/\n\n+/)[0] ||
-              'Nowadays, university tuition fees is becoming a huge debate in many countries. Many people think that higher education should be completely free for every students.',
-            upgradedHtml: [
-              { text: 'Whether tertiary education should be ', isUpgrade: false },
-              { text: 'universally subsidised by the state regardless of a candidate’s socioeconomic standing', isUpgrade: true },
-              { text: ' remains a fiercely contested fiscal question. While abolishing tuition fees ', isUpgrade: false },
-              { text: 'fosters egalitarian social mobility, I contend that a targeted, means-tested scholarship framework is far more fiscally sustainable.', isUpgrade: true }
-            ]
-          },
-          {
-            original:
-              rawText.split(/\n\n+/)[1] ||
-              'Firstly, making university free gives equal opportunity to talented young people from low-income families. Furthermore, when more people get a degree, the country gets more doctors and engineers.',
-            upgradedHtml: [
-              { text: 'Proponents of tuition-free higher education rightly emphasise its capacity to ', isUpgrade: false },
-              { text: 'dismantle financial barriers for academically gifted students from underprivileged backgrounds.', isUpgrade: true },
-              { text: ' When prospective undergraduates are ', isUpgrade: false },
-              { text: 'shielded from burdensome student debt, higher graduation rates cultivate a highly skilled workforce', isUpgrade: true },
-              { text: ' of clinicians, engineers, and researchers, ', isUpgrade: false },
-              { text: 'ultimately expanding the long-term national tax base.', isUpgrade: true }
-            ]
-          }
-        ];
+  const lineByLineCorrections = normalizeLineByLineCorrections({
+    annotations,
+    essayText: text,
+    taskType
+  });
+
+  // Never inject unrelated topic model paragraphs in offline structural precheck
+  const upgradedModelParagraphs: WritingDiagnosticResult['upgradedModelParagraphs'] = [];
 
   return {
     isValidAttempt: true,
@@ -749,6 +710,8 @@ export function buildWritingStructuralPrecheck(
       grammarIssueCount > 0
         ? `Offline structural check: identified ${grammarIssueCount} common agreement/grammar slip(s). Run Live AI Evaluation for a verified GRA score.`
         : 'Offline structural check: no common agreement pattern slips detected. Run Live AI Evaluation for a verified GRA score.',
+    lineByLineCorrections,
+    modelAnswerBand9: null,
     annotations,
     upgradedModelParagraphs
   };
@@ -764,6 +727,10 @@ export function mapDeepWritingResponseToDiagnostic(params: {
   httpStatus: number;
   data: any;
   fallbackPrecheck: WritingDiagnosticResult;
+  taskPrompt?: string;
+  visualDataSummary?: string;
+  bulletPoints?: string[];
+  essayText?: string;
 }): WritingDiagnosticResult {
   const { httpOk, httpStatus, data, fallbackPrecheck } = params;
 
@@ -791,6 +758,8 @@ export function mapDeepWritingResponseToDiagnostic(params: {
       lrScore: null,
       graScore: null,
       cefrLevel: 'Unassessed (Insufficient Evidence)',
+      lineByLineCorrections: [],
+      modelAnswerBand9: null,
       annotations: [],
       upgradedModelParagraphs: []
     };
@@ -842,10 +811,21 @@ export function mapDeepWritingResponseToDiagnostic(params: {
     };
   }
 
-  const resolvedAnnotations =
+  const rawAnnotations =
     Array.isArray(data?.annotations) && data.annotations.length > 0
       ? (data.annotations as SentenceAnnotation[])
       : fallbackPrecheck.annotations;
+  const resolvedAnnotations: SentenceAnnotation[] = rawAnnotations.map((ann) => {
+    if (!ann || ann.category === 'clean' || !ann.suggestedCorrection) return ann;
+    return {
+      ...ann,
+      suggestedCorrection: repairCorrectedSentence({
+        candidateCorrected: ann.suggestedCorrection,
+        studentSentence: ann.sentence,
+        taskType: fallbackPrecheck.taskType
+      }).repairedSentence
+    };
+  });
   const resolvedParagraphs =
     Array.isArray(data?.upgradedModelParagraphs) && data.upgradedModelParagraphs.length > 0
       ? data.upgradedModelParagraphs
@@ -953,6 +933,24 @@ export function mapDeepWritingResponseToDiagnostic(params: {
       ? `Focus first on ${resolvedLowestCriterion}, as it is currently holding back your overall Writing band.`
       : undefined;
 
+  const resolvedLineCorrections = normalizeLineByLineCorrections({
+    lineByLineCorrections: data?.lineByLineCorrections,
+    annotations: resolvedAnnotations,
+    sentenceUpgrades: resolvedSentenceUpgrades,
+    grammaticalErrors: data?.grammaticalErrors,
+    vocabUpgrades: data?.vocabUpgrades,
+    essayText: params.essayText,
+    taskType: fallbackPrecheck.taskType
+  });
+
+  const verifiedModelAnswerBand9 = verifyModelAnswerMatchesTask({
+    modelAnswer: data?.modelAnswerBand9 || data?.betterAnswerBand8 || null,
+    taskPrompt: params.taskPrompt,
+    taskType: fallbackPrecheck.taskType,
+    visualDataSummary: params.visualDataSummary,
+    bulletPoints: params.bulletPoints
+  });
+
   return {
     ...fallbackPrecheck,
     isValidAttempt: true,
@@ -978,6 +976,8 @@ export function mapDeepWritingResponseToDiagnostic(params: {
     graSummary: graExplanation,
     criteria: resolvedCriteria,
     sentenceUpgrades: resolvedSentenceUpgrades,
+    lineByLineCorrections: resolvedLineCorrections,
+    modelAnswerBand9: verifiedModelAnswerBand9,
     barnabyVerdict: resolvedBarnabyVerdict,
     lowestCriterion: resolvedLowestCriterion,
     cefrLevel:
@@ -1389,6 +1389,21 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
     try {
       const promptText = taskNum === 1 ? currentSet.task1Prompt : currentSet.task2Prompt;
+      const task1VisualPayload =
+        taskNum === 1
+          ? {
+              chartTitle: currentSet.task1ChartTitle,
+              chartSubtitle: currentSet.task1ChartSubtitle,
+              unit: currentSet.task1Unit,
+              categories: currentSet.task1Categories,
+              series: currentSet.task1Series,
+              tableSummary: currentSet.task1TableSummary,
+              bulletPoints: currentSet.task1BulletPoints,
+              letterType: currentSet.task1LetterType,
+              visualData: currentSet.task1VisualData
+            }
+          : undefined;
+      const task1VisualSummary = taskNum === 1 ? serializeTask1VisualData(task1VisualPayload) : '';
       const token = getStoredSessionToken();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) {
@@ -1403,7 +1418,11 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           taskType: taskNum,
           examFormat,
           promptText,
-          targetBand
+          targetBand,
+          task1VisualData: task1VisualPayload,
+          task1BulletPoints: taskNum === 1 ? currentSet.task1BulletPoints : undefined,
+          task1LetterType: taskNum === 1 ? currentSet.task1LetterType : undefined,
+          task1VisualSummary
         })
       });
 
@@ -1412,7 +1431,11 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         httpOk: response.ok,
         httpStatus: response.status,
         data,
-        fallbackPrecheck
+        fallbackPrecheck,
+        taskPrompt: promptText,
+        visualDataSummary: task1VisualSummary,
+        bulletPoints: taskNum === 1 ? currentSet.task1BulletPoints : undefined,
+        essayText: trimmed
       });
 
       setDiagnosticResult(mapped);
@@ -3034,6 +3057,113 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     </div>
                   </div>
                 )}
+
+              {/* LINE-BY-LINE CORRECTIONS (EVERY MARK-LOSING SENTENCE: STUDENT SENTENCE -> CORRECTED VERSION + ONE-LINE REASON) */}
+              {Array.isArray(diagnosticResult.lineByLineCorrections) &&
+                diagnosticResult.lineByLineCorrections.length > 0 && (
+                  <div
+                    data-testid="writing-line-by-line-corrections"
+                    className="rounded-2xl border border-[#134E41]/15 dark:border-[#1F8A70]/30 bg-white dark:bg-[#0D1E1D] p-5 space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#134E41]/10 dark:border-slate-800 pb-3">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#134E41] dark:text-[#6EE7B7]">
+                          Line-by-Line Corrections
+                        </span>
+                        <h3 className="text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-white">
+                          Every Sentence Losing Marks — Original, Correction &amp; Reason
+                        </h3>
+                      </div>
+                      <span className="text-xs font-semibold tabular-nums text-[#566664] dark:text-slate-400">
+                        {diagnosticResult.lineByLineCorrections.length} sentence{diagnosticResult.lineByLineCorrections.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-3">
+                      {diagnosticResult.lineByLineCorrections.map((item, idx) => (
+                        <div
+                          key={item.id || `lbl-corr-${idx}`}
+                          className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-slate-900/70 border border-[#D3DDDA] dark:border-slate-800 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-mono font-bold text-[#566664] dark:text-slate-400">
+                              Line #{idx + 1}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#EEF3F1] dark:bg-[#0F4C45]/40 text-[#0F4C45] dark:text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                              {item.criterion}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div className="p-3 rounded-lg bg-[#FDF2F2]/80 dark:bg-rose-950/25 border border-[#FADCDC] dark:border-rose-900/50 space-y-1">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                                Your Sentence
+                              </div>
+                              <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
+                                {item.studentSentence}
+                              </p>
+                            </div>
+                            <div className="p-3 rounded-lg bg-[#EEF3F1] dark:bg-[#0F4C45]/25 border border-[#9EBEB8] dark:border-[#1F8A70]/40 space-y-1">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-[#0F4C45] dark:text-emerald-300">
+                                Corrected Version
+                              </div>
+                              <p className="text-xs text-[#0E1F1E] dark:text-white font-medium leading-relaxed">
+                                {item.correctedSentence}
+                              </p>
+                            </div>
+                          </div>
+                          <p className="text-xs text-[#384543] dark:text-slate-300 leading-relaxed">
+                            <span className="font-bold text-[#0F4C45] dark:text-emerald-300 mr-1.5">Reason:</span>
+                            {item.oneLineReason}
+                          </p>
+                          {Array.isArray(item.changes) && item.changes.length > 1 && (
+                            <div className="pt-2 border-t border-[#D3DDDA] dark:border-slate-800 space-y-1.5">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400 block">
+                                Itemized Fixes ({item.changes.length}):
+                              </span>
+                              <ul className="space-y-1">
+                                {item.changes.map((ch, cIdx) => (
+                                  <li key={`lbl-ch-${idx}-${cIdx}`} className="text-[11px] text-[#384543] dark:text-slate-300 flex flex-wrap items-baseline gap-1.5">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#EEF3F1] dark:bg-[#0F4C45]/40 text-[#0F4C45] dark:text-emerald-300 font-mono text-[9px] font-bold">
+                                      {ch.criterion}
+                                    </span>
+                                    <span className="line-through text-rose-700 dark:text-rose-400">"{ch.original}"</span>
+                                    <span className="text-[#0F4C45] dark:text-emerald-300 font-semibold">→ "{ch.corrected}"</span>
+                                    <span className="text-[#566664] dark:text-slate-400">— {ch.oneLineReason}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {/* BAND 9.0 EXEMPLAR MODEL RESPONSE (TASK-MATCHED ONLY — HIDDEN IF UNAVAILABLE OR OFF-TOPIC) */}
+              {diagnosticResult.assessmentStatus === 'evaluated' && diagnosticResult.modelAnswerBand9 && (
+                <div
+                  data-testid="writing-band9-model-section"
+                  className="rounded-2xl border border-[#134E41]/20 dark:border-[#1F8A70]/35 bg-[#F4F8F6] dark:bg-[#0B1C19] p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#134E41]/10 dark:border-slate-800 pb-3">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#134E41] dark:text-[#6EE7B7]">
+                        Task-Matched Exemplar
+                      </span>
+                      <h3 className="text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-white">
+                        Band 9.0 Exemplar Model Response (Task {diagnosticResult.taskType})
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
+                      {diagnosticResult.modelAnswerBand9.trim().split(/\s+/).filter(Boolean).length} words
+                    </span>
+                  </div>
+                  <div className="text-xs sm:text-sm font-serif leading-relaxed text-[#0E1F1E] dark:text-slate-100 whitespace-pre-line">
+                    {diagnosticResult.modelAnswerBand9}
+                  </div>
+                </div>
+              )}
 
               {/* Navigation Switcher: Side-by-Side Band 8.5+ Diff Studio vs Interactive Sentence Inspector */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D3DDDA] dark:border-[#1F8A70]/25 pb-3">

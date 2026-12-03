@@ -10,6 +10,11 @@
 
 import { getStoredSessionToken } from './authService';
 import { validateClientWritingEvaluation } from '../utils/scoringIntegrity';
+import {
+  normalizeLineByLineCorrections,
+  verifyModelAnswerMatchesTask,
+  type WritingLineCorrection
+} from '../utils/writingFeedbackIntegrity';
 
 export interface GrammaticalErrorItem {
   observed: string;
@@ -112,6 +117,7 @@ export interface WritingGrammarFeedbackParams {
   essayText: string;
   prompt: string;
   testType?: 'task1' | 'task2';
+  task1VisualData?: any;
 }
 
 export interface WritingGrammarFeedbackResult {
@@ -130,6 +136,7 @@ export interface WritingGrammarFeedbackResult {
   };
   bandJustifications: BandScoreJustification[];
   grammaticalErrors: GrammaticalErrorItem[];
+  lineByLineCorrections?: WritingLineCorrection[];
   lexicalFaults: Array<{
     phrase: string;
     suggestion: string;
@@ -147,6 +154,7 @@ export interface WritingGrammarFeedbackResult {
     }>;
     examinerRationale: string;
   };
+  modelAnswerBand9?: string | null;
   actionableTips: string[];
   isEstimated: boolean;
   isValidAttempt?: boolean;
@@ -241,7 +249,7 @@ class GrammarFeedbackEngineService {
   public async analyzeWriting(
     params: WritingGrammarFeedbackParams
   ): Promise<WritingGrammarFeedbackResult> {
-    const { essayText, prompt, testType = 'task2' } = params;
+    const { essayText, prompt, testType = 'task2', task1VisualData } = params;
 
     const token = getStoredSessionToken();
     const headers: Record<string, string> = {
@@ -259,7 +267,8 @@ class GrammarFeedbackEngineService {
         body: JSON.stringify({
           essayText,
           prompt,
-          testType
+          testType,
+          task1VisualData
         })
       });
 
@@ -271,7 +280,8 @@ class GrammarFeedbackEngineService {
           body: JSON.stringify({
             essayText,
             prompt,
-            testType
+            testType,
+            task1VisualData
           })
         });
 
@@ -387,13 +397,15 @@ class GrammarFeedbackEngineService {
       },
       bandJustifications: [],
       grammaticalErrors: [],
+      lineByLineCorrections: [],
       lexicalFaults: [],
       band8Answer: {
-        bandScore: 8.5,
+        bandScore: 9.0,
         modelEssay: '',
         structuralBreakdown: [],
         examinerRationale: ''
       },
+      modelAnswerBand9: null,
       actionableTips: [reason],
       isEstimated: true
     };
@@ -620,6 +632,22 @@ class GrammarFeedbackEngineService {
       }
     ];
 
+    const verifiedModel = verifyModelAnswerMatchesTask({
+      modelAnswer: data.modelAnswerBand9 || data.betterAnswerBand8 || data.band8Answer?.modelEssay || '',
+      taskPrompt: promptText,
+      taskType: testType
+    });
+
+    const lineByLineCorrections = normalizeLineByLineCorrections({
+      lineByLineCorrections: data.lineByLineCorrections,
+      annotations: data.annotations,
+      sentenceUpgrades: data.sentenceUpgrades,
+      grammaticalErrors: data.grammaticalErrors,
+      vocabUpgrades: data.vocabUpgrades,
+      essayText,
+      taskType: testType
+    });
+
     return {
       isValidAttempt: true,
       assessmentStatus: 'evaluated',
@@ -632,14 +660,24 @@ class GrammarFeedbackEngineService {
       estimatedBands,
       bandJustifications: data.bandJustifications || bandJustifications,
       grammaticalErrors: data.grammaticalErrors || [],
+      lineByLineCorrections,
       lexicalFaults: data.lexicalFaults || [],
-      band8Answer: data.band8Answer || {
-        bandScore: 9.0,
-        modelEssay: '',
-        structuralBreakdown: [],
-        keyVocabulary: [],
-        examinerRationale: ''
-      },
+      band8Answer: verifiedModel
+        ? {
+            bandScore: 9.0,
+            modelEssay: verifiedModel,
+            structuralBreakdown: data.band8Answer?.structuralBreakdown || [],
+            keyVocabulary: data.band8Answer?.keyVocabulary || [],
+            examinerRationale: data.band8Answer?.examinerRationale || ''
+          }
+        : {
+            bandScore: 9.0,
+            modelEssay: '',
+            structuralBreakdown: [],
+            keyVocabulary: [],
+            examinerRationale: ''
+          },
+      modelAnswerBand9: verifiedModel,
       actionableTips: data.actionableTips || [],
       isEstimated: true
     };

@@ -20,6 +20,9 @@ import {
 import { BAND_9_MODEL_ANSWERS, ModelAnswerItem } from '../../data/band9ModelAnswers';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
+import { QUESTION_TYPE_BANGLA_EXPLANATIONS } from '../../data/questionTypeBanglaData';
+import { useLearnBanglaToggle } from '../../utils/learnBanglaPreferenceStore';
+import { LearnBanglaToggleBar } from '../learn/LearnBanglaToggleBar';
 
 interface ModelAnswersPageProps {
   onBack: () => void;
@@ -34,6 +37,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<'annotated' | 'examiner' | 'vocab'>('annotated');
+  const [showBangla, , toggleBangla] = useLearnBanglaToggle();
 
   const filteredAnswers = BAND_9_MODEL_ANSWERS.filter((item) => {
     const matchType = selectedTaskType === 'All' || item.taskType === selectedTaskType;
@@ -257,6 +261,47 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
               "{activeAnswer.prompt}"
             </p>
           </div>
+
+          <LearnBanglaToggleBar showBangla={showBangla} onToggle={toggleBangla} compact />
+
+          {showBangla && (() => {
+            const sub = (activeAnswer.subType || '').toLowerCase();
+            const qId = sub.includes('process') || sub.includes('map')
+              ? 'writing-t1-maps-process'
+              : activeAnswer.taskType === 'Task 1'
+              ? 'writing-t1-charts-tables'
+              : sub.includes('discuss')
+              ? 'writing-t2-discuss-both'
+              : sub.includes('advantage')
+              ? 'writing-t2-advantages-disadvantages'
+              : sub.includes('problem') || sub.includes('double')
+              ? 'writing-t2-problem-solution-double'
+              : 'writing-t2-opinion';
+            const match = QUESTION_TYPE_BANGLA_EXPLANATIONS.find((q) => q.id === qId);
+            if (!match) return null;
+            return (
+              <div
+                data-testid="model-answer-bangla-layer"
+                className="rounded-2xl bg-[#FEF6E8]/75 border border-[#F4A62A]/50 p-3.5 space-y-1.5 text-xs text-[#0E1F1E] leading-relaxed"
+              >
+                <div className="font-mono font-bold text-[11px] uppercase text-[#0F4C45]">
+                  বাংলা ব্যাখ্যা · {match.title}
+                </div>
+                <p>
+                  <strong>প্রশ্নে কী চাওয়া হয়: </strong>
+                  {match.bangla.whatItAsks}
+                </p>
+                <p>
+                  <strong className="text-[#9B6314]">বাংলাদেশী শিক্ষার্থীদের সাধারণ ভুল: </strong>
+                  {match.bangla.bdMistake}
+                </p>
+                <p>
+                  <strong>উদাহরণ: </strong>
+                  {match.bangla.example}
+                </p>
+              </div>
+            );
+          })()}
 
           {/* Navigation Tabs (Annotated Text vs Examiner Commentary vs Key Vocabulary) */}
           <div className="flex border-b border-slate-200">

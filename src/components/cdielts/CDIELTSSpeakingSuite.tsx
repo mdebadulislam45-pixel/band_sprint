@@ -49,6 +49,10 @@ import {
 } from './CDIELTSThemeContainer';
 import { SprintTRFModal } from './SprintTRFModal';
 import { ExaminerHumanoidCanvas } from '../speaking/ExaminerHumanoidCanvas';
+import { SpeakingResultsBreakdown } from '../speaking/SpeakingResultsBreakdown';
+import { buildEnrichedSpeakingResults } from '../../utils/speakingResultsFeedback';
+import { evaluateSpeakingSession } from '../../services/SpeakingEvaluationService';
+import { buildSpeakingAnswerRecord } from '../../utils/speakingModeContent';
 
 interface CDIELTSSpeakingSuiteProps {
   onExit: () => void;
@@ -2381,7 +2385,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         {[
                           {
-                            title: 'Fluency & Coherence',
+                            title: 'Fluency and Coherence',
                             band: evaluation.fluencyBand,
                             note: evaluation.criterionNotes?.fluency
                           },
@@ -2391,12 +2395,12 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                             note: evaluation.criterionNotes?.lexical
                           },
                           {
-                            title: 'Grammatical Range',
+                            title: 'Grammatical Range and Accuracy',
                             band: evaluation.grammarBand,
                             note: evaluation.criterionNotes?.grammar
                           },
                           {
-                            title: 'Pronunciation & Delivery',
+                            title: 'Pronunciation',
                             band: evaluation.pronunciationBand,
                             note: evaluation.criterionNotes?.pronunciation
                           }
@@ -2491,7 +2495,46 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                           </div>
                         )}
 
-                      {/* Official Summary Strip (Preserving Strict Honesty Labels) */}
+                      {/* Word-for-Word Transcript, Exact Mark-Loss Moments & Sample Answer to Compare */}
+                      {(() => {
+                        const turnRecord = buildSpeakingAnswerRecord({
+                          questionId: `cd_p2_${activeSet.id}`,
+                          part: 2,
+                          topic: activeSet.title,
+                          questionText: part2CueCard.title,
+                          transcript: spokenTranscript,
+                          durationSec: Math.max(10, 120 - speakSecondsLeft)
+                        });
+                        const baseSession = evaluateSpeakingSession([turnRecord]);
+                        const enriched = buildEnrichedSpeakingResults({
+                          turns: [
+                            {
+                              record: turnRecord,
+                              audioUrl,
+                              audioBytes: capturedAudioBytes,
+                              sampleAnswer: activeSet.practiceGuide.part2Model
+                            }
+                          ],
+                          baseReport: baseSession,
+                          aiOverride: {
+                            fluencyBand: evaluation.fluencyBand,
+                            lexicalBand: evaluation.lexicalBand,
+                            grammarBand: evaluation.grammarBand,
+                            pronunciationBand: evaluation.pronunciationBand,
+                            criterionNotes: evaluation.criterionNotes
+                          }
+                        });
+                        return (
+                          <SpeakingResultsBreakdown
+                            allowRetake={false}
+                            title="Word-for-Word Transcript & Sample Comparison"
+                            subtitle="Diagnostic breakdown across Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, and Pronunciation."
+                            results={enriched}
+                          />
+                        );
+                      })()}
+
+                      {/* Result Summary Strip (Preserving Strict Honesty Labels) */}
                       <div
                         className={`p-4 rounded-xl border text-xs space-y-2 ${
                           isStandard

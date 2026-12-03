@@ -15,7 +15,11 @@ import { soundManager } from '../../utils/audioEffects';
 import { UserProfile } from '../../types';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { PrintablePracticeReportModal } from '../reports/PrintablePracticeReportModal';
-import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
+import { aggregateExamHistory } from '../../utils/historyAggregation';
+import {
+  computeDashboardScorePredictor,
+  normalizeCompletedDiagnosticScores
+} from '../../utils/scorePredictor';
 import { BarnabyCompanion } from '../BarnabyCompanion';
 import { getTopWeakness } from '../../utils/userStorage';
 import { computeDaysInactive } from '../../utils/getBarnabyState';
@@ -106,20 +110,36 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const examHistory = user?.progress?.examHistory || [];
   const agg = aggregateExamHistory(examHistory);
 
-  const diagnosticOverall = validateOptionalHalfBand(diagnostic?.scores?.overall, 1.0);
-  const overallBand = agg.overall.latest ?? diagnosticOverall;
+  const normDiagnostic = normalizeCompletedDiagnosticScores(diagnostic);
+  const scorePredictor = computeDashboardScorePredictor({
+    examHistory,
+    diagnostic,
+    targetBand
+  });
+
+  const overallBand =
+    scorePredictor.status === 'ready'
+      ? scorePredictor.overallEstimate
+      : agg.overall.latest ?? normDiagnostic?.scores.overall ?? null;
   const overallSourceLabel =
-    agg.overall.latest !== null
+    agg.overall.latest !== null &&
+    (!normDiagnostic || (agg.overall.latestTimestamp ?? 0) >= normDiagnostic.createdAt)
       ? 'Full Mock Band'
-      : diagnosticOverall !== null
+      : normDiagnostic !== null
       ? 'Diagnostic Est.'
       : 'Overall Band';
 
+  const getPredictedSkill = (skill: 'listening' | 'reading' | 'writing' | 'speaking'): number | null => {
+    const entry = scorePredictor.orderedSkills.find((s) => s.skill === skill);
+    if (entry) return entry.estimatedBand;
+    return agg.skills[skill].latest ?? normDiagnostic?.scores[skill] ?? null;
+  };
+
   const skillBands = {
-    listening: agg.skills.listening.latest ?? validateOptionalHalfBand(diagnostic?.scores?.listening, 0.0),
-    reading: agg.skills.reading.latest ?? validateOptionalHalfBand(diagnostic?.scores?.reading, 0.0),
-    writing: agg.skills.writing.latest ?? validateOptionalHalfBand(diagnostic?.scores?.writing, 1.0),
-    speaking: agg.skills.speaking.latest ?? validateOptionalHalfBand(diagnostic?.scores?.speaking, 1.0)
+    listening: getPredictedSkill('listening'),
+    reading: getPredictedSkill('reading'),
+    writing: getPredictedSkill('writing'),
+    speaking: getPredictedSkill('speaking')
   };
 
   const assessedSkillCount = [

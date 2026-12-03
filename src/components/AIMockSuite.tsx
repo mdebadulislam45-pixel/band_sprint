@@ -11,9 +11,75 @@ import {
   formatNullableBand,
   validateClientWritingEvaluation
 } from '../utils/scoringIntegrity';
-import { Task1VisualPromptStudio } from './writing/Task1VisualPromptStudio';
+import {
+  Task1VisualPromptStudio,
+  RENEWABLE_CHART_DATA,
+  COMMUTE_TABLE_DATA,
+  TASK1_VISUAL_PROMPTS
+} from './writing/Task1VisualPromptStudio';
 import { loadActiveLabDrafts, saveActiveLabDrafts } from '../services/adaptivePreferencesStore';
 import { withBarnabyThinking } from '../utils/barnabyStateEngine';
+import {
+  normalizeLineByLineCorrections,
+  serializeTask1VisualData,
+  verifyModelAnswerMatchesTask
+} from '../utils/writingFeedbackIntegrity';
+
+function buildTask1StudioVisualPayload(promptId: string) {
+  if (promptId === 'renewable_chart') {
+    return {
+      chartTitle: 'Renewable Electricity Share Across 4 Nations (2000–2024)',
+      unit: '%',
+      categories: RENEWABLE_CHART_DATA.map((d) => d.year),
+      series: [
+        { name: 'Norway', values: RENEWABLE_CHART_DATA.map((d) => d.Norway) },
+        { name: 'Germany', values: RENEWABLE_CHART_DATA.map((d) => d.Germany) },
+        { name: 'UK', values: RENEWABLE_CHART_DATA.map((d) => d.UK) },
+        { name: 'Japan', values: RENEWABLE_CHART_DATA.map((d) => d.Japan) }
+      ]
+    };
+  }
+  if (promptId === 'commute_table') {
+    return {
+      chartTitle: 'Urban Commuter Mode Share & Average Travel Time (4 Global Cities)',
+      tableSummary: COMMUTE_TABLE_DATA.map((row) => ({
+        city: row.city,
+        railPct: `${row.railPct}%`,
+        busPct: `${row.busPct}%`,
+        carPct: `${row.carPct}%`,
+        cycleWalkPct: `${row.cycleWalkPct}%`,
+        avgTravelTime: `${row.avgMins} min`
+      }))
+    };
+  }
+  if (promptId === 'waterfront_map') {
+    return {
+      chartTitle: 'Harbourford Waterfront Redevelopment (1995 vs. 2025)',
+      mapFeatures: [
+        { year: '1995', feature: 'Freight Railway Line across northern boundary' },
+        { year: '1995', feature: 'Shipping Warehouse in north-west; Industrial Factory in north-east' },
+        { year: '1995', feature: 'Coastal Highway with heavy traffic and Cargo Dock on southern bay' },
+        { year: '2025', feature: 'Cultural Museum (converted warehouse), Public Park, and Eco-Apartments' },
+        { year: '2025', feature: 'Pedestrian Promenade & Cycle Path replacing Coastal Highway; Marina & Ferry Pier replacing Cargo Dock' }
+      ]
+    };
+  }
+  if (promptId === 'geothermal_process') {
+    return {
+      processTitle: 'How a Geothermal Power Plant Generates Electricity',
+      processSteps: [
+        { step: '1', label: 'Cold Water Tank', detail: 'Surface intake holding tank' },
+        { step: '2', label: 'Injection Well', detail: 'Cold water pumped 4.5 km underground' },
+        { step: '3', label: 'Geothermal Zone', detail: 'Heated through fractured hot rocks' },
+        { step: '4', label: 'Production Well', detail: 'Superheated water rises back to surface' },
+        { step: '5', label: 'Condenser', detail: 'Converted into high-pressure steam' },
+        { step: '6', label: 'Turbine & Generator', detail: 'Drives generator and transmits electricity to national power grid' }
+      ]
+    };
+  }
+  const matched = TASK1_VISUAL_PROMPTS.find((p) => p.id === promptId);
+  return matched ? { chartTitle: matched.title, visualSummary: matched.instruction } : undefined;
+}
 
 /**
  * Pure parser for /api/evaluate-writing responses used by AIMockSuite.
@@ -24,6 +90,9 @@ export function parseAIMockWritingResponse(params: {
   httpStatus: number;
   data: any;
   testType: 'task1' | 'task2' | 'speaking';
+  taskPrompt?: string;
+  essayText?: string;
+  visualDataSummary?: string;
 }): ExamEvaluation {
   const { httpOk, httpStatus, data, testType } = params;
 
@@ -160,6 +229,22 @@ export function parseAIMockWritingResponse(params: {
     };
   }
 
+  const lineByLineCorrections = normalizeLineByLineCorrections({
+    lineByLineCorrections: data?.lineByLineCorrections,
+    sentenceUpgrades: data?.sentenceUpgrades,
+    grammaticalErrors: data?.grammaticalErrors,
+    vocabUpgrades: data?.vocabUpgrades,
+    essayText: params.essayText,
+    taskType: testType
+  });
+
+  const verifiedModelAnswerBand9 = verifyModelAnswerMatchesTask({
+    modelAnswer: data?.modelAnswerBand9 || data?.betterAnswerBand8 || '',
+    taskPrompt: params.taskPrompt,
+    taskType: testType,
+    visualDataSummary: params.visualDataSummary
+  });
+
   return {
     isValidAttempt: true,
     assessmentStatus: 'evaluated',
@@ -186,7 +271,9 @@ export function parseAIMockWritingResponse(params: {
     weaknesses: Array.isArray(data?.weaknesses) ? data.weaknesses : [],
     vocabUpgrades: Array.isArray(data?.vocabUpgrades) ? data.vocabUpgrades : [],
     grammaticalErrors: Array.isArray(data?.grammaticalErrors) ? data.grammaticalErrors : [],
-    betterAnswerBand8: typeof data?.betterAnswerBand8 === 'string' ? data.betterAnswerBand8 : '',
+    lineByLineCorrections,
+    modelAnswerBand9: verifiedModelAnswerBand9,
+    betterAnswerBand8: verifiedModelAnswerBand9 || '',
     verdict:
       typeof data?.verdict === 'string' && data.verdict.trim()
         ? data.verdict
@@ -210,6 +297,10 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
   onShowToast
 }) => {
   const [testType, setTestType] = useState<'task2' | 'task1' | 'speaking'>('task2');
+  const [selectedTask1PromptId, setSelectedTask1PromptId] = useState<string>(() => {
+    const persisted = loadActiveLabDrafts().writingTask1PromptId;
+    return persisted || 'renewable_chart';
+  });
   const [prompt, setPrompt] = useState(initialPrompt || 'Some people believe that university education should be free for all citizens. To what extent do you agree or disagree?');
   const [essayText, setEssayText] = useState(() => {
     if (initialText) return initialText;
@@ -415,6 +506,10 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
+      const task1VisualData =
+        testType === 'task1' ? buildTask1StudioVisualPayload(selectedTask1PromptId) : undefined;
+      const visualDataSummary = task1VisualData ? serializeTask1VisualData(task1VisualData) : '';
+
       const resp = await withBarnabyThinking(
         () =>
           fetch('/api/evaluate-writing', {
@@ -423,7 +518,8 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
             body: JSON.stringify({
               essayText,
               prompt,
-              testType
+              testType,
+              task1VisualData
             })
           }),
         'ai_mock_writing'
@@ -434,7 +530,10 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
         httpOk: resp.ok,
         httpStatus: resp.status,
         data,
-        testType
+        testType,
+        taskPrompt: prompt,
+        essayText,
+        visualDataSummary
       });
     } catch {
       result = {
@@ -733,7 +832,10 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
           compact
           externalDraft={essayText}
           onExternalDraftChange={setEssayText}
-          onPromptSelect={(text) => setPrompt(text)}
+          onPromptSelect={(text, promptId) => {
+            setPrompt(text);
+            setSelectedTask1PromptId(promptId);
+          }}
           onShowToast={onShowToast}
         />
       )}
@@ -1126,28 +1228,101 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
             </div>
           )}
 
-          {/* Band 8+ Benchmark Model Answer */}
-          {evaluation.betterAnswerBand8 && (
-            <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl space-y-5 border border-indigo-800/40">
+          {/* Line-by-Line Corrections */}
+          {isWritingEvaluationComplete &&
+            Array.isArray(evaluation.lineByLineCorrections) &&
+            evaluation.lineByLineCorrections.length > 0 && (
+              <div
+                data-testid="aimock-line-by-line-corrections"
+                className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-base">Line-by-Line Corrections</h4>
+                    <p className="text-xs text-slate-500">
+                      Every sentence losing marks — original sentence, corrected Band 8.5+ version, and one-line reason.
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-slate-500">
+                    {evaluation.lineByLineCorrections.length} sentence{evaluation.lineByLineCorrections.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {evaluation.lineByLineCorrections.map((item, idx) => (
+                    <div
+                      key={item.id || `aimock-lbl-${idx}`}
+                      className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono font-bold text-slate-500">Line #{idx + 1}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
+                          {item.criterion}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 space-y-1">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                            Your Sentence
+                          </div>
+                          <p className="text-xs text-slate-800 leading-relaxed">{item.studentSentence}</p>
+                        </div>
+                        <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                            Corrected Version
+                          </div>
+                          <p className="text-xs font-semibold text-slate-900 leading-relaxed">
+                            {item.correctedSentence}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-700 leading-relaxed">
+                        <span className="font-bold text-emerald-900 mr-1.5">Reason:</span>
+                        {item.oneLineReason}
+                      </p>
+                      {Array.isArray(item.changes) && item.changes.length > 1 && (
+                        <ul className="pt-2 border-t border-slate-200 space-y-1 text-[11px] text-slate-600">
+                          {item.changes.map((ch, cIdx) => (
+                            <li key={`aimock-ch-${idx}-${cIdx}`}>
+                              <span className="font-mono font-bold text-emerald-800 mr-1">[{ch.criterion}]</span>
+                              <span className="line-through text-rose-700">"{ch.original}"</span>
+                              <span className="mx-1 text-emerald-800 font-semibold">→ "{ch.corrected}"</span>
+                              <span>— {ch.oneLineReason}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+          {/* Task-Matched Band 9.0 Exemplar Model Answer (Hidden if unavailable or mismatched) */}
+          {(evaluation.modelAnswerBand9 || evaluation.betterAnswerBand8) && (
+            <div
+              data-testid="aimock-band9-model-section"
+              className="bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl space-y-5 border border-indigo-800/40"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold font-mono uppercase">
-                      Band 8.5+ Benchmark
+                      Band 9.0 Exemplar
                     </span>
-                    <span className="text-xs text-blue-200 font-mono">Senior Examiner Model</span>
+                    <span className="text-xs text-blue-200 font-mono">Task-Matched Senior Examiner Model</span>
                   </div>
                   <h4 className="text-lg sm:text-xl font-extrabold text-white mt-1">
-                    Practice Better Answer Demonstration
+                    Band 9.0 Exemplar Model Response
                   </h4>
                   <p className="text-xs text-slate-300">
-                    Observe high-level cohesive discourse, natural topic collocations, and grammatical range.
+                    Written directly for this exact task prompt to demonstrate Band 9.0 coherence, lexical precision, and grammatical control.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
                   <button
-                    onClick={() => handlePlayModelAudio(evaluation.betterAnswerBand8!)}
+                    onClick={() => handlePlayModelAudio((evaluation.modelAnswerBand9 || evaluation.betterAnswerBand8)!)}
                     className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95"
                   >
                     {isPlayingModelAudio ? (
@@ -1164,7 +1339,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
                   </button>
 
                   <button
-                    onClick={() => handleCopyModelAnswer(evaluation.betterAnswerBand8!)}
+                    onClick={() => handleCopyModelAnswer((evaluation.modelAnswerBand9 || evaluation.betterAnswerBand8)!)}
                     className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/20 transition flex items-center gap-1.5 active:scale-95"
                   >
                     {copiedModelAnswer ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
@@ -1174,7 +1349,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
               </div>
 
               <div className="p-5 rounded-2xl bg-white/5 border border-white/10 text-xs sm:text-sm text-slate-200 leading-relaxed font-serif whitespace-pre-wrap">
-                {evaluation.betterAnswerBand8}
+                {evaluation.modelAnswerBand9 || evaluation.betterAnswerBand8}
               </div>
             </div>
           )}

@@ -12,6 +12,49 @@ import {
 } from 'lucide-react';
 import { IELTS_BAND_DESCRIPTORS, DescriptorCriterion } from '../../data/bandDescriptorsData';
 import { soundManager } from '../../utils/audioEffects';
+import { useLearnBanglaToggle } from '../../utils/learnBanglaPreferenceStore';
+import { LearnBanglaToggleBar } from '../learn/LearnBanglaToggleBar';
+
+const BANGLA_CRITERION_EXPLANATIONS: Record<
+  string,
+  { whatItAsks: string; bdMistake: string; example: string }
+> = {
+  TR: {
+    whatItAsks: 'প্রশ্নের সব অংশের ওপর সুস্পষ্ট অবস্থান নিয়ে যুক্তি ও বাস্তব উদাহরণ দিয়ে কমপক্ষে ২৫০ শব্দে উত্তর দেওয়া হয়েছে কিনা তা দেখা হয়।',
+    bdMistake: 'মুখস্থ টেমপ্লেট দিয়ে প্রবন্ধ শুরু করা এবং একই অনুচ্ছেদে একগাদা পয়েন্ট লিখে কোনোটিরই গভীর ব্যাখ্যা না দেওয়া।',
+    example: 'প্রতিটি Body প্যারাগ্রাফে ১টি মূল আইডিয়া → কারণ → নির্দিষ্ট উদাহরণ ("For instance, Dhaka Metro Rail...") দিয়ে বিস্তারিত লিখুন।'
+  },
+  TA: {
+    whatItAsks: 'Task 1-এ গ্রাফ/ম্যাপ/প্রক্রিয়ার মূল চিত্র (Overview) এবং সঠিক ডেটা তুলনা করে বস্তুনিষ্ঠ বর্ণনা দেওয়া হয়েছে কিনা দেখা হয়।',
+    bdMistake: 'Overview প্যারাগ্রাফ বাদ দেওয়া অথবা চার্টের বাইরে থেকে মনগড়া কারণ ব্যাখ্যা করা।',
+    example: 'Overview: "Overall, renewable energy climbed across all nations while coal declined." (এখানে সংখ্যা দেবেন না)।'
+  },
+  CC: {
+    whatItAsks: 'প্যারাগ্রাফগুলোর ভেতরে ও এক বাক্য থেকে পরের বাক্যে যুক্তির স্বাভাবিক প্রবাহ ও সংযোগ আছে কিনা দেখা হয়।',
+    bdMistake: 'প্রতিটি বাক্যের শুরুতে যান্ত্রিকভাবে "Furthermore, Moreover, Besides" বসানো।',
+    example: '"Besides" বারবার না লিখে "This trend...", "Such policies..."-এর মতো reference word ব্যবহার করুন।'
+  },
+  LR: {
+    whatItAsks: 'বিষয়ভিত্তিক নির্ভুল শব্দ, স্বাভাবিক collocation এবং নির্ভুল বানান ব্যবহারের ক্ষমতা যাচাই করা হয়।',
+    bdMistake: 'বাক্যের সাথে না মিলিয়ে কঠিন ও পুরনো GRE শব্দ ("plethora / ubiquitous") জোর করে ঢোকানো এবং "government / accommodation"-এর মতো বানান ভুল করা।',
+    example: '"car smoke"-এর বদলে "automobile emissions" বা "big problem"-এর বদলে "pressing challenge" লিখুন।'
+  },
+  GRA: {
+    whatItAsks: 'বিভিন্ন ধরনের সরল, যৌগিক ও জটিল বাক্য (Complex clauses, conditionals, passive voice) কতটা নির্ভুলভাবে লিখছেন ও বলছেন তা দেখা হয়।',
+    bdMistake: 'কঠিন বাক্য বানাতে গিয়ে অযথা দীর্ঘ বাক্যে Subject-Verb agreement, article বা comma splice ভুল করা।',
+    example: '"Although congestion persists, electric buses offer immediate relief." — ছোট অথচ নিখুঁত complex sentence।'
+  },
+  FC: {
+    whatItAsks: 'কথা বলার সময় অযথা দীর্ঘ বিরতি বা পুনরাবৃত্তি ছাড়া সাবলীলভাবে আইডিয়া এগিয়ে নেওয়ার দক্ষতা দেখা হয়।',
+    bdMistake: 'প্রশ্নের উত্তর ভেবে বের করার সময় বারবার "umm / basically / actually" বলা বা Part 2-এ ১ মিনিটের আগেই থেমে যাওয়া।',
+    example: 'ভাবার জন্য সময় নিতে চাইলে স্বাভাবিকভাবে বলুন: "That is an interesting angle; let me think for a second..."'
+  },
+  PR: {
+    whatItAsks: 'আপনার ইংরেজি উচ্চারণ, স্বরভঙ্গি (intonation) এবং শব্দের stress পরীক্ষকের জন্য কতটা স্পষ্ট ও সহজবোধ্য তা যাচাই করা হয়।',
+    bdMistake: 'কৃত্রিম বিদেশি অ্যাকসেন্ট নকল করতে গিয়ে উচ্চারণ জড়তাপূর্ণ করা এবং "P/F" বা "V/B" ধ্বনি ও "-s / -ed" বাদ পড়া।',
+    example: 'নিজের স্বাভাবিক স্পষ্ট উচ্চারণে শব্দের সঠিক অংশে stress (যেমন "de-VEL-op-ment") বজায় রাখুন।'
+  }
+};
 
 interface BandDescriptorsPageProps {
   onBack: () => void;
@@ -21,6 +64,7 @@ interface BandDescriptorsPageProps {
 export const BandDescriptorsPage: React.FC<BandDescriptorsPageProps> = ({ onBack, onShowToast }) => {
   const [selectedCriterionCode, setSelectedCriterionCode] = useState<string>('TR');
   const [selectedBand, setSelectedBand] = useState<number>(7);
+  const [showBangla, , toggleBangla] = useLearnBanglaToggle();
 
   const activeCriterion: DescriptorCriterion =
     IELTS_BAND_DESCRIPTORS.find((c) => c.criterionCode === selectedCriterionCode) ||
@@ -177,6 +221,32 @@ export const BandDescriptorsPage: React.FC<BandDescriptorsPageProps> = ({ onBack
             {activeCriterion.commonMistakeThatKeepsYouAtBand6}
           </p>
         </div>
+
+        {/* Toggleable Bangla Explanation Layer */}
+        <LearnBanglaToggleBar showBangla={showBangla} onToggle={toggleBangla} compact />
+
+        {showBangla && BANGLA_CRITERION_EXPLANATIONS[activeCriterion.criterionCode] && (
+          <div
+            data-testid={`descriptor-bangla-${activeCriterion.criterionCode}`}
+            className="rounded-2xl bg-[#FEF6E8]/75 border border-[#F4A62A]/50 p-4 sm:p-5 space-y-2 text-xs text-[#0E1F1E] leading-relaxed"
+          >
+            <div className="font-mono font-bold uppercase tracking-wider text-[11px] text-[#0F4C45]">
+              বাংলা ব্যাখ্যা · {activeCriterion.criterionName}
+            </div>
+            <p>
+              <strong className="text-[#0F4C45]">মূল্যায়নে কী দেখা হয়: </strong>
+              {BANGLA_CRITERION_EXPLANATIONS[activeCriterion.criterionCode].whatItAsks}
+            </p>
+            <p>
+              <strong className="text-[#9B6314]">বাংলাদেশী শিক্ষার্থীদের সাধারণ ভুল: </strong>
+              {BANGLA_CRITERION_EXPLANATIONS[activeCriterion.criterionCode].bdMistake}
+            </p>
+            <p>
+              <strong className="text-[#0F4C45]">উদাহরণ: </strong>
+              {BANGLA_CRITERION_EXPLANATIONS[activeCriterion.criterionCode].example}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

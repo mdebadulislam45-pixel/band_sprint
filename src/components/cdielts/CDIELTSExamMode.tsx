@@ -1381,11 +1381,45 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     const lBand = lEval.band;
     const rBand = rEval.band;
 
+    const rawSet = currentSet as unknown as {
+      task1?: {
+        chartTitle?: string;
+        chartSubtitle?: string;
+        unit?: string;
+        units?: string;
+        categories?: string[];
+        series?: Array<{ name?: string; label?: string; values?: Array<number | string>; data?: Array<number | string> }>;
+        tableSummary?: Array<Record<string, any> | string>;
+        tableHeaders?: string[];
+        tableRows?: Array<Array<string | number>>;
+        mapFeatures?: Array<Record<string, any> | string>;
+        processTitle?: string;
+        processSteps?: Array<string | { step?: string; label?: string; detail?: string }>;
+        bulletPoints?: string[];
+        letterType?: string;
+        visualSummary?: string;
+        visualData?: any;
+      };
+    };
+    const task1VisualData = rawSet.task1 || null;
+    const task1BulletPoints = Array.isArray(rawSet.task1?.bulletPoints)
+      ? rawSet.task1.bulletPoints
+      : undefined;
+    const resolvedTask1Prompt =
+      currentSet.task1Prompt ||
+      'Summarise the main features of the statistical chart and make comparisons where relevant. Write at least 150 words.';
+
     const writingEvaluation = evaluateCDIELTSWritingSuite(
       task1Essay,
       task2Essay,
-      currentSet.task1Prompt || 'Summarise the main features of the statistical chart and make comparisons where relevant. Write at least 150 words.',
-      currentSet.writingPrompt
+      resolvedTask1Prompt,
+      currentSet.writingPrompt,
+      {
+        task1ModelCandidate: currentSet.task1Model,
+        task2ModelCandidate: currentSet.modelEssay,
+        task1VisualData,
+        task1BulletPoints
+      }
     );
 
     const wBand =
@@ -1406,8 +1440,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       task1WordCount,
       task1Essay,
       task2Essay,
-      task1Prompt: currentSet.task1Prompt || 'Summarise the main features of the statistical chart and make comparisons where relevant. Write at least 150 words.',
+      task1Prompt: resolvedTask1Prompt,
       writingPrompt: currentSet.writingPrompt,
+      task1Type: currentSet.task1Type,
+      task1VisualData,
+      task1BulletPoints,
+      task1ModelCandidate: currentSet.task1Model,
+      task2ModelCandidate: currentSet.modelEssay,
       writingEvaluation,
       examType: 'partial_lrw' as const,
       completedSkills: {

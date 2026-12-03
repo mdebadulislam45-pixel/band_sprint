@@ -15,6 +15,12 @@ import {
   roundOfficialIELTSBand
 } from './src/utils/scoringIntegrity.ts';
 import {
+  normalizeLineByLineCorrections,
+  repairCorrectedSentence,
+  serializeTask1VisualData,
+  verifyModelAnswerMatchesTask
+} from './src/utils/writingFeedbackIntegrity.ts';
+import {
   VERIFIED_FALLBACK_TEXT_MODEL,
   VERIFIED_TEXT_FALLBACK_CHAIN,
   classifyGeminiError,
@@ -138,16 +144,15 @@ function getPort(): number {
     const parsed = parseInt(process.env.APP_PORT, 10);
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
-  // In production (Cloud Run), process.env.PORT is injected by Cloud Run (e.g. 8080) for deployment health checks & ingress
-  if (process.env.NODE_ENV === 'production' && process.env.PORT) {
+  // In AI Studio dev environment, Nginx proxies NGINX_PORT (8080) -> port 3000 while NODE_ENV=development.
+  const isAiStudioDevProxy =
+    process.env.NODE_ENV === 'development' &&
+    Boolean(process.env.NGINX_PORT) &&
+    process.env.PORT === process.env.NGINX_PORT;
+  if (process.env.PORT && !isAiStudioDevProxy) {
     const parsed = parseInt(process.env.PORT, 10);
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
-  if (process.env.PORT && process.env.PORT !== '8080') {
-    const parsed = parseInt(process.env.PORT, 10);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  // In AI Studio dev environment, Nginx proxies port 8080 -> port 3000.
   return 3000;
 }
 
@@ -3978,12 +3983,36 @@ app.post('/api/evaluate-writing', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required to evaluate writing. Please sign in.' });
     }
 
-    const { essayText, prompt, testType = 'task2' } = req.body || {};
+    const {
+      essayText,
+      prompt,
+      testType = 'task2',
+      task1VisualData,
+      visualSummary,
+      task1BulletPoints,
+      task1LetterType
+    } = req.body || {};
     const cleanEssay = typeof essayText === 'string' ? essayText.trim() : '';
     const normalizedTaskType: 'task1' | 'task2' = testType === 'task1' ? 'task1' : 'task2';
     const minWritingWords = normalizedTaskType === 'task1' ? 30 : 50;
     const targetWords = normalizedTaskType === 'task1' ? 150 : 250;
     const textSignals = analyzeTextQualitySignals(cleanEssay);
+    const task1BulletList = Array.isArray(task1BulletPoints) ? task1BulletPoints : undefined;
+    const visualContext =
+      normalizedTaskType === 'task1'
+        ? serializeTask1VisualData({
+            ...(task1VisualData && typeof task1VisualData === 'object' ? task1VisualData : {}),
+            visualSummary:
+              typeof visualSummary === 'string' && visualSummary.trim()
+                ? visualSummary.trim()
+                : task1VisualData?.visualSummary,
+            bulletPoints: task1BulletList || task1VisualData?.bulletPoints,
+            letterType:
+              typeof task1LetterType === 'string' && task1LetterType.trim()
+                ? task1LetterType.trim()
+                : task1VisualData?.letterType
+          })
+        : '';
 
     if (textSignals.wordCount < minWritingWords || textSignals.isGibberish) {
       return res.json({
@@ -4012,7 +4041,9 @@ app.post('/api/evaluate-writing', async (req, res) => {
         ],
         vocabUpgrades: [],
         grammaticalErrors: [],
+        lineByLineCorrections: [],
         betterAnswerBand8: '',
+        modelAnswerBand9: null,
         verdict: 'Not assessed due to insufficient or unintelligible text.',
         isEstimated: true
       });
@@ -4052,7 +4083,8 @@ app.post('/api/evaluate-writing', async (req, res) => {
       type: 'writing',
       essayText: cleanEssay,
       testType: normalizedTaskType,
-      prompt: prompt || ''
+      prompt: prompt || '',
+      visualContext
     });
     const requestHash = crypto.createHash('sha256').update(inputHashString).digest('hex');
 
@@ -4080,10 +4112,18 @@ CRITICAL ANTI-INFLATION RULES:
 - Band 8.0–9.0: Thorough, sophisticated, precise, virtually error-free.
 - Explain WHY each identified weakness lowers the criterion band BEFORE offering actionable fixes.
 - Under "sentenceUpgrades", extract 3 to 5 weak sentences VERBATIM from the candidate's essay (if the essay has fewer than 3 weak sentences, extract the weakest available verbatim sentences), each paired with a concise "flawTag" (e.g., "Comma splice", "Informal register", "Unclear pronoun reference", "Mechanical linker", "Weak thesis focus") and a natural Band 8.5+ "band85Rewrite".
+- Under "lineByLineCorrections", inspect EVERY single sentence in the candidate's response one by one — never sample only a few sentences or skip any sentence with an error. Check EVERY occurrence of "there", "their", and "they're" (possessive "there" before a noun such as "spend most of there time" -> "their time" or "in there future careers" -> "their future careers" is always an error). Check subject-verb agreement for EVERY finite verb, including gerund-phrase subjects (e.g., "playing team sports teach students" -> "teaches"), relative clauses, and singular/plural subjects. Also check possessive apostrophes (e.g., "students health" -> "students' health"), other homophones ("then"/"than", "affect"/"effect", "loose"/"lose"), comma splices, article errors (a/an/the), spelling, punctuation/capitalization, awkward word choice, Coherence & Cohesion (CC), and Task Achievement/Response (${normalizedTaskType === 'task1' ? 'TA' : 'TR'}) flaws. Before finalizing, re-scan every sentence so ZERO error sentences are omitted and heading count equals the exact number of error sentences. Every "correctedSentence" MUST fix ALL errors in that sentence so ZERO original errors remain. For every sentence that contains an error or loses marks, return:
+  * "studentSentence": exact verbatim sentence from the essay
+  * "correctedSentence": fully error-free Band 8.5+ rewrite with ALL grammar, spelling, punctuation, and word-choice errors fixed
+  * "oneLineReason": concise ONE-LINE summary explaining why the original lost marks and what changed
+  * "criterion": "${normalizedTaskType === 'task1' ? 'TA' : 'TR'}" | "CC" | "LR" | "GRA"
+  * "category": "task" | "cohesion" | "lexical" | "grammar"
+  * "changes": array listing EVERY individual error fixed in this sentence (each with "original", "corrected", "oneLineReason", "criterion", "category") — required whenever a sentence contains multiple errors
+- Under "modelAnswerBand9" (and duplicate to "betterAnswerBand8"), write a complete Band 9.0 exemplar model response (${normalizedTaskType === 'task1' ? '150–210 words' : '250–310 words'}) answering THIS EXACT prompt${visualContext ? ' and using ONLY the figures/facts present in the Task 1 visual data below' : ''}. Never switch topics or invent unrelated data; if insufficient prompt/visual context is available to produce an accurate task-specific model, return an empty string "".
 - Under "barnabyVerdict", write 1–2 honest, analytical sentences in Barnaby's calm, strategic voice (ZERO emojis, maximum ONE exclamation mark, no generic praise) summarizing the single highest-leverage fix.
-- Only list grammaticalErrors, vocabUpgrades, and sentenceUpgrades that ACTUALLY APPEAR verbatim in the candidate's essay. Never invent errors or phrases the candidate did not write.
+- Only list grammaticalErrors, vocabUpgrades, lineByLineCorrections, and sentenceUpgrades that ACTUALLY APPEAR verbatim in the candidate's essay. Never invent errors or phrases the candidate did not write.
 
-Candidate prompt: ${prompt || 'Academic prompt'}
+Candidate prompt: ${prompt || 'Academic prompt'}${visualContext ? `\n\nTask 1 visual / task data:\n${visualContext}` : ''}
 
 Candidate response (${textSignals.wordCount} words, recommended target ${targetWords} words):
 ${cleanEssay}`;
@@ -4114,6 +4154,34 @@ ${cleanEssay}`;
               graComment: { type: Type.STRING },
               strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
               weaknesses: { type: Type.ARRAY, items: { type: Type.STRING } },
+              lineByLineCorrections: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    studentSentence: { type: Type.STRING },
+                    correctedSentence: { type: Type.STRING },
+                    oneLineReason: { type: Type.STRING },
+                    criterion: { type: Type.STRING, enum: ['TA', 'TR', 'CC', 'LR', 'GRA'] },
+                    category: { type: Type.STRING, enum: ['grammar', 'lexical', 'cohesion', 'task'] },
+                    changes: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          original: { type: Type.STRING },
+                          corrected: { type: Type.STRING },
+                          oneLineReason: { type: Type.STRING },
+                          criterion: { type: Type.STRING, enum: ['TA', 'TR', 'CC', 'LR', 'GRA'] },
+                          category: { type: Type.STRING, enum: ['grammar', 'lexical', 'cohesion', 'task'] }
+                        },
+                        required: ['original', 'corrected', 'oneLineReason']
+                      }
+                    }
+                  },
+                  required: ['studentSentence', 'correctedSentence', 'oneLineReason']
+                }
+              },
               sentenceUpgrades: {
                 type: Type.ARRAY,
                 items: {
@@ -4154,6 +4222,7 @@ ${cleanEssay}`;
                   required: ['observed', 'corrected', 'explanation']
                 }
               },
+              modelAnswerBand9: { type: Type.STRING },
               betterAnswerBand8: { type: Type.STRING },
               verdict: { type: Type.STRING }
             },
@@ -4278,6 +4347,23 @@ ${cleanEssay}`;
         )
       );
 
+      const verifiedModelAnswerBand9 = verifyModelAnswerMatchesTask({
+        modelAnswer: parsed.modelAnswerBand9 || parsed.betterAnswerBand8 || '',
+        taskPrompt: typeof prompt === 'string' ? prompt : '',
+        taskType: normalizedTaskType,
+        visualDataSummary: visualContext,
+        bulletPoints: task1BulletList
+      });
+
+      const lineByLineCorrections = normalizeLineByLineCorrections({
+        lineByLineCorrections: parsed.lineByLineCorrections,
+        sentenceUpgrades: normalizedSentenceUpgrades,
+        grammaticalErrors: parsed.grammaticalErrors,
+        vocabUpgrades: parsed.vocabUpgrades,
+        essayText: cleanEssay,
+        taskType: normalizedTaskType
+      });
+
       return {
         _httpStatus: 200,
         payload: {
@@ -4309,6 +4395,9 @@ ${cleanEssay}`;
             }
           },
           sentenceUpgrades: normalizedSentenceUpgrades,
+          lineByLineCorrections,
+          modelAnswerBand9: verifiedModelAnswerBand9,
+          betterAnswerBand8: verifiedModelAnswerBand9 || '',
           barnabyVerdict: safeBarnabyVerdict,
           lowestCriterion: writingLowestCandidates[0].label,
           calibrationNotes: validated.calibrationNotes,
@@ -6212,7 +6301,16 @@ export function handleGetSpeakingPilot(req: express.Request, res: express.Respon
 
   try {
     const examSet = convertAiDraftToSpeakingMockSet(draft);
-    r// ==========================================
+    return res.json({ success: true, examSet });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message || 'Failed to convert speaking draft to mock set.' });
+  }
+}
+
+app.get('/api/ai/speaking/pilot/:id', handleGetSpeakingPilot);
+app.get('/api/ai/speaking-pilot/:id', handleGetSpeakingPilot);
+
+// ==========================================
 // Phase 5.5H.12F.3: Modular Admin AI Draft Review Router
 // ==========================================
 export {
@@ -6226,20 +6324,7 @@ export {
   handleAdminApproveAiDraft,
   handleAdminRejectAiDraft
 };
-app.use('/api', createAdminDraftRouter(requireAdminAuth));.rejectionReason = reasonCheck.sanitized;
-
-    const saved = serverDb.saveAiDraftExam(draft);
-
-    return res.status(200).json({
-      success: true,
-      draft: sanitizeAdminDraftDetail(saved)
-    });
-  } finally {
-    inFlightAdminDraftReviewLocks.delete(draftId);
-  }
-}
-
-app.post('/api/admin/ai-drafts/:id/reject', handleAdminRejectAiDraft);
+app.use('/api', createAdminDraftRouter(requireAdminAuth));
 
 // ==========================================
 // Phase A: Modular Admin Content Pipeline & Question Feedback Router
@@ -6288,7 +6373,17 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
       });
     }
 
-    const { essayText, taskType, examFormat, promptText, targetBand } = req.body || {};
+    const {
+      essayText,
+      taskType,
+      examFormat,
+      promptText,
+      targetBand,
+      task1VisualData,
+      task1BulletPoints,
+      task1LetterType,
+      task1VisualSummary
+    } = req.body || {};
     const cleanEssay = typeof essayText === 'string' ? essayText.trim() : '';
     const deepSignals = analyzeTextQualitySignals(cleanEssay);
     const words = cleanEssay.split(/\s+/).filter(Boolean);
@@ -6356,12 +6451,29 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
     const minWords = normalizedTaskType === 1 ? 150 : 250;
     const goalBand = typeof targetBand === 'number' && targetBand >= 5 && targetBand <= 9 ? targetBand : 8.0;
     const safePrompt = typeof promptText === 'string' && promptText.trim() ? promptText.trim().slice(0, 1200) : `IELTS ${normalizedFormat} Writing Task ${normalizedTaskType}`;
+    const deepBulletList = Array.isArray(task1BulletPoints) ? task1BulletPoints : undefined;
+    const deepVisualContext =
+      normalizedTaskType === 1
+        ? serializeTask1VisualData({
+            ...(task1VisualData && typeof task1VisualData === 'object' ? task1VisualData : {}),
+            visualSummary:
+              typeof task1VisualSummary === 'string' && task1VisualSummary.trim()
+                ? task1VisualSummary.trim()
+                : task1VisualData?.visualSummary,
+            bulletPoints: deepBulletList || task1VisualData?.bulletPoints,
+            letterType:
+              typeof task1LetterType === 'string' && task1LetterType.trim()
+                ? task1LetterType.trim()
+                : task1VisualData?.letterType
+          })
+        : '';
 
     const aiOutcome = await generateContentWithFallback({
       apiKey,
       contents: [
         `Evaluate the following IELTS ${normalizedFormat} Writing Task ${normalizedTaskType} response.`,
         `Prompt: ${safePrompt}`,
+        ...(deepVisualContext ? [`Task 1 Visual / Prompt Data (use ONLY these figures and facts):\n${deepVisualContext}`] : []),
         `Word Count: ${words.length} (recommended minimum: ${minWords})`,
         `Candidate Target Band: ${goalBand.toFixed(1)}`,
         `--- CANDIDATE ESSAY ---`,
@@ -6370,10 +6482,12 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
         `Instructions:
 1. Score strictly and HONESTLY against IELTS 1.0–9.0 public descriptors for TA/TR (taScore), CC (ccScore), LR (lrScore), and GRA (graScore) in 0.5 increments. Never inflate weak, off-topic, repetitive, or memorized essays; score as low as 1.0–4.5 when warranted.
 2. Score each of the 4 criteria independently (strong grammar must not hide weak Task Achievement/Response).
-3. Inspect every major sentence in the essay (up to 10 sentences). For sentences with weaknesses, set category to "grammar", "lexical", or "cohesion", provide exact original sentence, concise errorTitle, identifiedIssue, a Band 8.5+ suggestedCorrection, rationaleEn (clear English examiner coaching), and rationaleBn (natural Bengali / বাংলা explanation). Mark strong sentences as "clean".
-4. Under "sentenceUpgrades", extract 3 to 5 weak sentences VERBATIM from the candidate's essay, each paired with a specific "flawTag" (e.g. "Comma splice", "Informal register", "Unclear pronoun reference", "Mechanical linker") and a natural Band 8.5+ "band85Rewrite".
-5. Under "barnabyVerdict", write 1–2 sentences in Barnaby's honest, analytical voice (ZERO emojis, maximum ONE exclamation mark, no generic praise) summarizing the single highest-leverage fix.
-6. Provide 2-4 upgradedModelParagraphs pairing each original paragraph with its Band 8.5+ rewritten paragraph.`
+3. Inspect EVERY sentence in the essay one by one (never sample only a subset). Check every occurrence of "there", "their", and "they're" (e.g. "spend most of there time" -> "their time", "in there future careers" -> "their future careers"), subject-verb agreement for every finite verb including gerund-phrase subjects (e.g. "playing team sports teach students" -> "teaches"), possessive apostrophes, other homophones, comma splices, article errors, spelling, punctuation, and awkward word choice. For sentences with errors or weaknesses, set category to "grammar", "lexical", or "cohesion", provide exact original sentence, concise errorTitle, identifiedIssue, a completely error-free Band 8.5+ suggestedCorrection (fixing ALL errors in that sentence without leaving any original mistake), rationaleEn (clear English examiner coaching), and rationaleBn (natural Bengali / বাংলা explanation). Mark only genuinely error-free sentences as "clean".
+4. Under "lineByLineCorrections", return EVERY sentence in the essay that contains an error or loses marks across TA/TR, CC, LR, or GRA, then re-scan sentence by sentence to confirm zero error sentences are missing so heading count equals total error sentences: exact verbatim "studentSentence", completely error-free Band 8.5+ "correctedSentence" that fixes ALL errors without retaining any original error, concise "oneLineReason", "criterion" ("${normalizedTaskType === 1 ? 'TA' : 'TR'}" | "CC" | "LR" | "GRA"), "category" ("grammar" | "lexical" | "cohesion" | "task"), and "changes" (an array listing each individual change with "original", "corrected", "oneLineReason", "criterion", "category" whenever a sentence has multiple errors).
+5. Under "sentenceUpgrades", extract 3 to 5 weak sentences VERBATIM from the candidate's essay, each paired with a specific "flawTag" (e.g. "Comma splice", "Informal register", "Unclear pronoun reference", "Mechanical linker") and a natural Band 8.5+ "band85Rewrite".
+6. Under "barnabyVerdict", write 1–2 sentences in Barnaby's honest, analytical voice (ZERO emojis, maximum ONE exclamation mark, no generic praise) summarizing the single highest-leverage fix.
+7. Provide 2-4 upgradedModelParagraphs pairing each original paragraph from THIS essay with its Band 8.5+ rewritten paragraph.
+8. Under "modelAnswerBand9", write a complete Band 9.0 exemplar model response (${normalizedTaskType === 1 ? '150–210 words' : '250–310 words'}) directly answering THIS EXACT prompt${deepVisualContext ? ' and grounded strictly in the Task 1 visual data above' : ''}. Never switch topics or invent facts; return empty string "" if prompt context is insufficient.`
       ].join('\n\n'),
       config: {
         systemInstruction: buildEvaluatorSystemInstruction(
@@ -6394,6 +6508,35 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
             graSummary: { type: Type.STRING },
             cefrLevel: { type: Type.STRING },
             barnabyVerdict: { type: Type.STRING },
+            modelAnswerBand9: { type: Type.STRING },
+            lineByLineCorrections: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  studentSentence: { type: Type.STRING },
+                  correctedSentence: { type: Type.STRING },
+                  oneLineReason: { type: Type.STRING },
+                  criterion: { type: Type.STRING, enum: ['TA', 'TR', 'CC', 'LR', 'GRA'] },
+                  category: { type: Type.STRING, enum: ['grammar', 'lexical', 'cohesion', 'task'] },
+                  changes: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        original: { type: Type.STRING },
+                        corrected: { type: Type.STRING },
+                        oneLineReason: { type: Type.STRING },
+                        criterion: { type: Type.STRING, enum: ['TA', 'TR', 'CC', 'LR', 'GRA'] },
+                        category: { type: Type.STRING, enum: ['grammar', 'lexical', 'cohesion', 'task'] }
+                      },
+                      required: ['original', 'corrected', 'oneLineReason']
+                    }
+                  }
+                },
+                required: ['studentSentence', 'correctedSentence', 'oneLineReason']
+              }
+            },
             sentenceUpgrades: {
               type: Type.ARRAY,
               items: {
@@ -6526,13 +6669,22 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
           const validCat = ['grammar', 'lexical', 'cohesion', 'clean'].includes(ann?.category)
             ? ann.category
             : 'clean';
+          const origSentence = typeof ann?.sentence === 'string' ? ann.sentence.trim() : '';
+          const rawSuggested = typeof ann?.suggestedCorrection === 'string' ? ann.suggestedCorrection.trim() : undefined;
+          const repairedSuggested = rawSuggested && validCat !== 'clean'
+            ? repairCorrectedSentence({
+                candidateCorrected: rawSuggested,
+                studentSentence: origSentence,
+                taskType: normalizedTaskType
+              }).repairedSentence
+            : rawSuggested;
           return {
             id: `gem_ann_${Date.now()}_${idx}`,
-            sentence: typeof ann?.sentence === 'string' ? ann.sentence.trim() : '',
+            sentence: origSentence,
             category: validCat,
             errorTitle: typeof ann?.errorTitle === 'string' ? ann.errorTitle.trim() : undefined,
             identifiedIssue: typeof ann?.identifiedIssue === 'string' ? ann.identifiedIssue.trim() : undefined,
-            suggestedCorrection: typeof ann?.suggestedCorrection === 'string' ? ann.suggestedCorrection.trim() : undefined,
+            suggestedCorrection: repairedSuggested,
             rationaleEn: typeof ann?.rationaleEn === 'string' ? ann.rationaleEn.trim() : undefined,
             rationaleBn: typeof ann?.rationaleBn === 'string' ? ann.rationaleBn.trim() : undefined
           };
@@ -6606,6 +6758,24 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
     const lrSummaryText = String(parsed.lrSummary || 'Evaluated against IELTS Lexical Resource descriptors.');
     const graSummaryText = String(parsed.graSummary || 'Evaluated against IELTS Grammatical Range & Accuracy descriptors.');
 
+    const verifiedDeepModelAnswer = verifyModelAnswerMatchesTask({
+      modelAnswer: parsed.modelAnswerBand9 || parsed.betterAnswerBand8 || '',
+      taskPrompt: safePrompt,
+      taskType: normalizedTaskType,
+      visualDataSummary: deepVisualContext,
+      bulletPoints: deepBulletList
+    });
+
+    const lineByLineCorrections = normalizeLineByLineCorrections({
+      lineByLineCorrections: parsed.lineByLineCorrections,
+      annotations,
+      sentenceUpgrades,
+      grammaticalErrors: parsed.grammaticalErrors,
+      vocabUpgrades: parsed.vocabUpgrades,
+      essayText: cleanEssay,
+      taskType: normalizedTaskType
+    });
+
     return res.json({
       isValidAttempt: true,
       assessmentStatus: validatedDeep.assessmentStatus,
@@ -6640,6 +6810,8 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
         grammaticalRangeAndAccuracy: { score: graScore, explanation: graSummaryText }
       },
       sentenceUpgrades,
+      lineByLineCorrections,
+      modelAnswerBand9: verifiedDeepModelAnswer,
       barnabyVerdict,
       lowestCriterion: deepLowestCandidates[0].label,
       annotations,
@@ -7516,11 +7688,13 @@ app.get('/api/admin/sprint/catalogue', async (req, res) => {
 });
 
 async function startServer() {
-  const isProduction = process.env.NODE_ENV === 'production';
   const distDir = fs.existsSync(path.resolve(process.cwd(), 'dist'))
     ? path.resolve(process.cwd(), 'dist')
     : path.resolve(process.cwd(), 'build');
   const distIndexPath = path.resolve(distDir, 'index.html');
+  const isProduction =
+    process.env.NODE_ENV === 'production' ||
+    (process.env.NODE_ENV !== 'development' && fs.existsSync(distIndexPath));
 
   // Explicit XML Sitemap & Robots.txt Service
   app.get('/sitemap.xml', (_req, res) => {

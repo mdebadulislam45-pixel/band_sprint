@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -34,8 +34,16 @@ import {
   ComprehensiveWritingEvaluation,
   evaluateCDIELTSWritingSuite,
   roundIELTSBand,
-  AnnotatedTextSegment
+  AnnotatedTextSegment,
+  WritingVocabUpgrade
 } from '../../utils/cdieltsEvaluationEngine';
+import {
+  normalizeLineByLineCorrections,
+  serializeTask1VisualData,
+  Task1VisualSerializeInput,
+  verifyModelAnswerMatchesTask,
+  WritingLineCorrection
+} from '../../utils/writingFeedbackIntegrity';
 import { evaluateRawScoreDetailed } from '../../utils/ieltsBandConversion';
 import { SprintTRFModal, TRFScoreData } from './SprintTRFModal';
 import { PrintablePracticeReportModal } from '../reports/PrintablePracticeReportModal';
@@ -55,6 +63,11 @@ export interface SubmittedResultsPayload {
   task2Essay?: string;
   task1Prompt?: string;
   writingPrompt?: string;
+  task1Type?: string;
+  task1VisualData?: Task1VisualSerializeInput | null;
+  task1BulletPoints?: string[];
+  task1ModelCandidate?: string;
+  task2ModelCandidate?: string;
   writingEvaluation?: ComprehensiveWritingEvaluation;
   examType?: 'full_mock' | 'listening_only' | 'partial_lrw' | 'reading_only' | 'writing_only' | 'speaking_only';
   completedSkills?: {
@@ -174,19 +187,229 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
   const [activeSegmentTooltip, setActiveSegmentTooltip] = useState<AnnotatedTextSegment | null>(null);
   const [showTRFModal, setShowTRFModal] = useState<boolean>(false);
   const [showPrintableReport, setShowPrintableReport] = useState<boolean>(false);
+  const [liveTaskFeedback, setLiveTaskFeedback] = useState<
+    Partial<
+      Record<
+        1 | 2,
+        {
+          modelAnswerBand9: string | null;
+          lineByLineCorrections: WritingLineCorrection[];
+          vocabUpgrades: WritingVocabUpgrade[];
+        }
+      >
+    >
+  >({});
 
-  // Compute or retrieve full 4-criterion Writing & Speaking evaluation
+  const task1VisualSummary = React.useMemo(
+    () => serializeTask1VisualData(results.task1VisualData || null),
+    [results.task1VisualData]
+  );
+
+  // Compute or retrieve full 4-criterion Writing & Speaking evaluation (preserves criterion band scoring)
   const writingEval: ComprehensiveWritingEvaluation = React.useMemo(() => {
     if (results.writingEvaluation) return results.writingEvaluation;
     return evaluateCDIELTSWritingSuite(
       results.task1Essay || '',
       results.task2Essay || '',
       results.task1Prompt || 'Summarise the main features of the chart and make comparisons where relevant.',
-      results.writingPrompt || 'Discuss both views and give your own opinion.'
+      results.writingPrompt || 'Discuss both views and give your own opinion.',
+      {
+        task1ModelCandidate: results.task1ModelCandidate,
+        task2ModelCandidate: results.task2ModelCandidate,
+        task1VisualData: results.task1VisualData,
+        task1VisualSummary,
+        task1BulletPoints: results.task1BulletPoints
+      }
     );
-  }, [results]);
+  }, [results, task1VisualSummary]);
+
+  // Fetch live task-matched Band 9.0 exemplar & sentence-level line-by-line corrections without altering criterion scores
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let token: string | null = null;
+    try {
+      token = window.localStorage?.getItem('ielts_session_token_v2') || null;
+    } catch {
+      token = null;
+    }
+    if (!token) return;
+
+    let cancelled = false;
+
+    const enrichTask = async (taskNum: 1 | 2) => {
+      const essayText = (taskNum === 1 ? results.task1Essay : results.task2Essay) || '';
+      const taskPrompt = (taskNum === 1 ? results.task1Prompt : results.writingPrompt) || '';
+      const minWords = taskNum === 1 ? 30 : 50;
+      const wc = essayText.trim() ? essayText.trim().split(/\s+/).filter(Boolean).length : 0;
+      if (!taskPrompt.trim() || wc < minWords) return;
+
+      try {
+        const res = await fetch('/api/evaluate-writing', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            essayText,
+            prompt: taskPrompt,
+            testType: taskNum === 1 ? 'task1' : 'task2',
+            task1VisualData: taskNum === 1 ? results.task1VisualData || undefined : undefined,
+            visualSummary: taskNum === 1 && task1VisualSummary ? task1VisualSummary : undefined,
+            task1BulletPoints:
+              taskNum === 1
+                ? results.task1BulletPoints || results.task1VisualData?.bulletPoints || undefined
+                : undefined,
+            task1LetterType: taskNum === 1 ? results.task1VisualData?.letterType || undefined : undefined
+          })
+        });
+        if (!res.ok || cancelled) return;
+
+        const data = await res.json();
+        if (cancelled || !data || data.assessmentStatus === 'insufficient_evidence') return;
+
+        const verifiedModel = verifyModelAnswerMatchesTask({
+          modelAnswer: data.modelAnswerBand9 || data.betterAnswerBand8 || null,
+          taskPrompt,
+          taskType: taskNum === 1 ? 'task1' : 'task2',
+          visualDataSummary: taskNum === 1 ? task1VisualSummary : undefined,
+          bulletPoints:
+            taskNum === 1
+              ? results.task1BulletPoints || results.task1VisualData?.bulletPoints || undefined
+              : undefined
+        });
+
+        const normalizedLineCorrections = normalizeLineByLineCorrections({
+          lineByLineCorrections: data.lineByLineCorrections,
+          sentenceUpgrades: data.sentenceUpgrades,
+          grammaticalErrors: data.grammaticalErrors,
+          vocabUpgrades: data.vocabUpgrades,
+          essayText,
+          taskType: taskNum === 1 ? 'task1' : 'task2'
+        });
+
+        const cleanVocab: WritingVocabUpgrade[] = Array.isArray(data.vocabUpgrades)
+          ? data.vocabUpgrades
+              .filter(
+                (v: any) =>
+                  v &&
+                  typeof v.original === 'string' &&
+                  typeof v.upgraded === 'string' &&
+                  v.original.trim() &&
+                  v.upgraded.trim()
+              )
+              .map((v: any) => ({
+                original: v.original.trim(),
+                upgraded: v.upgraded.trim(),
+                explanation:
+                  typeof v.explanation === 'string' && v.explanation.trim()
+                    ? v.explanation.trim()
+                    : 'Upgrades conversational phrasing to formal Band 8.5+ academic lexis.'
+              }))
+          : [];
+
+        if (!cancelled) {
+          setLiveTaskFeedback((prev) => ({
+            ...prev,
+            [taskNum]: {
+              modelAnswerBand9: verifiedModel,
+              lineByLineCorrections: normalizedLineCorrections,
+              vocabUpgrades: cleanVocab
+            }
+          }));
+        }
+      } catch {
+        // Silent fallback: keep deterministic line-by-line corrections and verified candidate model (or hide exemplar)
+      }
+    };
+
+    void enrichTask(1);
+    void enrichTask(2);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    results.task1Essay,
+    results.task2Essay,
+    results.task1Prompt,
+    results.writingPrompt,
+    results.task1VisualData,
+    results.task1BulletPoints,
+    task1VisualSummary
+  ]);
 
   const activeTaskAudit = selectedAuditTask === 1 ? writingEval.task1Audit : writingEval.task2Audit;
+  const activeTaskPrompt =
+    (selectedAuditTask === 1 ? results.task1Prompt : results.writingPrompt) || '';
+  const activeEssayText =
+    (selectedAuditTask === 1 ? results.task1Essay : results.task2Essay) || '';
+  const activeLiveFeedback = liveTaskFeedback[selectedAuditTask];
+
+  const verifiedFallbackExemplarText = React.useMemo(() => {
+    const candidate =
+      activeTaskAudit.exemplarModelAnswer?.essay ||
+      (selectedAuditTask === 1 ? results.task1ModelCandidate : results.task2ModelCandidate) ||
+      null;
+    return verifyModelAnswerMatchesTask({
+      modelAnswer: candidate,
+      taskPrompt: activeTaskPrompt,
+      taskType: selectedAuditTask === 1 ? 'task1' : 'task2',
+      visualDataSummary: selectedAuditTask === 1 ? task1VisualSummary : undefined,
+      bulletPoints:
+        selectedAuditTask === 1
+          ? results.task1BulletPoints || results.task1VisualData?.bulletPoints || undefined
+          : undefined
+    });
+  }, [
+    activeTaskAudit.exemplarModelAnswer,
+    selectedAuditTask,
+    results.task1ModelCandidate,
+    results.task2ModelCandidate,
+    activeTaskPrompt,
+    task1VisualSummary,
+    results.task1BulletPoints,
+    results.task1VisualData
+  ]);
+
+  const resolvedExemplarEssay =
+    activeLiveFeedback?.modelAnswerBand9 || verifiedFallbackExemplarText || null;
+
+  const resolvedExemplarHighlights = React.useMemo(() => {
+    if (!resolvedExemplarEssay) return [];
+    const highlights = activeTaskAudit.exemplarModelAnswer?.highlights || [];
+    // Only display highlights whose phrases appear inside the active verified exemplar
+    return highlights.filter((hl) =>
+      resolvedExemplarEssay.toLowerCase().includes(hl.phrase.toLowerCase())
+    );
+  }, [resolvedExemplarEssay, activeTaskAudit.exemplarModelAnswer]);
+
+  const mergedLineCorrections = React.useMemo(() => {
+    return normalizeLineByLineCorrections({
+      lineByLineCorrections: [
+        ...(activeLiveFeedback?.lineByLineCorrections || []),
+        ...(activeTaskAudit.lineByLineCorrections || [])
+      ],
+      essayText: activeEssayText,
+      taskType: selectedAuditTask === 1 ? 'task1' : 'task2'
+    });
+  }, [activeLiveFeedback, activeTaskAudit.lineByLineCorrections, activeEssayText, selectedAuditTask]);
+
+  const mergedVocabUpgrades = React.useMemo(() => {
+    const dedup = new Map<string, WritingVocabUpgrade>();
+    const combined = [
+      ...(activeLiveFeedback?.vocabUpgrades || []),
+      ...(activeTaskAudit.vocabUpgrades || [])
+    ];
+    for (const item of combined) {
+      if (!item?.original || !item?.upgraded) continue;
+      const key = item.original.trim().toLowerCase();
+      if (!dedup.has(key)) {
+        dedup.set(key, item);
+      }
+    }
+    return Array.from(dedup.values()).slice(0, 8);
+  }, [activeLiveFeedback, activeTaskAudit.vocabUpgrades]);
 
   const totalQuestions = questions.length;
   let correctCount = 0;
@@ -690,40 +913,167 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
           </div>
         </div>
 
-        {/* Band 8.5+ Exemplar Model Answer Card */}
-        <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-950 to-blue-950/40 border border-blue-500/30 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-emerald-400" />
-              <h4 className="text-base font-black text-white">
-                Band {activeTaskAudit.exemplarModelAnswer.band.toFixed(1)} Exemplar Model Response · Task {selectedAuditTask}
-              </h4>
-            </div>
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-bold">
-              Practice Senior Examiner Benchmark
-            </span>
-          </div>
-
-          <p className="text-sm font-serif leading-relaxed text-slate-200 whitespace-pre-line">
-            {activeTaskAudit.exemplarModelAnswer.essay}
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
-            {activeTaskAudit.exemplarModelAnswer.highlights.map((hl, i) => (
-              <div key={i} className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1 text-xs">
-                <span className="text-[10px] font-mono font-bold uppercase text-emerald-400 block">
-                  {hl.category === 'structure'
-                    ? 'Structural Feature'
-                    : hl.category === 'collocation'
-                    ? 'C2 Academic Collocation'
-                    : 'Syntactic Range'}
+        {/* Vocabulary Upgrades Section (Maintains LR Upgrade Visibility) */}
+        {mergedVocabUpgrades.length > 0 && (
+          <div
+            data-testid="mock-writing-vocab-upgrades"
+            className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-400 block">
+                  Lexical Resource Upgrades · Task {selectedAuditTask}
                 </span>
-                <p className="font-serif italic text-white">"{hl.phrase}"</p>
-                <p className="text-slate-400 text-[11px]">{hl.note}</p>
+                <h4 className="text-base font-black text-white">
+                  Vocabulary Upgrades (Original → Band 8.5+ Academic Register)
+                </h4>
               </div>
-            ))}
+              <span className="text-xs font-mono text-slate-400">
+                {mergedVocabUpgrades.length} upgrade{mergedVocabUpgrades.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {mergedVocabUpgrades.map((upg, idx) => (
+                <div
+                  key={`vocab-upg-${idx}`}
+                  className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5 text-xs"
+                >
+                  <div className="text-rose-300 line-through font-mono text-[11px]">
+                    "{upg.original}"
+                  </div>
+                  <div className="text-emerald-300 font-bold">
+                    → "{upg.upgraded}"
+                  </div>
+                  <p className="text-slate-400 leading-relaxed text-[11px]">{upg.explanation}</p>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* Line-by-Line Corrections (Every Sentence Losing Marks: Student Sentence -> Corrected Version + One-Line Reason) */}
+        {mergedLineCorrections.length > 0 && (
+          <div
+            data-testid="mock-writing-line-by-line-corrections"
+            className="p-5 sm:p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-400 block">
+                  Line-by-Line Corrections · Task {selectedAuditTask}
+                </span>
+                <h4 className="text-base font-black text-white">
+                  Every Sentence Losing Marks — Original, Correction &amp; Reason
+                </h4>
+              </div>
+              <span className="text-xs font-mono font-semibold tabular-nums text-slate-400">
+                {mergedLineCorrections.length} sentence{mergedLineCorrections.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {mergedLineCorrections.map((item, idx) => (
+                <div
+                  key={item.id || `mock-lbl-${idx}`}
+                  className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono font-bold text-slate-400">
+                      Line #{idx + 1}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-blue-500/20 border border-blue-500/30 text-blue-300 text-[10px] font-mono font-bold uppercase tracking-wider">
+                      {item.criterion}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="p-3 rounded-lg bg-rose-950/35 border border-rose-500/30 space-y-1">
+                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-rose-300">
+                        Your Sentence
+                      </div>
+                      <p className="text-xs text-slate-200 leading-relaxed">
+                        {item.studentSentence}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/30 space-y-1">
+                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-300">
+                        Corrected Version
+                      </div>
+                      <p className="text-xs text-white font-medium leading-relaxed">
+                        {item.correctedSentence}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    <span className="font-bold text-emerald-300 mr-1.5">Reason:</span>
+                    {item.oneLineReason}
+                  </p>
+                  {Array.isArray(item.changes) && item.changes.length > 1 && (
+                    <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 block">
+                        Itemized Fixes ({item.changes.length}):
+                      </span>
+                      <ul className="space-y-1">
+                        {item.changes.map((ch, cIdx) => (
+                          <li key={`mock-lbl-ch-${idx}-${cIdx}`} className="text-[11px] text-slate-300 flex flex-wrap items-baseline gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono text-[9px] font-bold">
+                              {ch.criterion}
+                            </span>
+                            <span className="line-through text-rose-300">"{ch.original}"</span>
+                            <span className="text-emerald-300 font-semibold">→ "{ch.corrected}"</span>
+                            <span className="text-slate-400">— {ch.oneLineReason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Band 9.0 Exemplar Model Answer Card (Task-Matched Only — Hidden If Unavailable or Off-Topic) */}
+        {resolvedExemplarEssay && (
+          <div
+            data-testid="mock-writing-band9-model-section"
+            className="p-6 rounded-2xl bg-gradient-to-br from-slate-950 to-blue-950/40 border border-blue-500/30 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-emerald-400" />
+                <h4 className="text-base font-black text-white">
+                  Band 9.0 Exemplar Model Response · Task {selectedAuditTask}
+                </h4>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-bold">
+                Task-Matched Exemplar ({resolvedExemplarEssay.trim().split(/\s+/).filter(Boolean).length} words)
+              </span>
+            </div>
+
+            <p className="text-sm font-serif leading-relaxed text-slate-200 whitespace-pre-line">
+              {resolvedExemplarEssay}
+            </p>
+
+            {resolvedExemplarHighlights.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+                {resolvedExemplarHighlights.map((hl, i) => (
+                  <div key={i} className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1 text-xs">
+                    <span className="text-[10px] font-mono font-bold uppercase text-emerald-400 block">
+                      {hl.category === 'structure'
+                        ? 'Structural Feature'
+                        : hl.category === 'collocation'
+                        ? 'C2 Academic Collocation'
+                        : 'Syntactic Range'}
+                    </span>
+                    <p className="font-serif italic text-white">"{hl.phrase}"</p>
+                    <p className="text-slate-400 text-[11px]">{hl.note}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* SECTION 2: DIAGNOSTIC WEAKNESS RADAR & SPRINT RECOMMENDATIONS */}

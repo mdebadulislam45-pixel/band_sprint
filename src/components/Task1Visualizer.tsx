@@ -1,11 +1,19 @@
 import React from 'react';
 import { Task1VisualPromptStudio } from './writing/Task1VisualPromptStudio';
+import { QUESTION_TYPE_BANGLA_EXPLANATIONS } from '../data/questionTypeBanglaData';
+import { useLearnBanglaToggle } from '../utils/learnBanglaPreferenceStore';
+import { LearnBanglaToggleBar } from './learn/LearnBanglaToggleBar';
 
 interface Task1VisualizerProps {
   onShowToast: (msg: string) => void;
 }
 
 export const Task1Visualizer: React.FC<Task1VisualizerProps> = ({ onShowToast }) => {
+  const [showBangla, , toggleBangla] = useLearnBanglaToggle();
+  const task1Guides = QUESTION_TYPE_BANGLA_EXPLANATIONS.filter((item) =>
+    item.id.startsWith('writing-t1-')
+  );
+
   return (
     <div className="space-y-6">
       <Task1VisualPromptStudio onShowToast={onShowToast} />
@@ -61,6 +69,38 @@ export const Task1Visualizer: React.FC<Task1VisualizerProps> = ({ onShowToast })
             </p>
           </div>
         </div>
+
+        <LearnBanglaToggleBar showBangla={showBangla} onToggle={toggleBangla} compact />
+
+        {showBangla && (
+          <div
+            data-testid="task1-bangla-layer"
+            className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed"
+          >
+            {task1Guides.map((guide) => (
+              <div
+                key={guide.id}
+                className="rounded-xl bg-[#FEF6E8]/75 dark:bg-[#132925] border border-[#F4A62A]/45 dark:border-[#1F8A70]/40 p-4 space-y-2 text-[#0E1F1E] dark:text-[#EEF3F1]"
+              >
+                <div className="font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
+                  {guide.title}
+                </div>
+                <p>
+                  <strong>প্রশ্নে কী চাওয়া হয়: </strong>
+                  {guide.bangla.whatItAsks}
+                </p>
+                <p>
+                  <strong className="text-[#9B6314] dark:text-[#F4A62A]">সাধারণ ভুল: </strong>
+                  {guide.bangla.bdMistake}
+                </p>
+                <p>
+                  <strong>উদাহরণ: </strong>
+                  {guide.bangla.example}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

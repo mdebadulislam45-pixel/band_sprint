@@ -42,6 +42,11 @@ import {
   detectLowestWritingCriterion
 } from '../../utils/userStorage';
 import type { WritingSentenceUpgrade } from '../../services/geminiService';
+import {
+  normalizeLineByLineCorrections,
+  verifyModelAnswerMatchesTask,
+  type WritingLineCorrection
+} from '../../utils/writingFeedbackIntegrity';
 
 export type ArchitectAiEvalStatus =
   | 'not_evaluated'
@@ -64,6 +69,8 @@ export interface ParsedArchitectWritingResult {
   verdict: string | null;
   barnabyVerdict: string | null;
   sentenceUpgrades: WritingSentenceUpgrade[];
+  lineByLineCorrections: WritingLineCorrection[];
+  modelAnswerBand9: string | null;
   lowestCriterion: string | null;
   message: string | null;
 }
@@ -80,6 +87,9 @@ export function parseArchitectWritingResponse(params: {
   httpOk: boolean;
   httpStatus: number;
   data: any;
+  taskPrompt?: string;
+  taskType?: 'task1' | 'task2';
+  essayText?: string;
 }): ParsedArchitectWritingResult {
   const { httpOk, httpStatus, data } = params;
 
@@ -90,6 +100,8 @@ export function parseArchitectWritingResponse(params: {
       verdict: null,
       barnabyVerdict: null,
       sentenceUpgrades: [],
+      lineByLineCorrections: [],
+      modelAnswerBand9: null,
       lowestCriterion: null,
       message:
         typeof data.error === 'string' && data.error.trim()
@@ -113,6 +125,8 @@ export function parseArchitectWritingResponse(params: {
       verdict: null,
       barnabyVerdict: null,
       sentenceUpgrades: [],
+      lineByLineCorrections: [],
+      modelAnswerBand9: null,
       lowestCriterion: null,
       message: serverMessage
     };
@@ -126,6 +140,8 @@ export function parseArchitectWritingResponse(params: {
       verdict: null,
       barnabyVerdict: null,
       sentenceUpgrades: [],
+      lineByLineCorrections: [],
+      modelAnswerBand9: null,
       lowestCriterion: null,
       message:
         validated.reason ||
@@ -158,6 +174,21 @@ export function parseArchitectWritingResponse(params: {
         }))
     : [];
 
+  const lineByLineCorrections = normalizeLineByLineCorrections({
+    lineByLineCorrections: data?.lineByLineCorrections,
+    sentenceUpgrades,
+    grammaticalErrors: data?.grammaticalErrors,
+    vocabUpgrades: data?.vocabUpgrades,
+    essayText: params.essayText,
+    taskType: params.taskType || 'task2'
+  });
+
+  const modelAnswerBand9 = verifyModelAnswerMatchesTask({
+    modelAnswer: data?.modelAnswerBand9 || data?.betterAnswerBand8 || '',
+    taskPrompt: params.taskPrompt,
+    taskType: params.taskType || 'task2'
+  });
+
   return {
     status: 'evaluated',
     scores: {
@@ -176,6 +207,8 @@ export function parseArchitectWritingResponse(params: {
         ? data.barnabyVerdict.trim()
         : null,
     sentenceUpgrades,
+    lineByLineCorrections,
+    modelAnswerBand9,
     lowestCriterion:
       typeof data?.lowestCriterion === 'string' && data.lowestCriterion.trim()
         ? data.lowestCriterion.trim()
@@ -427,6 +460,8 @@ export const Band9EssayArchitect: React.FC = () => {
   const [aiVerdict, setAiVerdict] = useState<string | null>(null);
   const [aiBarnabyVerdict, setAiBarnabyVerdict] = useState<string | null>(null);
   const [aiSentenceUpgrades, setAiSentenceUpgrades] = useState<WritingSentenceUpgrade[]>([]);
+  const [aiLineCorrections, setAiLineCorrections] = useState<WritingLineCorrection[]>([]);
+  const [aiModelAnswerBand9, setAiModelAnswerBand9] = useState<string | null>(null);
 
   const resetAiEvaluation = () => {
     setAiEvalStatus('not_evaluated');
@@ -435,6 +470,8 @@ export const Band9EssayArchitect: React.FC = () => {
     setAiVerdict(null);
     setAiBarnabyVerdict(null);
     setAiSentenceUpgrades([]);
+    setAiLineCorrections([]);
+    setAiModelAnswerBand9(null);
   };
 
   // Vocabulary Enhancement Dictionary (Band 5/6 to Band 8/9 C1/C2)
@@ -561,13 +598,14 @@ export const Band9EssayArchitect: React.FC = () => {
         headers.Authorization = `Bearer ${token}`;
       }
 
+      const taskPromptString = `${selectedTemplate.title}: ${selectedTemplate.description}`;
       const response = await fetch('/api/evaluate-writing', {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          testType: essayTaskType === 'task1' ? 'Task 1' : 'Task 2',
-          prompt: `${selectedTemplate.title}: ${selectedTemplate.description}`,
-          response: trimmed
+          testType: essayTaskType,
+          prompt: taskPromptString,
+          essayText: trimmed
         })
       });
 
@@ -575,7 +613,10 @@ export const Band9EssayArchitect: React.FC = () => {
       const parsed = parseArchitectWritingResponse({
         httpOk: response.ok,
         httpStatus: response.status,
-        data
+        data,
+        taskPrompt: taskPromptString,
+        taskType: essayTaskType,
+        essayText: trimmed
       });
 
       setAiEvalStatus(parsed.status);
@@ -583,6 +624,8 @@ export const Band9EssayArchitect: React.FC = () => {
       setAiVerdict(parsed.verdict);
       setAiBarnabyVerdict(parsed.barnabyVerdict);
       setAiSentenceUpgrades(parsed.sentenceUpgrades);
+      setAiLineCorrections(parsed.lineByLineCorrections);
+      setAiModelAnswerBand9(parsed.modelAnswerBand9);
       setAiEvalMessage(parsed.message);
 
       if (parsed.status === 'evaluated') {
@@ -1247,6 +1290,45 @@ export const Band9EssayArchitect: React.FC = () => {
                           </p>
                         </div>
                       ))}
+                    </div>
+                  </div>
+                )}
+
+                {aiEvalStatus === 'evaluated' && aiLineCorrections.length > 0 && (
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#134E41] dark:text-emerald-300">
+                      Line-by-Line Corrections ({aiLineCorrections.length})
+                    </div>
+                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                      {aiLineCorrections.map((item, idx) => (
+                        <div
+                          key={item.id || `arch-lbl-${idx}`}
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-1"
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+                            <span>Line #{idx + 1}</span>
+                            <span className="font-bold text-[#134E41] dark:text-emerald-300">{item.criterion}</span>
+                          </div>
+                          <p className="text-[11px] text-rose-700 dark:text-rose-300 line-through">
+                            {item.studentSentence}
+                          </p>
+                          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
+                            {item.correctedSentence}
+                          </p>
+                          <p className="text-[10px] text-slate-600 dark:text-slate-400">{item.oneLineReason}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {aiEvalStatus === 'evaluated' && aiModelAnswerBand9 && (
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#134E41] dark:text-emerald-300">
+                      Band 9.0 Exemplar Model Response
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-[11px] font-serif leading-relaxed text-slate-800 dark:text-slate-200 max-h-48 overflow-y-auto whitespace-pre-line">
+                      {aiModelAnswerBand9}
                     </div>
                   </div>
                 )}

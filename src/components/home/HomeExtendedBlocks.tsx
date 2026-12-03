@@ -25,7 +25,11 @@ import {
   WEEKLY_XP_GOAL,
   type StreakState
 } from '../../services/streakService';
-import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
+import { aggregateExamHistory } from '../../utils/historyAggregation';
+import {
+  computeDashboardScorePredictor,
+  normalizeCompletedDiagnosticScores
+} from '../../utils/scorePredictor';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress
@@ -125,23 +129,60 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     });
   }, [examHistory, streakState]);
 
-  // Unified Skill Band Estimates (validated latest evaluated history → validated diagnostic baseline → Not assessed)
+  const normalizedDiagnostic = useMemo(
+    () => normalizeCompletedDiagnosticScores(diagnostic),
+    [diagnostic]
+  );
+
+  const predictor = useMemo(
+    () =>
+      computeDashboardScorePredictor({
+        examHistory,
+        diagnostic,
+        targetBand
+      }),
+    [examHistory, diagnostic, targetBand]
+  );
+
+  // Unified Skill Band Estimates (predictor/latest evaluated history -> normalized diagnostic -> awaiting baseline)
   const skillCards = useMemo(() => {
     const agg = aggregateExamHistory(examHistory);
 
     const resolveSkill = (
       skill: DiagnosticSkill
-    ): { band: number | null; source: string } => {
+    ): { band: number | null; source: string; isWeakest: boolean; route: string } => {
+      const predEntry = predictor.orderedSkills.find((entry) => entry.skill === skill);
+      if (predEntry) {
+        return {
+          band: predEntry.estimatedBand,
+          source: predEntry.isWeakest ? 'Weakest · #1 Focus' : predEntry.sourceLabel,
+          isWeakest: predEntry.isWeakest,
+          route: predEntry.nextDrill.route
+        };
+      }
       const historyLatest = agg.skills[skill].latest;
       if (historyLatest !== null) {
-        return { band: historyLatest, source: 'Latest evaluated' };
+        return {
+          band: historyLatest,
+          source: 'Latest evaluated',
+          isWeakest: false,
+          route: `/practice/${skill}`
+        };
       }
-      const diagMin = skill === 'listening' || skill === 'reading' ? 0.0 : 1.0;
-      const diagBand = validateOptionalHalfBand(diagnostic?.scores?.[skill], diagMin);
-      if (diagBand !== null) {
-        return { band: diagBand, source: 'Diagnostic baseline' };
+      if (normalizedDiagnostic) {
+        return {
+          band: normalizedDiagnostic.scores[skill],
+          source: 'Diagnostic baseline',
+          isWeakest: normalizedDiagnostic.weakest === skill,
+          route: `/practice/${skill}`
+        };
       }
-      return { band: null, source: 'Not assessed' };
+      return {
+        band: null,
+        source: 'Start diagnostic',
+        isWeakest: false,
+        route: `/practice/${skill}`
+      };
     };
 
     const listening = resolveSkill('listening');
@@ -157,47 +198,59 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       desc: string;
       band: number | null;
       source: string;
+      isWeakest: boolean;
     }> = [
       {
         id: 'listening',
         name: 'Listening',
         icon: Headphones,
-        path: '/practice/listening',
+        path: listening.route,
         desc: '4-section audio & map drills',
         band: listening.band,
-        source: listening.source
+        source: listening.source,
+        isWeakest: listening.isWeakest
       },
       {
         id: 'reading',
         name: 'Reading',
         icon: BookOpen,
-        path: '/practice/reading',
+        path: reading.route,
         desc: 'Split-screen passages & TFNG',
         band: reading.band,
-        source: reading.source
+        source: reading.source,
+        isWeakest: reading.isWeakest
       },
       {
         id: 'writing',
         name: 'Writing',
         icon: PenTool,
-        path: '/practice/writing',
+        path: writing.route,
         desc: 'Task 1 & 2 AI rubric feedback',
         band: writing.band,
-        source: writing.source
+        source: writing.source,
+        isWeakest: writing.isWeakest
       },
       {
         id: 'speaking',
         name: 'Speaking',
         icon: Mic,
-        path: '/practice/speaking',
+        path: speaking.route,
         desc: 'British voice examiner & Parts 1–3',
         band: speaking.band,
-        source: speaking.source
+        source: speaking.source,
+        isWeakest: speaking.isWeakest
       }
     ];
 
+    if (predictor.status === 'ready') {
+      const orderMap = new Map<DiagnosticSkill, number>(
+        predictor.orderedSkills.map((entry, idx) => [entry.skill, idx])
+      );
+      items.sort((a, b) => (orderMap.get(a.id) ?? 99) - (orderMap.get(b.id) ?? 99));
+    }
+
     return items;
-  }, [examHistory, diagnostic]);
+  }, [examHistory, normalizedDiagnostic, predictor]);
 
   // Today's study minutes (atomically synced from Today's Study Tasks + Pomodoro Sprint + completed exams)
   const dailyGoalMinutes = diagnostic?.dailyMinutes || user?.progress?.dailyMinutes || 30;
@@ -270,7 +323,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         {skillCards.map((skill) => {
           const Icon = skill.icon;
-          const isPriority = diagnostic?.weakest === skill.id;
+          const isPriority = skill.isWeakest || normalizedDiagnostic?.weakest === skill.id;
           const progressPct =
             skill.band !== null ? Math.min(100, Math.round((skill.band / targetBand) * 100)) : 0;
 
@@ -465,13 +518,13 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
           <span>{diagnostic ? 'Study Plan Active' : 'Diagnostic Baseline'}</span>
         </div>
         <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-          {diagnostic
-            ? `Baseline ${diagnostic.scores.overall.toFixed(1)} → Target ${diagnostic.targetBand.toFixed(1)}`
+          {normalizedDiagnostic
+            ? `Baseline ${normalizedDiagnostic.scores.overall.toFixed(1)} → Target ${normalizedDiagnostic.targetBand.toFixed(1)}`
             : 'Map your 4-skill baseline'}
         </h3>
         <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-          {diagnostic
-            ? `Your roadmap prioritises ${diagnostic.weakest} at ${diagnostic.dailyMinutes} min/day.`
+          {diagnostic && normalizedDiagnostic
+            ? `Your roadmap prioritises ${normalizedDiagnostic.weakest} at ${diagnostic.dailyMinutes} min/day.`
             : 'Finish the 10-minute diagnostic to unlock a custom day-by-day study roadmap.'}
         </p>
         <div className="flex items-center gap-2 pt-1">

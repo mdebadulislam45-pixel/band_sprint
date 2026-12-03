@@ -2007,7 +2007,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
             className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold shrink-0 transition flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Retake Exam</span>
+            <span>Retake (Untimed Practice)</span>
           </button>
         </div>
 

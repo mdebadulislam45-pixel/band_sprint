@@ -1,4 +1,7 @@
 import type { DistractorRootCauseId } from './utils/distractorRootCause';
+import type { WritingLineCorrection } from './utils/writingFeedbackIntegrity';
+
+export type { WritingLineCorrection };
 
 export interface MistakeItem {
   id: string;
@@ -113,7 +116,9 @@ export interface ExamEvaluation {
   weaknesses: string[];
   vocabUpgrades: { original: string; upgraded: string; explanation: string }[];
   grammaticalErrors?: { observed: string; corrected: string; explanation: string; ruleCategory?: string; severity?: string }[];
+  lineByLineCorrections?: WritingLineCorrection[];
   betterAnswerBand8?: string;
+  modelAnswerBand9?: string | null;
   verdict: string;
   error?: string;
   canRetry?: boolean;

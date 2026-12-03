@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Lightbulb, Copy, Check, ArrowRight, Sparkles, Layers, BookOpen } from 'lucide-react';
 import { soundManager } from '../utils/audioEffects';
+import { QUESTION_TYPE_BANGLA_EXPLANATIONS } from '../data/questionTypeBanglaData';
+import { useLearnBanglaToggle } from '../utils/learnBanglaPreferenceStore';
+import { LearnBanglaToggleBar } from './learn/LearnBanglaToggleBar';
 
 interface ArgumentMatrixProps {
   onTransferToMock: (paragraph: string) => void;
@@ -11,6 +14,7 @@ export const ArgumentMatrix: React.FC<ArgumentMatrixProps> = ({ onTransferToMock
   const [selectedTopicIndex, setSelectedTopicIndex] = useState(0);
   const [selectedLens, setSelectedLens] = useState<'P' | 'E' | 'S' | 'T' | 'L' | 'Env'>('E');
   const [copied, setCopied] = useState(false);
+  const [showBangla, , toggleBangla] = useLearnBanglaToggle();
 
   const essayPrompts = [
     {
@@ -153,6 +157,44 @@ export const ArgumentMatrix: React.FC<ArgumentMatrixProps> = ({ onTransferToMock
           "{currentEssay.topic}"
         </h3>
       </div>
+
+      {/* Toggleable Bangla Question-Type Explanation Layer */}
+      <LearnBanglaToggleBar showBangla={showBangla} onToggle={toggleBangla} compact />
+
+      {showBangla && (() => {
+        const lowerType = currentEssay.type.toLowerCase();
+        const targetId = lowerType.includes('discuss')
+          ? 'writing-t2-discuss-both'
+          : lowerType.includes('advantage')
+          ? 'writing-t2-advantages-disadvantages'
+          : lowerType.includes('problem') || lowerType.includes('double')
+          ? 'writing-t2-problem-solution-double'
+          : 'writing-t2-opinion';
+        const match = QUESTION_TYPE_BANGLA_EXPLANATIONS.find((q) => q.id === targetId);
+        if (!match) return null;
+        return (
+          <div
+            data-testid="argument-matrix-bangla-layer"
+            className="rounded-2xl bg-[#FEF6E8]/75 border border-[#F4A62A]/50 p-4 space-y-1.5 text-xs text-[#0E1F1E] leading-relaxed"
+          >
+            <div className="font-mono font-bold text-[11px] uppercase text-[#0F4C45]">
+              বাংলা ব্যাখ্যা · {match.title}
+            </div>
+            <p>
+              <strong>প্রশ্নে কী চাওয়া হয়: </strong>
+              {match.bangla.whatItAsks}
+            </p>
+            <p>
+              <strong className="text-[#9B6314]">বাংলাদেশী শিক্ষার্থীদের সাধারণ ভুল: </strong>
+              {match.bangla.bdMistake}
+            </p>
+            <p>
+              <strong>উদাহরণ: </strong>
+              {match.bangla.example}
+            </p>
+          </div>
+        );
+      })()}
 
       {/* PESTLE Lenses Selector */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">

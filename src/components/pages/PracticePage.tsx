@@ -39,15 +39,6 @@ interface PracticePageProps {
 
 const CORE_SKILL_LABS: PracticeItem[] = [
   {
-    id: 'reading',
-    path: '/practice/reading',
-    title: 'Reading Lab',
-    shortName: 'Reading',
-    description: 'Split-screen Academic & GT passages with True/False/Not Given explanations.',
-    icon: BookOpen,
-    meta: '3 Passages'
-  },
-  {
     id: 'writing',
     path: '/practice/writing',
     title: 'Writing Lab',
@@ -55,15 +46,6 @@ const CORE_SKILL_LABS: PracticeItem[] = [
     description: 'Task 1 data summaries and Task 2 essays scored against all four criteria.',
     icon: PenTool,
     meta: 'Task 1 & 2'
-  },
-  {
-    id: 'speaking',
-    path: '/practice/speaking',
-    title: 'Speaking Lab',
-    shortName: 'Speaking',
-    description: 'Interactive AI voice examiner for Parts 1–3 with structured model answers.',
-    icon: Mic,
-    meta: 'Parts 1–3'
   }
 ];
 
@@ -311,7 +293,115 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate }) => {
             </div>
           </div>
 
+          {/* Dedicated Two-Mode Reading Card: CD Exam Mock Test & Practice kept clearly separate */}
+          <div
+            data-testid="practice-reading-card"
+            className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/70 transition text-left flex flex-col justify-between space-y-4 min-h-[150px]"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 flex items-center justify-center text-[#0F4C45] dark:text-[#F4A62A]">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
+                  2 Separate Modes
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
+                  Reading
+                </h3>
+                <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
+                  Choose official IELTS on Computer exam mode or untimed study practice.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="practice-open-reading-exam"
+                onClick={() => {
+                  audioManager.playUiClick('check');
+                  onNavigate('/practice/reading/exam');
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
+              >
+                <span>CD Exam Mock Test</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="practice-open-reading-practice"
+                onClick={() => {
+                  audioManager.playUiClick('soft');
+                  onNavigate('/practice/reading/practice');
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
+              >
+                <span>Practice</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
           {CORE_SKILL_LABS.map(renderCard)}
+
+          {/* Dedicated Two-Mode Speaking Card: Practice Simulation (CD Exam Mock) & Untimed Practice kept clearly separate */}
+          <div
+            data-testid="practice-speaking-card"
+            className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/70 transition text-left flex flex-col justify-between space-y-4 min-h-[150px]"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 flex items-center justify-center text-[#0F4C45] dark:text-[#F4A62A]">
+                  <Mic className="w-5 h-5" />
+                </div>
+                <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
+                  2 Separate Modes
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
+                  Speaking
+                </h3>
+                <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
+                  Real Speaking is face-to-face with a human examiner. Choose Practice Simulation or untimed Practice.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="practice-open-speaking-exam"
+                onClick={() => {
+                  audioManager.playUiClick('check');
+                  onNavigate('/practice/speaking/exam');
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
+              >
+                <span>CD Exam Mock Test</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="practice-open-speaking-practice"
+                onClick={() => {
+                  audioManager.playUiClick('soft');
+                  onNavigate('/practice/speaking/practice');
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
+              >
+                <span>Practice</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

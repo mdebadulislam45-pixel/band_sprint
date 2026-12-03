@@ -64,6 +64,10 @@ import { GeminiLiveAndTranscribeHub } from '../ai/GeminiLiveAndTranscribeHub';
 import { AIRewriter } from '../ai/AIRewriter';
 import { LiveAvatarSpeakingPartner } from '../speaking/LiveAvatarSpeakingPartner';
 import { BarnabyRig } from '../BarnabyRig';
+import {
+  normalizeLineByLineCorrections,
+  verifyModelAnswerMatchesTask
+} from '../../utils/writingFeedbackIntegrity';
 
 const Sprint3DStudio = React.lazy(() =>
   import('../three/Sprint3DStudio').then((m) => ({ default: m.Sprint3DStudio }))
@@ -396,7 +400,26 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         onShowToast(data.error || 'Writing evaluation unavailable — please retry.');
         return;
       }
-      setWritingResult(data);
+      const normalizedTaskType = writingTaskType === 'task2' ? 'task2' : 'task1';
+      const verifiedModelAnswerBand9 = verifyModelAnswerMatchesTask({
+        modelAnswer: data?.modelAnswerBand9 || data?.betterAnswerBand8 || data?.band8Answer?.modelEssay || '',
+        taskPrompt: writingPrompt,
+        taskType: normalizedTaskType
+      });
+      const lineByLineCorrections = normalizeLineByLineCorrections({
+        lineByLineCorrections: data?.lineByLineCorrections,
+        sentenceUpgrades: data?.sentenceUpgrades,
+        grammaticalErrors: data?.grammaticalErrors,
+        vocabUpgrades: data?.vocabUpgrades,
+        essayText: writingText,
+        taskType: normalizedTaskType
+      });
+      setWritingResult({
+        ...data,
+        modelAnswerBand9: verifiedModelAnswerBand9,
+        betterAnswerBand8: verifiedModelAnswerBand9 || '',
+        lineByLineCorrections
+      });
       const lowestCriterion =
         (typeof data?.lowestCriterion === 'string' && data.lowestCriterion.trim()) ||
         detectLowestWritingCriterion(
@@ -1599,7 +1622,58 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                    {Array.isArray(writingResult.lineByLineCorrections) &&
+                      writingResult.lineByLineCorrections.length > 0 && (
+                        <div
+                          data-testid="aitools-line-by-line-corrections"
+                          className="space-y-2.5 pt-1"
+                        >
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#134E41] dark:text-emerald-300 block">
+                            Line-by-Line Corrections ({writingResult.lineByLineCorrections.length})
+                          </span>
+                          <div className="space-y-2.5">
+                            {writingResult.lineByLineCorrections.map((item: any, idx: number) => (
+                              <div
+                                key={item.id || `ai-tools-lbl-${idx}`}
+                                className="p-3.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#134E41]/15 space-y-2"
+                              >
+                                <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+                                  <span>Line #{idx + 1}</span>
+                                  <span className="font-bold text-[#134E41] dark:text-emerald-300">{item.criterion}</span>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                  <div className="p-2.5 rounded-lg bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200/70 space-y-1">
+                                    <div className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-400">
+                                      Your Sentence
+                                    </div>
+                                    <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
+                                      {item.studentSentence}
+                                    </p>
+                                  </div>
+                                  <div className="p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 space-y-1">
+                                    <div className="text-[10px] font-bold uppercase text-emerald-800 dark:text-emerald-300">
+                                      Corrected Version
+                                    </div>
+                                    <p className="text-xs font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
+                                      {item.correctedSentence}
+                                    </p>
+                                  </div>
+                                </div>
+                                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                  <span className="font-bold text-[#134E41] dark:text-emerald-300 mr-1.5">Reason:</span>
+                                  {item.oneLineReason}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                    <div
+                      className={`grid grid-cols-1 ${
+                        writingResult.modelAnswerBand9 || writingResult.betterAnswerBand8 ? 'md:grid-cols-2' : ''
+                      } gap-3 pt-1`}
+                    >
                       <div className="p-3.5 rounded-xl bg-white dark:bg-[#101B32] border border-slate-200 space-y-2">
                         <span className="text-xs font-bold text-slate-700 dark:text-slate-300 font-mono block">
                           Original Draft:
@@ -1609,16 +1683,16 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                         </p>
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-white dark:bg-[#101B32] border border-purple-200 space-y-2">
-                        <span className="text-xs font-bold text-purple-700 dark:text-purple-400 font-mono block">
-                          Band 8.5+ Improved Model:
-                        </span>
-                        <p className="text-xs font-serif text-slate-800 dark:text-slate-200 leading-relaxed max-h-56 overflow-y-auto">
-                          {writingResult.betterAnswerBand8 ||
-                            writingResult.band8Answer?.modelEssay ||
-                            'No model essay returned for this prompt.'}
-                        </p>
-                      </div>
+                      {(writingResult.modelAnswerBand9 || writingResult.betterAnswerBand8) && (
+                        <div className="p-3.5 rounded-xl bg-white dark:bg-[#101B32] border border-purple-200 space-y-2">
+                          <span className="text-xs font-bold text-purple-700 dark:text-purple-400 font-mono block">
+                            Band 9.0 Exemplar Model Response:
+                          </span>
+                          <p className="text-xs font-serif text-slate-800 dark:text-slate-200 leading-relaxed max-h-56 overflow-y-auto whitespace-pre-line">
+                            {writingResult.modelAnswerBand9 || writingResult.betterAnswerBand8}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </>
                 )}

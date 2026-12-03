@@ -53,6 +53,9 @@ import { evaluateSingleSpeakingTurn } from '../../services/SpeakingEvaluationSer
 import { InstantSpeakingFeedback, SpeakingAnswerRecord } from '../../types/speakingTypes';
 import { CandidateAiPilotPanel } from '../common/CandidateAiPilotPanel';
 import { CDIELTSSpeakingSuite } from '../cdielts/CDIELTSSpeakingSuite';
+import { SpeakingModeSelector } from '../speaking/SpeakingModeSelector';
+import { SpeakingExamMockMode } from '../speaking/SpeakingExamMockMode';
+import { SpeakingPracticeMode } from '../speaking/SpeakingPracticeMode';
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
 
 interface SpeakingLabPageProps {
@@ -60,6 +63,7 @@ interface SpeakingLabPageProps {
   onGradeInMock: (text: string, title: string) => void;
   onShowToast: (msg: string) => void;
   onNavigateToVault?: () => void;
+  onNavigate?: (path: string) => void;
 }
 
 interface DiagnosticPreset {
@@ -187,8 +191,10 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
   onBack,
   onGradeInMock,
   onShowToast,
-  onNavigateToVault
+  onNavigateToVault,
+  onNavigate
 }) => {
+  const [fallbackMode, setFallbackMode] = useState<'selector' | 'exam' | 'practice'>('selector');
   const [activeTab, setActiveTab] = useState<'interview' | 'stress_test' | 'avatar_partner' | 'cuecard' | 'shadowing' | 'feedback' | 'ai_pilots'>('interview');
   const [examinerGender, setExaminerGender] = useState<'male' | 'female'>(() =>
     getPreferredVoiceGender()
@@ -548,14 +554,37 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
   const activeRegionConfig = BRITISH_REGIONAL_ACCENT_METADATA[regionalAccent];
 
   if (!showPracticeLabs) {
+    if (!onNavigate) {
+      if (fallbackMode === 'exam') {
+        return (
+          <SpeakingExamMockMode
+            onShowToast={onShowToast}
+            onBack={() => setFallbackMode('selector')}
+          />
+        );
+      }
+      if (fallbackMode === 'practice') {
+        return (
+          <SpeakingPracticeMode
+            onShowToast={onShowToast}
+            onBack={() => setFallbackMode('selector')}
+          />
+        );
+      }
+    }
+
     return (
-      <div className={`${overlayClassName} bg-[#EAEEF2]`}>
-        <CDIELTSSpeakingSuite
-          onExit={onBack}
-          onShowToast={onShowToast}
-          onOpenPracticeLabs={() => setShowPracticeLabs(true)}
-        />
-      </div>
+      <SpeakingModeSelector
+        onSelectExamMock={() => {
+          if (onNavigate) onNavigate('/practice/speaking/exam');
+          else setFallbackMode('exam');
+        }}
+        onSelectPractice={() => {
+          if (onNavigate) onNavigate('/practice/speaking/practice');
+          else setFallbackMode('practice');
+        }}
+        onBack={onBack}
+      />
     );
   }
 

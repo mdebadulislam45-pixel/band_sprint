@@ -370,18 +370,20 @@ export const WritingBandDiffStudio: React.FC<WritingBandDiffStudioProps> = ({
               <FileDiff className="w-3 h-3" />
               <span>Full Diff Studio</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('paragraph_model')}
-              className={`px-2.5 py-1 rounded-md font-bold transition cursor-pointer flex items-center gap-1 ${
-                viewMode === 'paragraph_model'
-                  ? 'bg-[#0F4C45] text-white'
-                  : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
-              }`}
-            >
-              <SplitSquareVertical className="w-3 h-3" />
-              <span>Paragraph Model ({safeParagraphs.length})</span>
-            </button>
+            {safeParagraphs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setViewMode('paragraph_model')}
+                className={`px-2.5 py-1 rounded-md font-bold transition cursor-pointer flex items-center gap-1 ${
+                  viewMode === 'paragraph_model'
+                    ? 'bg-[#0F4C45] text-white'
+                    : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
+                }`}
+              >
+                <SplitSquareVertical className="w-3 h-3" />
+                <span>Paragraph Model ({safeParagraphs.length})</span>
+              </button>
+            )}
           </div>
 
           <button

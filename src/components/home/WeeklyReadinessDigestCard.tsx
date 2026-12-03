@@ -2,7 +2,11 @@ import React, { useMemo } from 'react';
 import { ArrowRight, CheckCircle2, Compass, ShieldCheck, TrendingUp } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { DiagnosticResult, DiagnosticSkill } from '../../services/diagnosticResultStore';
-import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
+import { aggregateExamHistory } from '../../utils/historyAggregation';
+import {
+  computeDashboardScorePredictor,
+  normalizeCompletedDiagnosticScores
+} from '../../utils/scorePredictor';
 import { getMistakes } from '../../utils/vaultStorage';
 import { getStreakState, localDateKey } from '../../services/streakService';
 
@@ -22,6 +26,12 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
   const digest = useMemo(() => {
     const history = user?.progress?.examHistory || [];
     const agg = aggregateExamHistory(history);
+    const normDiag = normalizeCompletedDiagnosticScores(diagnostic);
+    const predictor = computeDashboardScorePredictor({
+      examHistory: history,
+      diagnostic,
+      targetBand
+    });
     const streak = getStreakState();
 
     // 7-day active days & minutes
@@ -53,25 +63,32 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
     const resolutionRate =
       totalMistakes > 0 ? Math.round((masteredMistakes / totalMistakes) * 100) : 100;
 
-    // 4-skill Band trajectory
+    // 4-skill Band trajectory (ordered weakest-first once baseline exists)
     const skills: Array<{
       id: DiagnosticSkill;
       label: string;
       band: number | null;
       gap: number | null;
       route: string;
-    }> = (['listening', 'reading', 'writing', 'speaking'] as DiagnosticSkill[]).map((id) => {
-      const minBand = id === 'listening' || id === 'reading' ? 0.0 : 1.0;
-      const band =
-        agg.skills[id].latest ?? validateOptionalHalfBand(diagnostic?.scores?.[id], minBand);
-      return {
-        id,
-        label: id.charAt(0).toUpperCase() + id.slice(1),
-        band,
-        gap: band !== null ? Number((targetBand - band).toFixed(1)) : null,
-        route: `/practice/${id}`
-      };
-    });
+    }> =
+      predictor.status === 'ready'
+        ? predictor.orderedSkills.map((entry) => ({
+            id: entry.skill,
+            label: entry.label,
+            band: entry.estimatedBand,
+            gap: entry.gapToTarget,
+            route: entry.nextDrill.route
+          }))
+        : (['listening', 'reading', 'writing', 'speaking'] as DiagnosticSkill[]).map((id) => {
+            const band = agg.skills[id].latest ?? normDiag?.scores[id] ?? null;
+            return {
+              id,
+              label: id.charAt(0).toUpperCase() + id.slice(1),
+              band,
+              gap: band !== null ? Number((targetBand - band).toFixed(1)) : null,
+              route: `/practice/${id}`
+            };
+          });
 
     const assessed = skills.filter((s) => s.band !== null) as Array<{
       id: DiagnosticSkill;
@@ -84,10 +101,12 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
     const weakest =
       assessed.length > 0
         ? [...assessed].sort((a, b) => a.band - b.band)[0]
-        : skills.find((s) => s.id === diagnostic?.weakest) || skills[0];
+        : skills.find((s) => s.id === normDiag?.weakest) || skills[0];
 
     const avgBand =
-      assessed.length > 0
+      predictor.status === 'ready' && predictor.overallEstimate !== null
+        ? predictor.overallEstimate
+        : assessed.length > 0
         ? Math.round((assessed.reduce((acc, s) => acc + s.band, 0) / assessed.length) * 2) / 2
         : null;
 

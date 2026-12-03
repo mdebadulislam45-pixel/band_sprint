@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, GraduationCap, Laptop, Award, ShieldAlert, Search, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
+import { useLearnBanglaToggle } from '../utils/learnBanglaPreferenceStore';
+import { LearnBanglaToggleBar } from './learn/LearnBanglaToggleBar';
 
 interface Beginner101Props {
   onNavigate: (module: string) => void;
@@ -10,6 +12,7 @@ export const Beginner101: React.FC<Beginner101Props> = ({ onNavigate }) => {
   const [formatSubTab, setFormatSubTab] = useState<'acad_gt' | 'cd_paper'>('acad_gt');
   const [glossarySearch, setGlossarySearch] = useState('');
   const [glossaryFilter, setGlossaryFilter] = useState<'all' | 'scoring' | 'structure' | 'strategy'>('all');
+  const [showBangla, , toggleBangla] = useLearnBanglaToggle();
 
   const glossaryItems = [
     {
@@ -382,6 +385,8 @@ export const Beginner101: React.FC<Beginner101Props> = ({ onNavigate }) => {
             ))}
           </div>
 
+          <LearnBanglaToggleBar showBangla={showBangla} onToggle={toggleBangla} compact />
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredGlossary.map((item, idx) => (
               <div key={idx} className="p-4 rounded-2xl border border-slate-200 hover:border-blue-300 hover:shadow-md transition bg-slate-50/50">
@@ -391,9 +396,12 @@ export const Beginner101: React.FC<Beginner101Props> = ({ onNavigate }) => {
                     {item.category}
                   </span>
                 </div>
-                {item.banglaMeaning && (
-                  <div className="mt-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-xs">
-                    <span className="text-[10px] font-mono text-emerald-700 uppercase mr-1">বাংলা অর্থ:</span>
+                {showBangla && item.banglaMeaning && (
+                  <div
+                    data-testid={`beginner101-bangla-${idx}`}
+                    className="mt-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-xs"
+                  >
+                    <span className="text-[10px] font-mono text-emerald-700 uppercase mr-1">বাংলা ব্যাখ্যা:</span>
                     <span>{item.banglaMeaning}</span>
                   </div>
                 )}

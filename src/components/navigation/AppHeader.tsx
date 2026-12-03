@@ -144,9 +144,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/practice/listening') return 'Listening';
     if (clean === '/practice/listening/exam') return 'CD Exam Mock Test';
     if (clean === '/practice/listening/practice') return 'Listening Practice';
-    if (clean === '/practice/reading') return 'Reading Lab';
+    if (clean === '/practice/reading') return 'Reading';
+    if (clean === '/practice/reading/exam') return 'Reading · CD Exam Mock Test';
+    if (clean === '/practice/reading/practice') return 'Reading Practice';
     if (clean === '/practice/writing') return 'Writing Lab';
-    if (clean === '/practice/speaking') return 'Speaking Lab';
+    if (clean === '/practice/speaking') return 'Speaking';
+    if (clean === '/practice/speaking/exam') return 'Speaking · CD Exam Mock Test';
+    if (clean === '/practice/speaking/practice') return 'Speaking Practice';
     if (clean === '/practice/mock-tests') return 'Mock Tests & Exam Room';
     if (clean === '/practice/question-bank') return 'Question Bank';
     if (clean === '/practice/sprint') return 'Pomodoro & Daily Sprint';

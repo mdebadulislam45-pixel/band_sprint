@@ -24,10 +24,14 @@ import { recordHintRecoveryXp, XP_HINT_RECOVERY } from '../services/streakServic
 import type { MockExamSet } from '../data/mockExams';
 import { EXTRA_READING_LAB_PASSAGES } from '../data/extraReadingLabPassages';
 import { useFullScreenSection } from '../hooks/useFullScreenSection';
+import { ReadingModeSelector } from './reading/ReadingModeSelector';
+import { ReadingExamMockMode } from './reading/ReadingExamMockMode';
+import { ReadingPracticeMode } from './reading/ReadingPracticeMode';
 
 interface ReadingLabProps {
   onShowToast: (msg: string) => void;
   onBack?: () => void;
+  onNavigate?: (path: string) => void;
 }
 
 type HighlightColor = 'amber' | 'emerald' | 'rose';
@@ -670,8 +674,55 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export const ReadingLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) => {
-  const [readingViewMode, setReadingViewMode] = useState<'cdielts_workstation' | 'vocab_lab'>('cdielts_workstation');
+export const ReadingLab: React.FC<ReadingLabProps> = ({
+  onShowToast,
+  onBack,
+  onNavigate
+}) => {
+  const [selectedLocalMode, setSelectedLocalMode] = useState<'selector' | 'exam' | 'practice'>('selector');
+
+  if (selectedLocalMode === 'exam') {
+    return (
+      <ReadingExamMockMode
+        onShowToast={onShowToast}
+        onBack={() => setSelectedLocalMode('selector')}
+      />
+    );
+  }
+
+  if (selectedLocalMode === 'practice') {
+    return (
+      <ReadingPracticeMode
+        onShowToast={onShowToast}
+        onBack={() => setSelectedLocalMode('selector')}
+      />
+    );
+  }
+
+  return (
+    <ReadingModeSelector
+      onSelectExamMock={() => {
+        if (onNavigate) {
+          onNavigate('/practice/reading/exam');
+        } else {
+          setSelectedLocalMode('exam');
+        }
+      }}
+      onSelectPractice={() => {
+        if (onNavigate) {
+          onNavigate('/practice/reading/practice');
+        } else {
+          setSelectedLocalMode('practice');
+        }
+      }}
+      onBack={onBack}
+    />
+  );
+};
+
+// Preserved legacy CEFR lab component for reference isolation (unused on /practice/reading)
+const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack }) => {
+  const [readingViewMode, setReadingViewMode] = useState<'cdielts_workstation' | 'vocab_lab'>('vocab_lab');
   const [selectedPassageId, setSelectedPassageId] = useState<string>(READING_LAB_PASSAGES[0].id);
   const activePassage =
     READING_LAB_PASSAGES.find((p) => p.id === selectedPassageId) || READING_LAB_PASSAGES[0];

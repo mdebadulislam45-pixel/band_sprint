@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && node scripts/postBuild.js",
-    "start": "tsx server.ts",
+    "start": "NODE_ENV=production tsx server.ts",
     "lint": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "preview": "vite preview"
   },
