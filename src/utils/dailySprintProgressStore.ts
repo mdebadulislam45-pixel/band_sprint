@@ -3,6 +3,8 @@
  * Kept lightweight (no Firebase imports) so pre-login chunks remain fast.
  */
 
+import { getUserScopedKey } from './userStorage';
+
 export type SprintQuotaTier = 'standard' | 'light';
 
 export interface ReviewScheduleEntry {
@@ -36,7 +38,7 @@ export interface DailySprintProgressState {
   lastExamSummary: DailyMasteryExamCompactSummary | null;
 }
 
-export const SPRINT_HUB_STORAGE_KEY = 'bandsprint_bangla_pomodoro_sprint_v1';
+const getSprintKey = () => getUserScopedKey('bandsprint_bangla_pomodoro_sprint_v1');
 export const DAILY_SPRINT_SAVED_EVENT = 'bandsprint_daily_sprint_saved';
 export const DAILY_SPRINT_SYNCED_EVENT = 'bandsprint_daily_sprint_synced';
 
@@ -229,7 +231,7 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
 export function loadDailySprintProgress(): DailySprintProgressState {
   if (typeof localStorage === 'undefined') return createDefaultDailySprintProgress();
   try {
-    const raw = localStorage.getItem(SPRINT_HUB_STORAGE_KEY);
+    const raw = localStorage.getItem(getSprintKey());
     if (!raw) return createDefaultDailySprintProgress();
     return sanitizeDailySprintProgress(JSON.parse(raw));
   } catch {
@@ -244,7 +246,7 @@ export function saveDailySprintProgress(
   const clean = sanitizeDailySprintProgress(state);
   if (typeof localStorage !== 'undefined') {
     try {
-      localStorage.setItem(SPRINT_HUB_STORAGE_KEY, JSON.stringify(clean));
+      localStorage.setItem(getSprintKey(), JSON.stringify(clean));
     } catch {
       // Storage full / private mode
     }

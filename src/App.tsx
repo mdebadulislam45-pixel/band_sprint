@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { MotionConfig, motion, AnimatePresence } from 'framer-motion';
 import { UserProfile } from './types';
-import { getCurrentUser, saveUser } from './utils/userStorage';
+import { getCurrentUser, saveUser, hasGuestData, claimGuestData, discardGuestData } from './utils/userStorage';
 import { getMistakes } from './utils/vaultStorage';
 import {
   validateCurrentServerSession,

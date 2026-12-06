@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
+import { getUserScopedKey } from '../utils/userStorage';
 
 export interface CDIELTSSessionData {
   selectedSetIdx: number;
@@ -14,7 +15,7 @@ export interface CDIELTSSessionData {
   savedAtTimestamp?: number;
 }
 
-export const AUTO_SAVE_STORAGE_KEY = 'cdielts_session_data';
+const getAutoSaveKey = () => getUserScopedKey('cdielts_session_data');
 
 /**
  * Custom React hook for the CD-IELTS simulator that performs a background save
@@ -45,7 +46,7 @@ export function useCDIELTSAutoSave(
         ...current,
         savedAtTimestamp: Date.now()
       };
-      localStorage.setItem(AUTO_SAVE_STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(getAutoSaveKey(), JSON.stringify(payload));
       const timeStr = new Date().toLocaleTimeString([], {
         hour: '2-digit',
         minute: '2-digit',

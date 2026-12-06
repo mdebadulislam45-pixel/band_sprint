@@ -1,4 +1,5 @@
 import { MistakeItem } from '../types';
+import { getUserScopedKey } from './userStorage';
 import {
   classifyMistakeRootCause,
   DistractorRootCauseId
@@ -9,7 +10,8 @@ import {
   syncUnresolvedVaultToDailySprint
 } from './dailySprintProgressStore';
 
-const VAULT_KEY = 'ielts_sprint_mistake_vault_v1';
+const getVaultKey = () => getUserScopedKey('ielts_sprint_mistake_vault_v1');
+
 
 /**
  * Sanitizes and validates a mistake item to prevent any undefined/null field rendering crashes
@@ -64,7 +66,7 @@ function sanitizeMistakeItem(raw: any, index: number): MistakeItem | null {
 
 export function getMistakes(): MistakeItem[] {
   try {
-    const raw = localStorage.getItem(VAULT_KEY);
+    const raw = localStorage.getItem(getVaultKey());
     if (!raw) return [];
     
     const parsed = JSON.parse(raw);
@@ -89,7 +91,7 @@ export function saveMistakes(mistakes: MistakeItem[]): void {
           .map((m, idx) => sanitizeMistakeItem(m, idx))
           .filter((m): m is MistakeItem => m !== null)
       : [];
-    localStorage.setItem(VAULT_KEY, JSON.stringify(safeList));
+    localStorage.setItem(getVaultKey(), JSON.stringify(safeList));
     window.dispatchEvent(new CustomEvent('vault_updated', { detail: safeList }));
     window.dispatchEvent(new CustomEvent('ielts_mistakes_updated', { detail: safeList }));
   } catch (err) {

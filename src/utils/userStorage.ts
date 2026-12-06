@@ -18,7 +18,6 @@ export const createDefaultProgress = (targetBand: number = 7.5, name: string = '
   wordsWrittenTotal: 0,
 });
 
-// Seed default accounts if directory is completely empty
 export function getAllUsers(): UserProfile[] {
   try {
     const raw = localStorage.getItem(USERS_DIR_KEY);
@@ -31,9 +30,6 @@ export function getAllUsers(): UserProfile[] {
   }
 }
 
-/**
- * Returns currently logged in user, or null if no user is authenticated.
- */
 export function getActiveUser(): UserProfile | null {
   try {
     const activeId = localStorage.getItem(ACTIVE_USER_KEY);
@@ -48,7 +44,6 @@ export function getActiveUser(): UserProfile | null {
     if (found && !found.id.startsWith('demo_candidate_')) {
       return found;
     }
-    // Stale or deleted active ID
     localStorage.removeItem(ACTIVE_USER_KEY);
     return null;
   } catch {
@@ -56,16 +51,10 @@ export function getActiveUser(): UserProfile | null {
   }
 }
 
-/**
- * Convenience alias for active user
- */
 export function getCurrentUser(): UserProfile | null {
   return getActiveUser();
 }
 
-/**
- * Check if someone is currently authenticated
- */
 export function isUserLoggedIn(): boolean {
   return getActiveUser() !== null;
 }
@@ -130,7 +119,6 @@ export function loginUser(
     };
   }
 
-  // Set active session in memory
   localStorage.setItem(ACTIVE_USER_KEY, found.id);
   checkAndUpdateStreak(found);
   setTimeout(() => {
@@ -286,14 +274,6 @@ function isValidHistoryHalfBand(value: unknown, min: number): value is number {
   return Math.abs(value * 2 - Math.round(value * 2)) < 1e-6;
 }
 
-/**
- * Conservative, backward-compatible discriminator between genuinely complete four-skill
- * full mock exams and incomplete, partial, or single-skill attempts.
- * - Never mutates or deletes historical records.
- * - Rejects partial/transcript-only Speaking provenance, missing/null/0 Speaking or Writing,
- *   and incomplete skill metadata.
- * - Preserves valid historical four-skill full mock records with all four verified bands.
- */
 export function isFullMockExamRecord(rec: ExamHistoryRecord | null | undefined): boolean {
   if (!rec) return false;
   if (
@@ -307,7 +287,6 @@ export function isFullMockExamRecord(rec: ExamHistoryRecord | null | undefined):
     return false;
   }
 
-  // Reject any record carrying explicit incomplete-skill or partial-speaking provenance
   if (Array.isArray(rec.incompleteSkills) && rec.incompleteSkills.length > 0) {
     return false;
   }
@@ -343,8 +322,6 @@ export function isFullMockExamRecord(rec: ExamHistoryRecord | null | undefined):
       return false;
     }
   } else {
-    // Legacy records without writingTasksCompleted cannot silently bypass the 2-task Writing requirement
-    // when combined wordCount is below the minimum 2-task threshold (Task 1 >= 150w + Task 2 >= 250w = 400w).
     if (typeof rec.wordCount !== 'number' || !Number.isFinite(rec.wordCount) || rec.wordCount < 400) {
       return false;
     }
@@ -361,7 +338,6 @@ export function isFullMockExamRecord(rec: ExamHistoryRecord | null | undefined):
     Number.isFinite(rec.totalQuestions) &&
     rec.totalQuestions > 0;
 
-  // Genuine 0/40 Listening/Reading is valid ONLY when completedSkills confirms completion AND questions were actually attempted
   const objectiveMin = explicitlyAllFourComplete && hasAttemptedObjectiveQuestions ? 0.0 : 0.5;
   const hasValidOverall = isValidHistoryHalfBand(rec.overallBand, 0.5);
   const hasValidListening = isValidHistoryHalfBand(rec.listeningBand, objectiveMin);
@@ -726,7 +702,6 @@ export function describeExamHistoryDisplay(
     };
   }
 
-  // Legacy single-skill fallback
   if (lBand !== null && rBand === null) {
     return {
       title: `Listening Mock Test #${attemptNumber}`,
@@ -799,7 +774,6 @@ export function recordExamAttempt(
     user.progress.examHistory = [];
   }
   const examId = record.id || `exam_${Date.now()}`;
-  // Guard against duplicate recording of the same exam attempt ID
   if (user.progress.examHistory.some((existing) => existing.id === examId)) {
     return;
   }
@@ -811,7 +785,6 @@ export function recordExamAttempt(
   const sanitizedWriting = sanitizeOptionalExamBand(record.writingBand, false);
   const sanitizedSpeaking = sanitizeOptionalExamBand(record.speakingBand, false);
 
-  // Snapshot previous personal bests before inserting the new attempt
   const prevHistory = user.progress.examHistory;
   const maxPrev = (getter: (rec: ExamHistoryRecord) => number | null | undefined): number | null => {
     let best: number | null = null;
@@ -872,7 +845,6 @@ export function recordExamAttempt(
 
   saveUser(user);
 
-  // Trigger Barnaby Performance Flair if this attempt achieved a new personal high score
   if (typeof window !== 'undefined') {
     if (isFullMockExamRecord(newRecord) && typeof newRecord.overallBand === 'number' && newRecord.overallBand > 0) {
       recordLabScoreAndCheckPersonalBest({
@@ -946,10 +918,6 @@ export interface StoredTopWeakness {
   userId?: string | null;
 }
 
-/**
- * Persists the learner's highest-priority weakness (e.g. "Coherence & Cohesion")
- * so <BarnabyCompanion /> automatically surfaces a targeted drill on the dashboard.
- */
 export function setTopWeakness(
   label: string,
   source: StoredTopWeakness['source'] = 'writing'
@@ -970,9 +938,7 @@ export function setTopWeakness(
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(TOP_WEAKNESS_UPDATED_EVENT, { detail: record }));
     }
-  } catch {
-    // ignore storage quota errors
-  }
+  } catch {}
 }
 
 export function getTopWeakness(): string | null {
@@ -1045,3 +1011,60 @@ export function detectLowestSpeakingCriterion(scores: {
   return candidates[0].label;
 }
 
+export function getUserScopedKey(baseKey: string, userId?: string | null): string {
+  const uid = userId || getActiveUser()?.id || 'guest';
+  return `${baseKey}_${uid}`;
+}
+
+export const GUEST_STORAGE_KEYS = [
+  'ielts_sprint_mistake_vault_v1_guest',
+  'bandsprint_spelling_progress_v1_guest',
+  'bandsprint_bangla_pomodoro_sprint_v1_guest',
+  'cdielts_session_data_guest',
+  'bandsprint_cd_reading_exam_draft_v1_guest',
+  'ielts_sprint_mistake_vault_guest_v1',
+  'bandsprint_spelling_progress_guest_v1',
+  'bandsprint_bangla_pomodoro_sprint_guest_v1'
+];
+
+export function hasGuestData(): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  return GUEST_STORAGE_KEYS.some(k => {
+    const raw = localStorage.getItem(k);
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.length > 0;
+      if (parsed && typeof parsed === 'object') return Object.keys(parsed).length > 0;
+      return Boolean(raw);
+    } catch {
+      return Boolean(raw);
+    }
+  });
+}
+
+export function claimGuestData(userId: string): void {
+  if (typeof localStorage === 'undefined' || !userId) return;
+  const mapping: Array<[string, string]> = [
+    ['ielts_sprint_mistake_vault_v1_guest', `ielts_sprint_mistake_vault_v1_${userId}`],
+    ['bandsprint_spelling_progress_v1_guest', `bandsprint_spelling_progress_v1_${userId}`],
+    ['bandsprint_bangla_pomodoro_sprint_v1_guest', `bandsprint_bangla_pomodoro_sprint_v1_${userId}`],
+    ['cdielts_session_data_guest', `cdielts_session_data_${userId}`],
+    ['bandsprint_cd_reading_exam_draft_v1_guest', `bandsprint_cd_reading_exam_draft_v1_${userId}`],
+    ['ielts_sprint_mistake_vault_guest_v1', `ielts_sprint_mistake_vault_v1_${userId}`],
+    ['bandsprint_spelling_progress_guest_v1', `bandsprint_spelling_progress_v1_${userId}`],
+    ['bandsprint_bangla_pomodoro_sprint_guest_v1', `bandsprint_bangla_pomodoro_sprint_guest_v1_${userId}`]
+  ];
+  for (const [guestKey, userKey] of mapping) {
+    const raw = localStorage.getItem(guestKey);
+    if (raw) {
+      localStorage.setItem(userKey, raw);
+      localStorage.removeItem(guestKey);
+    }
+  }
+}
+
+export function discardGuestData(): void {
+  if (typeof localStorage === 'undefined') return;
+  GUEST_STORAGE_KEYS.forEach(k => localStorage.removeItem(k));
+}

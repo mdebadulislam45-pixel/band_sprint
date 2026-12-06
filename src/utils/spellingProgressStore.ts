@@ -3,6 +3,8 @@
  * Kept lightweight so pre-login chunks never import Firebase directly.
  */
 
+import { getUserScopedKey } from './userStorage';
+
 export interface SpellingProgressState {
   correctCount: number;
   attemptedCount: number;
@@ -10,7 +12,7 @@ export interface SpellingProgressState {
   wrongWords: string[];
 }
 
-export const SPELLING_PROGRESS_STORAGE_KEY = 'bandsprint_spelling_progress_v1';
+const getSpellingKey = () => getUserScopedKey('bandsprint_spelling_progress_v1');
 
 const DEFAULT_SPELLING_PROGRESS: SpellingProgressState = {
   correctCount: 0,
@@ -54,7 +56,7 @@ export function sanitizeSpellingProgress(raw: unknown): SpellingProgressState {
 
 export function loadSpellingProgress(): SpellingProgressState {
   try {
-    const raw = localStorage.getItem(SPELLING_PROGRESS_STORAGE_KEY);
+    const raw = localStorage.getItem(getSpellingKey());
     if (!raw) return { ...DEFAULT_SPELLING_PROGRESS };
     return sanitizeSpellingProgress(JSON.parse(raw));
   } catch {
@@ -68,7 +70,7 @@ export function saveSpellingProgress(
 ): SpellingProgressState {
   const clean = sanitizeSpellingProgress(state);
   try {
-    localStorage.setItem(SPELLING_PROGRESS_STORAGE_KEY, JSON.stringify(clean));
+    localStorage.setItem(getSpellingKey(), JSON.stringify(clean));
   } catch {
     // Private mode / storage full
   }

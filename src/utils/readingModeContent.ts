@@ -3,6 +3,7 @@ import {
   type MockExamSet,
   type QuestionItem
 } from '../data/mockExams';
+import { getUserScopedKey } from './userStorage';
 import {
   isListeningAnswerCorrect,
   calculateOfficialAcademicReadingBand,
@@ -74,7 +75,7 @@ export interface ReadingExamDraft {
 }
 
 export const READING_EXAM_DURATION_SEC = 60 * 60; // Official 60-minute Reading test
-const READING_DRAFT_STORAGE_KEY = 'bandsprint_cd_reading_exam_draft_v1';
+const getReadingDraftKey = () => getUserScopedKey('bandsprint_cd_reading_exam_draft_v1');
 
 export function getReadingPartForQuestionIndex(q: QuestionItem | undefined, globalIdx: number): 1 | 2 | 3 {
   if (q?.passage === 1 || q?.passage === 2 || q?.passage === 3) {
@@ -271,7 +272,7 @@ export function evaluateReadingExam(
 export function saveReadingExamDraft(draft: ReadingExamDraft): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    window.localStorage.setItem(READING_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    window.localStorage.setItem(getReadingDraftKey(), JSON.stringify(draft));
   } catch {
     // Ignore storage quota errors silently in exam mode
   }
@@ -280,7 +281,7 @@ export function saveReadingExamDraft(draft: ReadingExamDraft): void {
 export function loadReadingExamDraft(setId?: string): ReadingExamDraft | null {
   if (typeof window === 'undefined' || !window.localStorage) return null;
   try {
-    const raw = window.localStorage.getItem(READING_DRAFT_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getReadingDraftKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ReadingExamDraft;
     if (!parsed || typeof parsed !== 'object') return null;
@@ -295,7 +296,7 @@ export function loadReadingExamDraft(setId?: string): ReadingExamDraft | null {
 export function clearReadingExamDraft(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    window.localStorage.removeItem(READING_DRAFT_STORAGE_KEY);
+    window.localStorage.removeItem(getReadingDraftKey());
   } catch {
     // Ignore storage errors silently
   }
