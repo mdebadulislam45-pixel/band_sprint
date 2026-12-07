@@ -3,7 +3,6 @@ import { CheckCircle2, Loader2, RotateCcw, XCircle } from 'lucide-react';
 import { BarnabyPoseState } from '../../utils/getBarnabyState';
 import { BarnabyExpression } from '../../types/barnaby';
 import { getBarnabyExpressionConfig } from '../../utils/barnabyStateEngine';
-import { BarnabyRig } from '../BarnabyRig';
 
 export type HintLoopPhase = 'analyzing' | 'hint_attempt_1' | 'recovered_attempt_2' | 'revealed_attempt_2';
 
@@ -45,7 +44,6 @@ export const BarnabyHintCard: React.FC<BarnabyHintCardProps> = ({
 
   const exprConfig = getBarnabyExpressionConfig(expression);
   const pose: BarnabyPoseState = exprConfig.pose;
-  const isCelebrating = phase === 'recovered_attempt_2';
 
   const badgeLabel =
     phase === 'analyzing'
@@ -97,88 +95,71 @@ export const BarnabyHintCard: React.FC<BarnabyHintCardProps> = ({
         </span>
       </div>
 
-      {/* Main Content: Articulated Vector Rig + Strategic Coaching */}
-      <div className="flex items-start gap-3.5">
-        <div
-          className={`relative w-16 h-16 rounded-xl bg-[#F8FAF9] dark:bg-[#10201E] border ${exprConfig.ringClasses} flex items-center justify-center shrink-0 overflow-visible`}
-          aria-hidden="true"
-        >
-          <BarnabyRig
-            expression={expression}
-            mode={isCelebrating ? 'celebration' : 'tutor'}
-            isSpeaking={phase === 'hint_attempt_1'}
-            interactive
-            lightweightBadge
-            className="w-full h-full p-0.5"
-            testId="barnaby-hint-rig"
-          />
-        </div>
+      {/* Main Content: Strategic Coaching */}
+      <div className="space-y-1.5 text-xs">
+        {phase === 'analyzing' && (
+          <>
+            <div className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
+              Checking why "{attempt1Answer}" fell into the distractor trap...
+            </div>
+            <p className="text-[#566664] dark:text-slate-300 leading-relaxed">
+              Locating the exact paraphrase shift in the {module === 'listening' ? 'audio transcript' : 'passage'} without spoiling the answer.
+            </p>
+          </>
+        )}
 
-        <div className="min-w-0 flex-1 space-y-1.5 text-xs">
-          {phase === 'analyzing' && (
-            <>
-              <div className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                Checking why "{attempt1Answer}" fell into the distractor trap...
-              </div>
-              <p className="text-[#566664] dark:text-slate-300 leading-relaxed">
-                Locating the exact paraphrase shift in the {module === 'listening' ? 'audio transcript' : 'passage'} without spoiling the answer.
-              </p>
-            </>
-          )}
-
-          {phase === 'hint_attempt_1' && (
-            <>
-              <div className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                {hintHeadline || `Hold on — "${attempt1Answer}" matches a common distractor trap`}
-              </div>
-              {hintBody && (
-                <p className="text-[#334155] dark:text-slate-200 leading-relaxed">
-                  {hintBody}
-                </p>
-              )}
-              {distractorAnalysis && (
-                <p className="text-[11px] text-[#566664] dark:text-slate-400 leading-relaxed">
-                  Trap clue: {distractorAnalysis}
-                </p>
-              )}
-              <div className="pt-1 text-[11px] font-semibold text-[#134E41] dark:text-emerald-300">
-                Try Attempt 2 now — select or enter a revised answer above.
-              </div>
-            </>
-          )}
-
-          {phase === 'recovered_attempt_2' && (
-            <>
-              <div className="font-semibold text-[#134E41] dark:text-emerald-300">
-                Recovered on Attempt 2 — "{attempt2Answer || correctAnswerDisplay}" is verified!
-              </div>
+        {phase === 'hint_attempt_1' && (
+          <>
+            <div className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
+              {hintHeadline || `Hold on — "${attempt1Answer}" matches a common distractor trap`}
+            </div>
+            {hintBody && (
               <p className="text-[#334155] dark:text-slate-200 leading-relaxed">
-                {revealExplanation ||
-                  'You spotted the paraphrase shift on your second pass and earned partial practice XP.'}
+                {hintBody}
               </p>
-            </>
-          )}
+            )}
+            {distractorAnalysis && (
+              <p className="text-[11px] text-[#566664] dark:text-slate-400 leading-relaxed">
+                Trap clue: {distractorAnalysis}
+              </p>
+            )}
+            <div className="pt-1 text-[11px] font-semibold text-[#134E41] dark:text-emerald-300">
+              Try Attempt 2 now — select or enter a revised answer above.
+            </div>
+          </>
+        )}
 
-          {phase === 'revealed_attempt_2' && (
-            <>
-              <div className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                Verified Answer:{' '}
-                <span className="font-mono text-[#134E41] dark:text-emerald-300">
-                  {correctAnswerDisplay}
-                </span>
-              </div>
-              <p className="text-[#334155] dark:text-slate-200 leading-relaxed">
-                {revealExplanation ||
-                  `Your second selection ("${attempt2Answer || attempt1Answer}") still triggered the distractor. Compare the wording directly against the evidence clue.`}
+        {phase === 'recovered_attempt_2' && (
+          <>
+            <div className="font-semibold text-[#134E41] dark:text-emerald-300">
+              Recovered on Attempt 2 — "{attempt2Answer || correctAnswerDisplay}" is verified.
+            </div>
+            <p className="text-[#334155] dark:text-slate-200 leading-relaxed">
+              {revealExplanation ||
+                'You spotted the paraphrase shift on your second pass and earned partial practice XP.'}
+            </p>
+          </>
+        )}
+
+        {phase === 'revealed_attempt_2' && (
+          <>
+            <div className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
+              Verified Answer:{' '}
+              <span className="font-mono text-[#134E41] dark:text-emerald-300">
+                {correctAnswerDisplay}
+              </span>
+            </div>
+            <p className="text-[#334155] dark:text-slate-200 leading-relaxed">
+              {revealExplanation ||
+                `Your second selection ("${attempt2Answer || attempt1Answer}") still triggered the distractor. Compare the wording directly against the evidence clue.`}
+            </p>
+            {distractorAnalysis && (
+              <p className="text-[11px] text-[#566664] dark:text-slate-400 leading-relaxed">
+                Why the distractor failed: {distractorAnalysis}
               </p>
-              {distractorAnalysis && (
-                <p className="text-[11px] text-[#566664] dark:text-slate-400 leading-relaxed">
-                  Why the distractor failed: {distractorAnalysis}
-                </p>
-              )}
-            </>
-          )}
-        </div>
+            )}
+          </>
+        )}
       </div>
 
       {onDismiss && (phase === 'recovered_attempt_2' || phase === 'revealed_attempt_2') && (

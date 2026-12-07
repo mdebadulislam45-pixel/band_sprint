@@ -36,9 +36,8 @@ import {
 } from '../services/barnabyBrain';
 import { BARNABY_CORE_TAGLINE } from '../types/barnaby';
 import { BarnabyCrest } from './common/BarnabyCrest';
-import { BarnabyRig } from './BarnabyRig';
 import { soundManager } from '../utils/audioEffects';
-import { speakBritish, stopSpeech } from '../utils/britishVoice';
+import { emitBarnabyAudioRms, useBarnabyLipSync } from '../hooks/useBarnabyLipSync';
 import { recordSpokenWarmupComplete } from '../services/streakService';
 import {
   ACHIEVEMENTS_SAVED_EVENT,
@@ -146,11 +145,25 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   );
   const [messages, setMessages] = useState<DrawerMessage[]>([]);
   const [spokenMessageId, setSpokenMessageId] = useState<string | null>(null);
-  const [spokenMessageText, setSpokenMessageText] = useState<string | null>(null);
-  const [speakSignal, setSpeakSignal] = useState(0);
-  const [stopSpeakSignal, setStopSpeakSignal] = useState(0);
   const [isAvatarSpeaking, setIsAvatarSpeaking] = useState(false);
   const [speakAloudEnabled, setSpeakAloudEnabled] = useState(false);
+
+  const {
+    speak: lipSpeak,
+    stop: lipStop,
+    voiceLabel: drawerVoiceLabel,
+  } = useBarnabyLipSync({
+    onSpeakingChange: (speaking) => {
+      setIsAvatarSpeaking(speaking);
+      if (!speaking) {
+        setSpokenMessageId(null);
+        emitBarnabyAudioRms(0, false);
+      }
+    },
+    onLipSyncChange: (state) => {
+      emitBarnabyAudioRms(state.rms, state.isSpeaking);
+    },
+  });
 
   // 60-Second Spoken Warm-Up Micro-Call state
   const [warmupActive, setWarmupActive] = useState(false);
@@ -316,9 +329,9 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   useEffect(() => {
     if (!isOpen) {
       stopWarmupMic();
-      stopSpeech();
+      lipStop();
     }
-  }, [isOpen]);
+  }, [isOpen, lipStop]);
 
   useEffect(() => {
     return () => {
@@ -328,19 +341,18 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
   const handleToggleMessageAudio = (msgId: string, text: string) => {
     if (isAvatarSpeaking && spokenMessageId === msgId) {
-      setStopSpeakSignal((n) => n + 1);
+      lipStop();
       setSpokenMessageId(null);
       return;
     }
     setSpokenMessageId(msgId);
-    setSpokenMessageText(text);
-    setSpeakSignal((n) => n + 1);
+    lipSpeak(text);
   };
 
   const handleToggleSpeakAloudMode = () => {
     if (speakAloudEnabled) {
       setSpeakAloudEnabled(false);
-      setStopSpeakSignal((n) => n + 1);
+      lipStop();
       setSpokenMessageId(null);
       return;
     }
@@ -348,8 +360,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     const latestBarnabyMsg = [...messages].reverse().find((m) => m.role === 'barnaby');
     if (latestBarnabyMsg) {
       setSpokenMessageId(latestBarnabyMsg.id);
-      setSpokenMessageText(latestBarnabyMsg.text);
-      setSpeakSignal((n) => n + 1);
+      lipSpeak(latestBarnabyMsg.text);
     }
   };
 
@@ -483,7 +494,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
           passageSnippet: mergedContext.passageSnippet || '',
           essayDraft: mergedContext.essayDraft || '',
           bandTrendSummary: mergedContext.bandTrendSummary || '',
-          bondStage: `Stage ${updatedSnap.stage}: ${updatedSnap.title}`,
+          bondStage: `Stage ${updatedSnap.stage} · ${updatedSnap.title}`,
           emotionalState: cue,
           socraticMode: useSocratic,
           spokenWarmupMode: false,
@@ -517,8 +528,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
       if (speakAloudEnabled) {
         setSpokenMessageId(replyId);
-        setSpokenMessageText(replyText);
-        setSpeakSignal((n) => n + 1);
+        lipSpeak(replyText);
       }
     } catch {
       setPose('encouraging');
@@ -540,13 +550,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
   // --- 60-Second Spoken Warm-Up Helpers ---
   const playWarmupPromptAudio = (text: string) => {
-    setIsAvatarSpeaking(true);
-    speakBritish(text, {
-      speakerId: 'speaker_barnaby',
-      deliveryProfile: 'barnaby_companion',
-      onEnd: () => setIsAvatarSpeaking(false),
-      onError: () => setIsAvatarSpeaking(false),
-    });
+    lipSpeak(text);
   };
 
   const startWarmupCall = () => {
@@ -584,7 +588,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       return;
     }
     setSpeechNotice(null);
-    stopSpeech();
+    lipStop();
     const recognition = new SpeechRec();
     recognition.lang = 'en-GB';
     recognition.continuous = false;
@@ -672,9 +676,6 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     setPose('celebrating');
   };
 
-  const drawerExpression =
-    isReplying || warmupEvaluating ? 'analytical' : poseToDefaultExpression(pose);
-
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end"
@@ -684,7 +685,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       data-testid="barnaby-tutor-drawer"
       data-barnaby-mode="companion"
     >
-      {/* Clean Subtle Backdrop (no backdrop-blur over WebGL canvas) */}
+      {/* Clean Subtle Backdrop */}
       <button
         type="button"
         aria-label="Close Ask Barnaby drawer"
@@ -694,58 +695,11 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
       {/* Non-Overlapping Slide-Over Panel */}
       <aside className="relative z-10 w-full max-w-md h-full bg-white dark:bg-[#0D1A19] border-l border-[#134E41]/15 dark:border-[#1F8A70]/35 flex flex-col shadow-2xl">
-        {/* Drawer Header */}
+        {/* Drawer Header (crest emblem only — single live Barnaby remains in FloatingBarnaby) */}
         <header className="px-5 py-4 border-b border-[#134E41]/15 dark:border-[#1F8A70]/30 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-16 h-16 rounded-xl bg-transparent flex items-center justify-center shrink-0 overflow-visible p-0.5">
-              <BarnabyRig
-                expression={drawerExpression}
-                mode={pose === 'celebrating' ? 'celebration' : 'companion'}
-                felineBehavior={
-                  isReplying || warmupEvaluating
-                    ? 'thinking'
-                    : pose === 'celebrating'
-                    ? 'proud'
-                    : pose === 'encouraging'
-                    ? 'encouraging'
-                    : isAvatarSpeaking
-                    ? 'speaking'
-                    : 'idle'
-                }
-                animationState={
-                  isReplying || warmupEvaluating
-                    ? 'focused'
-                    : pose === 'celebrating'
-                    ? 'proud'
-                    : pose === 'encouraging'
-                    ? 'encouraging'
-                    : isAvatarSpeaking
-                    ? 'speaking'
-                    : 'idle'
-                }
-                moodState={
-                  isReplying || warmupEvaluating
-                    ? 'focused'
-                    : pose === 'celebrating'
-                    ? 'proud'
-                    : pose === 'encouraging'
-                    ? 'encouraging'
-                    : 'neutral'
-                }
-                micLevel={warmupMicLevel}
-                spokenText={spokenMessageText}
-                speakSignal={speakSignal}
-                stopSpeakSignal={stopSpeakSignal}
-                enableVoiceCues={false}
-                onSpeakingChange={(speaking) => {
-                  setIsAvatarSpeaking(speaking);
-                  if (!speaking) setSpokenMessageId(null);
-                }}
-                isSpeaking={isAvatarSpeaking}
-                interactive
-                canvasClassName="w-full h-full pointer-events-none select-none"
-                testId="barnaby-drawer-rig"
-              />
+            <div className="w-10 h-10 rounded-xl bg-[#0F4C45]/10 dark:bg-[#1F8A70]/20 border border-[#134E41]/15 dark:border-[#1F8A70]/30 flex items-center justify-center shrink-0">
+              <BarnabyCrest size={26} animated={pose === 'celebrating'} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -753,7 +707,6 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                   Ask Barnaby
                 </h2>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B45309] dark:text-[#FBBF24] whitespace-nowrap">
-                  <BarnabyCrest size={14} variant="inline" animated={pose === 'celebrating'} />
                   <span>
                     Stage {progression.stage} · {progression.title}
                   </span>
@@ -882,6 +835,15 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                 <p className="text-[11px] italic text-[#134E41]/80 dark:text-[#6EE7B7]/85">
                   {BARNABY_CORE_TAGLINE}
                 </p>
+              )}
+              {drawerVoiceLabel && (
+                <div
+                  data-testid="barnaby-drawer-voice-label"
+                  className="text-[10px] font-mono text-[#566664] dark:text-slate-400 flex items-center gap-1.5"
+                >
+                  <Volume2 className="w-3 h-3 text-[#134E41] dark:text-[#6EE7B7] shrink-0" />
+                  <span className="truncate">{drawerVoiceLabel}</span>
+                </div>
               )}
             </div>
 
@@ -1015,7 +977,16 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                 ref={inputRef}
                 type="text"
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(
+                      new CustomEvent('bandsprint_barnaby_user_typing', {
+                        detail: { typing: Boolean(e.target.value.trim()) },
+                      })
+                    );
+                  }
+                }}
                 placeholder={
                   socraticMode
                     ? 'Ask a question for a Socratic clue...'
@@ -1056,9 +1027,18 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                 </span>
               </div>
               <p className="text-xs text-[#566664] dark:text-slate-300 leading-relaxed">
-                Three brisk Part 1 speaking prompts with live British RP audio and 1-sentence
+                Three brisk Part 1 speaking prompts with spoken audio and 1-sentence
                 lexical upgrades from Barnaby. Earns <strong>+15 XP</strong> toward your streak.
               </p>
+              {drawerVoiceLabel && (
+                <div
+                  data-testid="barnaby-warmup-voice-label"
+                  className="text-[10px] font-mono text-[#566664] dark:text-slate-400 flex items-center gap-1.5"
+                >
+                  <Volume2 className="w-3 h-3 text-[#134E41] dark:text-[#6EE7B7] shrink-0" />
+                  <span className="truncate">{drawerVoiceLabel}</span>
+                </div>
+              )}
 
               {!warmupActive && !warmupComplete && (
                 <button
@@ -1105,7 +1085,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                     className="inline-flex items-center gap-1 text-[#0F4C45] dark:text-[#6EE7B7] font-semibold hover:underline cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>Replay RP Voice</span>
+                    <span>Replay Prompt Audio</span>
                   </button>
                 </div>
 
@@ -1151,7 +1131,16 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                 <textarea
                   rows={3}
                   value={warmupDraft}
-                  onChange={(e) => setWarmupDraft(e.target.value)}
+                  onChange={(e) => {
+                    setWarmupDraft(e.target.value);
+                    if (typeof window !== 'undefined') {
+                      window.dispatchEvent(
+                        new CustomEvent('bandsprint_barnaby_user_typing', {
+                          detail: { typing: Boolean(e.target.value.trim()) },
+                        })
+                      );
+                    }
+                  }}
                   placeholder="Speak using the mic or type 1–2 spoken sentences..."
                   className="w-full p-3 rounded-xl bg-[#F4F7F6] dark:bg-[#0B1514] border border-[#134E41]/15 dark:border-[#1F8A70]/30 text-xs text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45]"
                 />

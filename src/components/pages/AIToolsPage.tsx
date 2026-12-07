@@ -32,7 +32,6 @@ import {
   Sliders,
   Send,
   Languages,
-  Gift,
   Radio,
   MessageSquare,
   Headphones
@@ -58,12 +57,10 @@ import {
 } from '../../data/speakingComprehensiveBank';
 import { MASTER_1000_VOCAB_DATABASE } from '../../data/masterVocabDatabase';
 import { SpeakingVoiceOrb } from '../audio/SpeakingVoiceOrb';
-import { MascotMood } from '../common/ChubbyMascotAvatar';
 import { Icon3D, Icon3DVariant } from '../common/Icon3D';
 import { GeminiLiveAndTranscribeHub } from '../ai/GeminiLiveAndTranscribeHub';
 import { AIRewriter } from '../ai/AIRewriter';
 import { LiveAvatarSpeakingPartner } from '../speaking/LiveAvatarSpeakingPartner';
-import { BarnabyRig } from '../BarnabyRig';
 import {
   normalizeLineByLineCorrections,
   verifyModelAnswerMatchesTask
@@ -112,58 +109,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<ToolCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showBanglaHelp, setShowBanglaHelp] = useState(false);
-  const [barnabyMood, setBarnabyMood] = useState<MascotMood>('idle');
-  const [barnabyTipIndex, setBarnabyTipIndex] = useState(0);
-  const [barnabySpeaking, setBarnabySpeaking] = useState(false);
   const [studioVoiceActive, setStudioVoiceActive] = useState(false);
-
-  const barnabySurprises = [
-    {
-      badge: '🎁 C2 IDIOM SURPRISE',
-      title: '“A double-edged sword”',
-      text: 'Something that brings both significant advantages and unintended drawbacks. Example: “Rapid automation is a double-edged sword, bolstering industrial productivity while displacing routine labour.”'
-    },
-    {
-      badge: '🔥 MOTIVATION BOOST',
-      title: 'Unstoppable Band 8+ Momentum!',
-      text: 'Every 15 minutes of focused Practice practice sharpens your ear for distractor traps and builds effortless lexical fluency. Keep going — your Target Band is within reach!'
-    },
-    {
-      badge: '🎁 C2 IDIOM SURPRISE',
-      title: '“To walk a tightrope”',
-      text: 'To navigate a delicate situation requiring extreme caution between two opposing pressures. Example: “Policymakers must walk a tightrope between economic expansion and ecological preservation.”'
-    },
-    {
-      badge: '🎁 BAND 9 DISCOURSE GEM',
-      title: '“By the same token”',
-      text: 'In the exact same way or for the same compelling reason. Use it in Speaking Part 3 or Writing Task 2 to transition seamlessly between parallel arguments.'
-    }
-  ];
-
-  const handleBarnabySurprise = () => {
-    const nextIdx = (barnabyTipIndex + 1) % barnabySurprises.length;
-    setBarnabyTipIndex(nextIdx);
-    const item = barnabySurprises[nextIdx];
-    setBarnabyMood('surprise');
-    soundManager.playSuccess();
-    onShowToast(`${item.badge}: ${item.title}`);
-
-    setBarnabySpeaking(true);
-    speakBritish(`${item.title}. ${item.text}`, {
-      speakerId: 'speaker_barnaby',
-      gender: 'male',
-      deliveryProfile: 'barnaby_companion',
-      onStart: () => setBarnabyMood('speaking'),
-      onEnd: () => {
-        setBarnabySpeaking(false);
-        setBarnabyMood('idle');
-      },
-      onError: () => {
-        setBarnabySpeaking(false);
-        setBarnabyMood('idle');
-      }
-    });
-  };
 
   const user = getCurrentUser();
 
@@ -903,55 +849,6 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         })}
       </div>
 
-      {/* ================= BARNABY COMPANION BANNER (HIDDEN INSIDE SPEAKING STUDIO) ================= */}
-      {activeView !== 'speaking-examiner' && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#0F4C45] dark:bg-[#0D3833] text-white border border-[#1F8A70]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#F8FAF9] dark:bg-slate-900 flex items-center justify-center shrink-0 border border-[#134E41]/20 p-0.5">
-              <BarnabyRig
-                expression={
-                  barnabyMood === 'speaking'
-                    ? 'happy'
-                    : barnabyMood === 'surprise'
-                    ? 'surprised'
-                    : 'focused'
-                }
-                mode={barnabyMood === 'speaking' ? 'companion' : 'ambient'}
-                isSpeaking={barnabyMood === 'speaking'}
-                className="w-full h-full"
-                ariaLabel="Barnaby study companion"
-              />
-              <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#4DB6A4] border-2 border-[#0F4C45]" />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm sm:text-base font-bold text-white">
-                  Barnaby · Study Companion
-                </span>
-                <span className="px-2 py-0.5 rounded bg-white/10 text-[#F4A62A] border border-[#F4A62A]/35 font-mono text-[10px] font-bold">
-                  {barnabySurprises[barnabyTipIndex].badge}
-                </span>
-              </div>
-              <p className="text-xs text-white/85 leading-relaxed">
-                <strong className="text-[#F4A62A] mr-1.5">{barnabySurprises[barnabyTipIndex].title}:</strong>
-                {barnabySurprises[barnabyTipIndex].text}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-            <button
-              type="button"
-              onClick={handleBarnabySurprise}
-              className="px-3.5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#E0951B] text-[#0E1F1E] font-bold text-xs flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
-            >
-              <Gift className="w-4 h-4" />
-              <span>{barnabySpeaking ? 'Speaking...' : 'Surprise Idiom'}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* ================= INTERACTIVE 3D SPEAKING & ACOUSTIC STUDIO (LAZY-LOADED) ================= */}
       {activeView === 'overview' && (
         <React.Suspense
@@ -963,7 +860,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         >
           <Sprint3DStudio
             activeSpeakingPart={speakingPart}
-            isVoiceActive={studioVoiceActive || barnabySpeaking || examinerSpeaking}
+            isVoiceActive={studioVoiceActive || examinerSpeaking}
             onSelectSpeakingPart={(part) => setSpeakingPart(part)}
             onLaunchSpeakingStudio={() => setActiveView('speaking-examiner')}
             onLaunchWritingEvaluator={() => setActiveView('writing-coach')}
@@ -1564,35 +1461,13 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                     </div>
 
                     {writingResult.barnabyVerdict && (
-                      <div className="p-3.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#134E41]/15 flex items-start gap-3">
-                        <div className="w-12 h-12 rounded-xl bg-[#F8FAF9] dark:bg-slate-900 border border-[#134E41]/20 flex items-center justify-center shrink-0 overflow-hidden p-0.5">
-                          <BarnabyRig
-                            expression={
-                              typeof (writingResult.overallBand ?? writingResult.estimatedBands?.overall) === 'number' &&
-                              (writingResult.overallBand ?? writingResult.estimatedBands?.overall) >=
-                                (getCurrentUser()?.progress?.targetBand ?? 7.5)
-                                ? 'celebrating'
-                                : 'encouraging'
-                            }
-                            mode={
-                              typeof (writingResult.overallBand ?? writingResult.estimatedBands?.overall) === 'number' &&
-                              (writingResult.overallBand ?? writingResult.estimatedBands?.overall) >=
-                                (getCurrentUser()?.progress?.targetBand ?? 7.5)
-                                ? 'celebration'
-                                : 'tutor'
-                            }
-                            className="w-full h-full"
-                            ariaLabel="Barnaby Writing verdict"
-                          />
+                      <div className="p-3.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#134E41]/15 space-y-1">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#134E41] dark:text-emerald-300">
+                          Mentor Verdict · Highest-Leverage Fix
                         </div>
-                        <div className="min-w-0 space-y-1">
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#134E41] dark:text-emerald-300">
-                            Barnaby Verdict · Highest-Leverage Fix
-                          </div>
-                          <p className="text-xs text-[#0E1F1E] dark:text-slate-100 leading-relaxed">
-                            {writingResult.barnabyVerdict}
-                          </p>
-                        </div>
+                        <p className="text-xs text-[#0E1F1E] dark:text-slate-100 leading-relaxed">
+                          {writingResult.barnabyVerdict}
+                        </p>
                       </div>
                     )}
 

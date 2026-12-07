@@ -19,7 +19,6 @@ import {
 import { audioManager } from '../../services/AudioManager';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { IELTS_SPELLING_TRAPS } from '../../data/ieltsSpellingData';
-import { BarnabyCompanion } from '../BarnabyCompanion';
 import { InteractiveLearningPath } from '../learn/InteractiveLearningPath';
 import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
 import { getCurrentUser, getTopWeakness } from '../../utils/userStorage';
@@ -230,21 +229,6 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
           Every deck, grammar rule, spelling drill, and bilingual guide is free to study at your own pace. Start with the 10-minute diagnostic if you have not mapped your weakest skill yet.
         </p>
       </section>
-
-      {/* Barnaby Library Strategist (Zero Overlap, Studying Pose) */}
-      <BarnabyCompanion
-        pose="studying"
-        screen="learn"
-        userName={userName}
-        currentEstimate={currentEstimate}
-        targetBand={targetBand}
-        topWeakness={topWeakness}
-        mistakeCount={mistakeCount}
-        currentPath="/learn"
-        examMode={examMode}
-        compactStrip
-        onNavigate={onNavigate}
-      />
 
       {/* Interactive Evolving Band 8.0 Learning Path Map (Framer Motion) */}
       <InteractiveLearningPath

@@ -114,64 +114,64 @@ export const MOOD_META: Record<
   { label: string; emoji: string; ringClass: string; animClass: string }
 > = {
   happy: {
-    label: 'Cheerful',
-    emoji: '✨',
+    label: 'Ready',
+    emoji: '',
     ringClass: 'ring-[#F4A62A]',
     animClass: 'animate-barnaby-float'
   },
   excited: {
-    label: 'Hyped!',
-    emoji: '🔥',
+    label: 'Energised',
+    emoji: '',
     ringClass: 'ring-[#F4A62A]',
     animClass: 'animate-barnaby-hop'
   },
   proud: {
-    label: 'Proud of you',
-    emoji: '🏆',
+    label: 'Pleased',
+    emoji: '',
     ringClass: 'ring-[#1F8A70]',
     animClass: 'animate-barnaby-hop'
   },
   curious: {
-    label: 'Curious',
-    emoji: '🔍',
+    label: 'Observing',
+    emoji: '',
     ringClass: 'ring-[#0F4C45]',
     animClass: 'animate-barnaby-float'
   },
   playful: {
-    label: 'Playful',
-    emoji: '🎯',
+    label: 'Engaged',
+    emoji: '',
     ringClass: 'ring-[#F4A62A]',
-    animClass: 'animate-barnaby-wiggle'
+    animClass: 'animate-barnaby-float'
   },
   cheering: {
-    label: 'Cheering',
-    emoji: '🎉',
+    label: 'Milestone',
+    emoji: '',
     ringClass: 'ring-[#F4A62A]',
     animClass: 'animate-barnaby-hop'
   },
   sleepy: {
-    label: 'Napping...',
-    emoji: '💤',
+    label: 'Resting',
+    emoji: '',
     ringClass: 'ring-[#9EBEB8]',
     animClass: 'animate-barnaby-nap'
   },
   thinking: {
-    label: 'Thinking...',
-    emoji: '💭',
+    label: 'Analysing...',
+    emoji: '',
     ringClass: 'ring-[#1F8A70]',
     animClass: 'animate-barnaby-float'
   },
   petted: {
-    label: 'Purring!',
-    emoji: '❤️',
-    ringClass: 'ring-rose-400',
-    animClass: 'animate-barnaby-wiggle'
+    label: 'Attentive',
+    emoji: '',
+    ringClass: 'ring-emerald-400',
+    animClass: 'animate-barnaby-float'
   },
   eating: {
-    label: 'Munching!',
-    emoji: '🍎',
+    label: 'Studying',
+    emoji: '',
     ringClass: 'ring-[#F4A62A]',
-    animClass: 'animate-barnaby-wiggle'
+    animClass: 'animate-barnaby-float'
   }
 };
 
@@ -184,11 +184,11 @@ export interface BondStageInfo {
 }
 
 const BOND_LEVELS = [
-  { level: 1, minXp: 0, title: 'Hatchling Buddy' },
-  { level: 2, minXp: 40, title: 'Word Explorer' },
-  { level: 3, minXp: 110, title: 'Band 7 Wingmate' },
-  { level: 4, minXp: 220, title: 'C2 Sky Scholar' },
-  { level: 5, minXp: 380, title: 'Band 9 Dragon Sage' }
+  { level: 1, minXp: 0, title: 'Diagnostic Starter' },
+  { level: 2, minXp: 40, title: 'Pattern Explorer' },
+  { level: 3, minXp: 110, title: 'Targeted Strategist' },
+  { level: 4, minXp: 220, title: 'Band Analyst' },
+  { level: 5, minXp: 380, title: 'Independent Scholar' }
 ];
 
 export function getBondStage(bondXp: number): BondStageInfo {
@@ -222,59 +222,59 @@ export function getBondStage(bondXp: number): BondStageInfo {
 export const WORD_TREATS = [
   {
     word: 'A double-edged sword',
-    badge: 'WORD TREAT · C2 IDIOM',
+    badge: 'LEXICAL UPGRADE · C2 IDIOM',
     meaning: 'Something that brings strong benefits along with unintended drawbacks.',
     example: '“Rapid AI adoption is a double-edged sword: it accelerates productivity while reshaping entry-level jobs.”',
-    bengali: 'দুধারী তলোয়ার — যার ভালো ও খারাপ দুই দিকই আছে। Speaking Part 3 বা Writing Task 2-তে দারুণ কাজে লাগে!'
+    bengali: 'দুধারী তলোয়ার — যার ভালো ও খারাপ দুই দিকই আছে। Speaking Part 3 বা Writing Task 2-তে কার্যকরভাবে ব্যবহার করা যায়।'
   },
   {
     word: 'Mitigate the adverse effects',
-    badge: 'WORD TREAT · BAND 8.5 COLLOCATION',
+    badge: 'LEXICAL UPGRADE · BAND 8.5 COLLOCATION',
     meaning: 'To reduce the severity of harmful consequences.',
     example: '“Urban tree canopies help mitigate the adverse effects of rising summer heat.”',
-    bengali: 'ক্ষতিকর প্রভাব কমানো — “reduce bad effects”-এর বদলে এটা লিখলে Lexical Resource ঝকঝকে হয়।'
+    bengali: 'ক্ষতিকর প্রভাব কমানো — “reduce bad effects”-এর বদলে এটি লিখলে Lexical Resource শক্তিশালী হয়।'
   },
   {
     word: 'By the same token',
-    badge: 'WORD TREAT · BAND 9 LINKER',
+    badge: 'LEXICAL UPGRADE · BAND 9 LINKER',
     meaning: 'In the same way, or for the exact same logical reason.',
     example: '“Remote work lowers commuting stress; by the same token, it can blur work–life boundaries.”',
-    bengali: 'একই কারণে / একইভাবে — “Also” বা “Similarly” বারবার না লিখে এটা ব্যবহার করো!'
+    bengali: 'একই কারণে / একইভাবে — “Also” বা “Similarly” বারবার না লিখে এটি ব্যবহার করুন।'
   },
   {
     word: 'To walk a tightrope',
-    badge: 'WORD TREAT · C2 EXPRESSION',
+    badge: 'LEXICAL UPGRADE · C2 EXPRESSION',
     meaning: 'To balance two risky or opposing demands carefully.',
     example: '“Governments must walk a tightrope between economic expansion and climate targets.”',
     bengali: 'দড়ির ওপর হাঁটার মতো সূক্ষ্ম ভারসাম্য বজায় রাখা।'
   },
   {
     word: 'A catalyst for change',
-    badge: 'WORD TREAT · ACADEMIC PHRASE',
+    badge: 'LEXICAL UPGRADE · ACADEMIC PHRASE',
     meaning: 'An event or factor that triggers rapid transformation.',
     example: '“Affordable solar storage has acted as a catalyst for change in rural energy grids.”',
     bengali: 'পরিবর্তনের অনুঘটক — কোনো বড় পরিবর্তনের মূল চালিকাশক্তি।'
   },
   {
     word: 'Ubiquitous',
-    badge: 'WORD TREAT · C1/C2 ADJECTIVE',
+    badge: 'LEXICAL UPGRADE · C1/C2 ADJECTIVE',
     meaning: 'Present, appearing, or found everywhere.',
     example: '“Contactless payment terminals have become virtually ubiquitous across major cities.”',
-    bengali: 'সর্বব্যাপী / সব জায়গায় পাওয়া যায় — “everywhere”-এর Band 8.5 বিকল্প!'
+    bengali: 'সর্বব্যাপী / সব জায়গায় পাওয়া যায় — “everywhere”-এর Band 8.5 বিকল্প।'
   },
   {
     word: 'Strike a delicate balance',
-    badge: 'WORD TREAT · BAND 8+ PHRASE',
+    badge: 'LEXICAL UPGRADE · BAND 8+ PHRASE',
     meaning: 'To find a fair middle ground between two competing priorities.',
     example: '“Schools must strike a delicate balance between digital fluency and distraction-free study.”',
-    bengali: 'দুটি বিপরীত বিষয়ের মধ্যে চমৎকার ভারসাম্য তৈরি করা।'
+    bengali: 'দুটি বিপরীত বিষয়ের মধ্যে ভারসাম্য তৈরি করা।'
   },
   {
     word: 'Exacerbate an existing issue',
-    badge: 'WORD TREAT · ACADEMIC VERB',
+    badge: 'LEXICAL UPGRADE · ACADEMIC VERB',
     meaning: 'To make a problem or bad situation significantly worse.',
     example: '“Unregulated urban sprawl can exacerbate existing traffic congestion.”',
-    bengali: 'আগের সমস্যাকে আরও তীব্র বা খারাপ করে তোলা (“make worse”-এর Band 8.5 রূপ)।'
+    bengali: 'আগের সমস্যাকে আরও তীব্র করে তোলা (“make worse”-এর Band 8.5 রূপ)।'
   }
 ];
 
@@ -342,10 +342,10 @@ export const MINI_QUIZZES: Omit<BarnabyQuizPayload, 'selectedIndex'>[] = [
 ];
 
 const PET_REPLIES = [
-  '*happy wing-flaps!* Hehe, behind the ears is my favourite spot! Now let’s crush one IELTS trap together!',
-  '*purrs like a tiny campfire!* Thanks for the head-pats! My dragon energy is at 100% — ready to sprint?',
-  '*wiggles tail joyfully!* Aww, you’re the best study partner! Want a crunchy C2 word treat next?',
-  '*tiny blue sparkles pop!* Feeling super proud of our streak — every small session adds up!'
+  'Ready when you are. Let us review one IELTS trap methodically.',
+  'Steady focus builds lasting band gains. Which section would you like to inspect next?',
+  'Clear preparation beats rushed cramming. Would you like a Band 8.5 collocation or a timed drill?',
+  'Consistent daily sessions add up. Tell me where you want to tighten your accuracy.'
 ];
 
 function getStorageKey(): string {
@@ -638,7 +638,7 @@ export function generateContextAwareCoachTip(ctx: StudentContextSnapshot): {
 function buildPersonalizedWelcome(ctx: StudentContextSnapshot): BarnabyMessage {
   const coachTip = generateContextAwareCoachTip(ctx);
   const parts: string[] = [
-    `Hi ${ctx.userName}! I'm Barnaby — your dragon study companion and IELTS mentor.`,
+    `Hello ${ctx.userName}. I am Barnaby, your IELTS mentor.`,
     BARNABY_CORE_PHILOSOPHY
   ];
   if (ctx.daysUntilExam !== null) {
@@ -727,7 +727,7 @@ export function toggleBarnabyFreeRoam(): BarnabyCompanionState {
     ...state,
     freeRoam: nextRoam,
     mood: nextRoam ? 'playful' : 'happy',
-    activityText: nextRoam ? 'Stretching wings to roam freely!' : 'Perched right where you put me'
+    activityText: nextRoam ? 'Adaptive placement enabled' : 'Anchored beside your workspace'
   });
 }
 
@@ -739,7 +739,7 @@ export function petBarnaby(): { state: BarnabyCompanionState; quip: string } {
     bondXp: state.bondXp + 5,
     petsCount: state.petsCount + 1,
     mood: 'petted',
-    activityText: 'Purring happily from head-pats!',
+    activityText: 'Attentive and ready to assist',
     lastInteractionAt: Date.now()
   });
   return { state: next, quip };
@@ -757,7 +757,7 @@ export function feedBarnabyWordTreat(): {
     sender: 'barnaby',
     badge: treat.badge,
     mood: 'eating',
-    text: `*crunch crunch!* Yummy Band 8.5 treat: “${treat.word}” — ${treat.meaning} Example: ${treat.example}`,
+    text: `Band 8.5 Lexical Upgrade: “${treat.word}” — ${treat.meaning} Example: ${treat.example}`,
     bengaliTip: treat.bengali,
     rating: null,
     createdAt: Date.now()
@@ -768,7 +768,7 @@ export function feedBarnabyWordTreat(): {
     bondXp: state.bondXp + 10,
     treatsFed: state.treatsFed + 1,
     mood: 'eating',
-    activityText: `Munching on “${treat.word}”!`,
+    activityText: `Reviewing “${treat.word}”`,
     messages: [...state.messages, msg],
     lastInteractionAt: Date.now()
   });
@@ -781,7 +781,7 @@ export function startBarnabyMiniQuiz(): { state: BarnabyCompanionState; message:
   const msg: BarnabyMessage = {
     id: `quiz_${Date.now()}`,
     sender: 'barnaby',
-    badge: '15-SEC DRAGON QUIZ',
+    badge: '15-SEC DIAGNOSTIC CHECK',
     mood: 'playful',
     text: quiz.question,
     quiz: { ...quiz },
@@ -792,7 +792,7 @@ export function startBarnabyMiniQuiz(): { state: BarnabyCompanionState; message:
   const next = saveBarnabyState({
     ...state,
     mood: 'playful',
-    activityText: 'Challenging you to a 15-sec IELTS trap!',
+    activityText: 'Running a quick IELTS trap check',
     messages: [...state.messages, msg],
     lastInteractionAt: Date.now()
   });
@@ -822,7 +822,7 @@ export function answerBarnabyMiniQuiz(
     bondXp: state.bondXp + (isCorrect ? 15 : 6),
     quizzesSolved: state.quizzesSolved + 1,
     mood: isCorrect ? 'cheering' : 'curious',
-    activityText: isCorrect ? 'Doing a victory flip for you!' : 'No worries — traps make us sharper!',
+    activityText: isCorrect ? 'Verified trap spotted accurately' : 'Noted — reviewing the trap helps lock in the rule',
     messages: updatedMessages,
     lastInteractionAt: Date.now()
   });
@@ -845,8 +845,8 @@ export function rateBarnabyMessage(
     mood: rating === 'up' ? 'proud' : 'curious',
     activityText:
       rating === 'up'
-        ? 'Beaming with pride — glad that helped!'
-        : 'Noted! I’ll explain even more clearly next time.',
+        ? 'Feedback recorded — continuing focused coaching'
+        : 'Noted — I will make the next explanation clearer',
     messages: updatedMessages,
     lastInteractionAt: Date.now()
   });
@@ -858,7 +858,7 @@ export function clearBarnabyChat(currentPage = '/'): BarnabyCompanionState {
   return saveBarnabyState({
     ...state,
     mood: 'happy',
-    activityText: 'Fresh page, fresh Band 8+ focus!',
+    activityText: 'Fresh session ready',
     messages: [buildPersonalizedWelcome(ctx)],
     lastInteractionAt: Date.now()
   });
@@ -887,42 +887,61 @@ function smartOfflineReply(query: string, ctx: StudentContextSnapshot): Partial<
   const q = query.toLowerCase();
   if (q.includes('idiom') || q.includes('vocab') || q.includes('word')) {
     return {
-      mood: 'excited',
-      text: `Ooh, my favourite snack! Try “a double-edged sword” in Speaking Part 3: “Remote learning is a double-edged sword — it adds flexibility while reducing face-to-face mentorship.”`,
-      bengaliTip: '“দুধারী তলোয়ার” — যেকোনো টেকনোলজি বা সোশ্যাল মিডিয়া টপিকে সহজেই বসাতে পারবে!',
+      mood: 'curious',
+      text: `Consider using “a double-edged sword” in Speaking Part 3 or Writing Task 2: “Remote learning is a double-edged sword — it adds flexibility while reducing face-to-face mentorship.”`,
+      bengaliTip: '“দুধারী তলোয়ার” — টেকনোলজি বা সামাজিক পরিবর্তন সংক্রান্ত টপিকে প্রাসঙ্গিকভাবে ব্যবহার করুন।',
       suggestedAction: { label: 'Open Vocabulary Lab', route: '/learn/vocabulary' }
     };
   }
   if (q.includes('writing') || q.includes('task 2') || q.includes('essay')) {
     return {
       mood: 'curious',
-      text: `For your Band ${ctx.targetBand.toFixed(1)} Writing Task 2: 1) Paraphrase + clear stance in Intro, 2) Two focused body paragraphs (Idea → Reason → Specific Example), 3) Short summary conclusion (260–290 words).`,
-      bengaliTip: 'প্রতিটি বডি প্যারাগ্রাফে একটিই মূল আইডিয়া রাখো, আর শেষ ৩ মিনিট বানান ও আর্টিকেল চেক করো।',
+      text: `For your Band ${ctx.targetBand.toFixed(1)} Writing Task 2: 1) Paraphrase + clear stance in Intro, 2) Two focused body paragraphs (Idea -> Reason -> Specific Example), 3) Short summary conclusion (260–290 words).`,
+      bengaliTip: 'প্রতিটি বডি প্যারাগ্রাফে একটিই মূল আইডিয়া রাখুন, আর শেষ ৩ মিনিট বানান ও আর্টিকেল যাচাই করুন।',
       suggestedAction: { label: 'Open Writing Studio', route: '/practice/writing' }
     };
   }
   if (q.includes('true') || q.includes('false') || q.includes('not given') || q.includes('reading')) {
     return {
-      mood: 'playful',
-      text: `Reading TFNG secret: FALSE means the passage actively contradicts the statement. NOT GIVEN means the passage simply never mentions it — even if it sounds logical in real life!`,
-      bengaliTip: 'বাইরের সাধারণ জ্ঞান একদম ব্যবহার করবে না — প্যাসেজে না থাকলে সরাসরি NOT GIVEN!',
+      mood: 'curious',
+      text: `Reading TFNG rule: FALSE means the passage actively contradicts the statement. NOT GIVEN means the passage never states it — even if it sounds logical in general knowledge.`,
+      bengaliTip: 'বাইরের সাধারণ জ্ঞান ব্যবহার করবেন না — প্যাসেজে প্রমাণ না থাকলে NOT GIVEN নির্বাচন করুন।',
       suggestedAction: { label: 'Try Blind-Verified Reading', route: '/practice/question-bank' }
     };
   }
-  if (q.includes('mistake') || q.includes('vault') || q.includes('weak') || q.includes('next') || q.includes('focus')) {
+  if (q.includes('listening') || q.includes('audio') || q.includes('speaking') || q.includes('grammar') || q.includes('mistake') || q.includes('vault') || q.includes('weak') || q.includes('next') || q.includes('focus')) {
     const coach = generateContextAwareCoachTip(ctx);
     return {
       mood: coach.mood,
       text: coach.text,
-      bengaliTip: 'পুরোনো ভুলগুলো ঠিক করলেই ব্যান্ড স্কোর সবচেয়ে দ্রুত ০.৫–১.০ বাড়ে!',
+      bengaliTip: 'পুরোনো ভুলগুলো সমাধান করলে ব্যান্ড স্কোর সবচেয়ে নির্ভরযোগ্যভাবে ০.৫–১.০ বাড়ে।',
       suggestedAction: coach.suggestedAction
     };
   }
+
+  // Off-topic redirect: acknowledge briefly and assign one concrete next study action tied to weakest skill / Mistake Vault
+  if (ctx.weakestSkill) {
+    const skillLabel = ctx.weakestSkill.charAt(0).toUpperCase() + ctx.weakestSkill.slice(1);
+    return {
+      mood: 'curious',
+      text: `Let us keep our session focused on your Band ${ctx.targetBand.toFixed(1)} preparation. Your weakest tracked area is ${skillLabel} — complete one focused ${skillLabel} drill next before we check your errors.`,
+      bengaliTip: `এখন আপনার সবচেয়ে দুর্বল দক্ষতা ${skillLabel}-এ একটি নির্দিষ্ট অনুশীলন শেষ করুন।`,
+      suggestedAction: { label: `Train ${skillLabel}`, route: `/practice/${ctx.weakestSkill}` }
+    };
+  }
+  if (ctx.mistakeCount > 0) {
+    return {
+      mood: 'curious',
+      text: `Let us keep our session focused on your IELTS goal. You currently have ${ctx.mistakeCount} unresolved item${ctx.mistakeCount > 1 ? 's' : ''} in your Mistake Vault — clear those traps first.`,
+      bengaliTip: 'Mistake Vault-এর অমীমাংসিত ভুলগুলো রিভিউ করে পরবর্তী ধাপে যান।',
+      suggestedAction: { label: 'Open Mistake Vault', route: '/progress/mistakes' }
+    };
+  }
   return {
-    mood: 'happy',
-    text: `I’ve got your back, ${ctx.userName}! ${BARNABY_CORE_PHILOSOPHY} Ask me for a Writing Task 2 plan, a Reading TFNG strategy, a Speaking Part 3 upgrade, or tap “Word Treat” / “15s Quiz” above!`,
-    bengaliTip: 'যেকোনো IELTS প্রশ্ন বাংলা বা ইংরেজিতে নির্দ্বিধায় জিজ্ঞেস করো!',
-    suggestedAction: { label: 'Explore Question Bank', route: '/practice/question-bank' }
+    mood: 'curious',
+    text: `Let us stay focused on your Band ${ctx.targetBand.toFixed(1)} goal. Take a quick 4-skill diagnostic check next so we can pinpoint your weakest area accurately.`,
+    bengaliTip: 'আপনার দুর্বল ক্ষেত্র চিহ্নিত করতে প্রথমে একটি দ্রুত ডায়াগনস্টিক টেস্ট সম্পন্ন করুন।',
+    suggestedAction: { label: 'Start Diagnostic', route: '/learn/diagnostic' }
   };
 }
 
@@ -945,7 +964,7 @@ export async function sendBarnabyChatMessage(
   const withUser = saveBarnabyState({
     ...state,
     mood: 'thinking',
-    activityText: 'Thinking up a Band 8.5+ tip...',
+    activityText: 'Analysing your question...',
     messages: [...state.messages, userMsg],
     lastInteractionAt: Date.now()
   });
@@ -1042,7 +1061,7 @@ export async function sendBarnabyChatMessage(
       ...withUser,
       bondXp: withUser.bondXp + 8,
       mood,
-      activityText: 'Happy to coach you anytime!',
+      activityText: 'Ready to assist with your next step',
       messages: [...withUser.messages, replyMsg],
       lastInteractionAt: Date.now()
     });
@@ -1054,7 +1073,7 @@ export async function sendBarnabyChatMessage(
       sender: 'barnaby',
       badge: 'BARNABY GUIDE',
       mood: offline.mood || 'happy',
-      text: offline.text || 'Every mistake makes you stronger — ask me about Reading, Writing, Listening, or Speaking!',
+      text: offline.text || 'Ask about Reading, Writing, Listening, or Speaking when you are ready.',
       bengaliTip: offline.bengaliTip,
       suggestedAction: offline.suggestedAction,
       rating: null,
@@ -1065,7 +1084,7 @@ export async function sendBarnabyChatMessage(
       ...withUser,
       bondXp: withUser.bondXp + 5,
       mood: offline.mood || 'happy',
-      activityText: 'Sharing built-in IELTS strategy',
+      activityText: 'Sharing calibrated IELTS strategy',
       messages: [...withUser.messages, replyMsg],
       lastInteractionAt: Date.now()
     });
@@ -1080,14 +1099,14 @@ export function getContextualWhisper(currentPage: string, ctx: StudentContextSna
 } {
   if (currentPage.includes('/question-bank')) {
     return {
-      mood: 'excited',
-      text: 'Ooh! Try a 2-Pass Blind-Verified drill or open your Private PDF Exam Room!'
+      mood: 'curious',
+      text: 'Try a 2-Pass Blind-Verified drill or open your Private PDF Exam Room.'
     };
   }
   if (currentPage.includes('/learn/vocabulary') || currentPage.includes('/learn/vocab')) {
     return {
-      mood: 'eating',
-      text: 'Mmm, juicy C2 words! Tap me and feed me a Word Treat!'
+      mood: 'curious',
+      text: 'Focus on natural C1/C2 collocations that fit Academic Task 2 topics.'
     };
   }
   if (
@@ -1096,35 +1115,35 @@ export function getContextualWhisper(currentPage: string, ctx: StudentContextSna
     currentPage.includes('/learn/vault')
   ) {
     return {
-      mood: 'cheering',
+      mood: 'curious',
       text:
         ctx.mistakeCount > 0
-          ? `Let’s squash those ${ctx.mistakeCount} traps together — you’ve got this!`
-          : 'Zero traps left in your Vault! *proud dragon flaps*'
+          ? `Review these ${ctx.mistakeCount} unresolved traps one by one.`
+          : 'Your Mistake Vault is currently clear.'
     };
   }
   if (ctx.recurringMistakePattern && ctx.mistakeCount > 0) {
     return {
       mood: 'curious',
-      text: `Hey ${ctx.userName}! You have ${ctx.recurringMistakePattern.count} unresolved ${ctx.recurringMistakePattern.category} item${ctx.recurringMistakePattern.count > 1 ? 's' : ''} in your Mistake Vault. Ready to clear them?`,
+      text: `${ctx.userName}, you have ${ctx.recurringMistakePattern.count} unresolved ${ctx.recurringMistakePattern.category} item${ctx.recurringMistakePattern.count > 1 ? 's' : ''} in your Mistake Vault.`,
       action: { label: 'Open Vault', route: '/progress/mistakes' }
     };
   }
   if (ctx.mistakeCount > 0) {
     return {
       mood: 'curious',
-      text: `Hey ${ctx.userName}! ${ctx.mistakeCount} trap${ctx.mistakeCount > 1 ? 's are' : ' is'} waiting in your Mistake Vault. Quick 15-sec quiz?`,
+      text: `${ctx.userName}, ${ctx.mistakeCount} trap${ctx.mistakeCount > 1 ? 's are' : ' is'} waiting in your Mistake Vault.`,
       action: { label: 'Open Vault', route: '/progress/mistakes' }
     };
   }
   if (ctx.daysUntilExam !== null) {
     return {
       mood: 'happy',
-      text: `${ctx.daysUntilExam} days to Band ${ctx.targetBand.toFixed(1)}! Drag me anywhere or tap for a 15-sec quiz!`
+      text: `${ctx.daysUntilExam} days to Band ${ctx.targetBand.toFixed(1)}. Tap anytime for focused strategy.`
     };
   }
   return {
-    mood: 'playful',
-    text: `Psst ${ctx.userName}! ${BARNABY_CORE_PHILOSOPHY}`
+    mood: 'happy',
+    text: `${ctx.userName}, ${BARNABY_CORE_PHILOSOPHY}`
   };
 }

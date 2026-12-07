@@ -91,9 +91,13 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   const [resendCountdown, setResendCountdown] = useState(0);
 
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const hasCompletedAuthRef = useRef(false);
+  const isHandlingExplicitAuthRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
+    hasCompletedAuthRef.current = false;
+    isHandlingExplicitAuthRef.current = false;
     setAuthMode(initialMode);
     setAuthError('');
     setAuthNotice('');
@@ -194,6 +198,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   };
 
   const finalizeAndClose = (user: UserProfile, toastMessage?: string) => {
+    if (hasCompletedAuthRef.current) return;
+    hasCompletedAuthRef.current = true;
     const personalizedUser = applySurveyToUser(user);
     saveUser(personalizedUser);
     if (
@@ -226,8 +232,10 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleAuthUpdated = (e: any) => {
+      if (isHandlingExplicitAuthRef.current || hasCompletedAuthRef.current) return;
       const active = e?.detail || getCurrentUser();
       if (active && active.id && active.email && active.id !== 'default_candidate') {
+        hasCompletedAuthRef.current = true;
         setAuthenticatedUser(active);
         setIsLoading(false);
         soundManager.playSuccess();
@@ -297,22 +305,29 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
     setAuthError('');
     setAuthNotice('');
     setIsLoading(true);
+    isHandlingExplicitAuthRef.current = true;
 
     try {
       const fbUser = await firebaseSyncService.signInWithGoogle();
       if (!fbUser) {
+        isHandlingExplicitAuthRef.current = false;
         onShowToast('Connecting with Google…');
         return;
       }
 
       const syncedUser = getCurrentUser();
+      const matchesFbUser = Boolean(
+        syncedUser &&
+        (syncedUser.id === fbUser.uid ||
+          (fbUser.email && syncedUser.email?.toLowerCase() === fbUser.email.toLowerCase()))
+      );
       const resolvedUser: UserProfile = {
         id: fbUser.uid,
-        name: fbUser.displayName || syncedUser?.name || fbUser.email?.split('@')[0] || 'IELTS Candidate',
-        email: fbUser.email || syncedUser?.email || '',
-        createdAt: syncedUser?.createdAt || Date.now(),
+        name: fbUser.displayName || (matchesFbUser ? syncedUser?.name : '') || fbUser.email?.split('@')[0] || 'IELTS Candidate',
+        email: fbUser.email || (matchesFbUser ? syncedUser?.email : '') || '',
+        createdAt: (matchesFbUser ? syncedUser?.createdAt : undefined) || Date.now(),
         progress:
-          syncedUser?.progress && syncedUser.email?.toLowerCase() === (fbUser.email || '').toLowerCase()
+          matchesFbUser && syncedUser?.progress
             ? syncedUser.progress
             : createDefaultProgress(selectedTargetBand, fbUser.displayName || 'IELTS Candidate')
       };
@@ -323,6 +338,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
 
       setAuthenticatedUser(resolvedUser);
       setIsLoading(false);
+      isHandlingExplicitAuthRef.current = false;
 
       if (smsProviderConfigured) {
         setStep(2);
@@ -331,6 +347,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
         finalizeAndClose(resolvedUser, `Welcome back, ${resolvedUser.name}!`);
       }
     } catch (err: any) {
+      isHandlingExplicitAuthRef.current = false;
       setIsLoading(false);
       const code = err?.code || '';
       const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
@@ -390,6 +407,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
     }
 
     setIsLoading(true);
+    isHandlingExplicitAuthRef.current = true;
     try {
       if (authMode === 'register') {
         const serverRes = await registerCandidateWithServer({
@@ -503,6 +521,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
     } catch (err: any) {
       setIsLoading(false);
       setAuthError(err?.message || 'Authentication failed. Please try again.');
+    } finally {
+      isHandlingExplicitAuthRef.current = false;
     }
   };
 

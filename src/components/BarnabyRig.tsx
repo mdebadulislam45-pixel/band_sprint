@@ -231,14 +231,14 @@ const BarnabyFlairAccessory: React.FC<{ flairId: BarnabyFlairId }> = ({ flairId 
         <span
           aria-hidden="true"
           data-testid="barnaby-flair-aura"
-          className="barnaby-flair-aura pointer-events-none absolute inset-[8%] rounded-full border border-[#B794F4]/55 shadow-[0_0_16px_rgba(124,58,237,0.28)]"
+          className="barnaby-flair-aura pointer-events-none absolute inset-[8%] rounded-full border border-[#1F8A70]/35"
         />
         <svg
           aria-hidden="true"
           data-testid="barnaby-flair-accessory"
           data-flair-id="acoustic_crest"
           viewBox="0 0 28 20"
-          className="pointer-events-none absolute -top-1 right-0 w-5 h-4 z-20 text-[#C4B5FD] drop-shadow-[0_1px_4px_rgba(124,58,237,0.75)]"
+          className="pointer-events-none absolute -top-1 right-0 w-5 h-4 z-20 text-[#1F8A70] dark:text-[#6EE7B7] drop-shadow-[0_1px_3px_rgba(19,78,65,0.45)]"
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
@@ -280,11 +280,13 @@ export interface BarnabyRigProps {
   facingDirection?: 'left' | 'right';
   spritePose?: BarnabySpritePose;
   isSpeaking?: boolean;
-  /** Live user microphone level (0..1) for voice-reactive acoustic glow & attentive lean */
+  /** Live user microphone level (0..1) for voice-reactive rim light & attentive posture */
   micLevel?: number;
+  /** True while the learner is actively typing so Barnaby keeps an attentive listening posture */
+  isUserTyping?: boolean;
   /** Override selected flair accessory (defaults to user's saved Flair Locker selection) */
   equippedFlair?: BarnabyFlairId;
-  /** Activates subtle barnaby-flair-aura-pulse glow when user hits a new personal high score */
+  /** Activates subtle thin rim highlight when user hits a new personal high score */
   hasPerformanceFlair?: boolean;
   /** Short-lived randomized eye-blink state driven by FloatingBarnaby's blink controller */
   isBlinking?: boolean;
@@ -495,9 +497,10 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   facingDirection = 'left',
   isSpeaking = false,
   micLevel,
+  isUserTyping = false,
   equippedFlair,
   hasPerformanceFlair,
-  isBlinking = false,
+  isBlinking,
   isGlassesShimmering = false,
   interactive = true,
   isDragging = false,
@@ -522,6 +525,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
     Boolean(loadActiveBarnabyPerformanceFlair())
   );
   const [liveMicLevel, setLiveMicLevel] = useState(0);
+  const [internalBlinking, setInternalBlinking] = useState(false);
 
   const prevSpeakSignalRef = useRef<number>(speakSignal);
   const prevStopSignalRef = useRef<number>(stopSpeakSignal);
@@ -530,6 +534,37 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   useEffect(() => {
     preloadBarnabyPosesOnce();
   }, []);
+
+  // Calm natural irregular blink fallback when parent does not control isBlinking
+  useEffect(() => {
+    if (typeof window === 'undefined' || lightweightBadge || isBlinking !== undefined || isSleeping) {
+      setInternalBlinking(false);
+      return;
+    }
+    let cancelled = false;
+    let startTimer: number | null = null;
+    let endTimer: number | null = null;
+
+    const schedule = () => {
+      if (cancelled) return;
+      const delayMs = Math.round(3200 + Math.random() * 3200);
+      startTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        setInternalBlinking(true);
+        endTimer = window.setTimeout(() => {
+          if (cancelled) return;
+          setInternalBlinking(false);
+          schedule();
+        }, 210);
+      }, delayMs);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (startTimer !== null) window.clearTimeout(startTimer);
+      if (endTimer !== null) window.clearTimeout(endTimer);
+    };
+  }, [isBlinking, isSleeping, lightweightBadge]);
 
   // Sync Achievement Flair Locker selections live across all Barnaby mounts
   useEffect(() => {
@@ -617,7 +652,9 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
 
   const isCurrentlySpeaking = isSpeaking || lipSync.isSpeaking;
   const effectiveMicLevel = micLevel !== undefined ? Math.max(0, Math.min(1, micLevel)) : liveMicLevel;
-  const isListeningToUser = effectiveMicLevel > 0.04;
+  const isListeningToUser =
+    !isSleeping && (effectiveMicLevel > 0.04 || Boolean(isUserTyping));
+  const effectiveBlinking = isBlinking !== undefined ? isBlinking : internalBlinking;
   const effectiveLocomotion: BarnabyLocomotion =
     isDragging || isAffectionate ? 'hover' : locomotion;
 
@@ -723,20 +760,17 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   };
 
   const activeFlair: BarnabyFlairId = equippedFlair ?? savedFlair;
-  const acousticEnergy = Math.max(
-    isCurrentlySpeaking ? Math.max(0.18, lipSync.rms) : 0,
-    effectiveMicLevel
-  );
-  const voiceGlowScale =
-    acousticEnergy > 0.04 ? Number((1.03 + Math.min(0.28, acousticEnergy * 0.34)).toFixed(3)) : 1;
+  const hasActiveAudioEnergy = !isSleepingState && lipSync.isSpeaking && lipSync.rms > 0.045;
 
   const flipX = activePose === 'walk' && facingDirection === 'right' ? -1 : 1;
   const stageScale = isDragging
-    ? 1.06
+    ? 1.05
     : isCelebratingSpin
-    ? 1.06
+    ? 1.05
     : isListeningToUser
-    ? Number((1 + effectiveMicLevel * 0.05).toFixed(3))
+    ? Number((1.015 + effectiveMicLevel * 0.035).toFixed(3))
+    : isThinkingState
+    ? 1.01
     : 1;
 
   const badgeBorderClass = isCelebratingState || isProudState
@@ -770,9 +804,9 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
       data-barnaby-activity={activityId}
       data-barnaby-emote={activeEmote || 'none'}
       data-barnaby-sleeping={isSleepingState ? 'true' : 'false'}
-      data-barnaby-blinking={isBlinking && !isSleepingState ? 'true' : 'false'}
+      data-barnaby-blinking={effectiveBlinking && !isSleepingState ? 'true' : 'false'}
       data-barnaby-purring={isPurring ? 'true' : 'false'}
-      data-barnaby-speaking={isCurrentlySpeaking ? 'true' : 'false'}
+      data-barnaby-speaking={hasActiveAudioEnergy ? 'true' : 'false'}
       data-barnaby-listening={isListeningToUser ? 'true' : 'false'}
       data-barnaby-lipsync={lipSync.viseme}
       data-barnaby-mouth-shape={lipSync.mouthShapeIndex}
@@ -820,49 +854,35 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
         </div>
       ) : (
         <>
-          {/* Subtle Performance Flair aura glow when user hits a new personal high score */}
+          {/* Gentle thin rim light when Performance Flair is active (no bright blurred halo) */}
           {(hasPerformanceFlair ?? livePerformanceFlair) && !isSleepingState && (
-            <>
-              <span
-                aria-hidden="true"
-                data-testid="barnaby-performance-flair-aura"
-                className="barnaby-performance-flair-aura pointer-events-none absolute inset-[2%] rounded-full bg-[radial-gradient(circle,rgba(244,166,42,0.34)_0%,rgba(16,185,129,0.18)_48%,transparent_76%)] blur-[3px]"
-              />
-              <span
-                aria-hidden="true"
-                className="barnaby-flair-aura pointer-events-none absolute inset-[8%] rounded-full border border-[#F4A62A]/45 shadow-[0_0_16px_rgba(244,166,42,0.35)]"
-              />
-            </>
+            <span
+              aria-hidden="true"
+              data-testid="barnaby-performance-flair-aura"
+              className="barnaby-flair-aura pointer-events-none absolute inset-[8%] rounded-full border border-[#D4AF37]/30"
+            />
           )}
 
-          {/* Live acoustic / mic-reactive concentric emerald-gold aura */}
-          {(isCurrentlySpeaking || isListeningToUser) && !isSleepingState && (
-            <>
-              <span
-                aria-hidden="true"
-                data-testid="barnaby-acoustic-aura"
-                className="pointer-events-none absolute inset-[10%] rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.32)_0%,rgba(245,158,11,0.16)_50%,transparent_74%)] transition-transform duration-100 ease-out"
-                style={{ transform: `scale(${voiceGlowScale})` }}
-              />
-              {isListeningToUser && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-[6%] rounded-full border-2 border-[#10B981]/55 transition-transform duration-100 ease-out"
-                  style={{
-                    transform: `scale(${(1 + effectiveMicLevel * 0.24).toFixed(3)})`,
-                    opacity: Math.min(0.9, 0.3 + effectiveMicLevel * 0.7),
-                  }}
-                />
-              )}
-            </>
+          {/* Understated emerald rim indicator while listening or speaking */}
+          {(hasActiveAudioEnergy || isListeningToUser) && !isSleepingState && (
+            <span
+              aria-hidden="true"
+              data-testid="barnaby-acoustic-aura"
+              className="pointer-events-none absolute inset-[9%] rounded-full border border-[#10B981]/35 transition-opacity duration-200 ease-out"
+              style={{
+                opacity: isListeningToUser
+                  ? Number(Math.min(0.85, 0.35 + effectiveMicLevel * 0.5).toFixed(2))
+                  : 0.45,
+              }}
+            />
           )}
 
-          {/* Subtle golden-emerald orbital shimmer while analyzing/thinking */}
+          {/* Subtle orbital rim while analyzing/thinking */}
           {isThinkingState && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-[8%] rounded-full border-2 border-transparent border-t-[#F59E0B]/85 border-r-[#10B981]/60 animate-spin"
-              style={{ animationDuration: '2.6s' }}
+              className="pointer-events-none absolute inset-[8%] rounded-full border-[1.5px] border-transparent border-t-[#F59E0B]/70 border-r-[#10B981]/45 animate-spin"
+              style={{ animationDuration: '2.8s' }}
             />
           )}
 
@@ -893,107 +913,117 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
               } as React.CSSProperties
             }
           >
-            {imgFailed ? (
-              <div className="w-[82%] h-[82%] rounded-full overflow-hidden border-2 border-[#F59E0B]/80 shadow-lg">
-                <BarnabyCatFallbackSvg isSleeping={isSleepingState} />
-              </div>
-            ) : (
-              <>
-                {/* Outgoing pose layer for silky 300ms cross-fade */}
-                {outgoingPose && (
+            <div
+              className="relative w-full h-full flex items-center justify-center transition-transform duration-300 ease-out"
+              style={{
+                transform: isListeningToUser ? 'rotate(-2deg) translateY(-1px)' : undefined,
+              }}
+            >
+              {imgFailed ? (
+                <div className="w-[82%] h-[82%] rounded-full overflow-hidden border-2 border-[#F59E0B]/80 shadow-lg">
+                  <BarnabyCatFallbackSvg isSleeping={isSleepingState} />
+                </div>
+              ) : (
+                <>
+                  {/* Outgoing pose layer for silky 300ms cross-fade */}
+                  {outgoingPose && (
+                    <img
+                      key={`out-${outgoingPose}`}
+                      src={BARNABY_POSE_SRC[outgoingPose]}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      draggable={false}
+                      className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none transition-opacity duration-300 ease-out drop-shadow-[0_10px_18px_rgba(14,31,30,0.32)] dark:drop-shadow-[0_12px_22px_rgba(0,0,0,0.60)] ${
+                        fadeInReady ? 'opacity-0' : 'opacity-100'
+                      }`}
+                    />
+                  )}
+                  {/* Active pose layer */}
                   <img
-                    key={`out-${outgoingPose}`}
-                    src={BARNABY_POSE_SRC[outgoingPose]}
-                    alt=""
-                    aria-hidden="true"
+                    key={`in-${activePose}`}
+                    src={BARNABY_POSE_SRC[activePose]}
+                    alt="Barnaby, BandSprint's study mentor companion"
                     referrerPolicy="no-referrer"
                     draggable={false}
-                    className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none transition-opacity duration-300 ease-out drop-shadow-[0_10px_18px_rgba(14,31,30,0.32)] dark:drop-shadow-[0_12px_22px_rgba(0,0,0,0.60)] ${
-                      fadeInReady ? 'opacity-0' : 'opacity-100'
+                    onError={() => setImgFailed(true)}
+                    className={`relative w-full h-full object-contain pointer-events-none select-none transition-[opacity,filter] duration-300 ease-out drop-shadow-[0_10px_18px_rgba(14,31,30,0.34)] dark:drop-shadow-[0_12px_22px_rgba(0,0,0,0.62)] ${
+                      outgoingPose && !fadeInReady ? 'opacity-0' : 'opacity-100'
+                    } ${
+                      isSleepingState
+                        ? 'brightness-[0.93] saturate-[0.9]'
+                        : isCelebratingState || isProudState
+                        ? 'brightness-[1.04] saturate-[1.04]'
+                        : 'brightness-100'
                     }`}
                   />
-                )}
-                {/* Active pose layer */}
-                <img
-                  key={`in-${activePose}`}
-                  src={BARNABY_POSE_SRC[activePose]}
-                  alt="Barnaby, BandSprint's 3D celestial scholar companion"
-                  referrerPolicy="no-referrer"
-                  draggable={false}
-                  onError={() => setImgFailed(true)}
-                  className={`relative w-full h-full object-contain pointer-events-none select-none transition-[opacity,filter] duration-300 ease-out drop-shadow-[0_10px_18px_rgba(14,31,30,0.34)] dark:drop-shadow-[0_12px_22px_rgba(0,0,0,0.62)] ${
-                    outgoingPose && !fadeInReady ? 'opacity-0' : 'opacity-100'
-                  } ${
-                    isSleepingState
-                      ? 'brightness-[0.93] saturate-[0.9]'
-                      : isCelebratingState || isProudState
-                      ? 'brightness-[1.06] saturate-[1.08]'
-                      : 'brightness-100'
-                  }`}
-                />
-              </>
-            )}
+                </>
+              )}
 
-            {/* Natural Short-Lived Eye-Blink Overlay (synced 1:1 with .barnaby-rig-look-head gaze & flipX) */}
-            {isBlinking && !isSleepingState && activePose !== 'sleep' && (
-              <span
-                aria-hidden="true"
-                data-testid="barnaby-rig-eye-blink-overlay"
-                className="pointer-events-none select-none absolute inset-0 z-20"
-              >
-                <svg
-                  viewBox="0 0 100 100"
-                  className="barnaby-eyelid-blink w-full h-full"
-                  fill="none"
+              {/* Natural Short-Lived Eye-Blink Overlay */}
+              {effectiveBlinking && !isSleepingState && activePose !== 'sleep' && (
+                <span
+                  aria-hidden="true"
+                  data-testid="barnaby-rig-eye-blink-overlay"
+                  className="pointer-events-none select-none absolute inset-0 z-20"
                 >
-                  {/* Left soft mint-lavender eyelid sweep behind left lens */}
-                  <ellipse cx="40.5" cy="36.5" rx="7.2" ry="5.6" fill="#E8E4F3" fillOpacity="0.92" />
-                  <path
-                    d="M34.5 37.2 Q40.5 41.2 46.5 37.2"
-                    stroke="#3C2D59"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
+                  <svg
+                    viewBox="0 0 100 100"
+                    className="barnaby-eyelid-blink w-full h-full"
+                    fill="none"
+                  >
+                    <ellipse cx="40.5" cy="36.5" rx="7.0" ry="5.4" fill="#E8E4F3" fillOpacity="0.86" />
+                    <path
+                      d="M34.5 37.2 Q40.5 41.0 46.5 37.2"
+                      stroke="#3C2D59"
+                      strokeWidth="2.0"
+                      strokeLinecap="round"
+                    />
+                    <ellipse cx="59.5" cy="36.5" rx="7.0" ry="5.4" fill="#E8E4F3" fillOpacity="0.86" />
+                    <path
+                      d="M53.5 37.2 Q59.5 41.0 65.5 37.2"
+                      stroke="#3C2D59"
+                      strokeWidth="2.0"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+              )}
+
+              {/* Occasional subtle spectacle lens gleam */}
+              {isGlassesShimmering && !isSleepingState && activePose !== 'sleep' && (
+                <span
+                  aria-hidden="true"
+                  data-testid="barnaby-rig-lens-shimmer"
+                  className="pointer-events-none select-none absolute top-[29%] left-[28%] w-[44%] h-[16%] overflow-hidden rounded-full z-20"
+                >
+                  <span className="barnaby-lens-shimmer block w-4 h-full bg-gradient-to-r from-transparent via-white/65 to-transparent" />
+                </span>
+              )}
+
+              {/* Audio-Energy-Driven Speaking Mouth (.barnaby-rig-speak-jaw) — closed/hidden when silent */}
+              {hasActiveAudioEnergy && (
+                <span
+                  aria-hidden="true"
+                  data-testid="barnaby-rig-speak-jaw"
+                  data-mouth-state="speaking-active"
+                  className="pointer-events-none select-none absolute top-[45.5%] left-1/2 -translate-x-1/2 z-20 flex items-center justify-center"
+                >
+                  <span
+                    className="barnaby-rig-speak-jaw block w-2.5 h-1.5 rounded-full bg-gradient-to-b from-[#6D2832] to-[#E11D48] ring-1 ring-[#FDE68A]/55"
+                    style={{
+                      transform: `scaleY(${(0.28 + lipSync.jawOpen * 1.3).toFixed(3)}) scaleX(${(
+                        lipSync.lipWidth * 0.96
+                      ).toFixed(3)})`,
+                      opacity: Number(Math.min(0.95, 0.25 + lipSync.rms * 0.85).toFixed(3)),
+                    }}
                   />
-                  {/* Right soft mint-lavender eyelid sweep behind right lens */}
-                  <ellipse cx="59.5" cy="36.5" rx="7.2" ry="5.6" fill="#E8E4F3" fillOpacity="0.92" />
-                  <path
-                    d="M53.5 37.2 Q59.5 41.2 65.5 37.2"
-                    stroke="#3C2D59"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                {/* Crisp .barnaby-rig-blink eye-catchlight squash aligned over both lenses */}
-                <span className="barnaby-rig-blink absolute top-[34%] left-[37%] w-1.5 h-1.5 rounded-full bg-white/80" />
-                <span className="barnaby-rig-blink absolute top-[34%] left-[57%] w-1.5 h-1.5 rounded-full bg-white/80" />
-              </span>
-            )}
+                </span>
+              )}
 
-            {/* Occasional subtle spectacle lens gleam */}
-            {isGlassesShimmering && !isSleepingState && activePose !== 'sleep' && (
-              <span
-                aria-hidden="true"
-                data-testid="barnaby-rig-lens-shimmer"
-                className="pointer-events-none select-none absolute top-[29%] left-[28%] w-[44%] h-[16%] overflow-hidden rounded-full z-20"
-              >
-                <span className="barnaby-lens-shimmer block w-4 h-full bg-gradient-to-r from-transparent via-white/75 to-transparent" />
-              </span>
-            )}
-
-            {/* Synchronized Speaking Jaw Articulation (.barnaby-rig-speak-jaw) */}
-            {isCurrentlySpeaking && !isSleepingState && (
-              <span
-                aria-hidden="true"
-                data-testid="barnaby-rig-speak-jaw"
-                data-mouth-state="speaking-active"
-                className="pointer-events-none select-none absolute top-[45%] left-1/2 -translate-x-1/2 z-20 flex items-center justify-center"
-              >
-                <span className="barnaby-rig-speak-jaw block w-2.5 h-1.5 rounded-full bg-gradient-to-b from-[#7C2D12] to-[#FB7185] ring-1 ring-[#FDE68A]/70 shadow-[0_0_6px_rgba(244,166,42,0.45)]" />
-              </span>
-            )}
-
-            {/* Equipped Achievement Flair Locker Accessory */}
-            <BarnabyFlairAccessory flairId={activeFlair} />
+              {/* Equipped Achievement Flair Locker Accessory */}
+              <BarnabyFlairAccessory flairId={activeFlair} />
+            </div>
           </div>
 
           {/* Crisp golden 4-point star sparkle during celebrations or proud milestones */}

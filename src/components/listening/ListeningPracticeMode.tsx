@@ -93,13 +93,36 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     };
   }, []);
 
+  // Voice telemetry tracking for honest voice labelling
+  const [practiceVoiceLabels, setPracticeVoiceLabels] = useState<Record<number, string>>({
+    1: 'Voice: requested British English — actual voice unconfirmed',
+    2: 'Voice: requested British English — actual voice unconfirmed',
+    3: 'Voice: requested British English — actual voice unconfirmed',
+    4: 'Voice: requested British English — actual voice unconfirmed'
+  });
+  const [currentPlaybackPracticeVoiceLabel, setCurrentPlaybackPracticeVoiceLabel] = useState<string>('');
+
   // Subscribe to live playback state
   useEffect(() => {
     const unsub = audioService.subscribe((nextState) => {
       setAudioState(nextState);
+      if (nextState.activeVoiceLabel) {
+        setCurrentPlaybackPracticeVoiceLabel(nextState.activeVoiceLabel);
+        if (!nextState.activeVoiceLabel.includes('unconfirmed')) {
+          setPracticeVoiceLabels((prev) => ({
+            ...prev,
+            [activePart]: nextState.activeVoiceLabel!
+          }));
+        }
+      }
     });
     return unsub;
-  }, []);
+  }, [activePart]);
+
+  const currentPracticeVoiceLabel =
+    (isThisPartActiveStream && currentPlaybackPracticeVoiceLabel) ||
+    practiceVoiceLabels[activePart] ||
+    'Voice: requested British English — actual voice unconfirmed';
 
   // Optional relaxed elapsed timer (never locks, never pressures, can be hidden)
   useEffect(() => {
@@ -302,8 +325,17 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                 <Headphones className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
-                  Practice · Part {activePart} of 4
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
+                    Practice · Part {activePart} of 4
+                  </div>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    data-testid="listening-voice-label"
+                    className="text-[11px] font-mono px-2 py-0.5 rounded border border-[#D3DDDA] dark:border-slate-700 bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-slate-300"
+                  >
+                    {currentPracticeVoiceLabel}
+                  </span>
                 </div>
                 <h1 className="font-display text-base sm:text-lg font-bold truncate">
                   {activeSection.title}

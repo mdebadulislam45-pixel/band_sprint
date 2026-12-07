@@ -525,6 +525,94 @@ export interface DialogueLine {
   deliveryProfile?: SpeechDeliveryProfileId;
 }
 
+export interface AudioVoiceTelemetry {
+  actualVoice?: string;
+  provider?: string;
+  fallbackStatus?: string;
+  characterName?: string;
+  characterAccent?: string;
+  isConfirmed: boolean;
+  requestedVoice?: string;
+  isCached?: boolean;
+}
+
+export interface CachedAudioEntry {
+  audioSrc: string;
+  telemetry: AudioVoiceTelemetry;
+  voiceLabel: string;
+  timestamp: number;
+}
+
+export function formatVoiceIdentifier(rawVoice: string): string {
+  if (!rawVoice) return 'Unknown';
+  if (rawVoice.includes(',')) {
+    return rawVoice
+      .split(',')
+      .map((v) => formatVoiceIdentifier(v.trim()))
+      .filter(Boolean)
+      .join(', ');
+  }
+  // Gemini Neural TTS: e.g. "gemini-3.8-flash-lite-tts:Charon:arthur_rp_baritone" or "gemini-neural-tts:Charon"
+  if (rawVoice.includes('gemini')) {
+    const parts = rawVoice.split(':');
+    const voiceName = parts[1] || parts[0];
+    return `Gemini ${voiceName}`;
+  }
+  // Polly: e.g. "polly:Brian"
+  if (rawVoice.startsWith('polly:')) {
+    return `Polly ${rawVoice.split(':')[1] || ''}`;
+  }
+  // UK Neural / TikTok: e.g. "uk-neural:en_uk_003:..."
+  if (rawVoice.startsWith('uk-neural:')) {
+    const parts = rawVoice.split(':');
+    return `UK Neural (${parts[1] || 'en_uk'})`;
+  }
+  // Translate TTS: e.g. "translate-tts:en-GB:..."
+  if (rawVoice.startsWith('translate-tts')) {
+    return 'Fallback Standard TTS';
+  }
+  // Edge neural: e.g. "en-GB-RyanNeural"
+  return rawVoice;
+}
+
+export function formatAudioVoiceLabel(
+  telemetry?: AudioVoiceTelemetry | null,
+  requestedAccent: string = 'British English'
+): string {
+  if (!telemetry || !telemetry.isConfirmed || !telemetry.actualVoice) {
+    const accentName = requestedAccent.includes('English')
+      ? requestedAccent
+      : `${requestedAccent} English`;
+    return `Voice: requested ${accentName} — actual voice unconfirmed`;
+  }
+
+  const { actualVoice, provider, fallbackStatus } = telemetry;
+
+  // 1. Degraded translate fallback
+  if (
+    fallbackStatus === 'degraded-translate-fallback' ||
+    provider === 'translate-tts-fallback' ||
+    actualVoice.startsWith('translate-tts')
+  ) {
+    return 'Voice: Fallback (Standard Speech Synthesis)';
+  }
+
+  // 2. Client-side browser speech synthesis fallback
+  if (provider === 'browser-speech-synthesis' || actualVoice.startsWith('browser-')) {
+    return 'Voice: Fallback (Browser Speech Synthesis)';
+  }
+
+  // 3. Sibling neural fallback
+  if (fallbackStatus === 'sibling-neural-fallback') {
+    const clean = formatVoiceIdentifier(actualVoice);
+    return `Voice: Fallback Neural (${clean})`;
+  }
+
+  // 4. Primary or normal synthesis
+  const clean = formatVoiceIdentifier(actualVoice);
+  return `Voice: ${clean}`;
+}
+
 export interface AudioPlaybackState {
   isPlaying: boolean;
   isPaused: boolean;
@@ -538,6 +626,8 @@ export interface AudioPlaybackState {
   currentAccent?: string;
   activeSynthesisProvider?: 'cloud-neural' | 'browser-speech-synthesis';
   activeVoiceId?: string;
+  activeVoiceLabel?: string;
+  voiceTelemetry?: AudioVoiceTelemetry;
   error: string | null;
   activeText: string;
   isAmbienceEnabled: boolean;
@@ -639,6 +729,132 @@ class AudioService {
     error: any;
   }> {
     return [...this.skippedDialogueTurns];
+  }
+
+  private audioResponseCache = new Map<string, CachedAudioEntry>();
+
+  public getCachedAudio(streamUrl: string): CachedAudioEntry | undefined {
+    return this.audioResponseCache.get(streamUrl);
+  }
+
+  public clearAudioCache(): void {
+    if (typeof URL !== 'undefined' && URL.revokeObjectURL) {
+      for (const entry of this.audioResponseCache.values()) {
+        if (entry.audioSrc.startsWith('blob:')) {
+          try { URL.revokeObjectURL(entry.audioSrc); } catch {}
+        }
+      }
+    }
+    this.audioResponseCache.clear();
+  }
+
+  public getActiveVoiceLabel(): string {
+    return (
+      this.state.activeVoiceLabel ||
+      formatAudioVoiceLabel(this.state.voiceTelemetry, this.state.currentAccent || 'British English')
+    );
+  }
+
+  /**
+   * Fetches audio stream, extracts genuine voice telemetry headers from the exact synthesis response,
+   * converts to an in-memory blob URL, and caches the result so replays never re-generate audio.
+   */
+  public async fetchAudioWithTelemetry(
+    streamUrl: string,
+    requestedAccent: string = 'British English'
+  ): Promise<{ audioSrc: string; telemetry: AudioVoiceTelemetry; voiceLabel: string }> {
+    const cached = this.audioResponseCache.get(streamUrl);
+    if (cached) {
+      return {
+        audioSrc: cached.audioSrc,
+        telemetry: { ...cached.telemetry, isCached: true },
+        voiceLabel: cached.voiceLabel
+      };
+    }
+
+    const unconfirmedLabel = formatAudioVoiceLabel(null, requestedAccent);
+    const fallbackResult = {
+      audioSrc: streamUrl,
+      telemetry: {
+        isConfirmed: false,
+        requestedVoice: requestedAccent
+      },
+      voiceLabel: unconfirmedLabel
+    };
+
+    if (typeof fetch !== 'function') {
+      return fallbackResult;
+    }
+
+    let absoluteUrl = streamUrl;
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      absoluteUrl = streamUrl.startsWith('http') ? streamUrl : `${window.location.origin}${streamUrl}`;
+    } else if (typeof process !== 'undefined' && process.env?.TEST_SERVER_URL) {
+      absoluteUrl = streamUrl.startsWith('http') ? streamUrl : `${process.env.TEST_SERVER_URL}${streamUrl}`;
+    } else if (!streamUrl.startsWith('http')) {
+      // In mocked or offline Node tests without server origin, return fallback gracefully
+      return fallbackResult;
+    }
+
+    try {
+      const res = await fetch(absoluteUrl);
+      if (!res.ok) {
+        return fallbackResult;
+      }
+
+      const actualVoice = res.headers.get('x-actual-voice') || undefined;
+      const provider = res.headers.get('x-audio-provider') || undefined;
+      const fallbackStatus = res.headers.get('x-fallback-status') || undefined;
+      const characterName = res.headers.get('x-character-name') || undefined;
+      const characterAccent = res.headers.get('x-character-accent') || requestedAccent;
+
+      const isConfirmed = Boolean(actualVoice);
+      const telemetry: AudioVoiceTelemetry = {
+        actualVoice,
+        provider,
+        fallbackStatus,
+        characterName,
+        characterAccent,
+        isConfirmed,
+        requestedVoice: requestedAccent,
+        isCached: false
+      };
+
+      const voiceLabel = formatAudioVoiceLabel(telemetry, requestedAccent);
+
+      let audioSrc = streamUrl;
+      try {
+        const blob = await res.blob();
+        if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          audioSrc = URL.createObjectURL(blob);
+        }
+      } catch {
+        audioSrc = streamUrl;
+      }
+
+      const entry: CachedAudioEntry = {
+        audioSrc,
+        telemetry,
+        voiceLabel,
+        timestamp: Date.now()
+      };
+
+      if (this.audioResponseCache.size > 200) {
+        const oldestKey = this.audioResponseCache.keys().next().value;
+        if (oldestKey) {
+          const oldEntry = this.audioResponseCache.get(oldestKey);
+          if (oldEntry && oldEntry.audioSrc.startsWith('blob:') && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+            try { URL.revokeObjectURL(oldEntry.audioSrc); } catch {}
+          }
+          this.audioResponseCache.delete(oldestKey);
+        }
+      }
+
+      this.audioResponseCache.set(streamUrl, entry);
+      return { audioSrc, telemetry, voiceLabel };
+    } catch {
+      return fallbackResult;
+    }
   }
 
   constructor() {
@@ -1399,7 +1615,7 @@ class AudioService {
    * Plays a single text passage using synchronous HTML5 <audio> streaming from `/api/tts/stream`,
    * automatically segmenting multi-speaker or very long passages so playback never truncates or cuts off.
    */
-  public speakText(
+  public async speakText(
     text: string,
     speakerId?: string,
     options?: SpeakOptions
@@ -1498,6 +1714,33 @@ class AudioService {
         deliveryProfile: options?.deliveryProfile
       }
     );
+
+    let audioSrc = streamUrl;
+    let confirmedLabel = formatAudioVoiceLabel(null, activeAccent);
+    let confirmedTelemetry: AudioVoiceTelemetry = {
+      isConfirmed: false,
+      requestedVoice: activeAccent
+    };
+
+    const cached = this.audioResponseCache.get(streamUrl);
+    if (cached) {
+      audioSrc = cached.audioSrc;
+      confirmedLabel = cached.voiceLabel;
+      confirmedTelemetry = { ...cached.telemetry, isCached: true };
+    } else {
+      const fetched = await this.fetchAudioWithTelemetry(streamUrl, activeAccent);
+      if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
+        return;
+      }
+      audioSrc = fetched.audioSrc;
+      confirmedLabel = fetched.voiceLabel;
+      confirmedTelemetry = fetched.telemetry;
+    }
+
+    this.updateState({
+      activeVoiceLabel: confirmedLabel,
+      voiceTelemetry: confirmedTelemetry
+    });
 
     return new Promise<void>((resolve) => {
       let settled = false;
@@ -1640,7 +1883,7 @@ class AudioService {
         audio.muted = false;
         audio.defaultPlaybackRate = 1.0;
         audio.volume = this.state.volume > 0 ? Math.max(0.05, Math.min(1, this.state.volume)) : 1.0;
-        audio.src = streamUrl;
+        audio.src = audioSrc;
         audio.playbackRate = 1.0;
         const playPromise = audio.play();
         if (playPromise !== undefined) {
@@ -1670,7 +1913,7 @@ class AudioService {
   /**
    * Plays a single line on `sharedAudio` inside a multi-line dialogue sequence
    */
-  private playSingleLineOnSharedAudio(
+  private async playSingleLineOnSharedAudio(
     text: string,
     speakerId: string,
     gender: 'male' | 'female',
@@ -1706,6 +1949,34 @@ class AudioService {
 
     const effectiveRate = meta?.rate || this.state.playbackRate || 1.0;
     const streamUrl = this.buildStreamUrl(clean, speakerId, gender, effectiveRate, meta);
+    const requestedAccent = meta?.accent || 'British English';
+
+    let audioSrc = streamUrl;
+    let confirmedLabel = formatAudioVoiceLabel(null, requestedAccent);
+    let confirmedTelemetry: AudioVoiceTelemetry = {
+      isConfirmed: false,
+      requestedVoice: requestedAccent
+    };
+
+    const cached = this.audioResponseCache.get(streamUrl);
+    if (cached) {
+      audioSrc = cached.audioSrc;
+      confirmedLabel = cached.voiceLabel;
+      confirmedTelemetry = { ...cached.telemetry, isCached: true };
+    } else {
+      const fetched = await this.fetchAudioWithTelemetry(streamUrl, requestedAccent);
+      if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
+        return Promise.resolve();
+      }
+      audioSrc = fetched.audioSrc;
+      confirmedLabel = fetched.voiceLabel;
+      confirmedTelemetry = fetched.telemetry;
+    }
+
+    this.updateState({
+      activeVoiceLabel: confirmedLabel,
+      voiceTelemetry: confirmedTelemetry
+    });
 
     return new Promise<void>((resolve) => {
       let done = false;
@@ -1808,7 +2079,13 @@ class AudioService {
         if (this.playbackGeneration !== myGen || done) return;
         clearLoadTimer();
         hasProgressedAudio = true;
-        this.updateState({ isLoading: false, isPlaying: true, isPaused: false });
+        this.updateState({
+          isLoading: false,
+          isPlaying: true,
+          isPaused: false,
+          activeVoiceLabel: confirmedLabel,
+          voiceTelemetry: confirmedTelemetry
+        });
         if (!hasNotifiedPlay) {
           hasNotifiedPlay = true;
           meta?.onFirstPlay?.();
@@ -1869,7 +2146,7 @@ class AudioService {
         audio.muted = false;
         audio.defaultPlaybackRate = 1.0;
         audio.volume = this.state.volume > 0 ? Math.max(0.05, Math.min(1, this.state.volume)) : 1.0;
-        audio.src = streamUrl;
+        audio.src = audioSrc;
         audio.playbackRate = 1.0;
         const p = audio.play();
         if (p !== undefined) {
@@ -2221,7 +2498,7 @@ class AudioService {
                       deliveryProfile: lines[i + 1].deliveryProfile || options?.deliveryProfile
                     }
                   );
-                  fetch(lookaheadUrl).catch(() => {});
+                  this.fetchAudioWithTelemetry(lookaheadUrl, lookaheadLv.accent).catch(() => {});
                 }
               }, 1200);
             }
@@ -2479,9 +2756,18 @@ class AudioService {
       const chosenVoice = selection.voice;
 
       // Clearly distinguish browser speech synthesis fallback from cloud neural TTS
+      const fallbackVoiceName = chosenVoice?.name || `browser-${isBarnaby ? BARNABY_VOICE_PROFILE.locale : persona.locale}`;
       this.updateState({
         activeSynthesisProvider: 'browser-speech-synthesis',
-        activeVoiceId: chosenVoice?.name || `browser-${isBarnaby ? BARNABY_VOICE_PROFILE.locale : persona.locale}`
+        activeVoiceId: fallbackVoiceName,
+        activeVoiceLabel: 'Voice: Fallback (Browser Speech Synthesis)',
+        voiceTelemetry: {
+          actualVoice: fallbackVoiceName,
+          provider: 'browser-speech-synthesis',
+          fallbackStatus: 'browser-fallback',
+          isConfirmed: true,
+          requestedVoice: options?.accent || 'British English'
+        }
       });
 
       const targetBrowserRatePref = isBarnaby

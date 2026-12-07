@@ -17,7 +17,6 @@ import {
 import { AnimatePresence, LayoutGroup, motion, Transition, Variants } from 'framer-motion';
 import { audioManager } from '../../services/AudioManager';
 import { BandSprintMark } from '../common/BandSprintMark';
-import { BarnabyRig } from '../BarnabyRig';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { useTheme } from '../../context/ThemeContext';
 import { MainDestination, prefetchRoute } from '../../router/useAppRouter';
@@ -479,15 +478,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             className="rounded-xl bg-white dark:bg-[#0B1514] p-3 border border-[#134E41]/15 dark:border-[#1F8A70]/30"
           >
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-full bg-transparent flex items-center justify-center overflow-hidden shrink-0 p-0.5">
-                <BarnabyRig
-                  expression="focused"
-                  mode="ambient"
-                  interactive={false}
-                  lightweightBadge
-                  className="w-full h-full"
-                  ariaLabel="Barnaby study tip badge"
-                />
+              <div className="w-6 h-6 rounded-lg bg-[#0F4C45]/10 dark:bg-[#1F8A70]/20 flex items-center justify-center shrink-0">
+                <BookOpen className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
               </div>
               <div className="text-[11px] font-semibold text-[#134E41] dark:text-[#EEF3F1] tracking-wide">
                 Study Tip

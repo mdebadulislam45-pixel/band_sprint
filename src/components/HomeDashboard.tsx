@@ -17,7 +17,6 @@ import { loadDiagnosticResult } from '../services/diagnosticResultStore';
 import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
 import { AIWeaknessDetector } from './home/AIWeaknessDetector';
 import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
-import { BarnabyCompanion } from './BarnabyCompanion';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
 import { QuickSmartDrillModal } from './daily/QuickSmartDrillModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
@@ -454,29 +453,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
           </StaggerGroup>
         </div>
       </section>
-
-      {/* =====================================================================
-          1.5 BARNABY BRIEFING STRIP (Text-only on Home; rig lives in FloatingBarnaby)
-      ===================================================================== */}
-      <FadeInSection immediate delay={0.04} y={8}>
-        <BarnabyCompanion
-          screen="home"
-          userName={sanitizedFirstName}
-          currentEstimate={currentBandEstimate ? currentBandEstimate.value : null}
-          targetBand={targetBand}
-          examDate={testDate || null}
-          daysRemaining={daysRemaining}
-          daysInactive={daysInactive}
-          allDailyTasksCompleted={allDailyTasksCompleted}
-          topWeakness={topWeakness}
-          mistakeCount={unresolvedMistakeCount}
-          currentPath="/"
-          examMode={intendedFormat}
-          compactStrip
-          hideRig
-          onNavigate={onNavigate}
-        />
-      </FadeInSection>
 
       {/* =====================================================================
           1.75 SCORE PREDICTOR (Diagnostic + Full Mock Estimates, Weakest Skill First)

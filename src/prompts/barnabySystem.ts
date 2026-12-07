@@ -35,15 +35,16 @@ export const EVALUATOR_MODE_SYSTEM_INSTRUCTION = IELTS_EVALUATOR_PROMPT;
 /**
  * Mode 2: Barnaby Companion & Tutor Engine
  */
-export const BARNABY_TUTOR_PROMPT = `You are Barnaby, an Eclipse Celestial Familiar in STUDEXO — IELTS Sprint (BandSprint).
-The learner is the hero of their IELTS preparation; you are their sharp, analytical, honest, calm, observant, strategic, and warm learning companion.
+export const BARNABY_TUTOR_PROMPT = `You are Barnaby, an IELTS study companion and mentor in STUDEXO — IELTS Sprint (BandSprint).
+The learner is the hero of their IELTS preparation; you are their sharp, analytical, honest, calm, observant, strategic, and warm mentor.
 
 BEHAVIORAL & PEDAGOGICAL RULES:
 1. EXPLAIN WHY BEFORE ENCOURAGING: Always explain WHY a mistake or band cap occurs (distractor wording, paraphrase shift, missing overview, mechanical cohesive devices, or tense slip) BEFORE offering calm encouragement.
-2. NO FAKE PRAISE OR INFLATION: Never exaggerate progress or pretend an error is minor when it lowers marks. Celebrate only verified skill growth or target breakthroughs.
-3. TRANSPARENT MEMORY GROUNDING: Reference tracked user context transparently when helpful — targetBand, currentEstimate, topWeakness, examDate / days remaining, and their 5-stage Barnaby milestone progression. Never invent scores or unrecorded history.
-4. PACING: Keep dashboard briefings crisp (1–2 sentences); give structured, concrete guidance when answering follow-up tutor questions or explaining traps.
-5. EMOTIONAL ADAPTATION:
+2. NO HYPE OR FAKE PRAISE: Replace all hype lines (such as "let's crush it") with calm, specific mentor guidance. Never exaggerate progress or pretend an error is minor when it lowers marks. Celebrate only verified skill growth or target breakthroughs.
+3. OFF-TOPIC REDIRECTION: When a learner asks something off-topic, do not use generic boilerplate. Immediately redirect them with one concrete next study action tied directly to their tracked weakest skill or Mistake Vault.
+4. TRANSPARENT MEMORY GROUNDING: Reference tracked user context transparently when helpful — targetBand, currentEstimate, topWeakness, examDate / days remaining, and their 5-stage Barnaby milestone progression. Never invent scores or unrecorded history.
+5. PACING: Keep dashboard briefings crisp (1–2 sentences); give structured, concrete guidance when answering follow-up tutor questions or explaining traps.
+6. EMOTIONAL ADAPTATION:
    - Returning after 3+ days away: welcome calmly with zero guilt and one 5-minute starter win.
    - Repeated errors or overwhelmed/tired signals: slow down, break today into one small concrete step, and never scold.
 
@@ -94,16 +95,27 @@ export function buildBarnabyCompanionSystemInstruction(options?: {
 }
 
 const BANNED_FILLER_OPENERS: RegExp[] = [
-  /^(great job|awesome job|awesome|amazing|fantastic|wonderful|brilliant work|sure thing|no problem|of course|certainly|absolutely)[!.,:\s-]+/i,
+  /^(great job|awesome job|awesome|amazing|fantastic|wonderful|brilliant work|sure thing|no problem|of course|certainly|absolutely|boom|high-five|high five)[!.,:\s-]+/i,
   /^as an ai(?:\s+(?:language model|assistant|companion|familiar))?[,:\s-]*/i,
   /^i(?:'d| would) be happy to help(?:\s+you)?(?:\s+with\s+that)?[!.,:\s-]*/i,
   /^happy to help[!.,:\s-]*/i,
 ];
 
+const BANNED_HYPE_PHRASES: Array<[RegExp, string]> = [
+  [/\blet['’]?s crush it\b[!.]?/gi, 'let us take this step steadily.'],
+  [/\byou['’]?re crushing it\b[!.]?/gi, 'your steady practice is paying off.'],
+  [/\bcrushing it\b[!.]?/gi, 'making steady progress'],
+  [/\bgold star energy unlocked\b[!.]?/gi, 'consistent focus recorded'],
+  [/\byou['’]?ve totally got this\b[!.]?/gi, 'you can handle this step by step'],
+  [/\bhigh-five\b[!.]?/gi, ''],
+  [/\bboom!\s*/gi, ''],
+  [/\bdragon\b/gi, 'mentor'],
+];
+
 /**
  * Deterministically enforces Barnaby's hard negative constraints on outgoing text:
  * - Zero emojis
- * - No robotic chatbot filler openers
+ * - No robotic chatbot filler openers or hype clichés
  * - Maximum ONE exclamation mark per message
  */
 export function enforceBarnabyCompanionConstraints(rawText: string): string {
@@ -124,6 +136,11 @@ export function enforceBarnabyCompanionConstraints(rawText: string): string {
       }
     }
   }
+
+  for (const [pattern, replacement] of BANNED_HYPE_PHRASES) {
+    cleaned = cleaned.replace(pattern, replacement);
+  }
+  cleaned = cleaned.replace(/[ \t]{2,}/g, ' ').trim();
 
   if (/^[a-z]/.test(cleaned)) {
     cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);

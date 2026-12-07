@@ -27,7 +27,6 @@ import {
   type BarnabyBadgeAnimationId,
   type EvaluatedBarnabyAnimationBadge,
 } from '../../utils/barnabyBadgeAnimations';
-import { BarnabyRig } from '../BarnabyRig';
 import { soundManager } from '../../utils/audioEffects';
 
 export interface BarnabyBadgesModuleProps {
@@ -219,72 +218,34 @@ export const BarnabyBadgesModule: React.FC<BarnabyBadgesModuleProps> = ({
             </div>
           </div>
 
-          {/* Live Isolated Animation Stage for Barnaby */}
+          {/* Active Animation Summary Tile (plays directly on the single live Floating Barnaby) */}
           <div className="relative flex flex-col items-center justify-center shrink-0 self-center md:self-auto">
-            <div className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-2xl bg-[#0A3530] dark:bg-[#081917] border border-white/15 flex items-center justify-center overflow-visible">
-              {/* Subtle radial glow behind Barnaby */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-2 rounded-full blur-xl opacity-45"
-                style={{
-                  background: activeStageBadge
-                    ? `radial-gradient(circle, ${activeStageBadge.accentHex}, transparent 70%)`
-                    : 'radial-gradient(circle, #1F8A70, transparent 70%)',
-                }}
-              />
-
-              {/* Sparkle stars when previewing/equipping a badge animation */}
-              {activeStageBadge && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none select-none absolute inset-0 z-20"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    className="barnaby-rig-sparkle absolute top-2 left-2.5 w-3.5 h-3.5 text-[#F4A62A]"
-                  >
-                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-                  </svg>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    style={{ animationDelay: '0.6s' }}
-                    className="animate-barnaby-celebratory-sparkle absolute bottom-3 right-2.5 w-3 h-3 text-[#6EE7B7]"
-                  >
-                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-                  </svg>
-                </span>
-              )}
-
-              <div
-                data-testid="barnaby-badges-stage-anim"
-                data-badge-css-class={stageCssClass}
-                className={`relative z-10 w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center ${stageCssClass}`}
-              >
-                <BarnabyRig
-                  expression={activeStageBadge?.previewExpression ?? 'curious'}
-                  mode={activeStageBadge?.isUnlocked ? 'celebration' : 'companion'}
-                  felineBehavior={activeStageBadge?.previewBehavior ?? 'idle'}
-                  animationState={activeStageBadge ? 'celebratory' : 'idle'}
-                  moodState={activeStageBadge ? 'proud' : 'neutral'}
-                  interactive={false}
-                  enableVoiceCues={false}
-                  className="w-full h-full"
-                  canvasClassName="w-full h-full pointer-events-none select-none"
-                  testId="barnaby-badges-preview-rig"
-                />
+            <div
+              data-testid="barnaby-badges-stage-anim"
+              data-badge-css-class={stageCssClass}
+              className="w-32 h-32 sm:w-36 sm:h-36 rounded-2xl bg-[#0A3530] dark:bg-[#081917] border border-white/15 flex flex-col items-center justify-center p-3 text-center gap-2"
+            >
+              <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#F4A62A]">
+                {activeStageBadge ? (
+                  React.createElement(BADGE_ICON_MAP[activeStageBadge.milestoneId] || Award, {
+                    className: 'w-5 h-5',
+                  })
+                ) : (
+                  <Sparkles className="w-5 h-5" />
+                )}
               </div>
-            </div>
-
-            <div className="mt-2 text-[10px] font-mono uppercase tracking-wider text-[#EEF3F1]/75 text-center">
-              {activeStageBadge
-                ? activeStageBadge.isUnlocked
-                  ? equippedAnimId === activeStageBadge.id
-                    ? 'Equipped Live'
-                    : 'Unlocked Preview'
-                  : 'Locked Motion Preview'
-                : 'Default Motion'}
+              <div className="text-[11px] font-semibold text-white leading-tight line-clamp-2">
+                {activeStageBadge ? activeStageBadge.animationName : 'Classic Scholar Calm'}
+              </div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#EEF3F1]/75">
+                {activeStageBadge
+                  ? activeStageBadge.isUnlocked
+                    ? equippedAnimId === activeStageBadge.id
+                      ? 'Equipped Live'
+                      : 'Unlocked'
+                    : 'Locked'
+                  : 'Default Motion'}
+              </div>
             </div>
           </div>
         </div>

@@ -192,6 +192,7 @@ export interface UseBarnabyLipSyncResult {
   lipSync: BarnabyLipSyncState;
   speak: (text: string) => void;
   stop: () => void;
+  voiceLabel: string | null;
 }
 
 /** Custom event so any external audio player in BandSprint can feed RMS amplitude to Barnaby */
@@ -201,6 +202,16 @@ export function emitBarnabyAudioRms(rms: number, active: boolean): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(
     new CustomEvent(BARNABY_AUDIO_RMS_EVENT, { detail: { rms, active } })
+  );
+}
+
+/** Custom event carrying Barnaby's verified voice telemetry label */
+export const BARNABY_VOICE_LABEL_EVENT = 'bandsprint_barnaby_voice_label';
+
+export function emitBarnabyVoiceLabel(voiceLabel: string | null, active: boolean): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(BARNABY_VOICE_LABEL_EVENT, { detail: { voiceLabel, active } })
   );
 }
 
@@ -229,12 +240,12 @@ function cleanTextForSpeech(text: string): string {
     .trim();
 }
 
-function resolveDuoBrowserVoice(): SpeechSynthesisVoice | null {
+function resolveMentorBrowserVoice(): SpeechSynthesisVoice | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
   if (!voices || voices.length === 0) return null;
 
-  const duoVoiceNames = /libby|sonia|maisie|jenny|serena|kate|hazel|female/i;
+  const calmUkNames = /sonia|libby|serena|kate|hazel|martha|stephanie|natural|online/i;
   const ukVoices = voices.filter(
     (v) =>
       v.lang.toLowerCase().startsWith('en-gb') ||
@@ -243,20 +254,13 @@ function resolveDuoBrowserVoice(): SpeechSynthesisVoice | null {
   );
 
   if (ukVoices.length > 0) {
-    const duoUk = ukVoices.find((v) => duoVoiceNames.test(v.name));
-    if (duoUk) return duoUk;
-    const naturalUk = ukVoices.find((v) => /natural|neural|online/i.test(v.name));
-    if (naturalUk) return naturalUk;
+    const preferredUk = ukVoices.find((v) => calmUkNames.test(v.name));
+    if (preferredUk) return preferredUk;
     return ukVoices[0];
   }
 
-  const anyDuo = voices.find(
-    (v) => duoVoiceNames.test(v.name) && v.lang.toLowerCase().startsWith('en')
-  );
-  if (anyDuo) return anyDuo;
-
   return (
-    voices.find((v) => /natural|neural|online/i.test(v.name) && v.lang.startsWith('en')) ||
+    voices.find((v) => /natural|neural|online/i.test(v.name) && v.lang.toLowerCase().startsWith('en')) ||
     voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
     null
   );
@@ -404,6 +408,8 @@ export function useBarnabyLipSync(
   const { onSpeakingChange, onLipSyncChange } = options;
 
   const [lipSync, setLipSync] = useState<BarnabyLipSyncState>(INITIAL_LIP_SYNC_STATE);
+  const [voiceLabel, setVoiceLabel] = useState<string | null>(null);
+  const voiceLabelRef = useRef<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -464,8 +470,9 @@ export function useBarnabyLipSync(
     stopLoop();
     if (audioRef.current) {
       try {
-        // Detach listeners FIRST so pausing/resetting NEVER fires onerror -> robotic WebSpeech fallback!
+        // Detach listeners FIRST so pausing/resetting NEVER fires onerror -> browser fallback!
         audioRef.current.onplay = null;
+        audioRef.current.onpause = null;
         audioRef.current.onended = null;
         audioRef.current.onerror = null;
         audioRef.current.pause();
@@ -484,6 +491,7 @@ export function useBarnabyLipSync(
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
+    emitBarnabyVoiceLabel(voiceLabelRef.current, false);
     callbacksRef.current.onSpeakingChange?.(false);
   }, [stopLoop]);
 
@@ -514,7 +522,15 @@ export function useBarnabyLipSync(
       let rawRms = 0;
       let targetViseme: BarnabyFiveViseme = 'rest';
 
-      if (
+      const audioEl = audioRef.current;
+      const isElementSilentOrPaused = Boolean(
+        sourceMode === 'audio' && (!audioEl || audioEl.paused || audioEl.ended)
+      );
+
+      if (isElementSilentOrPaused) {
+        rawRms = 0;
+        targetViseme = 'rest';
+      } else if (
         sourceMode === 'audio' &&
         analyser &&
         timeBins &&
@@ -528,7 +544,7 @@ export function useBarnabyLipSync(
           sumSq += norm * norm;
         }
         const rmsVal = Math.sqrt(sumSq / timeBins.length);
-        rawRms = Math.min(1, Math.max(0, (rmsVal - 0.012) / 0.18));
+        rawRms = Math.min(1, Math.max(0, (rmsVal - 0.012) / 0.16));
 
         analyser.getByteFrequencyData(freqBins);
         targetViseme = classifySpectrumToViseme(rawRms, freqBins);
@@ -538,23 +554,23 @@ export function useBarnabyLipSync(
           s.lastSyllableTime = now;
         }
       } else if (sourceMode === 'audio') {
-        // Smooth organic vocal envelope when AudioContext capture is unavailable/suspended
+        // Gentle cadence fallback ONLY while HTMLAudioElement is actively playing without AudioContext
         const wave =
-          0.28 +
-          0.22 * Math.abs(Math.sin(now * 0.0157)) +
-          0.16 * Math.abs(Math.sin(now * 0.0251 + 0.9));
+          0.24 +
+          0.2 * Math.abs(Math.sin(now * 0.0145)) +
+          0.14 * Math.abs(Math.sin(now * 0.023 + 0.9));
         rawRms = Math.min(1, wave);
-        const phaseMod = Math.sin(now * 0.0143);
+        const phaseMod = Math.sin(now * 0.0135);
         targetViseme =
-          wave > 0.54
+          wave > 0.5
             ? 'open-ah'
             : phaseMod < -0.45
             ? 'round-oh'
-            : wave > 0.36
+            : wave > 0.32
             ? 'wide-ee'
             : 'soft-consonant';
-        if (wave > 0.56 && now - s.lastSyllableTime > 340) {
-          s.stressBoost = 0.85;
+        if (wave > 0.52 && now - s.lastSyllableTime > 340) {
+          s.stressBoost = 0.8;
           s.lastSyllableTime = now;
         }
       } else if (sourceMode === 'external') {
@@ -685,6 +701,7 @@ export function useBarnabyLipSync(
         if (audioRef.current) {
           try {
             audioRef.current.onplay = null;
+            audioRef.current.onpause = null;
             audioRef.current.onended = null;
             audioRef.current.onerror = null;
             audioRef.current.pause();
@@ -699,16 +716,20 @@ export function useBarnabyLipSync(
         try {
           window.speechSynthesis.cancel();
           const utterance = new SpeechSynthesisUtterance(cleaned);
-          const voice = resolveDuoBrowserVoice();
+          const voice = resolveMentorBrowserVoice();
           if (voice) {
             utterance.voice = voice;
             utterance.lang = voice.lang || 'en-GB';
           } else {
             utterance.lang = 'en-GB';
           }
-          utterance.rate = 1.07;
-          utterance.pitch = 1.14;
+          utterance.rate = 1.0;
+          utterance.pitch = 1.0;
           utterance.volume = 0.96;
+
+          const fbLabel = voice
+            ? `Voice: Fallback (Browser Speech Synthesis — ${voice.name})`
+            : 'Voice: Fallback (Browser Speech Synthesis)';
 
           utterance.onstart = () => {
             if (mySessionId !== sessionIdRef.current) {
@@ -717,6 +738,10 @@ export function useBarnabyLipSync(
               } catch {}
               return;
             }
+            voiceLabelRef.current = fbLabel;
+            setVoiceLabel(fbLabel);
+            emitBarnabyVoiceLabel(fbLabel, true);
+
             const s = synthStateRef.current;
             const firstWordMatch = cleaned.slice(0, 18).match(/^\S+/);
             const firstWord = firstWordMatch ? firstWordMatch[0] : cleaned.slice(0, 6);
@@ -736,7 +761,7 @@ export function useBarnabyLipSync(
             if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
             safetyTimerRef.current = window.setTimeout(() => {
               if (mySessionId === sessionIdRef.current) stop();
-            }, 16000);
+            }, 22000);
           };
 
           utterance.onboundary = (event) => {
@@ -783,9 +808,9 @@ export function useBarnabyLipSync(
         }
       };
 
-      const streamUrl = `/api/tts/stream?text=${encodeURIComponent(
-        cleaned
-      )}&speakerId=speaker_barnaby&profile=barnaby_companion`;
+      const streamUrl = audioService.buildStreamUrl(cleaned, 'speaker_barnaby', 'female', 1.0, {
+        deliveryProfile: 'barnaby_companion',
+      });
 
       let audio = audioRef.current;
       if (!audio) {
@@ -806,11 +831,7 @@ export function useBarnabyLipSync(
         if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
           audioCtxRef.current.resume().catch(() => {});
         }
-        if (
-          audioCtxRef.current &&
-          audioCtxRef.current.state === 'running' &&
-          !mediaSourceRef.current
-        ) {
+        if (audioCtxRef.current && !mediaSourceRef.current) {
           mediaSourceRef.current = audioCtxRef.current.createMediaElementSource(audio);
           analyserRef.current = audioCtxRef.current.createAnalyser();
           analyserRef.current.fftSize = 256;
@@ -822,47 +843,82 @@ export function useBarnabyLipSync(
         // Safe fallback if browser blocks Web Audio capture
       }
 
-      audio.src = streamUrl;
-      audio.preload = 'auto';
+      const playResolvedAudio = (audioSrc: string, resolvedVoiceLabel: string) => {
+        if (mySessionId !== sessionIdRef.current || !audio) return;
 
-      audio.onplay = () => {
-        if (mySessionId !== sessionIdRef.current) {
-          try {
-            audio.pause();
-          } catch {}
-          return;
-        }
-        // Belt-and-suspenders: ensure zero overlapping browser speechSynthesis when neural stream plays
-        if ('speechSynthesis' in window) {
-          try {
-            window.speechSynthesis.cancel();
-          } catch {}
-        }
-        synthStateRef.current.stressBoost = 0.8;
-        callbacksRef.current.onSpeakingChange?.(true);
-        startLoop('audio');
+        voiceLabelRef.current = resolvedVoiceLabel;
+        setVoiceLabel(resolvedVoiceLabel);
+        emitBarnabyVoiceLabel(resolvedVoiceLabel, true);
 
-        if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
-        safetyTimerRef.current = window.setTimeout(() => {
+        audio.src = audioSrc;
+        audio.preload = 'auto';
+
+        audio.onplay = () => {
+          if (mySessionId !== sessionIdRef.current) {
+            try {
+              audio?.pause();
+            } catch {}
+            return;
+          }
+          if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+            audioCtxRef.current.resume().catch(() => {});
+          }
+          // Ensure zero overlapping browser speechSynthesis when neural stream plays
+          if ('speechSynthesis' in window) {
+            try {
+              window.speechSynthesis.cancel();
+            } catch {}
+          }
+          voiceLabelRef.current = resolvedVoiceLabel;
+          setVoiceLabel(resolvedVoiceLabel);
+          emitBarnabyVoiceLabel(resolvedVoiceLabel, true);
+
+          synthStateRef.current.stressBoost = 0.72;
+          callbacksRef.current.onSpeakingChange?.(true);
+          startLoop('audio');
+
+          if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
+          safetyTimerRef.current = window.setTimeout(() => {
+            if (mySessionId === sessionIdRef.current) stop();
+          }, 22000);
+        };
+
+        audio.onpause = () => {
+          if (mySessionId === sessionIdRef.current && audio?.ended !== true) {
+            stopLoop();
+            emitBarnabyVoiceLabel(resolvedVoiceLabel, false);
+            callbacksRef.current.onSpeakingChange?.(false);
+          }
+        };
+
+        audio.onended = () => {
           if (mySessionId === sessionIdRef.current) stop();
-        }, 16000);
+        };
+        audio.onerror = () => {
+          if (mySessionId === sessionIdRef.current) fallbackToWebSpeech();
+        };
+
+        audio.play().catch((err: unknown) => {
+          if (mySessionId !== sessionIdRef.current) return;
+          const errName = (err as { name?: string } | null)?.name;
+          if (errName === 'AbortError') return;
+          fallbackToWebSpeech();
+        });
       };
 
-      audio.onended = () => {
-        if (mySessionId === sessionIdRef.current) stop();
-      };
-      audio.onerror = () => {
-        if (mySessionId === sessionIdRef.current) fallbackToWebSpeech();
-      };
+      const cached = audioService.getCachedAudio(streamUrl);
+      if (cached) {
+        playResolvedAudio(cached.audioSrc, cached.voiceLabel);
+        return;
+      }
 
-      audio.play().catch((err: unknown) => {
+      void (async () => {
+        const fetched = await audioService.fetchAudioWithTelemetry(streamUrl, 'British English');
         if (mySessionId !== sessionIdRef.current) return;
-        const errName = (err as { name?: string } | null)?.name;
-        if (errName === 'AbortError') return;
-        fallbackToWebSpeech();
-      });
+        playResolvedAudio(fetched.audioSrc, fetched.voiceLabel);
+      })();
     },
-    [startLoop, stop, stopLocalOnly]
+    [startLoop, stop, stopLocalOnly, stopLoop]
   );
 
   useEffect(() => {
@@ -878,5 +934,6 @@ export function useBarnabyLipSync(
     lipSync,
     speak,
     stop,
+    voiceLabel,
   };
 }

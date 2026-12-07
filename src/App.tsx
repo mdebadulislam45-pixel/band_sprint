@@ -167,30 +167,44 @@ function AppContent() {
   const [isSeoGuideOpen, setIsSeoGuideOpen] = useState(false);
 
   const isLoggedIn = Boolean(user && user.id && user.id !== 'default_candidate');
+  const isSigningOutRef = React.useRef(false);
 
   const handleSignOut = useCallback(async () => {
+    if (isSigningOutRef.current) return;
+    isSigningOutRef.current = true;
     try {
-      await firebaseSyncService.signOut();
-    } catch {}
-    try {
-      await logoutCandidate();
-    } catch {}
-    try {
-      localStorage.removeItem('ielts_auth_session');
-      localStorage.removeItem('ielts_active_user_id_v1');
-      localStorage.removeItem('ielts_session_token_v2');
-      localStorage.removeItem('ielts_user_subscription_v2');
-      localStorage.removeItem('bandsprint_onboarding_survey_v1');
-      localStorage.removeItem('bandsprint_exam_setup_v1');
-      localStorage.removeItem('bandsprint_diagnostic_result_v1');
-      localStorage.removeItem('ielts_voice_examiner_session_v1');
-    } catch {}
-    setPendingPostAuthRoute(null);
-    setIsGoogleAuthOpen(false);
-    setIsPreAuthSurveyOpen(false);
-    setUser(null);
-    navigate('/');
-    showToast('Signed out successfully.');
+      try {
+        await firebaseSyncService.signOut();
+      } catch {}
+      try {
+        await logoutCandidate();
+      } catch {}
+      try {
+        localStorage.removeItem('ielts_auth_session');
+        localStorage.removeItem('ielts_active_user_id_v1');
+        localStorage.removeItem('ielts_session_token_v2');
+        localStorage.removeItem('ielts_user_subscription_v2');
+        localStorage.removeItem('bandsprint_onboarding_survey_v1');
+        localStorage.removeItem('bandsprint_exam_setup_v1');
+        localStorage.removeItem('bandsprint_diagnostic_result_v1');
+        localStorage.removeItem('ielts_voice_examiner_session_v1');
+      } catch {}
+      setPendingPostAuthRoute(null);
+      setIsGoogleAuthOpen(false);
+      setIsPreAuthSurveyOpen(false);
+      setIsMobileMenuOpen(false);
+      setIsSearchOpen(false);
+      setIsVaultOpen(false);
+      setIsBandModalOpen(false);
+      setIsAuthModalOpen(false);
+      setIsOnboardingOpen(false);
+      setIsHardwareCheckOpen(false);
+      setUser(null);
+      navigate('/');
+      showToast('Signed out successfully.');
+    } finally {
+      isSigningOutRef.current = false;
+    }
   }, [navigate, showToast]);
 
   useEffect(() => {
@@ -233,17 +247,27 @@ function AppContent() {
       .then((res) => {
         const cachedUser = getCurrentUser();
         if (res.success && res.user) {
-          // Merge with local cached user progress to ensure no exam records or streaks are lost
-          const mergedUser = cachedUser && cachedUser.progress && cachedUser.progress.examHistory && cachedUser.progress.examHistory.length > (res.user.progress?.examHistory?.length || 0)
-            ? {
-                ...res.user,
-                progress: {
-                  ...res.user.progress,
-                  examHistory: cachedUser.progress.examHistory,
-                  streakDays: Math.max(res.user.progress?.streakDays || 1, cachedUser.progress.streakDays || 1)
+          // Merge with local cached user progress ONLY when it belongs to the same signed-in user
+          const isSameCachedUser = Boolean(
+            cachedUser &&
+            (cachedUser.id === res.user.id ||
+              (cachedUser.email &&
+                res.user.email &&
+                cachedUser.email.toLowerCase() === res.user.email.toLowerCase()))
+          );
+          const mergedUser =
+            isSameCachedUser &&
+            cachedUser?.progress?.examHistory &&
+            cachedUser.progress.examHistory.length > (res.user.progress?.examHistory?.length || 0)
+              ? {
+                  ...res.user,
+                  progress: {
+                    ...res.user.progress,
+                    examHistory: cachedUser.progress.examHistory,
+                    streakDays: Math.max(res.user.progress?.streakDays || 1, cachedUser.progress.streakDays || 1)
+                  }
                 }
-              }
-            : res.user;
+              : res.user;
           setUser((prev) => {
             if (
               prev &&
@@ -300,7 +324,12 @@ function AppContent() {
           prev.id !== activeUser.id ||
           prev.email !== activeUser.email ||
           prev.name !== activeUser.name ||
+          prev.progress?.targetBand !== activeUser.progress?.targetBand ||
+          prev.progress?.intendedFormat !== activeUser.progress?.intendedFormat ||
+          prev.progress?.examDate !== activeUser.progress?.examDate ||
           prev.progress?.streakDays !== activeUser.progress?.streakDays ||
+          prev.progress?.wordsWrittenTotal !== activeUser.progress?.wordsWrittenTotal ||
+          (prev.progress?.completedModules?.length || 0) !== (activeUser.progress?.completedModules?.length || 0) ||
           (prev.progress?.examHistory?.length || 0) !== (activeUser.progress?.examHistory?.length || 0)
         ) {
           return { ...activeUser };
@@ -400,6 +429,17 @@ function AppContent() {
       navigate('/', true);
     }
   }, [isLoggedIn, isDirectLoginRoute, isDirectSignupRoute, navigate]);
+
+  const canGoBack = currentPath !== '/' && currentPath !== '/home';
+  const isFullScreenSection = Boolean(isLoggedIn && !isNotFound && routeInfo && !routeInfo.isHub);
+  const fullScreenLayout = useFullScreenSection(isFullScreenSection);
+  const fullScreenScrollRef = React.useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (isFullScreenSection && fullScreenScrollRef.current) {
+      fullScreenScrollRef.current.scrollTo({ top: 0 });
+    }
+  }, [currentPath, isFullScreenSection]);
 
   if (!isLoggedIn) {
     const showAuthPage = isGoogleAuthOpen || isDirectLoginRoute || isDirectSignupRoute;
@@ -768,17 +808,6 @@ function AppContent() {
     }
   };
 
-  const canGoBack = currentPath !== '/' && currentPath !== '/home';
-  const isFullScreenSection = !isNotFound && !routeInfo.isHub;
-  const fullScreenLayout = useFullScreenSection(isFullScreenSection);
-  const fullScreenScrollRef = React.useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (isFullScreenSection && fullScreenScrollRef.current) {
-      fullScreenScrollRef.current.scrollTo({ top: 0 });
-    }
-  }, [currentPath, isFullScreenSection]);
-
   return (
     <>
       <a
@@ -869,10 +898,10 @@ function AppContent() {
           )}
 
           {/* Lazy-Loaded Route Content with crisp editorial transition */}
-          <ErrorBoundary key={currentPath} label="this page">
+          <ErrorBoundary key={`${currentPath}:${user?.id || 'guest'}`} label="this page">
             <Suspense fallback={<PageLoader />}>
               <motion.div
-                key={currentPath}
+                key={`${currentPath}:${user?.id || 'guest'}`}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}

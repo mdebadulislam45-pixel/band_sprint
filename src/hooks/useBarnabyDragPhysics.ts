@@ -66,12 +66,12 @@ const LEGACY_POS_KEYS = [
   'bandsprint_barnaby_float_pos_v2',
 ];
 
-const MOBILE_CHAR_SIZE = 76;
+const MOBILE_CHAR_SIZE = 68;
 const DESKTOP_CHAR_SIZE = 96;
-const MOBILE_BOTTOM_OFFSET = 76;
-const DESKTOP_BOTTOM_OFFSET = 16;
-const MOBILE_RIGHT_OFFSET = 12;
-const DESKTOP_RIGHT_OFFSET = 16;
+const MOBILE_BOTTOM_OFFSET = 80;
+const DESKTOP_BOTTOM_OFFSET = 20;
+const MOBILE_RIGHT_OFFSET = 14;
+const DESKTOP_RIGHT_OFFSET = 20;
 
 function getViewportMetrics(customSize?: number) {
   if (typeof window === 'undefined') {

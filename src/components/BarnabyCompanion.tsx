@@ -523,6 +523,14 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
 
   const exprConfig = getBarnabyExpressionConfig(effectiveExpression);
 
+  useEffect(() => {
+    return () => {
+      if (drawerTimerRef.current !== null) {
+        window.clearTimeout(drawerTimerRef.current);
+      }
+    };
+  }, []);
+
   // EXAM INTEGRITY & ACCESSIBILITY VISIBILITY RULE:
   // Completely return null during timed exams ('focus') or when user chooses Hidden / Focus Only.
   if (mode === 'focus' || visibility === 'hidden_focus_only') {
@@ -567,14 +575,6 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
       soundManager.playBeep(780, 0.07);
     }
   };
-
-  useEffect(() => {
-    return () => {
-      if (drawerTimerRef.current !== null) {
-        window.clearTimeout(drawerTimerRef.current);
-      }
-    };
-  }, []);
 
   // MINIMAL BADGE VISIBILITY SETTING:
   if (visibility === 'minimal_badge') {

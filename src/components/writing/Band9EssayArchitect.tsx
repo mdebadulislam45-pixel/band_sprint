@@ -35,7 +35,6 @@ import {
   notifyExaminerFeedbackSpeaking,
   triggerBarnabyPerformanceReaction,
 } from '../../utils/barnabyStateEngine';
-import { BarnabyRig } from '../BarnabyRig';
 import {
   getCurrentUser,
   setTopWeakness,
@@ -1176,45 +1175,13 @@ export const Band9EssayArchitect: React.FC = () => {
                 )}
 
                 {aiEvalStatus === 'evaluated' && (aiBarnabyVerdict || aiVerdict) && (
-                  <div className="p-3.5 rounded-2xl bg-[#F4F7F6] dark:bg-emerald-950/30 border border-[#134E41]/15 dark:border-emerald-800/60 flex items-start gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-[#F8FAF9] dark:bg-emerald-950/60 border border-[#134E41]/20 flex items-center justify-center shrink-0 overflow-hidden p-0.5">
-                      <BarnabyRig
-                        expression={
-                          typeof aiScores.overall === 'number' &&
-                          aiScores.overall >= (getCurrentUser()?.progress?.targetBand ?? 7.5)
-                            ? 'celebrating'
-                            : 'encouraging'
-                        }
-                        mode={
-                          typeof aiScores.overall === 'number' &&
-                          aiScores.overall >= (getCurrentUser()?.progress?.targetBand ?? 7.5)
-                            ? 'celebration'
-                            : 'tutor'
-                        }
-                        animationState={
-                          typeof aiScores.overall === 'number' &&
-                          aiScores.overall >= (getCurrentUser()?.progress?.targetBand ?? 7.5)
-                            ? 'celebratory'
-                            : 'idle'
-                        }
-                        moodState={
-                          typeof aiScores.overall === 'number' &&
-                          aiScores.overall >= (getCurrentUser()?.progress?.targetBand ?? 7.5)
-                            ? 'celebratory'
-                            : 'encouraging'
-                        }
-                        className="w-full h-full"
-                        ariaLabel="Barnaby Writing verdict"
-                      />
+                  <div className="p-3.5 rounded-2xl bg-[#F4F7F6] dark:bg-emerald-950/30 border border-[#134E41]/15 dark:border-emerald-800/60 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#134E41] dark:text-emerald-300">
+                      Mentor Verdict
                     </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#134E41] dark:text-emerald-300">
-                        Barnaby Verdict
-                      </div>
-                      <p className="text-[11px] text-[#0E1F1E] dark:text-emerald-100 leading-relaxed">
-                        {aiBarnabyVerdict || aiVerdict}
-                      </p>
-                    </div>
+                    <p className="text-[11px] text-[#0E1F1E] dark:text-emerald-100 leading-relaxed">
+                      {aiBarnabyVerdict || aiVerdict}
+                    </p>
                   </div>
                 )}
 

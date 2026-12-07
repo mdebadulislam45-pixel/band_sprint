@@ -44,7 +44,6 @@ import {
   validateCriterionBand
 } from '../../utils/scoringIntegrity';
 import { setBarnabyAnalyzing } from '../../utils/getBarnabyState';
-import { BarnabyRig } from '../BarnabyRig';
 import type {
   WritingCriteriaBreakdown,
   WritingSentenceUpgrade
@@ -2888,37 +2887,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
                 {/* BARNABY POST-GRADING VERDICT & WEAKNESS AUTO-SYNC */}
                 {diagnosticResult.assessmentStatus === 'evaluated' && diagnosticResult.barnabyVerdict && (
-                  <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0D1E1D] border border-[#134E41]/15 dark:border-[#1F8A70]/30 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                    <div className="w-16 h-16 rounded-2xl bg-transparent flex items-center justify-center shrink-0 overflow-hidden p-0.5">
-                      <BarnabyRig
-                        expression={
-                          typeof diagnosticResult.overallBand === 'number' &&
-                          diagnosticResult.overallBand >= diagnosticResult.targetBand
-                            ? 'celebrating'
-                            : 'encouraging'
-                        }
-                        mode={
-                          typeof diagnosticResult.overallBand === 'number' &&
-                          diagnosticResult.overallBand >= diagnosticResult.targetBand
-                            ? 'celebration'
-                            : 'tutor'
-                        }
-                        animationState={
-                          typeof diagnosticResult.overallBand === 'number' &&
-                          diagnosticResult.overallBand >= diagnosticResult.targetBand
-                            ? 'celebratory'
-                            : 'idle'
-                        }
-                        moodState={
-                          typeof diagnosticResult.overallBand === 'number' &&
-                          diagnosticResult.overallBand >= diagnosticResult.targetBand
-                            ? 'celebratory'
-                            : 'encouraging'
-                        }
-                        className="w-full h-full"
-                        ariaLabel="Barnaby Writing coaching verdict"
-                      />
-                    </div>
+                  <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0D1E1D] border border-[#134E41]/15 dark:border-[#1F8A70]/30">
                     <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-[#134E41] dark:text-[#6EE7B7]">

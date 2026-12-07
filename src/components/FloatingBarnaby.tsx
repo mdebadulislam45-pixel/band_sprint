@@ -49,15 +49,12 @@ import {
   BARNABY_CELEBRATION_EVENT,
   BARNABY_EMOTE_EVENT,
   BARNABY_EMOTE_META,
-  BARNABY_EXAMINER_SPEAKING_EVENT,
   BARNABY_FOCUS_MODE_EVENT,
   BARNABY_THINKING_EVENT,
   BARNABY_USER_AFFIRMATION_EVENT,
   BARNABY_VISIBILITY_EVENT,
-  type BarnabyExaminerSpeakingDetail,
   type BarnabyThinkingDetail,
   type BarnabyUserAffirmationDetail,
-  estimateSimulatedSpeechMs,
   getBarnabyFocusMode,
   getBarnabyVisibility,
   getGlobalBarnabyThinking,
@@ -94,6 +91,7 @@ import { getTopWeakness, TOP_WEAKNESS_UPDATED_EVENT } from '../utils/userStorage
 import { getDueMistakes, getHighestFrequencyErrorCategory } from '../utils/vaultStorage';
 import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
 import { useBarnabyDragPhysics } from '../hooks/useBarnabyDragPhysics';
+import { BARNABY_VOICE_LABEL_EVENT } from '../hooks/useBarnabyLipSync';
 import { BarnabyRig } from './BarnabyRig';
 import type { BarnabyGazeRefValue } from './Barnaby3DCanvas';
 import {
@@ -149,7 +147,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const [autonomousPhase, setAutonomousPhase] = useState<AutonomousPhase>('settling');
   const [isDeepSleeping, setIsDeepSleeping] = useState(false);
   const [isSessionBored, setIsSessionBored] = useState(false);
-  const [isWritingTypingSleep, setIsWritingTypingSleep] = useState(false);
+  const [isUserTyping, setIsUserTyping] = useState(false);
+  const [isListeningMic, setIsListeningMic] = useState(false);
   const [isEnergetic, setIsEnergetic] = useState(false);
   const [isSelectionThinking, setIsSelectionThinking] = useState(false);
   const [isAiThinking, setIsAiThinking] = useState<boolean>(() => getGlobalBarnabyThinking());
@@ -168,16 +167,18 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     label: string;
     route: string;
   } | null>(null);
+  const [activeVoiceLabel, setActiveVoiceLabel] = useState<string | null>(null);
   const tipIndexRef = useRef(0);
   const lastProactiveNudgeKeyRef = useRef<string | null>(null);
   const quickMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Voice cue & examiner feedback speech state (zero autoplay)
+  // Voice cue & tutor speech state (zero autoplay)
   const [isSpeakingCue, setIsSpeakingCue] = useState(false);
+  const isSpeakingCueRef = useRef(false);
+  isSpeakingCueRef.current = isSpeakingCue;
   const [speakCueSignal, setSpeakCueSignal] = useState(0);
   const [stopCueSignal, setStopCueSignal] = useState(0);
   const [isExternalSpeaking, setIsExternalSpeaking] = useState(false);
-  const [isExaminerSpeaking, setIsExaminerSpeaking] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isNodding, setIsNodding] = useState(false);
 
@@ -255,7 +256,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const naturalMotionStartTimerRef = useRef<number | null>(null);
   const naturalMotionResetTimerRef = useRef<number | null>(null);
   const lastNaturalMotionRef = useRef<BarnabyNaturalMotion | null>(null);
-  const examinerSpeakTimerRef = useRef<number | null>(null);
   const nodTimerRef = useRef<number | null>(null);
 
   // Petting stroke refs
@@ -297,15 +297,24 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       if (isFocusModeActive) return;
       setMicroBubbleText(text);
       setMicroBubbleAction(action ?? null);
+      setActiveVoiceLabel(null);
       if (bubbleTimerRef.current !== null && typeof window !== 'undefined') {
         window.clearTimeout(bubbleTimerRef.current);
       }
       if (typeof window !== 'undefined') {
-        bubbleTimerRef.current = window.setTimeout(() => {
-          setMicroBubbleText(null);
-          setMicroBubbleAction(null);
-          bubbleTimerRef.current = null;
-        }, durationMs);
+        const scheduleHide = (waitMs: number) => {
+          bubbleTimerRef.current = window.setTimeout(() => {
+            if (isSpeakingCueRef.current) {
+              scheduleHide(1800);
+              return;
+            }
+            setMicroBubbleText(null);
+            setMicroBubbleAction(null);
+            setActiveVoiceLabel(null);
+            bubbleTimerRef.current = null;
+          }, waitMs);
+        };
+        scheduleHide(durationMs);
       }
     },
     [isFocusModeActive]
@@ -318,7 +327,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     setEncouragementWindowActive(false);
     setIsSessionBored(false);
     setIsDeepSleeping(false);
-    setIsWritingTypingSleep(false);
     setAutonomousPhase((prev) =>
       prev === 'bored' || prev === 'sleeping' ? 'settling' : prev
     );
@@ -448,14 +456,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     const wasResting =
       isDeepSleeping ||
       isSessionBored ||
-      isWritingTypingSleep ||
       autonomousPhase === 'bored' ||
       autonomousPhase === 'sleeping';
     registerActivity();
     if (wasResting) {
       setAutonomousPhase('settling');
-      triggerEnergeticBurst(1600);
-      showMicroBubble('Wide awake! Ready to crush today’s sprint ✨', 3200);
+      triggerEnergeticBurst(1500);
+      showMicroBubble('Ready when you are. Tap anytime for focused guidance on this screen.', 3200);
       return;
     }
     setStopCueSignal((n) => n + 1);
@@ -471,7 +478,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     autonomousPhase,
     isDeepSleeping,
     isSessionBored,
-    isWritingTypingSleep,
     registerActivity,
     showMicroBubble,
     triggerEnergeticBurst,
@@ -479,14 +485,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   const resetToCornerRef = useRef<() => void>(() => {});
 
-  // Double-tap -> Snap back + energetic gold star burst!
+  // Double-tap -> Snap back cleanly to corner anchor
   const handleDoubleTap = useCallback(() => {
     registerActivity();
     patrolDxRef.current = 0;
     setPatrolDx(0);
     resetToCornerRef.current();
-    triggerEnergeticBurst(ENERGETIC_DURATION_MS);
-    showMicroBubble('Gold star energy unlocked! Let’s keep going ✨', 2800);
+    triggerEnergeticBurst(1800);
+    showMicroBubble('Returned to anchor. Tap anytime to open guidance.', 2600);
   }, [registerActivity, showMicroBubble, triggerEnergeticBurst]);
 
   const handleLongPress = useCallback(() => {
@@ -495,10 +501,10 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   const { dragOffset, dragVelocity, isDragging, dockSide, resetToSafeCorner, handlers } =
     useBarnabyDragPhysics({
-      characterSize: 112,
+      characterSize: 96,
       minTop: 76,
-      minBottom: 68,
-      edgeMargin: 12,
+      minBottom: 80,
+      edgeMargin: 14,
       onSingleTap: handleSingleTap,
       onDoubleTap: handleDoubleTap,
       onLongPress: handleLongPress,
@@ -524,12 +530,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     setIsHoveredOnBarnaby(false);
   }, []);
 
-  // Tactile petting gesture back-and-forth
+  // Tactile calm response to gentle cursor interaction
   const handlePettingPointerMove = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       if (isDragging || petCooldownRef.current) return;
       if (autonomousPhase === 'bored') registerActivity();
-      if (isDeepSleeping || isWritingTypingSleep || autonomousPhase === 'sleeping') return;
+      if (isDeepSleeping || autonomousPhase === 'sleeping') return;
 
       const now = performance.now();
       const currentX = e.clientX;
@@ -551,21 +557,21 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
             petReversalsRef.current = 0;
             petCooldownRef.current = true;
             setIsPurring(true);
-            triggerEnergeticBurst(2600);
+            triggerEnergeticBurst(2200);
 
-            const petQuotes = [
-              'Feeling recharged and ready to coach! ✨',
-              'High-five! Let’s chase that Band 8.5! 💖',
-              'Barnaby is cheering for your streak~',
-              'Good vibes + smart strategy = Band 8+ 🌟',
+            const mentorNotes = [
+              'Steady daily practice builds reliable Band 8+ habits.',
+              'Focus on one recurring error pattern at a time.',
+              'Accuracy under calm pacing beats rushing through questions.',
+              'Tap me anytime for a clue on your current task.',
             ];
-            showMicroBubble(petQuotes[Math.floor(Math.random() * petQuotes.length)], 3200);
+            showMicroBubble(mentorNotes[Math.floor(Math.random() * mentorNotes.length)], 3200);
 
             if (purrTimerRef.current !== null) window.clearTimeout(purrTimerRef.current);
             purrTimerRef.current = window.setTimeout(() => {
               setIsPurring(false);
               purrTimerRef.current = null;
-            }, 2600);
+            }, 2200);
 
             window.setTimeout(() => {
               petCooldownRef.current = false;
@@ -581,7 +587,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       autonomousPhase,
       isDeepSleeping,
       isDragging,
-      isWritingTypingSleep,
       registerActivity,
       showMicroBubble,
       triggerEnergeticBurst,
@@ -619,15 +624,17 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     if (!isFocusModeActive) return;
     setMicroBubbleText(null);
     setMicroBubbleAction(null);
+    setActiveVoiceLabel(null);
     setIsQuickMenuOpen(false);
     if (isFocusMode) {
       setIsDrawerOpen(false);
     }
     setStopCueSignal((n) => n + 1);
     setIsSpeakingCue(false);
-    setIsExaminerSpeaking(false);
     setIsExternalSpeaking(false);
     setIsSpeaking(false);
+    setIsUserTyping(false);
+    setIsListeningMic(false);
     setIsNodding(false);
     setIsBlinking(false);
     setIsCelebrating(false);
@@ -686,57 +693,65 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     };
   }, [showMicroBubble]);
 
+  // Sync speech state ONLY from Barnaby's own voice (never unrelated Listening/Examiner playback)
   useEffect(() => {
     const onTutorSpeaking = (e: Event) => {
       const detail = (e as CustomEvent<{ speaking?: boolean }>).detail;
       setIsExternalSpeaking(Boolean(detail?.speaking));
     };
 
-    const onExaminerSpeaking = (e: Event) => {
-      const detail = (e as CustomEvent<BarnabyExaminerSpeakingDetail>).detail;
-      if (examinerSpeakTimerRef.current !== null) {
-        window.clearTimeout(examinerSpeakTimerRef.current);
-        examinerSpeakTimerRef.current = null;
+    const onVoiceLabel = (e: Event) => {
+      const detail = (e as CustomEvent<{ voiceLabel?: string | null; active?: boolean }>).detail;
+      if (!detail) return;
+      if (detail.active && detail.voiceLabel) {
+        setActiveVoiceLabel(detail.voiceLabel);
+      } else if (detail.active === false && detail.voiceLabel) {
+        setActiveVoiceLabel(detail.voiceLabel);
       }
+    };
 
-      if (detail?.speaking) {
-        registerActivity();
-        setIsExaminerSpeaking(true);
-        const simDuration =
-          detail.source === 'audio_service'
-            ? 30000
-            : Math.max(
-                1800,
-                Math.min(
-                  6500,
-                  detail.simulatedDurationMs ?? estimateSimulatedSpeechMs(detail.text)
-                )
-              );
-        examinerSpeakTimerRef.current = window.setTimeout(() => {
-          setIsExaminerSpeaking(false);
-          examinerSpeakTimerRef.current = null;
-        }, simDuration);
+    const onMicLevel = (e: Event) => {
+      const detail = (e as CustomEvent<{ level?: number; active?: boolean }>).detail;
+      if (!detail || detail.active === false) {
+        setIsListeningMic(false);
       } else {
-        setIsExaminerSpeaking(false);
+        setIsListeningMic(Number(detail.level || 0) > 0.04);
+      }
+    };
+
+    const onDrawerTyping = (e: Event) => {
+      const detail = (e as CustomEvent<{ typing?: boolean }>).detail;
+      if (!detail) return;
+      if (detail.typing) {
+        setIsUserTyping(true);
+        if (writingIdleWakeTimerRef.current !== null) {
+          window.clearTimeout(writingIdleWakeTimerRef.current);
+        }
+        writingIdleWakeTimerRef.current = window.setTimeout(() => {
+          setIsUserTyping(false);
+          writingIdleWakeTimerRef.current = null;
+        }, 1800);
+      } else {
+        setIsUserTyping(false);
       }
     };
 
     window.addEventListener('bandsprint_barnaby_speaking', onTutorSpeaking);
-    window.addEventListener(BARNABY_EXAMINER_SPEAKING_EVENT, onExaminerSpeaking);
+    window.addEventListener(BARNABY_VOICE_LABEL_EVENT, onVoiceLabel);
+    window.addEventListener('bandsprint_barnaby_mic_level', onMicLevel);
+    window.addEventListener('bandsprint_barnaby_user_typing', onDrawerTyping);
     return () => {
       window.removeEventListener('bandsprint_barnaby_speaking', onTutorSpeaking);
-      window.removeEventListener(BARNABY_EXAMINER_SPEAKING_EVENT, onExaminerSpeaking);
-      if (examinerSpeakTimerRef.current !== null) {
-        window.clearTimeout(examinerSpeakTimerRef.current);
-        examinerSpeakTimerRef.current = null;
-      }
+      window.removeEventListener(BARNABY_VOICE_LABEL_EVENT, onVoiceLabel);
+      window.removeEventListener('bandsprint_barnaby_mic_level', onMicLevel);
+      window.removeEventListener('bandsprint_barnaby_user_typing', onDrawerTyping);
     };
-  }, [registerActivity]);
+  }, []);
 
-  // Synchronize unified isSpeaking state across Barnaby cues, tutor speech & examiner feedback playback
+  // Synchronize unified isSpeaking state across Barnaby's own voice cues and tutor drawer speech
   useEffect(() => {
-    setIsSpeaking(Boolean(isSpeakingCue || isExternalSpeaking || isExaminerSpeaking));
-  }, [isSpeakingCue, isExternalSpeaking, isExaminerSpeaking]);
+    setIsSpeaking(Boolean(isSpeakingCue || isExternalSpeaking));
+  }, [isSpeakingCue, isExternalSpeaking]);
 
   // Positive Affirmation Listener -> Triggers .barnaby-rig-nod on clicks like 'Complete' or 'Got it'
   const triggerAffirmationNod = useCallback(() => {
@@ -820,13 +835,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       const detail = (e as CustomEvent<{ reason?: string; durationMs?: number }>).detail;
       const dur = detail?.durationMs ?? BARNABY_CELEBRATION_DURATION_MS;
       triggerCelebrationSpinAndStars(
-        detail?.reason ? `${detail.reason}!` : 'Target milestone reached!',
+        detail?.reason ? `${detail.reason}.` : 'Milestone reached.',
         dur
       );
     };
     const onDiagnosticSaved = () => {
       triggerCelebrationSpinAndStars(
-        'Baseline calibrated! Your personalized plan is live.',
+        'Baseline calibrated. Your study plan is ready.',
         BARNABY_CELEBRATION_DURATION_MS
       );
     };
@@ -939,7 +954,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         setHopSignal((n) => n + 1);
         setAffectionSignal((n) => n + 1);
         showMicroBubble(
-          `🔥 ${latestStreak.currentStreak}-day streak! Incredible consistency—Barnaby is thrilled! ✨`,
+          `${latestStreak.currentStreak}-day study streak recorded. Quiet consistency pays off.`,
           5000
         );
       }, 650);
@@ -968,7 +983,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       setPreviewBadgeAnimId(animId);
       setHopSignal((n) => n + 1);
       setAffectionSignal((n) => n + 1);
-      showMicroBubble(`✨ Playing unlocked animation: ${spec.animationName}!`, 4400);
+      showMicroBubble(`Previewing animation: ${spec.animationName}.`, 4400);
       if (badgePreviewTimerRef.current !== null) {
         window.clearTimeout(badgePreviewTimerRef.current);
       }
@@ -989,7 +1004,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
           setHopSignal((n) => n + 1);
           setAffectionSignal((n) => n + 1);
           showMicroBubble(
-            `🏅 ${spec.badgeTitle} unlocked! New Barnaby animation: ${spec.animationName}`,
+            `${spec.badgeTitle} unlocked: ${spec.animationName}.`,
             5600,
             { label: 'View Badges', route: '/progress/badges' }
           );
@@ -1047,7 +1062,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
           ? ` (up from ${flair.previousBestLabel})`
           : '';
         showMicroBubble(
-          `🌟 New Personal High in ${flair.labLabel}: ${flair.scoreLabel}${deltaNote}!`,
+          `Personal high in ${flair.labLabel}: ${flair.scoreLabel}${deltaNote}.`,
           5200
         );
       }
@@ -1087,13 +1102,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       const displayName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
       let greet = '';
       if (hour >= 5 && hour < 12) {
-        greet = `Good morning, ${displayName}! Let's lock in Band 8+ today ☀️`;
+        greet = `Good morning, ${displayName}. A focused 15-minute block sets the pace for today.`;
       } else if (hour >= 12 && hour < 17) {
-        greet = `Good afternoon, ${displayName}! 15 minutes of spaced practice keeps your edge sharp ⚡`;
+        greet = `Good afternoon, ${displayName}. Short, deliberate drills keep retention sharp.`;
       } else if (hour >= 17 && hour < 22) {
-        greet = `Evening sprint, ${displayName}! Reviewing phrases before bed cements memory 🌙`;
+        greet = `Good evening, ${displayName}. Reviewing recent mistakes consolidates memory.`;
       } else {
-        greet = `Midnight scholar, ${displayName}! Deep sleep consolidates IELTS vocabulary 🌟`;
+        greet = `Late session, ${displayName}. Keep this block concise and rest well afterward.`;
       }
       showMicroBubble(greet, 4200);
     }, 950);
@@ -1113,7 +1128,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         now - lastFatigueNoticeRef.current >= 25 * 60 * 1000
       ) {
         lastFatigueNoticeRef.current = now;
-        showMicroBubble('☕ 35 mins of deep focus! Take a quick 60-second eye rest.', 4600);
+        showMicroBubble('35 minutes of focused study complete. Take a brief 60-second rest.', 4600);
       }
     }, 30000);
     return () => window.clearInterval(fatigueTimer);
@@ -1121,14 +1136,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   // Reset route-scoped states cleanly on navigation
   useEffect(() => {
-    setIsWritingTypingSleep(false);
+    setIsUserTyping(false);
     patrolDxRef.current = 0;
     setPatrolDx(0);
     setAutonomousPhase('settling');
     registerActivity();
   }, [normalizedPath, registerActivity]);
 
-  // Threshold-based Inactivity Monitor (no 1-second state spam!) & Writing typing sleep monitor
+  // Threshold-based Inactivity & Active Typing Posture Monitor
   useEffect(() => {
     if (typeof window === 'undefined' || isFocusModeActive || isMinimized) return;
 
@@ -1148,32 +1163,29 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       });
     };
 
-    const onWritingKeyDown = (e: KeyboardEvent) => {
+    const onLearnerKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const isWritingSurface =
-        normalizedPath.startsWith('/practice/writing') ||
-        normalizedPath.startsWith('/learn/argument-matrix');
       if (
-        isWritingSurface &&
         target &&
-        (target.tagName === 'TEXTAREA' || target.isContentEditable)
+        (target.tagName === 'TEXTAREA' ||
+          target.tagName === 'INPUT' ||
+          target.isContentEditable)
       ) {
-        setIsWritingTypingSleep(true);
-        setAutonomousPhase('sleeping');
+        setIsUserTyping(true);
+        setAutonomousPhase('settling');
         if (writingIdleWakeTimerRef.current !== null) {
           window.clearTimeout(writingIdleWakeTimerRef.current);
         }
         writingIdleWakeTimerRef.current = window.setTimeout(() => {
-          setIsWritingTypingSleep(false);
-          setAutonomousPhase('settling');
+          setIsUserTyping(false);
           writingIdleWakeTimerRef.current = null;
-        }, WRITING_TYPING_IDLE_WAKE_MS);
+        }, 1800);
       }
     };
 
     window.addEventListener('pointerdown', onWindowActivity, { passive: true });
     window.addEventListener('keydown', onWindowActivity, { passive: true });
-    window.addEventListener('keydown', onWritingKeyDown, { passive: true });
+    window.addEventListener('keydown', onLearnerKeyDown, { passive: true });
     window.addEventListener('touchstart', onWindowActivity, { passive: true });
     window.addEventListener('scroll', onWindowActivity, { passive: true });
 
@@ -1219,7 +1231,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     return () => {
       window.removeEventListener('pointerdown', onWindowActivity);
       window.removeEventListener('keydown', onWindowActivity);
-      window.removeEventListener('keydown', onWritingKeyDown);
+      window.removeEventListener('keydown', onLearnerKeyDown);
       window.removeEventListener('touchstart', onWindowActivity);
       window.removeEventListener('scroll', onWindowActivity);
       window.clearInterval(idleCheckTimer);
@@ -1238,9 +1250,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     showMicroBubble,
   ]);
 
-  // Smooth, Flicker-Free Autonomous Feline State Machine Loop:
-  // settling (6s friendly idle) -> walking_out (only if safe gutter exists!) -> paw_licking (4.8s)
-  // -> walking_back (if walked out) -> bored (6.5s) -> sleeping (9s) -> repeat
+  // Smooth, Flicker-Free Autonomous State Machine Loop
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
@@ -1249,7 +1259,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       isDragging ||
       isDrawerOpen ||
       isDeepSleeping ||
-      isWritingTypingSleep ||
+      isUserTyping ||
+      isListeningMic ||
       isEnergetic ||
       isCelebrating ||
       isSpeakingCue ||
@@ -1457,7 +1468,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     isSelectionThinking,
     isAiThinking,
     isSpeakingCue,
-    isWritingTypingSleep,
+    isUserTyping,
+    isListeningMic,
     activePerformanceEmote,
     normalizedPath,
     prefersReducedMotion,
@@ -1558,7 +1570,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       const container = characterBoxRef.current;
       if (!container) return;
 
-      if (isDeepSleeping || isWritingTypingSleep || autonomousPhase === 'sleeping') {
+      if (isDeepSleeping || autonomousPhase === 'sleeping') {
         resetLookHeadGaze();
         return;
       }
@@ -1646,7 +1658,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     isDeepSleeping,
     isFocusModeActive,
     isMinimized,
-    isWritingTypingSleep,
     prefersReducedMotion,
   ]);
 
@@ -1657,38 +1668,38 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     const onMistakeUpserted = () => {
       registerActivity();
       setHopSignal((n) => n + 1);
-      showMicroBubble('Logged to Mistake Vault. Fixing traps builds Band 8+!', 3800);
+      showMicroBubble('Logged to Mistake Vault. Reviewing patterns prevents repeat drops.', 3800);
     };
     const onStreakUpdated = () => {
       triggerEnergeticBurst(ENERGETIC_DURATION_MS);
-      showMicroBubble('Daily streak extended! Keep that momentum alive 🎯', 3800);
+      showMicroBubble('Daily streak updated.', 3500);
     };
     const onTasksUpdated = () => {
-      showMicroBubble('Study tasks updated! You’re crushing it ✨', 3500);
+      showMicroBubble('Study plan updated.', 3200);
     };
     const onTopWeaknessUpdated = (e: Event) => {
       const detail = (e as CustomEvent<{ topic?: string; skill?: string }>).detail;
       const label = detail?.topic || detail?.skill || 'focus area';
-      showMicroBubble(`New mission: ${label}. Let’s conquer it!`, 3800);
+      showMicroBubble(`Priority focus updated: ${label}.`, 3800);
     };
     const onSpellingSaved = () => {
-      showMicroBubble('Spelling drill verified! Clean orthography saves marks ✨', 3500);
+      showMicroBubble('Spelling drill saved. Accurate spelling protects Band marks.', 3500);
     };
     const onDrillCorrect = () => {
-      triggerEnergeticBurst(ENERGETIC_DURATION_MS);
-      showMicroBubble('Boom! Band 8.5 precision right there 🎯', 3000);
+      triggerEnergeticBurst(2000);
+      showMicroBubble('Accurate response. Keep this steady pace.', 3000);
     };
     const onDrillMistake = () => {
-      showMicroBubble('Close one! Check the distractor cue before moving on.', 3500);
+      showMicroBubble('Check the distractor clue before moving to the next item.', 3500);
     };
     const onWritingWordCount = (e: Event) => {
       const detail = (e as CustomEvent<{ count?: number }>).detail;
       if (detail?.count === 150) {
-        triggerEnergeticBurst(2400);
-        showMicroBubble('150 words hit! Task 1 minimum unlocked ✍️', 3800);
+        triggerEnergeticBurst(2000);
+        showMicroBubble('150 words reached—Task 1 minimum met.', 3600);
       } else if (detail?.count === 250) {
-        triggerEnergeticBurst(ENERGETIC_DURATION_MS);
-        showMicroBubble('250 words hit! Task 2 target unlocked 🏆', 4000);
+        triggerEnergeticBurst(2400);
+        showMicroBubble('250 words reached—Task 2 target met.', 3800);
       }
     };
 
@@ -1716,7 +1727,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
             setIsSelectionThinking(false);
             selectionThinkingTimerRef.current = null;
           }, 3600);
-          showMicroBubble(`Want Band 8+ synonyms for "${truncated}"? Tap me!`, 3600);
+          showMicroBubble(`Need an academic paraphrase for "${truncated}"? Tap to ask.`, 3600);
         }
       }, 850);
     };
@@ -1725,14 +1736,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       const detail = (e as CustomEvent<{ minutes?: number; blocks?: number }>).detail;
       const mins = detail?.minutes ?? 25;
       triggerCelebrationSpinAndStars(
-        `Pomodoro focus sprint complete (+${mins}m)! Time for a breather or the Daily Mastery Exam 🌟`
+        `${mins}-minute focus block complete. Take a short rest or review one item.`
       );
     };
     const onMasteryExamCompleted = (e: Event) => {
       const detail = (e as CustomEvent<{ scorePct?: number; bandEst?: number }>).detail;
       const score = detail?.scorePct ?? 100;
       triggerCelebrationSpinAndStars(
-        `Daily Mastery Exam conquered (${score}%)! সাবাশ! Band 8+ momentum locked in 🏆✨`
+        `Daily Mastery Exam complete (${score}%). Well paced.`
       );
     };
 
@@ -1775,7 +1786,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const isSleepActive =
     isFocusModeActive ||
     isDeepSleeping ||
-    isWritingTypingSleep ||
     autonomousPhase === 'sleeping';
   const isBoredActive = !isSleepActive && (autonomousPhase === 'bored' || isSessionBored);
   const isThinking =
@@ -1899,9 +1909,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       }
       if (naturalMotionResetTimerRef.current !== null) {
         window.clearTimeout(naturalMotionResetTimerRef.current);
-      }
-      if (examinerSpeakTimerRef.current !== null) {
-        window.clearTimeout(examinerSpeakTimerRef.current);
       }
       if (nodTimerRef.current !== null) {
         window.clearTimeout(nodTimerRef.current);
@@ -2027,27 +2034,27 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         if (cancelled) return;
         setIsBlinking(false);
         afterDone();
-      }, 220);
+      }, 210);
     };
 
     const scheduleNextBlink = (isInitial: boolean) => {
       if (cancelled) return;
-      const minMs = isInitial ? 1600 : 2400;
-      const maxMs = isInitial ? 3600 : 6200;
+      const minMs = isInitial ? 2200 : 2800;
+      const maxMs = isInitial ? 4200 : 6500;
       const delayMs = Math.round(minMs + Math.random() * (maxMs - minMs));
 
       blinkStartTimerRef.current = window.setTimeout(() => {
         blinkStartTimerRef.current = null;
         if (cancelled) return;
 
-        const doDoubleBlink = Math.random() < 0.22;
+        const doDoubleBlink = Math.random() < 0.14;
         triggerSingleBlink(() => {
           if (cancelled) return;
           if (doDoubleBlink) {
             blinkFollowupTimerRef.current = window.setTimeout(() => {
               blinkFollowupTimerRef.current = null;
               triggerSingleBlink(() => scheduleNextBlink(false));
-            }, 170);
+            }, 180);
           } else {
             scheduleNextBlink(false);
           }
@@ -2184,6 +2191,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       isDrawerOpen ||
       isQuickMenuOpen ||
       isSpeaking ||
+      isUserTyping ||
+      isListeningMic ||
       isNodding ||
       Boolean(activePerformanceEmote),
     isAnalyzingOrFocused: isThinking,
@@ -2248,6 +2257,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       ? 'excited'
       : activeFelineBehavior === 'speaking'
       ? 'welcoming'
+      : (isUserTyping || isListeningMic) && !isThinking
+      ? 'listening'
       : activeFelineBehavior === 'bored'
       ? 'sleepy'
       : isDragging
@@ -2352,37 +2363,45 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   return (
     <>
-      {showCollapsedCrest ? (
-        <BarnabyDockedBadge
-          isFocusMode={isFocusMode}
-          isFocusModeActive={isFocusModeActive}
-          mode={mode}
-          expression={expression}
-          moodMachineMood={moodResolution.mood}
-          dockSide={dockSide}
-          visibility={visibility}
-          hasPerformanceFlair={Boolean(performanceFlair)}
-          onActivate={() => {
-            registerActivity();
-            if (isFocusMode) {
-              toggleFocusMode(false);
-              toggleMinimized(false);
-            } else if (isFocusModeActive) {
-              openDrawerTab('coach');
-            } else if (visibility === 'minimal_badge') {
-              handleSingleTap();
-            } else {
-              toggleMinimized(false);
-            }
-          }}
-        />
-      ) : (
-        <AnimatePresence mode="wait">
+      <AnimatePresence mode="wait">
+        {showCollapsedCrest ? (
+          <motion.div
+            key="floating-barnaby-docked"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <BarnabyDockedBadge
+              isFocusMode={isFocusMode}
+              isFocusModeActive={isFocusModeActive}
+              mode={mode}
+              expression={expression}
+              moodMachineMood={moodResolution.mood}
+              dockSide={dockSide}
+              visibility={visibility}
+              hasPerformanceFlair={Boolean(performanceFlair)}
+              onActivate={() => {
+                registerActivity();
+                if (isFocusMode) {
+                  toggleFocusMode(false);
+                  toggleMinimized(false);
+                } else if (isFocusModeActive) {
+                  openDrawerTab('coach');
+                } else if (visibility === 'minimal_badge') {
+                  handleSingleTap();
+                } else {
+                  toggleMinimized(false);
+                }
+              }}
+            />
+          </motion.div>
+        ) : (
           <motion.div
             key="floating-barnaby-active"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.9 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           >
             {/* Strictly viewport-clamped micro-bubble above the corner companion */}
@@ -2392,10 +2411,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               performanceEmote={activePerformanceEmote}
               action={microBubbleAction}
               isSpeakingCue={isSpeakingCue}
+              voiceLabel={activeVoiceLabel}
               onActionNavigate={(route) => {
                 registerActivity();
                 setMicroBubbleText(null);
                 setMicroBubbleAction(null);
+                setActiveVoiceLabel(null);
                 onNavigate(route);
               }}
               onToggleSpeakCue={() => {
@@ -2484,7 +2505,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed right-2 bottom-[68px] md:right-4 md:bottom-4 z-30 select-none group flex flex-col items-end ${
+              className={`fixed right-[14px] bottom-[80px] md:right-[20px] md:bottom-[20px] z-30 select-none group flex flex-col items-end ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
@@ -2504,24 +2525,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                     handleSingleTap();
                   }
                 }}
-                aria-label="Ask Barnaby AI Tutor. Tap to chat, right-click for quick actions, double-tap to celebrate, drag to move, or long-press to dock."
+                aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions, double-tap to reset corner, drag to move, or long-press to dock."
                 title="Ask Barnaby · Right-click for Quick Actions · Drag to move"
-                className={`relative w-[56px] h-[56px] sm:w-[76px] sm:h-[76px] md:w-[92px] md:h-[92px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-full md:rounded-2xl bg-white/80 dark:bg-[#0B1514]/80 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none shadow-md md:shadow-none border border-[#D3DDDA]/80 dark:border-[#1F8A70]/40 md:border-none transition-transform duration-200 hover:scale-[1.04] ${
-                  isDragging
-                    ? 'cursor-grabbing'
-                    : isSleepActive
-                    ? 'cursor-pointer'
-                    : 'cursor-pointer'
+                className={`relative w-[64px] h-[64px] sm:w-[78px] sm:h-[78px] md:w-[96px] md:h-[96px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-full md:rounded-2xl bg-white/80 dark:bg-[#0B1514]/80 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none shadow-md md:shadow-none border border-[#D3DDDA]/80 dark:border-[#1F8A70]/40 md:border-none transition-transform duration-200 hover:scale-[1.04] hover:-rotate-2 ${
+                  isDragging ? 'cursor-grabbing' : 'cursor-pointer'
                 }`}
               >
-                {/* Subtle Personal High-Score Performance Flair Halo (barnaby-flair-aura-pulse) */}
-                {Boolean(performanceFlair) && !isSleepActive && (
-                  <span
-                    aria-hidden="true"
-                    data-testid="floating-barnaby-performance-flair-aura"
-                    className="barnaby-performance-flair-aura pointer-events-none select-none absolute -inset-1.5 rounded-full bg-[radial-gradient(circle,rgba(244,166,42,0.30)_0%,rgba(16,185,129,0.16)_52%,transparent_74%)] blur-[4px] z-0"
-                  />
-                )}
                 <div
                   data-testid="floating-barnaby-anim-stage"
                   className={`relative z-10 w-full h-full flex items-center justify-center ${cssAnimationClass}`}
@@ -2563,6 +2572,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           enableVoiceCues={false}
                           onSpeakingChange={setIsSpeakingCue}
                           isSpeaking={isSpeaking}
+                          isUserTyping={isUserTyping}
                           hasPerformanceFlair={Boolean(performanceFlair)}
                           isBlinking={isBlinking && canRunNaturalBlink}
                           isGlassesShimmering={
@@ -2585,65 +2595,36 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           gazeRef={gazeRef}
                           testId="floating-barnaby-rig"
                           className="relative w-full h-full"
-                          canvasClassName="w-[56px] h-[56px] sm:w-[76px] sm:h-[76px] md:w-[92px] md:h-[92px] pointer-events-none select-none"
+                          canvasClassName="w-[64px] h-[64px] sm:w-[78px] sm:h-[78px] md:w-[96px] md:h-[96px] pointer-events-none select-none"
                         />
                       </div>
                     </div>
                   </div>
                 </div>
-                {/* 7-Day Streak Dashboard or Equipped Milestone Badge Celebratory Sparkles (driven by barnaby-dragon-sparkle CSS) */}
+                {/* 7-Day Streak Dashboard or Equipped Milestone Badge Celebratory Sparkles */}
                 {(isSevenDayStreakCelebration || showBadgeRewardSparkles) && (
                   <span
                     aria-hidden="true"
                     data-testid="floating-barnaby-streak-celebration-sparkles"
                     className="pointer-events-none select-none absolute inset-0 z-20"
                   >
-                    <span className="animate-barnaby-celebratory-sparkle absolute inset-1 rounded-full bg-radial from-[#F59E0B]/22 via-[#FDE68A]/10 to-transparent blur-[2px]" />
                     <svg
                       viewBox="0 0 24 24"
                       fill="currentColor"
-                      className="barnaby-rig-sparkle absolute -top-2 -left-1 w-4 h-4 text-[#F59E0B] drop-shadow-[0_0_6px_rgba(245,158,11,0.85)]"
+                      className="barnaby-rig-sparkle absolute -top-1.5 -left-1 w-3.5 h-3.5 text-[#F59E0B]"
                     >
                       <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
                     </svg>
                     <svg
                       viewBox="0 0 24 24"
                       fill="currentColor"
-                      style={{ animationDelay: '0.45s' }}
-                      className="animate-barnaby-celebratory-sparkle absolute -top-1 right-0 w-3.5 h-3.5 text-[#FDE68A] drop-shadow-[0_0_6px_rgba(253,230,138,0.9)]"
-                    >
-                      <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-                    </svg>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      style={{ animationDelay: '0.9s' }}
-                      className="barnaby-rig-sparkle absolute bottom-3 -left-2 w-3 h-3 text-[#10B981] drop-shadow-[0_0_5px_rgba(16,185,129,0.8)]"
-                    >
-                      <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-                    </svg>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      style={{ animationDelay: '1.25s' }}
-                      className="animate-barnaby-celebratory-sparkle absolute bottom-4 -right-1.5 w-3.5 h-3.5 text-[#F59E0B] drop-shadow-[0_0_6px_rgba(245,158,11,0.85)]"
+                      style={{ animationDelay: '0.55s' }}
+                      className="animate-barnaby-celebratory-sparkle absolute -top-1 right-0 w-3 h-3 text-[#F59E0B]"
                     >
                       <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
                     </svg>
                   </span>
                 )}
-                {/* Subtle eye-blink / lens-glint accent synced to short-lived .barnaby-rig-blink controller */}
-                {(isBlinking || (activeFelineBehavior === 'idle' && idleMicroAction === 'eye_blink')) &&
-                  canRunNaturalBlink && (
-                    <span
-                      aria-hidden="true"
-                      data-testid="floating-barnaby-idle-blink-accent"
-                      className="pointer-events-none select-none absolute top-3 left-6 z-20 flex items-center gap-0.5"
-                    >
-                      <span className="barnaby-rig-blink inline-block w-1.5 h-1.5 rounded-full bg-[#FDE68A]/90 shadow-[0_0_6px_rgba(245,158,11,0.65)]" />
-                      <span className="barnaby-rig-glint inline-block w-1 h-1 rounded-full bg-white/85" />
-                    </span>
-                  )}
                 <BarnabyPawDustEmitter
                   isWalking={activeFelineBehavior === 'walking'}
                   facingDirection={facingDirection}
@@ -2712,8 +2693,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               </div>
             </div>
           </motion.div>
-        </AnimatePresence>
-      )}
+        )}
+      </AnimatePresence>
 
       <BarnabyTutorDrawer
         isOpen={isDrawerOpen}

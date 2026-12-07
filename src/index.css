@@ -521,15 +521,14 @@ body.bandsprint-fullscreen-active {
 
 @keyframes barnaby-wiggle {
   0%, 100% { transform: rotate(0deg) scale(1); }
-  20% { transform: rotate(-7deg) scale(1.05); }
-  45% { transform: rotate(7deg) scale(1.06); }
-  70% { transform: rotate(-4deg) scale(1.03); }
-  85% { transform: rotate(3deg) scale(1.01); }
+  25% { transform: rotate(-2.5deg) scale(1.025); }
+  50% { transform: rotate(2.5deg) scale(1.03); }
+  75% { transform: rotate(-1.5deg) scale(1.015); }
 }
 
 @keyframes barnaby-nap {
   0%, 100% { transform: scale(1, 1) translate3d(0, 0, 0); }
-  50% { transform: scale(1.03, 0.96) translate3d(0, 1.5px, 0); }
+  50% { transform: scale(1.022, 0.975) translate3d(0, 1.2px, 0); }
 }
 
 @keyframes barnaby-particle-rise {
@@ -538,10 +537,10 @@ body.bandsprint-fullscreen-active {
   100% { opacity: 0; transform: translate3d(0, -26px, 0) scale(0.9); }
 }
 
-/* 2.5D Dragon Internal Rig Keyframes (transform & opacity only for Intel HD 520 smoothness) */
+/* 2.5D Companion Internal Rig Keyframes (transform & opacity only) */
 @keyframes barnaby-dragon-breathe {
   0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
-  50% { transform: translate3d(0, -1.6px, 0) scale(1.014, 0.988); }
+  50% { transform: translate3d(0, -1.5px, 0) scale(1.011, 0.992); }
 }
 
 @keyframes barnaby-dragon-blink {
@@ -550,25 +549,24 @@ body.bandsprint-fullscreen-active {
 }
 
 @keyframes barnaby-eyelid-blink {
-  0%, 100% { opacity: 0; transform: scaleY(0.18); }
-  42%, 58% { opacity: 0.96; transform: scaleY(1); }
+  0%, 100% { opacity: 0; transform: scaleY(0.2); }
+  42%, 58% { opacity: 0.88; transform: scaleY(1); }
 }
 
 @keyframes barnaby-natural-breathe {
   0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
-  48% { transform: translate3d(0, -1.6px, 0) scale(1.016, 0.988); }
+  50% { transform: translate3d(0, -1.4px, 0) scale(1.012, 0.992); }
 }
 
 @keyframes barnaby-natural-ear-twitch {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  22% { transform: translate3d(0.8px, -1px, 0) rotate(-2.8deg); }
-  48% { transform: translate3d(-0.6px, -0.5px, 0) rotate(2.1deg); }
-  74% { transform: translate3d(0.4px, 0, 0) rotate(-1deg); }
+  30% { transform: translate3d(0.4px, -0.6px, 0) rotate(-1.4deg); }
+  65% { transform: translate3d(-0.3px, -0.3px, 0) rotate(1.1deg); }
 }
 
 @keyframes barnaby-natural-head-tilt {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  28%, 68% { transform: translate3d(-1.5px, -1.2px, 0) rotate(-5.2deg); }
+  35%, 65% { transform: translate3d(-0.8px, -0.8px, 0) rotate(-2.6deg); }
 }
 
 @keyframes barnaby-natural-weight-shift {
@@ -639,14 +637,13 @@ body.bandsprint-fullscreen-active {
 
 @keyframes barnaby-dragon-nod {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  40% { transform: translate3d(0, 3.2px, 0) rotate(3deg); }
+  45% { transform: translate3d(0, 2px, 0) rotate(1.8deg); }
 }
 
 @keyframes barnaby-rig-ponder {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  25% { transform: translate3d(-1.5px, -3.5px, 0) rotate(-4.5deg) scale(1.015); }
-  58% { transform: translate3d(1.2px, -4.5px, 0) rotate(-2.2deg) scale(1.02); }
-  82% { transform: translate3d(1.5px, -2px, 0) rotate(2.4deg) scale(1.01); }
+  35% { transform: translate3d(-0.8px, -2px, 0) rotate(-2.4deg) scale(1.01); }
+  70% { transform: translate3d(0.8px, -1.5px, 0) rotate(1.4deg) scale(1.008); }
 }
 
 @keyframes barnaby-dragon-zzz {
@@ -737,8 +734,8 @@ body.bandsprint-fullscreen-active {
 }
 
 @keyframes barnaby-flair-aura-pulse {
-  0%, 100% { opacity: 0.45; transform: scale(0.96); }
-  50% { opacity: 0.82; transform: scale(1.06); }
+  0%, 100% { opacity: 0.24; transform: scale(0.99); }
+  50% { opacity: 0.45; transform: scale(1.02); }
 }
 
 /* Unlockable Milestone Badge Reward Animations for Barnaby (GPU-composited only) */
@@ -927,19 +924,19 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-natural-breathe {
-  animation: barnaby-natural-breathe 4.6s ease-in-out infinite;
+  animation: barnaby-natural-breathe 4.8s ease-in-out infinite;
   transform-origin: 50% 82%;
   will-change: transform;
 }
 
 .barnaby-natural-ear-twitch {
-  animation: barnaby-natural-ear-twitch 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+  animation: barnaby-natural-ear-twitch 0.9s ease-in-out 1 both;
   transform-origin: 50% 65%;
   will-change: transform;
 }
 
 .barnaby-natural-head-tilt {
-  animation: barnaby-natural-head-tilt 1.65s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+  animation: barnaby-natural-head-tilt 2.2s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
   transform-origin: 50% 68%;
   will-change: transform;
 }
@@ -1072,17 +1069,18 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-rig-speak-jaw {
-  animation: barnaby-dragon-speak-jaw 0.42s ease-in-out infinite;
-  transform-origin: 50% 62%;
+  transform-origin: 50% 35%;
+  transition: transform 55ms linear, opacity 80ms ease-out;
+  will-change: transform, opacity;
 }
 
 .barnaby-rig-nod {
-  animation: barnaby-dragon-nod 0.95s ease-in-out infinite;
+  animation: barnaby-dragon-nod 1.2s ease-in-out infinite;
   transform-origin: 50% 52%;
 }
 
 .barnaby-rig-ponder {
-  animation: barnaby-rig-ponder 2.2s ease-in-out infinite;
+  animation: barnaby-rig-ponder 2.8s ease-in-out infinite;
   transform-origin: 50% 62%;
   will-change: transform;
 }

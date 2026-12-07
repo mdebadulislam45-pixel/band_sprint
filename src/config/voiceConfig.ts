@@ -151,8 +151,12 @@ export interface CompanionVoiceProfile {
   gender: 'female' | 'male';
   locale: 'en-GB';
   accent: 'British';
-  preferredCloudVoiceId: 'gemini-3.8-flash-tts:Puck' | 'gemini-3.8-flash-lite-tts:Puck';
-  geminiVoiceName: 'Puck';
+  preferredCloudVoiceId:
+    | 'gemini-3.8-flash-tts:Aoede'
+    | 'gemini-3.8-flash-lite-tts:Aoede'
+    | 'gemini-3.8-flash-tts:Puck'
+    | 'gemini-3.8-flash-lite-tts:Puck';
+  geminiVoiceName: 'Aoede' | 'Puck';
   edgeNeuralVoiceId: string;
   preferredBrowserVoiceNames: string[];
   acousticSignatureId: string;
@@ -169,32 +173,31 @@ export const BARNABY_VOICE_PROFILE: CompanionVoiceProfile = {
   companionId: 'barnaby',
   speakerId: 'speaker_barnaby',
   personaName: 'Barnaby',
-  displayName: 'Barnaby · Duolingo-Style IELTS Mascot',
-  shortLabel: 'Barnaby — Duo Mascot',
+  displayName: 'Barnaby · British IELTS Mentor',
+  shortLabel: 'Barnaby · Mentor',
   gender: 'female',
   locale: 'en-GB',
   accent: 'British',
-  preferredCloudVoiceId: 'gemini-3.8-flash-tts:Puck',
-  geminiVoiceName: 'Puck',
-  edgeNeuralVoiceId: 'en-GB-LibbyNeural',
+  preferredCloudVoiceId: 'gemini-3.8-flash-tts:Aoede',
+  geminiVoiceName: 'Aoede',
+  edgeNeuralVoiceId: 'en-GB-SoniaNeural',
   preferredBrowserVoiceNames: [
-    'Microsoft Libby Online (Natural) - English (United Kingdom)',
     'Microsoft Sonia Online (Natural) - English (United Kingdom)',
-    'Microsoft Jenny Online (Natural) - English (United States)',
+    'Microsoft Libby Online (Natural) - English (United Kingdom)',
     'Google UK English Female',
     'Serena',
     'Kate'
   ],
-  acousticSignatureId: 'companion-duo-barnaby-mascot-v4',
-  speakingRatePreference: 1.07,
-  browserRatePreference: 1.07,
-  pitchPreference: 1.14,
+  acousticSignatureId: 'companion-uk-barnaby-mentor-v5',
+  speakingRatePreference: 1.0,
+  browserRatePreference: 1.0,
+  pitchPreference: 1.0,
   deliveryProfile: 'barnaby_companion',
-  cacheVersionPrefix: 'v4_barnaby_duo_style',
+  cacheVersionPrefix: 'v5_barnaby_mentor',
   styleInstruction:
-    'Barnaby, a playful, upbeat, witty Duolingo-style IELTS study mascot companion. Speak with snappy conversational punch, bright cheerful encouragement, expressive mascot warmth, and crisp friendly clarity—energetic and motivating like Duo!',
+    'Barnaby, a calm, articulate, warm British IELTS mentor. Speak with composed conversational pacing, clear British diction, analytical poise, and reassuring steadiness—helpful and grounded, never rushed or theatrical.',
   personaDescription:
-    'Upbeat, snappy Duolingo-style mascot voice—bright, playful, expressive, and motivating!'
+    'Calm, articulate British IELTS mentor voice—warm, composed, and clear.'
 };
 
 export function isBarnabyCompanionVoice(identifier?: string | null): boolean {

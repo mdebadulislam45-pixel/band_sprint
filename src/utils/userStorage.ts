@@ -199,9 +199,18 @@ export function logoutUser(): void {
 }
 
 export function switchActiveUser(userId: string): UserProfile | null {
+  const previous = getActiveUser();
   const users = getAllUsers();
   const user = users.find(u => u.id === userId);
   if (user) {
+    if (previous && previous.id !== user.id && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem('bandsprint_onboarding_survey_v1');
+        localStorage.removeItem('bandsprint_exam_setup_v1');
+        localStorage.removeItem('bandsprint_diagnostic_result_v1');
+        localStorage.removeItem('ielts_voice_examiner_session_v1');
+      } catch {}
+    }
     localStorage.setItem(ACTIVE_USER_KEY, user.id);
     checkAndUpdateStreak(user);
     setTimeout(() => {
@@ -948,7 +957,7 @@ export function getTopWeakness(): string | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredTopWeakness>;
     const active = getActiveUser();
-    if (parsed.userId && active?.id && parsed.userId !== active.id) {
+    if (parsed.userId && parsed.userId !== active?.id) {
       return null;
     }
     return typeof parsed.label === 'string' && parsed.label.trim() ? parsed.label.trim() : null;

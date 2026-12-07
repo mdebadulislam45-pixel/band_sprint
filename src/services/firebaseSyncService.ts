@@ -371,10 +371,14 @@ class FirebaseSyncService {
       });
 
       onAuthStateChanged(auth, (user) => {
+        const prevUid = this.currentUser?.uid || null;
         this.currentUser = user;
         this.listeners.forEach((cb) => cb(user));
 
         if (user) {
+          if (prevUid && prevUid !== user.uid) {
+            this.cleanupListeners();
+          }
           this.syncUserProfile(user);
           this.listenToMistakeVault(user.uid);
           this.listenToStudyState(user.uid);
@@ -413,7 +417,8 @@ class FirebaseSyncService {
    */
   public async signInWithGoogle(): Promise<FirebaseUser | null> {
     const result = await signInWithPopup(auth, googleAuthProvider);
-    this.syncUserProfile(result.user, true).catch(() => {});
+    this.currentUser = result.user;
+    await this.syncUserProfile(result.user, true);
     return result.user;
   }
 
@@ -528,7 +533,13 @@ class FirebaseSyncService {
 
     const lastSynced = this.lastSyncedProfileAt.get(fbUser.uid) || 0;
     const localUser = getCurrentUser();
-    if (!force && localUser && localUser.id !== 'default_candidate' && Date.now() - lastSynced < 15000) {
+    if (
+      !force &&
+      localUser &&
+      localUser.id === fbUser.uid &&
+      localUser.id !== 'default_candidate' &&
+      Date.now() - lastSynced < 15000
+    ) {
       return;
     }
 
@@ -544,11 +555,24 @@ class FirebaseSyncService {
     const userDocRef = doc(db, 'users', fbUser.uid);
     const path = `users/${fbUser.uid}`;
     const allUsers = getAllUsers();
-    const existingByEmail = fbUser.email
-      ? allUsers.find((u) => u.email.toLowerCase() === fbUser.email!.toLowerCase())
-      : null;
+    const existingById = allUsers.find((u) => u.id === fbUser.uid) || null;
+    const existingByEmail =
+      !existingById && fbUser.email
+        ? allUsers.find((u) => u.email && u.email.toLowerCase() === fbUser.email!.toLowerCase()) || null
+        : null;
     const localUser = getCurrentUser();
-    const baseUser = existingByEmail || localUser;
+    const localMatchesUser = Boolean(
+      localUser &&
+      localUser.id !== 'default_candidate' &&
+      (localUser.id === fbUser.uid ||
+        (fbUser.email && localUser.email && localUser.email.toLowerCase() === fbUser.email.toLowerCase()))
+    );
+    const baseUser = existingById || existingByEmail || (localMatchesUser ? localUser : null);
+    const isAccountSwitch = Boolean(
+      localUser &&
+      localUser.id !== 'default_candidate' &&
+      localUser.id !== fbUser.uid
+    );
     const resolvedId = fbUser.uid;
 
     let remoteData: Record<string, any> | null = null;
@@ -619,6 +643,10 @@ class FirebaseSyncService {
       // Static hosting without Express backend — safely ignored
     }
 
+    if (this.currentUser && this.currentUser.uid !== fbUser.uid) {
+      return;
+    }
+
     const baseProgress = baseUser?.progress || createDefaultProgress(resolvedTargetBand, resolvedName);
     const mergedProfile: UserProfile = {
       id: resolvedId,
@@ -633,6 +661,15 @@ class FirebaseSyncService {
         examHistory: baseProgress.examHistory || []
       }
     };
+
+    if (isAccountSwitch && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem('bandsprint_onboarding_survey_v1');
+        localStorage.removeItem('bandsprint_exam_setup_v1');
+        localStorage.removeItem('bandsprint_diagnostic_result_v1');
+        localStorage.removeItem('ielts_voice_examiner_session_v1');
+      } catch {}
+    }
 
     saveUser(mergedProfile);
     if (typeof localStorage !== 'undefined') {
@@ -660,6 +697,9 @@ class FirebaseSyncService {
     this.unsubscribeStudyState = onSnapshot(
       q,
       (snapshot) => {
+        if (this.currentUser?.uid !== userId || getCurrentUser()?.id !== userId) {
+          return;
+        }
         const remoteKinds = new Set<string>();
 
         snapshot.forEach((docSnap) => {
@@ -932,9 +972,10 @@ class FirebaseSyncService {
     try {
       const snap = await getDocs(q);
       if (snap.empty) return;
+      if (this.currentUser?.uid !== userId) return;
 
       const user = getCurrentUser();
-      if (!user || user.id === 'default_candidate') return;
+      if (!user || user.id === 'default_candidate' || user.id !== userId) return;
 
       const existingHistory = user.progress.examHistory || [];
       const existingIds = new Set(existingHistory.map((h) => h.id));
@@ -991,6 +1032,9 @@ class FirebaseSyncService {
     this.unsubscribeMistakes = onSnapshot(
       q,
       (snapshot) => {
+        if (this.currentUser?.uid !== userId || getCurrentUser()?.id !== userId) {
+          return;
+        }
         const remoteMistakes: MistakeItem[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();

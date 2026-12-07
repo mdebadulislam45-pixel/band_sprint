@@ -20,10 +20,6 @@ import {
   computeDashboardScorePredictor,
   normalizeCompletedDiagnosticScores
 } from '../../utils/scorePredictor';
-import { BarnabyCompanion } from '../BarnabyCompanion';
-import { getTopWeakness } from '../../utils/userStorage';
-import { computeDaysInactive } from '../../utils/getBarnabyState';
-import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
   isReviewItemDueToday,
@@ -153,44 +149,6 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     overallBand !== null
       ? Math.min(100, Math.round((overallBand / targetBand) * 100))
       : Math.round((assessedSkillCount / 4) * 100);
-
-  const bandDelta = agg.overall.trend?.delta ?? null;
-  const progressTopWeakness = (() => {
-    const stored = getTopWeakness();
-    if (stored) return stored;
-    const entries = (
-      [
-        ['Listening', skillBands.listening],
-        ['Reading', skillBands.reading],
-        ['Writing', skillBands.writing],
-        ['Speaking', skillBands.speaking],
-      ] as Array<[string, number | null]>
-    ).filter((entry): entry is [string, number] => entry[1] !== null);
-    if (entries.length > 0) {
-      entries.sort((a, b) => a[1] - b[1]);
-      return entries[0][0];
-    }
-    return diagnostic?.weakest || user?.progress?.weakestSkill || null;
-  })();
-
-  const bandTrendSummary =
-    agg.overall.trend?.status === 'up' && bandDelta !== null
-      ? `Latest overall trend +${bandDelta.toFixed(1)} across ${agg.overall.sampleCount} sittings`
-      : agg.overall.trend?.status === 'down' && bandDelta !== null
-      ? `Latest overall trend ${bandDelta.toFixed(1)} across ${agg.overall.sampleCount} sittings`
-      : overallBand !== null
-      ? `Current overall Band ${overallBand.toFixed(1)}`
-      : 'No verified 4-skill mock sitting yet';
-
-  const latestExamTs = examHistory.reduce<number | null>(
-    (maxTs, item) =>
-      typeof item.timestamp === 'number' && (maxTs === null || item.timestamp > maxTs)
-        ? item.timestamp
-        : maxTs,
-    null
-  );
-  const daysInactive = computeDaysInactive(user?.progress?.lastActiveDate, latestExamTs);
-  const userName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
 
   const destinations: ProgressItem[] = [
     {
@@ -330,28 +288,6 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           </div>
         </div>
       </section>
-
-      {/* Barnaby Progress Analyst (Zero Overlap, Analyzing Pose) */}
-      <BarnabyCompanion
-        pose="analyzing"
-        screen="progress"
-        userName={userName}
-        currentEstimate={overallBand}
-        targetBand={targetBand}
-        examDate={user?.progress?.examDate || diagnostic?.examDate || null}
-        daysInactive={daysInactive}
-        topWeakness={progressTopWeakness}
-        bandDelta={bandDelta}
-        mistakeCount={mistakeCount}
-        screenContext={{
-          bandTrendSummary,
-          skillBands,
-        }}
-        currentPath="/progress"
-        examMode={examMode}
-        compactStrip
-        onNavigate={onNavigate}
-      />
 
       {/* 4 Dedicated Progress Views */}
       <StaggerGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5" stagger={0.055}>

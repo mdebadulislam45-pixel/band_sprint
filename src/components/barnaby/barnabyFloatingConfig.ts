@@ -103,23 +103,20 @@ export interface IdleMicroActionSpec {
 }
 
 export const IDLE_MICRO_ACTION_POOL: readonly IdleMicroActionSpec[] = [
-  { id: 'eye_blink', cssClass: '', durationMs: 1850, weight: 28 },
-  { id: 'gentle_breathe', cssClass: 'barnaby-rig-breathe-slow', durationMs: 2600, weight: 22 },
-  { id: 'wing_tap', cssClass: 'animate-barnaby-wiggle', durationMs: 700, weight: 16 },
-  { id: 'curious_nod', cssClass: 'barnaby-rig-nod', durationMs: 2100, weight: 14 },
-  { id: 'wing_shift_left', cssClass: 'barnaby-rig-wing-left', durationMs: 1700, weight: 7 },
-  { id: 'wing_shift_right', cssClass: 'barnaby-rig-wing-right', durationMs: 1700, weight: 7 },
-  { id: 'soft_float', cssClass: 'animate-barnaby-float', durationMs: 3600, weight: 6 },
+  { id: 'eye_blink', cssClass: '', durationMs: 1850, weight: 32 },
+  { id: 'gentle_breathe', cssClass: 'barnaby-rig-breathe-slow', durationMs: 3200, weight: 28 },
+  { id: 'curious_nod', cssClass: 'barnaby-rig-nod', durationMs: 2400, weight: 18 },
+  { id: 'soft_float', cssClass: 'animate-barnaby-float', durationMs: 3800, weight: 22 },
 ];
 
 export const IDLE_MICRO_ACTION_MAP: Record<BarnabyIdleMicroAction, BarnabyCssAnimationClass> = {
   rest: '',
   eye_blink: '',
   gentle_breathe: 'barnaby-rig-breathe-slow',
-  wing_tap: 'animate-barnaby-wiggle',
+  wing_tap: '',
   curious_nod: 'barnaby-rig-nod',
-  wing_shift_left: 'barnaby-rig-wing-left',
-  wing_shift_right: 'barnaby-rig-wing-right',
+  wing_shift_left: '',
+  wing_shift_right: '',
   soft_float: 'animate-barnaby-float',
 };
 
@@ -215,16 +212,16 @@ export const DASHBOARD_PATHS = new Set(['/', '/dashboard', '/home']);
 export const TIMED_EXAM_PATHS = new Set(['/practice/listening', '/practice/speaking']);
 
 export const AMBIENT_TIPS: readonly string[] = [
-  'Ooh, spotted a sneaky distractor pattern!',
-  'Band 8.5 collocation alert—let’s crush it! ✨',
-  'Psst! Listen for the speaker changing their mind!',
-  'Pro tip: IELTS Reading loves clever paraphrases!',
-  'Strong Task 2 overview = instant Band boost! ✍️',
-  'Steady precision always beats rushing 🎯',
-  '2-minute Speaking sprint? You’ve totally got this!',
-  'Polishing complex clauses—Band 8 energy! 🌟',
-  'False vs Not Given: never guess beyond the text!',
-  'Tap me anytime for a quick strategy hint!',
+  'Watch for qualifier words that narrow a statement before choosing True or False.',
+  'Replace repeated simple verbs with precise academic collocations.',
+  'In Listening, stay attentive through self-corrections before locking in an answer.',
+  'IELTS Reading tests meaning through paraphrase rather than exact word matches.',
+  'A clear Task 1 overview summarizing key trends protects your Task Achievement band.',
+  'Steady, deliberate accuracy outperforms rushing through timed sections.',
+  'During Speaking Part 2, structure your response chronologically to sustain coherence.',
+  'Check subject-verb agreement and complex clause punctuation in your final two minutes.',
+  'False means the passage contradicts the claim; Not Given means it is absent.',
+  'Open my mentor drawer anytime for targeted feedback on your current section.',
 ];
 
 export function isGlobalExamRunning(): boolean {

@@ -7,6 +7,7 @@ export interface BarnabyMicroBubbleProps {
   performanceEmote: { label: string; lab?: string } | null;
   action: { label: string; route: string } | null;
   isSpeakingCue: boolean;
+  voiceLabel?: string | null;
   onActionNavigate: (route: string) => void;
   onToggleSpeakCue: () => void;
 }
@@ -17,18 +18,19 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
   performanceEmote,
   action,
   isSpeakingCue,
+  voiceLabel = null,
   onActionNavigate,
   onToggleSpeakCue,
 }) => (
   <div
     data-testid="floating-barnaby-micro-bubble"
     aria-live="polite"
-    className={`pointer-events-none fixed right-3 bottom-[168px] md:right-4 md:bottom-[120px] max-w-[calc(100vw-24px)] z-30 transition-all duration-300 ease-out ${
+    className={`pointer-events-none fixed right-3 bottom-[174px] md:right-5 md:bottom-[130px] max-w-[calc(100vw-24px)] z-30 transition-all duration-300 ease-out ${
       visible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-1.5 scale-95'
     }`}
   >
     {text && (
-      <div className="bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-medium px-3.5 py-2 rounded-2xl shadow-lg border border-[#134E41]/18 dark:border-[#1F8A70]/35 max-w-full sm:max-w-[276px] flex items-center gap-2 pointer-events-auto">
+      <div className="bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-medium px-3.5 py-2.5 rounded-2xl shadow-lg border border-[#134E41]/18 dark:border-[#1F8A70]/35 max-w-full sm:max-w-[288px] flex items-center gap-2 pointer-events-auto">
         <div className="min-w-0 flex-1 space-y-1">
           {performanceEmote && (
             <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
@@ -37,6 +39,14 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
             </div>
           )}
           <span className="leading-snug break-words block">{text}</span>
+          {voiceLabel && (
+            <div
+              data-testid="barnaby-bubble-voice-label"
+              className="text-[10px] font-mono text-[#566664] dark:text-slate-400 truncate"
+            >
+              {voiceLabel}
+            </div>
+          )}
           {action && (
             <button
               type="button"

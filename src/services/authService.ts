@@ -5,6 +5,7 @@ import { openDB } from 'idb';
 import {
   saveUser,
   getActiveUser,
+  getAllUsers,
   ACTIVE_USER_KEY,
   createDefaultProgress,
   checkAndUpdateStreak
@@ -835,31 +836,54 @@ export async function logoutCandidate(): Promise<void> {
  * Preserves existing client user progress (vocabulary, exam history, streaks) while synchronizing server profile
  */
 export function syncServerUserToClientProfile(serverUser: any, _subscription?: ServerSubscriptionInfo): UserProfile {
-  const existing = getActiveUser();
-  const targetBand = serverUser.targetBand || existing?.progress.targetBand || 7.5;
-  const intendedFormat = serverUser.intendedFormat || existing?.progress.intendedFormat || 'Academic';
+  const active = getActiveUser();
+  const serverEmail = String(serverUser.email || '').trim().toLowerCase();
+  const allUsers = getAllUsers();
+  const matchedSaved =
+    allUsers.find((u) => u.id === serverUser.id) ||
+    (serverEmail ? allUsers.find((u) => u.email && u.email.toLowerCase() === serverEmail) : undefined) ||
+    (active && (active.id === serverUser.id || (serverEmail && active.email?.toLowerCase() === serverEmail))
+      ? active
+      : undefined);
+
+  const isAccountSwitch = Boolean(
+    active &&
+    active.id !== 'default_candidate' &&
+    active.id !== serverUser.id
+  );
+
+  const targetBand = serverUser.targetBand || matchedSaved?.progress?.targetBand || 7.5;
+  const intendedFormat = serverUser.intendedFormat || matchedSaved?.progress?.intendedFormat || 'Academic';
   const targetCountry =
-    serverUser.targetCountry || existing?.progress.targetCountry || 'United Kingdom / Canada / Australia';
+    serverUser.targetCountry || matchedSaved?.progress?.targetCountry || 'United Kingdom / Canada / Australia';
 
   const userProfile: UserProfile = {
     id: serverUser.id,
-    name: serverUser.name || 'Candidate Student',
+    name: serverUser.name || matchedSaved?.name || 'Candidate Student',
     email: serverUser.email,
-    createdAt: serverUser.createdAt || Date.now(),
-    progress:
-      existing && existing.email.toLowerCase() === serverUser.email.toLowerCase()
-        ? {
-            ...existing.progress,
-            targetBand,
-            intendedFormat,
-            targetCountry
-          }
-        : {
-            ...createDefaultProgress(targetBand, serverUser.name),
-            targetCountry,
-            intendedFormat
-          }
+    createdAt: serverUser.createdAt || matchedSaved?.createdAt || Date.now(),
+    progress: matchedSaved?.progress
+      ? {
+          ...matchedSaved.progress,
+          targetBand,
+          intendedFormat,
+          targetCountry
+        }
+      : {
+          ...createDefaultProgress(targetBand, serverUser.name),
+          targetCountry,
+          intendedFormat
+        }
   };
+
+  if (isAccountSwitch && typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem('bandsprint_onboarding_survey_v1');
+      localStorage.removeItem('bandsprint_exam_setup_v1');
+      localStorage.removeItem('bandsprint_diagnostic_result_v1');
+      localStorage.removeItem('ielts_voice_examiner_session_v1');
+    } catch {}
+  }
 
   saveUser(userProfile);
   if (typeof localStorage !== 'undefined') {

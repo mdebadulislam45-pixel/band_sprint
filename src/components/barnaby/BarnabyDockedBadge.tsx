@@ -33,7 +33,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
     data-barnaby-secondary-animations={isFocusModeActive ? 'hidden' : 'active'}
     data-barnaby-mood-machine={isFocusModeActive ? 'sleepy' : moodMachineMood}
     data-barnaby-dock-side={dockSide}
-    className={`fixed right-3.5 bottom-[74px] md:right-5 md:bottom-5 z-30 select-none ${
+    className={`fixed right-[14px] bottom-[80px] md:right-[20px] md:bottom-[20px] z-30 select-none ${
       isFocusModeActive ? 'barnaby-anim-paused barnaby-focus-static' : ''
     }`}
   >

@@ -199,7 +199,7 @@ export function resolveBarnabyMoodMachine(
       animationState: 'celebratory',
       felineBehavior: 'energetic',
       statusLabel: isSevenDayStreakCelebration
-        ? `${input.currentStreak}d Streak!`
+        ? `${input.currentStreak}d Streak`
         : 'Goal Reached',
     };
   }
@@ -236,7 +236,7 @@ export function resolveBarnabyMoodMachine(
       moodState: 'celebratory',
       animationState: 'celebratory',
       felineBehavior: 'energetic',
-      statusLabel: `${input.currentStreak}d Streak!`,
+      statusLabel: `${input.currentStreak}d Streak`,
     };
   }
 

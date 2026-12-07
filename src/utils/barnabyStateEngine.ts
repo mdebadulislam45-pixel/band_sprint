@@ -445,7 +445,7 @@ export function triggerBarnabyPerformanceReaction(
     intensity = 'high';
     message =
       detailText ||
-      `${streakCount >= 3 ? `${streakCount} in a row` : 'Hot streak'} in ${lab}! Band 8.5 focus!`;
+      `${streakCount >= 3 ? `${streakCount} accurate answers in a row` : 'Consistent accuracy'} in ${lab}.`;
   } else if (outcome === 'summary') {
     const newPersonalBest = recordLabScoreAndCheckPersonalBest({
       labKey: lab,
@@ -466,12 +466,12 @@ export function triggerBarnabyPerformanceReaction(
           ? `Band ${bandScore.toFixed(1)}`
           : typeof scorePct === 'number'
           ? `${scorePct}%`
-          : 'top marks';
+          : 'a strong result';
       message =
         detailText ||
         (newPersonalBest
-          ? `New personal high in ${lab} (${metric})! Performance flair unlocked!`
-          : `Outstanding ${lab} score (${metric})! Keep this momentum rolling.`);
+          ? `New personal best in ${lab} (${metric}). Consistent precision is showing.`
+          : `Strong ${lab} result (${metric}). Keep your pacing steady on the next set.`);
     } else if (isSolidBand || isSolidPct) {
       emote = 'proud';
       intensity = 'normal';
@@ -493,33 +493,33 @@ export function triggerBarnabyPerformanceReaction(
           : 'this round';
       message =
         detailText ||
-        `Good diagnostic effort in ${lab} (${metric}). Every trap spotted now saves exam marks!`;
+        `Useful diagnostic effort in ${lab} (${metric}). Each trap identified now protects exam marks.`;
     }
   } else if (outcome === 'correct') {
     emote = 'proud';
     intensity = 'normal';
-    message = detailText || `Spot-on in ${lab}! Clean Band 8+ accuracy.`;
+    message = detailText || `Accurate read in ${lab}. Good attention to the evidence.`;
   } else if (outcome === 'hint' || outcome === 'thinking') {
     emote = 'thinking';
     intensity = 'subtle';
     message =
       detailText ||
       (outcome === 'hint'
-        ? `Let's examine the clue together in ${lab}.`
-        : `Analyzing your ${lab} response carefully...`);
+        ? `Let us examine the clue together in ${lab}.`
+        : `Analysing your ${lab} response carefully...`);
   } else if (outcome === 'wrong') {
     if (brokenStreak >= 3) {
       emote = 'surprised';
       intensity = 'normal';
       message =
         detailText ||
-        `Whoa—tricky IELTS distractor broke a ${brokenStreak}-streak! Check the trap cue.`;
+        `A subtle IELTS distractor broke your ${brokenStreak}-answer run. Check the exact trap cue.`;
     } else {
       emote = 'encouraging';
       intensity = 'normal';
       message =
         detailText ||
-        `Close one in ${lab}! Review the pattern and nail the next one.`;
+        `Close in ${lab}. Compare the trap wording with the passage before moving on.`;
     }
   }
 

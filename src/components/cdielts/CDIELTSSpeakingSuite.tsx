@@ -31,7 +31,6 @@ import { getStoredSessionToken } from '../../services/authService';
 import { SpeakingAssessmentStatus } from '../../types/speakingTypes';
 import { roundOfficialIELTSBand } from '../../utils/scoringIntegrity';
 import { setBarnabyAnalyzing } from '../../utils/getBarnabyState';
-import { BarnabyRig } from '../BarnabyRig';
 import {
   getCurrentUser,
   setTopWeakness,
@@ -2287,20 +2286,12 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             >
               {isEvaluating ? (
                 <div className="py-10 text-center space-y-4">
-                  <div className="w-24 h-24 rounded-2xl mx-auto bg-transparent flex items-center justify-center p-1">
-                    <BarnabyRig
-                      expression="analytical"
-                      mode="tutor"
-                      animationState="focused"
-                      moodState="focused"
-                      className="w-full h-full"
-                      ariaLabel="Barnaby analyzing your Speaking transcript"
-                    />
+                  <div className="w-14 h-14 rounded-2xl mx-auto bg-[#0F4C45]/10 flex items-center justify-center">
+                    <Loader2 className="w-7 h-7 animate-spin text-[#134E41]" />
                   </div>
                   <div className="space-y-1.5">
                     <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#134E41]">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Barnaby Analyzing Speaking Transcript</span>
+                      <span>Analysing Speaking Response</span>
                     </div>
                     <h3 className="text-lg font-bold">Evaluating Speaking Performance...</h3>
                     <p className="text-xs opacity-75 max-w-md mx-auto leading-relaxed">
@@ -2321,22 +2312,12 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       {/* Barnaby Post-Test Handoff Banner (Formal Examiner Unmounted) */}
                       <div
                         data-testid="speaking-barnaby-handoff"
-                        className={`p-5 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center gap-4 ${
+                        className={`p-5 rounded-2xl border ${
                           isStandard
                             ? 'bg-[#F4F7F6] border-[#134E41]/15 text-[#0E1F1E]'
                             : `${theme.bg} ${theme.border}`
                         }`}
                       >
-                        <div className="w-20 h-20 rounded-2xl bg-transparent flex items-center justify-center shrink-0 overflow-hidden p-0.5">
-                          <BarnabyRig
-                            expression={metTarget ? 'celebrating' : 'encouraging'}
-                            mode={metTarget ? 'celebration' : 'tutor'}
-                            animationState={metTarget ? 'celebratory' : 'idle'}
-                            moodState={metTarget ? 'celebratory' : 'encouraging'}
-                            className="w-full h-full"
-                            ariaLabel={`Barnaby ${metTarget ? 'celebrating' : 'encouraging'} after speaking test`}
-                          />
-                        </div>
                         <div className="flex-1 min-w-0 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[11px] font-bold uppercase tracking-wider text-[#134E41]">

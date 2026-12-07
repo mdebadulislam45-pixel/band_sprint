@@ -668,18 +668,18 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
   },
   speaker_barnaby: {
     id: 'speaker_barnaby',
-    name: 'Barnaby (Duolingo-Style IELTS Mascot)',
-    displayName: 'Barnaby · Upbeat Duolingo-Style Study Companion',
-    edgeVoice: 'en-GB-LibbyNeural',
-    voiceName: 'Puck',
+    name: 'Barnaby (British IELTS Mentor)',
+    displayName: 'Barnaby · British IELTS Mentor',
+    edgeVoice: 'en-GB-SoniaNeural',
+    voiceName: 'Aoede',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'female',
-    role: 'Playful, snappy, encouraging Duolingo-style IELTS study mascot companion',
+    role: 'Calm, analytical, supportive British IELTS mentor',
     personaPrompt:
-      'Barnaby, a playful, upbeat, witty Duolingo-style study mascot and IELTS companion. Speak with snappy conversational punch, bright cheerful encouragement, expressive mascot warmth, and crisp friendly clarity—energetic and motivating like Duo!',
-    defaultPitch: '+7Hz',
-    defaultRateOffset: 7
+      'Barnaby, a calm, articulate, warm British IELTS mentor. Speak with composed conversational pacing, clear British diction, analytical poise, and reassuring steadiness.',
+    defaultPitch: '+0Hz',
+    defaultRateOffset: 0
   },
   speaker_uk_northern_m: {
     id: 'speaker_uk_northern_m',
@@ -1463,20 +1463,6 @@ export const SPEAKER_ACOUSTIC_SIGNATURES: Record<string, SpeakerAcousticSignatur
     presenceGainDb: 0.9,
     lowpassHz: 11200
   },
-  speaker_barnaby: {
-    signatureId: 'companion-uk-barnaby-playful-puck-v1',
-    nativePollyVoice: 'Amy',
-    nativeTikTokVoice: 'en_uk_001',
-    pitchRatio: 1.0,
-    cadenceFactor: 1.0,
-    chestEqFreqHz: 180,
-    chestEqGainDb: 0.6,
-    formantMidFreqHz: 1450,
-    formantMidGainDb: 0.5,
-    presenceFreqHz: 3100,
-    presenceGainDb: 0.8,
-    lowpassHz: 11200
-  },
   speaker_01: {
     signatureId: 'official-uk-rp-male-thomas-examiner-v18',
     nativePollyVoice: 'Brian',
@@ -1749,18 +1735,18 @@ export const SPEAKER_ACOUSTIC_SIGNATURES: Record<string, SpeakerAcousticSignatur
     lowpassHz: 11200
   },
   speaker_barnaby: {
-    signatureId: 'companion-duo-barnaby-mascot-v4',
+    signatureId: 'companion-uk-barnaby-mentor-v5',
     nativePollyVoice: 'Amy',
     nativeTikTokVoice: 'en_uk_001',
-    pitchRatio: 1.07,
-    cadenceFactor: 1.06,
-    chestEqFreqHz: 230,
-    chestEqGainDb: -0.4,
-    formantMidFreqHz: 1800,
-    formantMidGainDb: 1.0,
-    presenceFreqHz: 3400,
-    presenceGainDb: 1.4,
-    lowpassHz: 12200
+    pitchRatio: 1.0,
+    cadenceFactor: 1.0,
+    chestEqFreqHz: 180,
+    chestEqGainDb: 0.6,
+    formantMidFreqHz: 1450,
+    formantMidGainDb: 0.5,
+    presenceFreqHz: 3100,
+    presenceGainDb: 0.8,
+    lowpassHz: 11200
   }
 };
 
@@ -2186,7 +2172,7 @@ function buildConversationalExaminerStyle(
   deliveryProfileId?: string
 ): string {
   if (character.id === 'speaker_barnaby' || deliveryProfileId === 'barnaby_companion') {
-    return 'Barnaby, a playful, upbeat, witty Duolingo-style IELTS study mascot companion. Speak with snappy energetic warmth, punchy expressive mascot inflection, joyful encouragement, and crisp clarity!';
+    return 'Barnaby, a calm, articulate, warm British IELTS mentor. Speak with composed conversational pacing, clear British diction, analytical poise, and reassuring steadiness.';
   }
 
   const isQuestion = text.trim().endsWith('?') || deliveryProfileId === 'examiner_question';
@@ -4682,7 +4668,7 @@ async function handleMultiTurnTutorChat(req: express.Request, res: express.Respo
     const auth = extractAuthUser(req);
     const rateKey = auth?.user?.id ? `tutor_user_${auth.user.id}` : `tutor_ip_${req.ip || 'guest'}`;
     if (!checkRateLimit(rateKey, tutorRateLimitMap, 40, 60 * 1000)) {
-      return res.status(429).json({ error: 'Barnaby needs a quick 60-second breather! Too many requests.', retryAfter: 60 });
+      return res.status(429).json({ error: 'Rate limit reached. Please wait 60 seconds before sending another question.', retryAfter: 60 });
     }
 
     const {
@@ -4830,7 +4816,14 @@ Always respond in valid JSON matching this exact schema (ZERO emojis, max ONE ex
     }
 
     // Calibrated Sprint syllabus fallback when offline / API key missing / model unavailable
-    const fallbackResponse = generateTutorFallbackResponse(message, module, currentQuestion, examMode);
+    const fallbackResponse = generateTutorFallbackResponse(
+      message,
+      module,
+      currentQuestion,
+      examMode,
+      String(weakestSkill || ''),
+      Number(mistakeCount || 0)
+    );
     return res.json({
       ...fallbackResponse,
       mood: 'curious',
@@ -5414,12 +5407,14 @@ function generateTutorFallbackResponse(
   message: string,
   module: string,
   currentQuestion: string,
-  examMode: string
+  examMode: string,
+  weakestSkill: string = '',
+  mistakeCount: number = 0
 ) {
   const lowerMsg = message.toLowerCase();
   const lowerMod = module.toLowerCase();
 
-  if (lowerMod.includes('listening') || lowerMsg.includes('listening') || lowerMsg.includes('audio')) {
+  if (lowerMsg.includes('listening') || lowerMsg.includes('audio') || (lowerMod.includes('listening') && lowerMsg.includes('help'))) {
     return {
       reply: 'In IELTS Listening, examiners frequently deploy "self-correction traps" (e.g., "We will meet at 2:00... oh wait, let me check the diary, actually 2:30"). Always listen through the entire utterance before writing down your final answer. For numbers and spelling, check plural forms and British date conventions.',
       strategyTip: 'Underline keywords in the question stem during the 30-second silent lookahead window. Predict the grammatical word class (noun, number, adjective) needed for each blank.',
@@ -5429,7 +5424,7 @@ function generateTutorFallbackResponse(
     };
   }
 
-  if (lowerMod.includes('writing') || lowerMsg.includes('task 2') || lowerMsg.includes('essay')) {
+  if (lowerMsg.includes('writing') || lowerMsg.includes('task 2') || lowerMsg.includes('task 1') || lowerMsg.includes('essay')) {
     return {
       reply: `For IELTS Writing Task 2 (${examMode}), the key to reaching Band 8+ is sustained topical depth and cohesive transitions. Organize your response into 4 crisp paragraphs: Introduction with clear thesis, Body 1 (Idea + Explanation + Concrete Example), Body 2 (Counterpart/Second Dimension + Example), and a Decisive Conclusion.`,
       strategyTip: 'Avoid generic openers like "Nowadays". Instead, paraphrase the prompt using nominalization (e.g., "The escalating debate surrounding...").',
@@ -5439,22 +5434,54 @@ function generateTutorFallbackResponse(
     };
   }
 
-  if (lowerMod.includes('speaking') || lowerMsg.includes('speaking') || lowerMsg.includes('part 2')) {
+  if (lowerMsg.includes('speaking') || lowerMsg.includes('part 2') || lowerMsg.includes('part 3') || lowerMsg.includes('fluency')) {
     return {
       reply: 'For IELTS Speaking, fluency does not mean speaking rapidly—it means speaking at an even, controlled tempo with natural pause placement at grammatical clause boundaries. In Part 2, structure your 2-minute monologue around the PPF framework: Past background, Present reality, and Future outlook.',
       strategyTip: 'Use discourse markers naturally ("To be perfectly honest", "From my perspective", "Having said that") to buy processing time without saying "uh" or "um".',
       academicCollocations: ['vivid recollection', 'exceedingly demanding', 'broaden my horizons'],
-      suggestedNextAction: { label: 'Launch AI Voice Examiner', route: 'speaking' },
+      suggestedNextAction: { label: 'Launch Speaking Practice', route: 'speaking' },
       bengaliTip: 'কথা বলার সময় আটকে গেলে "umm" বা "ahh" না বলে ফিলিং ফ্রেজ ব্যবহার করুন: "That is an intriguing question", "Off the top of my head".'
     };
   }
 
+  if (lowerMsg.includes('reading') || lowerMsg.includes('true') || lowerMsg.includes('false') || lowerMsg.includes('not given') || lowerMsg.includes('ielts') || lowerMsg.includes('band') || lowerMsg.includes('vocab') || lowerMsg.includes('grammar') || lowerMsg.includes('mistake')) {
+    return {
+      reply: `In IELTS Reading (${examMode}), match meaning by paraphrase rather than identical keywords. For True/False/Not Given, mark FALSE only when the passage directly contradicts the claim, and NOT GIVEN when the specific comparison or fact is absent.`,
+      strategyTip: 'Anchor each question by scanning for proper nouns, dates, or technical terms first, then read two full sentences around that location.',
+      academicCollocations: ['empirical evidence', 'corroborate the claim', 'marked contrast'],
+      suggestedNextAction: { label: 'Practice Reading Drills', route: 'reading' },
+      bengaliTip: 'প্যাসেজের বাইরে থেকে সাধারণ জ্ঞান ব্যবহার করবেন না; প্রমাণ না মিললে NOT GIVEN বেছে নিন।'
+    };
+  }
+
+  const normalizedWeak = weakestSkill.trim().toLowerCase();
+  if (['listening', 'reading', 'writing', 'speaking'].includes(normalizedWeak)) {
+    const skillLabel = normalizedWeak.charAt(0).toUpperCase() + normalizedWeak.slice(1);
+    return {
+      reply: `Let us keep this session focused on your ${examMode} IELTS target. Your weakest tracked skill is ${skillLabel} — complete one focused ${skillLabel} drill next so we can identify and fix the highest-impact pattern.`,
+      strategyTip: `Prioritize your weakest skill (${skillLabel}) first when your concentration is highest.`,
+      academicCollocations: ['deliberate practice', 'targeted remediation', 'measurable progression'],
+      suggestedNextAction: { label: `Practice ${skillLabel}`, route: normalizedWeak },
+      bengaliTip: `এখন আপনার দুর্বলতম দক্ষতা ${skillLabel}-এ একটি নির্দিষ্ট অনুশীলন শেষ করুন।`
+    };
+  }
+
+  if (mistakeCount > 0) {
+    return {
+      reply: `Let us stay focused on your ${examMode} IELTS preparation. You currently have ${mistakeCount} unresolved trap${mistakeCount > 1 ? 's' : ''} saved in your Mistake Vault — review and re-test those items next.`,
+      strategyTip: 'Re-testing unresolved Mistake Vault items within 48 hours locks in the underlying rule.',
+      academicCollocations: ['recurring error', 'analytical review', 'long-term retention'],
+      suggestedNextAction: { label: 'Review Mistake Vault', route: 'vault' },
+      bengaliTip: 'Mistake Vault-এর অমীমাংসিত ভুলগুলো রিটেস্ট দিলে দ্রুত স্কোর বাড়ে।'
+    };
+  }
+
   return {
-    reply: `Welcome to BandSprint Academic Coaching. Whether preparing for ${examMode} Listening, Reading, Writing, or Speaking, consistent deliberate practice using authentic Sprint patterns is the fastest path from Band 6.5 to Band 8.5+. Focus on understanding your recurring errors rather than rushing through hundreds of questions.`,
-    strategyTip: 'Review your Mistake Vault daily using spaced repetition. Re-testing unmastered questions within 48 hours boosts long-term retention by up to 70%.',
-    academicCollocations: ['exponential increase', 'compelling evidence', 'comprehensive analysis'],
-    suggestedNextAction: { label: 'Explore Diagnostic Labs', route: 'practice' },
-    bengaliTip: 'ভুলগুলো বারবার প্র্যাকটিস করুন। Mistake Vault-এর ভুলগুলো রিটেস্ট দিলে দ্রুত স্কোর বাড়ে।'
+    reply: `Let us keep our focus on your ${examMode} IELTS preparation. Take one quick 4-skill diagnostic assessment next so we can pinpoint your weakest skill and build a clear study plan.`,
+    strategyTip: 'Establishing an honest baseline prevents wasted study hours on skills that are already secure.',
+    academicCollocations: ['diagnostic baseline', 'strategic prioritization', 'consistent accuracy'],
+    suggestedNextAction: { label: 'Start Diagnostic Check', route: 'diagnostic' },
+    bengaliTip: 'সঠিক পরিকল্পনা সাজাতে প্রথমে একটি দ্রুত ডায়াগনস্টিক টেস্ট সম্পন্ন করুন।'
   };
 }
 

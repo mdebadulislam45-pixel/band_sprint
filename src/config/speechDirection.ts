@@ -209,12 +209,12 @@ export const SPEECH_DELIVERY_PROFILES: Record<SpeechDeliveryProfileId, SpeechDel
   },
   barnaby_companion: {
     id: 'barnaby_companion',
-    name: 'Barnaby Duo Mascot',
-    description: 'Snappy, cheerful, witty Duolingo-style mascot cadence—upbeat, motivating, and crisp',
-    rateOffsetPercent: 5,
-    pitchOffsetHz: 2,
-    commaPauseMs: 100,
-    sentencePauseMs: 300,
+    name: 'Barnaby Mentor',
+    description: 'Calm, articulate, warm British IELTS mentor cadence—composed, steady, and clear',
+    rateOffsetPercent: 0,
+    pitchOffsetHz: 0,
+    commaPauseMs: 120,
+    sentencePauseMs: 340,
     punctuationEnhancement: true
   }
 };

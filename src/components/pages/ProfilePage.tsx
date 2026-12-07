@@ -126,6 +126,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     getBarnabyVisibility()
   );
 
+  React.useEffect(() => {
+    setEditName(safeName);
+    setEditEmail(safeEmail);
+    setEditTargetBand(safeTargetBand);
+    setEditFormat(safeFormat);
+    setEditCountry(safeCountry);
+    setEditExamDate(safeExamDate);
+    setIsEditing(false);
+    setNewPassword('');
+  }, [effectiveUser.id, safeName, safeEmail, safeTargetBand, safeFormat, safeCountry, safeExamDate]);
+
   const handleSelectBarnabyVisibility = (setting: BarnabyVisibilitySetting) => {
     setBarnabyVisibilityState(setting);
     setBarnabyVisibility(setting);
@@ -166,6 +177,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const handlePerformLogout = async () => {
     soundManager.playBeep(600, 0.04);
+    if (onLogout) {
+      await onLogout();
+      return;
+    }
     try {
       await firebaseSyncService.signOut();
     } catch {}
@@ -175,9 +190,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       window.dispatchEvent(new CustomEvent('sign_out_candidate'));
     }
     onShowToast('You have been logged out successfully.');
-    if (onLogout) {
-      onLogout();
-    }
   };
 
   // If on `/profile` hub root, show grid of Hub Cards

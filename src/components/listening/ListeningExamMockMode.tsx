@@ -130,16 +130,39 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     };
   }, []);
 
-  // Subscribe to audioService strictly for progress bar time/duration (NO captions/activeText exposed)
+  // Voice telemetry tracking for honest voice labelling
+  const [partVoiceLabels, setPartVoiceLabels] = useState<Record<number, string>>({
+    1: 'Voice: requested British English — actual voice unconfirmed',
+    2: 'Voice: requested British English — actual voice unconfirmed',
+    3: 'Voice: requested British English — actual voice unconfirmed',
+    4: 'Voice: requested British English — actual voice unconfirmed'
+  });
+  const [currentPlaybackVoiceLabel, setCurrentPlaybackVoiceLabel] = useState<string>('');
+
+  // Subscribe to audioService for progress bar time/duration and confirmed voice telemetry
   useEffect(() => {
     const unsub = audioService.subscribe((s: AudioPlaybackState) => {
       setAudioProgressState({
         currentTime: s.currentTime || 0,
         duration: s.duration || activePartSection.estimatedDurationSec || 1
       });
+      if (s.activeVoiceLabel) {
+        setCurrentPlaybackVoiceLabel(s.activeVoiceLabel);
+        if (!s.activeVoiceLabel.includes('unconfirmed')) {
+          setPartVoiceLabels((prev) => ({
+            ...prev,
+            [activePart]: s.activeVoiceLabel!
+          }));
+        }
+      }
     });
     return unsub;
-  }, [activePartSection.estimatedDurationSec]);
+  }, [activePart, activePartSection.estimatedDurationSec]);
+
+  const currentVoiceLabel =
+    (partAudioStatus[activePart] === 'playing' && currentPlaybackVoiceLabel) ||
+    partVoiceLabels[activePart] ||
+    'Voice: requested British English — actual voice unconfirmed';
 
   // Submit & score helper
   const submitExam = useCallback(() => {
@@ -395,21 +418,31 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                audioService.unlockAudio();
-                audioService.speakText(
-                  'This is a headset volume check for your CD Exam Mock Test. Adjust your volume to a comfortable level.',
-                  'speaker_04',
-                  { rate: 1.0 }
-                );
-              }}
-              className="px-4 py-2.5 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-semibold flex items-center gap-2 cursor-pointer"
-            >
-              <Headphones className="w-4 h-4 text-[#0066CC]" />
-              <span>Test Headset Sound</span>
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  audioService.unlockAudio();
+                  audioService.speakText(
+                    'This is a headset volume check for your CD Exam Mock Test. Adjust your volume to a comfortable level.',
+                    'speaker_04',
+                    { rate: 1.0 }
+                  );
+                }}
+                className="px-4 py-2.5 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-semibold flex items-center gap-2 cursor-pointer"
+              >
+                <Headphones className="w-4 h-4 text-[#0066CC]" />
+                <span>Test Headset Sound</span>
+              </button>
+              {currentPlaybackVoiceLabel && (
+                <span
+                  data-testid="listening-headset-voice-label"
+                  className="text-[11px] font-mono px-2 py-1 rounded border border-[#CBD5E1] bg-slate-100 text-[#1E293B]"
+                >
+                  {currentPlaybackVoiceLabel}
+                </span>
+              )}
+            </div>
 
             <button
               type="button"
@@ -670,13 +703,20 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       >
         <div className="max-w-[920px] mx-auto space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-xs">
+            <div className="flex items-center gap-2.5 text-xs flex-wrap">
               <span className="font-bold">
                 Part {activePart} of 4
               </span>
               <span aria-hidden="true">·</span>
               <span className="opacity-80 tabular-nums">
                 Questions {partStartIdx + 1}–{partEndIdx + 1}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span
+                data-testid="listening-voice-label"
+                className="text-[11px] font-mono px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-slate-700 bg-black/5 dark:bg-white/5 opacity-90"
+              >
+                {currentVoiceLabel}
               </span>
             </div>
 

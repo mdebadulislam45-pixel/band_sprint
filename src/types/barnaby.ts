@@ -111,4 +111,4 @@ export interface BarnabyEmoteEventDetail {
   intensity?: 'subtle' | 'normal' | 'high';
 }
 
-export const BARNABY_CORE_TAGLINE = 'Your little companion for big dreams.';
+export const BARNABY_CORE_TAGLINE = 'Calm, evidence-based IELTS guidance tailored to your target band.';

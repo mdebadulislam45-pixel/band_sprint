@@ -5,8 +5,7 @@ import {
   ChevronRight,
   Volume2,
   VolumeX,
-  Heart,
-  Apple,
+  BookOpen,
   Zap,
   ThumbsUp,
   ThumbsDown,
@@ -20,17 +19,13 @@ import {
   MOOD_META,
   answerBarnabyMiniQuiz,
   feedBarnabyWordTreat,
-  getBondStage,
   loadBarnabyState,
-  petBarnaby,
   rateBarnabyMessage,
   sendBarnabyChatMessage,
   startBarnabyMiniQuiz
 } from '../../services/barnabyCompanionStore';
-import {
-  BarnabyDragonAvatar,
-  mapBarnabyMoodToAvatarState
-} from '../common/BarnabyDragonAvatar';
+import { getBarnabyProgressionSnapshot } from '../../services/barnabyBrain';
+import { BarnabyCrest } from '../common/BarnabyCrest';
 
 interface AITutorWidgetProps {
   userName: string;
@@ -72,18 +67,11 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
     'Explain True / False / Not Given traps.'
   ];
 
-  const handlePet = () => {
-    const { state: next, quip } = petBarnaby();
-    setState(next);
-    soundManager.playSuccess();
-    onShowToast(`Barnaby (+5 Bond XP): ${quip}`);
-  };
-
   const handleWordTreat = () => {
     const { state: next, treat, message } = feedBarnabyWordTreat();
     setState(next);
     soundManager.playSuccess();
-    onShowToast(`Barnaby munched a Word Treat: “${treat.word}” (+10 XP)`);
+    onShowToast(`Added lexical card: “${treat.word}” (+10 XP)`);
 
     setIsPlayingAudio(true);
     speakBritish(message.text, {
@@ -104,7 +92,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
     setState(next);
     if (isCorrect) {
       soundManager.playSuccess();
-      onShowToast('Nice catch! +15 Bond XP with Barnaby!');
+      onShowToast('Accurate answer (+15 XP).');
     } else {
       soundManager.playBeep(380, 0.05);
     }
@@ -114,7 +102,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
     const next = rateBarnabyMessage(msgId, rating);
     setState(next);
     onShowToast(
-      rating === 'up' ? 'Barnaby is beaming with pride! (+3 Bond XP)' : 'Feedback saved — Barnaby will sharpen his tips!'
+      rating === 'up' ? 'Feedback recorded (+3 XP).' : 'Feedback saved for future explanations.'
     );
   };
 
@@ -148,45 +136,24 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
   };
 
   const moodMeta = MOOD_META[state.mood] || MOOD_META.happy;
-  const bond = getBondStage(state.bondXp);
+  const progression = getBarnabyProgressionSnapshot();
 
   return (
     <div className="rounded-2xl bg-white dark:bg-[#11201F] border border-[#D3DDDA] dark:border-[#1E3533] p-4 sm:p-5 space-y-3.5">
-      {/* Unified Living Barnaby Header */}
+      {/* Mentor Header (crest only; single character lives in FloatingBarnaby) */}
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={handlePet}
-            title="Tap to pet Barnaby!"
-            className="relative shrink-0 cursor-pointer"
-          >
-            <div
-              className={`rounded-2xl ring-2 ${moodMeta.ringClass} ${isPlayingAudio ? '' : moodMeta.animClass}`}
-            >
-              <BarnabyDragonAvatar
-                state={mapBarnabyMoodToAvatarState(state.mood, {
-                  isSpeaking: isPlayingAudio,
-                  isThinking: isLoading
-                })}
-                isSpeaking={isPlayingAudio}
-                size="md"
-                framed="rounded"
-                testId="ai-tutor-barnaby-avatar"
-              />
-            </div>
-            <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3533] text-[11px] flex items-center justify-center shadow-xs">
-              {moodMeta.emoji}
-            </span>
-          </button>
+          <div className="w-10 h-10 rounded-xl bg-[#0F4C45]/10 dark:bg-[#1F8A70]/20 border border-[#0F4C45]/15 flex items-center justify-center shrink-0">
+            <BarnabyCrest size={22} variant="inline" />
+          </div>
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1] leading-tight">
-                Barnaby
+                Barnaby Mentor
               </span>
               <span className="text-[10px] font-mono font-bold text-[#0F4C45] dark:text-[#F4A62A]">
-                Lv.{bond.level} · {bond.title}
+                Stage {progression.stage} · {progression.title}
               </span>
             </div>
             <div className="text-xs text-[#566664] dark:text-[#9AAEA9] leading-tight mt-0.5 truncate">
@@ -210,43 +177,23 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
         </button>
       </div>
 
-      {/* Bond XP Bar */}
-      <div className="flex items-center gap-2 text-[10px] font-mono text-[#566664] dark:text-[#9AAEA9]">
-        <span>Bond XP</span>
-        <div className="flex-1 h-1.5 rounded-full bg-[#EEF3F1] dark:bg-[#0B1514] overflow-hidden">
-          <div
-            className="h-full bg-[#F4A62A] rounded-full transition-all duration-500"
-            style={{ width: `${bond.progressPct}%` }}
-          />
-        </div>
-        <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{bond.currentXp} XP</span>
-      </div>
-
-      {/* Interactive Pet + Mini-Quiz Bar */}
-      <div className="grid grid-cols-3 gap-1.5">
-        <button
-          type="button"
-          onClick={handlePet}
-          className="min-h-[38px] px-2 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3533] hover:border-rose-400 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center justify-center gap-1 cursor-pointer transition active:scale-95"
-        >
-          <Heart className="w-3.5 h-3.5 text-rose-500" />
-          <span>Pet</span>
-        </button>
+      {/* Quick Study Actions */}
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={handleWordTreat}
-          className="min-h-[38px] px-2 py-1.5 rounded-xl bg-[#FDF6E7] dark:bg-[#F4A62A]/15 border border-[#F4A62A]/40 hover:bg-[#F4A62A]/25 text-xs font-semibold text-[#8A5A0A] dark:text-[#F4A62A] flex items-center justify-center gap-1 cursor-pointer transition active:scale-95"
+          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FDF6E7] dark:bg-[#F4A62A]/15 border border-[#F4A62A]/40 hover:bg-[#F4A62A]/25 text-xs font-semibold text-[#8A5A0A] dark:text-[#F4A62A] flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
         >
-          <Apple className="w-3.5 h-3.5" />
-          <span>Treat</span>
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>Academic Phrase</span>
         </button>
         <button
           type="button"
           onClick={handleQuiz}
-          className="min-h-[38px] px-2 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3533] hover:border-[#0F4C45] text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center justify-center gap-1 cursor-pointer transition active:scale-95"
+          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3533] hover:border-[#0F4C45] text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
         >
           <Zap className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#7CD4C4]" />
-          <span>15s Quiz</span>
+          <span>15s Diagnostic Check</span>
         </button>
       </div>
 
@@ -354,7 +301,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
         ))}
         {isLoading && (
           <div className="p-3 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3533] text-[#566664] dark:text-[#9AAEA9] text-xs">
-            Barnaby is flapping his wings &amp; drafting your tip…
+            Analysing your question and preparing a response…
           </div>
         )}
       </div>
