@@ -25,6 +25,7 @@ import {
   VERIFIED_TEXT_FALLBACK_CHAIN,
   classifyGeminiError,
   generateContentWithFallback,
+  isGeminiFailure,
   normalizeGeminiTextModelId,
   resolveTextModelCandidates
 } from './src/server/ai/geminiModelPolicy.ts';
@@ -33,7 +34,7 @@ import {
   buildEvaluatorSystemInstruction,
   enforceBarnabyCompanionConstraints,
   scrubAnswerFromUnrevealedHint
-} from './src/services/geminiService.ts';
+} from './src/prompts/barnabySystem.ts';
 import { isGoogleOAuthConfigured } from './src/server/auth.ts';
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
@@ -84,6 +85,24 @@ import { contentPipelineService, DAILY_ADMIN_GENERATION_CAP } from './src/server
 import { TOPIC_BANK, getTopicById } from './src/server/contentPipeline/topics.ts';
 import type { QuestionProblemReport } from './src/server/db.ts';
 import helmet from 'helmet';
+
+function parseGeminiJsonSafe(rawText: string): any {
+  const stripped = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(stripped);
+  } catch {
+    const firstBrace = stripped.indexOf('{');
+    const lastBrace = stripped.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      return JSON.parse(stripped.slice(firstBrace, lastBrace + 1));
+    }
+    throw new Error('Malformed JSON returned by AI generator');
+  }
+}
 
 export const app = express();
 app.disable('x-powered-by');
@@ -3733,7 +3752,7 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
         taskLabel: 'evaluate_speaking_turn'
       });
 
-      if (!aiOutcome.ok) {
+      if (isGeminiFailure(aiOutcome)) {
         return {
           _httpStatus: aiOutcome.httpStatus,
           payload: {
@@ -4232,7 +4251,7 @@ ${cleanEssay}`;
         taskLabel: 'evaluate_writing'
       });
 
-      if (!aiOutcome.ok) {
+      if (isGeminiFailure(aiOutcome)) {
         return {
           _httpStatus: aiOutcome.httpStatus,
           payload: {
@@ -4779,7 +4798,7 @@ Always respond in valid JSON matching this exact schema (ZERO emojis, max ONE ex
         taskLabel: 'tutor_chat'
       });
 
-      if (aiOutcome.ok) {
+      if (!isGeminiFailure(aiOutcome)) {
         try {
           const parsed = JSON.parse(aiOutcome.text);
           if (parsed && parsed.reply) {
@@ -6626,7 +6645,7 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
       taskLabel: 'writing_deep_evaluate'
     });
 
-    if (!aiOutcome.ok) {
+    if (isGeminiFailure(aiOutcome)) {
       return res.status(aiOutcome.httpStatus).json({
         isValidAttempt: false,
         assessmentStatus: 'unavailable',
@@ -6900,24 +6919,6 @@ app.post('/api/questions/generate-verified-drill', async (req, res) => {
     const cleanTopic = String(topic || 'Global Innovation').trim().slice(0, 120) || 'Global Innovation';
     const numericBand = Math.max(5.0, Math.min(9.0, Math.round((Number(targetBand) || 7.5) * 2) / 2));
 
-    const parseGeminiJsonSafe = (rawText: string): any => {
-      const stripped = rawText
-        .trim()
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-      try {
-        return JSON.parse(stripped);
-      } catch {
-        const firstBrace = stripped.indexOf('{');
-        const lastBrace = stripped.lastIndexOf('}');
-        if (firstBrace >= 0 && lastBrace > firstBrace) {
-          return JSON.parse(stripped.slice(firstBrace, lastBrace + 1));
-        }
-        throw new Error('Malformed JSON returned by AI generator');
-      }
-    };
-
     const isObjectiveModule = validModule === 'reading' || validModule === 'listening';
     const isTask1Academic =
       validModule === 'writing' &&
@@ -7057,7 +7058,7 @@ app.post('/api/questions/generate-verified-drill', async (req, res) => {
       taskLabel: 'generate_verified_drill_pass1'
     });
 
-    if (!pass1Outcome.ok) {
+    if (isGeminiFailure(pass1Outcome)) {
       return res.status(pass1Outcome.httpStatus).json({
         error: pass1Outcome.userMessage,
         errorCategory: pass1Outcome.errorCategory,
@@ -7463,7 +7464,7 @@ app.post('/api/ai/smart-coach', async (req, res) => {
       taskLabel: 'ai_smart_coach'
     });
 
-    if (!outcome.ok) {
+    if (isGeminiFailure(outcome)) {
       return res.status(outcome.httpStatus).json({
         error: outcome.userMessage,
         errorCategory: outcome.errorCategory,
@@ -7568,13 +7569,8 @@ app.post('/api/questions/parse-private-pdf', async (req, res) => {
       ? String(moduleHint)
       : 'auto';
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-    });
-
     const pdfOutcome = await generateContentWithFallback({
-      ai,
+      apiKey,
       contents: [
         `Convert the following raw text extracted from a student's PERSONAL study PDF (${safeFileName}, ${safePageRange}) into a clean, interactive Computer-Delivered IELTS practice room object.`,
         `Module hint: ${validHint}`,
@@ -7632,11 +7628,11 @@ app.post('/api/questions/parse-private-pdf', async (req, res) => {
       taskLabel: 'parse_private_pdf'
     });
 
-    if (!pdfOutcome.ok) {
-      return res.status(pdfOutcome.error.httpStatus).json({
-        error: pdfOutcome.error.userMessage,
-        errorCategory: pdfOutcome.error.category,
-        canRetry: pdfOutcome.error.canRetry
+    if (isGeminiFailure(pdfOutcome)) {
+      return res.status(pdfOutcome.httpStatus).json({
+        error: pdfOutcome.userMessage,
+        errorCategory: pdfOutcome.errorCategory,
+        canRetry: pdfOutcome.canRetry
       });
     }
 
@@ -7704,7 +7700,8 @@ app.get('/api/admin/sprint/catalogue', async (req, res) => {
     return res.status(403).json({ error: 'Third-party content is disabled.' });
   }
   try {
-    const { CAMBRIDGE_VOLUMES_CATALOGUE, getAllSprintTests } = await import('./src/server/data/sprintLibraryData.ts');
+    const sprintLibraryModulePath = './src/server/data/sprintLibraryData.ts';
+    const { CAMBRIDGE_VOLUMES_CATALOGUE, getAllSprintTests } = await import(sprintLibraryModulePath);
     res.json({
       catalogue: CAMBRIDGE_VOLUMES_CATALOGUE,
       tests: getAllSprintTests()

@@ -1,4 +1,4 @@
-import { MockExamSet } from '../mockExams';
+import { MockExamSet } from '../../../data/mockExams';
 
 export const SPRINT_17_SET: MockExamSet = {
   id: 'practice-17',

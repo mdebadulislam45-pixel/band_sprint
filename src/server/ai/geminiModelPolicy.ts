@@ -80,6 +80,12 @@ export type GeminiTextGenerationOutcome =
   | GeminiTextGenerationSuccess
   | GeminiTextGenerationFailure;
 
+export function isGeminiFailure(
+  outcome: GeminiTextGenerationOutcome
+): outcome is GeminiTextGenerationFailure {
+  return !outcome.ok;
+}
+
 export type GeminiGenerateContentFn = (params: {
   apiKey: string;
   model: string;

@@ -1,4 +1,4 @@
-import { MockExamSet } from '../mockExams';
+import { MockExamSet } from '../../../data/mockExams';
 
 const SECTION_1_SCRIPT = `International English Language Testing System. Listening Practice Simulation.
 Section 1. You will hear a telephone conversation between an eco-sanctuary reservations manager and a university research team director.

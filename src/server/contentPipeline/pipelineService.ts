@@ -167,6 +167,7 @@ export class ContentPipelineService {
    */
   public async generateAcademicReadingTest(params: {
     adminId: string;
+    topicId?: string;
     topicIds?: [string, string, string];
   }): Promise<{ draft: AIDraftExam; solverReport: SecondPassSolverReport; codeChecks: ReadingTestAuditReport }> {
     const quota = this.checkAdminQuota(params.adminId);

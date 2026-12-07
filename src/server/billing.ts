@@ -153,7 +153,7 @@ export async function createCheckoutSession(params: {
         throw new Error(`Stripe error: ${response.status}`);
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as { url: string; id: string };
       return {
         checkoutUrl: data.url,
         sessionId: data.id,

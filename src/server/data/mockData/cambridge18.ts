@@ -1,4 +1,4 @@
-import { MockExamSet } from '../mockExams';
+import { MockExamSet } from '../../../data/mockExams';
 
 const SECTION_1_SCRIPT = `International English Language Testing System. Listening Practice Simulation.
 Section 1. You will hear an enquiry dialogue between a community events coordinator and a resident booking a venue for a charity art exhibition and workshop series.

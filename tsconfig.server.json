@@ -23,6 +23,8 @@
   ],
   "exclude": [
     "src/server/__tests__/**",
-    "src/server/components/**"
+    "src/server/components/**",
+    "src/server/data/**",
+    "src/server/services/contentRegistry/**"
   ]
 }

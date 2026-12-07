@@ -17,7 +17,7 @@ import {
   SprintReadingContent,
   SprintWritingContent,
   SprintSpeakingContent
-} from '../types/sprintLibrary';
+} from '../../types/sprintLibrary';
 
 // Volume metadata topics for IELTS-style domain context
 const VOLUME_THEMES: Record<

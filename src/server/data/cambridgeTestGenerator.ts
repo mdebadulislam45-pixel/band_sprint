@@ -17,7 +17,7 @@ import {
   CambridgeReadingContent,
   CambridgeWritingContent,
   CambridgeSpeakingContent
-} from '../types/cambridgeLibrary';
+} from '../../types/cambridgeLibrary';
 
 // Volume metadata topics for IELTS-style domain context
 const VOLUME_THEMES: Record<

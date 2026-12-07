@@ -1,4 +1,4 @@
-import { MockExamSet } from '../mockExams';
+import { MockExamSet } from '../../../data/mockExams';
 
 export const CAMBRIDGE_17_SET: MockExamSet = {
   id: 'practice-17',

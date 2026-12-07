@@ -178,7 +178,7 @@ export async function exchangeGoogleCode(code: string, redirectUri: string): Pro
     throw new Error(`Google token exchange failed: ${tokenRes.status}`);
   }
 
-  const tokenData = await tokenRes.json();
+  const tokenData = (await tokenRes.json()) as { access_token?: string };
   if (!tokenData.access_token) {
     throw new Error('No access token returned from Google.');
   }
@@ -191,7 +191,13 @@ export async function exchangeGoogleCode(code: string, redirectUri: string): Pro
     throw new Error('Failed to retrieve user profile from Google.');
   }
 
-  const profile = await userRes.json();
+  const profile = (await userRes.json()) as {
+    sub: string;
+    email?: string;
+    name?: string;
+    picture?: string;
+    email_verified?: boolean | string;
+  };
   if (!profile.email) {
     throw new Error('Google account did not provide an email address.');
   }
@@ -218,7 +224,16 @@ export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoog
     throw new Error('Invalid or expired Google credential.');
   }
 
-  const payload = await verifyRes.json();
+  const payload = (await verifyRes.json()) as {
+    aud?: string;
+    iss?: string;
+    exp?: number | string;
+    sub: string;
+    email: string;
+    name?: string;
+    picture?: string;
+    email_verified?: boolean | string;
+  };
   if (allowedClientIds.length > 0 && payload.aud && !allowedClientIds.includes(payload.aud)) {
     throw new Error('Google token audience does not match BandSprint client ID.');
   }
@@ -502,7 +517,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
     if (!lookupRes.ok) {
       throw new Error('Firebase Identity Toolkit rejected the ID token.');
     }
-    const lookupData = await lookupRes.json();
+    const lookupData = (await lookupRes.json()) as { users?: Array<{ localId?: string }> };
     const account = lookupData?.users?.[0];
     if (!account || account.localId !== payload.sub) {
       throw new Error('Firebase Identity Toolkit account lookup mismatch.');

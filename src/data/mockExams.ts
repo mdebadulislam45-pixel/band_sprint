@@ -11,46 +11,13 @@ import { SPRINT_17_SET } from './mockData/sprintMock17';
 import { SPRINT_18_SET } from './mockData/sprintMock18';
 import { BC_PRACTICE_3_SET } from './mockData/bcPractice3';
 
-export interface QuestionItem {
-  id: number;
-  section: 'listening' | 'reading';
-  type: string;
-  prompt: string;
-  options?: string[];
-  correctAnswer: string;
-  acceptableAnswers?: string[];
-  explanation: string;
-  passage?: 1 | 2 | 3;
-}
-
-export interface ListeningSectionDetail {
-  sectionNumber: 1 | 2 | 3 | 4;
-  title: string;
-  isAvailable: boolean;
-  script?: string;
-  missingReason?: string;
-}
-
-export interface MockExamSet {
-  id: string;
-  title: string;
-  source: string;
-  badge: string;
-  level: string; // e.g. 'B1-B2', 'B2', 'B2-C1', 'C1'
-  format: 'Academic' | 'General Training';
-  listeningTitle: string;
-  listeningScript: string;
-  listeningSections?: Record<1 | 2 | 3 | 4, ListeningSectionDetail>;
-  audioSrc?: string;
-  readingTitle: string;
-  readingPassage: string;
-  writingPrompt: string;
-  task1Type?: 'chart' | 'table' | 'process' | 'letter' | 'map';
-  task1Prompt?: string;
-  task1Model?: string;
-  modelEssay: string;
-  questions: QuestionItem[];
-}
+import type {
+  QuestionItem,
+  ListeningSectionDetail,
+  MockExamSet,
+  SpeakingTopicSet,
+} from '../types/mockExam';
+export type { QuestionItem, ListeningSectionDetail, MockExamSet, SpeakingTopicSet };
 
 /**
  * Fallback helper to construct Listening Sections 1-4 for a set that ships
@@ -117,24 +84,7 @@ export function getExamListeningSection(
   };
 }
 
-export interface SpeakingTopicSet {
-  id: string;
-  topicName: string;
-  part1Questions: {
-    question: string;
-    examinerTip: string;
-  }[];
-  part2CueCard: {
-    prompt: string;
-    bulletPoints: string[];
-    followUp: string;
-    examinerTip: string;
-  };
-  part3Questions: {
-    question: string;
-    examinerTip: string;
-  }[];
-}
+
 
 // Complete Live Mock Examinations Registry (Original practice sets only for client build)
 // All 5 sets ship with full Listening Sections 1-4 scripts and 40 listening questions each.

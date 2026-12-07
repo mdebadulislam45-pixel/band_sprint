@@ -1,4 +1,4 @@
-import { MockExamSet } from '../mockExams';
+import { MockExamSet } from '../../../data/mockExams';
 
 const SECTION_1_SCRIPT = `International English Language Testing System. Listening Practice Simulation.
 Section 1. You will hear an engineering consultation between a municipal transport planner and a technical contractor inspecting an autonomous electric vehicle charging depot.

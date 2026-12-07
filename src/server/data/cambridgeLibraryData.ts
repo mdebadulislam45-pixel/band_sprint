@@ -14,10 +14,10 @@ import {
   CambridgeVolumeNumber,
   CambridgeTestNumber,
   CambridgeQuestionItem
-} from '../types/cambridgeLibrary';
+} from '../../types/cambridgeLibrary';
 import { getOrCreatePracticeTest, CAMBRIDGE_18_ACADEMIC_TEST_1_LISTENING } from './cambridgeTestGenerator';
-import { audioManager } from '../services/AudioManager';
-import { isListeningAnswerCorrect } from '../utils/listeningAnswerEvaluator';
+import { audioManager } from '../../services/AudioManager';
+import { isListeningAnswerCorrect } from '../../utils/listeningAnswerEvaluator';
 
 // ============================================================================
 // 1. VOLUMES 11–21 SIMULATION CATALOGUE

@@ -28,7 +28,7 @@ import {
 import { validateAcademicReadingExam, validateListeningExam, validateWritingExam, validateSpeakingExam, type ValidationResult } from './validationEngine.ts';
 import { serverDb, type AIDraftExam } from '../db.ts';
 import { analyticsService } from '../analytics.ts';
-import type { MockExamSet, ListeningSectionDetail, QuestionItem } from '../../data/mockExams.ts';
+import type { MockExamSet, ListeningSectionDetail, QuestionItem } from '../../types/mockExam.ts';
 
 /**
  * Converts an AI-generated Academic Reading Draft Exam into the standard MockExamSet interface.

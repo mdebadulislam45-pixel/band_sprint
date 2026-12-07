@@ -15,7 +15,7 @@ import {
   AdaptedWritingView,
   AdaptedSpeakingView,
   CanonicalURN
-} from '../../../types/contentRegistry';
+} from '../../../../types/contentRegistry';
 import {
   getCambridgeTestById,
   CAMBRIDGE_VOLUMES_CATALOGUE
@@ -25,7 +25,7 @@ import {
   CambridgeVolumeNumber,
   CambridgeEdition,
   CambridgeTestNumber
-} from '../../../types/cambridgeLibrary';
+} from '../../../../types/cambridgeLibrary';
 
 export class StaticCambridgeAdapter implements IContentAdapter {
   readonly adapterId = 'static_cambridge_adapter';

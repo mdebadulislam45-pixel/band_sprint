@@ -125,7 +125,12 @@ class BkashService {
         })
       });
 
-      const data = await response.json();
+      const data = (await response.json()) as {
+        statusCode?: string;
+        paymentID?: string;
+        bkashURL?: string;
+        statusMessage?: string;
+      };
       if (data.statusCode === '0000' && data.paymentID && data.bkashURL) {
         serverDb.updatePaymentOrderStatus(order.orderId, 'initiated', {
           providerPaymentId: data.paymentID
@@ -215,7 +220,14 @@ class BkashService {
         body: JSON.stringify({ paymentID: paymentId })
       });
 
-      const data = await response.json();
+      const data = (await response.json()) as {
+        statusCode?: string;
+        transactionStatus?: string;
+        paymentID?: string;
+        trxID?: string;
+        customerMsisdn?: string;
+        statusMessage?: string;
+      };
       if (data.statusCode === '0000' && data.transactionStatus === 'Completed') {
         const updateResult = serverDb.updatePaymentOrderStatus(order.orderId, 'completed', {
           providerPaymentId: data.paymentID,
@@ -273,7 +285,11 @@ class BkashService {
       throw new Error(`bKash token grant HTTP error: ${res.status}`);
     }
 
-    const data = await res.json();
+    const data = (await res.json()) as {
+      statusCode?: string;
+      id_token?: string;
+      statusMessage?: string;
+    };
     if (data.statusCode !== '0000' || !data.id_token) {
       throw new Error(data.statusMessage || 'Failed to grant bKash token');
     }

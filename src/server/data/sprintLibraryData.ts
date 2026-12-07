@@ -14,10 +14,10 @@ import {
   SprintVolumeNumber,
   SprintTestNumber,
   SprintQuestionItem
-} from '../types/sprintLibrary';
+} from '../../types/sprintLibrary';
 import { getOrCreatePracticeTest, SPRINT_18_ACADEMIC_TEST_1_LISTENING } from './sprintTestGenerator';
-import { audioManager } from '../services/AudioManager';
-import { isListeningAnswerCorrect } from '../utils/listeningAnswerEvaluator';
+import { audioManager } from '../../services/AudioManager';
+import { isListeningAnswerCorrect } from '../../utils/listeningAnswerEvaluator';
 
 // ============================================================================
 // 1. VOLUMES 11–21 SIMULATION CATALOGUE

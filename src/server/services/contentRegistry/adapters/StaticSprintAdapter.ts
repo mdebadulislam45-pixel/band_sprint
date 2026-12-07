@@ -15,7 +15,7 @@ import {
   AdaptedWritingView,
   AdaptedSpeakingView,
   CanonicalURN
-} from '../../../types/contentRegistry';
+} from '../../../../types/contentRegistry';
 import {
   getSprintTestById,
   CAMBRIDGE_VOLUMES_CATALOGUE
@@ -25,7 +25,7 @@ import {
   SprintVolumeNumber,
   SprintEdition,
   SprintTestNumber
-} from '../../../types/sprintLibrary';
+} from '../../../../types/sprintLibrary';
 
 export class StaticSprintAdapter implements IContentAdapter {
   readonly adapterId = 'static_sprint_adapter';
