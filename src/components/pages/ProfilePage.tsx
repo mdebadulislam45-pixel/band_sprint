@@ -36,6 +36,7 @@ import {
 import { soundManager } from '../../utils/audioEffects';
 import { logoutCandidate } from '../../services/authService';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
+import { setSavedExamDate } from '../../services/examDateStore';
 import { AccentAuditionModal } from '../audio/AccentAuditionModal';
 import { CommercialShowcaseModal } from '../commercial/CommercialShowcaseModal';
 import { TermsAndPrivacyModal } from '../commercial/TermsAndPrivacyModal';
@@ -168,6 +169,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     });
 
     if (updated) {
+      setSavedExamDate(editExamDate ? editExamDate : null);
       soundManager.playSuccess();
       setIsEditing(false);
       setNewPassword('');

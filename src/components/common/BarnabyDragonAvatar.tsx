@@ -312,7 +312,9 @@ export const BarnabyDragonAvatar: React.FC<BarnabyDragonAvatarProps> = ({
       data-paused={paused ? 'true' : 'false'}
       role="img"
       aria-label={`Barnaby — ${meta.ariaStatus}`}
-      className={`relative inline-flex items-center justify-center shrink-0 select-none ${SIZE_CLASSES[size]} ${FRAME_CLASSES[framed]} ${className}`}
+      className={`relative inline-flex items-center justify-center shrink-0 select-none ${
+        paused ? 'barnaby-anim-paused' : ''
+      } ${SIZE_CLASSES[size]} ${FRAME_CLASSES[framed]} ${className}`}
     >
       <div className="w-full h-full">
         <BarnabyRig
@@ -331,6 +333,8 @@ export const BarnabyDragonAvatar: React.FC<BarnabyDragonAvatarProps> = ({
           }
           facingDirection={facing === 'left' ? 'left' : 'right'}
           isSpeaking={isSpeaking && !paused}
+          isSleeping={resolvedState === 'sleeping'}
+          paused={paused}
           interactive={!paused}
           lightweightBadge={size === 'xs' || size === 'sm'}
           testId={`${testId}-rig`}

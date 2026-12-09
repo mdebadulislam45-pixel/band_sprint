@@ -106,21 +106,16 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const partStartIdx = (activePart - 1) * 10;
   const partEndIdx = Math.min(allQuestions.length - 1, partStartIdx + 9);
 
-  // Suppress floating companion strictly during active exam room
+  // Suppress floating companion throughout entire exam room lifecycle
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (stage === 'active') {
-      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = true;
-      window.dispatchEvent(new CustomEvent('barnaby-float-hide'));
-    } else {
-      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
-      window.dispatchEvent(new CustomEvent('barnaby-float-show'));
-    }
+    (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = true;
+    window.dispatchEvent(new CustomEvent('barnaby-float-hide'));
     return () => {
       (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
       window.dispatchEvent(new CustomEvent('barnaby-float-show'));
     };
-  }, [stage]);
+  }, []);
 
   // Cleanup audio when unmounting
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { loadExamSetup } from './examSetupService';
+import { getExamDateSnapshot } from './examDateStore';
 import { loadOnboardingSurvey } from './onboardingSurveyStore';
 import { loadDiagnosticResult } from './diagnosticResultStore';
 import { getMistakes } from '../utils/vaultStorage';
@@ -518,15 +519,7 @@ export function getStudentContextSnapshot(currentPage = '/'): StudentContextSnap
       ? 'General Training'
       : 'Academic';
 
-  let daysUntilExam: number | null = null;
-  const dateStr = studentProfile?.progress?.examDate || setup.examDate || survey?.examDate || null;
-  if (dateStr) {
-    const diffMs = new Date(`${dateStr}T00:00:00`).getTime() - Date.now();
-    const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-    if (Number.isFinite(days) && days >= 0 && days <= 730) {
-      daysUntilExam = days;
-    }
-  }
+  const daysUntilExam = getExamDateSnapshot(studentProfile).daysRemaining;
 
   return {
     userId,

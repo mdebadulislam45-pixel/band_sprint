@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { soundManager } from '../../utils/audioEffects';
 import { UserProfile } from '../../types';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { useExamDate } from '../../services/examDateStore';
 import { PrintablePracticeReportModal } from '../reports/PrintablePracticeReportModal';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import {
@@ -84,19 +85,25 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const [activeTab, setActiveTab] = useState<ProgressTab>(initialTab);
   const [showPrintReport, setShowPrintReport] = useState(false);
   const [sprintState, setSprintState] = useState(() => loadDailySprintProgress());
-  const diagnostic = loadDiagnosticResult();
+  const [diagnostic, setDiagnostic] = useState(() => loadDiagnosticResult());
+  const examDateSnapshot = useExamDate(user);
 
   React.useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
 
   React.useEffect(() => {
-    const syncSprint = () => setSprintState(loadDailySprintProgress());
+    const syncSprint = () => {
+      setSprintState(loadDailySprintProgress());
+      setDiagnostic(loadDiagnosticResult());
+    };
     window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, syncSprint);
     window.addEventListener('bandsprint_cloud_sync_updated', syncSprint);
+    window.addEventListener('bandsprint_diagnostic_saved', syncSprint);
     return () => {
       window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, syncSprint);
       window.removeEventListener('bandsprint_cloud_sync_updated', syncSprint);
+      window.removeEventListener('bandsprint_diagnostic_saved', syncSprint);
     };
   }, []);
 
@@ -250,7 +257,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         </div>
 
         {/* Clean Tabular Summary Strip */}
-        <div className="pt-4 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="pt-4 border-t border-white/15 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
           <div>
             <div className="text-[10px] font-mono uppercase tracking-wider text-[#EEF3F1]/65">
               Target Band
@@ -266,6 +273,15 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             </div>
             <div className="font-mono font-bold text-base text-white tabular-nums">
               {overallBand !== null ? <AnimatedNumber value={overallBand} decimals={1} /> : 'Not assessed'}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[10px] font-mono uppercase tracking-wider text-[#EEF3F1]/65">
+              Exam Countdown
+            </div>
+            <div className="font-semibold text-sm sm:text-base text-white tabular-nums">
+              {examDateSnapshot.statusLabel}
             </div>
           </div>
 
@@ -388,7 +404,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             />
 
             <ExamReadinessCurveCard
-              examDate={user?.progress?.examDate || diagnostic?.examDate || null}
+              examDate={examDateSnapshot.examDate}
               currentBand={overallBand}
               targetBand={targetBand}
               streakDays={streakDays}

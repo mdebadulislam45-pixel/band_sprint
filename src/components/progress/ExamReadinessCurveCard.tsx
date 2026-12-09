@@ -1,6 +1,10 @@
 import React, { useMemo } from 'react';
 import { Calendar, Compass, ArrowUpRight } from 'lucide-react';
 import {
+  calculateDaysUntilExam,
+  formatExamDateLabel,
+} from '../../services/examDateStore';
+import {
   Area,
   AreaChart,
   CartesianGrid,
@@ -37,14 +41,7 @@ export function computeExamRunwayPlan(params: {
   const target = Math.max(5.5, Math.min(9.0, params.targetBand || 7.5));
   const baseline = params.currentBand !== null ? params.currentBand : Math.max(5.5, target - 1.0);
 
-  let daysUntil: number | null = null;
-  if (params.examDate) {
-    const parsed = new Date(params.examDate);
-    if (!Number.isNaN(parsed.getTime())) {
-      const diffMs = parsed.getTime() - Date.now();
-      daysUntil = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-    }
-  }
+  const daysUntil = calculateDaysUntilExam(params.examDate ?? null);
 
   let phaseName: ExamRunwayPlan['phaseName'] = 'Foundation Build';
   let mockRatioPct = 25;
@@ -143,6 +140,8 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
     [examDate, currentBand, targetBand, streakDays]
   );
 
+  const formattedExamDate = formatExamDateLabel(examDate ?? null);
+
   return (
     <section
       data-testid="exam-readiness-curve-card"
@@ -160,8 +159,10 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
           </div>
           <h3 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
             {plan.daysUntilExam !== null
-              ? `${plan.daysUntilExam} days to Exam Day — auto-calibrated study split`
-              : '30-Day Default Readiness Runway — set your Exam Date to recalibrate'}
+              ? `${formattedExamDate} (${plan.daysUntilExam}d left) — auto-calibrated study split`
+              : examDate
+              ? `${formattedExamDate} (Passed) — 30-day default readiness runway`
+              : 'Exam Date: Not scheduled — 30-day default readiness runway'}
           </h3>
           <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed max-w-2xl">
             {plan.strategyNote}

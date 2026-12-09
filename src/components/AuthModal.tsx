@@ -37,6 +37,7 @@ import {
   importUserData,
   describeExamHistoryDisplay
 } from '../utils/userStorage';
+import { getExamDateSnapshot } from '../services/examDateStore';
 import { soundManager } from '../utils/audioEffects';
 import { handleGoogleSignInAction } from '../utils/googleAuth';
 import { GoogleSignInModal } from './auth/GoogleSignInModal';
@@ -395,13 +396,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const completedCount = activeUser?.progress.completedModules.length || 0;
   const completionPercentage = Math.round((completedCount / allModulesList.length) * 100);
 
-  let daysUntilExam = null;
-  if (activeUser?.progress.examDate) {
-    const examTime = new Date(activeUser.progress.examDate).getTime();
-    const now = Date.now();
-    const diff = Math.ceil((examTime - now) / (1000 * 3600 * 24));
-    if (diff >= 0) daysUntilExam = diff;
-  }
+  const examDateSnapshot = getExamDateSnapshot(activeUser);
+  const daysUntilExam = examDateSnapshot.daysRemaining;
 
   return (
     <div
@@ -526,10 +522,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <Clock className="w-3.5 h-3.5 text-amber-600" />
                 </div>
                 <div className="font-mono text-2xl font-black text-amber-950 dark:text-amber-100 mt-1">
-                  {daysUntilExam !== null ? `${daysUntilExam}d` : 'Set Date'}
+                  {daysUntilExam !== null ? `${daysUntilExam}d` : 'Not scheduled'}
                 </div>
                 <span className="text-[10px] text-amber-800 dark:text-amber-300 font-medium truncate block">
-                  {activeUser.progress.examDate || 'No date set'}
+                  {examDateSnapshot.formattedDate}
                 </span>
               </div>
 

@@ -143,8 +143,13 @@ export function loadOnboardingSurvey(): OnboardingSurveyData | null {
       targetBand: Math.min(9, Math.max(5.5, Math.round(parsed.targetBand * 2) / 2)),
       weakestSkill: parsed.weakestSkill || 'speaking',
       coachingPainPoint: parsed.coachingPainPoint || 'slow_feedback',
-      examTimeline: parsed.examTimeline || '60_days',
-      examDate: parsed.examDate || computeExamDateFromTimeline(parsed.examTimeline || '60_days'),
+      examTimeline: parsed.examTimeline || 'undecided',
+      examDate:
+        parsed.examDate !== undefined
+          ? parsed.examDate
+          : parsed.examTimeline
+          ? computeExamDateFromTimeline(parsed.examTimeline)
+          : null,
       dailyMinutes: ([15, 30, 45, 60].includes(Number(parsed.dailyMinutes))
         ? parsed.dailyMinutes
         : 30) as 15 | 30 | 45 | 60,
@@ -166,7 +171,7 @@ export function saveOnboardingSurvey(data: OnboardingSurveyData): void {
       ...existingSetup,
       examMode: data.examTrack,
       targetBand: data.targetBand,
-      examDate: data.examDate || existingSetup.examDate
+      examDate: data.examDate !== undefined ? data.examDate : existingSetup.examDate
     });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('bandsprint_onboarding_survey_saved', { detail: data }));

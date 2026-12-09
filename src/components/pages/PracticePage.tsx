@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Headphones,
   BookOpen,
@@ -16,11 +16,10 @@ import {
 import { audioManager } from '../../services/AudioManager';
 import { ExamSetup } from '../cdielts/ExamSetup';
 import {
-  daysUntilExam,
-  formatExamDate,
   loadExamSetup,
   type ExamSetup as ExamSetupData
 } from '../../services/examSetupService';
+import { subscribeToExamDate, useExamDate } from '../../services/examDateStore';
 
 interface PracticeItem {
   id: string;
@@ -91,9 +90,15 @@ const EXAM_AND_DRILL_ROOMS: PracticeItem[] = [
 export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate }) => {
   const [setup, setSetup] = useState<ExamSetupData>(() => loadExamSetup());
   const [isSetupOpen, setIsSetupOpen] = useState(false);
-  const daysLeft = daysUntilExam(setup.examDate);
+  const examDateSnapshot = useExamDate();
 
   const refreshSetup = () => setSetup(loadExamSetup());
+
+  useEffect(() => {
+    return subscribeToExamDate(() => {
+      setSetup(loadExamSetup());
+    });
+  }, []);
 
   const renderCard = (item: PracticeItem) => {
     const Icon = item.icon;
@@ -203,9 +208,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate }) => {
               Exam Countdown
             </div>
             <div className="font-semibold text-sm text-white tabular-nums">
-              {setup.examDate
-                ? `${formatExamDate(setup.examDate)}${daysLeft !== null ? ` (${daysLeft}d)` : ''}`
-                : 'Not scheduled'}
+              {examDateSnapshot.statusLabel}
             </div>
           </div>
 

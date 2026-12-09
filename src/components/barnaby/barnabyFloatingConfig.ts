@@ -51,7 +51,9 @@ export type BarnabyCssAnimationClass =
   | 'barnaby-rig-breathe-slow'
   | 'barnaby-rig-nod'
   | 'barnaby-rig-wing-left'
-  | 'barnaby-rig-wing-right';
+  | 'barnaby-rig-wing-right'
+  | 'barnaby-natural-ear-twitch'
+  | 'barnaby-natural-head-tilt';
 
 export type BarnabyNaturalMotion = 'breathe' | 'ear_twitch' | 'head_tilt';
 
@@ -63,8 +65,8 @@ export interface NaturalMotionSpec {
 }
 
 export const NATURAL_MOTION_POOL: readonly NaturalMotionSpec[] = [
-  { id: 'ear_twitch', cssClass: 'barnaby-natural-ear-twitch', durationMs: 460, weight: 52 },
-  { id: 'head_tilt', cssClass: 'barnaby-natural-head-tilt', durationMs: 1680, weight: 48 },
+  { id: 'ear_twitch', cssClass: 'barnaby-natural-ear-twitch', durationMs: 900, weight: 52 },
+  { id: 'head_tilt', cssClass: 'barnaby-natural-head-tilt', durationMs: 2200, weight: 48 },
 ];
 
 export const NATURAL_MOTION_CLASS_MAP: Record<BarnabyNaturalMotion, string> = {
@@ -103,10 +105,12 @@ export interface IdleMicroActionSpec {
 }
 
 export const IDLE_MICRO_ACTION_POOL: readonly IdleMicroActionSpec[] = [
-  { id: 'eye_blink', cssClass: '', durationMs: 1850, weight: 32 },
-  { id: 'gentle_breathe', cssClass: 'barnaby-rig-breathe-slow', durationMs: 3200, weight: 28 },
-  { id: 'curious_nod', cssClass: 'barnaby-rig-nod', durationMs: 2400, weight: 18 },
-  { id: 'soft_float', cssClass: 'animate-barnaby-float', durationMs: 3800, weight: 22 },
+  { id: 'eye_blink', cssClass: '', durationMs: 1850, weight: 26 },
+  { id: 'gentle_breathe', cssClass: 'barnaby-rig-breathe-slow', durationMs: 5200, weight: 22 },
+  { id: 'curious_nod', cssClass: 'barnaby-rig-nod', durationMs: 2400, weight: 16 },
+  { id: 'soft_float', cssClass: 'animate-barnaby-float', durationMs: 3600, weight: 16 },
+  { id: 'wing_shift_left', cssClass: 'barnaby-natural-ear-twitch', durationMs: 900, weight: 10 },
+  { id: 'wing_shift_right', cssClass: 'barnaby-natural-head-tilt', durationMs: 2200, weight: 10 },
 ];
 
 export const IDLE_MICRO_ACTION_MAP: Record<BarnabyIdleMicroAction, BarnabyCssAnimationClass> = {
@@ -115,8 +119,8 @@ export const IDLE_MICRO_ACTION_MAP: Record<BarnabyIdleMicroAction, BarnabyCssAni
   gentle_breathe: 'barnaby-rig-breathe-slow',
   wing_tap: '',
   curious_nod: 'barnaby-rig-nod',
-  wing_shift_left: '',
-  wing_shift_right: '',
+  wing_shift_left: 'barnaby-natural-ear-twitch',
+  wing_shift_right: 'barnaby-natural-head-tilt',
   soft_float: 'animate-barnaby-float',
 };
 

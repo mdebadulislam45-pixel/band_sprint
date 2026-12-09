@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { audioService } from '../services/audioService';
+import {
+  BARNABY_AUDIO_RMS_EVENT,
+  BARNABY_VOICE_LABEL_EVENT,
+  classifySpectrumToViseme,
+  decodeAudioRmsEnvelope,
+  emitBarnabyAudioRms,
+  emitBarnabyVoiceLabel,
+  sampleAudioEnvelopeAtTime,
+  type BarnabyAudioRmsDetail,
+  type BarnabyFiveViseme,
+  type DecodedAudioRmsEnvelope,
+} from '../utils/barnabyAudioEvents';
 
-export type BarnabyFiveViseme =
-  | 'rest'
-  | 'open-ah'
-  | 'round-oh'
-  | 'wide-ee'
-  | 'soft-consonant';
+export type { BarnabyAudioRmsDetail, BarnabyFiveViseme };
+export {
+  BARNABY_AUDIO_RMS_EVENT,
+  BARNABY_VOICE_LABEL_EVENT,
+  emitBarnabyAudioRms,
+  emitBarnabyVoiceLabel,
+};
 
 /** Granular 8-step mouth shape index driven by amplitude bands + Web Speech onboundary phonemes */
 export type BarnabyMouthShapeIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -195,25 +208,7 @@ export interface UseBarnabyLipSyncResult {
   voiceLabel: string | null;
 }
 
-/** Custom event so any external audio player in BandSprint can feed RMS amplitude to Barnaby */
-export const BARNABY_AUDIO_RMS_EVENT = 'bandsprint_barnaby_audio_rms';
-
-export function emitBarnabyAudioRms(rms: number, active: boolean): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent(BARNABY_AUDIO_RMS_EVENT, { detail: { rms, active } })
-  );
-}
-
-/** Custom event carrying Barnaby's verified voice telemetry label */
-export const BARNABY_VOICE_LABEL_EVENT = 'bandsprint_barnaby_voice_label';
-
-export function emitBarnabyVoiceLabel(voiceLabel: string | null, active: boolean): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent(BARNABY_VOICE_LABEL_EVENT, { detail: { voiceLabel, active } })
-  );
-}
+// Audio RMS and voice-label event constants/emitters are imported & re-exported above.
 
 const INITIAL_LIP_SYNC_STATE: BarnabyLipSyncState = {
   isSpeaking: false,
@@ -333,46 +328,7 @@ function buildWordVisemeTimeline(wordSlice: string): BoundaryPhonemeCue[] {
   return cues;
 }
 
-/**
- * Classifies live AnalyserNode time-domain RMS + spectral bands into 5 visemes.
- */
-function classifySpectrumToViseme(
-  rms: number,
-  freqBins: Uint8Array
-): BarnabyFiveViseme {
-  if (rms < 0.055) return 'rest';
-  if (rms < 0.17) return 'soft-consonant';
-
-  // Low formant energy (F1 ~ bins 1..5), mid formant (bins 6..12), bright F2/F3 (bins 13..24)
-  let low = 0;
-  let mid = 0;
-  let high = 0;
-  const maxBin = Math.min(freqBins.length, 26);
-  for (let i = 1; i < maxBin; i++) {
-    const val = freqBins[i];
-    if (i <= 5) low += val;
-    else if (i <= 12) mid += val;
-    else high += val;
-  }
-
-  const lowAvg = low / 5;
-  const midAvg = mid / 7;
-  const highAvg = high / Math.max(1, maxBin - 13);
-
-  // High F2/F3 spread relative to low F1 => 'wide-ee'
-  if (highAvg > lowAvg * 0.72 && highAvg > 38) {
-    return 'wide-ee';
-  }
-  // Strong rounded low F1 without wide upper spread => 'round-oh'
-  if (lowAvg > midAvg * 1.18 && lowAvg > 65) {
-    return 'round-oh';
-  }
-  // Strong mid/open F1 => 'open-ah'
-  if (rms >= 0.24) {
-    return 'open-ah';
-  }
-  return 'soft-consonant';
-}
+// classifySpectrumToViseme imported from ../utils/barnabyAudioEvents
 
 function shapeSpecToTargets(spec: BarnabyMouthShapeSpec, rms: number) {
   const amp = Math.max(0, Math.min(1, rms));
@@ -418,6 +374,7 @@ export function useBarnabyLipSync(
   const rafRef = useRef<number>(0);
   const safetyTimerRef = useRef<number | null>(null);
   const sessionIdRef = useRef<number>(0);
+  const decodedEnvelopeRef = useRef<DecodedAudioRmsEnvelope | null>(null);
 
   const callbacksRef = useRef({ onSpeakingChange, onLipSyncChange });
   callbacksRef.current = { onSpeakingChange, onLipSyncChange };
@@ -437,6 +394,7 @@ export function useBarnabyLipSync(
     smoothedCheek: 0,
     smoothedStress: 0,
     externalRms: 0,
+    externalViseme: 'rest' as BarnabyFiveViseme,
     externalActive: false,
     lastSyllableTime: 0,
   });
@@ -446,6 +404,7 @@ export function useBarnabyLipSync(
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     }
+    decodedEnvelopeRef.current = null;
     const s = synthStateRef.current;
     s.boundaryBoost = 0;
     s.stressBoost = 0;
@@ -459,6 +418,8 @@ export function useBarnabyLipSync(
     s.smoothedRound = 0;
     s.smoothedCheek = 0;
     s.smoothedStress = 0;
+    s.externalRms = 0;
+    s.externalViseme = 'rest';
 
     setLipSync(INITIAL_LIP_SYNC_STATE);
     callbacksRef.current.onLipSyncChange?.(INITIAL_LIP_SYNC_STATE);
@@ -549,71 +510,89 @@ export function useBarnabyLipSync(
         analyser.getByteFrequencyData(freqBins);
         targetViseme = classifySpectrumToViseme(rawRms, freqBins);
 
+        // If hardware/CORS output yields flat zeroes on analyser while decoded PCM envelope has real speech energy,
+        // read true acoustic waveform amplitude directly from the decoded audio buffer at currentTime.
+        if (
+          rmsVal < 0.002 &&
+          decodedEnvelopeRef.current &&
+          audioEl &&
+          isFinite(audioEl.currentTime)
+        ) {
+          const sampled = sampleAudioEnvelopeAtTime(
+            decodedEnvelopeRef.current,
+            audioEl.currentTime
+          );
+          rawRms = sampled.rms;
+          targetViseme = sampled.viseme;
+        }
+
         if (rawRms > s.smoothedRms + 0.14 && now - s.lastSyllableTime > 260) {
           s.stressBoost = Math.min(1, 0.65 + rawRms * 0.35);
           s.lastSyllableTime = now;
         }
       } else if (sourceMode === 'audio') {
-        // Gentle cadence fallback ONLY while HTMLAudioElement is actively playing without AudioContext
-        const wave =
-          0.24 +
-          0.2 * Math.abs(Math.sin(now * 0.0145)) +
-          0.14 * Math.abs(Math.sin(now * 0.023 + 0.9));
-        rawRms = Math.min(1, wave);
-        const phaseMod = Math.sin(now * 0.0135);
-        targetViseme =
-          wave > 0.5
-            ? 'open-ah'
-            : phaseMod < -0.45
-            ? 'round-oh'
-            : wave > 0.32
-            ? 'wide-ee'
-            : 'soft-consonant';
-        if (wave > 0.52 && now - s.lastSyllableTime > 340) {
-          s.stressBoost = 0.8;
-          s.lastSyllableTime = now;
+        if (decodedEnvelopeRef.current && audioEl && isFinite(audioEl.currentTime)) {
+          const sampled = sampleAudioEnvelopeAtTime(
+            decodedEnvelopeRef.current,
+            audioEl.currentTime
+          );
+          rawRms = sampled.rms;
+          targetViseme = sampled.viseme;
+          if (rawRms > s.smoothedRms + 0.14 && now - s.lastSyllableTime > 260) {
+            s.stressBoost = Math.min(1, 0.65 + rawRms * 0.35);
+            s.lastSyllableTime = now;
+          }
+        } else {
+          rawRms = 0;
+          targetViseme = 'rest';
         }
       } else if (sourceMode === 'external') {
-        rawRms = Math.min(1, Math.max(0, s.externalRms));
-        const phaseMod = Math.sin(now * 0.019);
-        targetViseme =
-          rawRms < 0.06
-            ? 'rest'
-            : rawRms < 0.18
-            ? 'soft-consonant'
-            : phaseMod > 0.35
-            ? 'wide-ee'
-            : phaseMod < -0.35
-            ? 'round-oh'
-            : 'open-ah';
-        if (rawRms > 0.45 && now - s.lastSyllableTime > 320) {
-          s.stressBoost = Math.min(1, rawRms * 0.85);
+        rawRms = s.externalActive ? Math.min(1, Math.max(0, s.externalRms)) : 0;
+        if (rawRms < 0.055) {
+          targetViseme = 'rest';
+        } else if (s.externalViseme !== 'rest') {
+          targetViseme = s.externalViseme;
+        } else {
+          targetViseme =
+            rawRms < 0.17 ? 'soft-consonant' : rawRms >= 0.24 ? 'open-ah' : 'soft-consonant';
+        }
+        if (rawRms > s.smoothedRms + 0.14 && now - s.lastSyllableTime > 260) {
+          s.stressBoost = Math.min(1, 0.65 + rawRms * 0.35);
           s.lastSyllableTime = now;
         }
       } else {
-        // Web Speech API speech_synthesis mode: advance queued sub-word onboundary phoneme indices
-        s.boundaryBoost *= Math.pow(0.08, dt);
-        let activeCueAmp = 0.25;
+        // Web Speech API speech_synthesis mode: driven strictly by real word/boundary phoneme cues (no fixed-rate sine wave)
+        s.boundaryBoost *= Math.pow(0.05, dt);
+        let activeCueAmp = 0;
+        let withinWordWindow = false;
         if (s.wordCueQueue.length > 0 && s.boundaryOriginTs > 0) {
           const elapsedInWord = Math.max(0, now - s.boundaryOriginTs);
-          let chosenCue = s.wordCueQueue[0];
-          for (let i = 0; i < s.wordCueQueue.length; i++) {
-            if (elapsedInWord >= s.wordCueQueue[i].atMs) {
-              chosenCue = s.wordCueQueue[i];
-            } else {
-              break;
+          const lastCueAtMs = s.wordCueQueue[s.wordCueQueue.length - 1]?.atMs ?? 0;
+          if (elapsedInWord <= lastCueAtMs + 165) {
+            withinWordWindow = true;
+            let chosenCue = s.wordCueQueue[0];
+            for (let i = 0; i < s.wordCueQueue.length; i++) {
+              if (elapsedInWord >= s.wordCueQueue[i].atMs) {
+                chosenCue = s.wordCueQueue[i];
+              } else {
+                break;
+              }
             }
+            s.currentViseme = chosenCue.viseme;
+            activeCueAmp = chosenCue.ampBias;
+          } else {
+            s.currentViseme = 'rest';
           }
-          s.currentViseme = chosenCue.viseme;
-          activeCueAmp = chosenCue.ampBias;
         }
-        const syllableWave =
-          0.22 +
-          0.2 * Math.abs(Math.sin(now * 0.0173)) +
-          0.14 * Math.abs(Math.sin(now * 0.0289 + 1.1));
-        rawRms = Math.min(1, Math.max(s.boundaryBoost * activeCueAmp + 0.18, syllableWave));
+        rawRms = withinWordWindow ? Math.min(1, Math.max(0, s.boundaryBoost * activeCueAmp)) : 0;
         targetViseme =
-          s.currentViseme !== 'rest' ? s.currentViseme : rawRms > 0.32 ? 'open-ah' : 'soft-consonant';
+          rawRms < 0.055
+            ? 'rest'
+            : s.currentViseme !== 'rest'
+            ? s.currentViseme
+            : rawRms > 0.32
+            ? 'open-ah'
+            : 'soft-consonant';
       }
 
       s.stressBoost *= Math.pow(0.035, dt);
@@ -657,10 +636,15 @@ export function useBarnabyLipSync(
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onExternalRms = (e: Event) => {
-      const detail = (e as CustomEvent<{ rms?: number; active?: boolean }>).detail;
+      const detail = (e as CustomEvent<BarnabyAudioRmsDetail>).detail;
       if (!detail) return;
       const s = synthStateRef.current;
-      s.externalRms = typeof detail.rms === 'number' ? detail.rms : 0;
+      s.externalRms = typeof detail.rms === 'number' ? Math.max(0, Math.min(1, detail.rms)) : 0;
+      if (detail.viseme) {
+        s.externalViseme = detail.viseme;
+      } else if (s.externalRms < 0.055) {
+        s.externalViseme = 'rest';
+      }
       if (detail.active && !s.externalActive) {
         s.externalActive = true;
         callbacksRef.current.onSpeakingChange?.(true);
@@ -845,6 +829,13 @@ export function useBarnabyLipSync(
 
       const playResolvedAudio = (audioSrc: string, resolvedVoiceLabel: string) => {
         if (mySessionId !== sessionIdRef.current || !audio) return;
+
+        decodedEnvelopeRef.current = null;
+        void decodeAudioRmsEnvelope(audioSrc, audioCtxRef.current).then((envelope) => {
+          if (mySessionId === sessionIdRef.current && envelope) {
+            decodedEnvelopeRef.current = envelope;
+          }
+        });
 
         voiceLabelRef.current = resolvedVoiceLabel;
         setVoiceLabel(resolvedVoiceLabel);

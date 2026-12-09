@@ -14,6 +14,7 @@ import { UserProfile } from '../types';
 import { audioManager } from '../services/AudioManager';
 import { sanitizeCandidateName } from '../utils/nameSanitizer';
 import { loadDiagnosticResult } from '../services/diagnosticResultStore';
+import { useExamDate } from '../services/examDateStore';
 import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
 import { AIWeaknessDetector } from './home/AIWeaknessDetector';
 import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
@@ -140,27 +141,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     };
   }, []);
 
+  const examDateSnapshot = useExamDate(user);
   const targetBand = diagnostic?.targetBand || user?.progress?.targetBand || survey?.targetBand || 7.5;
-  const testDate = diagnostic?.examDate || user?.progress?.examDate || survey?.examDate || '';
   const activeSession = user?.progress?.activeSession;
   const intendedFormat =
     examMode || diagnostic?.examType || user?.progress?.intendedFormat || survey?.examTrack || 'Academic';
   const surveyWeakest = user?.progress?.weakestSkill || survey?.weakestSkill || null;
   const dailyPaceMins = diagnostic?.dailyMinutes || user?.progress?.dailyMinutes || survey?.dailyMinutes || 30;
-
-  // Calculate days remaining until exam
-  const daysRemaining = useMemo(() => {
-    if (!testDate) return 42;
-    try {
-      const exam = new Date(testDate);
-      const now = new Date();
-      const diff = exam.getTime() - now.getTime();
-      const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
-      return isNaN(days) || days < 0 ? 42 : days;
-    } catch {
-      return 42;
-    }
-  }, [testDate]);
+  const daysRemaining = examDateSnapshot.daysRemaining;
 
   const normalizedDiagnostic = useMemo(
     () => normalizeCompletedDiagnosticScores(diagnostic),
@@ -444,10 +432,32 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   <Calendar className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
                   <span>Exam Day</span>
                 </div>
-                <div className="text-lg font-bold text-[#F4A62A] font-mono tabular-nums mt-0.5">
-                  <AnimatedNumber value={daysRemaining} decimals={0} suffix="d" />
-                </div>
-                <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap">Days left</div>
+                {examDateSnapshot.examDate && examDateSnapshot.daysRemaining !== null ? (
+                  <>
+                    <div className="text-lg font-bold text-[#F4A62A] font-mono tabular-nums mt-0.5">
+                      <AnimatedNumber value={examDateSnapshot.daysRemaining} decimals={0} suffix="d" />
+                    </div>
+                    <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap truncate">
+                      {examDateSnapshot.formattedDate}
+                    </div>
+                  </>
+                ) : examDateSnapshot.examDate ? (
+                  <>
+                    <div className="text-sm sm:text-base font-bold text-[#F4A62A] font-mono mt-0.5">
+                      Passed
+                    </div>
+                    <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap truncate">
+                      {examDateSnapshot.formattedDate}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-sm sm:text-base font-bold text-[#F4A62A] mt-0.5 whitespace-nowrap">
+                      Not scheduled
+                    </div>
+                    <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap">Tap to set</div>
+                  </>
+                )}
               </button>
             </StaggerItem>
           </StaggerGroup>

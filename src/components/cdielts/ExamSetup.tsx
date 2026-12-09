@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   CalendarDays,
@@ -70,6 +70,14 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
   const [setup, setSetup] = useState<ExamSetupData>(() => loadExamSetup());
   const [hasDate, setHasDate] = useState<boolean>(() => loadExamSetup().examDate !== null);
 
+  useEffect(() => {
+    if (isOpen) {
+      const fresh = loadExamSetup();
+      setSetup(fresh);
+      setHasDate(fresh.examDate !== null);
+    }
+  }, [isOpen]);
+
   const daysLeft = useMemo(() => daysUntilExam(setup.examDate), [setup.examDate]);
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
@@ -95,6 +103,12 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
     setHasDate(wantDate);
     if (!wantDate) update({ examDate: null });
     else if (!setup.examDate) update({ examDate: new Date(Date.now() + 42 * 86400000).toISOString().split('T')[0] });
+  };
+
+  const saveOnly = () => {
+    soundManager.playSuccess();
+    saveExamSetup(setup);
+    onClose();
   };
 
   const startExam = () => {
@@ -383,15 +397,25 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </section>
 
         {/* Start */}
-        <div className="sticky bottom-4">
-          <button
-            type="button"
-            onClick={startExam}
-            className="w-full min-h-[54px] px-6 py-3.5 rounded-2xl bg-[#F4A62A] hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg transition flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
-          >
-            <Play className="w-4 h-4 fill-slate-950" />
-            Start my exam — Band {setup.targetBand.toFixed(1)} · {setup.examMode}
-          </button>
+        <div className="sticky bottom-4 space-y-2">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              onClick={saveOnly}
+              className="sm:w-auto min-h-[54px] px-5 py-3.5 rounded-2xl bg-white dark:bg-[#11201E] hover:bg-slate-100 dark:hover:bg-[#182C29] text-[#0F4C45] dark:text-[#6EE7B7] border-2 border-[#0F4C45]/30 dark:border-[#1F8A70] font-bold text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Check className="w-4 h-4" />
+              Save setup
+            </button>
+            <button
+              type="button"
+              onClick={startExam}
+              className="flex-1 min-h-[54px] px-6 py-3.5 rounded-2xl bg-[#F4A62A] hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg transition flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-slate-950" />
+              Start my exam — Band {setup.targetBand.toFixed(1)} · {setup.examMode}
+            </button>
+          </div>
           <p className="text-center text-[11px] text-slate-500 mt-2">
             Your setup is saved — Barnaby will use it to guide you inside the exam.
           </p>

@@ -23,7 +23,7 @@ export interface AISmartCoachCardProps {
   examTrack: 'Academic' | 'General Training';
   currentBand: number | null;
   targetBand: number;
-  daysRemaining: number;
+  daysRemaining: number | null;
   weakestSkill: string | null;
   unresolvedMistakes: number;
   topMistakeTopics: string[];
@@ -191,7 +191,8 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
             </span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">
-              Target Band {targetBand.toFixed(1)} · {daysRemaining}d left
+              Target Band {targetBand.toFixed(1)} ·{' '}
+              {daysRemaining !== null ? `${daysRemaining}d left` : 'Not scheduled'}
             </span>
             {weakestSkill && (
               <>

@@ -1,5 +1,14 @@
 import { loadDiagnosticResult } from '../services/diagnosticResultStore';
 import { MOCK_EXAM_SETS } from '../data/mockExams';
+import { getActiveUser, saveUser } from '../utils/userStorage';
+import {
+  EXAM_SETUP_STORAGE_KEY,
+  calculateDaysUntilExam,
+  formatExamDateLabel,
+  getSavedExamDate,
+  isValidExamDateString,
+  notifyExamDateUpdated,
+} from './examDateStore';
 
 export type ExamMode = 'Academic' | 'General Training';
 export type ExamScope = 'full' | 'listening' | 'reading' | 'writing' | 'speaking';
@@ -14,7 +23,7 @@ export interface ExamSetup {
   scope: ExamScope;
 }
 
-export const EXAM_SETUP_STORAGE_KEY = 'bandsprint_exam_setup_v1';
+export { EXAM_SETUP_STORAGE_KEY };
 
 export const AIM_BANDS: number[] = [4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9];
 
@@ -26,12 +35,6 @@ export const MODULE_TIMINGS: Record<ExamScope, { label: string; minutes: string 
   speaking: { label: 'Speaking only', minutes: '11–14 min · Part 1, Part 2 & Part 3' },
 };
 
-/**
- * APPROXIMATE raw-score conversions for Listening & Academic Reading
- * (correct answers out of 40). These are the widely published approximate
- * conversions — they are a study guide, NOT official IELTS scores.
- * General Training Reading uses a slightly different scale.
- */
 export const BAND_RAW_SCORE: Record<number, { min: number; max: number }> = {
   4: { min: 10, max: 12 },
   4.5: { min: 13, max: 15 },
@@ -46,7 +49,6 @@ export const BAND_RAW_SCORE: Record<number, { min: number; max: number }> = {
   9: { min: 39, max: 40 },
 };
 
-/** e.g. Band 7 → "30–31". Returns "—" for out-of-range bands. */
 export function correctAnswersNeeded(band: number): string {
   const range = BAND_RAW_SCORE[band];
   if (!range) return '—';
@@ -61,12 +63,6 @@ export const DEFAULT_EXAM_SETUP: ExamSetup = {
   scope: 'full',
 };
 
-function isValidDateString(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00`);
-  return !Number.isNaN(d.getTime());
-}
-
 function normaliseBand(value: unknown): number {
   const n = typeof value === 'number' && Number.isFinite(value) ? value : DEFAULT_EXAM_SETUP.targetBand;
   const rounded = Math.round(n * 2) / 2;
@@ -78,7 +74,7 @@ function sanitiseSetup(raw: unknown): ExamSetup {
   const setIds = MOCK_EXAM_SETS.map((s) => s.id);
   return {
     targetBand: normaliseBand(r.targetBand),
-    examDate: isValidDateString(r.examDate) ? r.examDate : null,
+    examDate: isValidExamDateString(r.examDate) ? r.examDate : null,
     examMode: r.examMode === 'General Training' ? 'General Training' : 'Academic',
     mockSetId: typeof r.mockSetId === 'string' && setIds.includes(r.mockSetId) ? r.mockSetId : DEFAULT_EXAM_SETUP.mockSetId,
     scope: ['full', 'listening', 'reading', 'writing', 'speaking'].includes(r.scope as string)
@@ -87,27 +83,39 @@ function sanitiseSetup(raw: unknown): ExamSetup {
   };
 }
 
+/** Single unified source of truth for the exam date across all storage layers. */
+export function getUnifiedExamDate(): string | null {
+  return getSavedExamDate();
+}
+
 /**
  * Loads the saved exam setup. When nothing is saved yet, pre-fills the aim
- * band, exam date and exam type from the diagnostic test result if one exists.
+ * band, exam date and exam type from the unified source of truth or diagnostic result.
  */
 export function loadExamSetup(): ExamSetup {
   try {
-    const raw = localStorage.getItem(EXAM_SETUP_STORAGE_KEY);
-    if (raw) return sanitiseSetup(JSON.parse(raw));
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(EXAM_SETUP_STORAGE_KEY) : null;
+    if (raw) {
+      return sanitiseSetup(JSON.parse(raw));
+    }
   } catch {
-    // fall through to diagnostic pre-fill / defaults
+    // fall through
   }
-  const diag = loadDiagnosticResult();
-  if (diag) {
+
+  const unifiedDate = getSavedExamDate();
+  const diag = typeof localStorage !== 'undefined' ? loadDiagnosticResult() : null;
+  const targetExamDate = unifiedDate || (isValidExamDateString(diag?.examDate) ? diag.examDate : null);
+
+  if (targetExamDate || diag) {
     return sanitiseSetup({
-      targetBand: diag.targetBand,
-      examDate: isValidDateString(diag.examDate) ? diag.examDate : null,
-      examMode: diag.examType,
-      mockSetId: diag.examType === 'General Training' ? 'gt-test-1' : 'practice-16',
+      targetBand: diag?.targetBand ?? DEFAULT_EXAM_SETUP.targetBand,
+      examDate: targetExamDate,
+      examMode: diag?.examType ?? DEFAULT_EXAM_SETUP.examMode,
+      mockSetId: diag?.examType === 'General Training' ? 'gt-test-1' : 'practice-16',
       scope: 'full',
     });
   }
+
   return { ...DEFAULT_EXAM_SETUP };
 }
 
@@ -117,10 +125,18 @@ export function saveExamSetup(
 ): void {
   const clean = sanitiseSetup(setup);
   try {
-    localStorage.setItem(EXAM_SETUP_STORAGE_KEY, JSON.stringify(clean));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(EXAM_SETUP_STORAGE_KEY, JSON.stringify(clean));
+      const user = getActiveUser();
+      if (user && user.progress) {
+        user.progress.examDate = clean.examDate || undefined;
+        saveUser(user);
+      }
+    }
   } catch {
-    // storage unavailable — setup simply won't persist
+    // storage unavailable
   }
+  notifyExamDateUpdated(clean.examDate);
   if (!options?.skipCloud && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('bandsprint_exam_setup_saved', { detail: clean }));
   }
@@ -128,25 +144,21 @@ export function saveExamSetup(
 
 export function clearExamSetup(): void {
   try {
-    localStorage.removeItem(EXAM_SETUP_STORAGE_KEY);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(EXAM_SETUP_STORAGE_KEY);
+    }
   } catch {
     // ignore
   }
+  notifyExamDateUpdated(getSavedExamDate());
 }
 
 /** Whole days until the exam date, or null when no date is set / date is past. */
 export function daysUntilExam(examDate: string | null): number | null {
-  if (!isValidDateString(examDate)) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(`${examDate}T00:00:00`);
-  const diff = Math.round((target.getTime() - today.getTime()) / 86400000);
-  return diff >= 0 ? diff : null;
+  return calculateDaysUntilExam(examDate);
 }
 
-/** e.g. "12 Dec 2026", or "No date set". */
+/** e.g. "12 Dec 2026", or "Not scheduled". */
 export function formatExamDate(examDate: string | null): string {
-  if (!isValidDateString(examDate)) return 'No date set';
-  const d = new Date(`${examDate}T00:00:00`);
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatExamDateLabel(examDate);
 }

@@ -277,6 +277,99 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.equal(evaluateBarnabyAnimationBadges(null, 0).length, 6);
   });
 
+  it('enforces living-companion rig layers, exact CSS cycle timings, and audio-energy-only lip sync', async () => {
+    const win = (globalThis as unknown as { window: Record<string, unknown> }).window;
+    if (win) {
+      if (typeof win.addEventListener !== 'function') win.addEventListener = () => {};
+      if (typeof win.removeEventListener !== 'function') win.removeEventListener = () => {};
+    }
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { BarnabyDragonAvatar } = await import('../../components/common/BarnabyDragonAvatar.tsx');
+    const { sampleAudioEnvelopeAtTime } = await import('../../utils/barnabyAudioEvents.ts');
+
+    const lipSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBarnabyLipSync.ts'), 'utf8');
+    const rigSrc = fs.readFileSync(path.join(repoRoot, 'src/components/BarnabyRig.tsx'), 'utf8');
+    const audioSrc = fs.readFileSync(path.join(repoRoot, 'src/services/audioService.ts'), 'utf8');
+    const dashboardCompanionSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/home/DashboardBarnabyCompanion.tsx'),
+      'utf8'
+    );
+    const indexCss = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+
+    // No fixed-rate Math.sin mouth flapping in lip-sync engine
+    assert.doesNotMatch(lipSyncSrc, /Math\.sin\(/);
+
+    // Exact CSS keyframe duration alignment for natural motion & idle pools
+    assert.equal(NATURAL_MOTION_POOL.find((m) => m.id === 'ear_twitch')?.durationMs, 900);
+    assert.equal(NATURAL_MOTION_POOL.find((m) => m.id === 'head_tilt')?.durationMs, 2200);
+    assert.equal(IDLE_MICRO_ACTION_POOL.find((m) => m.id === 'gentle_breathe')?.durationMs, 5200);
+    assert.equal(IDLE_MICRO_ACTION_POOL.find((m) => m.id === 'soft_float')?.durationMs, 3600);
+
+    // Continuous living-rig CSS classes exist in index.css and reduced-motion rule
+    for (const token of [
+      '.barnaby-rig-idle-breathe',
+      '.barnaby-rig-sleep-breathe',
+      '.barnaby-rig-hover-float',
+      '.barnaby-rig-ear-left',
+      '.barnaby-rig-ear-right',
+      '.barnaby-rig-cat-tail',
+      '.barnaby-rig-cat-tail-happy',
+    ]) {
+      assert.ok(indexCss.includes(token), `Expected ${token} in src/index.css`);
+    }
+
+    // AudioService emits RMS telemetry for Barnaby and cleans up on pause/stop
+    assert.match(audioSrc, /emitBarnabyAudioRms/);
+    assert.match(audioSrc, /stopBarnabyRmsMonitor/);
+    assert.match(dashboardCompanionSrc, /onStart:\s*\(\)\s*=>/);
+    assert.match(dashboardCompanionSrc, /triggerBriefCelebration/);
+
+    // Real PCM envelope sampling returns rest in silence and tracks energy peaks cleanly
+    const mockEnvelope = {
+      stepSec: 0.02,
+      rms: new Float32Array([0, 0.45, 0.72, 0]),
+      visemes: ['rest', 'open-ah', 'open-ah', 'rest'] as const,
+    };
+    assert.deepEqual(sampleAudioEnvelopeAtTime(mockEnvelope as any, -0.1), {
+      rms: 0,
+      viseme: 'rest',
+    });
+    assert.equal(sampleAudioEnvelopeAtTime(mockEnvelope as any, 0.02).viseme, 'open-ah');
+    assert.ok(sampleAudioEnvelopeAtTime(mockEnvelope as any, 0.04).rms > 0.65);
+    assert.deepEqual(sampleAudioEnvelopeAtTime(mockEnvelope as any, 0.2), {
+      rms: 0,
+      viseme: 'rest',
+    });
+
+    // Rig preserves fox/cat companion identity, continuous layered idle, and strict silent/paused mouth closure
+    assert.match(rigSrc, /barnaby-celestial-familiar/);
+    const idleHtml = renderToStaticMarkup(
+      React.createElement(BarnabyDragonAvatar, {
+        variant: 'full',
+        framed: 'none',
+        state: 'idle',
+        isSpeaking: false,
+      })
+    );
+    assert.match(idleHtml, /barnaby-rig-idle-breathe/);
+    assert.match(idleHtml, /barnaby-rig-ear-left/);
+    assert.match(idleHtml, /barnaby-rig-cat-tail/);
+    assert.doesNotMatch(idleHtml, /data-mouth-state="speaking-active"/);
+
+    const pausedHtml = renderToStaticMarkup(
+      React.createElement(BarnabyDragonAvatar, {
+        variant: 'full',
+        framed: 'none',
+        state: 'speaking',
+        isSpeaking: true,
+        paused: true,
+      })
+    );
+    assert.match(pausedHtml, /barnaby-anim-paused/);
+    assert.doesNotMatch(pausedHtml, /data-mouth-state="speaking-active"/);
+  });
+
   it('evaluates landing Writing sandbox drafts cleanly', () => {
     const emptyEval = evaluateWritingParagraphLive('   ');
     assert.equal(emptyEval.words, 0);

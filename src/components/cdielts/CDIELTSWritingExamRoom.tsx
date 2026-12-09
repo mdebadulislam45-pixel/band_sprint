@@ -1018,6 +1018,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   onExit,
   onShowToast,
   initialTask = 1,
+  initialPrompt,
   initialText,
   initialFormat = 'Academic',
   customPilotSet,
@@ -1055,11 +1056,44 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     [examFormat, customPilotSet]
   );
 
-  const [selectedSetIdx, setSelectedSetIdx] = useState<number>(() => {
-    const saved = savedDraft?.selectedSetIdx ?? 0;
-    return saved >= 0 && saved < activeSets.length ? saved : 0;
-  });
-  const currentSet = activeSets[selectedSetIdx] || activeSets[0];
+  const resolvedSetIndexAndCustomPrompt = useMemo(() => {
+    if (customPilotSet) return { setIdx: 0, customPrompt: null };
+    const savedPrompt = savedDraft?.task2Prompt || savedDraft?.task1Prompt || initialPrompt;
+    if (!savedPrompt) {
+      const savedIdx = savedDraft?.selectedSetIdx ?? 0;
+      return {
+        setIdx: savedIdx >= 0 && savedIdx < activeSets.length ? savedIdx : 0,
+        customPrompt: null
+      };
+    }
+    const matchedIdx = activeSets.findIndex((s) => {
+      const sPrompt = (s.task2Prompt || s.task1Prompt || '').toLowerCase();
+      const target = savedPrompt.toLowerCase();
+      return sPrompt.includes(target.slice(0, 35)) || target.includes(sPrompt.slice(0, 35));
+    });
+    if (matchedIdx >= 0) {
+      return { setIdx: matchedIdx, customPrompt: null };
+    }
+    const baseIdx = savedDraft?.selectedSetIdx ?? 0;
+    return {
+      setIdx: baseIdx >= 0 && baseIdx < activeSets.length ? baseIdx : 0,
+      customPrompt: savedPrompt
+    };
+  }, [savedDraft, activeSets, customPilotSet, initialPrompt]);
+
+  const [selectedSetIdx, setSelectedSetIdx] = useState<number>(() => resolvedSetIndexAndCustomPrompt.setIdx);
+  const baseSet = activeSets[selectedSetIdx] || activeSets[0];
+  const currentSet = useMemo(() => {
+    if (resolvedSetIndexAndCustomPrompt.customPrompt) {
+      return {
+        ...baseSet,
+        task2Prompt: resolvedSetIndexAndCustomPrompt.customPrompt
+      };
+    }
+    return baseSet;
+  }, [baseSet, resolvedSetIndexAndCustomPrompt.customPrompt]);
+
+  const hasRestoredCustomPrompt = Boolean(resolvedSetIndexAndCustomPrompt.customPrompt);
 
   const [activeTask, setActiveTask] = useState<1 | 2>(() => savedDraft?.activeTask ?? initialTask);
   const [mobilePane, setMobilePane] = useState<'prompt' | 'editor'>('prompt');
@@ -1210,6 +1244,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           activeTask,
           task1Text,
           task2Text,
+          task1Prompt: currentSet.task1Prompt,
+          task2Prompt: currentSet.task2Prompt,
           timeRemainingSec,
           updatedAt: Date.now()
         })
@@ -1218,7 +1254,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     } catch {
       // ignore quota errors
     }
-  }, [examFormat, selectedSetIdx, activeTask, task1Text, task2Text, timeRemainingSec]);
+  }, [examFormat, selectedSetIdx, activeTask, task1Text, task2Text, currentSet, timeRemainingSec]);
 
   // Debounced autosave on keystroke + 5s backup interval for instant refresh recovery
   useEffect(() => {
@@ -2119,6 +2155,11 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     : 'border-[#1E293B] bg-[#F8FAFC]'
                 } space-y-3`}
               >
+                {hasRestoredCustomPrompt && (
+                  <div className="mb-2 px-3 py-1.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                    <span>💡 Note: Restored from saved offline draft. This draft is displayed under its original prompt.</span>
+                  </div>
+                )}
                 <p className="font-semibold leading-relaxed">
                   {activeTask === 1 ? currentSet.task1Prompt : currentSet.task2Prompt}
                 </p>

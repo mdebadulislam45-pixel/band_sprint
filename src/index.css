@@ -646,6 +646,43 @@ body.bandsprint-fullscreen-active {
   70% { transform: translate3d(0.8px, -1.5px, 0) rotate(1.4deg) scale(1.008); }
 }
 
+@keyframes barnaby-rig-idle-breathe {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  50% { transform: translate3d(0, -1.8px, 0) scale(1.012, 0.99); }
+}
+
+@keyframes barnaby-rig-sleep-breathe {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  50% { transform: translate3d(0, 0.8px, 0) scale(1.018, 0.982); }
+}
+
+@keyframes barnaby-rig-hover-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  50% { transform: translate3d(0, -3.5px, 0) scale(1.01, 0.995); }
+}
+
+@keyframes barnaby-rig-ear-left {
+  0%, 100% { transform: rotate(0deg); }
+  38% { transform: rotate(-2.4deg); }
+  68% { transform: rotate(0.9deg); }
+}
+
+@keyframes barnaby-rig-ear-right {
+  0%, 100% { transform: rotate(0deg); }
+  34% { transform: rotate(2.3deg); }
+  72% { transform: rotate(-0.8deg); }
+}
+
+@keyframes barnaby-rig-cat-tail {
+  0%, 100% { transform: rotate(-2.4deg); }
+  50% { transform: rotate(2.8deg); }
+}
+
+@keyframes barnaby-rig-cat-tail-happy {
+  0%, 100% { transform: rotate(-3.8deg); }
+  50% { transform: rotate(4.2deg); }
+}
+
 @keyframes barnaby-dragon-zzz {
   0% { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.75); }
   35% { opacity: 0.9; transform: translate3d(3px, -5px, 0) scale(1); }
@@ -1085,6 +1122,44 @@ body.bandsprint-fullscreen-active {
   will-change: transform;
 }
 
+.barnaby-rig-idle-breathe {
+  animation: barnaby-rig-idle-breathe 4.4s ease-in-out infinite;
+  transform-origin: 50% 88%;
+  will-change: transform;
+}
+
+.barnaby-rig-sleep-breathe {
+  animation: barnaby-rig-sleep-breathe 5.0s ease-in-out infinite;
+  transform-origin: 50% 82%;
+  will-change: transform;
+}
+
+.barnaby-rig-hover-float {
+  animation: barnaby-rig-hover-float 2.6s ease-in-out infinite;
+  transform-origin: 50% 65%;
+  will-change: transform;
+}
+
+.barnaby-rig-ear-left {
+  animation: barnaby-rig-ear-left 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.barnaby-rig-ear-right {
+  animation: barnaby-rig-ear-right 5.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.barnaby-rig-cat-tail {
+  animation: barnaby-rig-cat-tail 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.barnaby-rig-cat-tail-happy {
+  animation: barnaby-rig-cat-tail-happy 2.1s ease-in-out infinite;
+  will-change: transform;
+}
+
 .barnaby-rig-zzz {
   animation: barnaby-dragon-zzz 2.6s ease-in-out infinite;
 }
@@ -1161,6 +1236,13 @@ body.bandsprint-fullscreen-active {
   .barnaby-rig-speak-jaw,
   .barnaby-rig-nod,
   .barnaby-rig-ponder,
+  .barnaby-rig-idle-breathe,
+  .barnaby-rig-sleep-breathe,
+  .barnaby-rig-hover-float,
+  .barnaby-rig-ear-left,
+  .barnaby-rig-ear-right,
+  .barnaby-rig-cat-tail,
+  .barnaby-rig-cat-tail-happy,
   .barnaby-rig-zzz,
   .barnaby-rig-sparkle {
     animation: none !important;

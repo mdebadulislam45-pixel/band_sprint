@@ -147,12 +147,11 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
     stageRef.current = stage;
   }, [stage]);
 
-  // Hide Barnaby during active exam simulation (strict anti-gamification & no-mascot rule)
+  // Hide Barnaby throughout entire exam simulation lifecycle (including briefing & result screens)
   useEffect(() => {
-    const hideBarnaby = stage !== 'briefing' && stage !== 'result';
     if (typeof window !== 'undefined') {
-      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = hideBarnaby;
-      window.dispatchEvent(new Event(hideBarnaby ? 'barnaby-float-hide' : 'barnaby-float-show'));
+      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = true;
+      window.dispatchEvent(new Event('barnaby-float-hide'));
     }
     return () => {
       if (typeof window !== 'undefined') {
@@ -160,7 +159,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
         window.dispatchEvent(new Event('barnaby-float-show'));
       }
     };
-  }, [stage]);
+  }, []);
 
   // Stop speech recognition cleanly without wiping transcript ref
   const stopVoiceCapture = useCallback(async (): Promise<{

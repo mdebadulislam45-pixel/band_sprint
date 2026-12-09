@@ -2137,8 +2137,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     };
   }, [canRunOrganicNaturalMotion]);
 
-  // Strict unmounting during full-screen CD-IELTS exam overlays or Hidden preference
-  if (globalExamActive || visibility === 'hidden_focus_only') {
+  const isCdExamRoute =
+    normalizedPath.endsWith('/exam') ||
+    normalizedPath.includes('/exam/') ||
+    normalizedPath === '/practice/reading/exam' ||
+    normalizedPath === '/practice/listening/exam' ||
+    normalizedPath === '/practice/speaking/exam';
+
+  // Strict unmounting during full-screen CD-IELTS exam overlays, exam routes, or Hidden preference
+  if (globalExamActive || isCdExamRoute || visibility === 'hidden_focus_only') {
     return null;
   }
 
@@ -2554,7 +2561,9 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                       <div
                         data-testid="floating-barnaby-natural-motion"
                         className={`w-full h-full flex items-center justify-center ${
-                          canRunOrganicNaturalMotion ? NATURAL_MOTION_CLASS_MAP[naturalMotion] : ''
+                          canRunOrganicNaturalMotion && naturalMotion !== 'breathe'
+                            ? NATURAL_MOTION_CLASS_MAP[naturalMotion]
+                            : ''
                         }`}
                       >
                         <BarnabyRig
@@ -2575,8 +2584,9 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           isUserTyping={isUserTyping}
                           hasPerformanceFlair={Boolean(performanceFlair)}
                           isBlinking={isBlinking && canRunNaturalBlink}
+                          paused={prefersReducedMotion}
                           isGlassesShimmering={
-                            canRunNaturalBlink && (isBlinking || idleMicroAction === 'eye_blink')
+                            canRunNaturalBlink && idleMicroAction === 'eye_blink'
                           }
                           interactive
                           priority3D

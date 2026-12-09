@@ -22,6 +22,7 @@ import { generatePersonalizedStudyPlan } from '../../services/aiStudyPlanService
 import { soundManager } from '../../utils/audioEffects';
 import { analyzeTextQualitySignals, roundOfficialIELTSBand } from '../../utils/scoringIntegrity';
 import { saveDiagnosticResult } from '../../services/diagnosticResultStore';
+import { getSavedExamDate, setSavedExamDate } from '../../services/examDateStore';
 import type {
   DiagnosticResult,
   DiagnosticSkill,
@@ -236,7 +237,7 @@ interface DiagnosticTestProps {
 export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNavigateToPlan, onShowToast }) => {
   const [step, setStep] = useState<Step>('setup');
   const [targetBand, setTargetBand] = useState(7.5);
-  const [examDate, setExamDate] = useState(() => new Date(Date.now() + 42 * 86400000).toISOString().split('T')[0]);
+  const [examDate, setExamDate] = useState(() => getSavedExamDate() || '');
   const [dailyMinutes, setDailyMinutes] = useState(60);
   const [examType, setExamType] = useState<'Academic' | 'General Training'>('Academic');
 
@@ -343,6 +344,9 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
       speakingRecorded,
     };
     saveDiagnosticResult(res);
+    if (examDate) {
+      setSavedExamDate(examDate);
+    }
     setResult(res);
     setStep('results');
     soundManager.playSuccess();

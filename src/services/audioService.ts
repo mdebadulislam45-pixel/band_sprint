@@ -37,6 +37,12 @@ import {
   isBarnabyCompanionVoice
 } from '../config/voiceConfig';
 import { SpeechDeliveryProfileId } from '../config/speechDirection';
+import {
+  decodeAudioRmsEnvelope,
+  emitBarnabyAudioRms,
+  sampleAudioEnvelopeAtTime,
+  type DecodedAudioRmsEnvelope,
+} from '../utils/barnabyAudioEvents';
 
 export interface SpeechDeliveryMetrics {
   wordCount: number;
@@ -706,6 +712,14 @@ class AudioService {
   private isDialogueCancelled = false;
   private playbackGeneration = 0;
   private lastDispatchedExaminerSpeaking = false;
+
+  // Barnaby live lip-sync acoustic RMS monitor (detached from sharedAudio output graph)
+  private barnabyRmsRaf = 0;
+  private barnabyRmsActive = false;
+  private barnabyEnvelope: DecodedAudioRmsEnvelope | null = null;
+  private barnabySynthesisBoundaryTs = 0;
+  private barnabySynthesisWindowMs = 0;
+  private barnabySynthesisBoost = 0;
 
   // Playlist tracking for seekable multi-line Listening tests
   private currentPlaylist: DialogueLine[] = [];
@@ -1424,6 +1438,96 @@ class AudioService {
     }
   }
 
+  private stopBarnabyRmsMonitor(): void {
+    if (this.barnabyRmsRaf && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(this.barnabyRmsRaf);
+      this.barnabyRmsRaf = 0;
+    }
+    this.barnabyEnvelope = null;
+    this.barnabySynthesisBoundaryTs = 0;
+    this.barnabySynthesisWindowMs = 0;
+    this.barnabySynthesisBoost = 0;
+    if (this.barnabyRmsActive) {
+      this.barnabyRmsActive = false;
+      emitBarnabyAudioRms(0, false, 'rest');
+    }
+  }
+
+  private startBarnabyRmsAudioLoop(
+    audio: HTMLAudioElement,
+    audioSrc: string,
+    myGen: number
+  ): void {
+    if (typeof window === 'undefined') return;
+    if (this.barnabyRmsRaf) {
+      window.cancelAnimationFrame(this.barnabyRmsRaf);
+      this.barnabyRmsRaf = 0;
+    }
+    this.barnabyRmsActive = true;
+    void decodeAudioRmsEnvelope(audioSrc, this.audioCtx).then((env) => {
+      if (this.playbackGeneration === myGen && this.barnabyRmsActive && env) {
+        this.barnabyEnvelope = env;
+      }
+    });
+
+    const tick = () => {
+      if (!this.barnabyRmsActive || this.playbackGeneration !== myGen) {
+        this.barnabyRmsRaf = 0;
+        return;
+      }
+      if (audio.paused || audio.ended) {
+        emitBarnabyAudioRms(0, true, 'rest');
+      } else if (this.barnabyEnvelope) {
+        const sampled = sampleAudioEnvelopeAtTime(
+          this.barnabyEnvelope,
+          audio.currentTime || 0
+        );
+        emitBarnabyAudioRms(sampled.rms, true, sampled.viseme);
+      } else {
+        emitBarnabyAudioRms(0, true, 'rest');
+      }
+      this.barnabyRmsRaf = window.requestAnimationFrame(tick);
+    };
+
+    this.barnabyRmsRaf = window.requestAnimationFrame(tick);
+  }
+
+  private triggerBarnabySpeechBoundary(wordCharLen: number): void {
+    if (typeof performance === 'undefined') return;
+    this.barnabySynthesisBoundaryTs = performance.now();
+    this.barnabySynthesisWindowMs = Math.max(120, Math.min(280, wordCharLen * 36));
+    this.barnabySynthesisBoost = 0.72;
+  }
+
+  private startBarnabyRmsSpeechLoop(myGen: number): void {
+    if (typeof window === 'undefined') return;
+    if (this.barnabyRmsRaf) {
+      window.cancelAnimationFrame(this.barnabyRmsRaf);
+      this.barnabyRmsRaf = 0;
+    }
+    this.barnabyRmsActive = true;
+    let lastTs = performance.now();
+
+    const tick = (now: number) => {
+      if (!this.barnabyRmsActive || this.playbackGeneration !== myGen) {
+        this.barnabyRmsRaf = 0;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.008, (now - lastTs) / 1000));
+      lastTs = now;
+      this.barnabySynthesisBoost *= Math.pow(0.06, dt);
+      const elapsed = now - this.barnabySynthesisBoundaryTs;
+      const inWord =
+        this.barnabySynthesisBoundaryTs > 0 && elapsed <= this.barnabySynthesisWindowMs;
+      const rms = inWord ? Math.min(1, Math.max(0, this.barnabySynthesisBoost)) : 0;
+      const viseme = rms < 0.055 ? 'rest' : rms >= 0.34 ? 'open-ah' : 'soft-consonant';
+      emitBarnabyAudioRms(rms, true, viseme);
+      this.barnabyRmsRaf = window.requestAnimationFrame(tick);
+    };
+
+    this.barnabyRmsRaf = window.requestAnimationFrame(tick);
+  }
+
   /**
    * Synchronously stops active playback without async delay so subsequent `.play()`
    * calls remain inside the browser's synchronous user-gesture call stack!
@@ -1432,6 +1536,7 @@ class AudioService {
     this.playbackGeneration += 1;
     const gen = this.playbackGeneration;
     this.isDialogueCancelled = true;
+    this.stopBarnabyRmsMonitor();
     this.clearDialoguePauseTimer();
     this.clearActivePlaybackResolver();
     this.stopTimeUpdater();
@@ -1737,6 +1842,13 @@ class AudioService {
       confirmedTelemetry = fetched.telemetry;
     }
 
+    const isBarnabyVoice =
+      isBarnabyCompanionVoice(resolvedSpeakerId) ||
+      options?.deliveryProfile === 'barnaby_companion';
+    if (isBarnabyVoice && audioSrc) {
+      void decodeAudioRmsEnvelope(audioSrc, this.audioCtx);
+    }
+
     this.updateState({
       activeVoiceLabel: confirmedLabel,
       voiceTelemetry: confirmedTelemetry
@@ -1775,6 +1887,7 @@ class AudioService {
         settled = true;
         clearLoadTimer();
         if (this.playbackGeneration === myGen) {
+          this.stopBarnabyRmsMonitor();
           this.detachAudioHandlers(audio);
           this.stopTimeUpdater();
           this.stopRoomTone();
@@ -1797,6 +1910,7 @@ class AudioService {
         }
         settled = true;
         clearLoadTimer();
+        this.stopBarnabyRmsMonitor();
         this.detachAudioHandlers(audio);
         this.speakWithBrowserFallback(
           clean,
@@ -1844,6 +1958,9 @@ class AudioService {
         if (this.state.isAmbienceEnabled) {
           this.startRoomTone();
         }
+        if (isBarnabyVoice) {
+          this.startBarnabyRmsAudioLoop(audio, audioSrc, myGen);
+        }
         if (!hasFiredStart) {
           hasFiredStart = true;
           options?.onStart?.();
@@ -1862,6 +1979,9 @@ class AudioService {
 
       audio.onpause = () => {
         if (this.playbackGeneration !== myGen || settled || audio.ended) return;
+        if (isBarnabyVoice) {
+          this.stopBarnabyRmsMonitor();
+        }
         this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
       };
 
@@ -1973,6 +2093,13 @@ class AudioService {
       confirmedTelemetry = fetched.telemetry;
     }
 
+    const isBarnabyLine =
+      isBarnabyCompanionVoice(speakerId) ||
+      meta?.deliveryProfile === 'barnaby_companion';
+    if (isBarnabyLine && audioSrc) {
+      void decodeAudioRmsEnvelope(audioSrc, this.audioCtx);
+    }
+
     this.updateState({
       activeVoiceLabel: confirmedLabel,
       voiceTelemetry: confirmedTelemetry
@@ -1997,6 +2124,9 @@ class AudioService {
         if (done) return;
         done = true;
         clearLoadTimer();
+        if (isBarnabyLine) {
+          this.stopBarnabyRmsMonitor();
+        }
         if (this.activePlaybackResolver === completeLine) {
           this.activePlaybackResolver = null;
         }
@@ -2020,6 +2150,9 @@ class AudioService {
         }
         done = true;
         clearLoadTimer();
+        if (isBarnabyLine) {
+          this.stopBarnabyRmsMonitor();
+        }
         if (this.activePlaybackResolver === completeLine) {
           this.activePlaybackResolver = null;
         }
@@ -2046,6 +2179,8 @@ class AudioService {
           gender,
           myGen,
           {
+            speakerId,
+            deliveryProfile: meta?.deliveryProfile,
             rate: meta?.rate,
             onStart: !hasNotifiedPlay ? meta?.onFirstPlay : undefined,
             onEnd: () => meta?.onLineCompleted?.(0),
@@ -2086,6 +2221,9 @@ class AudioService {
           activeVoiceLabel: confirmedLabel,
           voiceTelemetry: confirmedTelemetry
         });
+        if (isBarnabyLine) {
+          this.startBarnabyRmsAudioLoop(audio, audioSrc, myGen);
+        }
         if (!hasNotifiedPlay) {
           hasNotifiedPlay = true;
           meta?.onFirstPlay?.();
@@ -2113,6 +2251,9 @@ class AudioService {
 
       audio.onpause = () => {
         if (this.playbackGeneration !== myGen || done || audio.ended) return;
+        if (isBarnabyLine) {
+          this.stopBarnabyRmsMonitor();
+        }
         this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
       };
 
@@ -2697,6 +2838,7 @@ class AudioService {
       const settleOnce = (cb?: () => void) => {
         if (settled) return;
         settled = true;
+        this.stopBarnabyRmsMonitor();
         if (this.activePlaybackResolver === cancelFallback) {
           this.activePlaybackResolver = null;
         }
@@ -2841,10 +2983,31 @@ class AudioService {
 
         utt.onstart = () => {
           hasUtteranceStarted = true;
+          if (isBarnaby && this.playbackGeneration === myGen && !settled) {
+            if (!this.barnabyRmsActive) {
+              this.startBarnabyRmsSpeechLoop(myGen);
+            }
+            const firstLen = chunk.trim().split(/\s+/)[0]?.length || 5;
+            this.triggerBarnabySpeechBoundary(firstLen);
+          }
           if (idx === 0 && this.playbackGeneration === myGen && !settled) {
             this.updateState({ isLoading: false, isPlaying: true });
             options?.onStart?.();
           }
+        };
+
+        utt.onboundary = (event) => {
+          if (!isBarnaby || this.playbackGeneration !== myGen || settled) return;
+          const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+          const restSlice = chunk.slice(charIdx);
+          const nextSpace = restSlice.search(/\s/);
+          const wordLen =
+            typeof event.charLength === 'number' && event.charLength > 0
+              ? event.charLength
+              : nextSpace > 0
+              ? nextSpace
+              : Math.min(8, restSlice.length || 5);
+          this.triggerBarnabySpeechBoundary(wordLen);
         };
 
         utt.onend = () => {
@@ -2905,6 +3068,7 @@ class AudioService {
   }
 
   public pause(): void {
+    this.stopBarnabyRmsMonitor();
     if (this.sharedAudio && !this.sharedAudio.paused) {
       try {
         this.sharedAudio.pause();

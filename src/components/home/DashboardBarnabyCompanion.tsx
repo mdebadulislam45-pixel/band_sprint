@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Apple, MessageCircle, Volume2, VolumeX } from 'lucide-react';
 import {
   BARNABY_CORE_PHILOSOPHY,
@@ -19,6 +19,11 @@ import {
 } from '../common/BarnabyDragonAvatar';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
+import {
+  BARNABY_CELEBRATION_EVENT,
+  BARNABY_EMOTE_EVENT,
+} from '../../utils/barnabyStateEngine';
+import { BARNABY_PERFORMANCE_FLAIR_EVENT } from '../../utils/barnabyPerformanceFlair';
 
 interface DashboardBarnabyCompanionProps {
   onNavigate: (path: string) => void;
@@ -67,6 +72,9 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
   );
   const [contextTick, setContextTick] = useState(0);
   const [isAudioSpeaking, setIsAudioSpeaking] = useState(false);
+  const [isSpeechRequested, setIsSpeechRequested] = useState(false);
+  const [celebrationOverride, setCelebrationOverride] = useState(false);
+  const celebrationTimerRef = useRef<number | null>(null);
   const [activeTreatNote, setActiveTreatNote] = useState<{
     word: string;
     bangla?: string;
@@ -76,6 +84,19 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
     typeof document !== 'undefined' ? document.hidden : false
   );
   const [isExamPaused, setIsExamPaused] = useState(false);
+
+  const triggerBriefCelebration = useCallback((durationMs = 2800) => {
+    if (typeof window === 'undefined') return;
+    if (celebrationTimerRef.current !== null) {
+      window.clearTimeout(celebrationTimerRef.current);
+      celebrationTimerRef.current = null;
+    }
+    setCelebrationOverride(true);
+    celebrationTimerRef.current = window.setTimeout(() => {
+      celebrationTimerRef.current = null;
+      setCelebrationOverride(false);
+    }, durationMs);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -88,11 +109,29 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
       setState(loadBarnabyState('/'));
       setContextTick((n) => n + 1);
     };
+    const onCelebrateEvent = () => triggerBriefCelebration(3000);
+    const onEmoteEvent = (e: Event) => {
+      const emote = (e as CustomEvent<{ emote?: string }>).detail?.emote;
+      if (emote === 'celebrating' || emote === 'proud') {
+        triggerBriefCelebration(2800);
+      }
+    };
+    const onPerfFlairEvent = (e: Event) => {
+      const active = (e as CustomEvent<{ active?: boolean } | null>).detail?.active;
+      if (active) triggerBriefCelebration(3000);
+    };
     const onPause = () => setIsExamPaused(true);
     const onResume = () => setIsExamPaused(false);
     const onVisibility = () => setIsDocumentHidden(document.hidden);
 
     window.addEventListener(BARNABY_STATE_EVENT, syncBarnaby);
+    window.addEventListener(BARNABY_CELEBRATION_EVENT, onCelebrateEvent);
+    window.addEventListener(BARNABY_EMOTE_EVENT, onEmoteEvent);
+    window.addEventListener(BARNABY_PERFORMANCE_FLAIR_EVENT, onPerfFlairEvent);
+    window.addEventListener('bandsprint_streak_updated', onCelebrateEvent);
+    window.addEventListener('bandsprint_pomodoro_completed', onCelebrateEvent);
+    window.addEventListener('bandsprint_mastery_exam_completed', onCelebrateEvent);
+    window.addEventListener('bandsprint_drill_correct', onCelebrateEvent);
     window.addEventListener('bandsprint_cloud_sync_updated', refreshContext);
     window.addEventListener('bandsprint_diagnostic_saved', refreshContext);
     window.addEventListener('bandsprint_onboarding_survey_saved', refreshContext);
@@ -102,15 +141,26 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
 
     return () => {
       window.removeEventListener(BARNABY_STATE_EVENT, syncBarnaby);
+      window.removeEventListener(BARNABY_CELEBRATION_EVENT, onCelebrateEvent);
+      window.removeEventListener(BARNABY_EMOTE_EVENT, onEmoteEvent);
+      window.removeEventListener(BARNABY_PERFORMANCE_FLAIR_EVENT, onPerfFlairEvent);
+      window.removeEventListener('bandsprint_streak_updated', onCelebrateEvent);
+      window.removeEventListener('bandsprint_pomodoro_completed', onCelebrateEvent);
+      window.removeEventListener('bandsprint_mastery_exam_completed', onCelebrateEvent);
+      window.removeEventListener('bandsprint_drill_correct', onCelebrateEvent);
       window.removeEventListener('bandsprint_cloud_sync_updated', refreshContext);
       window.removeEventListener('bandsprint_diagnostic_saved', refreshContext);
       window.removeEventListener('bandsprint_onboarding_survey_saved', refreshContext);
       window.removeEventListener('barnaby-float-hide', onPause);
       window.removeEventListener('barnaby-float-show', onResume);
       document.removeEventListener('visibilitychange', onVisibility);
+      if (celebrationTimerRef.current !== null) {
+        window.clearTimeout(celebrationTimerRef.current);
+        celebrationTimerRef.current = null;
+      }
       stopSpeech();
     };
-  }, []);
+  }, [triggerBriefCelebration]);
 
   const studentCtx = useMemo<StudentContextSnapshot>(() => {
     void contextTick;
@@ -120,32 +170,45 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
   const coachTip = useMemo(() => generateContextAwareCoachTip(studentCtx), [studentCtx]);
   const bond = useMemo(() => getBondStage(state.bondXp), [state.bondXp]);
 
-  const avatarState = mapBarnabyMoodToAvatarState(state.mood, {
+  const baseAvatarState = mapBarnabyMoodToAvatarState(state.mood, {
     isSpeaking: isAudioSpeaking
   });
+  const avatarState =
+    celebrationOverride && !isAudioSpeaking ? 'celebrating' : baseAvatarState;
   const stateMeta = BARNABY_STATE_META[avatarState];
 
   const handlePet = () => {
     const { state: next, quip } = petBarnaby();
     setState(next);
+    triggerBriefCelebration(2200);
     soundManager.playSuccess();
     onShowToast(`Barnaby (+5 Bond XP): ${quip}`);
   };
 
   const handleSpeakBriefing = () => {
-    if (isAudioSpeaking) {
+    if (isAudioSpeaking || isSpeechRequested) {
       stopSpeech();
+      setIsSpeechRequested(false);
       setIsAudioSpeaking(false);
       return;
     }
     const spokenText = activeTreatNote
       ? `Word treat: ${activeTreatNote.word}. ${activeTreatNote.example}`
       : coachTip.text;
-    setIsAudioSpeaking(true);
+    setIsSpeechRequested(true);
     speakBritish(spokenText, {
       speakerId: 'speaker_barnaby',
-      onEnd: () => setIsAudioSpeaking(false),
-      onError: () => setIsAudioSpeaking(false)
+      onStart: () => {
+        setIsAudioSpeaking(true);
+      },
+      onEnd: () => {
+        setIsSpeechRequested(false);
+        setIsAudioSpeaking(false);
+      },
+      onError: () => {
+        setIsSpeechRequested(false);
+        setIsAudioSpeaking(false);
+      }
     });
   };
 
@@ -157,6 +220,7 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
       bangla: treat.bengali,
       example: treat.example
     });
+    triggerBriefCelebration(2600);
     soundManager.playSuccess();
     onShowToast(`Barnaby enjoyed "${treat.word}" (+10 Bond XP)`);
   };
@@ -271,12 +335,12 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
               type="button"
               onClick={handleSpeakBriefing}
               className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] ${
-                isAudioSpeaking
+                isAudioSpeaking || isSpeechRequested
                   ? 'bg-[#F4A62A] text-[#0E1F1E] border-[#F4A62A]'
                   : 'bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] dark:hover:bg-[#172B29] border-[#D3DDDA] dark:border-[#1E3533] text-[#0E1F1E] dark:text-[#EEF3F1]'
               }`}
             >
-              {isAudioSpeaking ? (
+              {isAudioSpeaking || isSpeechRequested ? (
                 <>
                   <VolumeX className="w-4 h-4 shrink-0" />
                   <span>Stop Voice</span>

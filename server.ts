@@ -7350,8 +7350,8 @@ app.post('/api/ai/smart-coach', async (req, res) => {
         : 7.5;
     const daysRemaining =
       typeof body.daysRemaining === 'number' && Number.isFinite(body.daysRemaining)
-        ? Math.max(1, Math.min(365, Math.round(body.daysRemaining)))
-        : 42;
+        ? Math.max(0, Math.min(365, Math.round(body.daysRemaining)))
+        : null;
     const weakestSkill = body.weakestSkill ? String(body.weakestSkill).trim().slice(0, 60) : null;
     const unresolvedMistakes =
       typeof body.unresolvedMistakes === 'number' && Number.isFinite(body.unresolvedMistakes)
@@ -7395,7 +7395,7 @@ app.post('/api/ai/smart-coach', async (req, res) => {
       `- Exam Track: IELTS ${examTrack}`,
       `- Current Estimated Band: ${currentBand !== null ? currentBand.toFixed(1) : 'Not assessed yet'}`,
       `- Target Band: ${targetBand.toFixed(1)}`,
-      `- Days Until Exam: ${daysRemaining}`,
+      `- Days Until Exam: ${daysRemaining !== null ? daysRemaining : 'Not scheduled'}`,
       `- Weakest Skill / Priority Area: ${weakestSkill || 'All 4 skills (balanced)'}`,
       `- Daily Sprint Progress Today: ${todayCompletedTasks}/${todayTotalTasks} tasks completed`,
       `- Active Study Streak: ${streakDays} day(s)`,

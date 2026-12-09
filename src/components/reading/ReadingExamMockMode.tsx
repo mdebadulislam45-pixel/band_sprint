@@ -167,21 +167,16 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
   const currentQuestion = allQuestions[activeQuestionIdx] || allQuestions[0];
   const currentQuestionId = currentQuestion?.id ?? 1;
 
-  // Hide Barnaby completely during active CD Exam Mock Test
+  // Hide Barnaby completely during entire CD Exam Mock Test lifecycle (including info screen)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (stage === 'active') {
-      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = true;
-      window.dispatchEvent(new Event('barnaby-float-hide'));
-    } else {
-      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
-      window.dispatchEvent(new Event('barnaby-float-show'));
-    }
+    (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = true;
+    window.dispatchEvent(new Event('barnaby-float-hide'));
     return () => {
       (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
       window.dispatchEvent(new Event('barnaby-float-show'));
     };
-  }, [stage]);
+  }, []);
 
   // Refresh savedDraft notice when Info screen is opened
   useEffect(() => {

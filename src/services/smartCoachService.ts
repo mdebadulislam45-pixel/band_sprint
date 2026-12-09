@@ -34,7 +34,7 @@ export interface SmartCoachRequestPayload {
   examTrack: 'Academic' | 'General Training';
   currentBand: number | null;
   targetBand: number;
-  daysRemaining: number;
+  daysRemaining: number | null;
   weakestSkill: string | null;
   unresolvedMistakes: number;
   topMistakeTopics: string[];
@@ -74,12 +74,87 @@ export function writeCachedSmartCoachBrief(
   }
 }
 
+export function generateLocalSmartCoachBrief(payload: SmartCoachRequestPayload): SmartCoachBrief {
+  const weakest = payload.weakestSkill || 'Reading';
+  const hasData = payload.currentBand !== null || payload.todayCompletedTasks > 0 || payload.streakDays > 0;
+
+  if (!hasData) {
+    return {
+      headline: 'Welcome to BandSprint · Calibrate Your Baseline',
+      diagnosis: 'No practice sessions or diagnostic scores recorded yet. Complete a quick Reading, Listening, or Writing lab to generate your AI coaching trajectory.',
+      priorityAction: {
+        label: 'Take Diagnostic Test',
+        route: '/practice/mock-tests',
+        durationMinutes: 15
+      },
+      microSteps: [
+        {
+          title: 'Complete 60s Warm-Up',
+          detail: 'Get warmed up with rapid vocabulary and collocations.',
+          durationMinutes: 3,
+          route: '/learn/vocabulary'
+        },
+        {
+          title: 'Start Reading Practice Lab',
+          detail: 'Practice passage skimming and True/False/Not Given questions.',
+          durationMinutes: 15,
+          route: '/practice/reading'
+        },
+        {
+          title: 'Review Mistake Vault',
+          detail: 'Track and master every error pattern as you practice.',
+          durationMinutes: 5,
+          route: '/progress/mistakes'
+        }
+      ],
+      banglaInsight: 'প্রথমে একটি ছোট প্র্যাকটিস টেস্ট বা ডায়াগনস্টিক দিয়ে আপনার বর্তমান স্কোর যাচাই করুন।',
+      bandImpactNote: 'Establishes accurate baseline and target trajectory',
+      focusMode: payload.focusMode,
+      generatedAt: new Date().toISOString()
+    };
+  }
+
+  return {
+    headline: `Boost ${weakest} Accuracy & Secure Band ${payload.targetBand.toFixed(1)}`,
+    diagnosis: `Based on your recent study pace (${payload.todayCompletedTasks}/${payload.todayTotalTasks} tasks today) and Vault items, focusing on ${weakest} will yield the fastest band gain.`,
+    priorityAction: {
+      label: `Targeted ${weakest} Sprint`,
+      route: weakest.toLowerCase().includes('listen') ? '/practice/listening' : weakest.toLowerCase().includes('read') ? '/practice/reading' : weakest.toLowerCase().includes('writ') ? '/practice/writing' : '/practice/speaking',
+      durationMinutes: 20
+    },
+    microSteps: [
+      {
+        title: `Review ${weakest} Distractor Traps`,
+        detail: 'Examine common Cambridge distractors that reverse statements.',
+        durationMinutes: 10,
+        route: '/progress/mistakes'
+      },
+      {
+        title: 'Timed Mini-Drill',
+        detail: 'Complete a timed practice set under strict exam pacing.',
+        durationMinutes: 15,
+        route: '/learn/daily-sprint'
+      },
+      {
+        title: 'Vocabulary Collocations',
+        detail: 'Integrate C1 academic collocations to boost lexical score.',
+        durationMinutes: 8,
+        route: '/learn/vocabulary'
+      }
+    ],
+    banglaInsight: `${weakest}-এ কাঙ্ক্ষিত ব্যান্ড পেতে প্রতিদিন নিয়মিত মাইনর মিস্টেক গুলো রিভিশন দিন।`,
+    bandImpactNote: `Targets +0.5 band gain in ${weakest}`,
+    focusMode: payload.focusMode,
+    generatedAt: new Date().toISOString()
+  };
+}
+
 export async function requestSmartCoachBrief(
   payload: SmartCoachRequestPayload,
   signal?: AbortSignal
 ): Promise<SmartCoachBrief> {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 22_000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
 
   const onExternalAbort = () => controller.abort();
   signal?.addEventListener('abort', onExternalAbort, { once: true });
@@ -98,9 +173,8 @@ export async function requestSmartCoachBrief(
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.brief) {
-      throw new Error(
-        data?.error || `AI Smart Coach could not respond right now (HTTP ${res.status}).`
-      );
+      // Graceful fallback instead of throwing forever error
+      return generateLocalSmartCoachBrief(payload);
     }
 
     const brief = data.brief as SmartCoachBrief;
@@ -108,11 +182,9 @@ export async function requestSmartCoachBrief(
       writeCachedSmartCoachBrief(payload.focusMode, brief);
     }
     return brief;
-  } catch (err: any) {
-    if (err?.name === 'AbortError') {
-      throw new Error('AI Smart Coach took too long to reply. Please tap Refresh to try again.');
-    }
-    throw err;
+  } catch {
+    // Return robust local fallback so coach never gets stuck
+    return generateLocalSmartCoachBrief(payload);
   } finally {
     window.clearTimeout(timeoutId);
     signal?.removeEventListener('abort', onExternalAbort);
