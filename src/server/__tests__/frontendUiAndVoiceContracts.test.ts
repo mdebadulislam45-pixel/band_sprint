@@ -370,6 +370,135 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.doesNotMatch(pausedHtml, /data-mouth-state="speaking-active"/);
   });
 
+  it('defaults floating Barnaby to collapsed dock, persists collapsible/draggable bubble position, and clamps overlays across 900px/1200px viewports', async () => {
+    const {
+      MINIMIZED_STORAGE_KEY,
+      readMinimizedPreference,
+      readBubbleCollapsedPreference,
+      saveBubbleCollapsedPreference,
+      readBubbleOffsetPreference,
+      saveBubbleOffsetPreference,
+      computeSafeOverlayScreenPosition,
+    } = await import('../../components/barnaby/barnabyFloatingConfig.ts');
+
+    // Collapsed/minimised default state prevents page overlap on load, while respecting explicit opt-in
+    assert.equal(readMinimizedPreference(), true);
+    localStorage.setItem(MINIMIZED_STORAGE_KEY, 'false');
+    assert.equal(readMinimizedPreference(), false);
+    localStorage.setItem(MINIMIZED_STORAGE_KEY, 'true');
+    assert.equal(readMinimizedPreference(), true);
+
+    // Collapsible bubble preference & dragged position persist cleanly
+    assert.equal(readBubbleCollapsedPreference(), false);
+    saveBubbleCollapsedPreference(true);
+    assert.equal(readBubbleCollapsedPreference(), true);
+    saveBubbleCollapsedPreference(false);
+    assert.equal(readBubbleCollapsedPreference(), false);
+
+    assert.deepEqual(readBubbleOffsetPreference(), { dx: 0, dy: 0 });
+    saveBubbleOffsetPreference(-140, -64);
+    assert.deepEqual(readBubbleOffsetPreference(), { dx: -140, dy: -64 });
+
+    // Overlay clamping keeps bubble & quick menu safely inside 375px, 900px, and 1200px viewports
+    for (const vw of [375, 900, 1200, 1440]) {
+      const vh = 800;
+      const overlayW = 268;
+      const overlayH = 92;
+      const posCorner = computeSafeOverlayScreenPosition({
+        anchorX: vw - 108,
+        anchorY: vh - 108,
+        anchorSize: 96,
+        overlayWidth: overlayW,
+        overlayHeight: overlayH,
+        viewportWidth: vw,
+        viewportHeight: vh,
+      });
+      assert.ok(posCorner.x >= 10, `vw=${vw} corner x=${posCorner.x} should stay inside left margin`);
+      assert.ok(
+        posCorner.x + overlayW <= vw - 10,
+        `vw=${vw} corner x+w=${posCorner.x + overlayW} should stay inside right margin`
+      );
+      assert.ok(posCorner.y >= 72, `vw=${vw} corner y=${posCorner.y} should clear header`);
+
+      // When dragged near top-left or pushed past edges, clamps within viewport bounds
+      const posExtremeDrag = computeSafeOverlayScreenPosition({
+        anchorX: 16,
+        anchorY: 76,
+        anchorSize: 96,
+        overlayWidth: overlayW,
+        overlayHeight: overlayH,
+        viewportWidth: vw,
+        viewportHeight: vh,
+        dragDx: -500,
+        dragDy: -500,
+      });
+      assert.ok(posExtremeDrag.x >= 10);
+      assert.ok(posExtremeDrag.y >= 72);
+      assert.ok(posExtremeDrag.x + overlayW <= vw - 10);
+    }
+
+    const dockedSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/barnaby/BarnabyDockedBadge.tsx'),
+      'utf8'
+    );
+    const bubbleSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/barnaby/BarnabyMicroBubble.tsx'),
+      'utf8'
+    );
+    assert.match(dockedSrc, /useBarnabyDragPhysics/);
+    assert.match(dockedSrc, /DOCKED_POS_STORAGE_KEY/);
+    assert.match(bubbleSrc, /floating-barnaby-bubble-collapse/);
+    assert.match(bubbleSrc, /onBubbleDragChange/);
+  });
+
+  it('drives BarnabyRig speaking mouth animation from speechSynthesis and isSpeaking while resting closed when idle, sleeping, or paused', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { BarnabyRig } = await import('../../components/BarnabyRig.tsx');
+
+    const indexCss = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+    const rigSrc = fs.readFileSync(path.join(repoRoot, 'src/components/BarnabyRig.tsx'), 'utf8');
+    const floatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/FloatingBarnaby.tsx'), 'utf8');
+
+    assert.ok(indexCss.includes('@keyframes barnaby-jaw-talk-cadence'));
+    assert.ok(indexCss.includes('.barnaby-rig-speak-jaw-talking'));
+    assert.match(rigSrc, /window\.speechSynthesis/);
+    assert.match(rigSrc, /barnaby-rig-speak-jaw-talking/);
+    assert.match(floatSrc, /window\.speechSynthesis/);
+    assert.match(floatSrc, /shouldClearOpenDrawer/);
+
+    const speakingHtml = renderToStaticMarkup(
+      React.createElement(BarnabyRig, {
+        isSpeaking: true,
+        paused: false,
+        isSleeping: false,
+      })
+    );
+    assert.match(speakingHtml, /data-barnaby-speaking="true"/);
+    assert.match(speakingHtml, /data-mouth-state="speaking-active"/);
+    assert.match(speakingHtml, /barnaby-rig-speak-jaw-talking/);
+
+    const idleHtml = renderToStaticMarkup(
+      React.createElement(BarnabyRig, {
+        isSpeaking: false,
+        paused: false,
+        isSleeping: false,
+      })
+    );
+    assert.match(idleHtml, /data-barnaby-speaking="false"/);
+    assert.doesNotMatch(idleHtml, /data-mouth-state="speaking-active"/);
+    assert.doesNotMatch(idleHtml, /barnaby-rig-speak-jaw-talking/);
+
+    const sleepingHtml = renderToStaticMarkup(
+      React.createElement(BarnabyRig, {
+        isSpeaking: true,
+        isSleeping: true,
+      })
+    );
+    assert.match(sleepingHtml, /data-barnaby-speaking="false"/);
+    assert.doesNotMatch(sleepingHtml, /data-mouth-state="speaking-active"/);
+  });
+
   it('evaluates landing Writing sandbox drafts cleanly', () => {
     const emptyEval = evaluateWritingParagraphLive('   ');
     assert.equal(emptyEval.words, 0);

@@ -855,7 +855,7 @@ function AppContent() {
         className={
           isFullScreenSection
             ? fullScreenLayout.workspaceClassName
-            : 'flex-1 flex flex-col min-w-0 min-h-screen md:pl-64 lg:pl-72 pb-20 md:pb-8'
+            : 'flex-1 flex flex-col min-w-0 min-h-screen md:pl-64 lg:pl-72 pb-24 md:pb-16'
         }
       >
         {/* App Header */}

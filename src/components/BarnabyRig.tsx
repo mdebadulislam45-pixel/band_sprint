@@ -26,6 +26,7 @@ import {
   type BarnabyPerformanceFlairState,
 } from '../utils/barnabyPerformanceFlair';
 import type { BarnabyGazeRefValue } from './Barnaby3DCanvas';
+import { BARNABY_AUDIO_RMS_EVENT } from '../utils/barnabyAudioEvents';
 
 export type BarnabySpritePose = BarnabyCanonicalPose | 'floating';
 export type BarnabyLocomotion = 'walk' | 'stand' | 'hover';
@@ -113,7 +114,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
     ],
     eyelidColor: '#90D2C4',
     lashColor: '#3C2D59',
-    mouth: { x: 38.4, y: 32.3, w: 6.0, h: 3.3 },
+    mouth: { x: 38.4, y: 32.6, w: 8.4, h: 5.2 },
     glassesBox: { top: 20.5, left: 26.2, width: 25.5, height: 11.8 },
     earL: { clipPath: 'polygon(18% 1%, 33.8% 1%, 33.8% 15.5%, 22% 17%)', origin: '29% 14%' },
     earR: { clipPath: 'polygon(47.8% 1%, 63.5% 1%, 63.5% 16%, 47.8% 15.5%)', origin: '53% 14%' },
@@ -131,7 +132,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
     ],
     eyelidColor: '#8CCDC0',
     lashColor: '#3C2D59',
-    mouth: { x: 34.4, y: 33.4, w: 6.0, h: 3.1 },
+    mouth: { x: 34.4, y: 33.7, w: 8.2, h: 5.0 },
     glassesBox: { top: 21.8, left: 20.8, width: 25.0, height: 11.4 },
     earL: { clipPath: 'polygon(14% 1%, 28.5% 1%, 28.5% 15.5%, 16% 17%)', origin: '24% 14%' },
     earR: { clipPath: 'polygon(42% 1%, 57.5% 1%, 57.5% 16%, 42% 15.5%)', origin: '48% 14%' },
@@ -149,7 +150,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
     ],
     eyelidColor: '#91D2C4',
     lashColor: '#3C2D59',
-    mouth: { x: 37.6, y: 32.0, w: 5.6, h: 3.0 },
+    mouth: { x: 37.6, y: 32.3, w: 7.8, h: 4.8 },
     glassesBox: { top: 21.0, left: 25.4, width: 24.5, height: 11.5 },
     earL: { clipPath: 'polygon(18% 1%, 33.8% 1%, 33.8% 15%, 21% 17%)', origin: '28% 14%' },
     earR: { clipPath: 'polygon(46.5% 1%, 62.5% 1%, 62.5% 16%, 46.5% 15.5%)', origin: '52% 14%' },
@@ -167,7 +168,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
     ],
     eyelidColor: '#92D3C5',
     lashColor: '#3C2D59',
-    mouth: { x: 42.1, y: 33.6, w: 6.8, h: 3.6 },
+    mouth: { x: 42.1, y: 33.9, w: 9.0, h: 5.4 },
     glassesBox: { top: 20.5, left: 29.6, width: 24.6, height: 11.5 },
     earL: { clipPath: 'polygon(25% 1%, 38.2% 1%, 38.2% 15%, 26% 16.5%)', origin: '32% 14%' },
     earR: { clipPath: 'polygon(51.5% 1%, 66.5% 1%, 66.5% 16%, 51.5% 15.5%)', origin: '57% 14%' },
@@ -185,7 +186,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
     ],
     eyelidColor: '#90D2C4',
     lashColor: '#3C2D59',
-    mouth: { x: 39.6, y: 34.6, w: 6.8, h: 3.6 },
+    mouth: { x: 39.6, y: 34.9, w: 9.0, h: 5.4 },
     glassesBox: { top: 21.0, left: 26.8, width: 25.0, height: 11.6 },
     earL: { clipPath: 'polygon(20% 1%, 33.8% 1%, 33.8% 15.5%, 21% 17%)', origin: '29% 14%' },
     earR: { clipPath: 'polygon(47.8% 1%, 63% 1%, 63% 16%, 47.8% 15.5%)', origin: '53% 14%' },
@@ -204,7 +205,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
     ],
     eyelidColor: '#90D3C4',
     lashColor: '#3C2D59',
-    mouth: { x: 36.0, y: 34.8, w: 6.4, h: 3.4 },
+    mouth: { x: 36.0, y: 35.1, w: 8.6, h: 5.2 },
     glassesBox: { top: 22.0, left: 22.0, width: 26.0, height: 12.2 },
     earL: { clipPath: 'polygon(14% 1%, 31.5% 1%, 31.5% 15.5%, 16% 17%)', origin: '26% 14%' },
     earR: { clipPath: 'polygon(44% 1%, 61% 1%, 61% 16%, 44% 15.5%)', origin: '50% 14%' },
@@ -219,7 +220,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
     eyes: [{ cx: 12.9, cy: 21.1, rx: 4.1, ry: 3.5 }],
     eyelidColor: '#8BCAC1',
     lashColor: '#3C2D59',
-    mouth: { x: 13.0, y: 29.3, w: 5.0, h: 2.8 },
+    mouth: { x: 13.0, y: 29.5, w: 6.8, h: 4.2 },
     glassesBox: { top: 16.5, left: 4.5, width: 14.5, height: 9.5 },
     earL: { clipPath: 'polygon(22% 5%, 38% 5%, 38% 21%, 24% 22%)', origin: '30% 20%' },
     earR: null,
@@ -231,7 +232,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
     eyes: [],
     eyelidColor: '#8ECDC1',
     lashColor: '#3C2D59',
-    mouth: { x: 32.0, y: 35.4, w: 5.4, h: 2.8 },
+    mouth: { x: 32.0, y: 35.6, w: 7.2, h: 4.2 },
     glassesBox: { top: 22.0, left: 20.0, width: 25.0, height: 11.0 },
     earL: null,
     earR: null,
@@ -806,6 +807,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   const [liveMicLevel, setLiveMicLevel] = useState(0);
   const [internalBlinking, setInternalBlinking] = useState(false);
   const [blinkSeq, setBlinkSeq] = useState(0);
+  const [isSpeechSynthActive, setIsSpeechSynthActive] = useState(false);
   const prevEffectiveBlinkRef = useRef(false);
 
   const prevSpeakSignalRef = useRef<number>(speakSignal);
@@ -815,6 +817,40 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   useEffect(() => {
     preloadBarnabyPosesOnce();
   }, []);
+
+  // Sync directly with browser window.speechSynthesis speaking state (speaking vs idle)
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      lightweightBadge ||
+      isSleeping ||
+      paused ||
+      !('speechSynthesis' in window)
+    ) {
+      setIsSpeechSynthActive(false);
+      return;
+    }
+
+    const syncSpeechState = () => {
+      try {
+        const synth = window.speechSynthesis;
+        const active = Boolean(synth && synth.speaking && !synth.paused);
+        setIsSpeechSynthActive((prev) => (prev === active ? prev : active));
+      } catch {
+        setIsSpeechSynthActive(false);
+      }
+    };
+
+    syncSpeechState();
+    const timer = window.setInterval(syncSpeechState, 80);
+    window.addEventListener('bandsprint_barnaby_speaking', syncSpeechState);
+    window.addEventListener(BARNABY_AUDIO_RMS_EVENT, syncSpeechState);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('bandsprint_barnaby_speaking', syncSpeechState);
+      window.removeEventListener(BARNABY_AUDIO_RMS_EVENT, syncSpeechState);
+    };
+  }, [isSleeping, lightweightBadge, paused, speakSignal, stopSpeakSignal, isSpeaking]);
 
   // Calm natural irregular blink fallback (2.8-6.4s randomized, occasional natural double-blink)
   useEffect(() => {
@@ -959,7 +995,8 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   const exprConfig = getBarnabyExpressionConfig(expression);
   const activeCue = spokenText ?? cueText ?? null;
 
-  const isCurrentlySpeaking = (isSpeaking || lipSync.isSpeaking) && !paused;
+  const isCurrentlySpeaking =
+    (Boolean(isSpeaking) || lipSync.isSpeaking || isSpeechSynthActive) && !paused;
   const effectiveMicLevel = micLevel !== undefined ? Math.max(0, Math.min(1, micLevel)) : liveMicLevel;
   const isListeningToUser =
     !isSleeping && !paused && (effectiveMicLevel > 0.04 || Boolean(isUserTyping));
@@ -1075,25 +1112,34 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   };
 
   const activeFlair: BarnabyFlairId = equippedFlair ?? savedFlair;
-  // In the live browser, strictly gate mouth movement on real non-silent vocal energy.
-  // Retain static SSR preview markup only when rendered outside window with isSpeaking=true.
+  // Drive Barnaby's mouth whenever he is actively speaking (props, Web Audio RMS, or browser speechSynthesis),
+  // and keep it strictly closed whenever idle, sleeping, or paused.
   const isSsrPreviewSpeaking =
     typeof window === 'undefined' && Boolean(isSpeaking) && !isSleepingState && !paused;
-  const hasActiveAudioEnergy =
+  const isSpeechActive =
     !isSleepingState &&
     !paused &&
-    ((lipSync.isSpeaking && lipSync.rms > 0.04) || isSsrPreviewSpeaking);
+    (Boolean(isSpeaking) || lipSync.isSpeaking || isSpeechSynthActive || isSsrPreviewSpeaking);
+  const hasLiveEnvelopeEnergy =
+    typeof window !== 'undefined' &&
+    isSpeechActive &&
+    lipSync.isSpeaking &&
+    lipSync.rms > 0.06;
   const activePoseAnatomy = POSE_ANATOMY_SPEC[activePose];
-  const mouthEnergy = hasActiveAudioEnergy
-    ? Math.max(0.08, Math.min(1, lipSync.rms || (isSsrPreviewSpeaking ? 0.52 : 0)))
+  const mouthEnergy = hasLiveEnvelopeEnergy
+    ? Math.max(0.18, Math.min(1, lipSync.rms))
+    : isSpeechActive
+    ? 0.7
     : 0;
-  const mouthJaw = hasActiveAudioEnergy
-    ? Math.max(0.14, Math.min(1, lipSync.jawOpen || mouthEnergy * 0.72))
+  const mouthJaw = hasLiveEnvelopeEnergy
+    ? Math.max(0.18, Math.min(1, lipSync.jawOpen || mouthEnergy * 0.8))
+    : isSpeechActive
+    ? 0.72
     : 0;
-  const mouthWidth = hasActiveAudioEnergy
-    ? Math.max(0.62, Math.min(1.26, lipSync.lipWidth || 1))
+  const mouthWidth = hasLiveEnvelopeEnergy
+    ? Math.max(0.7, Math.min(1.24, lipSync.lipWidth || 1))
     : 1;
-  const mouthRound = hasActiveAudioEnergy ? Math.max(0, Math.min(1, lipSync.lipRound || 0)) : 0;
+  const mouthRound = hasLiveEnvelopeEnergy ? Math.max(0, Math.min(1, lipSync.lipRound || 0)) : 0;
 
   const flipX = activePose === 'walk' && facingDirection === 'right' ? -1 : 1;
   const stageScale = isDragging
@@ -1139,7 +1185,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
       data-barnaby-sleeping={isSleepingState ? 'true' : 'false'}
       data-barnaby-blinking={effectiveBlinking && !isSleepingState ? 'true' : 'false'}
       data-barnaby-purring={isPurring ? 'true' : 'false'}
-      data-barnaby-speaking={hasActiveAudioEnergy ? 'true' : 'false'}
+      data-barnaby-speaking={isSpeechActive ? 'true' : 'false'}
       data-barnaby-listening={isListeningToUser ? 'true' : 'false'}
       data-barnaby-lipsync={lipSync.viseme}
       data-barnaby-mouth-shape={lipSync.mouthShapeIndex}
@@ -1197,7 +1243,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
           )}
 
           {/* Understated emerald rim indicator while listening or speaking */}
-          {(hasActiveAudioEnergy || isListeningToUser) && !isSleepingState && (
+          {(isSpeechActive || isListeningToUser) && !isSleepingState && (
             <span
               aria-hidden="true"
               data-testid="barnaby-acoustic-aura"
@@ -1353,8 +1399,8 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
                 </span>
               )}
 
-              {/* Audio-Energy-Driven Speaking Mouth (.barnaby-rig-speak-jaw) — aligned below nose, hidden when silent */}
-              {hasActiveAudioEnergy && (
+              {/* Speech-Synchronized Mouth (.barnaby-rig-speak-jaw) — opens & closes while speaking, rests closed when idle */}
+              {isSpeechActive && (
                 <span
                   aria-hidden="true"
                   data-testid="barnaby-rig-speak-jaw"
@@ -1368,17 +1414,25 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
                   }}
                 >
                   <span
-                    className="barnaby-rig-speak-jaw block w-full h-full bg-gradient-to-b from-[#4C1D3D] via-[#831843] to-[#E11D48] shadow-[inset_0_-1px_1.5px_rgba(255,192,203,0.45)] ring-[0.75px] ring-[#3C2D59]/80"
+                    className={`barnaby-rig-speak-jaw ${
+                      !hasLiveEnvelopeEnergy ? 'barnaby-rig-speak-jaw-talking' : ''
+                    } relative overflow-hidden block w-full h-full bg-gradient-to-b from-[#3B122C] via-[#6D1742] to-[#BE185D] ring-[0.9px] ring-[#3C2D59] shadow-[0_0.5px_1.5px_rgba(14,31,30,0.38)]`}
                     style={{
-                      borderRadius: mouthRound > 0.55 ? '9999px' : '42% 42% 62% 62%',
-                      transform: `scaleY(${(0.24 + mouthJaw * 1.15).toFixed(3)}) scaleX(${(
-                        0.72 +
-                        (mouthWidth - 1) * 0.7 -
-                        mouthRound * 0.16
-                      ).toFixed(3)})`,
-                      opacity: Number(Math.min(0.96, 0.34 + mouthEnergy * 0.68).toFixed(3)),
+                      borderRadius: mouthRound > 0.55 ? '9999px' : '44% 44% 66% 66%',
+                      transform: hasLiveEnvelopeEnergy
+                        ? `scaleY(${(0.22 + mouthJaw * 1.12).toFixed(3)}) scaleX(${(
+                            0.78 +
+                            (mouthWidth - 1) * 0.65 -
+                            mouthRound * 0.14
+                          ).toFixed(3)})`
+                        : undefined,
+                      opacity: hasLiveEnvelopeEnergy
+                        ? Number(Math.min(0.98, 0.84 + mouthEnergy * 0.14).toFixed(3))
+                        : 0.96,
                     }}
-                  />
+                  >
+                    <span className="pointer-events-none absolute inset-x-[18%] bottom-0 h-[46%] rounded-t-full bg-[#FB7185]/85" />
+                  </span>
                 </span>
               )}
 

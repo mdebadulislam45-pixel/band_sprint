@@ -635,6 +635,17 @@ body.bandsprint-fullscreen-active {
   75% { transform: scaleY(0.92); }
 }
 
+@keyframes barnaby-jaw-talk-cadence {
+  0%, 100% { transform: scaleY(0.16) scaleX(0.9); }
+  12% { transform: scaleY(1.14) scaleX(0.96); }
+  24% { transform: scaleY(0.28) scaleX(1.04); }
+  37% { transform: scaleY(0.94) scaleX(0.84); }
+  50% { transform: scaleY(0.14) scaleX(1.02); }
+  63% { transform: scaleY(1.24) scaleX(0.92); }
+  76% { transform: scaleY(0.48) scaleX(1.0); }
+  88% { transform: scaleY(1.02) scaleX(0.94); }
+}
+
 @keyframes barnaby-dragon-nod {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
   45% { transform: translate3d(0, 2px, 0) rotate(1.8deg); }
@@ -1106,8 +1117,14 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-rig-speak-jaw {
-  transform-origin: 50% 35%;
+  transform-origin: 50% 25%;
   transition: transform 55ms linear, opacity 80ms ease-out;
+  will-change: transform, opacity;
+}
+
+.barnaby-rig-speak-jaw-talking {
+  animation: barnaby-jaw-talk-cadence 0.96s ease-in-out infinite;
+  transform-origin: 50% 25%;
   will-change: transform, opacity;
 }
 
@@ -1234,6 +1251,7 @@ body.bandsprint-fullscreen-active {
   .barnaby-rig-glint,
   .barnaby-rig-tassel,
   .barnaby-rig-speak-jaw,
+  .barnaby-rig-speak-jaw-talking,
   .barnaby-rig-nod,
   .barnaby-rig-ponder,
   .barnaby-rig-idle-breathe,

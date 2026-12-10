@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Award, EyeOff, HelpCircle, Mic, Moon, Sparkles, Target } from 'lucide-react';
 import type { BarnabyDrawerTab } from '../BarnabyTutorDrawer';
+import { computeSafeOverlayScreenPosition } from './barnabyFloatingConfig';
 
 export interface BarnabyQuickMenuProps {
   menuRef: React.RefObject<HTMLDivElement | null>;
+  anchorPos: { x: number; y: number; size: number };
   dueMistakesCount: number;
   topWeakness?: string | null;
   onOpenDrawerTab: (tab: BarnabyDrawerTab) => void;
@@ -15,6 +17,7 @@ export interface BarnabyQuickMenuProps {
 
 export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
   menuRef,
+  anchorPos,
   dueMistakesCount,
   topWeakness,
   onOpenDrawerTab,
@@ -22,13 +25,40 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
   onOpenBadges,
   onEnableFocusMode,
   onMinimize,
-}) => (
+}) => {
+  const [viewport, setViewport] = useState(() =>
+    typeof window !== 'undefined'
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1200, height: 800 }
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const screenPos = computeSafeOverlayScreenPosition({
+    anchorX: anchorPos.x,
+    anchorY: anchorPos.y,
+    anchorSize: anchorPos.size,
+    overlayWidth: 232,
+    overlayHeight: 276,
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+  });
+
+  return (
   <div
     ref={menuRef}
     role="menu"
     aria-label="Barnaby Quick Actions"
     data-testid="floating-barnaby-quick-menu"
-    className="fixed right-3 bottom-[176px] md:right-5 md:bottom-[132px] z-40 w-[232px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-196px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#11201E] border border-[#134E41]/18 dark:border-[#1F8A70]/35 shadow-xl p-1.5 space-y-0.5 animate-scale-in"
+    style={{ transform: `translate3d(${screenPos.x}px, ${screenPos.y}px, 0)` }}
+    className="fixed left-0 top-0 z-40 w-[232px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-140px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#11201E] border border-[#134E41]/18 dark:border-[#1F8A70]/35 shadow-xl p-1.5 space-y-0.5"
   >
     <button
       type="button"
@@ -109,4 +139,5 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       <span className="truncate">Quiet mode (dock)</span>
     </button>
   </div>
-);
+  );
+};

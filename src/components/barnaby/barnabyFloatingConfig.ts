@@ -4,7 +4,10 @@ import type {
 } from '../../types/barnaby';
 import type { BarnabyBadgeCssClass } from '../../utils/barnabyBadgeAnimations';
 
-export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v1';
+export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v2';
+export const BUBBLE_COLLAPSED_STORAGE_KEY = 'bandsprint_barnaby_bubble_collapsed_v1';
+export const BUBBLE_POS_STORAGE_KEY = 'barnaby_bubble_pos_v1';
+export const DOCKED_POS_STORAGE_KEY = 'barnaby_docked_pos_v1';
 export const MICRO_BUBBLE_DURATION_MS = 3800;
 export const ENERGETIC_DURATION_MS = 2800;
 export const SETTLING_DURATION_MS = 18000;
@@ -234,12 +237,110 @@ export function isGlobalExamRunning(): boolean {
 }
 
 export function readMinimizedPreference(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    const saved = localStorage.getItem(MINIMIZED_STORAGE_KEY);
+    if (saved === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function readBubbleCollapsedPreference(): boolean {
   if (typeof localStorage === 'undefined') return false;
   try {
-    return localStorage.getItem(MINIMIZED_STORAGE_KEY) === 'true';
+    return localStorage.getItem(BUBBLE_COLLAPSED_STORAGE_KEY) === 'true';
   } catch {
     return false;
   }
+}
+
+export function saveBubbleCollapsedPreference(collapsed: boolean): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(BUBBLE_COLLAPSED_STORAGE_KEY, String(collapsed));
+  } catch {}
+}
+
+export function readBubbleOffsetPreference(): { dx: number; dy: number } {
+  if (typeof localStorage === 'undefined') return { dx: 0, dy: 0 };
+  try {
+    const raw = localStorage.getItem(BUBBLE_POS_STORAGE_KEY);
+    if (!raw) return { dx: 0, dy: 0 };
+    const parsed = JSON.parse(raw) as { dx?: unknown; dy?: unknown };
+    if (
+      typeof parsed.dx === 'number' &&
+      typeof parsed.dy === 'number' &&
+      Number.isFinite(parsed.dx) &&
+      Number.isFinite(parsed.dy)
+    ) {
+      return { dx: Math.round(parsed.dx), dy: Math.round(parsed.dy) };
+    }
+    return { dx: 0, dy: 0 };
+  } catch {
+    return { dx: 0, dy: 0 };
+  }
+}
+
+export function saveBubbleOffsetPreference(dx: number, dy: number): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(
+      BUBBLE_POS_STORAGE_KEY,
+      JSON.stringify({ dx: Math.round(dx), dy: Math.round(dy) })
+    );
+  } catch {}
+}
+
+export function computeSafeOverlayScreenPosition(params: {
+  anchorX: number;
+  anchorY: number;
+  anchorSize: number;
+  overlayWidth: number;
+  overlayHeight: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  dragDx?: number;
+  dragDy?: number;
+  minTop?: number;
+}): { x: number; y: number } {
+  const {
+    anchorX,
+    anchorY,
+    anchorSize,
+    overlayWidth,
+    overlayHeight,
+    viewportWidth,
+    viewportHeight,
+    dragDx = 0,
+    dragDy = 0,
+    minTop = 72,
+  } = params;
+
+  const isMobile = viewportWidth < 768;
+  const edgeMargin = isMobile ? 10 : 12;
+  const bottomClearance = isMobile ? 76 : 12;
+  const gap = 10;
+
+  const maxX = Math.max(edgeMargin, viewportWidth - overlayWidth - edgeMargin);
+  const maxY = Math.max(minTop, viewportHeight - overlayHeight - bottomClearance);
+
+  const alignLeft = anchorX + anchorSize / 2 < viewportWidth / 2;
+  const baseX = alignLeft ? anchorX : anchorX + anchorSize - overlayWidth;
+
+  const fitsAbove = anchorY - overlayHeight - gap >= minTop;
+  const fitsBelow = anchorY + anchorSize + overlayHeight + gap <= viewportHeight - bottomClearance;
+  const baseY = fitsAbove
+    ? anchorY - overlayHeight - gap
+    : fitsBelow
+    ? anchorY + anchorSize + gap
+    : Math.max(minTop, anchorY - overlayHeight - gap);
+
+  const x = Math.round(Math.max(edgeMargin, Math.min(maxX, baseX + dragDx)));
+  const y = Math.round(Math.max(minTop, Math.min(maxY, baseY + dragDy)));
+
+  return { x, y };
 }
 
 export function computeSafePatrolBounds(dragDx: number, dragDy: number): {
@@ -253,10 +354,10 @@ export function computeSafePatrolBounds(dragDx: number, dragDy: number): {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const isMobile = vw < 768;
-  const effWidth = isMobile ? 104 : 126;
-  const effHeight = isMobile ? 104 : 126;
-  const rightInset = isMobile ? 12 : 16;
-  const bottomInset = isMobile ? 76 : 16;
+  const effWidth = isMobile ? 96 : 120;
+  const effHeight = isMobile ? 96 : 120;
+  const rightInset = isMobile ? 10 : 12;
+  const bottomInset = isMobile ? 76 : 12;
   const baseAnchorX = vw - effWidth - rightInset + dragDx;
   const barnabyTopY = vh - bottomInset - effHeight + dragDy;
   const barnabyBottomY = barnabyTopY + effHeight;

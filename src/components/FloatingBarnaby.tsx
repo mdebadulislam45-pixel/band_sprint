@@ -35,8 +35,12 @@ import {
   isGlobalExamRunning,
   pickNextIdleMicroAction,
   pickNextNaturalMotion,
+  readBubbleCollapsedPreference,
+  readBubbleOffsetPreference,
   readMinimizedPreference,
   resolveBarnabyCssAnimationClass,
+  saveBubbleCollapsedPreference,
+  saveBubbleOffsetPreference,
   type AutonomousPhase,
   type BarnabyIdleMicroAction,
   type BarnabyNaturalMotion,
@@ -168,6 +172,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     route: string;
   } | null>(null);
   const [activeVoiceLabel, setActiveVoiceLabel] = useState<string | null>(null);
+  const [isBubbleCollapsed, setIsBubbleCollapsed] = useState<boolean>(() =>
+    readBubbleCollapsedPreference()
+  );
+  const isBubbleCollapsedRef = useRef(isBubbleCollapsed);
+  isBubbleCollapsedRef.current = isBubbleCollapsed;
+  const [bubbleDragOffset, setBubbleDragOffset] = useState<{ dx: number; dy: number }>(() =>
+    readBubbleOffsetPreference()
+  );
   const tipIndexRef = useRef(0);
   const lastProactiveNudgeKeyRef = useRef<string | null>(null);
   const quickMenuRef = useRef<HTMLDivElement | null>(null);
@@ -179,8 +191,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const [speakCueSignal, setSpeakCueSignal] = useState(0);
   const [stopCueSignal, setStopCueSignal] = useState(0);
   const [isExternalSpeaking, setIsExternalSpeaking] = useState(false);
+  const [isSpeechSynthSpeaking, setIsSpeechSynthSpeaking] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isNodding, setIsNodding] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1200
+  );
 
   // Patrol & facing state (patrol position mutates DOM ref directly during walk to prevent 60fps React re-renders)
   const [patrolDx, setPatrolDx] = useState(0);
@@ -195,6 +211,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const [naturalMotion, setNaturalMotion] = useState<BarnabyNaturalMotion>('breathe');
 
   const patrolDxRef = useRef(0);
+  const drawerClearDxRef = useRef(0);
   const dragOffsetRef = useRef({ dx: 0, dy: 0 });
   const rootPositionRef = useRef<HTMLDivElement | null>(null);
   const characterBoxRef = useRef<HTMLDivElement | null>(null);
@@ -284,7 +301,9 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const syncRootTransform = useCallback((pDx: number, dDx: number, dDy: number) => {
     const el = rootPositionRef.current;
     if (el) {
-      el.style.transform = `translate3d(${Math.round(dDx + pDx)}px, ${Math.round(dDy)}px, 0)`;
+      el.style.transform = `translate3d(${Math.round(
+        dDx + pDx + drawerClearDxRef.current
+      )}px, ${Math.round(dDy)}px, 0)`;
     }
   }, []);
 
@@ -294,7 +313,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       durationMs = MICRO_BUBBLE_DURATION_MS,
       action?: { label: string; route: string } | null
     ) => {
-      if (isFocusModeActive) return;
+      if (isFocusModeActive || isBubbleCollapsedRef.current) return;
       setMicroBubbleText(text);
       setMicroBubbleAction(action ?? null);
       setActiveVoiceLabel(null);
@@ -483,6 +502,23 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     triggerEnergeticBurst,
   ]);
 
+  const handleCollapseBubble = useCallback(() => {
+    setMicroBubbleText(null);
+    setMicroBubbleAction(null);
+    setActiveVoiceLabel(null);
+    setStopCueSignal((n) => n + 1);
+    setIsBubbleCollapsed(true);
+    isBubbleCollapsedRef.current = true;
+    saveBubbleCollapsedPreference(true);
+  }, []);
+
+  const handleBubbleDragChange = useCallback((dx: number, dy: number, persist: boolean) => {
+    setBubbleDragOffset({ dx, dy });
+    if (persist) {
+      saveBubbleOffsetPreference(dx, dy);
+    }
+  }, []);
+
   const resetToCornerRef = useRef<() => void>(() => {});
 
   // Double-tap -> Snap back cleanly to corner anchor
@@ -490,6 +526,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     registerActivity();
     patrolDxRef.current = 0;
     setPatrolDx(0);
+    setBubbleDragOffset({ dx: 0, dy: 0 });
+    saveBubbleOffsetPreference(0, 0);
+    setIsBubbleCollapsed(false);
+    isBubbleCollapsedRef.current = false;
+    saveBubbleCollapsedPreference(false);
     resetToCornerRef.current();
     triggerEnergeticBurst(1800);
     showMicroBubble('Returned to anchor. Tap anytime to open guidance.', 2600);
@@ -499,12 +540,17 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     toggleMinimized(true);
   }, [toggleMinimized]);
 
-  const { dragOffset, dragVelocity, isDragging, dockSide, resetToSafeCorner, handlers } =
+  const { pos, effSize, dragOffset, dragVelocity, isDragging, dockSide, resetToSafeCorner, handlers } =
     useBarnabyDragPhysics({
       characterSize: 96,
+      mobileCharacterSize: 60,
+      desktopBottomOffset: 12,
+      desktopRightOffset: 12,
+      mobileBottomOffset: 76,
+      mobileRightOffset: 10,
       minTop: 76,
-      minBottom: 80,
-      edgeMargin: 14,
+      minBottom: 76,
+      edgeMargin: 10,
       onSingleTap: handleSingleTap,
       onDoubleTap: handleDoubleTap,
       onLongPress: handleLongPress,
@@ -748,10 +794,49 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     };
   }, []);
 
-  // Synchronize unified isSpeaking state across Barnaby's own voice cues and tutor drawer speech
+  // Track browser speechSynthesis speaking state directly while Barnaby is active
   useEffect(() => {
-    setIsSpeaking(Boolean(isSpeakingCue || isExternalSpeaking));
-  }, [isSpeakingCue, isExternalSpeaking]);
+    if (
+      typeof window === 'undefined' ||
+      isFocusModeActive ||
+      isMinimized ||
+      !('speechSynthesis' in window)
+    ) {
+      setIsSpeechSynthSpeaking(false);
+      return;
+    }
+
+    const syncBrowserSpeech = () => {
+      try {
+        const synth = window.speechSynthesis;
+        const active = Boolean(synth && synth.speaking && !synth.paused);
+        setIsSpeechSynthSpeaking((prev) => (prev === active ? prev : active));
+      } catch {
+        setIsSpeechSynthSpeaking(false);
+      }
+    };
+
+    syncBrowserSpeech();
+    const timer = window.setInterval(syncBrowserSpeech, 90);
+    window.addEventListener('bandsprint_barnaby_speaking', syncBrowserSpeech);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('bandsprint_barnaby_speaking', syncBrowserSpeech);
+    };
+  }, [isFocusModeActive, isMinimized, speakCueSignal, stopCueSignal]);
+
+  // Keep viewportWidth synced so expanded Barnaby clears the open right drawer cleanly on desktop/tablet
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Synchronize unified isSpeaking state across voice cues, tutor drawer speech, and browser speechSynthesis
+  useEffect(() => {
+    setIsSpeaking(Boolean(isSpeakingCue || isExternalSpeaking || isSpeechSynthSpeaking));
+  }, [isSpeakingCue, isExternalSpeaking, isSpeechSynthSpeaking]);
 
   // Positive Affirmation Listener -> Triggers .barnaby-rig-nod on clicks like 'Complete' or 'Got it'
   const triggerAffirmationNod = useCallback(() => {
@@ -2315,7 +2400,26 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const showCollapsedCrest = isFocusModeActive || isMinimized || visibility === 'minimal_badge';
   const screenCtx = getBarnabyScreenContext();
 
-  const combinedDx = Math.round(dragOffset.dx + patrolDx);
+  const shouldClearOpenDrawer = Boolean(
+    isDrawerOpen && !showCollapsedCrest && viewportWidth >= 600
+  );
+  const drawerEdgeClearX = viewportWidth - 448 - 14 - effSize;
+  const drawerClearDx =
+    shouldClearOpenDrawer && pos.x + patrolDx + effSize > viewportWidth - 456
+      ? Math.round(
+          Math.max(
+            12 - (pos.x + patrolDx),
+            Math.min(0, drawerEdgeClearX - (pos.x + patrolDx))
+          )
+        )
+      : 0;
+  drawerClearDxRef.current = drawerClearDx;
+
+  useEffect(() => {
+    syncRootTransform(patrolDxRef.current, dragOffset.dx, dragOffset.dy);
+  }, [drawerClearDx, dragOffset.dx, dragOffset.dy, syncRootTransform]);
+
+  const combinedDx = Math.round(dragOffset.dx + patrolDx + drawerClearDx);
   const shouldPlayHappySpin = !prefersReducedMotion && (moodResolution.shouldSpin || isCelebratingSpin);
   const shouldPlayEncouragingIdle =
     !prefersReducedMotion &&
@@ -2385,7 +2489,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               mode={mode}
               expression={expression}
               moodMachineMood={moodResolution.mood}
-              dockSide={dockSide}
               visibility={visibility}
               hasPerformanceFlair={Boolean(performanceFlair)}
               onActivate={() => {
@@ -2411,14 +2514,20 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.9 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           >
-            {/* Strictly viewport-clamped micro-bubble above the corner companion */}
+            {/* Collapsible, draggable & viewport-clamped micro-bubble anchored near Barnaby */}
             <BarnabyMicroBubble
               text={microBubbleText}
-              visible={Boolean(microBubbleText && !isDragging && !isQuickMenuOpen)}
+              visible={Boolean(
+                microBubbleText && !isBubbleCollapsed && !isDragging && !isQuickMenuOpen
+              )}
               performanceEmote={activePerformanceEmote}
               action={microBubbleAction}
               isSpeakingCue={isSpeakingCue}
               voiceLabel={activeVoiceLabel}
+              anchorPos={{ x: pos.x + patrolDx, y: pos.y, size: effSize }}
+              bubbleDragOffset={bubbleDragOffset}
+              onBubbleDragChange={handleBubbleDragChange}
+              onCollapse={handleCollapseBubble}
               onActionNavigate={(route) => {
                 registerActivity();
                 setMicroBubbleText(null);
@@ -2432,10 +2541,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               }}
             />
 
-            {/* Interactive One-Tap Quick-Action Popover Menu */}
+            {/* Interactive One-Tap Quick-Action Popover Menu anchored near Barnaby */}
             {isQuickMenuOpen && !isDragging && (
               <BarnabyQuickMenu
                 menuRef={quickMenuRef}
+                anchorPos={{ x: pos.x + patrolDx, y: pos.y, size: effSize }}
                 dueMistakesCount={dueMistakesCount}
                 topWeakness={topWeakness}
                 onOpenDrawerTab={openDrawerTab}
@@ -2512,7 +2622,9 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed right-[14px] bottom-[80px] md:right-[20px] md:bottom-[20px] z-30 select-none group flex flex-col items-end ${
+              className={`fixed right-[10px] bottom-[76px] md:right-[12px] md:bottom-[12px] ${
+                shouldClearOpenDrawer ? 'z-[55]' : 'z-30'
+              } select-none group flex flex-col items-end ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
@@ -2534,7 +2646,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 }}
                 aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions, double-tap to reset corner, drag to move, or long-press to dock."
                 title="Ask Barnaby · Right-click for Quick Actions · Drag to move"
-                className={`relative w-[64px] h-[64px] sm:w-[78px] sm:h-[78px] md:w-[96px] md:h-[96px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-full md:rounded-2xl bg-white/80 dark:bg-[#0B1514]/80 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none shadow-md md:shadow-none border border-[#D3DDDA]/80 dark:border-[#1F8A70]/40 md:border-none transition-transform duration-200 hover:scale-[1.04] hover:-rotate-2 ${
+                className={`relative w-[60px] h-[60px] sm:w-[76px] sm:h-[76px] md:w-[96px] md:h-[96px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-full md:rounded-2xl bg-white/80 dark:bg-[#0B1514]/80 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none shadow-md md:shadow-none border border-[#D3DDDA]/80 dark:border-[#1F8A70]/40 md:border-none transition-transform duration-200 hover:scale-[1.04] hover:-rotate-2 ${
                   isDragging ? 'cursor-grabbing' : 'cursor-pointer'
                 }`}
               >
@@ -2605,7 +2717,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           gazeRef={gazeRef}
                           testId="floating-barnaby-rig"
                           className="relative w-full h-full"
-                          canvasClassName="w-[64px] h-[64px] sm:w-[78px] sm:h-[78px] md:w-[96px] md:h-[96px] pointer-events-none select-none"
+                          canvasClassName="w-[60px] h-[60px] sm:w-[76px] sm:h-[76px] md:w-[96px] md:h-[96px] pointer-events-none select-none"
                         />
                       </div>
                     </div>
