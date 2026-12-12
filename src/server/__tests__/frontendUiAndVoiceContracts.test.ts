@@ -370,7 +370,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.doesNotMatch(pausedHtml, /data-mouth-state="speaking-active"/);
   });
 
-  it('defaults floating Barnaby to collapsed dock, persists collapsible/draggable bubble position, and clamps overlays across 900px/1200px viewports', async () => {
+  it('defaults floating Barnaby to free-roaming transparent companion, avoids obstacles across 375px/900px/1200px viewports, and moves directly on drag without minimizing', async () => {
     const {
       MINIMIZED_STORAGE_KEY,
       readMinimizedPreference,
@@ -380,13 +380,19 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
       saveBubbleOffsetPreference,
       computeSafeOverlayScreenPosition,
     } = await import('../../components/barnaby/barnabyFloatingConfig.ts');
+    const {
+      findNonObstructiveSpot,
+      isPositionObstructed,
+      getBarnabySize,
+    } = await import('../../services/barnabyRoamEngine.ts');
 
-    // Collapsed/minimised default state prevents page overlap on load, while respecting explicit opt-in
-    assert.equal(readMinimizedPreference(), true);
-    localStorage.setItem(MINIMIZED_STORAGE_KEY, 'false');
+    // Free-roaming default (never trapped in a minimized dock on first load), while respecting explicit opt-in
+    localStorage.removeItem(MINIMIZED_STORAGE_KEY);
     assert.equal(readMinimizedPreference(), false);
     localStorage.setItem(MINIMIZED_STORAGE_KEY, 'true');
     assert.equal(readMinimizedPreference(), true);
+    localStorage.setItem(MINIMIZED_STORAGE_KEY, 'false');
+    assert.equal(readMinimizedPreference(), false);
 
     // Collapsible bubble preference & dragged position persist cleanly
     assert.equal(readBubbleCollapsedPreference(), false);
@@ -399,7 +405,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     saveBubbleOffsetPreference(-140, -64);
     assert.deepEqual(readBubbleOffsetPreference(), { dx: -140, dy: -64 });
 
-    // Overlay clamping keeps bubble & quick menu safely inside 375px, 900px, and 1200px viewports
+    // Overlay clamping & obstacle evasion keep Barnaby and bubbles clear of interactive elements at 375px, 900px, 1200px, 1440px
     for (const vw of [375, 900, 1200, 1440]) {
       const vh = 800;
       const overlayW = 268;
@@ -420,6 +426,23 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
       );
       assert.ok(posCorner.y >= 72, `vw=${vw} corner y=${posCorner.y} should clear header`);
 
+      const size = getBarnabySize(vw);
+      const centerCardObstacle = {
+        left: Math.round(vw * 0.15),
+        top: 140,
+        right: Math.round(vw * 0.85),
+        bottom: 420,
+        priority: 'high' as const,
+      };
+      const safeSpot = findNonObstructiveSpot({
+        current: { x: Math.round(vw * 0.45), y: 240 },
+        viewportWidth: vw,
+        viewportHeight: vh,
+        obstacles: [centerCardObstacle],
+      });
+      assert.ok(safeSpot, `vw=${vw} should find unobstructed spot`);
+      assert.equal(isPositionObstructed(safeSpot!, size, [centerCardObstacle]), false);
+
       // When dragged near top-left or pushed past edges, clamps within viewport bounds
       const posExtremeDrag = computeSafeOverlayScreenPosition({
         anchorX: 16,
@@ -437,6 +460,10 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
       assert.ok(posExtremeDrag.x + overlayW <= vw - 10);
     }
 
+    const floatSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/FloatingBarnaby.tsx'),
+      'utf8'
+    );
     const dockedSrc = fs.readFileSync(
       path.join(repoRoot, 'src/components/barnaby/BarnabyDockedBadge.tsx'),
       'utf8'
@@ -445,6 +472,10 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
       path.join(repoRoot, 'src/components/barnaby/BarnabyMicroBubble.tsx'),
       'utf8'
     );
+    assert.match(floatSrc, /bg-transparent border-0 shadow-none backdrop-blur-none/);
+    assert.doesNotMatch(floatSrc, /onLongPress:\s*\(\)\s*=>\s*toggleMinimized\(true\)/);
+    assert.match(floatSrc, /collectScreenObstacles/);
+    assert.match(floatSrc, /findNonObstructiveSpot/);
     assert.match(dockedSrc, /useBarnabyDragPhysics/);
     assert.match(dockedSrc, /DOCKED_POS_STORAGE_KEY/);
     assert.match(bubbleSrc, /floating-barnaby-bubble-collapse/);
@@ -462,8 +493,11 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
 
     assert.ok(indexCss.includes('@keyframes barnaby-jaw-talk-cadence'));
     assert.ok(indexCss.includes('.barnaby-rig-speak-jaw-talking'));
+    assert.ok(indexCss.includes('.barnaby-silhouette-contrast'));
+    assert.doesNotMatch(indexCss, /\.barnaby-silhouette-contrast[\s\S]{0,360}rgba\(\s*255\s*,\s*255\s*,\s*255/);
     assert.match(rigSrc, /window\.speechSynthesis/);
     assert.match(rigSrc, /barnaby-rig-speak-jaw-talking/);
+    assert.match(rigSrc, /barnaby-silhouette-contrast/);
     assert.match(floatSrc, /window\.speechSynthesis/);
     assert.match(floatSrc, /shouldClearOpenDrawer/);
 
@@ -477,6 +511,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.match(speakingHtml, /data-barnaby-speaking="true"/);
     assert.match(speakingHtml, /data-mouth-state="speaking-active"/);
     assert.match(speakingHtml, /barnaby-rig-speak-jaw-talking/);
+    assert.match(speakingHtml, /barnaby-silhouette-contrast/);
 
     const idleHtml = renderToStaticMarkup(
       React.createElement(BarnabyRig, {
@@ -488,15 +523,40 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.match(idleHtml, /data-barnaby-speaking="false"/);
     assert.doesNotMatch(idleHtml, /data-mouth-state="speaking-active"/);
     assert.doesNotMatch(idleHtml, /barnaby-rig-speak-jaw-talking/);
+    assert.match(idleHtml, /barnaby-silhouette-contrast/);
 
     const sleepingHtml = renderToStaticMarkup(
       React.createElement(BarnabyRig, {
         isSpeaking: true,
         isSleeping: true,
+        isBlinking: true,
       })
     );
     assert.match(sleepingHtml, /data-barnaby-speaking="false"/);
     assert.doesNotMatch(sleepingHtml, /data-mouth-state="speaking-active"/);
+    assert.doesNotMatch(sleepingHtml, /data-testid="barnaby-rig-eye-blink-overlay"/);
+    assert.match(sleepingHtml, /barnaby-silhouette-contrast/);
+
+    // Blink overlay renders in resting/idle, walking, and speaking states with per-eye eyelids (never when paused)
+    for (const blinkProps of [
+      { isBlinking: true, isSpeaking: false, felineBehavior: 'idle' as const },
+      { isBlinking: true, isSpeaking: false, felineBehavior: 'bored' as const, expression: 'sleepy' as const },
+      { isBlinking: true, isSpeaking: false, locomotion: 'walk' as const },
+      { isBlinking: true, isSpeaking: true },
+    ]) {
+      const html = renderToStaticMarkup(React.createElement(BarnabyRig, blinkProps));
+      assert.match(html, /data-barnaby-blinking="true"/);
+      assert.match(html, /data-testid="barnaby-rig-eye-blink-overlay"/);
+      assert.match(html, /barnaby-eyelid-blink/);
+    }
+
+    const pausedBlinkHtml = renderToStaticMarkup(
+      React.createElement(BarnabyRig, {
+        isBlinking: true,
+        paused: true,
+      })
+    );
+    assert.doesNotMatch(pausedBlinkHtml, /data-testid="barnaby-rig-eye-blink-overlay"/);
   });
 
   it('evaluates landing Writing sandbox drafts cleanly', () => {
@@ -522,6 +582,206 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     const bankSrc = fs.readFileSync(path.join(repoRoot, 'src/services/verifiedQuestionBankService.ts'), 'utf8');
     assert.doesNotMatch(bankSrc, /^import \* as pdfjsLib from ['"]pdfjs-dist['"]/m);
     assert.match(bankSrc, /async function loadPdfJs\(\)/);
+  });
+
+  it('prevents AI Smart Coach StrictMode Analysing deadlock and generates partial-data recommendations with steps and Bangla tips', async () => {
+    const coachSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/home/AISmartCoachCard.tsx'),
+      'utf8'
+    );
+    assert.doesNotMatch(coachSrc, /hasInitializedRef/);
+    assert.match(coachSrc, /requestIdRef/);
+    assert.match(coachSrc, /isMountedRef\.current = true/);
+
+    const { generateLocalSmartCoachBrief } = await import('../../services/smartCoachService.ts');
+    const partialBrief = generateLocalSmartCoachBrief({
+      candidateName: 'Candidate',
+      examTrack: 'Academic',
+      currentBand: null,
+      targetBand: 7.5,
+      daysRemaining: 45,
+      weakestSkill: 'Writing',
+      unresolvedMistakes: 0,
+      topMistakeTopics: [],
+      todayCompletedTasks: 0,
+      todayTotalTasks: 4,
+      streakDays: 1,
+      focusMode: 'daily_plan',
+    });
+    assert.ok(partialBrief.headline.includes('Writing'));
+    assert.equal(partialBrief.microSteps.length, 3);
+    assert.ok(partialBrief.banglaInsight.trim().length > 0);
+    assert.equal(partialBrief.priorityAction.route, '/practice/writing');
+
+    const emptyBrief = generateLocalSmartCoachBrief({
+      candidateName: 'Candidate',
+      examTrack: 'Academic',
+      currentBand: null,
+      targetBand: 7.5,
+      daysRemaining: null,
+      weakestSkill: null,
+      unresolvedMistakes: 0,
+      topMistakeTopics: [],
+      todayCompletedTasks: 0,
+      todayTotalTasks: 4,
+      streakDays: 0,
+      focusMode: 'daily_plan',
+    });
+    assert.equal(emptyBrief.microSteps.length, 3);
+    assert.ok(emptyBrief.banglaInsight.trim().length > 0);
+  });
+
+  it('calls all React hooks before any early return in FloatingBarnaby and CD exam room components', async () => {
+    const ts = await import('typescript');
+    const hookNames = new Set([
+      'useState',
+      'useEffect',
+      'useLayoutEffect',
+      'useMemo',
+      'useCallback',
+      'useRef',
+      'useContext',
+      'useReducer',
+      'useId',
+      'useTransition',
+      'useDeferredValue',
+      'useImperativeHandle',
+    ]);
+
+    const filesToCheck = [
+      'src/components/FloatingBarnaby.tsx',
+      'src/components/cdielts/CDIELTSWritingExamRoom.tsx',
+      'src/components/cdielts/CDIELTSExamMode.tsx',
+      'src/components/pages/WritingLabPage.tsx',
+    ];
+
+    for (const relPath of filesToCheck) {
+      const code = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
+      const sf = ts.createSourceFile(relPath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const violations: string[] = [];
+
+      const checkBlockStatements = (block: import('typescript').Block, fnLabel: string) => {
+        let sawEarlyReturn = false;
+        const scanForHooksAfterReturn = (node: import('typescript').Node) => {
+          if (ts.isFunctionLike(node)) return;
+          if (ts.isCallExpression(node)) {
+            const expr = node.expression;
+            const name = ts.isIdentifier(expr)
+              ? expr.text
+              : ts.isPropertyAccessExpression(expr)
+              ? expr.name.text
+              : '';
+            if (hookNames.has(name) || /^use[A-Z]/.test(name)) {
+              const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+              violations.push(`${relPath}:${line} ${name}() called after early return in ${fnLabel}`);
+            }
+          }
+          ts.forEachChild(node, scanForHooksAfterReturn);
+        };
+
+        for (const stmt of block.statements) {
+          if (sawEarlyReturn) {
+            scanForHooksAfterReturn(stmt);
+          } else if (ts.isIfStatement(stmt)) {
+            let hasReturn = false;
+            const findReturn = (n: import('typescript').Node) => {
+              if (ts.isFunctionLike(n)) return;
+              if (ts.isReturnStatement(n)) hasReturn = true;
+              ts.forEachChild(n, findReturn);
+            };
+            findReturn(stmt);
+            if (hasReturn) {
+              sawEarlyReturn = true;
+            }
+          } else if (ts.isReturnStatement(stmt)) {
+            sawEarlyReturn = true;
+          }
+        }
+      };
+
+      const visit = (node: import('typescript').Node) => {
+        if (
+          (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+          node.body &&
+          ts.isBlock(node.body)
+        ) {
+          const fnName =
+            (ts.isFunctionDeclaration(node) && node.name?.text) ||
+            (ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)
+              ? node.parent.name.text
+              : 'anonymous');
+          if (/^[A-Z]/.test(fnName) || fnName.startsWith('use')) {
+            checkBlockStatements(node.body, fnName);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+
+      assert.deepEqual(violations, [], `Hook-order violations in ${relPath}: ${violations.join('; ')}`);
+    }
+  });
+
+  it('lands Barnaby at the exact drop point without opposite-direction jumps, shortfall, or post-drop evasion snapback', async () => {
+    const { computeDragDropPoint } = await import('../../hooks/useBarnabyDragPhysics.ts');
+    const cfg = {
+      characterSize: 96,
+      mobileCharacterSize: 60,
+      desktopBottomOffset: 12,
+      desktopRightOffset: 12,
+      mobileBottomOffset: 76,
+      mobileRightOffset: 10,
+      edgeMargin: 10,
+      viewportWidth: 1200,
+      viewportHeight: 800,
+    };
+
+    // Dragging left and up lands at the exact dropped coordinates (not opposite, not short)
+    const leftUpDrop = computeDragDropPoint({
+      originX: 980,
+      originY: 620,
+      startX: 1020,
+      startY: 660,
+      clientX: 440,
+      clientY: 280,
+      minTop: 76,
+      cfg,
+    });
+    assert.equal(leftUpDrop.x, 980 + (440 - 1020));
+    assert.equal(leftUpDrop.y, 620 + (280 - 660));
+    assert.equal(leftUpDrop.x, 400);
+    assert.equal(leftUpDrop.y, 240);
+
+    // Dragging right and down also lands at the exact dropped coordinates
+    const rightDownDrop = computeDragDropPoint({
+      originX: 240,
+      originY: 160,
+      startX: 288,
+      startY: 204,
+      clientX: 768,
+      clientY: 544,
+      minTop: 76,
+      cfg,
+    });
+    assert.equal(rightDownDrop.x, 720);
+    assert.equal(rightDownDrop.y, 500);
+
+    const floatSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/FloatingBarnaby.tsx'),
+      'utf8'
+    );
+    const dragPhysicsSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/hooks/useBarnabyDragPhysics.ts'),
+      'utf8'
+    );
+
+    // Live origin syncs from actual rendered transform and handleDragEnd commits exact drop point without evading off it
+    assert.match(floatSrc, /getDragOrigin/);
+    assert.match(floatSrc, /hasManualDropHoldRef\.current\s*=\s*true/);
+    assert.match(floatSrc, /handleRootPointerDown/);
+    assert.match(dragPhysicsSrc, /window\.addEventListener\('pointermove'/);
+    assert.match(dragPhysicsSrc, /window\.addEventListener\('pointerup'/);
+    assert.match(dragPhysicsSrc, /computeDragDropPoint/);
   });
 });
 

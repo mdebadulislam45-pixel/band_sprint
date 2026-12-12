@@ -70,6 +70,8 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
   const [activeQuestionLabel, setActiveQuestionLabel] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
 
   const fetchCoaching = useCallback(
     async (
@@ -80,13 +82,17 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
       if (!options?.forceRefresh && !cleanQuestion) {
         const cached = readCachedSmartCoachBrief(mode);
         if (cached) {
+          requestIdRef.current += 1;
+          abortRef.current?.abort();
           setBrief(cached);
           setError(null);
+          setIsLoading(false);
           setActiveQuestionLabel(null);
           return;
         }
       }
 
+      const reqId = ++requestIdRef.current;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -118,15 +124,15 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
           },
           controller.signal
         );
-        if (!controller.signal.aborted) {
+        if (isMountedRef.current && reqId === requestIdRef.current) {
           setBrief(result);
         }
       } catch (err: any) {
-        if (!controller.signal.aborted) {
+        if (isMountedRef.current && reqId === requestIdRef.current) {
           setError(err?.message || 'AI Smart Coach is temporarily unavailable. Please retry.');
         }
       } finally {
-        if (!controller.signal.aborted) {
+        if (isMountedRef.current && reqId === requestIdRef.current) {
           setIsLoading(false);
         }
       }
@@ -146,19 +152,19 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
     ]
   );
 
-  const hasInitializedRef = useRef(false);
-
   useEffect(() => {
-    if (!hasInitializedRef.current) {
-      hasInitializedRef.current = true;
-      fetchCoaching('daily_plan');
+    isMountedRef.current = true;
+    if (!readCachedSmartCoachBrief('daily_plan')) {
+      void fetchCoaching('daily_plan');
+    } else {
+      setIsLoading(false);
     }
-  }, [fetchCoaching]);
-
-  useEffect(() => {
     return () => {
+      isMountedRef.current = false;
       abortRef.current?.abort();
     };
+    // Run on mount and recover cleanly if StrictMode aborts the initial pass
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSelectMode = (mode: SmartCoachFocusMode) => {

@@ -549,8 +549,14 @@ body.bandsprint-fullscreen-active {
 }
 
 @keyframes barnaby-eyelid-blink {
-  0%, 100% { opacity: 0; transform: scaleY(0.2); }
-  42%, 58% { opacity: 0.88; transform: scaleY(1); }
+  0%, 100% {
+    opacity: 0;
+    transform: scaleY(0.12);
+  }
+  26%, 64% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
 }
 
 @keyframes barnaby-natural-breathe {
@@ -966,8 +972,8 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-eyelid-blink {
-  animation: barnaby-eyelid-blink 0.22s cubic-bezier(0.4, 0, 0.2, 1) 1 both;
-  transform-origin: top center;
+  animation: barnaby-eyelid-blink 0.28s cubic-bezier(0.32, 0, 0.22, 1) 1 both;
+  transform-origin: 50% 10%;
   will-change: transform, opacity;
 }
 
@@ -1184,6 +1190,26 @@ body.bandsprint-fullscreen-active {
 .barnaby-rig-sparkle {
   animation: barnaby-dragon-sparkle 1.8s ease-in-out infinite;
   transform-origin: center;
+}
+
+/* Dual-polarity silhouette contrast for transparent Barnaby sprites:
+ * - Deep indigo-plum 1px contour separates light fur/cheeks from white pages
+ * - Soft warm amber-gold rim separates his emerald jacket from dark green cards & dimmed overlays (no white halo)
+ * - Grounded drop shadow adds crisp 3D depth across every dashboard surface */
+.barnaby-silhouette-contrast {
+  filter:
+    drop-shadow(0 0 1px rgba(24, 15, 44, 0.94))
+    drop-shadow(0 0 1.4px rgba(24, 15, 44, 0.58))
+    drop-shadow(0 0 2.6px rgba(246, 198, 86, 0.72))
+    drop-shadow(0 6px 12px rgba(10, 22, 21, 0.36));
+}
+
+.dark .barnaby-silhouette-contrast {
+  filter:
+    drop-shadow(0 0 1px rgba(18, 12, 34, 0.96))
+    drop-shadow(0 0 1.4px rgba(18, 12, 34, 0.65))
+    drop-shadow(0 0 2.8px rgba(248, 206, 98, 0.80))
+    drop-shadow(0 7px 14px rgba(0, 0, 0, 0.62));
 }
 
 /* Explicit pause control during active exams or demonstrations */

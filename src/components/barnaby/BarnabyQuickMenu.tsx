@@ -57,6 +57,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
     role="menu"
     aria-label="Barnaby Quick Actions"
     data-testid="floating-barnaby-quick-menu"
+    data-barnaby-overlay="true"
     style={{ transform: `translate3d(${screenPos.x}px, ${screenPos.y}px, 0)` }}
     className="fixed left-0 top-0 z-40 w-[232px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-140px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#11201E] border border-[#134E41]/18 dark:border-[#1F8A70]/35 shadow-xl p-1.5 space-y-0.5"
   >

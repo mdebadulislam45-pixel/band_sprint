@@ -236,9 +236,9 @@ const SIZE_CLASSES: Record<NonNullable<BarnabyDragonAvatarProps['size']>, string
 };
 
 const FRAME_CLASSES: Record<NonNullable<BarnabyDragonAvatarProps['framed']>, string> = {
-  circle: 'rounded-full overflow-visible bg-[#F8FAF9] dark:bg-[#10201E] border border-[#134E41]/20 p-1',
-  rounded: 'rounded-2xl overflow-visible bg-[#F8FAF9] dark:bg-[#10201E] border border-[#134E41]/20 p-1',
-  none: 'overflow-visible'
+  circle: 'overflow-visible bg-transparent',
+  rounded: 'overflow-visible bg-transparent',
+  none: 'overflow-visible bg-transparent'
 };
 
 function mapAvatarStateToExpression(state: BarnabyAvatarState): BarnabyExpression {
@@ -332,6 +332,13 @@ export const BarnabyDragonAvatar: React.FC<BarnabyDragonAvatarProps> = ({
               : 'idle'
           }
           facingDirection={facing === 'left' ? 'left' : 'right'}
+          locomotion={
+            locomotion === 'flying'
+              ? 'hover'
+              : locomotion === 'walking'
+              ? 'walk'
+              : 'stand'
+          }
           isSpeaking={isSpeaking && !paused}
           isSleeping={resolvedState === 'sleeping'}
           paused={paused}

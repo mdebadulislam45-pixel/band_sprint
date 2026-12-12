@@ -44,6 +44,18 @@ import {
   validateCriterionBand
 } from '../../utils/scoringIntegrity';
 import { setBarnabyAnalyzing } from '../../utils/getBarnabyState';
+import {
+  ACTIVE_LAB_DRAFTS_SAVED_EVENT,
+  loadActiveLabDrafts,
+  saveActiveLabDrafts
+} from '../../services/adaptivePreferencesStore';
+import {
+  clearWritingTaskFromBothStores,
+  readCDWritingDraftStorage,
+  ResolvedWritingDraftResult,
+  resolveWritingTaskDraft,
+  writeCDWritingDraftStorage
+} from '../../utils/writingDraftPromptResolver';
 import type {
   WritingCriteriaBreakdown,
   WritingSentenceUpgrade
@@ -1033,18 +1045,75 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   const candidateId = activeUser?.id ? activeUser.id.slice(-6).toUpperCase() : '894021';
   const targetBand = activeUser?.progress?.targetBand || 7.5;
 
-  // Load persisted draft from localStorage ('cdielts_writing_draft')
-  const savedDraft = useMemo(() => {
-    try {
-      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch {
-      // ignore storage errors
-    }
-    return null;
-  }, []);
+  // Load persisted draft from localStorage ('cdielts_writing_draft' + Practice drafts)
+  const savedDraft = useMemo(() => readCDWritingDraftStorage(), []);
+  const savedLabDrafts = useMemo(() => loadActiveLabDrafts(), []);
+  const allStandardSets = useMemo(
+    () => [...ACADEMIC_WRITING_SETS, ...GENERAL_TRAINING_WRITING_SETS],
+    []
+  );
 
-  const [examFormat, setExamFormat] = useState<WritingExamFormat>(() => customPilotSet?.format || savedDraft?.examFormat || initialFormat || 'Academic');
+  const resolvedInitialState = useMemo(() => {
+    if (customPilotSet) {
+      return {
+        format: customPilotSet.format || initialFormat || 'Academic',
+        setIdx: 0,
+        task1Res: null as ResolvedWritingDraftResult | null,
+        task2Res: null as ResolvedWritingDraftResult | null
+      };
+    }
+    const baseFormat: WritingExamFormat =
+      savedDraft?.examFormat || initialFormat || 'Academic';
+    const task2Res = resolveWritingTaskDraft({
+      taskType: 2,
+      initialText,
+      initialPrompt,
+      examSets: allStandardSets,
+      preferExamFormat: baseFormat,
+      cdDraftOverride: savedDraft,
+      labDraftsOverride: savedLabDrafts
+    });
+    const task1Res = resolveWritingTaskDraft({
+      taskType: 1,
+      examSets: allStandardSets,
+      preferExamFormat: baseFormat,
+      cdDraftOverride: savedDraft,
+      labDraftsOverride: savedLabDrafts
+    });
+
+    const matchedT2Set = task2Res.matchedSetId
+      ? allStandardSets.find((s) => s.id === task2Res.matchedSetId)
+      : undefined;
+    const matchedT1Set = task1Res.matchedSetId
+      ? allStandardSets.find((s) => s.id === task1Res.matchedSetId)
+      : undefined;
+
+    const effectiveFormat: WritingExamFormat =
+      matchedT2Set?.format || matchedT1Set?.format || baseFormat;
+    const formatSets =
+      effectiveFormat === 'Academic' ? ACADEMIC_WRITING_SETS : GENERAL_TRAINING_WRITING_SETS;
+
+    let setIdx = savedDraft?.selectedSetIdx ?? 0;
+    if (matchedT2Set) {
+      const idx = formatSets.findIndex((s) => s.id === matchedT2Set.id);
+      if (idx >= 0) setIdx = idx;
+    } else if (matchedT1Set) {
+      const idx = formatSets.findIndex((s) => s.id === matchedT1Set.id);
+      if (idx >= 0) setIdx = idx;
+    }
+    if (setIdx < 0 || setIdx >= formatSets.length) setIdx = 0;
+
+    return {
+      format: effectiveFormat,
+      setIdx,
+      task1Res,
+      task2Res
+    };
+  }, [customPilotSet, initialFormat, initialText, initialPrompt, savedDraft, savedLabDrafts, allStandardSets]);
+
+  const [examFormat, setExamFormat] = useState<WritingExamFormat>(
+    () => resolvedInitialState.format
+  );
   useEffect(() => {
     if (customPilotSet?.format) {
       setExamFormat(customPilotSet.format);
@@ -1052,57 +1121,66 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     }
   }, [customPilotSet]);
   const activeSets = useMemo(
-    () => (customPilotSet ? [customPilotSet] : (examFormat === 'Academic' ? ACADEMIC_WRITING_SETS : GENERAL_TRAINING_WRITING_SETS)),
+    () =>
+      customPilotSet
+        ? [customPilotSet]
+        : examFormat === 'Academic'
+        ? ACADEMIC_WRITING_SETS
+        : GENERAL_TRAINING_WRITING_SETS,
     [examFormat, customPilotSet]
   );
 
-  const resolvedSetIndexAndCustomPrompt = useMemo(() => {
-    if (customPilotSet) return { setIdx: 0, customPrompt: null };
-    const savedPrompt = savedDraft?.task2Prompt || savedDraft?.task1Prompt || initialPrompt;
-    if (!savedPrompt) {
-      const savedIdx = savedDraft?.selectedSetIdx ?? 0;
-      return {
-        setIdx: savedIdx >= 0 && savedIdx < activeSets.length ? savedIdx : 0,
-        customPrompt: null
-      };
-    }
-    const matchedIdx = activeSets.findIndex((s) => {
-      const sPrompt = (s.task2Prompt || s.task1Prompt || '').toLowerCase();
-      const target = savedPrompt.toLowerCase();
-      return sPrompt.includes(target.slice(0, 35)) || target.includes(sPrompt.slice(0, 35));
-    });
-    if (matchedIdx >= 0) {
-      return { setIdx: matchedIdx, customPrompt: null };
-    }
-    const baseIdx = savedDraft?.selectedSetIdx ?? 0;
-    return {
-      setIdx: baseIdx >= 0 && baseIdx < activeSets.length ? baseIdx : 0,
-      customPrompt: savedPrompt
-    };
-  }, [savedDraft, activeSets, customPilotSet, initialPrompt]);
+  const [selectedSetIdx, setSelectedSetIdx] = useState<number>(() => resolvedInitialState.setIdx);
+  const [task1Override, setTask1Override] = useState<ResolvedWritingDraftResult | null>(() => {
+    const r = resolvedInitialState.task1Res;
+    if (!r || r.status === 'clean_default' || r.status === 'matched_exam_set') return null;
+    return r;
+  });
+  const [task2Override, setTask2Override] = useState<ResolvedWritingDraftResult | null>(() => {
+    const r = resolvedInitialState.task2Res;
+    if (!r || r.status === 'clean_default') return null;
+    if (r.status === 'matched_exam_set' && !r.note) return null;
+    return r;
+  });
 
-  const [selectedSetIdx, setSelectedSetIdx] = useState<number>(() => resolvedSetIndexAndCustomPrompt.setIdx);
   const baseSet = activeSets[selectedSetIdx] || activeSets[0];
   const currentSet = useMemo(() => {
-    if (resolvedSetIndexAndCustomPrompt.customPrompt) {
-      return {
-        ...baseSet,
-        task2Prompt: resolvedSetIndexAndCustomPrompt.customPrompt
+    if (customPilotSet) return baseSet;
+    let next = baseSet;
+    if (task2Override && task2Override.status !== 'matched_exam_set') {
+      next = {
+        ...next,
+        task2Prompt: task2Override.promptText,
+        task2Title: task2Override.promptTitle || next.task2Title,
+        task2SampleCandidateDraft: task2Override.sampleDraft ?? ''
       };
     }
-    return baseSet;
-  }, [baseSet, resolvedSetIndexAndCustomPrompt.customPrompt]);
+    if (task1Override && task1Override.status !== 'matched_exam_set') {
+      next = {
+        ...next,
+        task1Prompt: task1Override.promptText || next.task1Prompt,
+        task1Title: task1Override.promptTitle || next.task1Title,
+        task1SampleCandidateDraft: task1Override.sampleDraft ?? ''
+      };
+    }
+    return next;
+  }, [baseSet, customPilotSet, task1Override, task2Override]);
 
-  const hasRestoredCustomPrompt = Boolean(resolvedSetIndexAndCustomPrompt.customPrompt);
-
-  const [activeTask, setActiveTask] = useState<1 | 2>(() => savedDraft?.activeTask ?? initialTask);
+  const [activeTask, setActiveTask] = useState<1 | 2>(() => {
+    const t1HasDraft = Boolean(resolvedInitialState.task1Res?.draftText?.trim());
+    const t2HasDraft = Boolean((initialText || resolvedInitialState.task2Res?.draftText || '').trim());
+    if (!t1HasDraft && t2HasDraft && initialTask === 1) {
+      return 2;
+    }
+    return savedDraft?.activeTask ?? initialTask;
+  });
   const [mobilePane, setMobilePane] = useState<'prompt' | 'editor'>('prompt');
 
   const [task1Text, setTask1Text] = useState<string>(
-    () => savedDraft?.task1Text ?? ''
+    () => resolvedInitialState.task1Res?.draftText ?? ''
   );
   const [task2Text, setTask2Text] = useState<string>(
-    () => initialText || savedDraft?.task2Text || ''
+    () => initialText || resolvedInitialState.task2Res?.draftText || ''
   );
 
   // Undo & Clear Protection + Authentic Options / Help / Practice Guide UI
@@ -1232,29 +1310,78 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     [liveDiagnostic]
   );
 
-  // Auto-save draft every 5 seconds to 'cdielts_writing_draft' in localStorage
+  // Auto-save draft every 5 seconds to 'cdielts_writing_draft' and Practice draft store
   const saveDraftToStorage = useCallback(() => {
     try {
-      const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      localStorage.setItem(
-        DRAFT_STORAGE_KEY,
-        JSON.stringify({
-          examFormat,
-          selectedSetIdx,
-          activeTask,
-          task1Text,
-          task2Text,
-          task1Prompt: currentSet.task1Prompt,
-          task2Prompt: currentSet.task2Prompt,
-          timeRemainingSec,
-          updatedAt: Date.now()
-        })
-      );
+      const nowMs = Date.now();
+      const nowStr = new Date(nowMs).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+      const existingCd = readCDWritingDraftStorage() || {};
+      const task1Verified =
+        task1Override?.status === 'indeterminable'
+          ? Boolean(currentSet.task1Prompt.trim())
+          : true;
+      const task2Verified =
+        task2Override?.status === 'indeterminable'
+          ? Boolean(currentSet.task2Prompt.trim())
+          : true;
+
+      writeCDWritingDraftStorage({
+        ...existingCd,
+        examFormat,
+        selectedSetIdx,
+        activeTask,
+        task1Text,
+        task2Text,
+        task1Prompt: currentSet.task1Prompt,
+        task2Prompt: currentSet.task2Prompt,
+        task1PromptId: task1Override?.promptId || currentSet.id,
+        task2PromptId: task2Override?.promptId || currentSet.id,
+        task1PromptVerified: task1Verified,
+        task2PromptVerified: task2Verified,
+        timeRemainingSec,
+        updatedAt: nowMs
+      });
+
+      if (task1Text.trim() || task2Text.trim()) {
+        saveActiveLabDrafts({
+          activeModule: 'writing',
+          ...(task1Text.trim()
+            ? {
+                writingTask1Draft: task1Text,
+                writingTask1Prompt: currentSet.task1Prompt,
+                writingTask1PromptVerified: task1Verified
+              }
+            : {}),
+          ...(task2Text.trim()
+            ? {
+                writingTask2Draft: task2Text,
+                writingTask2Prompt: currentSet.task2Prompt,
+                writingTask2PromptId: task2Override?.promptId || currentSet.id,
+                writingTask2PromptVerified: task2Verified
+              }
+            : {}),
+          updatedAt: nowMs
+        });
+      }
       setLastSavedTimestamp(nowStr);
     } catch {
       // ignore quota errors
     }
-  }, [examFormat, selectedSetIdx, activeTask, task1Text, task2Text, currentSet, timeRemainingSec]);
+  }, [
+    examFormat,
+    selectedSetIdx,
+    activeTask,
+    task1Text,
+    task2Text,
+    currentSet,
+    timeRemainingSec,
+    task1Override,
+    task2Override
+  ]);
 
   // Debounced autosave on keystroke + 5s backup interval for instant refresh recovery
   useEffect(() => {
@@ -1296,10 +1423,75 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [task1Text, task2Text, saveDraftToStorage]);
 
+  // Re-resolve draft/prompt if Firestore cloud sync finishes after mount while editor is still empty
+  const hasCandidateTypedRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (task1Text.trim() || task2Text.trim()) {
+      hasCandidateTypedRef.current = true;
+    }
+  }, [task1Text, task2Text]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || customPilotSet) return;
+    const handleSyncHydrate = () => {
+      if (hasCandidateTypedRef.current || task1Text.trim() || task2Text.trim()) return;
+      const t2Res = resolveWritingTaskDraft({
+        taskType: 2,
+        initialText,
+        initialPrompt,
+        examSets: allStandardSets,
+        preferExamFormat: examFormat
+      });
+      const t1Res = resolveWritingTaskDraft({
+        taskType: 1,
+        examSets: allStandardSets,
+        preferExamFormat: examFormat
+      });
+      if (!t1Res.draftText.trim() && !t2Res.draftText.trim()) return;
+
+      const matchedT2Set = t2Res.matchedSetId
+        ? allStandardSets.find((s) => s.id === t2Res.matchedSetId)
+        : undefined;
+      const matchedT1Set = t1Res.matchedSetId
+        ? allStandardSets.find((s) => s.id === t1Res.matchedSetId)
+        : undefined;
+      const nextFormat = matchedT2Set?.format || matchedT1Set?.format || examFormat;
+      const formatSets =
+        nextFormat === 'Academic' ? ACADEMIC_WRITING_SETS : GENERAL_TRAINING_WRITING_SETS;
+      if (matchedT2Set) {
+        const idx = formatSets.findIndex((s) => s.id === matchedT2Set.id);
+        if (idx >= 0) setSelectedSetIdx(idx);
+      } else if (matchedT1Set) {
+        const idx = formatSets.findIndex((s) => s.id === matchedT1Set.id);
+        if (idx >= 0) setSelectedSetIdx(idx);
+      }
+      if (nextFormat !== examFormat) setExamFormat(nextFormat);
+      if (t1Res.status !== 'clean_default' && t1Res.status !== 'matched_exam_set') {
+        setTask1Override(t1Res);
+      }
+      if (t2Res.status !== 'clean_default' && !(t2Res.status === 'matched_exam_set' && !t2Res.note)) {
+        setTask2Override(t2Res);
+      }
+      if (t1Res.draftText.trim()) setTask1Text(t1Res.draftText);
+      if (t2Res.draftText.trim()) {
+        setTask2Text(t2Res.draftText);
+        if (!t1Res.draftText.trim()) setActiveTask(2);
+      }
+    };
+    window.addEventListener('bandsprint_cloud_sync_updated', handleSyncHydrate);
+    window.addEventListener(ACTIVE_LAB_DRAFTS_SAVED_EVENT, handleSyncHydrate);
+    return () => {
+      window.removeEventListener('bandsprint_cloud_sync_updated', handleSyncHydrate);
+      window.removeEventListener(ACTIVE_LAB_DRAFTS_SAVED_EVENT, handleSyncHydrate);
+    };
+  }, [customPilotSet, initialText, initialPrompt, allStandardSets, examFormat, task1Text, task2Text]);
+
   // Format Switcher
   const handleSwitchFormat = (newFormat: WritingExamFormat) => {
     if (newFormat === examFormat) return;
     saveDraftToStorage();
+    if (!task1Text.trim()) setTask1Override(null);
+    if (!task2Text.trim()) setTask2Override(null);
     setExamFormat(newFormat);
     setSelectedSetIdx(0);
     soundManager.playBeep(520, 0.03);
@@ -1599,8 +1791,15 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     const text = activeTask === 1 ? task1Text : task2Text;
     const words = activeTask === 1 ? task1WordCount : task2WordCount;
     setUndoBuffer({ task: activeTask, text, wordCount: words });
-    if (activeTask === 1) setTask1Text('');
-    else setTask2Text('');
+    if (activeTask === 1) {
+      setTask1Text('');
+      setTask1Override(null);
+      clearWritingTaskFromBothStores(1);
+    } else {
+      setTask2Text('');
+      setTask2Override(null);
+      clearWritingTaskFromBothStores(2);
+    }
     setShowClearConfirmModal(false);
     soundManager.playBeep(480, 0.04);
     onShowToast(`Cleared Task ${activeTask} text (${words} words). Click "Undo Clear" to restore.`);
@@ -2008,8 +2207,12 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                             const idx = Number(e.target.value);
                             setSelectedSetIdx(idx);
                             const nextSet = activeSets[idx] || activeSets[0];
+                            setTask1Override(null);
+                            setTask2Override(null);
                             setTask1Text('');
                             setTask2Text('');
+                            clearWritingTaskFromBothStores(1);
+                            clearWritingTaskFromBothStores(2);
                             setTimeRemainingSec(60 * 60);
                             setShowOptionsMenu(false);
                             onShowToast(`Loaded ${nextSet.title}`);
@@ -2155,14 +2358,38 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     : 'border-[#1E293B] bg-[#F8FAFC]'
                 } space-y-3`}
               >
-                {hasRestoredCustomPrompt && (
-                  <div className="mb-2 px-3 py-1.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
-                    <span>💡 Note: Restored from saved offline draft. This draft is displayed under its original prompt.</span>
+                {(activeTask === 1 ? task1Override?.note : task2Override?.note) && (
+                  <div
+                    data-testid="writing-exam-prompt-note"
+                    className="mb-2 px-3 py-1.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2"
+                  >
+                    <span>{activeTask === 1 ? task1Override?.note : task2Override?.note}</span>
                   </div>
                 )}
-                <p className="font-semibold leading-relaxed">
-                  {activeTask === 1 ? currentSet.task1Prompt : currentSet.task2Prompt}
-                </p>
+                {activeTask === 2 &&
+                task2Override?.status === 'indeterminable' &&
+                !currentSet.task2Prompt.trim() ? (
+                  <div className="space-y-2">
+                    <p className="font-semibold leading-relaxed text-amber-900 dark:text-amber-200">
+                      Original prompt text is unavailable for this saved draft.
+                    </p>
+                    <input
+                      type="text"
+                      value={task2Override.promptText}
+                      onChange={(e) =>
+                        setTask2Override((prev) =>
+                          prev ? { ...prev, promptText: e.target.value } : prev
+                        )
+                      }
+                      placeholder="Optional: paste the original prompt this draft was written for..."
+                      className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-white text-[#111827] text-xs outline-none focus:ring-2 focus:ring-[#0066CC]"
+                    />
+                  </div>
+                ) : (
+                  <p className="font-semibold leading-relaxed">
+                    {activeTask === 1 ? currentSet.task1Prompt : currentSet.task2Prompt}
+                  </p>
+                )}
 
                 {activeTask === 1 &&
                   examFormat === 'General Training' &&

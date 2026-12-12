@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -97,6 +99,55 @@ describe('Barnaby Independent Freely Roaming Companion — Spatial Engine & Loco
     assert.equal(overlap, 0);
   });
 
+  it('strictly refuses obstructed spots across rng samples and steps off buttons, chips, search boxes, and card text immediately', () => {
+    const vw = 1280;
+    const vh = 760;
+    const size = getBarnabySize(vw);
+
+    // Simulate dense central workspace obstacles: search box, filter chips, card heading, card text, CTA button
+    const uiObstacles: BarnabyRect[] = [
+      { left: 320, top: 90, right: 980, bottom: 150, priority: 'high' }, // Search box
+      { left: 320, top: 165, right: 980, bottom: 215, priority: 'high' }, // Filter chips
+      { left: 320, top: 240, right: 1120, bottom: 320, priority: 'high' }, // Card heading
+      { left: 320, top: 330, right: 1120, bottom: 560, priority: 'high' }, // Card body text
+      { left: 320, top: 575, right: 620, bottom: 635, priority: 'high' } // Action button
+    ];
+
+    // Even a modest overlap with high-priority card text/button/chip flags obstructed
+    const sittingOnCardHeading = { x: 400, y: 260 };
+    assert.equal(isPositionObstructed(sittingOnCardHeading, size, uiObstacles), true);
+
+    const movedOff = findNonObstructiveSpot({
+      current: sittingOnCardHeading,
+      viewportWidth: vw,
+      viewportHeight: vh,
+      obstacles: uiObstacles
+    });
+    assert.ok(movedOff, 'Expected immediate move-off target when landing on card heading');
+    assert.equal(
+      isPositionObstructed(movedOff!, size, uiObstacles),
+      false,
+      'Move-off destination must not overlap any button, chip, search box, or card text'
+    );
+
+    // Every single rng value must select an unobstructed spot when clear spots exist
+    for (let step = 0; step < 20; step++) {
+      const r = step / 20;
+      const roam = pickNextRoamTarget({
+        current: { x: 1180, y: 620 },
+        viewportWidth: vw,
+        viewportHeight: vh,
+        obstacles: uiObstacles,
+        rng: () => r
+      });
+      assert.equal(
+        isPositionObstructed(roam.point, size, uiObstacles),
+        false,
+        `pickNextRoamTarget must never land on an obstacle (rng=${r})`
+      );
+    }
+  });
+
   it('computes smooth proportional flight durations, directional facing, walking steps, and resting perches', () => {
     const shortMs = computeFlightDurationMs({ x: 100, y: 100 }, { x: 180, y: 120 });
     const longMs = computeFlightDurationMs({ x: 100, y: 100 }, { x: 1100, y: 600 });
@@ -137,6 +188,29 @@ describe('Barnaby Independent Freely Roaming Companion — Spatial Engine & Loco
     assert.ok(approach.x >= 0 && approach.y >= 68);
   });
 
+  it('enforces DOM obstacle sampling for chips/search/headings/text and immediate landing evasion contracts', () => {
+    const engineSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/services/barnabyRoamEngine.ts'),
+      'utf8'
+    );
+    const floatingSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/FloatingBarnaby.tsx'),
+      'utf8'
+    );
+
+    // Roam engine must sample filter chips, search boxes, card headings, and card text
+    assert.match(engineSrc, /\[role="search"\]/);
+    assert.match(engineSrc, /\[role="searchbox"\]/);
+    assert.match(engineSrc, /\[aria-pressed\]/);
+    assert.match(engineSrc, /h4, h5, h6, main p/);
+    assert.match(engineSrc, /hasDirectVisibleText/);
+
+    // FloatingBarnaby must immediately evade on landing or DOM change without mid-flight facing cancel
+    assert.match(floatingSrc, /evasionStreakRef/);
+    assert.match(floatingSrc, /isEvadingActive/);
+    assert.match(floatingSrc, /facingDirectionRef/);
+  });
+
   it('renders all Barnaby locomotion postures cleanly while strictly preserving TTS-gated mouth animation', () => {
     for (const loc of BARNABY_LOCOMOTION_STATES) {
       const html = renderToStaticMarkup(
@@ -155,12 +229,13 @@ describe('Barnaby Independent Freely Roaming Companion — Spatial Engine & Loco
       assert.doesNotMatch(html, /data-mouth-state="speaking-active"/);
 
       if (loc === 'flying') {
-        assert.match(html, /barnaby-rig-fly-wing-left/);
+        assert.match(html, /data-barnaby-pose="hover"/);
         assert.match(html, /data-facing="left"/);
-        assert.match(html, /scaleX\(-1\)/);
       }
       if (loc === 'walking') {
-        assert.match(html, /barnaby-rig-walk-leg-left/);
+        assert.match(html, /data-barnaby-pose="walk"/);
+        assert.match(html, /--barnaby-gaze-flip-x:-1/);
+        assert.match(html, /barnaby-rig-cat-tail/);
       }
       if (loc === 'looking') {
         assert.match(html, /barnaby-rig-look-head/);

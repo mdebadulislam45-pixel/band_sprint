@@ -109,8 +109,8 @@ interface PoseAnatomySpec {
 const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   stand: {
     eyes: [
-      { cx: 33.0, cy: 26.5, rx: 4.8, ry: 4.0 },
-      { cx: 44.8, cy: 26.2, rx: 4.8, ry: 4.0 },
+      { cx: 33.4, cy: 26.8, rx: 4.9, ry: 3.8 },
+      { cx: 45.4, cy: 26.6, rx: 4.9, ry: 3.8 },
     ],
     eyelidColor: '#90D2C4',
     lashColor: '#3C2D59',
@@ -127,8 +127,8 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   idle: {
     eyes: [
-      { cx: 27.3, cy: 27.8, rx: 4.7, ry: 3.8 },
-      { cx: 39.5, cy: 27.5, rx: 4.7, ry: 3.8 },
+      { cx: 28.0, cy: 28.8, rx: 4.9, ry: 2.6 },
+      { cx: 40.0, cy: 28.2, rx: 4.8, ry: 2.6 },
     ],
     eyelidColor: '#8CCDC0',
     lashColor: '#3C2D59',
@@ -145,8 +145,8 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   think: {
     eyes: [
-      { cx: 32.1, cy: 27.3, rx: 4.7, ry: 3.9 },
-      { cx: 43.5, cy: 27.0, rx: 4.7, ry: 3.9 },
+      { cx: 32.5, cy: 26.8, rx: 4.9, ry: 3.8 },
+      { cx: 43.9, cy: 26.6, rx: 4.9, ry: 3.8 },
     ],
     eyelidColor: '#91D2C4',
     lashColor: '#3C2D59',
@@ -163,8 +163,8 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   proud: {
     eyes: [
-      { cx: 36.2, cy: 26.2, rx: 4.8, ry: 4.0 },
-      { cx: 47.6, cy: 26.2, rx: 4.8, ry: 4.0 },
+      { cx: 36.6, cy: 27.0, rx: 5.0, ry: 3.8 },
+      { cx: 47.7, cy: 26.6, rx: 4.9, ry: 3.8 },
     ],
     eyelidColor: '#92D3C5',
     lashColor: '#3C2D59',
@@ -181,8 +181,8 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   encourage: {
     eyes: [
-      { cx: 33.4, cy: 26.9, rx: 4.8, ry: 4.0 },
-      { cx: 45.2, cy: 26.5, rx: 4.8, ry: 4.0 },
+      { cx: 33.4, cy: 26.8, rx: 4.8, ry: 3.8 },
+      { cx: 45.2, cy: 26.8, rx: 4.9, ry: 3.8 },
     ],
     eyelidColor: '#90D2C4',
     lashColor: '#3C2D59',
@@ -200,8 +200,8 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   hover: {
     eyes: [
-      { cx: 28.6, cy: 28.3, rx: 4.9, ry: 4.1 },
-      { cx: 41.2, cy: 27.9, rx: 4.9, ry: 4.1 },
+      { cx: 29.1, cy: 28.0, rx: 5.2, ry: 4.0 },
+      { cx: 42.1, cy: 27.9, rx: 5.1, ry: 4.0 },
     ],
     eyelidColor: '#90D3C4',
     lashColor: '#3C2D59',
@@ -217,11 +217,14 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
       'polygon(0% 15.5%, 31% 13%, 31% 0%, 44.8% 0%, 44.8% 13%, 60% 15.5%, 60% 38%, 59.5% 59%, 52% 65%, 52% 85%, 100% 85%, 100% 100%, 0% 100%)',
   },
   walk: {
-    eyes: [{ cx: 12.9, cy: 21.1, rx: 4.1, ry: 3.5 }],
+    eyes: [
+      { cx: 7.3, cy: 40.5, rx: 2.0, ry: 3.1 },
+      { cx: 14.3, cy: 40.1, rx: 3.6, ry: 3.3 },
+    ],
     eyelidColor: '#8BCAC1',
     lashColor: '#3C2D59',
     mouth: { x: 13.0, y: 29.5, w: 6.8, h: 4.2 },
-    glassesBox: { top: 16.5, left: 4.5, width: 14.5, height: 9.5 },
+    glassesBox: { top: 35.5, left: 4.5, width: 15.0, height: 9.8 },
     earL: { clipPath: 'polygon(22% 5%, 38% 5%, 38% 21%, 24% 22%)', origin: '30% 20%' },
     earR: null,
     tail: { clipPath: 'polygon(59% 5%, 97% 5%, 97% 67%, 59% 67%)', origin: '61% 56%' },
@@ -248,6 +251,7 @@ const BarnabyLayeredPose: React.FC<{
   isHoverPose: boolean;
   isHiddenForFadeIn: boolean;
   filterClass: string;
+  blinkOverlay?: React.ReactNode;
   onImageError: () => void;
 }> = ({
   pose,
@@ -256,6 +260,7 @@ const BarnabyLayeredPose: React.FC<{
   isHoverPose,
   isHiddenForFadeIn,
   filterClass,
+  blinkOverlay,
   onImageError,
 }) => {
   const src = BARNABY_POSE_SRC[pose];
@@ -272,7 +277,7 @@ const BarnabyLayeredPose: React.FC<{
   if (isSleepingState || pose === 'sleep' || !spec.bodyClipPath) {
     return (
       <div
-        className={`relative w-full h-full flex items-center justify-center transition-opacity duration-300 ease-out drop-shadow-[0_10px_18px_rgba(14,31,30,0.34)] dark:drop-shadow-[0_12px_22px_rgba(0,0,0,0.62)] ${breatheClass} ${
+        className={`relative w-full h-full flex items-center justify-center transition-opacity duration-300 ease-out barnaby-silhouette-contrast ${breatheClass} ${
           isHiddenForFadeIn ? 'opacity-0' : 'opacity-100'
         }`}
       >
@@ -291,7 +296,7 @@ const BarnabyLayeredPose: React.FC<{
 
   return (
     <div
-      className={`relative w-full h-full flex items-center justify-center transition-opacity duration-300 ease-out drop-shadow-[0_10px_18px_rgba(14,31,30,0.34)] dark:drop-shadow-[0_12px_22px_rgba(0,0,0,0.62)] ${breatheClass} ${
+      className={`relative w-full h-full flex items-center justify-center transition-opacity duration-300 ease-out barnaby-silhouette-contrast ${breatheClass} ${
         isHiddenForFadeIn ? 'opacity-0' : 'opacity-100'
       }`}
     >
@@ -354,6 +359,9 @@ const BarnabyLayeredPose: React.FC<{
         className={`relative z-[5] w-full h-full object-contain pointer-events-none select-none transition-[filter] duration-300 ease-out ${filterClass}`}
         style={{ clipPath: spec.bodyClipPath }}
       />
+
+      {/* Eyelid blink overlay stays locked 1:1 to head motion inside the pose stage */}
+      {blinkOverlay}
     </div>
   );
 };
@@ -637,10 +645,18 @@ function resolveSevenActivity(params: {
   if (
     isSleeping ||
     felineBehavior === 'sleeping' ||
-    explicitAnimationState === 'sleeping' ||
-    moodState === 'sleepy' ||
-    expression === 'sleepy'
+    explicitAnimationState === 'sleeping'
   ) {
+    return 'sleeping';
+  }
+  if (
+    felineBehavior === 'bored' ||
+    explicitAnimationState === 'bored' ||
+    moodState === 'bored'
+  ) {
+    return 'bored';
+  }
+  if (moodState === 'sleepy' || expression === 'sleepy') {
     return 'sleeping';
   }
   if (
@@ -685,13 +701,6 @@ function resolveSevenActivity(params: {
     locomotion === 'walk'
   ) {
     return 'walking';
-  }
-  if (
-    felineBehavior === 'bored' ||
-    explicitAnimationState === 'bored' ||
-    moodState === 'bored'
-  ) {
-    return 'bored';
   }
   if (
     felineBehavior === 'thinking' ||
@@ -749,9 +758,9 @@ function resolvePoseKey(params: {
   } = params;
 
   if (isSleepingState || activity === 'sleeping') return 'sleep';
+  if (isDragging || locomotion === 'hover') return 'hover';
   if (activity === 'walking' || locomotion === 'walk') return 'walk';
-  if (isDragging || isCelebratingState || locomotion === 'hover') return 'hover';
-  if (isProudState) return 'proud';
+  if (isCelebratingState || isProudState) return 'proud';
   if (isEncouragingState) return 'encourage';
   if (isThinkingState) return 'think';
   if (activity === 'paw-licking' || activity === 'bored') return 'idle';
@@ -877,25 +886,25 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
         if (cancelled) return;
         setInternalBlinking(false);
         afterDone();
-      }, 210);
+      }, 300);
     };
 
     const schedule = (initial: boolean) => {
       if (cancelled) return;
-      const minMs = initial ? 1800 : 2800;
-      const maxMs = initial ? 4000 : 6400;
+      const minMs = initial ? 1100 : 2400;
+      const maxMs = initial ? 2200 : 4400;
       const delayMs = Math.round(minMs + Math.random() * (maxMs - minMs));
       startTimer = window.setTimeout(() => {
         startTimer = null;
         if (cancelled) return;
-        const doDouble = Math.random() < 0.14;
+        const doDouble = Math.random() < 0.15;
         doSingleBlink(() => {
           if (cancelled) return;
           if (doDouble) {
             followupTimer = window.setTimeout(() => {
               followupTimer = null;
               doSingleBlink(() => schedule(false));
-            }, 170);
+            }, 220);
           } else {
             schedule(false);
           }
@@ -1152,12 +1161,6 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
     ? 1.01
     : 1;
 
-  const badgeBorderClass = isCelebratingState || isProudState
-    ? 'border-[#F59E0B] shadow-[0_6px_16px_rgba(245,158,11,0.34)]'
-    : isCurrentlySpeaking || isListeningToUser
-    ? 'border-[#10B981] shadow-[0_6px_16px_rgba(16,185,129,0.32)]'
-    : 'border-[#F59E0B]/80 dark:border-[#F5C038]/80 shadow-[0_4px_12px_rgba(15,76,69,0.28)]';
-
   return (
     <div
       onClick={interactive && onTap ? handleClick : undefined}
@@ -1199,7 +1202,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
         <div
           data-testid="barnaby-rig-look-head"
           data-gaze-tracking="false"
-          className={`barnaby-rig-look-head relative rounded-full overflow-hidden bg-gradient-to-b from-[#E6F7F2] via-[#CCF0E6] to-[#0F4C45] border-[1.5px] ${badgeBorderClass} ${canvasClassName}`}
+          className={`barnaby-rig-look-head relative overflow-visible bg-transparent ${canvasClassName}`}
         >
           {imgFailed ? (
             <BarnabyCatFallbackSvg isSleeping={isSleepingState} />
@@ -1214,11 +1217,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
               referrerPolicy="no-referrer"
               draggable={false}
               onError={() => setImgFailed(true)}
-              className={`w-full h-full object-cover pointer-events-none select-none ${
-                activePose === 'sleep'
-                  ? 'object-center scale-[1.18]'
-                  : 'object-[42%_16%] scale-[1.58]'
-              }`}
+              className="w-full h-full object-contain pointer-events-none select-none barnaby-silhouette-contrast"
             />
           )}
           {isSleepingState && (
@@ -1233,21 +1232,20 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
         </div>
       ) : (
         <>
-          {/* Gentle thin rim light when Performance Flair is active (no bright blurred halo) */}
+          {/* Borderless performance-flair & acoustic markers (no circular cage or bars around Barnaby) */}
           {(hasPerformanceFlair ?? livePerformanceFlair) && !isSleepingState && (
             <span
               aria-hidden="true"
               data-testid="barnaby-performance-flair-aura"
-              className="barnaby-flair-aura pointer-events-none absolute inset-[8%] rounded-full border border-[#D4AF37]/30"
+              className="barnaby-flair-aura pointer-events-none absolute inset-0 bg-transparent"
             />
           )}
 
-          {/* Understated emerald rim indicator while listening or speaking */}
           {(isSpeechActive || isListeningToUser) && !isSleepingState && (
             <span
               aria-hidden="true"
               data-testid="barnaby-acoustic-aura"
-              className="pointer-events-none absolute inset-[9%] rounded-full border border-[#10B981]/35 transition-opacity duration-200 ease-out"
+              className="pointer-events-none absolute inset-0 bg-transparent"
               style={{
                 opacity: isListeningToUser
                   ? Number(Math.min(0.85, 0.35 + effectiveMicLevel * 0.5).toFixed(2))
@@ -1256,24 +1254,15 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
             />
           )}
 
-          {/* Subtle orbital rim while analyzing/thinking */}
-          {isThinkingState && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-[8%] rounded-full border-[1.5px] border-transparent border-t-[#F59E0B]/70 border-r-[#10B981]/45 animate-spin"
-              style={{ animationDuration: '2.8s' }}
-            />
-          )}
-
           {/* Soft grounded studio contact shadow directly under Barnaby's paws */}
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute bottom-[3%] left-1/2 -translate-x-1/2 rounded-full bg-[#0B1514]/25 dark:bg-black/45 blur-[4px] transition-all duration-300 ${
+            className={`pointer-events-none absolute bottom-[3%] left-1/2 -translate-x-1/2 rounded-full bg-[#0B1514]/35 dark:bg-black/55 blur-[4px] transition-all duration-300 ${
               activePose === 'hover'
-                ? 'w-[46%] h-[6px] opacity-45'
+                ? 'w-[46%] h-[6px] opacity-50'
                 : activePose === 'sleep'
-                ? 'w-[68%] h-[7px] opacity-60'
-                : 'w-[54%] h-[7px] opacity-65'
+                ? 'w-[68%] h-[7px] opacity-65'
+                : 'w-[54%] h-[7px] opacity-70'
             }`}
           />
 
@@ -1314,13 +1303,13 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
                       aria-hidden="true"
                       referrerPolicy="no-referrer"
                       draggable={false}
-                      className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none transition-opacity duration-300 ease-out drop-shadow-[0_10px_18px_rgba(14,31,30,0.32)] dark:drop-shadow-[0_12px_22px_rgba(0,0,0,0.60)] ${
+                      className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none transition-opacity duration-300 ease-out barnaby-silhouette-contrast ${
                         fadeInReady ? 'opacity-0' : 'opacity-100'
                       }`}
                     />
                   )}
 
-                  {/* Active anatomical layered pose (continuous gentle breath/bob + ear + tail motion) */}
+                  {/* Active anatomical layered pose (continuous gentle breath/bob + ear + tail + synced blink motion) */}
                   <BarnabyLayeredPose
                     pose={activePose}
                     isSleepingState={isSleepingState}
@@ -1329,58 +1318,66 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
                     isHiddenForFadeIn={Boolean(outgoingPose && !fadeInReady)}
                     filterClass={
                       isSleepingState
-                        ? 'brightness-[0.93] saturate-[0.9]'
+                        ? 'brightness-[0.95] saturate-[0.94] contrast-[1.03]'
                         : isCelebratingState || isProudState
-                        ? 'brightness-[1.04] saturate-[1.04]'
-                        : 'brightness-100'
+                        ? 'brightness-[1.04] saturate-[1.07] contrast-[1.03]'
+                        : 'contrast-[1.03] saturate-[1.05]'
+                    }
+                    blinkOverlay={
+                      effectiveBlinking &&
+                      !isSleepingState &&
+                      activePose !== 'sleep' &&
+                      activePoseAnatomy.eyes.length > 0 ? (
+                        <span
+                          aria-hidden="true"
+                          data-testid="barnaby-rig-eye-blink-overlay"
+                          className="pointer-events-none select-none absolute inset-0 z-[7]"
+                        >
+                          {activePoseAnatomy.eyes.map((eye, idx) => (
+                            <svg
+                              key={`${blinkSeq}-${idx}`}
+                              viewBox="0 0 24 20"
+                              preserveAspectRatio="none"
+                              className="barnaby-eyelid-blink pointer-events-none absolute"
+                              style={{
+                                left: `${(eye.cx - eye.rx).toFixed(2)}%`,
+                                top: `${(eye.cy - eye.ry).toFixed(2)}%`,
+                                width: `${(eye.rx * 2).toFixed(2)}%`,
+                                height: `${(eye.ry * 2).toFixed(2)}%`,
+                                transformOrigin: '50% 10%',
+                              }}
+                              fill="none"
+                            >
+                              <ellipse
+                                cx="12"
+                                cy="10"
+                                rx="11.4"
+                                ry="9.4"
+                                fill={activePoseAnatomy.eyelidColor}
+                              />
+                              <ellipse
+                                cx="12"
+                                cy="7.4"
+                                rx="10.2"
+                                ry="6.2"
+                                fill="#73BEAF"
+                                opacity="0.34"
+                              />
+                              <path
+                                d="M2.2 11.4 Q12 18.0 21.8 11.4"
+                                stroke={activePoseAnatomy.lashColor}
+                                strokeWidth="2.3"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          ))}
+                        </span>
+                      ) : null
                     }
                     onImageError={() => setImgFailed(true)}
                   />
                 </>
               )}
-
-              {/* Natural Irregular Eye-Blink Overlay aligned to exact per-pose eyes */}
-              {effectiveBlinking &&
-                !isSleepingState &&
-                activePose !== 'sleep' &&
-                activePoseAnatomy.eyes.length > 0 && (
-                  <span
-                    aria-hidden="true"
-                    data-testid="barnaby-rig-eye-blink-overlay"
-                    className="pointer-events-none select-none absolute inset-0 z-20"
-                  >
-                    <svg
-                      key={blinkSeq}
-                      viewBox="0 0 100 100"
-                      className="barnaby-eyelid-blink w-full h-full"
-                      fill="none"
-                    >
-                      {activePoseAnatomy.eyes.map((eye, idx) => (
-                        <g key={idx}>
-                          <ellipse
-                            cx={eye.cx}
-                            cy={eye.cy}
-                            rx={eye.rx}
-                            ry={eye.ry}
-                            fill={activePoseAnatomy.eyelidColor}
-                            fillOpacity="0.94"
-                          />
-                          <path
-                            d={`M${(eye.cx - eye.rx * 0.85).toFixed(2)} ${(eye.cy + eye.ry * 0.12).toFixed(
-                              2
-                            )} Q${eye.cx.toFixed(2)} ${(eye.cy + eye.ry * 0.95).toFixed(2)} ${(
-                              eye.cx +
-                              eye.rx * 0.85
-                            ).toFixed(2)} ${(eye.cy + eye.ry * 0.12).toFixed(2)}`}
-                            stroke={activePoseAnatomy.lashColor}
-                            strokeWidth="1.65"
-                            strokeLinecap="round"
-                          />
-                        </g>
-                      ))}
-                    </svg>
-                  </span>
-                )}
 
               {/* Occasional subtle spectacle lens gleam */}
               {isGlassesShimmering && !isSleepingState && activePose !== 'sleep' && (

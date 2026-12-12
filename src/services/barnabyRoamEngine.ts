@@ -163,10 +163,34 @@ export function getBarnabyRectAt(pos: BarnabyPoint, size: BarnabySize): BarnabyR
   };
 }
 
+function isElementVisible(el: HTMLElement): boolean {
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    try {
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      const opacity = parseFloat(style.opacity || '1');
+      if (Number.isFinite(opacity) && opacity <= 0.05) return false;
+    } catch {
+      // Ignore computed style errors in non-standard DOM mocks
+    }
+  }
+  return true;
+}
+
+function hasDirectVisibleText(el: HTMLElement): boolean {
+  const nodes = el.childNodes;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const n = nodes[i];
+    if (n && n.nodeType === 3 && n.textContent && n.textContent.trim().length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Samples visible interactive/blocking elements in the DOM to create avoidance zones.
- * Runs only on-demand (when choosing a new destination, opening dialogs, focusing inputs, or resizing)
- * to keep CPU/GPU overhead negligible on Intel i5-6200U / HD 520.
+ * Covers buttons, filter chips, search boxes, inputs, badges, card headings, card text, and dialogs.
  */
 export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
   const targetDoc = doc || (typeof document !== 'undefined' ? document : undefined);
@@ -177,10 +201,10 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
   const obstacles: BarnabyRect[] = [];
 
   const pushRect = (rect: DOMRect, pad: number, priority: BarnabyRect['priority']) => {
-    if (rect.width < 8 || rect.height < 8) return;
+    if (rect.width < 6 || rect.height < 6) return;
     if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= vw || rect.top >= vh) return;
     // Ignore giant full-screen wrappers that cover >85% of viewport unless they are actual modals/dialogs
-    if (priority === 'normal' && rect.width > vw * 0.85 && rect.height > vh * 0.85) return;
+    if (priority !== 'critical' && rect.width > vw * 0.85 && rect.height > vh * 0.85) return;
     obstacles.push({
       left: rect.left - pad,
       top: rect.top - pad,
@@ -190,47 +214,90 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
     });
   };
 
-  // 1. Critical obstacles: open modals, dialogs, popovers, active inputs, exam containers
+  // 1. Critical obstacles: open modals, dialogs, popovers, active inputs
   const criticalSelector =
     '[role="dialog"], [aria-modal="true"], [data-barnaby-avoid="critical"], input:focus, textarea:focus, select:focus, [contenteditable="true"]:focus';
   try {
     const criticalNodes = targetDoc.querySelectorAll(criticalSelector);
-    for (let i = 0; i < criticalNodes.length && obstacles.length < 40; i++) {
+    for (let i = 0; i < criticalNodes.length && obstacles.length < 48; i++) {
       const el = criticalNodes[i] as HTMLElement;
       if (el.closest('[data-barnaby-overlay="true"]')) continue;
+      if (!isElementVisible(el)) continue;
       const rect = el.getBoundingClientRect();
-      pushRect(rect, 22, 'critical');
+      pushRect(rect, 18, 'critical');
     }
   } catch {
     // Ignore selector edge cases
   }
 
-  // 2. High-priority obstacles: visible form inputs, textareas, primary controls, navigation headers, exam questions
-  const highSelector =
-    'input, textarea, select, [contenteditable="true"], [data-barnaby-avoid], .exam-question, header, nav';
+  // 2. High-priority interactive controls, search boxes, filter chips, navigation, and badges
+  const highInteractiveSelector =
+    'button, a[href], input, textarea, select, label, summary, [contenteditable="true"], [role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="option"], [role="menuitem"], [role="search"], [role="searchbox"], [role="combobox"], form[role="search"], [aria-pressed], [aria-selected], [tabindex]:not([tabindex="-1"]), [data-barnaby-avoid], .exam-question, header, nav, aside, [class*="badge"], [data-testid*="badge"], [data-badge], [role="status"], main span.rounded-full';
   try {
-    const highNodes = targetDoc.querySelectorAll(highSelector);
-    for (let i = 0; i < highNodes.length && obstacles.length < 110; i++) {
+    const highNodes = targetDoc.querySelectorAll(highInteractiveSelector);
+    for (let i = 0; i < highNodes.length && obstacles.length < 240; i++) {
       const el = highNodes[i] as HTMLElement;
       if (el.closest('[data-barnaby-overlay="true"]')) continue;
+      if (!isElementVisible(el)) continue;
       const rect = el.getBoundingClientRect();
-      // Skip huge nav wrappers if they wrap the whole page
-      if (rect.width > vw * 0.85 && rect.height > vh * 0.5) continue;
+      const tag = el.tagName;
+      const isFormControl =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON';
+      if (!isFormControl && rect.width > vw * 0.85 && rect.height > vh * 0.5) continue;
       pushRect(rect, 10, 'high');
     }
   } catch {
     // Ignore
   }
 
-  // 3. Interactive buttons, links & prominent headings (capped to keep sampling <1ms)
+  // 3. Card headings & card text (h1-h6, paragraphs, list items, table cells, and leaf text blocks inside main)
   try {
-    const interactiveNodes = targetDoc.querySelectorAll('button, a[href], [role="button"], h1, h2, h3');
-    const step = interactiveNodes.length > 100 ? Math.ceil(interactiveNodes.length / 100) : 1;
-    for (let i = 0; i < interactiveNodes.length && obstacles.length < 200; i += step) {
-      const el = interactiveNodes[i] as HTMLElement;
+    const textSelector =
+      'h1, h2, h3, h4, h5, h6, main p, main li, main td, main th, main dt, main dd, main blockquote, main figcaption, [data-testid*="heading"], [data-testid*="title"]';
+    const textNodes = targetDoc.querySelectorAll(textSelector);
+    const step = textNodes.length > 140 ? Math.ceil(textNodes.length / 140) : 1;
+    for (let i = 0; i < textNodes.length && obstacles.length < 380; i += step) {
+      const el = textNodes[i] as HTMLElement;
       if (el.closest('[data-barnaby-overlay="true"]')) continue;
+      if (!isElementVisible(el)) continue;
+      if (!el.textContent || el.textContent.trim().length === 0) continue;
       const rect = el.getBoundingClientRect();
-      pushRect(rect, 6, 'normal');
+      if (rect.width > vw * 0.85 && rect.height > vh * 0.45) continue;
+      pushRect(rect, 8, 'high');
+    }
+
+    // Leaf text divs/spans inside main cards (catches custom card headings/subtitles not wrapped in h1-h6/p)
+    const leafNodes = targetDoc.querySelectorAll('main div, main span');
+    const leafStep = leafNodes.length > 220 ? Math.ceil(leafNodes.length / 220) : 1;
+    for (let i = 0; i < leafNodes.length && obstacles.length < 480; i += leafStep) {
+      const el = leafNodes[i] as HTMLElement;
+      if (el.closest('[data-barnaby-overlay="true"]')) continue;
+      if (el.childElementCount > 2) continue;
+      if (!hasDirectVisibleText(el)) continue;
+      if (!isElementVisible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > vw * 0.82 || rect.height > vh * 0.35) continue;
+      pushRect(rect, 8, 'high');
+    }
+  } catch {
+    // Ignore
+  }
+
+  // 4. Card containers themselves (prefers clean open margins over card interiors when margin space exists)
+  try {
+    const cardNodes = targetDoc.querySelectorAll(
+      'main section, main article, [data-testid*="card"], [data-testid="daily-command-center-hero"], main .rounded-2xl, main .rounded-xl'
+    );
+    const step = cardNodes.length > 80 ? Math.ceil(cardNodes.length / 80) : 1;
+    for (let i = 0; i < cardNodes.length && obstacles.length < 560; i += step) {
+      const el = cardNodes[i] as HTMLElement;
+      if (el.closest('[data-barnaby-overlay="true"]')) continue;
+      if (!isElementVisible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > vw * 0.78 || rect.height > vh * 0.68) continue;
+      if (rect.width >= 60 && rect.height >= 44) {
+        pushRect(rect, 8, 'normal');
+      }
     }
   } catch {
     // Ignore
@@ -254,20 +321,20 @@ export function scorePositionObstruction(
     const obs = obstacles[i];
     const area = computeOverlapArea(barnabyRect, obs);
     if (area <= 0) continue;
-    const weight = obs.priority === 'critical' ? 6 : obs.priority === 'high' ? 2.5 : 1;
+    const weight = obs.priority === 'critical' ? 12 : obs.priority === 'high' ? 5 : 1;
     penalty += area * weight;
   }
   return penalty;
 }
 
 /**
- * Checks whether Barnaby is currently overlapping a critical or significant UI obstacle.
+ * Checks whether Barnaby is currently overlapping a critical or interactive/text UI obstacle.
  */
 export function isPositionObstructed(
   pos: BarnabyPoint,
   size: BarnabySize,
   obstacles: BarnabyRect[],
-  thresholdRatio = 0.14
+  thresholdRatio = 0.015
 ): boolean {
   const barnabyArea = Math.max(1, size.width * size.height);
   const barnabyRect = getBarnabyRectAt(pos, size);
@@ -277,11 +344,11 @@ export function isPositionObstructed(
     const obs = obstacles[i];
     const area = computeOverlapArea(barnabyRect, obs);
     if (area <= 0) continue;
-    // Any meaningful overlap with a modal, dialog, or focused input counts as obstructed immediately
-    if (obs.priority === 'critical' && area > barnabyArea * 0.04) {
+    // Zero-tolerance on dialogs/focused inputs; near-zero tolerance on buttons, chips, search boxes, badges, headings, and text
+    if (obs.priority === 'critical' && area > 0) {
       return true;
     }
-    if (obs.priority === 'high' && area > barnabyArea * 0.12) {
+    if (obs.priority === 'high' && area > Math.min(12, barnabyArea * 0.002)) {
       return true;
     }
     normalOverlap += area;
@@ -314,34 +381,39 @@ export function generateCandidatePerches(
     { x: contentLeftX, y: b.minY + 12, kind: 'corner' },
 
     // Right edge resting perches
-    { x: b.maxX, y: b.minY + spanY * 0.28, kind: 'edge' },
-    { x: b.maxX, y: b.minY + spanY * 0.54, kind: 'edge' },
-    { x: b.maxX, y: b.minY + spanY * 0.78, kind: 'edge' },
+    { x: b.maxX, y: b.minY + spanY * 0.22, kind: 'edge' },
+    { x: b.maxX, y: b.minY + spanY * 0.42, kind: 'edge' },
+    { x: b.maxX, y: b.minY + spanY * 0.62, kind: 'edge' },
+    { x: b.maxX, y: b.minY + spanY * 0.82, kind: 'edge' },
 
     // Bottom edge perches (natural sitting ledges)
-    { x: b.minX + spanX * 0.78, y: b.maxY, kind: 'edge' },
-    { x: b.minX + spanX * 0.56, y: b.maxY, kind: 'edge' },
-    { x: b.minX + spanX * 0.36, y: b.maxY, kind: 'edge' },
+    { x: b.minX + spanX * 0.84, y: b.maxY, kind: 'edge' },
+    { x: b.minX + spanX * 0.66, y: b.maxY, kind: 'edge' },
+    { x: b.minX + spanX * 0.50, y: b.maxY, kind: 'edge' },
+    { x: b.minX + spanX * 0.34, y: b.maxY, kind: 'edge' },
 
     // Upper margin perches (below header)
-    { x: b.minX + spanX * 0.80, y: b.minY + 8, kind: 'edge' },
-    { x: b.minX + spanX * 0.58, y: b.minY + 8, kind: 'edge' },
-    { x: b.minX + spanX * 0.38, y: b.minY + 8, kind: 'edge' },
+    { x: b.minX + spanX * 0.84, y: b.minY + 8, kind: 'edge' },
+    { x: b.minX + spanX * 0.64, y: b.minY + 8, kind: 'edge' },
+    { x: b.minX + spanX * 0.42, y: b.minY + 8, kind: 'edge' },
 
     // Left workspace gutter perches
-    { x: contentLeftX, y: b.minY + spanY * 0.34, kind: 'edge' },
-    { x: contentLeftX, y: b.minY + spanY * 0.68, kind: 'edge' }
+    { x: contentLeftX, y: b.minY + spanY * 0.28, kind: 'edge' },
+    { x: contentLeftX, y: b.minY + spanY * 0.52, kind: 'edge' },
+    { x: contentLeftX, y: b.minY + spanY * 0.76, kind: 'edge' }
   ];
 
   if (options?.includeMidAir !== false) {
-    // Graceful mid-air hover / cross-screen waypoints
-    candidates.push(
-      { x: b.minX + spanX * 0.84, y: b.minY + spanY * 0.38, kind: 'air' },
-      { x: b.minX + spanX * 0.72, y: b.minY + spanY * 0.22, kind: 'air' },
-      { x: b.minX + spanX * 0.66, y: b.minY + spanY * 0.66, kind: 'air' },
-      { x: b.minX + spanX * 0.48, y: b.minY + spanY * 0.26, kind: 'air' },
-      { x: b.minX + spanX * 0.44, y: b.minY + spanY * 0.72, kind: 'air' }
-    );
+    // Graceful mid-air hover / cross-screen waypoints & dense 7x5 open-gutter grid
+    const cols = 7;
+    const rows = 5;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const gx = b.minX + (spanX * c) / (cols - 1);
+        const gy = b.minY + (spanY * r) / (rows - 1);
+        candidates.push({ x: gx, y: gy, kind: 'air' });
+      }
+    }
   }
 
   return candidates.map((pt) => ({
@@ -356,6 +428,7 @@ export function distanceBetween(a: BarnabyPoint, b: BarnabyPoint): number {
 
 /**
  * Selects a smooth, non-obstructive flight destination at an organic distance.
+ * Never picks an obstructed candidate for variety when clean unobstructed spots exist.
  */
 export function pickNextRoamTarget(params: {
   current: BarnabyPoint;
@@ -381,26 +454,43 @@ export function pickNextRoamTarget(params: {
     includeMidAir: !preferEdge
   });
 
-  const scored = candidates
-    .map((cand) => {
-      const dist = distanceBetween(current, cand);
-      const obstruction = scorePositionObstruction(cand, bounds.size, obstacles);
-      const tooClosePenalty = dist < minDistance ? 80000 : 0;
-      const edgeBonus = preferEdge && cand.kind !== 'air' ? -300 : 0;
-      // Mild jitter so Barnaby varies his routes naturally instead of looping 2 fixed corners
-      const varietyJitter = rng() * 650;
-      return {
-        cand,
-        dist,
-        obstruction,
-        score: obstruction + tooClosePenalty + edgeBonus + varietyJitter
-      };
-    })
-    .sort((a, b) => a.score - b.score);
+  const evaluated = candidates.map((cand) => {
+    const dist = distanceBetween(current, cand);
+    const obstructed = isPositionObstructed(cand, bounds.size, obstacles);
+    const obstruction = scorePositionObstruction(cand, bounds.size, obstacles);
+    const tooClosePenalty = dist < minDistance ? 80000 : 0;
+    const edgeBonus = preferEdge && cand.kind !== 'air' ? -300 : 0;
+    const varietyJitter = rng() * 650;
+    return {
+      cand,
+      dist,
+      obstructed,
+      obstruction,
+      score: obstruction + tooClosePenalty + edgeBonus + varietyJitter
+    };
+  });
 
-  // Pick from top 3 cleanest destinations for natural variety
-  const topPool = scored.slice(0, Math.min(3, scored.length));
-  const chosen = topPool[Math.floor(rng() * topPool.length)] || scored[0];
+  // Strictly prioritize zero-obstruction candidates first; never dilute topPool with obstructed spots
+  const completelyClear = evaluated.filter((e) => !e.obstructed && e.obstruction === 0);
+  const nonObstructed = completelyClear.length > 0
+    ? completelyClear
+    : evaluated.filter((e) => !e.obstructed);
+
+  const poolSource = (nonObstructed.length > 0 ? nonObstructed : evaluated).sort((a, b) => {
+    if (nonObstructed.length === 0 && a.obstruction !== b.obstruction) {
+      return a.obstruction - b.obstruction;
+    }
+    return a.score - b.score;
+  });
+
+  // Only diversify among destinations that are equally unobstructed (or at minimum distance)
+  const bestObstruction = poolSource[0]?.obstruction ?? 0;
+  const cleanTop = poolSource.filter(
+    (e) => e.obstruction <= bestObstruction + 20 && e.dist >= minDistance
+  );
+  const topCandidates = cleanTop.length > 0 ? cleanTop : poolSource;
+  const topPool = topCandidates.slice(0, Math.min(4, topCandidates.length));
+  const chosen = topPool[Math.floor(rng() * topPool.length)] || poolSource[0];
 
   return {
     point: { x: chosen.cand.x, y: chosen.cand.y },
@@ -440,7 +530,18 @@ export function pickApproachTarget(params: {
       best = pt;
     }
   }
-  return best;
+  if (!isPositionObstructed(best, bounds.size, obstacles)) {
+    return best;
+  }
+
+  return (
+    findNonObstructiveSpot({
+      current: best,
+      viewportWidth,
+      viewportHeight,
+      obstacles
+    }) || best
+  );
 }
 
 /**
@@ -474,7 +575,7 @@ export function pickRestPerch(params: {
 }
 
 /**
- * Finds the nearest clean non-obstructive spot when a modal, menu, or focused input overlaps Barnaby.
+ * Finds the nearest clean non-obstructive spot when a button, chip, search box, heading, card text, or dialog overlaps Barnaby.
  */
 export function findNonObstructiveSpot(params: {
   current: BarnabyPoint;
@@ -490,17 +591,44 @@ export function findNonObstructiveSpot(params: {
     return null;
   }
 
-  const candidates = generateCandidatePerches(viewportWidth, viewportHeight, { includeMidAir: true });
+  // Probe local radial offsets first so Barnaby steps neatly aside from a button, chip, or heading, plus full viewport perches
+  const candidates: BarnabyPoint[] = [];
+  for (const radius of [36, 68, 108, 156]) {
+    for (let angleIdx = 0; angleIdx < 8; angleIdx++) {
+      const theta = (Math.PI * 2 * angleIdx) / 8;
+      candidates.push(
+        clampBarnabyPosition(
+          {
+            x: clampedCurrent.x + Math.cos(theta) * radius,
+            y: clampedCurrent.y + Math.sin(theta) * radius
+          },
+          viewportWidth,
+          viewportHeight
+        )
+      );
+    }
+  }
+  for (const perch of generateCandidatePerches(viewportWidth, viewportHeight, { includeMidAir: true })) {
+    candidates.push({ x: perch.x, y: perch.y });
+  }
+
   let best: BarnabyPoint = { x: bounds.maxX, y: bounds.maxY };
+  let bestIsClear = false;
   let bestScore = Infinity;
 
   for (const cand of candidates) {
+    const isClear = !isPositionObstructed(cand, bounds.size, obstacles);
     const obstruction = scorePositionObstruction(cand, bounds.size, obstacles);
-    const distBias = distanceBetween(clampedCurrent, cand) * 1.5;
+    const distBias = distanceBetween(clampedCurrent, cand) * 1.25;
     const total = obstruction + distBias;
-    if (total < bestScore) {
+
+    if (isClear && !bestIsClear) {
+      bestIsClear = true;
       bestScore = total;
-      best = { x: cand.x, y: cand.y };
+      best = cand;
+    } else if (isClear === bestIsClear && total < bestScore) {
+      bestScore = total;
+      best = cand;
     }
   }
 

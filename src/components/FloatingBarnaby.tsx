@@ -26,12 +26,10 @@ import {
   MINIMIZED_STORAGE_KEY,
   NATURAL_MOTION_CLASS_MAP,
   PAW_LICK_DURATION_MS,
-  SETTLING_DURATION_MS,
   SLEEP_PHASE_DURATION_MS,
   STUDY_FATIGUE_INTERVAL_MS,
   TIMED_EXAM_PATHS,
   WRITING_TYPING_IDLE_WAKE_MS,
-  computeSafePatrolBounds,
   isGlobalExamRunning,
   pickNextIdleMicroAction,
   pickNextNaturalMotion,
@@ -45,6 +43,18 @@ import {
   type BarnabyIdleMicroAction,
   type BarnabyNaturalMotion,
 } from './barnaby/barnabyFloatingConfig';
+import {
+  collectScreenObstacles,
+  computeFacing,
+  computeFlightDurationMs,
+  distanceBetween,
+  findNonObstructiveSpot,
+  isPositionObstructed,
+  pickApproachTarget,
+  pickNextRoamTarget,
+  type BarnabyPoint,
+  type BarnabySize,
+} from '../services/barnabyRoamEngine';
 import { BarnabyDockedBadge } from './barnaby/BarnabyDockedBadge';
 import { BarnabyMicroBubble } from './barnaby/BarnabyMicroBubble';
 import { BarnabyQuickMenu } from './barnaby/BarnabyQuickMenu';
@@ -198,9 +208,9 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     typeof window !== 'undefined' ? window.innerWidth : 1200
   );
 
-  // Patrol & facing state (patrol position mutates DOM ref directly during walk to prevent 60fps React re-renders)
-  const [patrolDx, setPatrolDx] = useState(0);
+  // Free-roaming 2D state (live position mutates DOM ref directly during walk/glide to avoid 60fps React re-renders)
   const [facingDirection, setFacingDirection] = useState<'left' | 'right'>('left');
+  const [roamMotionKind, setRoamMotionKind] = useState<'walk' | 'glide'>('walk');
   const [isLandingToIdle, setIsLandingToIdle] = useState(false);
   const [isCelebratingSpin, setIsCelebratingSpin] = useState(false);
   // Randomized calm idle micro-movement state ('rest' keeps Barnaby peacefully still between subtle actions)
@@ -210,9 +220,20 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   // Independent organic motion layer (continuous soft breathing + occasional ear twitch, head tilt, weight shift, stretch)
   const [naturalMotion, setNaturalMotion] = useState<BarnabyNaturalMotion>('breathe');
 
-  const patrolDxRef = useRef(0);
+  const livePosRef = useRef<BarnabyPoint>({ x: 960, y: 620 });
+  const roamTargetRef = useRef<BarnabyPoint | null>(null);
+  const roamKindRef = useRef<'walk' | 'glide'>('walk');
+  const isEvadingRef = useRef(false);
+  const evasionStreakRef = useRef(0);
+  const facingDirectionRef = useRef<'left' | 'right'>(facingDirection);
+  facingDirectionRef.current = facingDirection;
+  const isInitialWanderRef = useRef(true);
   const drawerClearDxRef = useRef(0);
-  const dragOffsetRef = useRef({ dx: 0, dy: 0 });
+  const isDrawerOpenRef = useRef(isDrawerOpen);
+  isDrawerOpenRef.current = isDrawerOpen;
+  const hasManualDropHoldRef = useRef(false);
+  const [isDrawerDragOverride, setIsDrawerDragOverride] = useState(false);
+  const isDrawerDragOverrideRef = useRef(false);
   const rootPositionRef = useRef<HTMLDivElement | null>(null);
   const characterBoxRef = useRef<HTMLDivElement | null>(null);
   const gazeRef = useRef<BarnabyGazeRefValue>({ rotDeg: 0, x: 0, y: 0 });
@@ -220,6 +241,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const activeParticleTimeoutsRef = useRef<Set<number>>(new Set());
   const landingTimerRef = useRef<number | null>(null);
   const spinTimerRef = useRef<number | null>(null);
+  const avoidanceTimerRef = useRef<number | null>(null);
   const prevAutonomousPhaseRef = useRef<AutonomousPhase>(autonomousPhase);
 
   const prefersReducedMotion = useReducedMotion();
@@ -298,12 +320,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   const isFocusModeActive = isFocusMode || mode === 'focus';
 
-  const syncRootTransform = useCallback((pDx: number, dDx: number, dDy: number) => {
+  const syncRootTransform = useCallback((x: number, y: number) => {
     const el = rootPositionRef.current;
     if (el) {
       el.style.transform = `translate3d(${Math.round(
-        dDx + pDx + drawerClearDxRef.current
-      )}px, ${Math.round(dDy)}px, 0)`;
+        x + drawerClearDxRef.current
+      )}px, ${Math.round(y)}px, 0)`;
     }
   }, []);
 
@@ -520,12 +542,20 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   }, []);
 
   const resetToCornerRef = useRef<() => void>(() => {});
+  const effSizeRef = useRef<number>(96);
 
-  // Double-tap -> Snap back cleanly to corner anchor
+  useEffect(() => {
+    isDrawerDragOverrideRef.current = false;
+    setIsDrawerDragOverride(false);
+  }, [isDrawerOpen]);
+
+  // Double-tap -> Snap gently to a clean unobstructed corner spot
   const handleDoubleTap = useCallback(() => {
     registerActivity();
-    patrolDxRef.current = 0;
-    setPatrolDx(0);
+    hasManualDropHoldRef.current = false;
+    isDrawerDragOverrideRef.current = false;
+    setIsDrawerDragOverride(false);
+    roamTargetRef.current = null;
     setBubbleDragOffset({ dx: 0, dy: 0 });
     saveBubbleOffsetPreference(0, 0);
     setIsBubbleCollapsed(false);
@@ -533,14 +563,66 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     saveBubbleCollapsedPreference(false);
     resetToCornerRef.current();
     triggerEnergeticBurst(1800);
-    showMicroBubble('Returned to anchor. Tap anytime to open guidance.', 2600);
+    showMicroBubble('Ready in a clear spot. Drag me anywhere or tap for guidance.', 2600);
   }, [registerActivity, showMicroBubble, triggerEnergeticBurst]);
 
-  const handleLongPress = useCallback(() => {
-    toggleMinimized(true);
-  }, [toggleMinimized]);
+  const getDragOrigin = useCallback(
+    () => ({
+      x: Math.round(livePosRef.current.x + drawerClearDxRef.current),
+      y: Math.round(livePosRef.current.y),
+    }),
+    []
+  );
 
-  const { pos, effSize, dragOffset, dragVelocity, isDragging, dockSide, resetToSafeCorner, handlers } =
+  const handleDragStart = useCallback(() => {
+    if (walkRafRef.current !== null) {
+      cancelAnimationFrame(walkRafRef.current);
+      walkRafRef.current = null;
+    }
+    if (phaseTimerRef.current !== null) {
+      window.clearTimeout(phaseTimerRef.current);
+      phaseTimerRef.current = null;
+    }
+    if (avoidanceTimerRef.current !== null) {
+      window.clearTimeout(avoidanceTimerRef.current);
+      avoidanceTimerRef.current = null;
+    }
+    roamTargetRef.current = null;
+    isEvadingRef.current = false;
+    evasionStreakRef.current = 0;
+    didActuallyWalkRef.current = false;
+    isInitialWanderRef.current = false;
+    if (isDrawerOpenRef.current) {
+      isDrawerDragOverrideRef.current = true;
+      setIsDrawerDragOverride(true);
+      drawerClearDxRef.current = 0;
+    }
+    setAutonomousPhase('settling');
+  }, []);
+
+  const handleDragMove = useCallback(
+    (nextPos: BarnabyPoint) => {
+      livePosRef.current = nextPos;
+      syncRootTransform(nextPos.x, nextPos.y);
+    },
+    [syncRootTransform]
+  );
+
+  const handleDragEnd = useCallback(
+    (endPos: BarnabyPoint) => {
+      roamTargetRef.current = null;
+      isEvadingRef.current = false;
+      evasionStreakRef.current = 0;
+      didActuallyWalkRef.current = false;
+      isInitialWanderRef.current = false;
+      hasManualDropHoldRef.current = true;
+      livePosRef.current = endPos;
+      syncRootTransform(endPos.x, endPos.y);
+    },
+    [syncRootTransform]
+  );
+
+  const { pos, effSize, dragVelocity, isDragging, dockSide, resetToSafeCorner, setPosition, handlers } =
     useBarnabyDragPhysics({
       characterSize: 96,
       mobileCharacterSize: 60,
@@ -551,18 +633,38 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       minTop: 76,
       minBottom: 76,
       edgeMargin: 10,
+      getDragOrigin,
       onSingleTap: handleSingleTap,
       onDoubleTap: handleDoubleTap,
-      onLongPress: handleLongPress,
+      onDragStart: handleDragStart,
+      onDragMove: handleDragMove,
+      onDragEnd: handleDragEnd,
     });
 
-  resetToCornerRef.current = resetToSafeCorner;
-  dragOffsetRef.current = dragOffset;
+  const handleRootPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (walkRafRef.current !== null) {
+        cancelAnimationFrame(walkRafRef.current);
+        walkRafRef.current = null;
+        roamTargetRef.current = null;
+        isEvadingRef.current = false;
+        evasionStreakRef.current = 0;
+        didActuallyWalkRef.current = false;
+        setAutonomousPhase('settling');
+      }
+      handlers.onPointerDown(e);
+    },
+    [handlers]
+  );
 
-  // Keep DOM transform synced whenever dragOffset or patrolDx settles
+  resetToCornerRef.current = resetToSafeCorner;
+  effSizeRef.current = effSize;
+
+  // Keep livePosRef and DOM transform synced whenever pos settles or user drags
   useEffect(() => {
-    syncRootTransform(patrolDxRef.current, dragOffset.dx, dragOffset.dy);
-  }, [dragOffset.dx, dragOffset.dy, patrolDx, syncRootTransform]);
+    livePosRef.current = pos;
+    syncRootTransform(pos.x, pos.y);
+  }, [pos, syncRootTransform]);
 
   // Hovering wakes Barnaby gently
   const handleHoverWake = useCallback(() => {
@@ -642,8 +744,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   useEffect(() => {
     if (isDragging) {
       registerActivity();
-      patrolDxRef.current = 0;
-      setPatrolDx(0);
+      roamTargetRef.current = null;
+      if (walkRafRef.current !== null) {
+        cancelAnimationFrame(walkRafRef.current);
+        walkRafRef.current = null;
+      }
       setAutonomousPhase('settling');
     }
   }, [isDragging, registerActivity]);
@@ -692,8 +797,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     setPreviewBadgeAnimId(null);
     setNaturalMotion('breathe');
     setIdleMicroAction('rest');
-    patrolDxRef.current = 0;
-    setPatrolDx(0);
+    roamTargetRef.current = null;
   }, [isFocusMode, isFocusModeActive]);
 
   useEffect(() => {
@@ -1219,14 +1323,49 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     return () => window.clearInterval(fatigueTimer);
   }, [isFocusModeActive, isMinimized, showMicroBubble]);
 
-  // Reset route-scoped states cleanly on navigation
+  // Follow the learner seamlessly between screens: settle briefly for layout, then step/glide to an open spot
+  const prevPathRef = useRef(normalizedPath);
   useEffect(() => {
     setIsUserTyping(false);
-    patrolDxRef.current = 0;
-    setPatrolDx(0);
-    setAutonomousPhase('settling');
     registerActivity();
-  }, [normalizedPath, registerActivity]);
+    if (prevPathRef.current === normalizedPath) return;
+    prevPathRef.current = normalizedPath;
+    hasManualDropHoldRef.current = false;
+    if (typeof window === 'undefined' || isFocusModeActive || isMinimized || prefersReducedMotion) {
+      return;
+    }
+
+    const followTimer = window.setTimeout(() => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const obstacles = collectScreenObstacles();
+      const bSize: BarnabySize = { width: effSizeRef.current, height: effSizeRef.current };
+      const current = livePosRef.current;
+
+      const obstructedNow = isPositionObstructed(current, bSize, obstacles);
+      const nextTarget = obstructedNow
+        ? findNonObstructiveSpot({ current, viewportWidth: vw, viewportHeight: vh, obstacles }) ||
+          pickApproachTarget({ current, viewportWidth: vw, viewportHeight: vh, obstacles })
+        : pickNextRoamTarget({
+            current,
+            viewportWidth: vw,
+            viewportHeight: vh,
+            obstacles,
+            minDistance: vw < 640 ? 64 : 110,
+          }).point;
+
+      if (nextTarget && distanceBetween(current, nextTarget) >= 10) {
+        isEvadingRef.current = obstructedNow;
+        evasionStreakRef.current = 0;
+        roamTargetRef.current = nextTarget;
+        roamKindRef.current = Math.abs(nextTarget.y - current.y) > 64 ? 'glide' : 'walk';
+        setRoamMotionKind(roamKindRef.current);
+        setAutonomousPhase('walking_out');
+      }
+    }, 180);
+
+    return () => window.clearTimeout(followTimer);
+  }, [isFocusModeActive, isMinimized, normalizedPath, prefersReducedMotion, registerActivity]);
 
   // Threshold-based Inactivity & Active Typing Posture Monitor
   useEffect(() => {
@@ -1335,25 +1474,30 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     showMicroBubble,
   ]);
 
-  // Smooth, Flicker-Free Autonomous State Machine Loop
+  // Smooth, Flicker-Free Autonomous Free-Roaming & Immediate Obstacle Evasion Loop
   useEffect(() => {
+    const isActiveMovementPhase =
+      autonomousPhase === 'walking_out' || autonomousPhase === 'walking_back';
+    const isEvadingActive = isEvadingRef.current && isActiveMovementPhase;
+
     if (
       typeof window === 'undefined' ||
       isFocusModeActive ||
       isMinimized ||
       isDragging ||
-      isDrawerOpen ||
-      isDeepSleeping ||
-      isUserTyping ||
-      isListeningMic ||
-      isEnergetic ||
-      isCelebrating ||
-      isSpeakingCue ||
-      isExternalSpeaking ||
-      isSelectionThinking ||
-      isAiThinking ||
-      Boolean(activePerformanceEmote) ||
-      analyzingState.isAnalyzing
+      (!isEvadingActive &&
+        (isDrawerOpen ||
+          isDeepSleeping ||
+          isUserTyping ||
+          isListeningMic ||
+          isEnergetic ||
+          isCelebrating ||
+          isSpeakingCue ||
+          isExternalSpeaking ||
+          isSelectionThinking ||
+          isAiThinking ||
+          Boolean(activePerformanceEmote) ||
+          analyzingState.isAnalyzing))
     ) {
       if (walkRafRef.current !== null) {
         cancelAnimationFrame(walkRafRef.current);
@@ -1369,15 +1513,40 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     if (prefersReducedMotion) return;
 
     if (autonomousPhase === 'settling') {
+      const dwellMs = isInitialWanderRef.current
+        ? 4200
+        : Math.round(9000 + Math.random() * 6500);
       phaseTimerRef.current = window.setTimeout(() => {
         phaseTimerRef.current = null;
-        if (patrolDxRef.current < -16) {
-          setAutonomousPhase('walking_back');
-          return;
+        isInitialWanderRef.current = false;
+        hasManualDropHoldRef.current = false;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const obstacles = collectScreenObstacles();
+        const current = livePosRef.current;
+        const bSize: BarnabySize = { width: effSizeRef.current, height: effSizeRef.current };
+        const target = pickNextRoamTarget({
+          current,
+          viewportWidth: vw,
+          viewportHeight: vh,
+          obstacles,
+          minDistance: vw < 640 ? 85 : 135,
+        }).point;
+
+        if (
+          distanceBetween(current, target) >= 18 &&
+          !isPositionObstructed(target, bSize, obstacles)
+        ) {
+          isEvadingRef.current = false;
+          evasionStreakRef.current = 0;
+          roamTargetRef.current = target;
+          roamKindRef.current = Math.abs(target.y - current.y) > 72 ? 'glide' : 'walk';
+          setRoamMotionKind(roamKindRef.current);
+          setAutonomousPhase('walking_out');
+        } else {
+          setAutonomousPhase('paw_licking');
         }
-        // Keep Barnaby anchored cleanly in the bottom-right corner so he never drifts over dashboard cards
-        setAutonomousPhase('settling');
-      }, SETTLING_DURATION_MS);
+      }, dwellMs);
       return () => {
         if (phaseTimerRef.current !== null) {
           window.clearTimeout(phaseTimerRef.current);
@@ -1389,11 +1558,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     if (autonomousPhase === 'paw_licking') {
       phaseTimerRef.current = window.setTimeout(() => {
         phaseTimerRef.current = null;
-        if (Math.abs(patrolDxRef.current) >= 12) {
-          setAutonomousPhase('walking_back');
-        } else {
-          setAutonomousPhase('bored');
-        }
+        setAutonomousPhase('settling');
       }, PAW_LICK_DURATION_MS);
       return () => {
         if (phaseTimerRef.current !== null) {
@@ -1429,46 +1594,53 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       };
     }
 
-    // Active directional walking strictly within the empty right-hand viewport gutter
-    const bounds = computeSafePatrolBounds(dragOffsetRef.current.dx, dragOffsetRef.current.dy);
-    const startDx = patrolDxRef.current;
-    let targetDx = 0;
+    // Active 2D free-roaming or evasive leg toward an unobstructed viewport destination
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let startPt: BarnabyPoint = { ...livePosRef.current };
+    const obstacles = collectScreenObstacles();
+    let targetPt: BarnabyPoint =
+      roamTargetRef.current ??
+      pickNextRoamTarget({
+        current: startPt,
+        viewportWidth: vw,
+        viewportHeight: vh,
+        obstacles,
+        minDistance: vw < 640 ? 80 : 120,
+      }).point;
+    roamTargetRef.current = null;
 
-    if (autonomousPhase === 'walking_out') {
-      if (bounds.isMobile || bounds.availableSpan < 64) {
-        setAutonomousPhase('paw_licking');
-        return;
-      }
-      const legDistRatio = 0.45 + Math.random() * 0.25;
-      targetDx = Math.max(bounds.minRelDx, Math.round(-bounds.availableSpan * legDistRatio));
-    } else {
-      targetDx = 0;
-    }
-
-    if (Math.abs(targetDx - startDx) < 12) {
-      patrolDxRef.current = targetDx;
-      setPatrolDx(targetDx);
-      setAutonomousPhase(autonomousPhase === 'walking_out' ? 'paw_licking' : 'bored');
+    if (distanceBetween(startPt, targetPt) < 10) {
+      isEvadingRef.current = false;
+      evasionStreakRef.current = 0;
+      setAutonomousPhase('settling');
       return;
     }
 
     didActuallyWalkRef.current = true;
-    const walkDir: 'left' | 'right' = targetDx < startDx ? 'left' : 'right';
-    setFacingDirection(walkDir);
+    const initialFacing = computeFacing(startPt, targetPt, facingDirectionRef.current);
+    if (initialFacing !== facingDirectionRef.current) {
+      facingDirectionRef.current = initialFacing;
+      setFacingDirection(initialFacing);
+    }
 
-    let curDx = startDx;
-    let lastTs = performance.now();
+    let legDurationMs = isEvadingRef.current
+      ? Math.min(520, computeFlightDurationMs(startPt, targetPt))
+      : computeFlightDurationMs(startPt, targetPt);
+    let startTs = performance.now();
     let localStridePhase = 0;
+    let lastTs = startTs;
     let lastPeakCycle = -1;
-    const totalLegDistance = Math.max(12, Math.abs(targetDx - startDx));
-    const baseWalkSpeedPxPerSec = 42;
 
     const emitStrideDust = () => {
+      if (roamKindRef.current !== 'walk') return;
       const container = characterBoxRef.current;
       if (!container || typeof document === 'undefined' || typeof window === 'undefined') return;
-      const boxW = container.clientWidth || 104;
-      const boxH = container.clientHeight || 104;
-      const pawX = Math.round(walkDir === 'left' ? boxW * 0.34 : boxW * 0.66);
+      const boxW = container.clientWidth || 96;
+      const boxH = container.clientHeight || 96;
+      const pawX = Math.round(
+        facingDirectionRef.current === 'left' ? boxW * 0.34 : boxW * 0.66
+      );
       const pawY = Math.round(boxH * 0.86);
 
       const dustDiv = document.createElement('div');
@@ -1488,25 +1660,30 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       activeParticleTimeoutsRef.current.add(removeTimer);
     };
 
-    const stepWalk = (now: number) => {
+    const stepRoam = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) / 1000));
       lastTs = now;
-      const diff = targetDx - curDx;
-      const traveled = Math.abs(curDx - startDx);
-      const progress = Math.max(0, Math.min(1, traveled / totalLegDistance));
+      const rawT = Math.min(1, Math.max(0, (now - startTs) / legDurationMs));
+      // Smooth cubic ease-in-out
+      const easedT =
+        rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
 
-      const easeEnvelope = 0.52 + 0.62 * Math.sin(progress * Math.PI);
+      const curX = startPt.x + (targetPt.x - startPt.x) * easedT;
+      const curY = startPt.y + (targetPt.y - startPt.y) * easedT;
+      livePosRef.current = { x: curX, y: curY };
+      syncRootTransform(curX, curY);
+
+      const easeEnvelope = 0.55 + 0.55 * Math.sin(rawT * Math.PI);
       localStridePhase += dt * BARNABY_STRIDE_BASE_OMEGA * easeEnvelope;
-      const pawPushModulation = 1 + 0.14 * Math.sin(localStridePhase * 2);
-
-      // Update CSS stride cycle & transform directly via DOM ref (zero 60fps React re-renders!)
       const rootEl = rootPositionRef.current;
       if (rootEl) {
-        const cycleSec = ((Math.PI * 2) / (BARNABY_STRIDE_BASE_OMEGA * Math.max(0.55, easeEnvelope))).toFixed(2);
+        const cycleSec = (
+          (Math.PI * 2) /
+          (BARNABY_STRIDE_BASE_OMEGA * Math.max(0.55, easeEnvelope))
+        ).toFixed(2);
         rootEl.style.setProperty('--barnaby-stride-cycle', `${cycleSec}s`);
       }
 
-      // Emit paw dust at stride sine peak
       const sinVal = Math.sin(localStridePhase);
       const cycleIndex = Math.floor((localStridePhase + Math.PI * 0.5) / (Math.PI * 2));
       if (sinVal >= 0.92 && cycleIndex > lastPeakCycle) {
@@ -1514,25 +1691,58 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         emitStrideDust();
       }
 
-      const step = baseWalkSpeedPxPerSec * easeEnvelope * pawPushModulation * dt;
+      if (rawT >= 1) {
+        const finalPt = { x: Math.round(targetPt.x), y: Math.round(targetPt.y) };
+        const landingObstacles = collectScreenObstacles();
+        const bSize: BarnabySize = {
+          width: effSizeRef.current,
+          height: effSizeRef.current,
+        };
 
-      if (Math.abs(diff) <= step + 0.6) {
-        curDx = targetDx;
-        patrolDxRef.current = curDx;
-        syncRootTransform(curDx, dragOffsetRef.current.dx, dragOffsetRef.current.dy);
-        setPatrolDx(curDx);
+        // Never settle on interactive content, filter chips, search boxes, card headings, or card text
+        if (
+          evasionStreakRef.current < 3 &&
+          isPositionObstructed(finalPt, bSize, landingObstacles)
+        ) {
+          const escapeSpot = findNonObstructiveSpot({
+            current: finalPt,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            obstacles: landingObstacles,
+          });
+          if (escapeSpot && distanceBetween(finalPt, escapeSpot) >= 8) {
+            evasionStreakRef.current += 1;
+            isEvadingRef.current = true;
+            startPt = finalPt;
+            targetPt = escapeSpot;
+            legDurationMs = Math.min(480, computeFlightDurationMs(startPt, targetPt));
+            startTs = now;
+            const escapeFacing = computeFacing(startPt, targetPt, facingDirectionRef.current);
+            if (escapeFacing !== facingDirectionRef.current) {
+              facingDirectionRef.current = escapeFacing;
+              setFacingDirection(escapeFacing);
+            }
+            livePosRef.current = finalPt;
+            syncRootTransform(finalPt.x, finalPt.y);
+            walkRafRef.current = requestAnimationFrame(stepRoam);
+            return;
+          }
+        }
+
+        isEvadingRef.current = false;
+        evasionStreakRef.current = 0;
+        livePosRef.current = finalPt;
+        syncRootTransform(finalPt.x, finalPt.y);
+        setPosition(finalPt, false);
         walkRafRef.current = null;
-        setAutonomousPhase(autonomousPhase === 'walking_out' ? 'paw_licking' : 'bored');
+        setAutonomousPhase(Math.random() < 0.28 ? 'paw_licking' : 'settling');
         return;
       }
 
-      curDx += Math.sign(diff) * step;
-      patrolDxRef.current = curDx;
-      syncRootTransform(curDx, dragOffsetRef.current.dx, dragOffsetRef.current.dy);
-      walkRafRef.current = requestAnimationFrame(stepWalk);
+      walkRafRef.current = requestAnimationFrame(stepRoam);
     };
 
-    walkRafRef.current = requestAnimationFrame(stepWalk);
+    walkRafRef.current = requestAnimationFrame(stepRoam);
     return () => {
       if (walkRafRef.current !== null) {
         cancelAnimationFrame(walkRafRef.current);
@@ -1558,25 +1768,121 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     activePerformanceEmote,
     normalizedPath,
     prefersReducedMotion,
+    setPosition,
     syncRootTransform,
   ]);
 
-  // Snap patrol back to the clean viewport dock on route change or viewport resize
+  // Continuous Obstacle Avoidance Guard: immediately moves Barnaby off buttons, filter chips, search boxes, card headings, and card text
   useEffect(() => {
-    patrolDxRef.current = 0;
-    setPatrolDx(0);
-    setAutonomousPhase('settling');
+    if (
+      typeof window === 'undefined' ||
+      typeof document === 'undefined' ||
+      isFocusModeActive ||
+      isMinimized ||
+      isDragging
+    ) {
+      return;
+    }
 
-    const handleViewportResize = () => {
-      if (patrolDxRef.current !== 0) {
-        patrolDxRef.current = 0;
-        setPatrolDx(0);
-        setAutonomousPhase('settling');
+    const runObstructionEvade = () => {
+      if (
+        isDragging ||
+        hasManualDropHoldRef.current ||
+        autonomousPhase === 'walking_out' ||
+        autonomousPhase === 'walking_back'
+      ) {
+        return;
+      }
+      const obstacles = collectScreenObstacles();
+      const bSize: BarnabySize = { width: effSizeRef.current, height: effSizeRef.current };
+      const current = livePosRef.current;
+      if (!isPositionObstructed(current, bSize, obstacles)) return;
+
+      const clearSpot = findNonObstructiveSpot({
+        current,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        obstacles,
+      });
+      if (clearSpot && distanceBetween(current, clearSpot) >= 8) {
+        if (prefersReducedMotion) {
+          isEvadingRef.current = false;
+          livePosRef.current = clearSpot;
+          syncRootTransform(clearSpot.x, clearSpot.y);
+          setPosition(clearSpot, false);
+        } else {
+          isEvadingRef.current = true;
+          evasionStreakRef.current = 0;
+          roamTargetRef.current = clearSpot;
+          roamKindRef.current = Math.abs(clearSpot.y - current.y) > 54 ? 'glide' : 'walk';
+          setRoamMotionKind(roamKindRef.current);
+          setAutonomousPhase('walking_out');
+        }
       }
     };
-    window.addEventListener('resize', handleViewportResize, { passive: true });
-    return () => window.removeEventListener('resize', handleViewportResize);
-  }, [normalizedPath]);
+
+    const scheduleObstructionCheck = (delayMs = 60) => {
+      if (avoidanceTimerRef.current !== null) {
+        window.clearTimeout(avoidanceTimerRef.current);
+      }
+      avoidanceTimerRef.current = window.setTimeout(() => {
+        avoidanceTimerRef.current = null;
+        runObstructionEvade();
+      }, delayMs);
+    };
+
+    // Immediate post-paint check plus async layout follow-up
+    scheduleObstructionCheck(40);
+    const settledTimer = window.setTimeout(runObstructionEvade, 280);
+
+    const onResize = () => scheduleObstructionCheck(60);
+    const onScroll = () => scheduleObstructionCheck(140);
+    const onFocusIn = () => scheduleObstructionCheck(50);
+    const onInteractiveChange = () => scheduleObstructionCheck(60);
+
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('focusin', onFocusIn, { passive: true });
+    document.addEventListener('click', onInteractiveChange, { passive: true });
+    document.addEventListener('input', onInteractiveChange, { passive: true });
+    document.addEventListener('change', onInteractiveChange, { passive: true });
+
+    let observer: MutationObserver | null = null;
+    if (typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver((mutations) => {
+        const relevant = mutations.some((m) => {
+          const el = m.target as HTMLElement | null;
+          return !el?.closest?.('[data-barnaby-overlay="true"]');
+        });
+        if (relevant) scheduleObstructionCheck(80);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+
+    return () => {
+      window.clearTimeout(settledTimer);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('click', onInteractiveChange);
+      document.removeEventListener('input', onInteractiveChange);
+      document.removeEventListener('change', onInteractiveChange);
+      observer?.disconnect();
+      if (avoidanceTimerRef.current !== null) {
+        window.clearTimeout(avoidanceTimerRef.current);
+        avoidanceTimerRef.current = null;
+      }
+    };
+  }, [
+    autonomousPhase,
+    isDragging,
+    isFocusModeActive,
+    isMinimized,
+    normalizedPath,
+    prefersReducedMotion,
+    setPosition,
+    syncRootTransform,
+  ]);
 
   useEffect(() => {
     const timeouts = activeParticleTimeoutsRef.current;
@@ -1832,7 +2138,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       );
     };
 
+    const onVaultMastered = () => {
+      triggerCelebrationSpinAndStars('Mistake mastered and cleared from Vault.', 2600);
+    };
+
     window.addEventListener('bandsprint_mistake_upserted', onMistakeUpserted);
+    window.addEventListener('bandsprint_vault_mastered', onVaultMastered);
     window.addEventListener('bandsprint_streak_updated', onStreakUpdated);
     window.addEventListener('bandsprint_tasks_updated', onTasksUpdated);
     window.addEventListener(TOP_WEAKNESS_UPDATED_EVENT, onTopWeaknessUpdated);
@@ -1846,6 +2157,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
     return () => {
       window.removeEventListener('bandsprint_mistake_upserted', onMistakeUpserted);
+      window.removeEventListener('bandsprint_vault_mastered', onVaultMastered);
       window.removeEventListener('bandsprint_streak_updated', onStreakUpdated);
       window.removeEventListener('bandsprint_tasks_updated', onTasksUpdated);
       window.removeEventListener(TOP_WEAKNESS_UPDATED_EVENT, onTopWeaknessUpdated);
@@ -2119,27 +2431,27 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         if (cancelled) return;
         setIsBlinking(false);
         afterDone();
-      }, 210);
+      }, 300);
     };
 
     const scheduleNextBlink = (isInitial: boolean) => {
       if (cancelled) return;
-      const minMs = isInitial ? 2200 : 2800;
-      const maxMs = isInitial ? 4200 : 6500;
+      const minMs = isInitial ? 1100 : 2400;
+      const maxMs = isInitial ? 2200 : 4400;
       const delayMs = Math.round(minMs + Math.random() * (maxMs - minMs));
 
       blinkStartTimerRef.current = window.setTimeout(() => {
         blinkStartTimerRef.current = null;
         if (cancelled) return;
 
-        const doDoubleBlink = Math.random() < 0.14;
+        const doDoubleBlink = Math.random() < 0.15;
         triggerSingleBlink(() => {
           if (cancelled) return;
           if (doDoubleBlink) {
             blinkFollowupTimerRef.current = window.setTimeout(() => {
               blinkFollowupTimerRef.current = null;
               triggerSingleBlink(() => scheduleNextBlink(false));
-            }, 180);
+            }, 220);
           } else {
             scheduleNextBlink(false);
           }
@@ -2228,6 +2540,32 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     normalizedPath === '/practice/reading/exam' ||
     normalizedPath === '/practice/listening/exam' ||
     normalizedPath === '/practice/speaking/exam';
+
+  const showCollapsedCrest = isFocusModeActive || isMinimized || visibility === 'minimal_badge';
+  const shouldClearOpenDrawer = Boolean(
+    isDrawerOpen &&
+      !showCollapsedCrest &&
+      viewportWidth >= 600 &&
+      !isDragging &&
+      !isDrawerDragOverride &&
+      !isDrawerDragOverrideRef.current
+  );
+  const drawerEdgeClearX = viewportWidth - 448 - 14 - effSize;
+  const drawerClearDx =
+    shouldClearOpenDrawer && pos.x + effSize > viewportWidth - 456
+      ? Math.round(
+          Math.max(
+            12 - pos.x,
+            Math.min(0, drawerEdgeClearX - pos.x)
+          )
+        )
+      : 0;
+  drawerClearDxRef.current = drawerClearDx;
+
+  // Must run unconditionally before any early return so toggling exam overlays preserves React hook order
+  useEffect(() => {
+    syncRootTransform(livePosRef.current.x, livePosRef.current.y);
+  }, [drawerClearDx, pos.x, pos.y, syncRootTransform]);
 
   // Strict unmounting during full-screen CD-IELTS exam overlays, exam routes, or Hidden preference
   if (globalExamActive || isCdExamRoute || visibility === 'hidden_focus_only') {
@@ -2397,29 +2735,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       ? 'focused'
       : 'neutral';
 
-  const showCollapsedCrest = isFocusModeActive || isMinimized || visibility === 'minimal_badge';
   const screenCtx = getBarnabyScreenContext();
-
-  const shouldClearOpenDrawer = Boolean(
-    isDrawerOpen && !showCollapsedCrest && viewportWidth >= 600
-  );
-  const drawerEdgeClearX = viewportWidth - 448 - 14 - effSize;
-  const drawerClearDx =
-    shouldClearOpenDrawer && pos.x + patrolDx + effSize > viewportWidth - 456
-      ? Math.round(
-          Math.max(
-            12 - (pos.x + patrolDx),
-            Math.min(0, drawerEdgeClearX - (pos.x + patrolDx))
-          )
-        )
-      : 0;
-  drawerClearDxRef.current = drawerClearDx;
-
-  useEffect(() => {
-    syncRootTransform(patrolDxRef.current, dragOffset.dx, dragOffset.dy);
-  }, [drawerClearDx, dragOffset.dx, dragOffset.dy, syncRootTransform]);
-
-  const combinedDx = Math.round(dragOffset.dx + patrolDx + drawerClearDx);
   const shouldPlayHappySpin = !prefersReducedMotion && (moodResolution.shouldSpin || isCelebratingSpin);
   const shouldPlayEncouragingIdle =
     !prefersReducedMotion &&
@@ -2524,7 +2840,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               action={microBubbleAction}
               isSpeakingCue={isSpeakingCue}
               voiceLabel={activeVoiceLabel}
-              anchorPos={{ x: pos.x + patrolDx, y: pos.y, size: effSize }}
+              anchorPos={{ x: pos.x + drawerClearDx, y: pos.y, size: effSize }}
               bubbleDragOffset={bubbleDragOffset}
               onBubbleDragChange={handleBubbleDragChange}
               onCollapse={handleCollapseBubble}
@@ -2545,7 +2861,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
             {isQuickMenuOpen && !isDragging && (
               <BarnabyQuickMenu
                 menuRef={quickMenuRef}
-                anchorPos={{ x: pos.x + patrolDx, y: pos.y, size: effSize }}
+                anchorPos={{ x: pos.x + drawerClearDx, y: pos.y, size: effSize }}
                 dueMistakesCount={dueMistakesCount}
                 topWeakness={topWeakness}
                 onOpenDrawerTab={openDrawerTab}
@@ -2576,10 +2892,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               />
             )}
 
-            {/* Positioning container: exclusively owns translate3d(dx, dy, 0) */}
+            {/* Free-roaming transparent positioning container: exclusively owns translate3d(x, y, 0) */}
             <div
               ref={rootPositionRef}
               data-testid="floating-barnaby-root"
+              data-barnaby-overlay="true"
               data-barnaby-mode={mode}
               data-barnaby-mood-machine={moodResolution.mood}
               data-barnaby-auto-hidden="false"
@@ -2606,7 +2923,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               data-barnaby-dock-side={dockSide}
               onPointerEnter={handleHoverWake}
               onPointerLeave={handleHoverLeave}
-              onPointerDown={handlers.onPointerDown}
+              onPointerDown={handleRootPointerDown}
               onPointerMove={handlers.onPointerMove}
               onPointerUp={handlers.onPointerUp}
               onPointerCancel={handlers.onPointerCancel}
@@ -2617,18 +2934,18 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               }}
               style={
                 {
-                  transform: `translate3d(${combinedDx}px, ${Math.round(dragOffset.dy)}px, 0)`,
+                  transform: `translate3d(${Math.round(pos.x + drawerClearDx)}px, ${Math.round(pos.y)}px, 0)`,
                   touchAction: 'none',
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed right-[10px] bottom-[76px] md:right-[12px] md:bottom-[12px] ${
+              className={`fixed left-0 top-0 bg-transparent ${
                 shouldClearOpenDrawer ? 'z-[55]' : 'z-30'
               } select-none group flex flex-col items-end ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
-              {/* Interactive hit area & CSS animation stage (strictly isolated from Framer Motion transforms) */}
+              {/* True transparent character stage (no white box, no cage, no halo at any viewport width) */}
               <div
                 ref={characterBoxRef}
                 role="button"
@@ -2644,19 +2961,19 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                     handleSingleTap();
                   }
                 }}
-                aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions, double-tap to reset corner, drag to move, or long-press to dock."
-                title="Ask Barnaby · Right-click for Quick Actions · Drag to move"
-                className={`relative w-[60px] h-[60px] sm:w-[76px] sm:h-[76px] md:w-[96px] md:h-[96px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-full md:rounded-2xl bg-white/80 dark:bg-[#0B1514]/80 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none shadow-md md:shadow-none border border-[#D3DDDA]/80 dark:border-[#1F8A70]/40 md:border-none transition-transform duration-200 hover:scale-[1.04] hover:-rotate-2 ${
-                  isDragging ? 'cursor-grabbing' : 'cursor-pointer'
+                aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions, double-tap for a fresh clear spot, or drag to move."
+                title="Ask Barnaby · Drag to move anywhere · Right-click for Quick Actions"
+                className={`relative w-[60px] h-[60px] sm:w-[76px] sm:h-[76px] md:w-[96px] md:h-[96px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:scale-[1.04] hover:-rotate-2 ${
+                  isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
               >
                 <div
                   data-testid="floating-barnaby-anim-stage"
-                  className={`relative z-10 w-full h-full flex items-center justify-center ${cssAnimationClass}`}
+                  className={`relative z-10 w-full h-full flex items-center justify-center bg-transparent ${cssAnimationClass}`}
                 >
                   <div
                     data-testid="floating-barnaby-nod-stage"
-                    className={`w-full h-full flex items-center justify-center ${
+                    className={`w-full h-full flex items-center justify-center bg-transparent ${
                       isNodding && !prefersReducedMotion && !isSleepActive && !isDragging
                         ? 'barnaby-rig-nod'
                         : ''
@@ -2664,7 +2981,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   >
                     <div
                       data-testid="floating-barnaby-ponder-stage"
-                      className={`w-full h-full flex items-center justify-center ${
+                      className={`w-full h-full flex items-center justify-center bg-transparent ${
                         isThinking && !prefersReducedMotion && !isSleepActive && !isDragging
                           ? 'barnaby-rig-ponder'
                           : ''
@@ -2672,7 +2989,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                     >
                       <div
                         data-testid="floating-barnaby-natural-motion"
-                        className={`w-full h-full flex items-center justify-center ${
+                        className={`w-full h-full flex items-center justify-center bg-transparent ${
                           canRunOrganicNaturalMotion && naturalMotion !== 'breathe'
                             ? NATURAL_MOTION_CLASS_MAP[naturalMotion]
                             : ''
@@ -2681,10 +2998,20 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                         <BarnabyRig
                           expression={expression}
                           mode={mode}
-                          felineBehavior={activeFelineBehavior}
+                          felineBehavior={
+                            activeFelineBehavior === 'walking' && roamMotionKind === 'glide'
+                              ? 'idle'
+                              : activeFelineBehavior
+                          }
                           animationState={animationState}
                           moodState={moodState}
-                          locomotion={activeFelineBehavior === 'walking' ? 'walk' : 'stand'}
+                          locomotion={
+                            activeFelineBehavior === 'walking'
+                              ? roamMotionKind === 'glide'
+                                ? 'hover'
+                                : 'walk'
+                              : 'stand'
+                          }
                           walkSpeedFactor={1}
                           facingDirection={facingDirection}
                           spokenText={microBubbleText}
@@ -2716,8 +3043,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           showCelestialStars
                           gazeRef={gazeRef}
                           testId="floating-barnaby-rig"
-                          className="relative w-full h-full"
-                          canvasClassName="w-[60px] h-[60px] sm:w-[76px] sm:h-[76px] md:w-[96px] md:h-[96px] pointer-events-none select-none"
+                          className="relative w-full h-full bg-transparent"
+                          canvasClassName="w-[60px] h-[60px] sm:w-[76px] sm:h-[76px] md:w-[96px] md:h-[96px] pointer-events-none select-none bg-transparent"
                         />
                       </div>
                     </div>
@@ -2748,7 +3075,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   </span>
                 )}
                 <BarnabyPawDustEmitter
-                  isWalking={activeFelineBehavior === 'walking'}
+                  isWalking={activeFelineBehavior === 'walking' && roamMotionKind === 'walk'}
                   facingDirection={facingDirection}
                   walkSpeedFactor={1}
                   hopSignal={hopSignal + affectionSignal}
@@ -2756,12 +3083,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 />
               </div>
 
-              {/* Subtle Hover/Focus Utility Strip: Quick Actions & Edge-Dock */}
+              {/* Subtle Hover/Focus Utility Strip */}
               <div
                 className={`mt-1 flex items-center gap-1 transition-opacity duration-200 ${
                   isQuickMenuOpen
-                    ? 'opacity-100'
-                    : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                    ? 'opacity-100 pointer-events-auto'
+                    : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'
                 }`}
               >
                 <button

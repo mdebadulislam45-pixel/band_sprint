@@ -4,7 +4,7 @@ import type {
 } from '../../types/barnaby';
 import type { BarnabyBadgeCssClass } from '../../utils/barnabyBadgeAnimations';
 
-export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v2';
+export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v3';
 export const BUBBLE_COLLAPSED_STORAGE_KEY = 'bandsprint_barnaby_bubble_collapsed_v1';
 export const BUBBLE_POS_STORAGE_KEY = 'barnaby_bubble_pos_v1';
 export const DOCKED_POS_STORAGE_KEY = 'barnaby_docked_pos_v1';
@@ -237,13 +237,12 @@ export function isGlobalExamRunning(): boolean {
 }
 
 export function readMinimizedPreference(): boolean {
-  if (typeof localStorage === 'undefined') return true;
+  if (typeof localStorage === 'undefined') return false;
   try {
     const saved = localStorage.getItem(MINIMIZED_STORAGE_KEY);
-    if (saved === 'false') return false;
-    return true;
+    return saved === 'true';
   } catch {
-    return true;
+    return false;
   }
 }
 

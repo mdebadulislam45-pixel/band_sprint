@@ -130,6 +130,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
     <div
       ref={bubbleRef}
       data-testid="floating-barnaby-micro-bubble"
+      data-barnaby-overlay="true"
       aria-live="polite"
       style={{
         transform: `translate3d(${screenPos.x}px, ${screenPos.y}px, 0)`,

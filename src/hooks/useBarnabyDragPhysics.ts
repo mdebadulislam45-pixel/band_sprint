@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  collectScreenObstacles,
+  findNonObstructiveSpot,
+  isPositionObstructed,
+} from '../services/barnabyRoamEngine';
 
 export interface BarnabyDragOptions {
   /** Approximate rendered width/height of the floating Barnaby character in px */
@@ -9,7 +14,7 @@ export interface BarnabyDragOptions {
   minTop?: number;
   /** Minimum clearance from the bottom of the viewport (keeps mobile BottomNav clear) */
   minBottom?: number;
-  /** Horizontal inset from left/right viewport margins when docked */
+  /** Horizontal inset from left/right viewport margins */
   edgeMargin?: number;
   /** Custom desktop bottom offset (defaults to 12px) */
   desktopBottomOffset?: number;
@@ -21,9 +26,14 @@ export interface BarnabyDragOptions {
   mobileRightOffset?: number;
   /** Custom localStorage key for persisted position */
   storageKey?: string;
+  /** Optional live visual origin resolver (e.g., when autonomous roaming moved the DOM transform) */
+  getDragOrigin?: () => { x: number; y: number } | null;
   onSingleTap?: () => void;
   onDoubleTap?: () => void;
   onLongPress?: () => void;
+  onDragStart?: () => void;
+  onDragMove?: (pos: { x: number; y: number }) => void;
+  onDragEnd?: (pos: { x: number; y: number }) => void;
 }
 
 export interface DragVelocity {
@@ -45,6 +55,7 @@ export interface BarnabyDragPhysicsResult {
   dockSide: 'left' | 'right';
   isHydrated: boolean;
   resetToSafeCorner: () => void;
+  setPosition: (nextPos: { x: number; y: number }, persist?: boolean) => void;
   handlers: {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
@@ -53,11 +64,11 @@ export interface BarnabyDragPhysicsResult {
   };
 }
 
-const DRAG_THRESHOLD_PX = 6;
+const DRAG_THRESHOLD_PX = 5;
 const DOUBLE_TAP_WINDOW_MS = 260;
 const LONG_PRESS_DURATION_MS = 580;
 
-export const POS_STORAGE_KEY = 'barnaby_pos_v17';
+export const POS_STORAGE_KEY = 'barnaby_pos_v18';
 const LEGACY_POS_KEYS = [
   'barnaby_pos_v1',
   'barnaby_pos_v2',
@@ -75,9 +86,11 @@ const LEGACY_POS_KEYS = [
   'barnaby_pos_v14',
   'barnaby_pos_v15',
   'barnaby_pos_v16',
+  'barnaby_pos_v17',
   'bandsprint_barnaby_pos_v1',
   'bandsprint_barnaby_float_pos_v1',
   'bandsprint_barnaby_float_pos_v2',
+  'bandsprint_barnaby_float_minimized_v2',
 ];
 
 const MOBILE_CHAR_SIZE = 60;
@@ -94,6 +107,9 @@ interface ViewportMetricConfig {
   desktopRightOffset?: number;
   mobileBottomOffset?: number;
   mobileRightOffset?: number;
+  edgeMargin?: number;
+  viewportWidth?: number;
+  viewportHeight?: number;
 }
 
 function getViewportMetrics(cfg: ViewportMetricConfig = {}) {
@@ -103,8 +119,11 @@ function getViewportMetrics(cfg: ViewportMetricConfig = {}) {
   const deskRight = cfg.desktopRightOffset ?? DESKTOP_RIGHT_OFFSET;
   const mobBottom = cfg.mobileBottomOffset ?? MOBILE_BOTTOM_OFFSET;
   const mobRight = cfg.mobileRightOffset ?? MOBILE_RIGHT_OFFSET;
+  const edgePad = cfg.edgeMargin ?? 10;
 
-  if (typeof window === 'undefined') {
+  const hasCustomViewport =
+    typeof cfg.viewportWidth === 'number' && typeof cfg.viewportHeight === 'number';
+  if (!hasCustomViewport && typeof window === 'undefined') {
     return {
       vw: 1024,
       vh: 768,
@@ -112,117 +131,131 @@ function getViewportMetrics(cfg: ViewportMetricConfig = {}) {
       effSize: desktopSize,
       bottomOffset: deskBottom,
       rightOffset: deskRight,
+      edgePad,
     };
   }
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const vw = hasCustomViewport ? cfg.viewportWidth! : window.innerWidth;
+  const vh = hasCustomViewport ? cfg.viewportHeight! : window.innerHeight;
   const isMobile = vw < 768;
   const effSize = isMobile ? mobileSize : desktopSize;
   const bottomOffset = isMobile ? mobBottom : deskBottom;
   const rightOffset = isMobile ? mobRight : deskRight;
-  return { vw, vh, isMobile, effSize, bottomOffset, rightOffset };
+  return { vw, vh, isMobile, effSize, bottomOffset, rightOffset, edgePad };
 }
 
-function getHeroSafeMaxUpwardDy(
-  vh: number,
-  effSize: number,
-  bottomOffset: number,
-  minTop: number
-): number {
-  const defaultTopY = vh - bottomOffset - effSize;
-  let safeMinTopY = minTop;
+function clampAbsolutePoint(
+  x: number,
+  y: number,
+  minTop: number,
+  cfg: ViewportMetricConfig = {}
+): { dx: number; dy: number; x: number; y: number; effSize: number; dockSide: 'left' | 'right' } {
+  const { vw, vh, effSize, bottomOffset, rightOffset, edgePad } = getViewportMetrics(cfg);
+  const anchorX = Math.max(edgePad, vw - effSize - rightOffset);
+  const anchorY = Math.max(minTop, vh - effSize - bottomOffset);
 
-  if (typeof document !== 'undefined') {
-    const heroEl = document.querySelector('[data-testid="daily-command-center-hero"]');
-    if (heroEl) {
-      const heroRect = heroEl.getBoundingClientRect();
-      // If there is room below the green hero card, keep default spawn below it so Exam Day 42d is never covered
-      if (heroRect.bottom > 0 && heroRect.bottom + 8 <= defaultTopY) {
-        safeMinTopY = Math.max(minTop, Math.round(heroRect.bottom + 8));
-      }
-    }
-  }
+  const minX = edgePad;
+  const maxX = Math.max(minX, vw - effSize - edgePad);
+  const minY = minTop;
+  const maxY = Math.max(minY, vh - effSize - bottomOffset);
 
-  return -Math.max(0, defaultTopY - safeMinTopY);
+  const clampedX = Math.round(Math.max(minX, Math.min(maxX, x)));
+  const clampedY = Math.round(Math.max(minY, Math.min(maxY, y)));
+  const dx = clampedX - anchorX;
+  const dy = clampedY - anchorY;
+  const dockSide: 'left' | 'right' = clampedX + effSize / 2 < vw / 2 ? 'left' : 'right';
+
+  return { dx, dy, x: clampedX, y: clampedY, effSize, dockSide };
+}
+
+export function computeDragDropPoint(params: {
+  originX: number;
+  originY: number;
+  startX: number;
+  startY: number;
+  clientX: number;
+  clientY: number;
+  minTop?: number;
+  cfg?: ViewportMetricConfig;
+}): { dx: number; dy: number; x: number; y: number; effSize: number; dockSide: 'left' | 'right' } {
+  const {
+    originX,
+    originY,
+    startX,
+    startY,
+    clientX,
+    clientY,
+    minTop = 76,
+    cfg = {},
+  } = params;
+  return clampAbsolutePoint(
+    originX + (clientX - startX),
+    originY + (clientY - startY),
+    minTop,
+    cfg
+  );
 }
 
 function clampDragOffset(
   dx: number,
   dy: number,
   minTop: number,
-  cfg: ViewportMetricConfig = {},
-  enforceHeroGap = false
+  cfg: ViewportMetricConfig = {}
 ): { dx: number; dy: number; x: number; y: number; effSize: number; dockSide: 'left' | 'right' } {
-  const { vw, vh, effSize, bottomOffset, rightOffset } = getViewportMetrics(cfg);
-  const anchorX = Math.max(rightOffset, vw - effSize - rightOffset);
+  const { vw, vh, effSize, bottomOffset, rightOffset, edgePad } = getViewportMetrics(cfg);
+  const anchorX = Math.max(edgePad, vw - effSize - rightOffset);
   const anchorY = Math.max(minTop, vh - effSize - bottomOffset);
-
-  const minDx = -Math.max(0, anchorX - rightOffset);
-  const maxDx = 0;
-
-  const minAllowedDy = enforceHeroGap
-    ? getHeroSafeMaxUpwardDy(vh, effSize, bottomOffset, minTop)
-    : -Math.max(0, anchorY - minTop);
-  const maxAllowedDy = 0;
-
-  const clampedDx = Math.round(Math.max(minDx, Math.min(maxDx, dx)));
-  const clampedDy = Math.round(Math.max(minAllowedDy, Math.min(maxAllowedDy, dy)));
-  const x = anchorX + clampedDx;
-  const y = anchorY + clampedDy;
-  const dockSide: 'left' | 'right' = x + effSize / 2 < vw / 2 ? 'left' : 'right';
-
-  return { dx: clampedDx, dy: clampedDy, x, y, effSize, dockSide };
+  return clampAbsolutePoint(anchorX + dx, anchorY + dy, minTop, cfg);
 }
 
-function rectIntersectsInteractiveElements(x: number, y: number, size: number): boolean {
-  if (typeof document === 'undefined') return false;
-  const pad = 6;
-  const left = x - pad;
-  const top = y - pad;
-  const right = x + size + pad;
-  const bottom = y + size + pad;
-
-  const interactive = document.querySelectorAll<HTMLElement>(
-    'main button, main a, main input, main select, main textarea, main [role="button"], main [role="link"]'
-  );
-  for (let i = 0; i < interactive.length; i += 1) {
-    const el = interactive[i];
-    const r = el.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) continue;
-    if (left < r.right && right > r.left && top < r.bottom && bottom > r.top) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function findNonOverlappingInitialOffset(
+function findNonOverlappingInitialPoint(
   minTop: number,
   cfg: ViewportMetricConfig
 ): { dx: number; dy: number; x: number; y: number; effSize: number; dockSide: 'left' | 'right' } {
-  const defaultCorner = clampDragOffset(0, 0, minTop, cfg, true);
+  const { vw, vh, isMobile, effSize, bottomOffset, rightOffset, edgePad } = getViewportMetrics(cfg);
+  const anchorX = Math.max(edgePad, vw - effSize - rightOffset);
+  const anchorY = Math.max(minTop, vh - effSize - bottomOffset);
+  const defaultCorner = clampAbsolutePoint(anchorX, anchorY, minTop, cfg);
+
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return defaultCorner;
   }
 
-  if (!rectIntersectsInteractiveElements(defaultCorner.x, defaultCorner.y, defaultCorner.effSize)) {
-    return defaultCorner;
-  }
+  const obstacles = collectScreenObstacles();
+  const bSize = { width: effSize, height: effSize };
 
-  const { vw, isMobile, effSize, rightOffset } = getViewportMetrics(cfg);
-  const sidebarLeftX = isMobile ? rightOffset : vw >= 1024 ? 296 : 264;
-  const candidates: Array<{ dx: number; dy: number }> = [
-    { dx: 0, dy: -64 },
-    { dx: 0, dy: -120 },
-    { dx: sidebarLeftX - (vw - effSize - rightOffset), dy: 0 },
-    { dx: 0, dy: -(defaultCorner.y - minTop) },
+  const heroEl = document.querySelector('[data-testid="daily-command-center-hero"]');
+  const heroRect = heroEl?.getBoundingClientRect();
+  const minSafeBelowHero =
+    heroRect && heroRect.bottom > 0 && heroRect.bottom + 8 <= anchorY
+      ? Math.round(heroRect.bottom + 8)
+      : minTop;
+
+  const sidebarLeftX = isMobile ? edgePad : vw >= 1024 ? 268 : 244;
+  const candidates: Array<{ x: number; y: number }> = [
+    { x: anchorX, y: Math.max(minSafeBelowHero, anchorY) },
+    { x: anchorX, y: Math.max(minTop, anchorY - 88) },
+    { x: anchorX, y: minTop + 14 },
+    { x: anchorX, y: Math.round(vh * 0.45) },
+    { x: sidebarLeftX, y: anchorY },
+    { x: sidebarLeftX, y: minTop + 18 },
+    { x: Math.round(vw * 0.55), y: anchorY },
   ];
 
   for (const cand of candidates) {
-    const clamped = clampDragOffset(cand.dx, cand.dy, minTop, cfg, false);
-    if (!rectIntersectsInteractiveElements(clamped.x, clamped.y, clamped.effSize)) {
+    const clamped = clampAbsolutePoint(cand.x, cand.y, minTop, cfg);
+    if (!isPositionObstructed({ x: clamped.x, y: clamped.y }, bSize, obstacles)) {
       return clamped;
     }
+  }
+
+  const clearSpot = findNonObstructiveSpot({
+    current: { x: defaultCorner.x, y: defaultCorner.y },
+    viewportWidth: vw,
+    viewportHeight: vh,
+    obstacles,
+  });
+  if (clearSpot) {
+    return clampAbsolutePoint(clearSpot.x, clearSpot.y, minTop, cfg);
   }
 
   return defaultCorner;
@@ -244,14 +277,27 @@ function readStoredPosition(
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { dx?: unknown; dy?: unknown };
+    const parsed = JSON.parse(raw) as {
+      x?: unknown;
+      y?: unknown;
+      dx?: unknown;
+      dy?: unknown;
+    };
+    if (
+      typeof parsed.x === 'number' &&
+      typeof parsed.y === 'number' &&
+      Number.isFinite(parsed.x) &&
+      Number.isFinite(parsed.y)
+    ) {
+      return clampAbsolutePoint(parsed.x, parsed.y, minTop, cfg);
+    }
     if (
       typeof parsed.dx === 'number' &&
       typeof parsed.dy === 'number' &&
       Number.isFinite(parsed.dx) &&
       Number.isFinite(parsed.dy)
     ) {
-      return clampDragOffset(parsed.dx, parsed.dy, minTop, cfg, false);
+      return clampDragOffset(parsed.dx, parsed.dy, minTop, cfg);
     }
     return null;
   } catch {
@@ -261,6 +307,8 @@ function readStoredPosition(
 
 function saveStoredPosition(
   storageKey: string,
+  x: number,
+  y: number,
   dx: number,
   dy: number,
   dockSide: 'left' | 'right'
@@ -269,7 +317,13 @@ function saveStoredPosition(
   try {
     localStorage.setItem(
       storageKey,
-      JSON.stringify({ dx: Math.round(dx), dy: Math.round(dy), dockSide })
+      JSON.stringify({
+        x: Math.round(x),
+        y: Math.round(y),
+        dx: Math.round(dx),
+        dy: Math.round(dy),
+        dockSide,
+      })
     );
   } catch {}
 }
@@ -284,11 +338,16 @@ export function useBarnabyDragPhysics(
     desktopRightOffset = DESKTOP_RIGHT_OFFSET,
     mobileBottomOffset = MOBILE_BOTTOM_OFFSET,
     mobileRightOffset = MOBILE_RIGHT_OFFSET,
+    edgeMargin = 10,
     storageKey = POS_STORAGE_KEY,
     minTop = 76,
     onSingleTap,
     onDoubleTap,
     onLongPress,
+    onDragStart,
+    onDragMove,
+    onDragEnd,
+    getDragOrigin,
   } = options;
 
   const metricCfg: ViewportMetricConfig = {
@@ -298,6 +357,7 @@ export function useBarnabyDragPhysics(
     desktopRightOffset,
     mobileBottomOffset,
     mobileRightOffset,
+    edgeMargin,
   };
   const metricCfgRef = useRef<ViewportMetricConfig>(metricCfg);
   metricCfgRef.current = metricCfg;
@@ -305,13 +365,16 @@ export function useBarnabyDragPhysics(
   const [isHydrated, setIsHydrated] = useState(false);
   const [dragOffset, setDragOffset] = useState<DragOffset>({ dx: 0, dy: 0 });
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
-    const initial = clampDragOffset(0, 0, minTop, metricCfg, true);
+    const initial = clampDragOffset(0, 0, minTop, metricCfg);
     return { x: initial.x, y: initial.y };
   });
   const [effSize, setEffSize] = useState<number>(() => getViewportMetrics(metricCfg).effSize);
   const [dockSide, setDockSide] = useState<'left' | 'right'>('right');
   const [isDragging, setIsDragging] = useState(false);
   const [dragVelocity, setDragVelocity] = useState<DragVelocity>({ vx: 0, vy: 0 });
+
+  const posRef = useRef<{ x: number; y: number }>(pos);
+  posRef.current = pos;
 
   const offsetRef = useRef<DragOffset>(dragOffset);
   offsetRef.current = dragOffset;
@@ -321,16 +384,35 @@ export function useBarnabyDragPhysics(
   const longPressTimerRef = useRef<number | null>(null);
   const lastTapAtRef = useRef<number>(0);
 
-  const callbacksRef = useRef({ onSingleTap, onDoubleTap, onLongPress });
-  callbacksRef.current = { onSingleTap, onDoubleTap, onLongPress };
+  const callbacksRef = useRef({
+    onSingleTap,
+    onDoubleTap,
+    onLongPress,
+    onDragStart,
+    onDragMove,
+    onDragEnd,
+    getDragOrigin,
+  });
+  callbacksRef.current = {
+    onSingleTap,
+    onDoubleTap,
+    onLongPress,
+    onDragStart,
+    onDragMove,
+    onDragEnd,
+    getDragOrigin,
+  };
+
+  const handledNativeEventsRef = useRef<WeakSet<Event>>(new WeakSet());
+  const windowCleanupRef = useRef<(() => void) | null>(null);
 
   const dragStateRef = useRef({
     active: false,
     pointerId: null as number | null,
     startX: 0,
     startY: 0,
-    originDx: 0,
-    originDy: 0,
+    originX: 0,
+    originY: 0,
     lastX: 0,
     lastY: 0,
     lastTime: 0,
@@ -345,140 +427,159 @@ export function useBarnabyDragPhysics(
     }
   }, []);
 
+  const applyClamped = useCallback(
+    (clamped: {
+      dx: number;
+      dy: number;
+      x: number;
+      y: number;
+      effSize: number;
+      dockSide: 'left' | 'right';
+    }) => {
+      posRef.current = { x: clamped.x, y: clamped.y };
+      offsetRef.current = { dx: clamped.dx, dy: clamped.dy };
+      setPos({ x: clamped.x, y: clamped.y });
+      setDragOffset({ dx: clamped.dx, dy: clamped.dy });
+      setEffSize(clamped.effSize);
+      setDockSide(clamped.dockSide);
+    },
+    []
+  );
+
+  const setPosition = useCallback(
+    (nextPos: { x: number; y: number }, persist = false) => {
+      const clamped = clampAbsolutePoint(nextPos.x, nextPos.y, minTop, metricCfgRef.current);
+      applyClamped(clamped);
+      if (persist) {
+        saveStoredPosition(
+          storageKey,
+          clamped.x,
+          clamped.y,
+          clamped.dx,
+          clamped.dy,
+          clamped.dockSide
+        );
+      }
+    },
+    [applyClamped, minTop, storageKey]
+  );
+
   // Hydrate persisted position (clearing legacy keys) & keep clamped on resize
   useEffect(() => {
     if (typeof window === 'undefined') return;
     clearLegacyStoredPositions();
     const restored = readStoredPosition(storageKey, minTop, metricCfgRef.current);
     const initial =
-      restored ?? findNonOverlappingInitialOffset(minTop, metricCfgRef.current);
-    offsetRef.current = { dx: initial.dx, dy: initial.dy };
-    setDragOffset({ dx: initial.dx, dy: initial.dy });
-    setPos({ x: initial.x, y: initial.y });
-    setEffSize(initial.effSize);
-    setDockSide(initial.dockSide);
+      restored ?? findNonOverlappingInitialPoint(minTop, metricCfgRef.current);
+    applyClamped(initial);
     setIsHydrated(true);
 
     const onResize = () => {
-      const clamped = clampDragOffset(
-        offsetRef.current.dx,
-        offsetRef.current.dy,
+      const clamped = clampAbsolutePoint(
+        posRef.current.x,
+        posRef.current.y,
         minTop,
-        metricCfgRef.current,
-        false
+        metricCfgRef.current
       );
-      offsetRef.current = { dx: clamped.dx, dy: clamped.dy };
-      setDragOffset({ dx: clamped.dx, dy: clamped.dy });
-      setPos({ x: clamped.x, y: clamped.y });
-      setEffSize(clamped.effSize);
-      setDockSide(clamped.dockSide);
+      applyClamped(clamped);
     };
 
     window.addEventListener('resize', onResize, { passive: true });
     return () => {
       window.removeEventListener('resize', onResize);
+      windowCleanupRef.current?.();
+      windowCleanupRef.current = null;
       clearLongPress();
       if (singleTapTimerRef.current !== null) {
         window.clearTimeout(singleTapTimerRef.current);
       }
     };
-  }, [characterSize, clearLongPress, minTop, storageKey]);
+  }, [applyClamped, characterSize, clearLongPress, minTop, storageKey]);
 
-  const onPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-no-drag="true"]')) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-
-      clearLongPress();
-
-      const now = performance.now();
-      dragStateRef.current = {
-        active: true,
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        originDx: offsetRef.current.dx,
-        originDy: offsetRef.current.dy,
-        lastX: e.clientX,
-        lastY: e.clientY,
-        lastTime: now,
-        moved: false,
-        longPressed: false,
-      };
-
-      longPressTimerRef.current = window.setTimeout(() => {
-        if (dragStateRef.current.active && !dragStateRef.current.moved) {
-          dragStateRef.current.longPressed = true;
-          dragStateRef.current.active = false;
-          dragStateRef.current.pointerId = null;
-          setIsDragging(false);
-          if (singleTapTimerRef.current !== null) {
-            window.clearTimeout(singleTapTimerRef.current);
-            singleTapTimerRef.current = null;
-          }
-          callbacksRef.current.onLongPress?.();
-        }
-      }, LONG_PRESS_DURATION_MS);
-    },
-    [clearLongPress]
-  );
-
-  const onPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
+  const processMove = useCallback(
+    (
+      clientX: number,
+      clientY: number,
+      pointerId: number,
+      captureTarget?: HTMLElement | null
+    ) => {
       const ds = dragStateRef.current;
-      if (!ds.active || ds.pointerId !== e.pointerId) return;
+      if (!ds.active || ds.pointerId !== pointerId) return;
 
-      const deltaX = e.clientX - ds.startX;
-      const deltaY = e.clientY - ds.startY;
+      const deltaX = clientX - ds.startX;
+      const deltaY = clientY - ds.startY;
 
       if (!ds.moved) {
         if (Math.hypot(deltaX, deltaY) < DRAG_THRESHOLD_PX) return;
         ds.moved = true;
         clearLongPress();
+        callbacksRef.current.onDragStart?.();
         setIsDragging(true);
         try {
-          e.currentTarget.setPointerCapture?.(e.pointerId);
+          captureTarget?.setPointerCapture?.(pointerId);
         } catch {}
       }
 
       const now = performance.now();
       const dt = Math.max(0.008, (now - ds.lastTime) / 1000);
-      const rawVx = (e.clientX - ds.lastX) / dt;
-      const rawVy = (e.clientY - ds.lastY) / dt;
+      const rawVx = (clientX - ds.lastX) / dt;
+      const rawVy = (clientY - ds.lastY) / dt;
       const smoothVx = velRef.current.vx * 0.55 + rawVx * 0.45;
       const smoothVy = velRef.current.vy * 0.55 + rawVy * 0.45;
       velRef.current = { vx: smoothVx, vy: smoothVy };
-      ds.lastX = e.clientX;
-      ds.lastY = e.clientY;
+      ds.lastX = clientX;
+      ds.lastY = clientY;
       ds.lastTime = now;
 
-      const clamped = clampDragOffset(
-        ds.originDx + deltaX,
-        ds.originDy + deltaY,
+      const clamped = computeDragDropPoint({
+        originX: ds.originX,
+        originY: ds.originY,
+        startX: ds.startX,
+        startY: ds.startY,
+        clientX,
+        clientY,
         minTop,
-        metricCfgRef.current,
-        false
-      );
-      offsetRef.current = { dx: clamped.dx, dy: clamped.dy };
-      setDragOffset({ dx: clamped.dx, dy: clamped.dy });
-      setPos({ x: clamped.x, y: clamped.y });
-      setEffSize(clamped.effSize);
-      setDockSide(clamped.dockSide);
+        cfg: metricCfgRef.current,
+      });
+      applyClamped(clamped);
+      callbacksRef.current.onDragMove?.({ x: clamped.x, y: clamped.y });
       setDragVelocity({ vx: smoothVx, vy: smoothVy });
     },
-    [clearLongPress, minTop]
+    [applyClamped, clearLongPress, minTop]
   );
 
-  const finishPointer = useCallback(
-    (e: React.PointerEvent<HTMLElement>, isCancel: boolean) => {
+  const finishPointerCoords = useCallback(
+    (
+      clientX: number,
+      clientY: number,
+      pointerId: number,
+      isCancel: boolean,
+      releaseTarget?: HTMLElement | null
+    ) => {
       const ds = dragStateRef.current;
       clearLongPress();
 
-      if (!ds.active || ds.pointerId !== e.pointerId) return;
+      if (!ds.active || ds.pointerId !== pointerId) return;
+
+      windowCleanupRef.current?.();
+      windowCleanupRef.current = null;
 
       const wasMoved = ds.moved;
       const wasLongPressed = ds.longPressed;
+      const hasValidDropCoords =
+        !isCancel &&
+        Number.isFinite(clientX) &&
+        Number.isFinite(clientY) &&
+        !(
+          clientX === 0 &&
+          clientY === 0 &&
+          (Math.abs(ds.lastX) > 2 || Math.abs(ds.lastY) > 2)
+        );
+      const dropDist = hasValidDropCoords
+        ? Math.hypot(clientX - ds.startX, clientY - ds.startY)
+        : 0;
+      const didDrag = wasMoved || (!isCancel && dropDist >= DRAG_THRESHOLD_PX);
+
       ds.active = false;
       ds.pointerId = null;
       ds.moved = false;
@@ -488,27 +589,44 @@ export function useBarnabyDragPhysics(
       setDragVelocity({ vx: 0, vy: 0 });
 
       try {
-        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
+        if (releaseTarget?.hasPointerCapture?.(pointerId)) {
+          releaseTarget.releasePointerCapture(pointerId);
         }
       } catch {}
 
       if (wasLongPressed) return;
 
-      if (wasMoved) {
-        const clamped = clampDragOffset(
-          offsetRef.current.dx,
-          offsetRef.current.dy,
-          minTop,
-          metricCfgRef.current,
-          false
+      if (didDrag) {
+        if (!wasMoved) {
+          callbacksRef.current.onDragStart?.();
+        }
+        const clamped = hasValidDropCoords
+          ? computeDragDropPoint({
+              originX: ds.originX,
+              originY: ds.originY,
+              startX: ds.startX,
+              startY: ds.startY,
+              clientX,
+              clientY,
+              minTop,
+              cfg: metricCfgRef.current,
+            })
+          : clampAbsolutePoint(
+              posRef.current.x,
+              posRef.current.y,
+              minTop,
+              metricCfgRef.current
+            );
+        applyClamped(clamped);
+        saveStoredPosition(
+          storageKey,
+          clamped.x,
+          clamped.y,
+          clamped.dx,
+          clamped.dy,
+          clamped.dockSide
         );
-        offsetRef.current = { dx: clamped.dx, dy: clamped.dy };
-        setDragOffset({ dx: clamped.dx, dy: clamped.dy });
-        setPos({ x: clamped.x, y: clamped.y });
-        setEffSize(clamped.effSize);
-        setDockSide(clamped.dockSide);
-        saveStoredPosition(storageKey, clamped.dx, clamped.dy, clamped.dockSide);
+        callbacksRef.current.onDragEnd?.({ x: clamped.x, y: clamped.y });
         return;
       }
 
@@ -534,30 +652,135 @@ export function useBarnabyDragPhysics(
         }, DOUBLE_TAP_WINDOW_MS);
       }
     },
-    [clearLongPress, minTop, storageKey]
+    [applyClamped, clearLongPress, minTop, storageKey]
+  );
+
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-no-drag="true"]')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      clearLongPress();
+      windowCleanupRef.current?.();
+      windowCleanupRef.current = null;
+
+      const resolvedOrigin = callbacksRef.current.getDragOrigin?.();
+      const originX = resolvedOrigin ? resolvedOrigin.x : posRef.current.x;
+      const originY = resolvedOrigin ? resolvedOrigin.y : posRef.current.y;
+      if (resolvedOrigin) {
+        posRef.current = { x: originX, y: originY };
+      }
+
+      const rootEl = e.currentTarget;
+      const pointerId = e.pointerId;
+      const now = performance.now();
+      dragStateRef.current = {
+        active: true,
+        pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        originX,
+        originY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        lastTime: now,
+        moved: false,
+        longPressed: false,
+      };
+
+      if (typeof window !== 'undefined') {
+        const onWindowMove = (ev: PointerEvent) => {
+          if (ev.pointerId !== pointerId) return;
+          if (handledNativeEventsRef.current.has(ev)) return;
+          handledNativeEventsRef.current.add(ev);
+          processMove(ev.clientX, ev.clientY, ev.pointerId, rootEl);
+        };
+        const onWindowUp = (ev: PointerEvent) => {
+          if (ev.pointerId !== pointerId) return;
+          if (handledNativeEventsRef.current.has(ev)) return;
+          handledNativeEventsRef.current.add(ev);
+          finishPointerCoords(ev.clientX, ev.clientY, ev.pointerId, false, rootEl);
+        };
+        const onWindowCancel = (ev: PointerEvent) => {
+          if (ev.pointerId !== pointerId) return;
+          if (handledNativeEventsRef.current.has(ev)) return;
+          handledNativeEventsRef.current.add(ev);
+          finishPointerCoords(ev.clientX, ev.clientY, ev.pointerId, true, rootEl);
+        };
+
+        window.addEventListener('pointermove', onWindowMove, { passive: true });
+        window.addEventListener('pointerup', onWindowUp);
+        window.addEventListener('pointercancel', onWindowCancel);
+        windowCleanupRef.current = () => {
+          window.removeEventListener('pointermove', onWindowMove);
+          window.removeEventListener('pointerup', onWindowUp);
+          window.removeEventListener('pointercancel', onWindowCancel);
+        };
+      }
+
+      // Only trigger optional long-press callback when explicitly requested by caller (never minimize Barnaby on drag!)
+      if (callbacksRef.current.onLongPress) {
+        longPressTimerRef.current = window.setTimeout(() => {
+          if (dragStateRef.current.active && !dragStateRef.current.moved) {
+            windowCleanupRef.current?.();
+            windowCleanupRef.current = null;
+            dragStateRef.current.longPressed = true;
+            dragStateRef.current.active = false;
+            dragStateRef.current.pointerId = null;
+            setIsDragging(false);
+            if (singleTapTimerRef.current !== null) {
+              window.clearTimeout(singleTapTimerRef.current);
+              singleTapTimerRef.current = null;
+            }
+            callbacksRef.current.onLongPress?.();
+          }
+        }, LONG_PRESS_DURATION_MS);
+      }
+    },
+    [clearLongPress, finishPointerCoords, processMove]
+  );
+
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (e.nativeEvent) {
+        if (handledNativeEventsRef.current.has(e.nativeEvent)) return;
+        handledNativeEventsRef.current.add(e.nativeEvent);
+      }
+      processMove(e.clientX, e.clientY, e.pointerId, e.currentTarget);
+    },
+    [processMove]
   );
 
   const onPointerUp = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => finishPointer(e, false),
-    [finishPointer]
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (e.nativeEvent) {
+        if (handledNativeEventsRef.current.has(e.nativeEvent)) return;
+        handledNativeEventsRef.current.add(e.nativeEvent);
+      }
+      finishPointerCoords(e.clientX, e.clientY, e.pointerId, false, e.currentTarget);
+    },
+    [finishPointerCoords]
   );
 
   const onPointerCancel = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => finishPointer(e, true),
-    [finishPointer]
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (e.nativeEvent) {
+        if (handledNativeEventsRef.current.has(e.nativeEvent)) return;
+        handledNativeEventsRef.current.add(e.nativeEvent);
+      }
+      finishPointerCoords(e.clientX, e.clientY, e.pointerId, true, e.currentTarget);
+    },
+    [finishPointerCoords]
   );
 
   const resetToSafeCorner = useCallback(() => {
-    const corner = findNonOverlappingInitialOffset(minTop, metricCfgRef.current);
-    offsetRef.current = { dx: corner.dx, dy: corner.dy };
-    setDragOffset({ dx: corner.dx, dy: corner.dy });
-    setPos({ x: corner.x, y: corner.y });
-    setEffSize(corner.effSize);
-    setDockSide(corner.dockSide);
+    const corner = findNonOverlappingInitialPoint(minTop, metricCfgRef.current);
+    applyClamped(corner);
     velRef.current = { vx: 0, vy: 0 };
     setDragVelocity({ vx: 0, vy: 0 });
-    saveStoredPosition(storageKey, corner.dx, corner.dy, corner.dockSide);
-  }, [minTop, storageKey]);
+    saveStoredPosition(storageKey, corner.x, corner.y, corner.dx, corner.dy, corner.dockSide);
+  }, [applyClamped, minTop, storageKey]);
 
   return {
     pos,
@@ -568,6 +791,7 @@ export function useBarnabyDragPhysics(
     dockSide,
     isHydrated,
     resetToSafeCorner,
+    setPosition,
     handlers: {
       onPointerDown,
       onPointerMove,

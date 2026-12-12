@@ -17,7 +17,17 @@ import {
   COMMUTE_TABLE_DATA,
   TASK1_VISUAL_PROMPTS
 } from './writing/Task1VisualPromptStudio';
-import { loadActiveLabDrafts, saveActiveLabDrafts } from '../services/adaptivePreferencesStore';
+import {
+  ACTIVE_LAB_DRAFTS_SAVED_EVENT,
+  loadActiveLabDrafts
+} from '../services/adaptivePreferencesStore';
+import {
+  AIMOCK_DEFAULT_TASK1_PROMPT,
+  AIMOCK_DEFAULT_TASK2_PROMPT,
+  ResolvedWritingDraftResult,
+  resolveWritingTaskDraft,
+  syncWritingTaskToBothStores
+} from '../utils/writingDraftPromptResolver';
 import { withBarnabyThinking } from '../utils/barnabyStateEngine';
 import {
   normalizeLineByLineCorrections,
@@ -297,15 +307,30 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
   onShowToast
 }) => {
   const [testType, setTestType] = useState<'task2' | 'task1' | 'speaking'>('task2');
+  const initialTask2Resolved = useRef<ResolvedWritingDraftResult>(
+    resolveWritingTaskDraft({
+      taskType: 2,
+      initialText,
+      initialPrompt
+    })
+  );
   const [selectedTask1PromptId, setSelectedTask1PromptId] = useState<string>(() => {
     const persisted = loadActiveLabDrafts().writingTask1PromptId;
     return persisted || 'renewable_chart';
   });
-  const [prompt, setPrompt] = useState(initialPrompt || 'Some people believe that university education should be free for all citizens. To what extent do you agree or disagree?');
+  const [prompt, setPrompt] = useState<string>(() => {
+    if (initialPrompt) return initialPrompt;
+    return initialTask2Resolved.current.promptText;
+  });
+  const [activePromptId, setActivePromptId] = useState<string>(() => initialTask2Resolved.current.promptId);
+  const [promptResolution, setPromptResolution] = useState<ResolvedWritingDraftResult | null>(
+    () => (initialTask2Resolved.current.status !== 'clean_default' ? initialTask2Resolved.current : null)
+  );
   const [essayText, setEssayText] = useState(() => {
     if (initialText) return initialText;
-    return loadActiveLabDrafts().writingTask2Draft || '';
+    return initialTask2Resolved.current.draftText || '';
   });
+  const hasUserEditedRef = useRef<boolean>(false);
   const [timeLeft, setTimeLeft] = useState(40 * 60); // 40 mins
   const [timerActive, setTimerActive] = useState(false);
   const [activeTab, setActiveTab] = useState<'editor' | 'heatmap' | 'evaluation'>('editor');
@@ -329,18 +354,56 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
     }
   }, [initialText]);
 
-  // Cross-device debounced draft persistence for Task 1 and Task 2
+  // Re-resolve draft/prompt if Firestore cloud sync hydrates drafts after mount before the user edits
   useEffect(() => {
-    if (testType === 'speaking') return;
-    const timer = window.setTimeout(() => {
-      if (testType === 'task1') {
-        saveActiveLabDrafts({ activeModule: 'writing', writingTask1Draft: essayText });
-      } else {
-        saveActiveLabDrafts({ activeModule: 'writing', writingTask2Draft: essayText });
+    if (typeof window === 'undefined' || testType === 'speaking') return;
+    const handleSyncHydrate = () => {
+      if (hasUserEditedRef.current || essayText.trim() || initialText) return;
+      const targetTaskType: 1 | 2 = testType === 'task1' ? 1 : 2;
+      const resolved = resolveWritingTaskDraft({
+        taskType: targetTaskType,
+        initialText,
+        initialPrompt
+      });
+      if (resolved.draftText.trim()) {
+        if (targetTaskType === 1) {
+          const matchingStudioPrompt = TASK1_VISUAL_PROMPTS.find(
+            (p) => p.id === resolved.promptId || p.instruction === resolved.promptText
+          );
+          if (matchingStudioPrompt) {
+            setSelectedTask1PromptId(matchingStudioPrompt.id);
+          }
+        }
+        setPrompt(initialPrompt || resolved.promptText);
+        setActivePromptId(resolved.promptId);
+        setPromptResolution(resolved.status !== 'clean_default' ? resolved : null);
+        setEssayText(resolved.draftText);
       }
+    };
+    window.addEventListener('bandsprint_cloud_sync_updated', handleSyncHydrate);
+    window.addEventListener(ACTIVE_LAB_DRAFTS_SAVED_EVENT, handleSyncHydrate);
+    return () => {
+      window.removeEventListener('bandsprint_cloud_sync_updated', handleSyncHydrate);
+      window.removeEventListener(ACTIVE_LAB_DRAFTS_SAVED_EVENT, handleSyncHydrate);
+    };
+  }, [testType, essayText, initialText, initialPrompt]);
+
+  // Cross-mode debounced draft persistence for Task 1 and Task 2 (only after explicit user edits)
+  useEffect(() => {
+    if (testType === 'speaking' || !hasUserEditedRef.current) return;
+    const isIndeterminableEmptyPrompt =
+      promptResolution?.status === 'indeterminable' && !prompt.trim();
+    const timer = window.setTimeout(() => {
+      syncWritingTaskToBothStores({
+        taskType: testType === 'task1' ? 1 : 2,
+        draftText: essayText,
+        promptText: prompt,
+        promptId: testType === 'task1' ? selectedTask1PromptId : activePromptId,
+        promptVerified: !isIndeterminableEmptyPrompt && Boolean(prompt.trim())
+      });
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [essayText, testType]);
+  }, [essayText, prompt, testType, selectedTask1PromptId, activePromptId, promptResolution]);
 
   // Timer logic
   useEffect(() => {
@@ -366,19 +429,48 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
   }, [timerActive]);
 
   const setTestMode = (mode: 'task2' | 'task1' | 'speaking') => {
+    // Flush any pending edit before switching modes so Task 1 / Task 2 never leak into each other
+    if (hasUserEditedRef.current && testType !== 'speaking') {
+      const isIndeterminableEmptyPrompt =
+        promptResolution?.status === 'indeterminable' && !prompt.trim();
+      syncWritingTaskToBothStores({
+        taskType: testType === 'task1' ? 1 : 2,
+        draftText: essayText,
+        promptText: prompt,
+        promptId: testType === 'task1' ? selectedTask1PromptId : activePromptId,
+        promptVerified: !isIndeterminableEmptyPrompt && Boolean(prompt.trim())
+      });
+    }
+    hasUserEditedRef.current = false;
     setTestType(mode);
     setTimerActive(false);
-    const saved = loadActiveLabDrafts();
     if (mode === 'task2') {
       setTimeLeft(40 * 60);
-      setPrompt('Some people believe that university education should be free for all citizens. To what extent do you agree or disagree?');
-      if (saved.writingTask2Draft && !initialText) setEssayText(saved.writingTask2Draft);
+      const resolvedT2 = resolveWritingTaskDraft({
+        taskType: 2,
+        initialText,
+        initialPrompt
+      });
+      setPrompt(initialPrompt || resolvedT2.promptText || AIMOCK_DEFAULT_TASK2_PROMPT);
+      setActivePromptId(resolvedT2.promptId);
+      setPromptResolution(resolvedT2.status !== 'clean_default' ? resolvedT2 : null);
+      setEssayText(initialText || resolvedT2.draftText || '');
     } else if (mode === 'task1') {
       setTimeLeft(20 * 60);
-      setPrompt('The chart compares the percentage of total electricity generated from renewable sources in Norway, Germany, the UK, and Japan between 2000 and 2024. Summarise the information by selecting and reporting the main features, and make comparisons where relevant.');
-      if (saved.writingTask1Draft && !initialText) setEssayText(saved.writingTask1Draft);
+      const resolvedT1 = resolveWritingTaskDraft({ taskType: 1 });
+      const matchingStudioPrompt = TASK1_VISUAL_PROMPTS.find(
+        (p) => p.id === resolvedT1.promptId || p.instruction === resolvedT1.promptText
+      );
+      if (matchingStudioPrompt) {
+        setSelectedTask1PromptId(matchingStudioPrompt.id);
+      }
+      setPrompt(resolvedT1.promptText || AIMOCK_DEFAULT_TASK1_PROMPT);
+      setActivePromptId(resolvedT1.promptId);
+      setPromptResolution(resolvedT1.status !== 'clean_default' ? resolvedT1 : null);
+      setEssayText(!initialText ? resolvedT1.draftText || '' : initialText);
     } else {
       setTimeLeft(15 * 60);
+      setPromptResolution(null);
       setPrompt('Describe an ambitious project or goal you successfully achieved. Talk about what the goal was, what obstacles you overcame, and why it was memorable.');
     }
   };
@@ -831,10 +923,16 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
         <Task1VisualPromptStudio
           compact
           externalDraft={essayText}
-          onExternalDraftChange={setEssayText}
+          onExternalDraftChange={(val) => {
+            hasUserEditedRef.current = true;
+            setEssayText(val);
+          }}
           onPromptSelect={(text, promptId) => {
+            hasUserEditedRef.current = true;
             setPrompt(text);
             setSelectedTask1PromptId(promptId);
+            setActivePromptId(promptId);
+            setPromptResolution(null);
           }}
           onShowToast={onShowToast}
         />
@@ -843,18 +941,47 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
       {/* Editor Tab */}
       {activeTab === 'editor' && (
         <div className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-7 space-y-4">
-          <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25">
-            <span className="text-[11px] font-mono font-bold text-[#0F4C45] dark:text-[#6EE7B7] uppercase tracking-wider block mb-1">
+          <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 space-y-2">
+            <span className="text-[11px] font-mono font-bold text-[#0F4C45] dark:text-[#6EE7B7] uppercase tracking-wider block">
               Assigned Exam Task Prompt
             </span>
-            <p className="text-sm font-serif font-bold text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed">
-              &ldquo;{prompt}&rdquo;
-            </p>
+            {promptResolution?.note && (
+              <div
+                data-testid="writing-practice-prompt-note"
+                className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200"
+              >
+                {promptResolution.note}
+              </div>
+            )}
+            {promptResolution?.status === 'indeterminable' && !prompt.trim() ? (
+              <div className="space-y-2">
+                <p className="text-sm font-serif font-semibold text-amber-900 dark:text-amber-200 leading-relaxed">
+                  Original prompt text is unavailable for this saved draft.
+                </p>
+                <input
+                  type="text"
+                  value={prompt}
+                  onChange={(e) => {
+                    hasUserEditedRef.current = true;
+                    setPrompt(e.target.value);
+                  }}
+                  placeholder="Optional: paste the original prompt this draft was written for..."
+                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:ring-2 focus:ring-[#0F4C45]"
+                />
+              </div>
+            ) : (
+              <p className="text-sm font-serif font-bold text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed">
+                &ldquo;{prompt}&rdquo;
+              </p>
+            )}
           </div>
 
           <textarea
             value={essayText}
-            onChange={(e) => setEssayText(e.target.value)}
+            onChange={(e) => {
+              hasUserEditedRef.current = true;
+              setEssayText(e.target.value);
+            }}
             placeholder="Compose your response here. Your draft auto-syncs across devices when signed in..."
             rows={14}
             className="w-full p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 font-serif text-sm text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:ring-2 focus:ring-[#0F4C45] leading-relaxed"

@@ -724,7 +724,6 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
                     }
                     isSpeaking={isDrawerOpen || isEffectiveAnalyzing}
                     interactive
-                    lightweightBadge
                     className="w-full h-full p-0.5"
                     testId="barnaby-inline-rig"
                   />

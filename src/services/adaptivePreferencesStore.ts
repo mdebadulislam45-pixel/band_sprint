@@ -19,7 +19,12 @@ export interface AdaptivePreferencesState {
 export interface ActiveLabDraftsState {
   activeModule: 'writing' | 'reading' | 'listening' | 'speaking' | '';
   writingTask1PromptId: string;
+  writingTask1Prompt?: string;
+  writingTask1PromptVerified?: boolean;
   writingTask1Draft: string;
+  writingTask2PromptId?: string;
+  writingTask2Prompt?: string;
+  writingTask2PromptVerified?: boolean;
   writingTask2Draft: string;
   readingPassageId: string;
   listeningSection: 1 | 2 | 3 | 4;
@@ -234,8 +239,16 @@ export function sanitizeActiveLabDrafts(raw: unknown): ActiveLabDraftsState {
       typeof obj.writingTask1PromptId === 'string'
         ? obj.writingTask1PromptId.slice(0, 64)
         : 'renewable_chart',
+    writingTask1Prompt:
+      typeof obj.writingTask1Prompt === 'string' ? obj.writingTask1Prompt.slice(0, 2000) : '',
+    writingTask1PromptVerified: Boolean(obj.writingTask1PromptVerified),
     writingTask1Draft:
       typeof obj.writingTask1Draft === 'string' ? obj.writingTask1Draft.slice(0, 6000) : '',
+    writingTask2PromptId:
+      typeof obj.writingTask2PromptId === 'string' ? obj.writingTask2PromptId.slice(0, 64) : '',
+    writingTask2Prompt:
+      typeof obj.writingTask2Prompt === 'string' ? obj.writingTask2Prompt.slice(0, 2000) : '',
+    writingTask2PromptVerified: Boolean(obj.writingTask2PromptVerified),
     writingTask2Draft:
       typeof obj.writingTask2Draft === 'string' ? obj.writingTask2Draft.slice(0, 6000) : '',
     readingPassageId:
@@ -292,17 +305,44 @@ export function mergeActiveLabDrafts(
 ): ActiveLabDraftsState {
   const remote = sanitizeActiveLabDrafts(remoteRaw);
   if (remote.updatedAt >= local.updatedAt) {
+    const t2Draft = remote.writingTask2Draft || local.writingTask2Draft;
+    const t2SameAsLocal = Boolean(t2Draft && t2Draft === local.writingTask2Draft);
+    const t1Draft = remote.writingTask1Draft || local.writingTask1Draft;
+    const t1SameAsLocal = Boolean(t1Draft && t1Draft === local.writingTask1Draft);
     return {
       ...remote,
-      writingTask1Draft: remote.writingTask1Draft || local.writingTask1Draft,
-      writingTask2Draft: remote.writingTask2Draft || local.writingTask2Draft,
+      writingTask1Draft: t1Draft,
+      writingTask1Prompt:
+        remote.writingTask1Prompt || (t1SameAsLocal ? local.writingTask1Prompt : ''),
+      writingTask1PromptVerified:
+        remote.writingTask1PromptVerified || (t1SameAsLocal ? local.writingTask1PromptVerified : false),
+      writingTask2Draft: t2Draft,
+      writingTask2PromptId:
+        remote.writingTask2PromptId || (t2SameAsLocal ? local.writingTask2PromptId : ''),
+      writingTask2Prompt:
+        remote.writingTask2Prompt || (t2SameAsLocal ? local.writingTask2Prompt : ''),
+      writingTask2PromptVerified:
+        remote.writingTask2PromptVerified || (t2SameAsLocal ? local.writingTask2PromptVerified : false),
       readingPassageId: remote.readingPassageId || local.readingPassageId
     };
   }
+  const t2Draft = local.writingTask2Draft || remote.writingTask2Draft;
+  const t2CameFromRemote = !local.writingTask2Draft && Boolean(remote.writingTask2Draft);
+  const t1Draft = local.writingTask1Draft || remote.writingTask1Draft;
+  const t1CameFromRemote = !local.writingTask1Draft && Boolean(remote.writingTask1Draft);
   return {
     ...local,
-    writingTask1Draft: local.writingTask1Draft || remote.writingTask1Draft,
-    writingTask2Draft: local.writingTask2Draft || remote.writingTask2Draft,
+    writingTask1Draft: t1Draft,
+    writingTask1Prompt: t1CameFromRemote ? remote.writingTask1Prompt : local.writingTask1Prompt,
+    writingTask1PromptVerified: t1CameFromRemote
+      ? remote.writingTask1PromptVerified
+      : local.writingTask1PromptVerified,
+    writingTask2Draft: t2Draft,
+    writingTask2PromptId: t2CameFromRemote ? remote.writingTask2PromptId : local.writingTask2PromptId,
+    writingTask2Prompt: t2CameFromRemote ? remote.writingTask2Prompt : local.writingTask2Prompt,
+    writingTask2PromptVerified: t2CameFromRemote
+      ? remote.writingTask2PromptVerified
+      : local.writingTask2PromptVerified,
     readingPassageId: local.readingPassageId || remote.readingPassageId
   };
 }
