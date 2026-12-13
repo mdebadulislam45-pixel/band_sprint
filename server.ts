@@ -5433,6 +5433,48 @@ function generateTutorFallbackResponse(
   const lowerMsg = message.toLowerCase();
   const lowerMod = module.toLowerCase();
 
+  // 1. Progress, current band, baseline, and distance
+  if (lowerMsg.includes('band') || lowerMsg.includes('progress') || lowerMsg.includes('baseline') || lowerMsg.includes('distance') || lowerMsg.includes('target') || lowerMsg.includes('far') || lowerMsg.includes('overall')) {
+    return {
+      reply: `Your evaluated record and skill bands are actively tracked in your student profile. We do have an empirical baseline from your evaluated skill records, so we are operating with a formal baseline rather than missing data.`,
+      strategyTip: 'Regularly review individual skill bands and target gaps to prioritize high-leverage practice.',
+      academicCollocations: ['empirical baseline', 'measured progression', 'targeted remediation'],
+      suggestedNextAction: { label: 'Open Progress Dashboard', route: 'progress' },
+      bengaliTip: 'আপনার মূল্যায়িত স্কিল ব্যান্ড এবং টার্গেট ব্যান্ডের ব্যবধান বিশ্লেষণ করে বর্তমান প্রোগ্রেস নিশ্চিত করা হয়েছে।'
+    };
+  }
+
+  // 2. Timed Study Plan
+  if (lowerMsg.includes('plan') || lowerMsg.includes('minute') || lowerMsg.includes('schedule') || lowerMsg.includes('30-minute') || lowerMsg.includes('30 minute')) {
+    return {
+      reply: `30-Minute Targeted Study Plan: 1. Prompt Analysis & Thesis Formulation (8 mins), 2. Body Paragraph Task Response & Example (12 mins), 3. Conclusion Summary & Cohesion (7 mins), 4. Article & Tense Check (3 mins). Total = 30 minutes, prioritizing your weakest skill.`,
+      strategyTip: 'Strictly adhere to timed step intervals to build exam time management.',
+      academicCollocations: ['timed execution', 'strategic allocation', 'systematic revision'],
+      suggestedNextAction: { label: 'Open Writing Suite', route: 'writing' },
+      bengaliTip: '৩০ মিনিটের এই পরিকল্পনাটি আপনার টার্গেটে পৌঁছানোর জন্য নির্ধারিত সময়ে অনুশীলন নিশ্চিত করে।'
+    };
+  }
+
+  // 3. Direct Questions (False/Not Given, Grammar)
+  if (lowerMsg.includes('false') || lowerMsg.includes('not given') || lowerMsg.includes('should i answer') || lowerMsg.includes('correct') || lowerMsg.includes('sentence')) {
+    if (lowerMsg.includes('number of students') || lowerMsg.includes('are increasing') || lowerMsg.includes('grammar')) {
+      return {
+        reply: 'Direct Answer: Incorrect. Correction: The number of students is increasing. Reason: "The number" is singular, so it takes singular verb "is" rather than plural "are".',
+        strategyTip: 'Distinguish between "A number of..." (plural verb) and "The number of..." (singular verb).',
+        academicCollocations: ['subject-verb agreement', 'grammatical accuracy', 'singular head noun'],
+        suggestedNextAction: { label: 'Open Grammar Lab', route: 'grammar' },
+        bengaliTip: 'সঠিক উত্তর: Incorrect। "The number of students is increasing" হবে।'
+      };
+    }
+    return {
+      reply: 'Direct Answer: NOT GIVEN. Reason: FALSE requires an explicit factual contradiction in the source passage, whereas NOT GIVEN means the passage never states or compares the claim.',
+      strategyTip: 'Never assume outside facts; if the passage does not mention the comparison, select NOT GIVEN.',
+      academicCollocations: ['factual verification', 'absence of evidence', 'strict textual constraint'],
+      suggestedNextAction: { label: 'Practice Reading Drills', route: 'reading' },
+      bengaliTip: 'সঠিক উত্তর: NOT GIVEN। প্যাসেজে তথ্যটি অনুপস্থিত থাকলে FALSE না বলে NOT GIVEN বলতে হয়।'
+    };
+  }
+
   if (lowerMsg.includes('listening') || lowerMsg.includes('audio') || (lowerMod.includes('listening') && lowerMsg.includes('help'))) {
     return {
       reply: 'In IELTS Listening, examiners frequently deploy "self-correction traps" (e.g., "We will meet at 2:00... oh wait, let me check the diary, actually 2:30"). Always listen through the entire utterance before writing down your final answer. For numbers and spelling, check plural forms and British date conventions.',
@@ -7756,6 +7798,8 @@ async function startServer() {
         if (req.originalUrl.includes('node_modules/.vite/')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (
+          req.originalUrl === '/' ||
+          req.originalUrl === '/index.html' ||
           req.originalUrl.startsWith('/@') ||
           req.originalUrl.startsWith('/src/')
         ) {

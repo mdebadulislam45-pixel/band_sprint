@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Volume2,
   Copy,
@@ -8,10 +8,8 @@ import {
   AlertTriangle,
   Lightbulb,
   Search,
-  RotateCcw,
-  Sparkles,
   ChevronRight,
-  Filter
+  ArrowLeft
 } from 'lucide-react';
 import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
@@ -19,6 +17,7 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { audioService, AudioPlaybackState } from '../../services/audioService';
 import { AudioPlaybackWaveform } from '../audio/AudioPlaybackWaveform';
 import { VocabVisualBanner } from './VocabVisualCue';
+import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from './LexicalTopicPackGrid';
 
 interface IdiomsViewProps {
   idioms: VocabCard[];
@@ -28,6 +27,71 @@ interface IdiomsViewProps {
   copiedId: string | null;
 }
 
+interface IdiomPackDef {
+  id: string;
+  title: string;
+  description: string;
+  iconKey: LexicalIconKey;
+  match: (card: VocabCard) => boolean;
+}
+
+const IDIOM_PACK_DEFS: IdiomPackDef[] = [
+  {
+    id: 'all',
+    title: 'Complete IELTS Idioms Pack',
+    description: 'Full collection of natural Band 7–9 expressions for Speaking Parts 1, 2, and 3.',
+    iconKey: 'all',
+    match: () => true
+  },
+  {
+    id: 'work_effort',
+    title: 'Work, Effort & Achievement',
+    description: 'Idioms for ambition, determination, solving problems, and workplace success.',
+    iconKey: 'work',
+    match: (c) => {
+      const hay = `${c.topic} ${c.item} ${c.definition} ${c.exampleSentence}`.toLowerCase();
+      return /work|job|career|effort|determin|ambit|stone|bird|grind|mile|succeed|study|learn|exam/.test(hay);
+    }
+  },
+  {
+    id: 'people_life',
+    title: 'People, Friends & Everyday Life',
+    description: 'Warm, conversational idioms for hobbies, loyalty, empathy, and personal stories.',
+    iconKey: 'lifestyle',
+    match: (c) => {
+      const hay = `${c.topic} ${c.item} ${c.definition} ${c.exampleSentence}`.toLowerCase();
+      return /friend|family|loyal|thick|thin|ice|cake|eye|lifestyle|daily|hobby|feel|happy|smile/.test(hay);
+    }
+  },
+  {
+    id: 'society_change',
+    title: 'Society, Trends & Change',
+    description: 'Expressions for social shifts, consequences, snowball effects, and urban life.',
+    iconKey: 'society',
+    match: (c) => {
+      const hay = `${c.topic} ${c.item} ${c.definition} ${c.exampleSentence}`.toLowerCase();
+      return /society|trend|snowball|expense|cost|city|social|public|culture|change|modern/.test(hay);
+    }
+  },
+  {
+    id: 'decisions_problems',
+    title: 'Decisions, Risk & Dilemmas',
+    description: 'Idioms for weighing pros and cons, facing obstacles, and making tough choices.',
+    iconKey: 'opinion',
+    match: (c) => {
+      const hay = `${c.topic} ${c.item} ${c.definition} ${c.exampleSentence}`.toLowerCase();
+      return /risk|problem|sword|edge|fence|bullet|corner|challenge|difficult|choice|decide|dilemma/.test(hay);
+    }
+  },
+  {
+    id: 'c1_c2_mastery',
+    title: 'Band 8+ C1 & C2 Mastery',
+    description: 'Sophisticated idiomatic expressions calibrated for Band 8.0–9.0 Speaking descriptors.',
+    iconKey: 'idiom',
+    match: (c) => c.cefr === 'C1' || c.cefr === 'C2'
+  }
+];
+
 export const IdiomsView: React.FC<IdiomsViewProps> = ({
   idioms,
   onToggleMastery,
@@ -36,7 +100,9 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
   copiedId
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [packSearchQuery, setPackSearchQuery] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
+  const [activePackId, setActivePackId] = useState<string | null>(null);
   const [activeIdiomIndex, setActiveIdiomIndex] = useState(0);
   const [pronouncingItem, setPronouncingItem] = useState<string | null>(null);
   const [audioPlaybackState, setAudioPlaybackState] = useState<AudioPlaybackState>(audioService.getState());
@@ -51,7 +117,30 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
     return unsub;
   }, []);
 
+  const packs: LexicalTopicPack[] = useMemo(() => {
+    const q = packSearchQuery.trim().toLowerCase();
+    return IDIOM_PACK_DEFS.map((def) => {
+      const items = idioms.filter(def.match);
+      const mastered = items.filter((i) => i.mastered).length;
+      return {
+        id: def.id,
+        title: def.title,
+        description: def.description,
+        iconKey: def.iconKey,
+        primaryCountLabel: `${items.length} idioms`,
+        secondaryCountLabel: `${items.length} UK audio`,
+        tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
+        _count: items.length
+      };
+    })
+      .filter((p) => p._count > 0)
+      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
+  }, [idioms, packSearchQuery]);
+
+  const activePackDef = IDIOM_PACK_DEFS.find((d) => d.id === activePackId) || IDIOM_PACK_DEFS[0];
+
   const filtered = idioms.filter((item) => {
+    const matchPack = !activePackId || activePackDef.match(item);
     const matchDiff = selectedDifficulty === 'all' || item.cefr === selectedDifficulty;
     const q = searchQuery.trim().toLowerCase();
     const matchSearch =
@@ -61,7 +150,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
       item.definition.toLowerCase().includes(q) ||
       item.exampleSentence.toLowerCase().includes(q);
 
-    return matchDiff && matchSearch;
+    return matchPack && matchDiff && matchSearch;
   });
 
   const activeIdiom = filtered[activeIdiomIndex] || filtered[0];
@@ -77,10 +166,57 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
     soundManager.playBeep(560, 0.06);
   };
 
+  if (!activePackId && !searchQuery.trim() && selectedDifficulty === 'all') {
+    return (
+      <div className="w-full space-y-5">
+        <LexicalTopicPackGrid
+          heading="Idiom Topic Packs"
+          subtitle="Pick a Speaking topic pack to practice natural Band 7–9 idiomatic expressions with British audio and Bangla meanings."
+          packs={packs}
+          searchQuery={packSearchQuery}
+          onSearchChange={setPackSearchQuery}
+          searchPlaceholder="Search idiom packs..."
+          onBrowseAll={() => {
+            setActivePackId('all');
+            setActiveIdiomIndex(0);
+          }}
+          browseAllLabel={`Browse All (${idioms.length})`}
+          onStartPack={(pack) => {
+            setActivePackId(pack.id);
+            setActiveIdiomIndex(0);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setActivePackId(null);
+            setSearchQuery('');
+            setSelectedDifficulty('all');
+            setActiveIdiomIndex(0);
+            soundManager.playBeep(560, 0.04);
+          }}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>All Idiom Packs</span>
+        </button>
+
+        {activePackId && (
+          <div className="text-xs font-semibold text-[#566664] dark:text-[#96B0AC]">
+            Pack: <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{activePackDef.title}</span> · {filtered.length} idioms
+          </div>
+        )}
+      </div>
+
       {/* Search & Difficulty Filter Bar */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row gap-3 items-stretch justify-between">
+      <div className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-4 sm:p-5 flex flex-col sm:flex-row gap-3 items-stretch justify-between">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -91,12 +227,12 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
               setActiveIdiomIndex(0);
             }}
             placeholder="Search idioms or meanings (e.g. break the ice, blue moon)..."
-            className="w-full pl-9 pr-4 py-2.5 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-purple-400 bg-slate-50/70"
+            className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-[#0F4C45] bg-[#F7F9F8] dark:bg-[#0B1716] text-[#0E1F1E] dark:text-[#EEF3F1]"
           />
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl overflow-x-auto border border-slate-200/80">
-          {['all', 'B1', 'B2', 'C1'].map((diff) => (
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#0B1716] rounded-xl overflow-x-auto border border-slate-200/80 dark:border-[#1E3330]">
+          {['all', 'B1', 'B2', 'C1', 'C2'].map((diff) => (
             <button
               key={diff}
               type="button"
@@ -104,10 +240,10 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
                 setSelectedDifficulty(diff);
                 setActiveIdiomIndex(0);
               }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
                 selectedDifficulty === diff
-                  ? 'bg-white text-slate-900 shadow-2xs font-black'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-[#11201E] text-slate-900 dark:text-white shadow-2xs font-black'
+                  : 'text-slate-600 dark:text-[#96B0AC] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {diff === 'all' ? 'All Levels' : diff}
@@ -117,10 +253,10 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-3">
+        <div className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-8 text-center space-y-3">
           <Lightbulb className="w-8 h-8 text-amber-500 mx-auto" />
-          <h4 className="text-base font-bold text-slate-800">No idioms found</h4>
-          <p className="text-xs text-slate-500">Try adjusting your search query or level filter.</p>
+          <h4 className="text-base font-bold text-slate-800 dark:text-[#EEF3F1]">No idioms found</h4>
+          <p className="text-xs text-slate-500 dark:text-[#96B0AC]">Try adjusting your search query or level filter.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

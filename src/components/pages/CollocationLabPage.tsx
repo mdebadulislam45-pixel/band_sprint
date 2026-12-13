@@ -1,21 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ArrowLeft,
   Search,
   Volume2,
   VolumeX,
-  Sparkles,
-  BookOpen,
-  Filter,
-  CheckCircle2,
   Copy,
   Check,
-  RotateCcw,
-  Award
+  X
 } from 'lucide-react';
 import { ACADEMIC_COLLOCATIONS, CollocationItem } from '../../data/collocationsData';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
+import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from '../vocab/LexicalTopicPackGrid';
 
 interface CollocationLabPageProps {
   onBack: () => void;
@@ -25,6 +21,8 @@ interface CollocationLabPageProps {
 export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, onShowToast }) => {
   const [selectedType, setSelectedType] = useState<string>('All');
   const [selectedTopic, setSelectedTopic] = useState<string>('All');
+  const [hasOpenedPack, setHasOpenedPack] = useState<boolean>(false);
+  const [packSearchQuery, setPackSearchQuery] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -39,6 +37,36 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
     'Economy & Politics'
   ];
 
+  const packs: LexicalTopicPack[] = useMemo(() => {
+    const q = packSearchQuery.trim().toLowerCase();
+    return topics
+      .map((top) => {
+        const items =
+          top === 'All'
+            ? ACADEMIC_COLLOCATIONS
+            : ACADEMIC_COLLOCATIONS.filter((item) => item.topic === top);
+        const meta =
+          top === 'All'
+            ? {
+                description: 'Complete IELTS Academic collocation dictionary for Band 8–9 Lexical Resource.',
+                iconKey: 'all' as const
+              }
+            : resolveLexicalTopicMeta(top);
+
+        return {
+          id: top,
+          title: top === 'All' ? 'All Academic Collocations' : top,
+          description: meta.description,
+          iconKey: meta.iconKey,
+          primaryCountLabel: `${items.length} pairings`,
+          secondaryCountLabel: `${items.length} UK audio`,
+          _count: items.length
+        };
+      })
+      .filter((p) => p._count > 0)
+      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
+  }, [packSearchQuery]);
+
   const filteredCollocations = ACADEMIC_COLLOCATIONS.filter((item) => {
     const matchType = selectedType === 'All' || item.type === selectedType;
     const matchTopic = selectedTopic === 'All' || item.topic === selectedTopic;
@@ -52,6 +80,8 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
 
     return matchType && matchTopic && matchSearch;
   });
+
+  const isPackBrowserView = !hasOpenedPack && !searchQuery.trim() && selectedTopic === 'All' && selectedType === 'All';
 
   const handlePlayVoice = (item: CollocationItem) => {
     if (playingId === item.id) {
@@ -77,153 +107,193 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
       {/* Top Bar with Back Button */}
       <div className="flex items-center justify-between gap-3">
         <button
-          onClick={onBack}
-          className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
+          onClick={
+            isPackBrowserView
+              ? onBack
+              : () => {
+                  setHasOpenedPack(false);
+                  setSelectedTopic('All');
+                  setSelectedType('All');
+                  setSearchQuery('');
+                  soundManager.playBeep(560, 0.04);
+                }
+          }
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Learn</span>
+          <span>{isPackBrowserView ? 'Learn' : 'All Collocation Packs'}</span>
         </button>
 
         <div className="text-right">
-          <div className="text-xs font-bold text-slate-900 font-mono">COLLOCATION LAB</div>
-          <div className="text-[10px] text-slate-400">Band 8.0–9.0 Lexical Resource</div>
+          <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">COLLOCATION LAB</div>
+          <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">
+            {isPackBrowserView
+              ? `${ACADEMIC_COLLOCATIONS.length} Pairings · ${packs.length} Packs`
+              : `${filteredCollocations.length} Pairings`}
+          </div>
         </div>
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white p-6 sm:p-7 rounded-3xl shadow-md border border-blue-800/40">
-        <div className="flex flex-wrap items-center gap-2 mb-2">
-          <span className="px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-[10px] font-mono font-bold uppercase tracking-wider border border-blue-400/30">
+      <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white p-6 sm:p-7 rounded-2xl shadow-md border border-blue-800/40">
+        <div className="flex flex-wrap items-center gap-2 mb-2 text-xs font-mono">
+          <span className="text-blue-300 font-bold uppercase tracking-wider">
             50% OF LEXICAL RESOURCE SCORE
           </span>
-          <span className="text-[11px] text-blue-200">
+          <span className="text-white/40">·</span>
+          <span className="text-blue-200">
             Natural Academic Word Pairings
           </span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-black text-white">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
           IELTS Academic Collocation Dictionary
         </h1>
         <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
-          Examiners reward candidates who use natural words that belong together (e.g. <em>"pose a threat"</em> instead of <em>"make a danger"</em>). Master high-yield pairings for Writing Task 2 & Speaking.
+          Examiners reward candidates who use natural words that belong together (e.g. <em>"pose a threat"</em> instead of <em>"make a danger"</em>). Master high-yield pairings for Writing Task 2 &amp; Speaking.
         </p>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search collocation or meaning (e.g. pose a threat, stark contrast, deeply ingrained)..."
-          className="w-full pl-9 pr-4 py-2.5 rounded-2xl border border-slate-200 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
+      {isPackBrowserView ? (
+        <LexicalTopicPackGrid
+          heading="Choose a Collocation Pack"
+          subtitle="Pick an IELTS academic domain and click Start to master high-band word pairings."
+          packs={packs}
+          searchQuery={packSearchQuery}
+          onSearchChange={setPackSearchQuery}
+          searchPlaceholder="Search collocation packs..."
+          onBrowseAll={() => {
+            setSelectedTopic('All');
+            setHasOpenedPack(true);
+          }}
+          browseAllLabel={`Browse All (${ACADEMIC_COLLOCATIONS.length})`}
+          onStartPack={(pack) => {
+            setSelectedTopic(pack.id);
+            setHasOpenedPack(true);
+          }}
         />
-      </div>
+      ) : (
+        <>
+          {/* Search Bar */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search collocation or meaning (e.g. pose a threat, stark contrast, deeply ingrained)..."
+              className="w-full min-h-[44px] pl-9 pr-9 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
 
-      {/* Type Filter Chips */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-        <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap shrink-0 uppercase font-mono">
-          Type:
-        </span>
-        {types.map((type) => {
-          const isActive = selectedType === type;
-          return (
-            <button
-              key={type}
-              onClick={() => {
-                setSelectedType(type);
-                soundManager.playBeep(600, 0.04);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border ${
-                isActive
-                  ? 'bg-blue-700 text-white border-blue-700 shadow-2xs'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {type}
-            </button>
-          );
-        })}
-      </div>
+          {/* Type Filter Chips */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap shrink-0 uppercase font-mono">
+              Type:
+            </span>
+            {types.map((type) => {
+              const isActive = selectedType === type;
+              return (
+                <button
+                  key={type}
+                  onClick={() => {
+                    setSelectedType(type);
+                    soundManager.playBeep(600, 0.04);
+                  }}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-700 text-white border-blue-700 shadow-2xs'
+                      : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
+                  }`}
+                >
+                  {type}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Collocation List */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredCollocations.map((item) => (
-          <div
-            key={item.id}
-            className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs hover:border-slate-300 transition space-y-3 flex flex-col justify-between"
-          >
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 text-[10px] font-mono font-bold border border-blue-200">
-                  {item.type}
-                </span>
-                <span className="text-[10px] text-slate-400 font-mono">
-                  {item.topic}
-                </span>
-              </div>
+          {/* Collocation List */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredCollocations.map((item) => (
+              <div
+                key={item.id}
+                className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-5 hover:border-[#0F4C45] transition space-y-3 flex flex-col justify-between"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className="font-bold text-blue-700 dark:text-blue-300 uppercase">
+                      {item.type}
+                    </span>
+                    <span className="text-[#566664] dark:text-[#96B0AC]">
+                      {item.topic}
+                    </span>
+                  </div>
 
-              <div>
-                <h3 className="text-lg font-black text-slate-900">
-                  {item.phrase}
-                </h3>
-                <div className="text-xs font-bold text-blue-700">
-                  🇧🇩 {item.meaning_bn}
+                  <div>
+                    <h3 className="text-lg font-black text-slate-900 dark:text-[#EEF3F1]">
+                      {item.phrase}
+                    </h3>
+                    <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 font-bengali mt-0.5">
+                      বাংলা অর্থ: {item.meaning_bn}
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-[#96B0AC] leading-relaxed">
+                    {item.definition}
+                  </p>
+
+                  {/* IELTS Example Sentence */}
+                  <div className="p-3 bg-slate-50 dark:bg-[#0B1716] rounded-xl border border-slate-100 dark:border-[#1E3330] text-xs text-slate-800 dark:text-[#EEF3F1] italic leading-relaxed">
+                    "{item.ieltsExample}"
+                  </div>
+
+                  {/* Synonym Alternatives */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-[#96B0AC]">
+                    <span className="font-mono text-slate-400">Synonyms:</span>
+                    <span>{item.synonymAlternatives.join(' · ')}</span>
+                  </div>
+                </div>
+
+                {/* Action Bar */}
+                <div className="pt-3 border-t border-slate-100 dark:border-[#1E3330] flex items-center justify-between">
+                  <button
+                    onClick={() => handlePlayVoice(item)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#0B1716] hover:bg-blue-100 dark:hover:bg-[#162926] text-slate-700 dark:text-[#EEF3F1] hover:text-blue-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {playingId === item.id ? (
+                      <VolumeX className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>British Audio</span>
+                  </button>
+
+                  <button
+                    onClick={() => handleCopy(item.phrase, item.id)}
+                    className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-slate-100 dark:bg-[#0B1716] hover:bg-slate-200 dark:hover:bg-[#162926] text-slate-700 dark:text-[#EEF3F1] transition flex items-center justify-center cursor-pointer"
+                    title="Copy collocation"
+                  >
+                    {copiedId === item.id ? (
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
                 </div>
               </div>
-
-              <p className="text-xs text-slate-500 leading-relaxed">
-                {item.definition}
-              </p>
-
-              {/* IELTS Example Sentence */}
-              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 text-xs text-slate-800 italic leading-relaxed">
-                "{item.ieltsExample}"
-              </div>
-
-              {/* Synonym Alternatives */}
-              <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                <span className="font-mono text-slate-400">Synonyms:</span>
-                {item.synonymAlternatives.map((syn, idx) => (
-                  <span
-                    key={idx}
-                    className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[10px]"
-                  >
-                    {syn}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {/* Action Bar */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-              <button
-                onClick={() => handlePlayVoice(item)}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-800 text-xs font-bold transition flex items-center gap-1.5"
-              >
-                {playingId === item.id ? (
-                  <VolumeX className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5" />
-                )}
-                <span>British Audio</span>
-              </button>
-
-              <button
-                onClick={() => handleCopy(item.phrase, item.id)}
-                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
-                title="Copy collocation"
-              >
-                {copiedId === item.id ? (
-                  <Check className="w-4 h-4 text-emerald-600" />
-                ) : (
-                  <Copy className="w-4 h-4" />
-                )}
-              </button>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
     </div>
   );
 };
+

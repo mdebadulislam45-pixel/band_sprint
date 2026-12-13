@@ -119,7 +119,7 @@ export function getSafeViewportBounds(
   const bottomClearance = isMobile ? 84 : 18;
 
   const minX = edgePad;
-  const maxX = Math.max(minX, safeW - size.width - edgePad);
+  const maxX = Math.max(minX, safeW - size.width - (isMobile ? 12 : 24));
   const minY = headerClearance;
   const maxY = Math.max(minY, safeH - size.height - bottomClearance);
 

@@ -27,14 +27,17 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    // Auto-recover once if a stale tab hits a dynamic module fetch error after restart/deploy
+    // Auto-recover once if a stale tab hits a dynamic module fetch error or split-React dep hash mismatch after restart/deploy
     const msg = String(error?.message || '');
     const isDynamicImportError =
       msg.includes('Failed to fetch dynamically imported module') ||
       msg.includes('Importing a module script failed') ||
       error?.name === 'ChunkLoadError';
+    const isSplitReactHookError =
+      msg.includes('Invalid hook call') ||
+      /Cannot read properties of null \(reading '(?:useState|useEffect|useLayoutEffect|useRef|useContext|useMemo|useCallback|useReducer)'\)/.test(msg);
 
-    if (isDynamicImportError && typeof window !== 'undefined') {
+    if ((isDynamicImportError || isSplitReactHookError) && typeof window !== 'undefined') {
       try {
         const key = 'bandsprint_chunk_reload_at';
         const lastReload = Number(sessionStorage.getItem(key) || '0');

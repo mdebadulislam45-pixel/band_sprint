@@ -569,6 +569,13 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   const finishWarmupCall = () => {
     stopWarmupMic();
     setWarmupActive(false);
+    if (warmupTurns.length === 0) {
+      setWarmupComplete(false);
+      setPose('studying');
+      setSpeechNotice('Warm-up ended with no recorded answers. No XP or completion was awarded. Try a quick turn when you are ready.');
+      soundManager.playBeep(440, 0.05);
+      return;
+    }
     setWarmupComplete(true);
     setPose('celebrating');
     recordSpokenWarmupComplete();

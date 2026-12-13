@@ -639,6 +639,19 @@ function resolveSevenActivity(params: {
     locomotion,
   } = params;
 
+  const hasExplicitCelebration =
+    felineBehavior === 'energetic' ||
+    explicitAnimationState === 'energetic' ||
+    explicitAnimationState === 'celebratory' ||
+    moodState === 'celebratory' ||
+    mode === 'celebration' ||
+    expression === 'celebrating' ||
+    expression === 'excited' ||
+    activeEmote === 'celebrating';
+
+  if (hasExplicitCelebration) {
+    return 'energetic';
+  }
   if (isCurrentlySpeaking || felineBehavior === 'speaking' || explicitAnimationState === 'speaking') {
     return 'speaking';
   }
@@ -660,14 +673,6 @@ function resolveSevenActivity(params: {
     return 'sleeping';
   }
   if (
-    felineBehavior === 'energetic' ||
-    explicitAnimationState === 'energetic' ||
-    explicitAnimationState === 'celebratory' ||
-    moodState === 'celebratory' ||
-    mode === 'celebration' ||
-    expression === 'celebrating' ||
-    expression === 'excited' ||
-    activeEmote === 'celebrating' ||
     isAffectionate ||
     isPurring ||
     isDragging
@@ -757,10 +762,11 @@ function resolvePoseKey(params: {
     locomotion,
   } = params;
 
-  if (isSleepingState || activity === 'sleeping') return 'sleep';
-  if (isDragging || locomotion === 'hover') return 'hover';
-  if (activity === 'walking' || locomotion === 'walk') return 'walk';
+  if (isDragging) return 'hover';
   if (isCelebratingState || isProudState) return 'proud';
+  if (isSleepingState || activity === 'sleeping') return 'sleep';
+  if (locomotion === 'hover') return 'hover';
+  if (activity === 'walking' || locomotion === 'walk') return 'walk';
   if (isEncouragingState) return 'encourage';
   if (isThinkingState) return 'think';
   if (activity === 'paw-licking' || activity === 'bored') return 'idle';
@@ -816,6 +822,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   const [liveMicLevel, setLiveMicLevel] = useState(0);
   const [internalBlinking, setInternalBlinking] = useState(false);
   const [blinkSeq, setBlinkSeq] = useState(0);
+  const [sleepPeekOpen, setSleepPeekOpen] = useState(false);
   const [isSpeechSynthActive, setIsSpeechSynthActive] = useState(false);
   const prevEffectiveBlinkRef = useRef(false);
 
@@ -861,7 +868,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
     };
   }, [isSleeping, lightweightBadge, paused, speakSignal, stopSpeakSignal, isSpeaking]);
 
-  // Calm natural irregular blink fallback (2.8-6.4s randomized, occasional natural double-blink)
+  // Regular natural awake blink fallback (2.0-3.5s randomized, occasional natural double-blink)
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
@@ -886,18 +893,18 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
         if (cancelled) return;
         setInternalBlinking(false);
         afterDone();
-      }, 300);
+      }, 350);
     };
 
     const schedule = (initial: boolean) => {
       if (cancelled) return;
-      const minMs = initial ? 1100 : 2400;
-      const maxMs = initial ? 2200 : 4400;
+      const minMs = initial ? 800 : 2000;
+      const maxMs = initial ? 1400 : 3500;
       const delayMs = Math.round(minMs + Math.random() * (maxMs - minMs));
       startTimer = window.setTimeout(() => {
         startTimer = null;
         if (cancelled) return;
-        const doDouble = Math.random() < 0.15;
+        const doDouble = Math.random() < 0.18;
         doSingleBlink(() => {
           if (cancelled) return;
           if (doDouble) {
@@ -1044,7 +1051,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
     !isCelebratingState &&
     (resolvedActivity === 'proud' || resolvedMoodState === 'proud' || activeEmote === 'proud');
   const isThinkingState = resolvedActivity === 'thinking';
-  const isSleepingState = resolvedActivity === 'sleeping' || isSleeping;
+  const isSleepingState = !isCelebratingState && (resolvedActivity === 'sleeping' || isSleeping);
   const isEncouragingState =
     !isCelebratingState &&
     !isProudState &&
@@ -1052,6 +1059,39 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
       resolvedMoodState === 'encouraging' ||
       isEncouragingIdle ||
       activeEmote === 'encouraging');
+
+  // While sleepy, periodically peek eyes open briefly so Barnaby never appears stuck asleep
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isSleepingState || paused || lightweightBadge) {
+      setSleepPeekOpen(false);
+      return;
+    }
+    let cancelled = false;
+    let peekStartTimer: number | null = null;
+    let peekEndTimer: number | null = null;
+
+    const schedulePeek = () => {
+      if (cancelled) return;
+      peekStartTimer = window.setTimeout(() => {
+        peekStartTimer = null;
+        if (cancelled) return;
+        setSleepPeekOpen(true);
+        peekEndTimer = window.setTimeout(() => {
+          peekEndTimer = null;
+          if (cancelled) return;
+          setSleepPeekOpen(false);
+          schedulePeek();
+        }, 1150);
+      }, 4200);
+    };
+
+    schedulePeek();
+    return () => {
+      cancelled = true;
+      if (peekStartTimer !== null) window.clearTimeout(peekStartTimer);
+      if (peekEndTimer !== null) window.clearTimeout(peekEndTimer);
+    };
+  }, [isSleepingState, lightweightBadge, paused]);
 
   const activePose: BarnabyPoseKey = lightweightBadge
     ? isSleepingState
@@ -1068,15 +1108,19 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
         locomotion: effectiveLocomotion,
       });
 
+  const visualPose: BarnabyPoseKey =
+    !lightweightBadge && isSleepingState && sleepPeekOpen ? 'idle' : activePose;
+  const isSleepingVisual = isSleepingState && !sleepPeekOpen;
+
   // Smooth cross-fade state between pose transitions (prevents hard visual snapping)
   const [outgoingPose, setOutgoingPose] = useState<BarnabyPoseKey | null>(null);
   const [fadeInReady, setFadeInReady] = useState(true);
-  const lastPoseRef = useRef<BarnabyPoseKey>(activePose);
+  const lastPoseRef = useRef<BarnabyPoseKey>(visualPose);
 
   useEffect(() => {
-    if (lightweightBadge || lastPoseRef.current === activePose) return;
+    if (lightweightBadge || lastPoseRef.current === visualPose) return;
     const prev = lastPoseRef.current;
-    lastPoseRef.current = activePose;
+    lastPoseRef.current = visualPose;
     setOutgoingPose(prev);
     setFadeInReady(false);
 
@@ -1091,7 +1135,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
       window.cancelAnimationFrame(raf);
       window.clearTimeout(clearTimer);
     };
-  }, [activePose, lightweightBadge]);
+  }, [visualPose, lightweightBadge]);
 
   useEffect(() => {
     if (speakSignal > prevSpeakSignalRef.current) {
@@ -1311,22 +1355,22 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
 
                   {/* Active anatomical layered pose (continuous gentle breath/bob + ear + tail + synced blink motion) */}
                   <BarnabyLayeredPose
-                    pose={activePose}
-                    isSleepingState={isSleepingState}
+                    pose={visualPose}
+                    isSleepingState={isSleepingVisual}
                     isHappyTail={isCelebratingState || isProudState || isEncouragingState}
-                    isHoverPose={activePose === 'hover'}
+                    isHoverPose={visualPose === 'hover'}
                     isHiddenForFadeIn={Boolean(outgoingPose && !fadeInReady)}
                     filterClass={
-                      isSleepingState
-                        ? 'brightness-[0.95] saturate-[0.94] contrast-[1.03]'
+                      isSleepingVisual
+                        ? 'brightness-[0.95] saturate-[0.94]'
                         : isCelebratingState || isProudState
-                        ? 'brightness-[1.04] saturate-[1.07] contrast-[1.03]'
-                        : 'contrast-[1.03] saturate-[1.05]'
+                        ? 'brightness-[1.04] saturate-[1.06]'
+                        : ''
                     }
                     blinkOverlay={
                       effectiveBlinking &&
                       !isSleepingState &&
-                      activePose !== 'sleep' &&
+                      visualPose !== 'sleep' &&
                       activePoseAnatomy.eyes.length > 0 ? (
                         <span
                           aria-hidden="true"
@@ -1340,33 +1384,33 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
                               preserveAspectRatio="none"
                               className="barnaby-eyelid-blink pointer-events-none absolute"
                               style={{
-                                left: `${(eye.cx - eye.rx).toFixed(2)}%`,
-                                top: `${(eye.cy - eye.ry).toFixed(2)}%`,
-                                width: `${(eye.rx * 2).toFixed(2)}%`,
-                                height: `${(eye.ry * 2).toFixed(2)}%`,
-                                transformOrigin: '50% 10%',
+                                left: `${(eye.cx - eye.rx * 1.18).toFixed(2)}%`,
+                                top: `${(eye.cy - eye.ry * 1.32).toFixed(2)}%`,
+                                width: `${(eye.rx * 2.36).toFixed(2)}%`,
+                                height: `${(eye.ry * 2.52).toFixed(2)}%`,
+                                transformOrigin: '50% 8%',
                               }}
                               fill="none"
                             >
                               <ellipse
                                 cx="12"
                                 cy="10"
-                                rx="11.4"
-                                ry="9.4"
+                                rx="11.6"
+                                ry="9.6"
                                 fill={activePoseAnatomy.eyelidColor}
                               />
                               <ellipse
                                 cx="12"
-                                cy="7.4"
-                                rx="10.2"
-                                ry="6.2"
+                                cy="7.2"
+                                rx="10.4"
+                                ry="6.4"
                                 fill="#73BEAF"
-                                opacity="0.34"
+                                opacity="0.38"
                               />
                               <path
-                                d="M2.2 11.4 Q12 18.0 21.8 11.4"
-                                stroke={activePoseAnatomy.lashColor}
-                                strokeWidth="2.3"
+                                d="M2.2 12.2 Q12 18.6 21.8 12.2"
+                                stroke="#251640"
+                                strokeWidth="2.9"
                                 strokeLinecap="round"
                               />
                             </svg>

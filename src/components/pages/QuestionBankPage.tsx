@@ -277,13 +277,35 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
     return false;
   };
 
+  const matchesTopicFilter = (topicStr: string, selected: string): boolean => {
+    if (selected === 'All') return true;
+    const hay = topicStr.toLowerCase();
+    const sel = selected.toLowerCase();
+    if (hay.includes(sel) || sel.includes(hay)) return true;
+
+    const keywordMap: Record<string, string[]> = {
+      technology: ['technology', 'artificial intelligence', 'engineering', 'digital', 'ai'],
+      environment: ['environment', 'ecology', 'climate', 'renewable', 'sustainability', 'coral', 'marine'],
+      education: ['education', 'university', 'learning', 'tutorial', 'campus', 'skill'],
+      'society & culture': ['society', 'culture', 'heritage', 'public spaces', 'architecture', 'sports', 'community'],
+      'economy & work': ['economy', 'work', 'coworking', 'career', 'employment'],
+      health: ['health', 'sleep', 'medicine', 'nutrition', 'well-being'],
+      urbanization: ['urban', 'transport', 'mobility', 'cities', 'coworking', 'public spaces']
+    };
+
+    const mapped = keywordMap[sel];
+    if (mapped) {
+      return mapped.some((kw) => hay.includes(kw));
+    }
+    return false;
+  };
+
   const filteredCloudDrills = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return cloudDrills.filter((drill) => {
       if (hideCompleted && completedMap[drill.id]) return false;
       if (!matchesModuleFilter(drill.module)) return false;
-      const matchTopic =
-        selectedTopic === 'All' || drill.topic.toLowerCase().includes(selectedTopic.toLowerCase());
+      const matchTopic = matchesTopicFilter(drill.topic, selectedTopic);
       const matchSearch =
         !q ||
         drill.title.toLowerCase().includes(q) ||

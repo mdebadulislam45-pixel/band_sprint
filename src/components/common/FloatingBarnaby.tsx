@@ -1723,7 +1723,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               data-testid="barnaby-whisper-bubble"
               className={`absolute ${whisperAbove ? 'bottom-full mb-2' : 'top-full mt-2'} ${
                 whisperOnLeft ? 'right-0' : 'left-0'
-              } w-64 max-w-[calc(100vw-2rem)] bg-white/95 dark:bg-[#11201E]/95 backdrop-blur-sm text-[#0E1F1E] dark:text-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/45 rounded-2xl p-3 shadow-xl animate-fade-in z-10`}
+              } w-64 max-w-[calc(100vw-2rem)] bg-white/95 dark:bg-[#11201E]/95 backdrop-blur-sm text-[#0E1F1E] dark:text-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/45 rounded-2xl p-3 shadow-xl animate-fade-in z-10 pointer-events-auto`}
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs leading-snug font-medium">{whisper.text}</p>

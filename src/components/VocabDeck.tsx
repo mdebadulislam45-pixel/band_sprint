@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   RotateCw,
   CheckCircle2,
@@ -23,7 +23,9 @@ import {
   Sliders,
   RotateCcw,
   Award,
-  X
+  X,
+  ArrowLeft,
+  LayoutGrid
 } from 'lucide-react';
 import { VocabCard } from '../types';
 import { soundManager } from '../utils/audioEffects';
@@ -43,6 +45,11 @@ import { IdiomsView } from './vocab/IdiomsView';
 import { PhrasesView } from './vocab/PhrasesView';
 import { ReviewSessionView } from './vocab/ReviewSessionView';
 import { VocabFilterSheet } from './vocab/VocabFilterSheet';
+import {
+  LexicalTopicPackGrid,
+  LexicalTopicPack,
+  resolveLexicalTopicMeta
+} from './vocab/LexicalTopicPackGrid';
 import {
   EXTENDED_VOCAB_DATABASE,
   RICH_PHRASES_DATABASE,
@@ -994,7 +1001,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'sprint' | 'vocab' | 'quiz' | 'savedQuiz' | 'idioms' | 'phrases' | 'review'>('sprint');
+  const [activeTab, setActiveTab] = useState<'sprint' | 'vocab' | 'quiz' | 'savedQuiz' | 'idioms' | 'phrases' | 'review'>('vocab');
   const [savedIds, setSavedIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('ielts_saved_vocab_ids');
@@ -1021,7 +1028,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
       return updated;
     });
   };
-  const [viewMode, setViewMode] = useState<'card' | 'list' | 'quiz'>('card');
+  const [viewMode, setViewMode] = useState<'packs' | 'card' | 'list' | 'quiz'>('packs');
+  const [packSearchQuery, setPackSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'word' | 'phrase' | 'idiom'>('all');
   const [selectedTopic, setSelectedTopic] = useState<string>('All');
   const [selectedLevel, setSelectedLevel] = useState<'all' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'>('all');
@@ -1092,17 +1100,72 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
     { id: 'C2', label: 'C2', desc: 'Band 8.5–9.0' }
   ];
 
+  const matchesVocabTopic = (cardTopic: string, topicFilter: string): boolean => {
+    if (topicFilter === 'All') return true;
+    const ct = (cardTopic || '').toLowerCase();
+    const tf = topicFilter.toLowerCase();
+    if (ct.includes(tf) || tf.includes(ct)) return true;
+    return tf
+      .split(/[&, ]+/)
+      .some((part) => part.length > 3 && ct.includes(part));
+  };
+
+  const vocabPackDefs = useMemo(() => {
+    const curatedPackOrder = [
+      'All',
+      'Academic English',
+      'Education & Learning',
+      'Work & Career',
+      'Health & Medicine',
+      'Environment & Climate',
+      'Technology & AI',
+      'Science & Research',
+      'Cities & Urban Planning',
+      'Travel & Tourism',
+      'Economy & Finance',
+      'Society & Social Issues',
+      'Government & Policy',
+      'Crime, Law & Justice',
+      'Media, Arts & Entertainment',
+      'Food & Nutrition',
+      'Communication & Languages',
+      'Opinion & Argument',
+      'Everyday English',
+      'Lifestyle & Well-being',
+      'C2 Band-9 Mastery'
+    ];
+    const q = packSearchQuery.trim().toLowerCase();
+    return curatedPackOrder
+      .map((topicName): (LexicalTopicPack & { _count: number }) => {
+        const items = topicName === 'All' ? cards : cards.filter((c) => matchesVocabTopic(c.topic, topicName));
+        const mastered = items.filter((c) => c.mastered).length;
+        const meta =
+          topicName === 'All'
+            ? {
+                description: 'All academic words, idioms, and discourse phrases across every IELTS module.',
+                iconKey: 'all' as const
+              }
+            : resolveLexicalTopicMeta(topicName);
+
+        return {
+          id: topicName,
+          title: topicName === 'All' ? 'All IELTS Vocabulary' : topicName,
+          description: meta.description,
+          iconKey: meta.iconKey,
+          primaryCountLabel: `${items.length} items`,
+          secondaryCountLabel: `${items.length} UK audio`,
+          tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
+          _count: items.length
+        };
+      })
+      .filter((p) => p._count > 0)
+      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
+  }, [cards, packSearchQuery]);
+
   const filteredCards = cards.filter((c) => {
     const matchCategory = selectedCategory === 'all' || c.category === selectedCategory;
     const matchLevel = selectedLevel === 'all' || c.cefr === selectedLevel;
-    const matchTopic =
-      selectedTopic === 'All' ||
-      c.topic.toLowerCase().includes(selectedTopic.toLowerCase()) ||
-      selectedTopic.toLowerCase().includes(c.topic.toLowerCase()) ||
-      selectedTopic
-        .toLowerCase()
-        .split(/[&, ]+/)
-        .some((part) => part.length > 3 && c.topic.toLowerCase().includes(part));
+    const matchTopic = matchesVocabTopic(c.topic, selectedTopic);
 
     const q = searchQuery.trim().toLowerCase();
     const matchSearch =
@@ -1231,7 +1294,10 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
           setActiveTab(tab);
           if (tab === 'idioms') setSelectedCategory('idiom');
           else if (tab === 'phrases') setSelectedCategory('phrase');
-          else if (tab === 'vocab') setSelectedCategory('all');
+          else if (tab === 'vocab') {
+            setSelectedCategory('all');
+            setViewMode('packs');
+          }
         }}
       />
 
@@ -1340,8 +1406,25 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
           {/* Right Status Stats & View Switcher */}
           <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
-            {/* View Mode Toggle (Flashcard vs List vs C1/C2 Quiz) */}
-            <div className="flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs font-bold">
+            {/* View Mode Toggle (Topic Packs vs Flashcard vs List vs C1/C2 Quiz) */}
+            <div className="flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs font-bold flex-wrap gap-0.5">
+              <button
+                onClick={() => {
+                  setViewMode('packs');
+                  setSelectedTopic('All');
+                  soundManager.playBeep(600, 0.04);
+                }}
+                className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'packs'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+                title="Browse Topic Packs"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Topic Packs</span>
+              </button>
+
               <button
                 onClick={() => {
                   setViewMode('card');
@@ -1418,8 +1501,29 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
           </div>
         </div>
 
-        {/* Search & Category Filter Bar */}
-        <div className="pt-2 flex flex-col md:flex-row gap-3 items-stretch">
+        {/* Search & Category Filter Bar (shown inside Flashcard / List / Quiz practice modes) */}
+        {viewMode !== 'packs' && (
+        <div className="space-y-4">
+        <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('packs');
+              setSelectedTopic('All');
+              setSearchQuery('');
+              soundManager.playBeep(560, 0.04);
+            }}
+            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>All Topic Packs</span>
+          </button>
+
+          <div className="text-xs font-semibold text-slate-500">
+            Pack: <span className="font-bold text-slate-900">{selectedTopic === 'All' ? 'All IELTS Vocabulary' : selectedTopic}</span> · {filteredCards.length} cards
+          </div>
+        </div>
+        <div className="pt-1 flex flex-col md:flex-row gap-3 items-stretch">
           {/* Dual-Language Search Input */}
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1613,10 +1717,42 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
             </button>
           )}
         </div>
+        </div>
+        )}
       </div>
 
+      {/* ================= VIEW MODE 0: TOPIC PACKS 3-COLUMN GRID ================= */}
+      {viewMode === 'packs' && (
+        <LexicalTopicPackGrid
+          heading="Vocabulary Topic Packs"
+          subtitle="Pick any IELTS topic pack below and click Start to practice with flashcards, UK pronunciation, and Bangla explanations."
+          packs={vocabPackDefs}
+          searchQuery={packSearchQuery}
+          onSearchChange={setPackSearchQuery}
+          searchPlaceholder="Search topic packs (e.g. Education, Health, Environment)..."
+          onBrowseAll={() => {
+            setSelectedTopic('All');
+            setSelectedCategory('all');
+            setSelectedLevel('all');
+            setSearchQuery('');
+            setCurrentIndex(0);
+            setViewMode('list');
+          }}
+          browseAllLabel={`Browse All (${cards.length})`}
+          onStartPack={(pack) => {
+            setSelectedTopic(pack.id);
+            setSelectedCategory('all');
+            setSelectedLevel('all');
+            setSearchQuery('');
+            setCurrentIndex(0);
+            setIsFlipped(false);
+            setViewMode('card');
+          }}
+        />
+      )}
+
       {/* Empty State when no card matches filter */}
-      {filteredCards.length === 0 && (
+      {viewMode !== 'packs' && filteredCards.length === 0 && (
         <div className="w-full bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 text-center space-y-4 shadow-xs">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto">
             <Search className="w-7 h-7 text-amber-500" />

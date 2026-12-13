@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Volume2,
   Copy,
@@ -7,22 +7,18 @@ import {
   MessageSquare,
   Sparkles,
   CheckCircle2,
-  BookOpen,
-  Filter,
-  Lightbulb,
   ChevronDown,
   ChevronUp,
   Maximize2,
   X,
-  VolumeX,
-  ShieldAlert,
-  ArrowRight
+  ArrowLeft
 } from 'lucide-react';
 import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { VocabVisualBanner } from './VocabVisualCue';
 import { AudioPlaybackWaveform } from '../audio/AudioPlaybackWaveform';
+import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from './LexicalTopicPackGrid';
 
 interface PhrasesViewProps {
   phrases: VocabCard[];
@@ -88,6 +84,120 @@ function getGuaranteedUpgrade(phrase: VocabCard): string {
   return 'ordinary everyday phrasing';
 }
 
+interface PhraseObjectiveDef {
+  id: string;
+  description: string;
+  iconKey: LexicalIconKey;
+}
+
+const PHRASE_OBJECTIVES: PhraseObjectiveDef[] = [
+  {
+    id: 'All',
+    description: 'Complete library of Band 7–9 academic connectors, opinions, and Speaking discourse markers.',
+    iconKey: 'all'
+  },
+  {
+    id: 'Giving Opinions',
+    description: 'Express personal stances clearly and analytically in Speaking Part 3 and Writing Task 2.',
+    iconKey: 'opinion'
+  },
+  {
+    id: 'Agreeing & Disagreeing',
+    description: 'Acknowledge opposing views politely and signal partial or strong agreement.',
+    iconKey: 'communication'
+  },
+  {
+    id: 'Giving Examples',
+    description: 'Introduce concrete illustrations, case studies, and real-world evidence smoothly.',
+    iconKey: 'academic'
+  },
+  {
+    id: 'Comparing & Contrasting',
+    description: 'Balance two sides of an argument with precise cohesive linking phrases.',
+    iconKey: 'law'
+  },
+  {
+    id: 'Buying Time & Fillers',
+    description: 'Natural British thinking-time openers so you pause smoothly without "um" or silence.',
+    iconKey: 'lifestyle'
+  },
+  {
+    id: 'Clarification & Questioning',
+    description: 'Rephrase points accurately and check meaning cleanly during live interviews.',
+    iconKey: 'study'
+  },
+  {
+    id: 'Storytelling & Part 2',
+    description: 'Narrative hooks and reflective transitions for vivid Speaking Part 2 long turns.',
+    iconKey: 'media'
+  }
+];
+
+function phraseMatchesObjective(p: VocabCard, objective: string): boolean {
+  if (objective === 'All') return true;
+  const lowerItem = p.item.toLowerCase();
+  const lowerTopic = (p.topic || '').toLowerCase();
+
+  if (objective === 'Giving Opinions') {
+    return (
+      lowerItem.includes('opinion') ||
+      lowerItem.includes('believe') ||
+      lowerItem.includes('perspective') ||
+      lowerItem.includes('conviction') ||
+      lowerTopic.includes('opinion')
+    );
+  }
+  if (objective === 'Agreeing & Disagreeing') {
+    return (
+      lowerItem.includes('agree') ||
+      lowerItem.includes('extent') ||
+      lowerItem.includes('coin') ||
+      lowerItem.includes('validity') ||
+      lowerTopic.includes('agree')
+    );
+  }
+  if (objective === 'Giving Examples') {
+    return (
+      lowerItem.includes('example') ||
+      lowerItem.includes('illustrate') ||
+      lowerItem.includes('instance') ||
+      lowerItem.includes('case in point')
+    );
+  }
+  if (objective === 'Comparing & Contrasting') {
+    return (
+      lowerItem.includes('contrast') ||
+      lowerItem.includes('hand') ||
+      lowerItem.includes('whereas') ||
+      lowerItem.includes('opposite')
+    );
+  }
+  if (objective === 'Buying Time & Fillers') {
+    return (
+      lowerItem.includes('intriguing') ||
+      lowerItem.includes('thought') ||
+      lowerItem.includes('off the top') ||
+      lowerItem.includes('suppose')
+    );
+  }
+  if (objective === 'Clarification & Questioning') {
+    return (
+      lowerItem.includes('rephrase') ||
+      lowerItem.includes('clarify') ||
+      lowerItem.includes('mean')
+    );
+  }
+  if (objective === 'Storytelling & Part 2') {
+    return (
+      lowerItem.includes('springs to mind') ||
+      lowerItem.includes('hindsight') ||
+      lowerItem.includes('remember') ||
+      lowerItem.includes('reminisce')
+    );
+  }
+  return true;
+}
+
 export const PhrasesView: React.FC<PhrasesViewProps> = ({
   phrases,
   onToggleMastery,
@@ -96,23 +206,35 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
   copiedId
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [packSearchQuery, setPackSearchQuery] = useState('');
   const [selectedObjective, setSelectedObjective] = useState<string>('All');
+  const [hasOpenedPack, setHasOpenedPack] = useState<boolean>(false);
   const [expandedPhraseId, setExpandedPhraseId] = useState<string | null>(null);
   const [modalPhrase, setModalPhrase] = useState<VocabCard | null>(null);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [activeSpeakingPhrase, setActiveSpeakingPhrase] = useState<string | null>(null);
 
-  // Group phrases into practical IELTS communicative objectives
-  const objectives = [
-    'All',
-    'Giving Opinions',
-    'Agreeing & Disagreeing',
-    'Giving Examples',
-    'Comparing & Contrasting',
-    'Buying Time & Fillers',
-    'Clarification & Questioning',
-    'Storytelling & Part 2'
-  ];
+  const objectives = PHRASE_OBJECTIVES.map((o) => o.id);
+
+  const packs: LexicalTopicPack[] = useMemo(() => {
+    const q = packSearchQuery.trim().toLowerCase();
+    return PHRASE_OBJECTIVES.map((obj) => {
+      const items = phrases.filter((p) => phraseMatchesObjective(p, obj.id));
+      const mastered = items.filter((i) => i.mastered).length;
+      return {
+        id: obj.id,
+        title: obj.id === 'All' ? 'All Discourse Phrases' : obj.id,
+        description: obj.description,
+        iconKey: obj.iconKey,
+        primaryCountLabel: `${items.length} phrases`,
+        secondaryCountLabel: `${items.length} UK audio`,
+        tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
+        _count: items.length
+      };
+    })
+      .filter((p) => p._count > 0)
+      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
+  }, [phrases, packSearchQuery]);
 
   const filtered = phrases.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
@@ -123,71 +245,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
       (p.definition && p.definition.toLowerCase().includes(q)) ||
       (p.exampleSentence && p.exampleSentence.toLowerCase().includes(q));
 
-    if (selectedObjective === 'All') return matchSearch;
-
-    const lowerItem = p.item.toLowerCase();
-    const lowerTopic = (p.topic || '').toLowerCase();
-
-    if (selectedObjective === 'Giving Opinions') {
-      return (
-        matchSearch &&
-        (lowerItem.includes('opinion') ||
-          lowerItem.includes('believe') ||
-          lowerItem.includes('perspective') ||
-          lowerItem.includes('conviction') ||
-          lowerTopic.includes('opinion'))
-      );
-    } else if (selectedObjective === 'Agreeing & Disagreeing') {
-      return (
-        matchSearch &&
-        (lowerItem.includes('agree') ||
-          lowerItem.includes('extent') ||
-          lowerItem.includes('coin') ||
-          lowerItem.includes('validity') ||
-          lowerTopic.includes('agree'))
-      );
-    } else if (selectedObjective === 'Giving Examples') {
-      return (
-        matchSearch &&
-        (lowerItem.includes('example') ||
-          lowerItem.includes('illustrate') ||
-          lowerItem.includes('instance') ||
-          lowerItem.includes('case in point'))
-      );
-    } else if (selectedObjective === 'Comparing & Contrasting') {
-      return (
-        matchSearch &&
-        (lowerItem.includes('contrast') ||
-          lowerItem.includes('hand') ||
-          lowerItem.includes('whereas') ||
-          lowerItem.includes('opposite'))
-      );
-    } else if (selectedObjective === 'Buying Time & Fillers') {
-      return (
-        matchSearch &&
-        (lowerItem.includes('intriguing') ||
-          lowerItem.includes('thought') ||
-          lowerItem.includes('off the top') ||
-          lowerItem.includes('suppose'))
-      );
-    } else if (selectedObjective === 'Clarification & Questioning') {
-      return (
-        matchSearch &&
-        (lowerItem.includes('rephrase') ||
-          lowerItem.includes('clarify') ||
-          lowerItem.includes('mean'))
-      );
-    } else if (selectedObjective === 'Storytelling & Part 2') {
-      return (
-        matchSearch &&
-        (lowerItem.includes('springs to mind') ||
-          lowerItem.includes('hindsight') ||
-          lowerItem.includes('remember') ||
-          lowerItem.includes('reminisce'))
-      );
-    }
-
-    return matchSearch;
+    return matchSearch && phraseMatchesObjective(p, selectedObjective);
   });
 
   const handlePronounce = (text: string, phraseId?: string, e?: React.MouseEvent) => {
@@ -208,10 +266,54 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
     soundManager.playBeep(560, 0.06);
   };
 
+  if (!hasOpenedPack && !searchQuery.trim() && selectedObjective === 'All') {
+    return (
+      <div className="w-full space-y-5">
+        <LexicalTopicPackGrid
+          heading="Discourse & Phrase Packs"
+          subtitle="Choose an IELTS communication pack to master high-band opinion starters, examples, and comparisons."
+          packs={packs}
+          searchQuery={packSearchQuery}
+          onSearchChange={setPackSearchQuery}
+          searchPlaceholder="Search phrase packs..."
+          onBrowseAll={() => {
+            setSelectedObjective('All');
+            setHasOpenedPack(true);
+          }}
+          browseAllLabel={`Browse All (${phrases.length})`}
+          onStartPack={(pack) => {
+            setSelectedObjective(pack.id);
+            setHasOpenedPack(true);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setHasOpenedPack(false);
+            setSelectedObjective('All');
+            setSearchQuery('');
+            soundManager.playBeep(560, 0.04);
+          }}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>All Phrase Packs</span>
+        </button>
+
+        <div className="text-xs font-semibold text-[#566664] dark:text-[#96B0AC]">
+          Pack: <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{selectedObjective === 'All' ? 'All Discourse Phrases' : selectedObjective}</span> · {filtered.length} phrases
+        </div>
+      </div>
+
       {/* Search & Objective Pills */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-5 space-y-4">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -219,7 +321,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search phrases by English or Bangla (e.g. In my opinion, মুদ্রা, intriguing)..."
-            className="w-full pl-9 pr-4 py-2.5 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-400 bg-slate-50/70"
+            className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-[#0F4C45] bg-[#F7F9F8] dark:bg-[#0B1716] text-[#0E1F1E] dark:text-[#EEF3F1]"
           />
         </div>
 
@@ -238,10 +340,10 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                   setSelectedObjective(obj);
                   soundManager.playBeep(600, 0.03);
                 }}
-                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
                   isSelected
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-2xs font-black'
-                    : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                    ? 'bg-[#0F4C45] text-white border-[#0F4C45] shadow-2xs font-black'
+                    : 'bg-slate-100 dark:bg-[#0B1716] text-slate-600 dark:text-[#96B0AC] border-slate-200 dark:border-[#1E3330] hover:bg-slate-200 dark:hover:bg-[#162926]'
                 }`}
               >
                 {obj}

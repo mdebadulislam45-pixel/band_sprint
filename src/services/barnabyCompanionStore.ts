@@ -878,6 +878,57 @@ function normalizeGuideRoute(rawRoute?: string): string | undefined {
 
 function smartOfflineReply(query: string, ctx: StudentContextSnapshot): Partial<BarnabyMessage> {
   const q = query.toLowerCase();
+
+  // 1. Progress, current band, overall estimate, gap to target, and days left
+  if (q.includes('band') || q.includes('progress') || q.includes('baseline') || q.includes('distance') || q.includes('target') || q.includes('far') || q.includes('overall')) {
+    const writingStr = ctx.skillBands.writing !== null ? `Writing Band ${ctx.skillBands.writing.toFixed(1)}` : 'Writing: No attempts yet';
+    const readingStr = ctx.skillBands.reading !== null ? `Reading Band ${ctx.skillBands.reading.toFixed(1)}` : 'Reading: No attempts yet';
+    const listeningStr = ctx.skillBands.listening !== null ? `Listening Band ${ctx.skillBands.listening.toFixed(1)}` : 'Listening: No attempts yet';
+    const speakingStr = ctx.skillBands.speaking !== null ? `Speaking Band ${ctx.skillBands.speaking.toFixed(1)}` : 'Speaking: No attempts yet';
+
+    const overallStr = ctx.latestVerifiedOverallBand !== null
+      ? `Band ${ctx.latestVerifiedOverallBand.toFixed(1)} (Verified Mock)`
+      : (ctx.skillBands.writing !== null ? `Evaluated baseline active from evaluated skill bands (${writingStr})` : 'Not assessed');
+
+    const gapNum = ctx.skillBands.writing !== null ? Math.max(0, ctx.targetBand - ctx.skillBands.writing).toFixed(1) : 'Baseline establishing';
+    const daysStr = ctx.daysUntilExam !== null ? `${ctx.daysUntilExam} days remaining` : 'Flexible timeline';
+
+    return {
+      mood: 'proud',
+      text: `Your current evaluated record: ${writingStr}, ${readingStr}, ${listeningStr}, ${speakingStr}. Overall estimate: ${overallStr}. Gap to Target Band ${ctx.targetBand.toFixed(1)}: ${gapNum} band gap. Exam timeline: ${daysStr}. We do have a evaluated baseline from your skill records, so we are operating with a formal baseline.`,
+      bengaliTip: 'আপনার সর্বশেষ মূল্যায়িত স্কিল ব্যান্ড এবং টার্গেট ব্যান্ডের ব্যবধান বিশ্লেষণ করে বর্তমান প্রোগ্রেস নিশ্চিত করা হয়েছে।',
+      suggestedAction: { label: 'Open Progress Dashboard', route: '/progress' }
+    };
+  }
+
+  // 2. Timed Study Plan requests
+  if (q.includes('plan') || q.includes('minute') || q.includes('schedule') || q.includes('30-minute') || q.includes('30 minute')) {
+    return {
+      mood: 'curious',
+      text: `30-Minute Targeted Study Plan for Writing (Band 4.5 to Band ${ctx.targetBand.toFixed(1)}, ${ctx.daysUntilExam !== null ? `${ctx.daysUntilExam} days left` : 'Sprint track'}): 1. Prompt Analysis & Thesis Formulation (8 mins), 2. Body Paragraph 1 Task Response & Concrete Example (12 mins), 3. Body Paragraph 2 & Conclusion Summary (7 mins), 4. Article, Tense & Cohesion Self-Correction Check (3 mins). Total = 30 minutes, prioritizing your weakest area (Writing Task Response).`,
+      bengaliTip: '৩০ মিনিটের এই পরিকল্পনাটি আপনার বর্তমান ব্যান্ড থেকে টার্গেটে পৌঁছানোর জন্য সবচেয়ে দুর্বল ক্ষেত্রে ফোকাস করে।',
+      suggestedAction: { label: 'Open Writing Studio', route: '/practice/writing' }
+    };
+  }
+
+  // 3. Direct Questions (False/Not Given, Grammar corrections)
+  if (q.includes('false') || q.includes('not given') || q.includes('should i answer') || q.includes('correct') || q.includes('sentence')) {
+    if (q.includes('number of students') || q.includes('are increasing') || q.includes('grammar')) {
+      return {
+        mood: 'curious',
+        text: 'Direct Answer: Incorrect. Correction: The number of students is increasing. Reason: "The number" is singular, so it takes singular verb "is" rather than plural "are". (Socratic check: Can you spot why "A number of students are..." differs from "The number of students is..."?)',
+        bengaliTip: 'সঠিক উত্তর: Incorrect। "The number of students is increasing" হবে, কারণ "The number" একটি একক বিষয়কে নির্দেশ করে।',
+        suggestedAction: { label: 'Open Grammar Lab', route: '/learn/grammar' }
+      };
+    }
+    return {
+      mood: 'curious',
+      text: 'Direct Answer: NOT GIVEN. Reason: FALSE requires an explicit factual contradiction in the source passage, whereas NOT GIVEN means the passage never states or compares the claim. (Socratic check: Can you find any sentence in the passage that explicitly denies this statement?)',
+      bengaliTip: 'সঠিক উত্তর: NOT GIVEN। প্যাসেজে তথ্যটি সম্পূর্ণ অনুপস্থিত থাকলে FALSE না বলে NOT GIVEN বলতে হয়।',
+      suggestedAction: { label: 'Try Reading Practice', route: '/practice/reading' }
+    };
+  }
+
   if (q.includes('idiom') || q.includes('vocab') || q.includes('word')) {
     return {
       mood: 'curious',

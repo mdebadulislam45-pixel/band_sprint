@@ -272,6 +272,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   );
 
   const lastInteractionTsRef = useRef(Date.now());
+  const deepSleepEnteredAtRef = useRef<number | null>(null);
+  const deepSleepCooldownUntilRef = useRef<number>(0);
   const prevDailyGoalMetRef = useRef(dailyGoalEval.isDailyGoalMet);
   const encouragementNotifiedRef = useRef(false);
   const encouragementPromptIdxRef = useRef(0);
@@ -329,13 +331,16 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     }
   }, []);
 
+  const setPositionRef = useRef<(nextPos: BarnabyPoint, persist?: boolean) => void>(() => {});
+
   const showMicroBubble = useCallback(
     (
       text: string,
       durationMs = MICRO_BUBBLE_DURATION_MS,
-      action?: { label: string; route: string } | null
+      action?: { label: string; route: string } | null,
+      forceShow = false
     ) => {
-      if (isFocusModeActive || isBubbleCollapsedRef.current) return;
+      if (isFocusModeActive || (!forceShow && isBubbleCollapsedRef.current)) return;
       setMicroBubbleText(text);
       setMicroBubbleAction(action ?? null);
       setActiveVoiceLabel(null);
@@ -363,6 +368,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   const registerActivity = useCallback(() => {
     lastInteractionTsRef.current = Date.now();
+    deepSleepEnteredAtRef.current = null;
+    deepSleepCooldownUntilRef.current = 0;
     encouragementNotifiedRef.current = false;
     setIsInactiveOverFiveMin(false);
     setEncouragementWindowActive(false);
@@ -400,6 +407,39 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const triggerCelebrationSpinAndStars = useCallback(
     (bubbleMsg?: string, durationMs = ENERGETIC_DURATION_MS) => {
       registerActivity();
+      if (walkRafRef.current !== null) {
+        cancelAnimationFrame(walkRafRef.current);
+        walkRafRef.current = null;
+      }
+      if (phaseTimerRef.current !== null) {
+        window.clearTimeout(phaseTimerRef.current);
+        phaseTimerRef.current = null;
+      }
+      roamTargetRef.current = null;
+      isEvadingRef.current = false;
+
+      if (typeof window !== 'undefined') {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const size = effSizeRef.current || (vw < 768 ? 60 : 96);
+        const margin = vw < 768 ? 10 : 14;
+        const bottomPad = vw < 768 ? 76 : 14;
+        const minY = 76;
+        const maxX = Math.max(margin, vw - size - margin);
+        const maxY = Math.max(minY, vh - size - bottomPad);
+        const cur = livePosRef.current;
+        const clampedX = Math.round(Math.max(margin, Math.min(maxX, cur.x)));
+        const clampedY = Math.round(Math.max(minY, Math.min(maxY, cur.y)));
+        if (clampedX !== cur.x || clampedY !== cur.y) {
+          const safePt = { x: clampedX, y: clampedY };
+          livePosRef.current = safePt;
+          syncRootTransform(safePt.x, safePt.y);
+          setPositionRef.current(safePt, false);
+        }
+      }
+
+      setIsDeepSleeping(false);
+      setIsSessionBored(false);
       setAutonomousPhase('settling');
       setIsCelebrating(true);
       setIsEnergetic(true);
@@ -407,7 +447,10 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       setAffectionSignal((n) => n + 1);
       setHopSignal((n) => n + 1);
       if (bubbleMsg) {
-        showMicroBubble(bubbleMsg, Math.max(durationMs, 4000));
+        setIsBubbleCollapsed(false);
+        isBubbleCollapsedRef.current = false;
+        saveBubbleCollapsedPreference(false);
+        showMicroBubble(bubbleMsg, Math.max(durationMs, 4500), null, true);
       }
 
       if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current);
@@ -429,7 +472,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         }, settledDur);
       }
     },
-    [registerActivity, showMicroBubble, triggerLandingSquash]
+    [registerActivity, showMicroBubble, syncRootTransform, triggerLandingSquash]
   );
 
   // Only fire landing squash when Barnaby actually walked a non-zero distance
@@ -658,6 +701,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   );
 
   resetToCornerRef.current = resetToSafeCorner;
+  setPositionRef.current = setPosition;
   effSizeRef.current = effSize;
 
   // Keep livePosRef and DOM transform synced whenever pos settles or user drags
@@ -1021,12 +1065,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   useEffect(() => {
     if (typeof window === 'undefined' || isFocusModeActive || isMinimized) return;
     const onCelebrate = (e: Event) => {
-      const detail = (e as CustomEvent<{ reason?: string; durationMs?: number }>).detail;
+      const detail = (e as CustomEvent<{ reason?: string; note?: string; durationMs?: number }>)
+        .detail;
       const dur = detail?.durationMs ?? BARNABY_CELEBRATION_DURATION_MS;
-      triggerCelebrationSpinAndStars(
-        detail?.reason ? `${detail.reason}.` : 'Milestone reached.',
-        dur
-      );
+      const msg = detail?.note || (detail?.reason ? `${detail.reason}.` : 'Milestone reached.');
+      triggerCelebrationSpinAndStars(msg, dur);
     };
     const onDiagnosticSaved = () => {
       triggerCelebrationSpinAndStars(
@@ -1373,6 +1416,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
     const onWindowActivity = () => {
       lastInteractionTsRef.current = Date.now();
+      deepSleepEnteredAtRef.current = null;
+      deepSleepCooldownUntilRef.current = 0;
       encouragementNotifiedRef.current = false;
       setIsInactiveOverFiveMin((prev) => (prev ? false : prev));
       setEncouragementWindowActive((prev) => (prev ? false : prev));
@@ -1414,13 +1459,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     window.addEventListener('scroll', onWindowActivity, { passive: true });
 
     const idleCheckTimer = window.setInterval(() => {
-      const idleMs = Date.now() - lastInteractionTsRef.current;
+      const now = Date.now();
+      const idleMs = now - lastInteractionTsRef.current;
 
       if (isDragging || isDrawerOpen || isMinimized || isCelebrating || isEnergetic) return;
 
       // 5+ minutes of user inactivity -> wake Barnaby into 'encouraging' cheer mood!
       if (idleMs >= BARNABY_INACTIVITY_ENCOURAGE_MS && !encouragementNotifiedRef.current) {
         encouragementNotifiedRef.current = true;
+        deepSleepEnteredAtRef.current = null;
         setIsInactiveOverFiveMin(true);
         setIsSessionBored(false);
         setIsDeepSleeping(false);
@@ -1444,13 +1491,25 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         return;
       }
 
+      // Cap continuous sleep to a brief 18s catnap, followed by at least 45s awake with blinking eyes
       if (idleMs >= DEEP_SLEEP_IDLE_MS && idleMs < BARNABY_INACTIVITY_ENCOURAGE_MS) {
-        setIsSessionBored(false);
-        setIsDeepSleeping((prev) => (prev ? prev : true));
+        if (deepSleepEnteredAtRef.current !== null) {
+          if (now - deepSleepEnteredAtRef.current >= 18000) {
+            deepSleepEnteredAtRef.current = null;
+            deepSleepCooldownUntilRef.current = now + 45000;
+            setIsSessionBored(false);
+            setIsDeepSleeping(false);
+            setAutonomousPhase('settling');
+          }
+        } else if (now >= deepSleepCooldownUntilRef.current) {
+          deepSleepEnteredAtRef.current = now;
+          setIsSessionBored(false);
+          setIsDeepSleeping(true);
+        }
       } else if (idleMs >= BARNABY_BORED_IDLE_MS && idleMs < DEEP_SLEEP_IDLE_MS) {
         setIsSessionBored((prev) => (prev ? prev : true));
       }
-    }, 3000);
+    }, 2000);
 
     return () => {
       window.removeEventListener('pointerdown', onWindowActivity);
@@ -2076,9 +2135,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     const onSpellingSaved = () => {
       showMicroBubble('Spelling drill saved. Accurate spelling protects Band marks.', 3500);
     };
-    const onDrillCorrect = () => {
-      triggerEnergeticBurst(2000);
-      showMicroBubble('Accurate response. Keep this steady pace.', 3000);
+    const onDrillCorrect = (e: Event) => {
+      const detail = (e as CustomEvent<{ scorePct?: number; detailText?: string }>).detail;
+      if (detail?.detailText) {
+        triggerCelebrationSpinAndStars(detail.detailText, 4800);
+      } else {
+        triggerCelebrationSpinAndStars('Accurate response. Keep this steady pace.', 3600);
+      }
     };
     const onDrillMistake = () => {
       showMicroBubble('Check the distractor clue before moving to the next item.', 3500);
@@ -2180,10 +2243,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   ]);
 
   // Ambient study tips & Proactive Mistake-Aware Coaching Nudges
+  const isExplicitCelebrationActive = Boolean(
+    isCelebrating ||
+      isCelebratingSpin ||
+      isEnergetic ||
+      activePerformanceEmote?.emote === 'celebrating'
+  );
   const isSleepActive =
-    isFocusModeActive ||
-    isDeepSleeping ||
-    autonomousPhase === 'sleeping';
+    !isExplicitCelebrationActive &&
+    (isFocusModeActive || isDeepSleeping || autonomousPhase === 'sleeping');
   const isBoredActive = !isSleepActive && (autonomousPhase === 'bored' || isSessionBored);
   const isThinking =
     !isSleepActive &&
@@ -2431,20 +2499,20 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         if (cancelled) return;
         setIsBlinking(false);
         afterDone();
-      }, 300);
+      }, 350);
     };
 
     const scheduleNextBlink = (isInitial: boolean) => {
       if (cancelled) return;
-      const minMs = isInitial ? 1100 : 2400;
-      const maxMs = isInitial ? 2200 : 4400;
+      const minMs = isInitial ? 800 : 2000;
+      const maxMs = isInitial ? 1400 : 3500;
       const delayMs = Math.round(minMs + Math.random() * (maxMs - minMs));
 
       blinkStartTimerRef.current = window.setTimeout(() => {
         blinkStartTimerRef.current = null;
         if (cancelled) return;
 
-        const doDoubleBlink = Math.random() < 0.15;
+        const doDoubleBlink = Math.random() < 0.18;
         triggerSingleBlink(() => {
           if (cancelled) return;
           if (doDoubleBlink) {
@@ -3034,7 +3102,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           hopSignal={hopSignal}
                           affectionSignal={affectionSignal}
                           isAffectionate={isEnergetic || moodResolution.mood === 'happy'}
-                          isSleeping={isSleepActive && moodResolution.mood !== 'encouraging'}
+                          isSleeping={
+                            isSleepActive &&
+                            !isExplicitCelebrationActive &&
+                            moodResolution.mood !== 'encouraging'
+                          }
                           isPurring={isPurring}
                           isCelebratingSpin={shouldPlayHappySpin}
                           isEncouragingIdle={shouldPlayEncouragingIdle}

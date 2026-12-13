@@ -315,14 +315,13 @@ export function resolveBarnabyMode(params: {
   timedPaths?: ReadonlySet<string>;
 }): BarnabyMode {
   const normalized = (params.currentPath || '/').replace(/\/+$/, '') || '/';
-  if (
-    params.isActiveExam ||
-    params.globalExamActive ||
-    params.timedPaths?.has(normalized)
-  ) {
+  if (params.isActiveExam || params.globalExamActive) {
     return 'focus';
   }
   if (params.isCelebrating) return 'celebration';
+  if (params.timedPaths?.has(normalized)) {
+    return 'focus';
+  }
   if (params.isTutorHint) return 'tutor';
   if (params.isDrawerOpen) return 'companion';
   return 'ambient';
@@ -390,12 +389,19 @@ export function setBarnabyFocusMode(enabled: boolean): void {
 
 export function triggerBarnabyCelebration(reason?: string): void {
   if (typeof window === 'undefined') return;
+  const cleanNote =
+    reason === 'spoken_warmup_complete'
+      ? '60-second spoken warm-up completed successfully — fluency boosted.'
+      : reason && reason.includes('_') && !reason.includes(' ')
+      ? 'Milestone achieved — steady progress recorded.'
+      : reason;
   window.dispatchEvent(
-    new CustomEvent<{ reason?: string; durationMs: number }>(
+    new CustomEvent<{ reason?: string; note?: string; durationMs: number }>(
       BARNABY_CELEBRATION_EVENT,
       {
         detail: {
           reason,
+          note: cleanNote,
           durationMs: BARNABY_CELEBRATION_DURATION_MS,
         },
       }
@@ -455,10 +461,13 @@ export function triggerBarnabyPerformanceReaction(
     });
     const isHighBand = typeof bandScore === 'number' && bandScore >= 7.0;
     const isHighPct = typeof scorePct === 'number' && scorePct >= 75;
+    const hasAnyCorrect =
+      (typeof scorePct === 'number' && scorePct > 0) ||
+      (typeof bandScore === 'number' && bandScore >= 4.0);
     const isSolidBand = typeof bandScore === 'number' && bandScore >= 6.0;
     const isSolidPct = typeof scorePct === 'number' && scorePct >= 55;
 
-    if (newPersonalBest || isHighBand || isHighPct) {
+    if (newPersonalBest || isHighBand || isHighPct || hasAnyCorrect) {
       emote = 'celebrating';
       intensity = 'high';
       const metric =
@@ -523,11 +532,16 @@ export function triggerBarnabyPerformanceReaction(
     }
   }
 
+  if (emote === 'celebrating') {
+    triggerBarnabyCelebration(message);
+  }
+
   triggerBarnabyEmote({
     emote,
     lab,
     message,
     intensity,
+    durationMs: emote === 'celebrating' ? 4800 : undefined,
   });
 
   return emote;

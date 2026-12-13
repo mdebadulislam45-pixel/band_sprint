@@ -1,17 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ArrowLeft,
   Search,
   Volume2,
   VolumeX,
   MessageSquare,
-  Sparkles,
-  CheckCircle2,
   Copy,
   Check,
   Filter,
   X,
-  RotateCcw,
   BookOpen
 } from 'lucide-react';
 import { RICH_PHRASES_DATABASE } from '../../data/richVocabulary';
@@ -19,6 +16,7 @@ import { BAND_7_9_PHRASES_AND_IDIOMS } from '../../data/band7to9PhrasesAndIdioms
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
+import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from '../vocab/LexicalTopicPackGrid';
 
 interface UsefulPhrasesPageProps {
   onBack: () => void;
@@ -98,6 +96,8 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
   }, []);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [hasOpenedPack, setHasOpenedPack] = useState<boolean>(false);
+  const [packSearchQuery, setPackSearchQuery] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedPhrase, setSelectedPhrase] = useState<PhraseItem | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -117,11 +117,39 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
     'Comparison'
   ];
 
+  const categoryMatch = (phraseCat: string, selectedCat: string) =>
+    selectedCat === 'All' ||
+    phraseCat.toLowerCase().includes(selectedCat.toLowerCase()) ||
+    selectedCat.toLowerCase().includes(phraseCat.toLowerCase());
+
+  const packs: LexicalTopicPack[] = useMemo(() => {
+    const q = packSearchQuery.trim().toLowerCase();
+    return categories
+      .map((cat) => {
+        const items = combinedPhrases.filter((p) => categoryMatch(p.category, cat));
+        const meta =
+          cat === 'All'
+            ? {
+                description: 'Complete library of IELTS discourse markers, opinion openers, and connectors.',
+                iconKey: 'all' as const
+              }
+            : resolveLexicalTopicMeta(cat);
+        return {
+          id: cat,
+          title: cat === 'All' ? 'All Useful Phrases' : cat,
+          description: meta.description,
+          iconKey: meta.iconKey,
+          primaryCountLabel: `${items.length} phrases`,
+          secondaryCountLabel: `${items.length} UK audio`,
+          _count: items.length
+        };
+      })
+      .filter((p) => p._count > 0)
+      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
+  }, [combinedPhrases, packSearchQuery]);
+
   const filteredPhrases = combinedPhrases.filter((p) => {
-    const matchCategory =
-      selectedCategory === 'All' ||
-      p.category.toLowerCase().includes(selectedCategory.toLowerCase()) ||
-      selectedCategory.toLowerCase().includes(p.category.toLowerCase());
+    const matchCategory = categoryMatch(p.category, selectedCategory);
 
     const q = searchQuery.trim().toLowerCase();
     const matchSearch =
@@ -132,6 +160,8 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
 
     return matchCategory && matchSearch;
   });
+
+  const isPackBrowserView = !hasOpenedPack && !searchQuery.trim() && selectedCategory === 'All';
 
   const handlePlayVoice = (item: PhraseItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -159,35 +189,67 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
       {/* Top Bar with Back Button */}
       <div className="flex items-center justify-between gap-3">
         <button
-          onClick={onBack}
-          className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
+          onClick={
+            isPackBrowserView
+              ? onBack
+              : () => {
+                  setHasOpenedPack(false);
+                  setSelectedCategory('All');
+                  setSearchQuery('');
+                  soundManager.playBeep(560, 0.04);
+                }
+          }
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Learn</span>
+          <span>{isPackBrowserView ? 'Learn' : 'All Phrase Packs'}</span>
         </button>
 
         <div className="text-right">
-          <div className="text-xs font-bold text-slate-900 font-mono">USEFUL PHRASES</div>
-          <div className="text-[10px] text-slate-400">{filteredPhrases.length} Items Available</div>
+          <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">USEFUL PHRASES</div>
+          <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">
+            {isPackBrowserView ? `${combinedPhrases.length} Phrases · ${packs.length} Packs` : `${filteredPhrases.length} Items`}
+          </div>
         </div>
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-5 sm:p-6 rounded-3xl shadow-sm border border-blue-800/50">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-[10px] font-mono font-bold">
+      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-5 sm:p-6 rounded-2xl shadow-sm border border-blue-800/50">
+        <div className="flex items-center gap-2 mb-1 text-xs font-mono">
+          <span className="text-blue-300 font-bold uppercase tracking-wider">
             BAND 7–9 DISCOURSE
           </span>
-          <span className="text-[11px] text-blue-200">🇬🇧 British Pronunciation</span>
+          <span className="text-white/40">·</span>
+          <span className="text-blue-200">🇬🇧 British Pronunciation</span>
         </div>
-        <h1 className="text-xl sm:text-2xl font-black text-white">
+        <h1 className="font-display text-xl sm:text-2xl font-bold text-white">
           IELTS Useful Phrases Lab
         </h1>
-        <p className="text-xs text-blue-100 mt-1 max-w-xl">
+        <p className="text-xs sm:text-sm text-blue-100/90 mt-1 max-w-xl">
           High-yield connective phrases, opinion expressions, discourse markers, and natural discussion openers for Speaking and Writing.
         </p>
       </div>
 
+      {isPackBrowserView ? (
+        <LexicalTopicPackGrid
+          heading="Choose a Phrase Pack"
+          subtitle="Pick a Speaking or Essay discourse pack and click Start to explore examples and Bangla nuances."
+          packs={packs}
+          searchQuery={packSearchQuery}
+          onSearchChange={setPackSearchQuery}
+          searchPlaceholder="Search phrase packs..."
+          onBrowseAll={() => {
+            setSelectedCategory('All');
+            setHasOpenedPack(true);
+          }}
+          browseAllLabel={`Browse All (${combinedPhrases.length})`}
+          onStartPack={(pack) => {
+            setSelectedCategory(pack.id);
+            setHasOpenedPack(true);
+          }}
+        />
+      ) : (
+        <>
       {/* Search Bar */}
       <div className="relative">
         <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -196,12 +258,12 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search phrase in English or Bengali (e.g. In the long run, তীব্র বৈপরীত্যে, In my opinion)..."
-          className="w-full pl-9 pr-9 py-2.5 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white shadow-2xs"
+          className="w-full min-h-[44px] pl-9 pr-9 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0F4C45] bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1]"
         />
         {searchQuery && (
           <button
             onClick={() => setSearchQuery('')}
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -224,10 +286,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                   setSelectedCategory(cat);
                   soundManager.playBeep(600, 0.04);
                 }}
-                className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition border ${
+                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
                   isActive
                     ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
                 }`}
               >
                 {cat}
@@ -243,7 +305,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           <div
             key={item.id}
             onClick={() => setSelectedPhrase(item)}
-            className="p-4 rounded-2xl bg-white border border-slate-200 hover:border-blue-400 hover:shadow-xs transition cursor-pointer flex flex-col justify-between space-y-3 group"
+            className="p-4 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-blue-400 transition cursor-pointer flex flex-col justify-between space-y-3 group"
           >
             <div className="space-y-2">
               <div className="flex items-start justify-between gap-2">
@@ -254,7 +316,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                 <div className="flex items-center gap-1">
                   <button
                     onClick={(e) => handlePlayVoice(item, e)}
-                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 transition"
+                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 transition cursor-pointer"
                     title="Listen in British English"
                   >
                     {playingId === item.id ? (
@@ -266,7 +328,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
 
                   <button
                     onClick={(e) => handleCopy(item.phrase, item.id, e)}
-                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
                     title="Copy phrase"
                   >
                     {copiedId === item.id ? (
@@ -279,10 +341,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
               </div>
 
               <div>
-                <h3 className="text-sm font-black text-slate-900 group-hover:text-blue-700 transition">
+                <h3 className="text-sm font-black text-slate-900 dark:text-[#EEF3F1] group-hover:text-blue-700 dark:group-hover:text-blue-400 transition">
                   {item.phrase}
                 </h3>
-                <p className="text-xs font-bold text-emerald-800 dark:text-emerald-700 mt-0.5 font-bengali leading-relaxed">
+                <p className="text-xs font-bold text-emerald-800 dark:text-emerald-400 mt-0.5 font-bengali leading-relaxed">
                   বাংলা অর্থ: {item.meaning_bn}
                 </p>
               </div>
@@ -295,14 +357,14 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                 compact={true}
               />
 
-              <p className="text-xs text-slate-500 italic bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+              <p className="text-xs text-slate-600 dark:text-[#96B0AC] italic bg-slate-50 dark:bg-[#0B1716] p-2.5 rounded-xl border border-slate-100 dark:border-[#1E3330]">
                 "{item.example}"
               </p>
             </div>
 
-            <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 text-xs">
-              <span className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 font-bold text-[11px] font-bengali flex items-center gap-1 transition">
-                <BookOpen className="w-3.5 h-3.5 text-blue-700" />
+            <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-[#1E3330] text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 text-blue-900 dark:text-blue-300 font-bold text-[11px] font-bengali flex items-center gap-1 transition">
+                <BookOpen className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                 <span>বিস্তারিত অর্থ ও পরীক্ষার টিপস দেখুন →</span>
               </span>
             </div>
@@ -311,10 +373,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
       </div>
 
       {filteredPhrases.length === 0 && (
-        <div className="p-10 text-center bg-white rounded-3xl border border-slate-200 space-y-3">
+        <div className="p-10 text-center bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] space-y-3">
           <MessageSquare className="w-8 h-8 text-slate-400 mx-auto" />
-          <h3 className="text-sm font-bold text-slate-800">No phrases found</h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-[#EEF3F1]">No phrases found</h3>
+          <p className="text-xs text-slate-500 dark:text-[#96B0AC] max-w-sm mx-auto">
             Try adjusting your search query or reset the category filter to view more IELTS phrases.
           </p>
           <button
@@ -322,11 +384,13 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
               setSearchQuery('');
               setSelectedCategory('All');
             }}
-            className="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs"
+            className="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs cursor-pointer"
           >
             Reset Filters
           </button>
         </div>
+      )}
+        </>
       )}
 
       {/* Phrase Details Modal - Light-themed, accessible, mobile-first, zero blanking */}

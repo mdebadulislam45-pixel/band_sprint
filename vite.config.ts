@@ -19,7 +19,8 @@ export default defineConfig({
       'react-dom',
       'react-dom/client',
       'react/jsx-runtime',
-      'react/jsx-dev-runtime'
+      'react/jsx-dev-runtime',
+      'scheduler'
     ]
   },
   optimizeDeps: {
@@ -31,12 +32,17 @@ export default defineConfig({
       'react-dom/client',
       'react/jsx-runtime',
       'react/jsx-dev-runtime',
+      'scheduler',
       'framer-motion',
       'lucide-react',
       'canvas-confetti',
       'idb',
       'recharts',
       'three',
+      'three/examples/jsm/controls/OrbitControls.js',
+      'three/examples/jsm/environments/RoomEnvironment.js',
+      'three/addons/environments/RoomEnvironment.js',
+      'pdfjs-dist',
       'firebase/app',
       'firebase/auth',
       'firebase/firestore'

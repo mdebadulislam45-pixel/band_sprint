@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { withBarnabyThinking } from '../utils/barnabyStateEngine';
+import { VERIFIED_PUBLIC_DRILLS_SEED } from '../data/verifiedPublicDrillsSeed';
 
 let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
 async function loadPdfJs() {
@@ -165,10 +166,29 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+function mergeWithPublicSeed(
+  localItems: VerifiedQuestionSet[],
+  cloudItems: VerifiedQuestionSet[] = []
+): VerifiedQuestionSet[] {
+  const byId = new Map<string, VerifiedQuestionSet>();
+  for (const item of VERIFIED_PUBLIC_DRILLS_SEED) {
+    byId.set(item.id, item);
+  }
+  for (const item of localItems) {
+    byId.set(item.id, item);
+  }
+  for (const item of cloudItems) {
+    byId.set(item.id, item);
+  }
+  return Array.from(byId.values()).sort((a, b) =>
+    String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+  );
+}
+
 export async function fetchSharedVerifiedQuestions(): Promise<VerifiedQuestionSet[]> {
   const localItems = readLocalVerifiedCache();
   if (!auth?.currentUser) {
-    return localItems.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return mergeWithPublicSeed(localItems);
   }
 
   try {
@@ -185,20 +205,17 @@ export async function fetchSharedVerifiedQuestions(): Promise<VerifiedQuestionSe
       _isCloudSynced: true
     }));
 
-    // Merge cloud items with any offline/local-only generated items
-    const byId = new Map<string, VerifiedQuestionSet>();
-    for (const item of localItems) {
-      byId.set(item.id, item);
-    }
-    for (const item of cloudItems) {
-      byId.set(item.id, item);
-    }
-
-    const merged = Array.from(byId.values()).sort((a, b) =>
-      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    // Preserve local user-generated items + public seed + cloud items
+    const nonSeedCached = new Map<string, VerifiedQuestionSet>();
+    for (const item of localItems) nonSeedCached.set(item.id, item);
+    for (const item of cloudItems) nonSeedCached.set(item.id, item);
+    writeLocalVerifiedCache(
+      Array.from(nonSeedCached.values()).sort((a, b) =>
+        String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+      )
     );
-    writeLocalVerifiedCache(merged);
-    return merged;
+
+    return mergeWithPublicSeed(localItems, cloudItems);
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
     const isTransient =
@@ -211,10 +228,10 @@ export async function fetchSharedVerifiedQuestions(): Promise<VerifiedQuestionSe
       try {
         handleFirestoreError(err, OperationType.LIST, 'verifiedQuestions');
       } catch {
-        // Fall back gracefully to local cache so UI stays responsive
+        // Fall back gracefully to local cache + public seed so UI stays responsive
       }
     }
-    return localItems.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return mergeWithPublicSeed(localItems);
   }
 }
 

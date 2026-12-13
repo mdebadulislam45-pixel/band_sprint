@@ -551,9 +551,9 @@ body.bandsprint-fullscreen-active {
 @keyframes barnaby-eyelid-blink {
   0%, 100% {
     opacity: 0;
-    transform: scaleY(0.12);
+    transform: scaleY(0.14);
   }
-  26%, 64% {
+  14%, 80% {
     opacity: 1;
     transform: scaleY(1);
   }
@@ -956,55 +956,46 @@ body.bandsprint-fullscreen-active {
 .barnaby-rig-breathe {
   animation: barnaby-dragon-breathe 3.8s ease-in-out infinite;
   transform-origin: 50% 82%;
-  will-change: transform;
 }
 
 .barnaby-rig-breathe-slow {
   animation: barnaby-dragon-breathe 5.2s ease-in-out infinite;
   transform-origin: 50% 82%;
-  will-change: transform;
 }
 
 .barnaby-rig-blink {
-  animation: barnaby-dragon-blink 0.22s cubic-bezier(0.4, 0, 0.2, 1) 1 both;
+  animation: barnaby-dragon-blink 0.28s cubic-bezier(0.4, 0, 0.2, 1) 1 both;
   transform-origin: center;
-  will-change: transform;
 }
 
 .barnaby-eyelid-blink {
-  animation: barnaby-eyelid-blink 0.28s cubic-bezier(0.32, 0, 0.22, 1) 1 both;
-  transform-origin: 50% 10%;
-  will-change: transform, opacity;
+  animation: barnaby-eyelid-blink 0.32s cubic-bezier(0.28, 0, 0.2, 1) 1 both;
+  transform-origin: 50% 8%;
 }
 
 .barnaby-natural-breathe {
   animation: barnaby-natural-breathe 4.8s ease-in-out infinite;
   transform-origin: 50% 82%;
-  will-change: transform;
 }
 
 .barnaby-natural-ear-twitch {
   animation: barnaby-natural-ear-twitch 0.9s ease-in-out 1 both;
   transform-origin: 50% 65%;
-  will-change: transform;
 }
 
 .barnaby-natural-head-tilt {
   animation: barnaby-natural-head-tilt 2.2s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
   transform-origin: 50% 68%;
-  will-change: transform;
 }
 
 .barnaby-natural-weight-shift {
   animation: barnaby-natural-weight-shift 1.9s ease-in-out 1 both;
   transform-origin: 50% 92%;
-  will-change: transform;
 }
 
 .barnaby-natural-stretch {
   animation: barnaby-natural-stretch 1.45s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
   transform-origin: 50% 92%;
-  will-change: transform;
 }
 
 .barnaby-lens-shimmer {
@@ -1067,18 +1058,14 @@ body.bandsprint-fullscreen-active {
   transform-origin: 126px 192px;
 }
 
-/* CSS-variable-driven GPU cursor gaze tracking for Barnaby's head & 3D studio stage */
+/* CSS-variable-driven 2D cursor gaze tracking (avoids Chromium 3D perspective bitmap downsampling) */
 .barnaby-rig-look-head {
   transform-origin: 50% 42%;
-  transform: perspective(560px)
-    translate3d(var(--barnaby-gaze-x, 0px), var(--barnaby-gaze-y, 0px), 0)
-    rotateX(var(--barnaby-gaze-rot-x, 0deg))
-    rotateY(var(--barnaby-gaze-rot-y, 0deg))
+  transform: translate3d(var(--barnaby-gaze-x, 0px), var(--barnaby-gaze-y, 0px), 0)
     rotate(var(--barnaby-gaze-rotate, 0deg))
     scaleX(var(--barnaby-gaze-flip-x, 1))
     scale(var(--barnaby-gaze-scale, 1));
   transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
 }
 
 [data-renderer="studio-3d-cat-badge"] .barnaby-rig-look-head,
@@ -1142,45 +1129,37 @@ body.bandsprint-fullscreen-active {
 .barnaby-rig-ponder {
   animation: barnaby-rig-ponder 2.8s ease-in-out infinite;
   transform-origin: 50% 62%;
-  will-change: transform;
 }
 
 .barnaby-rig-idle-breathe {
   animation: barnaby-rig-idle-breathe 4.4s ease-in-out infinite;
   transform-origin: 50% 88%;
-  will-change: transform;
 }
 
 .barnaby-rig-sleep-breathe {
   animation: barnaby-rig-sleep-breathe 5.0s ease-in-out infinite;
   transform-origin: 50% 82%;
-  will-change: transform;
 }
 
 .barnaby-rig-hover-float {
   animation: barnaby-rig-hover-float 2.6s ease-in-out infinite;
   transform-origin: 50% 65%;
-  will-change: transform;
 }
 
 .barnaby-rig-ear-left {
   animation: barnaby-rig-ear-left 4.8s ease-in-out infinite;
-  will-change: transform;
 }
 
 .barnaby-rig-ear-right {
   animation: barnaby-rig-ear-right 5.6s ease-in-out infinite;
-  will-change: transform;
 }
 
 .barnaby-rig-cat-tail {
   animation: barnaby-rig-cat-tail 3.8s ease-in-out infinite;
-  will-change: transform;
 }
 
 .barnaby-rig-cat-tail-happy {
   animation: barnaby-rig-cat-tail-happy 2.1s ease-in-out infinite;
-  will-change: transform;
 }
 
 .barnaby-rig-zzz {
@@ -1193,23 +1172,21 @@ body.bandsprint-fullscreen-active {
 }
 
 /* Dual-polarity silhouette contrast for transparent Barnaby sprites:
- * - Deep indigo-plum 1px contour separates light fur/cheeks from white pages
+ * - Deep indigo-plum contour separates light fur/cheeks from white pages
  * - Soft warm amber-gold rim separates his emerald jacket from dark green cards & dimmed overlays (no white halo)
  * - Grounded drop shadow adds crisp 3D depth across every dashboard surface */
 .barnaby-silhouette-contrast {
   filter:
-    drop-shadow(0 0 1px rgba(24, 15, 44, 0.94))
-    drop-shadow(0 0 1.4px rgba(24, 15, 44, 0.58))
-    drop-shadow(0 0 2.6px rgba(246, 198, 86, 0.72))
-    drop-shadow(0 6px 12px rgba(10, 22, 21, 0.36));
+    drop-shadow(0 0 0.8px rgba(24, 15, 44, 0.94))
+    drop-shadow(0 0 2px rgba(246, 198, 86, 0.72))
+    drop-shadow(0 5px 10px rgba(10, 22, 21, 0.34));
 }
 
 .dark .barnaby-silhouette-contrast {
   filter:
-    drop-shadow(0 0 1px rgba(18, 12, 34, 0.96))
-    drop-shadow(0 0 1.4px rgba(18, 12, 34, 0.65))
-    drop-shadow(0 0 2.8px rgba(248, 206, 98, 0.80))
-    drop-shadow(0 7px 14px rgba(0, 0, 0, 0.62));
+    drop-shadow(0 0 0.85px rgba(18, 12, 34, 0.96))
+    drop-shadow(0 0 2.2px rgba(248, 206, 98, 0.80))
+    drop-shadow(0 6px 12px rgba(0, 0, 0, 0.58));
 }
 
 /* Explicit pause control during active exams or demonstrations */
