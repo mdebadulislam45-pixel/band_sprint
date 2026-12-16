@@ -2,6 +2,7 @@ import { audioService, IELTS_SPEAKERS, SpeakerDefinition, DialogueLine } from '.
 import { audioManager } from '../services/AudioManager';
 import {
   selectBestDeviceMaleVoice,
+  selectBestDeviceFemaleVoice,
   getPreferredVoiceGender,
   getPreferredAccent,
   getPreferredStudioSpeakerId,
@@ -33,6 +34,18 @@ export interface SpeakOptions {
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err?: any) => void;
+  onBoundary?: (charIndex: number, elapsedTime?: number) => void;
+}
+
+/**
+ * Checks whether the browser supports the native Web Speech API (speechSynthesis).
+ */
+export function isWebSpeechSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined'
+  );
 }
 
 /**
@@ -40,6 +53,126 @@ export interface SpeakOptions {
  */
 export function stopSpeech(): void {
   audioManager.stopAll();
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore browser speechSynthesis cancel quirks
+    }
+  }
+}
+
+/**
+ * Speaks a word or short phrase directly using the browser's Web Speech API
+ * (`window.speechSynthesis` + `SpeechSynthesisUtterance`), preferring British `en-GB`
+ * voices and falling back to studio TTS only when Web Speech API is unavailable.
+ */
+export function speakWithWebSpeech(text: string, options: SpeakOptions = {}): boolean {
+  const cleanText = text.replace(/[\u0980-\u09FF]+/g, '').trim();
+  if (!cleanText) {
+    options.onEnd?.();
+    return false;
+  }
+
+  if (!isWebSpeechSupported()) {
+    speakBritish(cleanText, options);
+    return false;
+  }
+
+  audioManager.stopAll();
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      const synth = window.speechSynthesis;
+      if (synth.speaking || synth.pending || synth.paused) {
+        if (synth.paused) {
+          synth.resume();
+        }
+        synth.cancel();
+      }
+    } catch {
+      // Ignore browser speechSynthesis cancel quirks
+    }
+  }
+
+  const gender = options.gender || getPreferredVoiceGender();
+  const selection =
+    gender === 'female' ? selectBestDeviceFemaleVoice() : selectBestDeviceMaleVoice();
+  const chosenVoice = selection.voice;
+
+  const utterance = new SpeechSynthesisUtterance(cleanText);
+  if (chosenVoice) {
+    utterance.voice = chosenVoice;
+    utterance.lang = chosenVoice.lang || 'en-GB';
+  } else {
+    utterance.lang = 'en-GB';
+  }
+
+  const requestedRate = typeof options.rate === 'number' && isFinite(options.rate)
+    ? Math.max(0.55, Math.min(1.3, options.rate))
+    : 0.94;
+  utterance.rate = requestedRate;
+  utterance.pitch =
+    typeof options.pitch === 'number' && isFinite(options.pitch) ? options.pitch : 1.0;
+
+  let settled = false;
+  const wordCount = cleanText.split(/\s+/).length;
+  const safetyTimeoutMs = Math.max(4500, wordCount * 900 + 2500);
+  const safetyTimer = window.setTimeout(() => {
+    if (!settled) {
+      settled = true;
+      options.onEnd?.();
+    }
+  }, safetyTimeoutMs);
+
+  const finish = (cb?: () => void) => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(safetyTimer);
+    cb?.();
+  };
+
+  utterance.onstart = () => {
+    if (!settled) {
+      options.onStart?.();
+    }
+  };
+
+  if (options.onBoundary) {
+    utterance.onboundary = (ev: SpeechSynthesisEvent) => {
+      if (!settled && typeof ev.charIndex === 'number') {
+        options.onBoundary?.(ev.charIndex, ev.elapsedTime);
+      }
+    };
+  }
+
+  utterance.onend = () => {
+    finish(options.onEnd);
+  };
+
+  utterance.onerror = (err) => {
+    finish(() => {
+      if (options.onError) {
+        options.onError(err);
+      } else {
+        options.onEnd?.();
+      }
+    });
+  };
+
+  try {
+    const synth = window.speechSynthesis;
+    if (synth.paused) {
+      synth.resume();
+    }
+    synth.speak(utterance);
+    return true;
+  } catch (err) {
+    finish(() => options.onError?.(err));
+    return false;
+  }
 }
 
 /**

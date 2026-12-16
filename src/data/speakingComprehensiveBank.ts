@@ -566,3 +566,18 @@ CONTEMPORARY_PART2_ADDITIONS.forEach((card) => {
   );
 });
 
+const CONTEMPORARY_PART3_ADDITIONS: Array<{ topic: string; q: string }> = [
+  { topic: 'Public Libraries & Digital Access', q: 'Do free municipal libraries still justify heavy public funding in an era where most books can be downloaded instantly?' },
+  { topic: 'Scientific Discoveries & Ethics', q: 'Should publicly funded scientific discoveries remain open-access globally rather than being locked behind commercial patents?' },
+  { topic: 'Local Artisans & Retail Chains', q: 'What social and cultural atmosphere does a neighbourhood lose when independent family shops are replaced by multinational chains?' },
+  { topic: 'Noise Pollution & Urban Health', q: 'Should city governments treat chronic traffic and construction noise as a public health priority alongside air pollution?' },
+  { topic: 'Self-Directed Skill Learning', q: 'Will employers eventually value verifiable self-taught portfolios just as highly as traditional four-year university degrees?' },
+  { topic: 'Environmental Documentaries & Action', q: 'Why do emotionally compelling wildlife documentaries often fail to produce lasting changes in everyday consumer behaviour?' }
+];
+
+CONTEMPORARY_PART3_ADDITIONS.forEach((item, idx) => {
+  PART_3_DISCUSSION_BANK.push(
+    makeQ(`spk_p3_b26_${idx + 1}`, 3, item.topic, item.q, 'part3_discussion', { diff: 'hard' })
+  );
+});
+

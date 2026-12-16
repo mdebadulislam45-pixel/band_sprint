@@ -11,10 +11,12 @@ import {
   ExternalLink,
   HelpCircle,
   Clock,
-  ArrowRight
+  ArrowRight,
+  Loader2
 } from 'lucide-react';
 import { roundIELTSBand } from '../../utils/cdieltsEvaluationEngine';
 import { calculateFourSkillOverallBand } from '../../utils/ieltsBandConversion';
+import { exportScorecardPdf } from '../../utils/pdfExport';
 
 export interface TRFScoreData {
   candidateName: string;
@@ -56,6 +58,7 @@ export const SprintTRFModal: React.FC<SprintTRFModalProps> = ({
   onLaunchOSR
 }) => {
   const printRef = useRef<HTMLDivElement | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = React.useState(false);
 
   if (!isOpen) return null;
 
@@ -160,6 +163,55 @@ export const SprintTRFModal: React.FC<SprintTRFModalProps> = ({
     window.print();
   };
 
+  const handleDownloadPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await exportScorecardPdf({
+        reportTitle: isCompleteFourSkillAssessment
+          ? 'Practice Test Report Form (4-Skill)'
+          : 'Practice Assessment Report (Partial)',
+        subtitle: `Practice Ref: ${practiceRefNumber} | Date: ${testDate} | Centre: ${centerNumber}`,
+        referenceId: practiceRefNumber,
+        generatedDate: testDate,
+        candidateName,
+        candidateEmailOrId: `Candidate #${candidateId}`,
+        examMode: data.testType || 'Academic',
+        overallBand,
+        cefrLabel: cefr.label,
+        summaryText: cefr.desc,
+        skills: [
+          {
+            label: 'Listening',
+            band: isListeningCompleted ? lBand ?? (data.listeningBand === 0 ? 0 : null) : null,
+            allowZero: true,
+            note: isListeningCompleted ? 'Evaluated' : 'Omitted'
+          },
+          {
+            label: 'Reading',
+            band: isReadingCompleted ? rBand ?? (data.readingBand === 0 ? 0 : null) : null,
+            allowZero: true,
+            note: isReadingCompleted ? 'Evaluated' : 'Omitted'
+          },
+          {
+            label: 'Writing',
+            band: isWritingCompleted ? wBand : null,
+            allowZero: false,
+            note: isWritingCompleted ? 'Task 1 & 2' : 'Omitted'
+          },
+          {
+            label: 'Speaking',
+            band: isSpeakingCompleted ? sBand : null,
+            allowZero: false,
+            note: isSpeakingCompleted ? 'Parts 1-3' : 'Omitted'
+          }
+        ]
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static">
       <div className="bg-white text-slate-900 w-full max-w-4xl border-4 border-slate-900 shadow-2xl overflow-hidden flex flex-col my-auto print:border-none print:shadow-none print:max-w-none">
@@ -176,12 +228,23 @@ export const SprintTRFModal: React.FC<SprintTRFModalProps> = ({
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isExportingPdf}
+              className="px-3 py-1 bg-[#F4A62A] hover:bg-[#D0891F] text-[#0E1F1E] font-bold text-xs uppercase flex items-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-60"
+              title="Download Practice Test Report Form as PDF"
+            >
+              {isExportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>{isExportingPdf ? 'Exporting...' : 'Download PDF'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrint}
               className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase flex items-center gap-1.5 cursor-pointer shadow-sm"
-              title="Print practice Test Report Form or Save as PDF"
+              title="Print practice Test Report Form"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save PDF</span>
+              <span>Print</span>
             </button>
             <button
               onClick={onClose}

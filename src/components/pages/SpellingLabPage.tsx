@@ -12,7 +12,11 @@ import {
   ChevronRight,
   List,
   Eye,
-  X
+  X,
+  Mic,
+  MicOff,
+  Headphones,
+  RotateCcw
 } from 'lucide-react';
 import {
   IELTS_SPELLING_TRAPS,
@@ -23,17 +27,28 @@ import {
   SpellingCategory,
   SpellingTrapItem
 } from '../../data/ieltsSpellingData';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakBritish, speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import {
   loadSpellingProgress,
   saveSpellingProgress
 } from '../../utils/spellingProgressStore';
 import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
+import {
+  LexicalTopicPackGrid,
+  LexicalTopicPack,
+  resolveLexicalTopicMeta
+} from '../vocab/LexicalTopicPackGrid';
+import { SoundWaveIndicator } from '../audio/SoundWaveIndicator';
+import {
+  evaluateShadowingAttempt,
+  type ShadowingPracticeEvaluation
+} from '../../utils/scoringIntegrity';
 
 interface SpellingLabPageProps {
   onBack: () => void;
   onShowToast: (msg: string) => void;
+  onOpenShadowing?: (sentence: string, topic?: string) => void;
 }
 
 const CATEGORIES: Array<'All' | SpellingCategory> = [
@@ -47,10 +62,16 @@ const CATEGORIES: Array<'All' | SpellingCategory> = [
 
 const WORDS_PER_PAGE = 24;
 
-export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShowToast }) => {
+export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
+  onBack,
+  onShowToast,
+  onOpenShadowing
+}) => {
   const [deckMode, setDeckMode] = useState<'all' | 'listening1200' | 'core'>('listening1200');
   const [selectedCategory, setSelectedCategory] = useState<'All' | SpellingCategory>('All');
   const [selectedListeningTopic, setSelectedListeningTopic] = useState<string>('All');
+  const [hasOpenedPack, setHasOpenedPack] = useState(false);
+  const [packSearchQuery, setPackSearchQuery] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeWordIndex, setActiveWordIndex] = useState(0);
   const [userSpellingInput, setUserSpellingInput] = useState('');
@@ -75,7 +96,28 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
   });
   const [browserOpen, setBrowserOpen] = useState(false);
   const [browserPage, setBrowserPage] = useState(0);
+  const [speakingWordId, setSpeakingWordId] = useState<string | null>(null);
+  const [isPlayingPageAudio, setIsPlayingPageAudio] = useState(false);
+  const [isSpeakingShadowModel, setIsSpeakingShadowModel] = useState(false);
+  const [isShadowRecording, setIsShadowRecording] = useState(false);
+  const [shadowTranscript, setShadowTranscript] = useState('');
+  const [shadowEval, setShadowEval] = useState<ShadowingPracticeEvaluation | null>(null);
   const correctStreakRef = useRef(0);
+  const pagePlaybackRunRef = useRef(0);
+  const browserItemRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const shadowRecRef = useRef<any>(null);
+  const shadowTranscriptRef = useRef('');
+  const shadowStartRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      pagePlaybackRunRef.current += 1;
+      stopSpeech();
+      try {
+        shadowRecRef.current?.abort();
+      } catch {}
+    };
+  }, []);
 
   useEffect(() => {
     const handleCloudSync = () => {
@@ -149,8 +191,18 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
   );
 
   const resetCardState = () => {
+    pagePlaybackRunRef.current += 1;
     stopSpeech();
+    try {
+      shadowRecRef.current?.abort();
+    } catch {}
     setIsDictating(false);
+    setIsPlayingPageAudio(false);
+    setSpeakingWordId(null);
+    setIsSpeakingShadowModel(false);
+    setIsShadowRecording(false);
+    setShadowTranscript('');
+    setShadowEval(null);
     setShowAnswer(false);
     setShowHint(false);
     setUserSpellingInput('');
@@ -161,8 +213,135 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
     setActiveWordIndex(idx);
   };
 
+  const spellingPacks: LexicalTopicPack[] = useMemo(() => {
+    const q = packSearchQuery.trim().toLowerCase();
+    const packs: LexicalTopicPack[] = [];
+
+    if (deckMode === 'listening1200') {
+      const listeningItems = IELTS_SPELLING_TRAPS.filter((w) => w.isListening1200);
+      const totalMastered = listeningItems.filter((w) => studiedWords[w.id] === 'correct').length;
+
+      packs.push({
+        id: '__ALL__',
+        title: 'All 1,200 Listening Words',
+        description:
+          'Complete 37-topic official IELTS Listening spelling deck with British dictation and Bangla clues.',
+        iconKey: 'all',
+        primaryCountLabel: `${listeningItems.length} words`,
+        secondaryCountLabel: `${listeningItems.length} UK audio`,
+        tertiaryCountLabel: totalMastered > 0 ? `${totalMastered} mastered` : undefined
+      });
+
+      const byTopic = new Map<string, SpellingTrapItem[]>();
+      for (const item of listeningItems) {
+        const topicName = item.listeningCategory || 'Essential IELTS Exam Terms';
+        const arr = byTopic.get(topicName);
+        if (arr) {
+          arr.push(item);
+        } else {
+          byTopic.set(topicName, [item]);
+        }
+      }
+
+      for (const topicName of LISTENING_1200_CATEGORIES) {
+        const items = byTopic.get(topicName) || [];
+        if (items.length === 0) continue;
+        const mastered = items.filter((w) => studiedWords[w.id] === 'correct').length;
+        const meta = resolveLexicalTopicMeta(topicName);
+        packs.push({
+          id: topicName,
+          title: topicName,
+          description: meta.description,
+          iconKey: meta.iconKey,
+          primaryCountLabel: `${items.length} words`,
+          secondaryCountLabel: `${items.length} UK audio`,
+          tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined
+        });
+      }
+    } else {
+      const sourceItems =
+        deckMode === 'core'
+          ? IELTS_SPELLING_TRAPS.filter((w) => w.isCoreTrap)
+          : IELTS_SPELLING_TRAPS;
+      const totalMastered = sourceItems.filter((w) => studiedWords[w.id] === 'correct').length;
+
+      packs.push({
+        id: '__ALL__',
+        title:
+          deckMode === 'core'
+            ? `Top ${CORE_SPELLING_TRAPS_COUNT} Spelling Traps`
+            : 'Complete Spelling Bank',
+        description:
+          deckMode === 'core'
+            ? 'The highest-risk examiner spelling traps across Listening and Writing.'
+            : 'Every BandSprint academic and everyday word trained for exact British spelling.',
+        iconKey: 'all',
+        primaryCountLabel: `${sourceItems.length} words`,
+        secondaryCountLabel: `${sourceItems.length} UK audio`,
+        tertiaryCountLabel: totalMastered > 0 ? `${totalMastered} mastered` : undefined
+      });
+
+      for (const cat of CATEGORIES) {
+        if (cat === 'All') continue;
+        const items = sourceItems.filter((w) => w.category === cat);
+        if (items.length === 0) continue;
+        const mastered = items.filter((w) => studiedWords[w.id] === 'correct').length;
+        const meta = resolveLexicalTopicMeta(cat);
+        packs.push({
+          id: cat,
+          title: cat,
+          description: meta.description,
+          iconKey: meta.iconKey,
+          primaryCountLabel: `${items.length} words`,
+          secondaryCountLabel: `${items.length} UK audio`,
+          tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined
+        });
+      }
+    }
+
+    if (!q) return packs;
+    return packs.filter(
+      (p) => p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)
+    );
+  }, [deckMode, packSearchQuery, studiedWords]);
+
+  const isPackBrowserView =
+    !hasOpenedPack &&
+    !searchQuery.trim() &&
+    selectedListeningTopic === 'All' &&
+    selectedCategory === 'All';
+
+  const handleReturnToPacks = () => {
+    stopSpeech();
+    setIsDictating(false);
+    setHasOpenedPack(false);
+    setSelectedCategory('All');
+    setSelectedListeningTopic('All');
+    setSearchQuery('');
+    setBrowserOpen(false);
+    setBrowserPage(0);
+    selectWordAt(0);
+    soundManager.playBeep(560, 0.04);
+  };
+
+  const handleStartPack = (pack: LexicalTopicPack) => {
+    if (deckMode === 'listening1200') {
+      setSelectedListeningTopic(pack.id === '__ALL__' ? 'All' : pack.id);
+      setSelectedCategory('All');
+    } else {
+      setSelectedCategory(pack.id === '__ALL__' ? 'All' : (pack.id as SpellingCategory));
+      setSelectedListeningTopic('All');
+    }
+    setHasOpenedPack(true);
+    setBrowserPage(0);
+    selectWordAt(0);
+  };
+
   const handlePlayDictation = (sentenceOnly = false) => {
     if (!currentWord) return;
+    pagePlaybackRunRef.current += 1;
+    setIsPlayingPageAudio(false);
+    setSpeakingWordId(null);
     if (isDictating) {
       stopSpeech();
       setIsDictating(false);
@@ -177,6 +356,158 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
       rate: slowMode ? 0.74 : 0.92,
       onEnd: () => setIsDictating(false)
     });
+  };
+
+  const handleSpeakWord = (item: SpellingTrapItem, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    pagePlaybackRunRef.current += 1;
+    setIsPlayingPageAudio(false);
+    setIsDictating(false);
+
+    if (speakingWordId === item.id) {
+      stopSpeech();
+      setSpeakingWordId(null);
+      return;
+    }
+
+    setSpeakingWordId(item.id);
+    speakWithWebSpeech(item.word, {
+      rate: slowMode ? 0.74 : 0.94,
+      onStart: () => setSpeakingWordId(item.id),
+      onEnd: () => setSpeakingWordId((cur) => (cur === item.id ? null : cur)),
+      onError: () => setSpeakingWordId((cur) => (cur === item.id ? null : cur))
+    });
+  };
+
+  const handlePlayPageSequence = async () => {
+    if (isPlayingPageAudio) {
+      pagePlaybackRunRef.current += 1;
+      stopSpeech();
+      setIsPlayingPageAudio(false);
+      setSpeakingWordId(null);
+      return;
+    }
+
+    if (browserSlice.length === 0) return;
+
+    const runId = ++pagePlaybackRunRef.current;
+    setIsDictating(false);
+    setIsPlayingPageAudio(true);
+
+    for (const item of browserSlice) {
+      if (pagePlaybackRunRef.current !== runId) break;
+      setSpeakingWordId(item.id);
+      browserItemRefs.current[item.id]?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest'
+      });
+      await new Promise<void>((resolve) => {
+        speakWithWebSpeech(item.word, {
+          rate: slowMode ? 0.74 : 0.94,
+          onStart: () => {
+            if (pagePlaybackRunRef.current === runId) setSpeakingWordId(item.id);
+          },
+          onEnd: () => resolve(),
+          onError: () => resolve()
+        });
+      });
+      if (pagePlaybackRunRef.current !== runId) break;
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+    }
+
+    if (pagePlaybackRunRef.current === runId) {
+      setIsPlayingPageAudio(false);
+      setSpeakingWordId(null);
+    }
+  };
+
+  const handlePlayShadowSentence = (sentence: string) => {
+    pagePlaybackRunRef.current += 1;
+    setIsPlayingPageAudio(false);
+    setSpeakingWordId(null);
+    setIsDictating(false);
+
+    if (isSpeakingShadowModel) {
+      stopSpeech();
+      setIsSpeakingShadowModel(false);
+      return;
+    }
+
+    setIsSpeakingShadowModel(true);
+    speakWithWebSpeech(sentence, {
+      rate: slowMode ? 0.75 : 0.94,
+      onStart: () => setIsSpeakingShadowModel(true),
+      onEnd: () => setIsSpeakingShadowModel(false),
+      onError: () => setIsSpeakingShadowModel(false)
+    });
+  };
+
+  const handleToggleInlineShadowRecord = (targetSentence: string) => {
+    if (isShadowRecording) {
+      setIsShadowRecording(false);
+      try {
+        shadowRecRef.current?.stop();
+      } catch {}
+      soundManager.playBeep(640, 0.04);
+      const elapsedSec = Math.max(1, (Date.now() - shadowStartRef.current) / 1000);
+      window.setTimeout(() => {
+        const spoken = shadowTranscriptRef.current.trim();
+        const wordsCount = targetSentence.split(/\s+/).filter(Boolean).length;
+        const result = evaluateShadowingAttempt({
+          targetText: targetSentence,
+          spokenTranscript: spoken,
+          elapsedSec,
+          expectedDurationSec: (wordsCount / 140) * 60 / (slowMode ? 0.75 : 0.94),
+          hasAudioBlob: Boolean(spoken),
+          recognitionConfidence: null,
+          recognitionError: spoken ? null : 'no_speech_captured'
+        });
+        setShadowEval(result);
+      }, 320);
+      return;
+    }
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      onShowToast('Live microphone speech recognition is not supported in this browser.');
+      return;
+    }
+
+    stopSpeech();
+    setIsSpeakingShadowModel(false);
+    setShadowEval(null);
+    setShadowTranscript('');
+    shadowTranscriptRef.current = '';
+    shadowStartRef.current = Date.now();
+    soundManager.playBeep(540, 0.05);
+
+    try {
+      const rec = new SpeechRecognition();
+      shadowRecRef.current = rec;
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = 'en-GB';
+      let finalText = '';
+      rec.onresult = (ev: any) => {
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const piece = ev.results[i][0]?.transcript || '';
+          if (ev.results[i].isFinal) finalText += ' ' + piece;
+          else interim += piece;
+        }
+        const combined = `${finalText} ${interim}`.trim();
+        shadowTranscriptRef.current = combined;
+        setShadowTranscript(combined);
+      };
+      rec.onerror = () => {
+        setIsShadowRecording(false);
+      };
+      rec.start();
+      setIsShadowRecording(true);
+    } catch {
+      onShowToast('Could not start microphone recognition. Check mic permissions.');
+    }
   };
 
   const handleCheckSpelling = (e?: React.FormEvent) => {
@@ -300,11 +631,11 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
-          onClick={onBack}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+          onClick={isPackBrowserView ? onBack : handleReturnToPacks}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Learn</span>
+          <span>{isPackBrowserView ? 'Back to Learn' : 'All Spelling Packs'}</span>
         </button>
 
         {/* Inline Tabular Session Stats */}
@@ -333,7 +664,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
               Train accurate British spelling under dictation
             </h1>
             <p className="text-sm text-[#EEF3F1]/80 leading-relaxed">
-              Listening Section 1–4 answers are marked wrong for a single missing letter. Drill all {LISTENING_1200_TRAPS_COUNT.toLocaleString()} official IELTS Listening Words across 37 exam categories, the {CORE_SPELLING_TRAPS_COUNT} highest-risk traps, or all {IELTS_SPELLING_TRAPS.length.toLocaleString()} BandSprint entries.
+              Listening Section 1–4 answers are marked wrong for a single missing letter. Pick a Topic Pack below to drill all {LISTENING_1200_TRAPS_COUNT.toLocaleString()} official IELTS Listening Words across 37 exam categories, the {CORE_SPELLING_TRAPS_COUNT} highest-risk traps, or all {IELTS_SPELLING_TRAPS.length.toLocaleString()} BandSprint entries.
             </p>
           </div>
 
@@ -344,10 +675,15 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
                 onClick={() => {
                   setDeckMode('listening1200');
                   setSelectedCategory('All');
+                  setSelectedListeningTopic('All');
+                  setHasOpenedPack(false);
+                  setPackSearchQuery('');
+                  setSearchQuery('');
+                  setBrowserOpen(false);
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   deckMode === 'listening1200'
                     ? 'bg-[#F4A62A] text-[#0E1F1E]'
                     : 'text-[#EEF3F1]/80 hover:text-white'
@@ -361,10 +697,14 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
                   setDeckMode('all');
                   setSelectedCategory('All');
                   setSelectedListeningTopic('All');
+                  setHasOpenedPack(false);
+                  setPackSearchQuery('');
+                  setSearchQuery('');
+                  setBrowserOpen(false);
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   deckMode === 'all'
                     ? 'bg-[#F4A62A] text-[#0E1F1E]'
                     : 'text-[#EEF3F1]/80 hover:text-white'
@@ -378,10 +718,14 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
                   setDeckMode('core');
                   setSelectedCategory('All');
                   setSelectedListeningTopic('All');
+                  setHasOpenedPack(false);
+                  setPackSearchQuery('');
+                  setSearchQuery('');
+                  setBrowserOpen(false);
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   deckMode === 'core'
                     ? 'bg-[#F4A62A] text-[#0E1F1E]'
                     : 'text-[#EEF3F1]/80 hover:text-white'
@@ -394,6 +738,48 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
         </div>
       </section>
 
+      {isPackBrowserView ? (
+        <LexicalTopicPackGrid
+          heading={
+            deckMode === 'listening1200'
+              ? 'Choose a Listening Spelling Pack'
+              : deckMode === 'core'
+              ? `Choose a Top ${CORE_SPELLING_TRAPS_COUNT} Trap Pack`
+              : 'Choose a Spelling Pattern Pack'
+          }
+          subtitle={
+            deckMode === 'listening1200'
+              ? '37 thematic IELTS Listening packs with British audio dictation, memory tricks, and Bangla clues.'
+              : 'Select a spelling trap category below, then click Start to begin dictation practice.'
+          }
+          packs={spellingPacks}
+          searchQuery={packSearchQuery}
+          onSearchChange={setPackSearchQuery}
+          searchPlaceholder={
+            deckMode === 'listening1200'
+              ? 'Search 37 listening spelling packs...'
+              : 'Search spelling packs...'
+          }
+          onBrowseAll={() => {
+            setSelectedCategory('All');
+            setSelectedListeningTopic('All');
+            setHasOpenedPack(true);
+            setBrowserOpen(true);
+            setBrowserPage(0);
+            selectWordAt(0);
+          }}
+          browseAllLabel={
+            deckMode === 'listening1200'
+              ? `Browse All Words (${LISTENING_1200_TRAPS_COUNT})`
+              : deckMode === 'core'
+              ? `Browse All (${CORE_SPELLING_TRAPS_COUNT})`
+              : `Browse All (${IELTS_SPELLING_TRAPS.length})`
+          }
+          onStartPack={handleStartPack}
+          emptyText="No spelling packs matched your search."
+        />
+      ) : (
+        <>
       {/* Search & Category Controls */}
       <div className="p-4 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
@@ -629,7 +1015,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
               >
                 {isDictating ? (
                   <>
-                    <VolumeX className="w-4 h-4 text-[#F4A62A]" />
+                    <SoundWaveIndicator active size="sm" tone="gold" label="Dictation playing" />
                     <span>Stop Audio</span>
                   </>
                 ) : (
@@ -747,7 +1133,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
           {showAnswer && (
             <div className="p-5 rounded-2xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-4 animate-fade-in">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#D3DDDA]/70 dark:border-[#1F8A70]/20">
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-3">
                   {isExactMatch ? (
                     <CheckCircle2 className="w-5 h-5 text-[#1F8A70] dark:text-emerald-400 shrink-0" />
                   ) : (
@@ -757,10 +1143,40 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
                     <div className="text-[10px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400">
                       Correct Spelling
                     </div>
-                    <div className="text-xl sm:text-2xl font-mono font-bold text-[#0F4C45] dark:text-emerald-400">
-                      {currentWord.word}
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xl sm:text-2xl font-mono font-bold text-[#0F4C45] dark:text-emerald-400">
+                        {currentWord.word}
+                      </span>
+                      <SoundWaveIndicator
+                        active={speakingWordId === currentWord.id}
+                        size="md"
+                        tone="pine"
+                        label={`Playing pronunciation for ${currentWord.word}`}
+                      />
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSpeakWord(currentWord)}
+                    aria-label={`Pronounce ${currentWord.word}`}
+                    className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                      speakingWordId === currentWord.id
+                        ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                        : 'bg-white dark:bg-[#11201E] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] hover:border-[#0F4C45]'
+                    }`}
+                  >
+                    {speakingWordId === currentWord.id ? (
+                      <>
+                        <SoundWaveIndicator active size="sm" tone="gold" />
+                        <span>Stop Word</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
+                        <span>Pronounce Word</span>
+                      </>
+                    )}
+                  </button>
                 </div>
 
                 <div className="text-left sm:text-right">
@@ -787,9 +1203,111 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
                 </p>
               </div>
 
-              {/* Context Sentence */}
-              <div className="text-xs sm:text-sm text-[#566664] dark:text-slate-300 italic leading-relaxed">
-                "{renderHighlightedSentence(currentWord.dictationSentence, currentWord.word)}"
+              {/* Context Sentence + Inline Quick Shadowing Option */}
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/25 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-xs sm:text-sm text-[#566664] dark:text-slate-300 italic leading-relaxed">
+                    "{renderHighlightedSentence(currentWord.dictationSentence, currentWord.word)}"
+                  </div>
+                  {isSpeakingShadowModel && (
+                    <SoundWaveIndicator active size="sm" tone="pine" label="Playing sentence" />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EEF3F1] dark:border-[#1F8A70]/20">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePlayShadowSentence(currentWord.dictationSentence)}
+                      className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        isSpeakingShadowModel
+                          ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                          : 'bg-[#EEF3F1] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] hover:border-[#0F4C45]'
+                      }`}
+                    >
+                      {isSpeakingShadowModel ? (
+                        <>
+                          <SoundWaveIndicator active size="sm" tone="gold" />
+                          <span>Stop Model</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
+                          <span>Hear Sentence ({slowMode ? '0.75×' : '1.0×'})</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleInlineShadowRecord(currentWord.dictationSentence)}
+                      className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        isShadowRecording
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-[#0F4C45] hover:bg-[#0B3833] text-white'
+                      }`}
+                    >
+                      {isShadowRecording ? (
+                        <>
+                          <MicOff className="w-3.5 h-3.5" />
+                          <span>Stop &amp; Check Shadow</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-3.5 h-3.5 text-[#F4A62A]" />
+                          <span>Quick Shadow</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {onOpenShadowing && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenShadowing(
+                          currentWord.dictationSentence,
+                          currentWord.topic || currentWord.category
+                        )
+                      }
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold text-[#0F4C45] dark:text-[#F4A62A] inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                    >
+                      <Headphones className="w-3.5 h-3.5" />
+                      <span>Open Full Shadow Studio →</span>
+                    </button>
+                  )}
+                </div>
+
+                {(isShadowRecording || shadowEval) && (
+                  <div className="pt-2 border-t border-[#EEF3F1] dark:border-[#1F8A70]/20 text-xs space-y-1.5">
+                    {isShadowRecording ? (
+                      <div className="flex items-center gap-2 text-[#0F4C45] dark:text-[#F4A62A] font-medium">
+                        <SoundWaveIndicator active size="sm" tone="pine" />
+                        <span>
+                          {shadowTranscript
+                            ? `Listening: "${shadowTranscript}"`
+                            : 'Speak the sentence aloud naturally...'}
+                        </span>
+                      </div>
+                    ) : shadowEval ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[#0E1F1E] dark:text-[#EEF3F1]">
+                        <span>
+                          {shadowEval.status === 'valid'
+                            ? `Word alignment: ${shadowEval.wordAccuracyPct}% (${shadowEval.matchedCount}/${shadowEval.targetWordCount} words · ${shadowEval.wpm} WPM)`
+                            : shadowEval.honestSummary}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleInlineShadowRecord(currentWord.dictationSentence)}
+                          className="text-[11px] font-semibold text-[#0F4C45] dark:text-[#F4A62A] inline-flex items-center gap-1 hover:underline cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Retry</span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -811,54 +1329,113 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
               </p>
             </div>
 
-            <div className="flex items-center gap-2 text-xs font-mono tabular-nums">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
+              <button
+                type="button"
+                onClick={handlePlayPageSequence}
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl border font-sans font-semibold text-xs inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                  isPlayingPageAudio
+                    ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                    : 'bg-[#EEF3F1] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] hover:border-[#0F4C45]'
+                }`}
+              >
+                {isPlayingPageAudio ? (
+                  <>
+                    <VolumeX className="w-4 h-4 text-[#F4A62A]" />
+                    <span>Stop Audio</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
+                    <span>Pronounce Page</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 disabled={safeBrowserPage === 0}
-                onClick={() => setBrowserPage((p) => Math.max(0, p - 1))}
-                className="px-2.5 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 disabled:opacity-40 text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer"
+                onClick={() => {
+                  pagePlaybackRunRef.current += 1;
+                  stopSpeech();
+                  setIsPlayingPageAudio(false);
+                  setSpeakingWordId(null);
+                  setBrowserPage((p) => Math.max(0, p - 1));
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 disabled:opacity-40 text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer whitespace-nowrap"
               >
                 Prev
               </button>
-              <span className="text-[#566664] dark:text-slate-400">
+              <span className="text-[#566664] dark:text-slate-400 px-1">
                 Page {safeBrowserPage + 1} / {totalBrowserPages}
               </span>
               <button
                 type="button"
                 disabled={safeBrowserPage >= totalBrowserPages - 1}
-                onClick={() => setBrowserPage((p) => Math.min(totalBrowserPages - 1, p + 1))}
-                className="px-2.5 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 disabled:opacity-40 text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer"
+                onClick={() => {
+                  pagePlaybackRunRef.current += 1;
+                  stopSpeech();
+                  setIsPlayingPageAudio(false);
+                  setSpeakingWordId(null);
+                  setBrowserPage((p) => Math.min(totalBrowserPages - 1, p + 1));
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 disabled:opacity-40 text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer whitespace-nowrap"
               >
                 Next
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {browserSlice.map((item, localIdx) => {
               const absoluteIdx = safeBrowserPage * WORDS_PER_PAGE + localIdx;
               const isSelected = absoluteIdx === safeIndex;
+              const isSpeakingItem = speakingWordId === item.id;
               const status = studiedWords[item.id];
               return (
-                <button
+                <div
                   key={item.id}
-                  type="button"
+                  ref={(el) => {
+                    browserItemRefs.current[item.id] = el;
+                  }}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => selectWordAt(absoluteIdx)}
-                  className={`p-3 rounded-xl border text-left transition flex items-start justify-between gap-2 cursor-pointer ${
-                    isSelected
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      selectWordAt(absoluteIdx);
+                    }
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all duration-200 flex items-start justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] ${
+                    isSpeakingItem
+                      ? 'bg-[#EEF3F1] dark:bg-[#142B28] border-[#F4A62A] shadow-sm'
+                      : isSelected
                       ? 'bg-[#EEF3F1] dark:bg-[#0F4C45]/35 border-[#0F4C45]'
                       : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA]/70 dark:border-[#1F8A70]/20 hover:border-[#0F4C45]'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="text-sm font-mono font-bold text-[#0E1F1E] dark:text-white truncate">
-                      {item.word}
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm font-mono font-bold text-[#0E1F1E] dark:text-white truncate">
+                        {item.word}
+                      </span>
+                      {isSpeakingItem && (
+                        <SoundWaveIndicator
+                          active
+                          size="sm"
+                          tone="pine"
+                          label={`Playing pronunciation for ${item.word}`}
+                        />
+                      )}
+                    </div>
+                    <div className="text-[11px] font-mono text-red-600 dark:text-red-400 truncate">
+                      Trap: <span className="line-through">{item.commonError}</span>
                     </div>
                     <div className="text-[11px] text-[#566664] dark:text-slate-400 truncate">
                       {item.meaning_bn}
                     </div>
                   </div>
-                  <div className="shrink-0 flex items-center gap-1">
+                  <div className="shrink-0 flex items-center gap-1.5">
                     {status === 'correct' && (
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#1F8A70] dark:text-emerald-400" />
                     )}
@@ -870,12 +1447,31 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({ onBack, onShow
                         {item.cefr}
                       </span>
                     )}
+                    <button
+                      type="button"
+                      onClick={(e) => handleSpeakWord(item, e)}
+                      aria-label={`Pronounce ${item.word}`}
+                      title={`Pronounce ${item.word}`}
+                      className={`min-h-[44px] min-w-[44px] rounded-xl border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer ${
+                        isSpeakingItem
+                          ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                          : 'bg-white dark:bg-[#11201E] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#F4A62A] hover:border-[#0F4C45]'
+                      }`}
+                    >
+                      {isSpeakingItem ? (
+                        <SoundWaveIndicator active size="sm" tone="gold" label={`Stop ${item.word}`} />
+                      ) : (
+                        <Volume2 className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
         </section>
+      )}
+        </>
       )}
     </div>
   );

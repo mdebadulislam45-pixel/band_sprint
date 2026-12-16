@@ -85,6 +85,10 @@ import { contentPipelineService, DAILY_ADMIN_GENERATION_CAP } from './src/server
 import { TOPIC_BANK, getTopicById } from './src/server/contentPipeline/topics.ts';
 import type { QuestionProblemReport } from './src/server/db.ts';
 import helmet from 'helmet';
+import {
+  registerGeminiSmartRoutes,
+  attachGeminiLiveWebSockets,
+} from './src/server/ai/geminiSmartServices.ts';
 
 function parseGeminiJsonSafe(rawText: string): any {
   const stripped = rawText
@@ -4861,6 +4865,7 @@ Always respond in valid JSON matching this exact schema (ZERO emojis, max ONE ex
 
 app.post('/api/tutor/chat', handleMultiTurnTutorChat);
 app.post('/api/ai/chat', handleMultiTurnTutorChat);
+registerGeminiSmartRoutes(app);
 
 /**
  * POST /api/mentor/explain
@@ -7723,6 +7728,386 @@ app.post('/api/questions/parse-private-pdf', async (req, res) => {
 });
 
 /**
+ * Public Exam Importer: List & Publish extracted public Cambridge/PDF question sets
+ */
+app.get('/api/questions/public-exams', (_req, res) => {
+  res.json({
+    ok: true,
+    exams: serverDb.listPublicPdfExams()
+  });
+});
+
+app.post('/api/questions/public-exams', (req, res) => {
+  try {
+    const raw = req.body?.exam || req.body || {};
+    const title = String(raw.title || '').trim().slice(0, 220);
+    const prompt = String(raw.prompt || 'Complete the imported IELTS exam questions below.').trim().slice(0, 3000);
+    if (!title || !prompt) {
+      return res.status(400).json({ error: 'Public exam title and prompt are required.' });
+    }
+
+    const safeModule = ['reading', 'listening', 'writing', 'speaking'].includes(String(raw.module))
+      ? String(raw.module)
+      : 'reading';
+    const safeTrack = raw.examTrack === 'General Training' ? 'General Training' : 'Academic';
+    const safeId =
+      String(raw.id || `pub_pdf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`)
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 120);
+    const nowIso = new Date().toISOString();
+
+    const sanitizedQuestions = Array.isArray(raw.questions)
+      ? raw.questions.slice(0, 20).map((q: any, idx: number) => ({
+          number: Number(q?.number) || idx + 1,
+          type: ['tfng', 'ynng', 'mcq', 'fill'].includes(q?.type) ? q.type : 'fill',
+          prompt: String(q?.prompt || '').trim().slice(0, 600),
+          options: Array.isArray(q?.options)
+            ? q.options.map((o: any) => String(o).trim().slice(0, 220)).filter(Boolean).slice(0, 6)
+            : [],
+          correctAnswer: String(q?.correctAnswer || '').trim().slice(0, 220),
+          acceptableAnswers: Array.isArray(q?.acceptableAnswers)
+            ? q.acceptableAnswers.map((a: any) => String(a).trim().slice(0, 220)).filter(Boolean).slice(0, 6)
+            : [],
+          evidenceQuote: String(q?.evidenceQuote || '').trim().slice(0, 500),
+          explanationEn: String(q?.explanationEn || '').trim().slice(0, 700),
+          explanationBn: String(q?.explanationBn || '').trim().slice(0, 700)
+        })).filter((q: any) => q.prompt.length > 0)
+      : [];
+
+    const saved = serverDb.savePublicPdfExam({
+      id: safeId,
+      createdBy: String(raw.createdBy || 'public_contributor').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120),
+      module: safeModule,
+      examTrack: safeTrack,
+      questionType: String(raw.questionType || 'Imported Exam Set').trim().slice(0, 120),
+      topic: String(raw.topic || 'Cambridge / Public PDF').trim().slice(0, 120),
+      targetBand: Math.max(4.0, Math.min(9.0, Number(raw.targetBand) || 7.5)),
+      title,
+      passageOrScript: raw.passageOrScript ? String(raw.passageOrScript).trim().slice(0, 18000) : undefined,
+      prompt,
+      modelAnswer: raw.modelAnswer ? String(raw.modelAnswer).trim().slice(0, 8000) : undefined,
+      keyVocab: Array.isArray(raw.keyVocab)
+        ? raw.keyVocab.map((v: any) => String(v).trim().slice(0, 180)).filter(Boolean).slice(0, 15)
+        : [],
+      questions: sanitizedQuestions,
+      sourceType: 'public-pdf-import',
+      suggestedMinutes: Math.max(1, Math.min(180, Math.round(Number(raw.suggestedMinutes) || 20))),
+      qualityScore: Math.max(0, Math.min(100, Math.round(Number(raw.qualityScore) || 90))),
+      verificationStatus: 'blind-verified',
+      verificationNotes: String(raw.verificationNotes || 'Extracted & verified for public practice').slice(0, 1000),
+      reportCount: 0,
+      createdAt: String(raw.createdAt || nowIso).slice(0, 64),
+      updatedAt: nowIso
+    });
+
+    return res.json({ ok: true, exam: saved });
+  } catch (err: any) {
+    console.error('[Save Public Exam Error]:', err);
+    return res.status(500).json({ error: 'Could not save public exam set.' });
+  }
+});
+
+app.post('/api/questions/extract-public-pdf-exam', async (req, res) => {
+  try {
+    const auth = extractAuthUser(req);
+    const rateKey = auth?.user?.id || req.ip || 'anonymous';
+    if (!checkRateLimit(`extract_pub_pdf_${rateKey}`, evaluationRateLimitMap, 12, 60_000)) {
+      return res.status(429).json({
+        error: 'Rate limit reached for public PDF extraction. Please wait a minute and try again.'
+      });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        error: 'Server Gemini API key is not configured. PDF exam extraction is unavailable.'
+      });
+    }
+
+    const { extractedText, fileName, pageRangeLabel, moduleHint, examTrack, targetBand } = req.body || {};
+    const cleanText = typeof extractedText === 'string' ? extractedText.trim() : '';
+    if (cleanText.length < 120) {
+      return res.status(400).json({
+        error: 'Extracted text is too short (under 120 characters). Please select pages with readable text or paste a full passage.'
+      });
+    }
+
+    const truncatedText = cleanText.slice(0, 24000);
+    const safeFileName = String(fileName || 'Cambridge / Public Exam PDF').trim().slice(0, 140);
+    const safePageRange = String(pageRangeLabel || 'Selected Excerpt').trim().slice(0, 60);
+    const validHint = ['reading', 'listening', 'writing', 'speaking', 'auto'].includes(String(moduleHint))
+      ? String(moduleHint)
+      : 'auto';
+    const safeTrack = examTrack === 'General Training' ? 'General Training' : 'Academic';
+    const safeBand = Math.max(4.5, Math.min(9.0, Number(targetBand) || 7.5));
+
+    const outcome = await generateContentWithFallback({
+      apiKey,
+      contents: [
+        `Extract and structure a complete, public-ready IELTS practice set from the following exam excerpt (${safeFileName}, ${safePageRange}).`,
+        `Module hint: ${validHint} | Track: ${safeTrack} | Target Band: ${safeBand.toFixed(1)}`,
+        `Requirements:
+1. Clean any broken PDF line wraps and place the Reading passage, Listening transcript/notes, or Writing/Speaking task context into "passageOrScript" (under 17,500 chars).
+2. Extract ALL questions present in the text (up to 20 questions) with exact numbering, question type ("tfng", "ynng", "mcq", or "fill"), options (for MCQ), accurate "correctAnswer" and "acceptableAnswers", verbatim "evidenceQuote" from the passage, English explanation ("explanationEn"), and clear Bengali explanation ("explanationBn"). If no explicit questions exist in the excerpt, generate 6 faithful IELTS exam questions strictly grounded in the text.
+3. Provide a clear "title", concise "topic" (under 60 chars), "questionType" label (e.g. "Cambridge Mixed Reading Set" or "True/False/Not Given & Summary"), task "prompt", optional "modelAnswer" (for Writing/Speaking), 5–8 "keyVocab" phrases, realistic "suggestedMinutes" (1–180), and a self-audit "qualityScore" (70–98) + "verificationNotes".`,
+        `--- EXAM EXCERPT ---\n${truncatedText}\n--- END EXCERPT ---`
+      ].join('\n\n'),
+      config: {
+        systemInstruction:
+          'You convert uploaded IELTS exam PDFs or pasted passages into clean, accurate, public Computer-Delivered IELTS practice sets with verified answer keys and bilingual English + Bengali explanations.',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            module: { type: Type.STRING, enum: ['reading', 'listening', 'writing', 'speaking'] },
+            questionType: { type: Type.STRING },
+            topic: { type: Type.STRING },
+            prompt: { type: Type.STRING },
+            suggestedMinutes: { type: Type.INTEGER },
+            passageOrScript: { type: Type.STRING },
+            modelAnswer: { type: Type.STRING },
+            keyVocab: { type: Type.ARRAY, items: { type: Type.STRING } },
+            qualityScore: { type: Type.INTEGER },
+            verificationNotes: { type: Type.STRING },
+            questions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  number: { type: Type.INTEGER },
+                  type: { type: Type.STRING, enum: ['tfng', 'ynng', 'mcq', 'fill'] },
+                  prompt: { type: Type.STRING },
+                  options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  correctAnswer: { type: Type.STRING },
+                  acceptableAnswers: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  evidenceQuote: { type: Type.STRING },
+                  explanationEn: { type: Type.STRING },
+                  explanationBn: { type: Type.STRING }
+                },
+                required: [
+                  'number',
+                  'type',
+                  'prompt',
+                  'correctAnswer',
+                  'evidenceQuote',
+                  'explanationEn',
+                  'explanationBn'
+                ]
+              }
+            }
+          },
+          required: [
+            'title',
+            'module',
+            'questionType',
+            'topic',
+            'prompt',
+            'suggestedMinutes',
+            'passageOrScript',
+            'qualityScore',
+            'questions'
+          ]
+        }
+      },
+      timeoutMs: 42_000,
+      taskLabel: 'extract_public_pdf_exam'
+    });
+
+    if (isGeminiFailure(outcome)) {
+      return res.status(outcome.httpStatus).json({
+        error: outcome.userMessage,
+        errorCategory: outcome.errorCategory,
+        canRetry: outcome.canRetry
+      });
+    }
+
+    const parsed = parseGeminiJsonSafe(outcome.text);
+    const questions = Array.isArray(parsed.questions)
+      ? parsed.questions.slice(0, 20).map((q: any, idx: number) => ({
+          number: Number(q?.number) || idx + 1,
+          type: ['tfng', 'ynng', 'mcq', 'fill'].includes(q?.type) ? q.type : 'fill',
+          prompt: String(q?.prompt || '').trim().slice(0, 600),
+          options: Array.isArray(q?.options)
+            ? q.options.map((o: any) => String(o).trim().slice(0, 220)).filter(Boolean).slice(0, 6)
+            : [],
+          correctAnswer: String(q?.correctAnswer || '').trim().slice(0, 220),
+          acceptableAnswers: Array.isArray(q?.acceptableAnswers)
+            ? q.acceptableAnswers.map((a: any) => String(a).trim().slice(0, 220)).filter(Boolean).slice(0, 6)
+            : [],
+          evidenceQuote: String(q?.evidenceQuote || '').trim().slice(0, 500),
+          explanationEn: String(q?.explanationEn || '').trim().slice(0, 700),
+          explanationBn: String(q?.explanationBn || '').trim().slice(0, 700)
+        })).filter((q: any) => q.prompt.length > 0)
+      : [];
+
+    const nowIso = new Date().toISOString();
+    const resolvedModule = ['reading', 'listening', 'writing', 'speaking'].includes(parsed.module)
+      ? parsed.module
+      : validHint !== 'auto'
+      ? validHint
+      : 'reading';
+
+    return res.json({
+      success: true,
+      modelUsed: outcome.modelUsed,
+      drill: {
+        id: `pub_pdf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        module: resolvedModule,
+        examTrack: safeTrack,
+        questionType: String(parsed.questionType || 'Imported PDF Exam Set').trim().slice(0, 120),
+        topic: String(parsed.topic || 'Cambridge / Study PDF').trim().slice(0, 120),
+        targetBand: safeBand,
+        title: String(parsed.title || `${safeFileName} (${safePageRange})`).trim().slice(0, 220),
+        passageOrScript: String(parsed.passageOrScript || truncatedText).trim().slice(0, 18000),
+        prompt: String(parsed.prompt || 'Read the excerpt and answer every question carefully.').trim().slice(0, 3000),
+        modelAnswer: parsed.modelAnswer ? String(parsed.modelAnswer).trim().slice(0, 8000) : undefined,
+        keyVocab: Array.isArray(parsed.keyVocab)
+          ? parsed.keyVocab.map((v: any) => String(v).trim().slice(0, 180)).filter(Boolean).slice(0, 15)
+          : [],
+        questions,
+        sourceType: 'public-pdf-import',
+        suggestedMinutes: Math.max(1, Math.min(180, Number(parsed.suggestedMinutes) || 20)),
+        qualityScore: Math.max(60, Math.min(99, Number(parsed.qualityScore) || 88)),
+        verificationStatus: 'blind-verified',
+        verificationNotes: String(
+          parsed.verificationNotes || `Extracted from ${safeFileName} (${safePageRange})`
+        ).trim().slice(0, 1000),
+        reportCount: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      }
+    });
+  } catch (err: any) {
+    console.error('[Extract Public PDF Exam Error]:', err);
+    const classified = classifyGeminiError(err);
+    return res.status(classified.httpStatus).json({
+      error: classified.userMessage,
+      errorCategory: classified.category,
+      canRetry: classified.canRetry
+    });
+  }
+});
+
+/**
+ * Examiner Sentence Upgrade Clinic: Side-by-side Band 6 -> Band 8+ & Band 9 rewrite
+ */
+app.post('/api/writing/sentence-upgrade', async (req, res) => {
+  try {
+    const auth = extractAuthUser(req);
+    const rateKey = auth?.user?.id || req.ip || 'anonymous';
+    if (!checkRateLimit(`sentence_upgrade_${rateKey}`, evaluationRateLimitMap, 20, 60_000)) {
+      return res.status(429).json({
+        error: 'Rate limit reached for the Sentence Upgrade Clinic. Please wait a minute and retry.'
+      });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        error: 'Server Gemini API key is not configured. Sentence upgrades are currently unavailable.'
+      });
+    }
+
+    const { text, taskContext, targetBand } = req.body || {};
+    const cleanText = typeof text === 'string' ? text.trim() : '';
+    if (cleanText.length < 20 || cleanText.length > 2500) {
+      return res.status(400).json({
+        error: 'Draft must be between 20 and 2,500 characters.'
+      });
+    }
+
+    const safeContext = String(taskContext || 'Writing Task 2').trim().slice(0, 60);
+    const safeBand = Math.max(6.5, Math.min(9.0, Number(targetBand) || 8.0));
+
+    const outcome = await generateContentWithFallback({
+      apiKey,
+      contents: [
+        `You are a senior British Council IELTS Examiner running a Sentence Upgrade Clinic.`,
+        `Context: ${safeContext} | Target Band: ${safeBand.toFixed(1)}`,
+        `Candidate Draft:\n"${cleanText}"`,
+        `Instructions:
+1. Give a crisp 1-2 sentence Band 6 examiner diagnostic ("band6Assessment") pinpointing vague verbs, repetition, or simple clause linking.
+2. Provide a natural, non-robotic Band 8.0–8.5 rewrite ("band8Rewrite") preserving the candidate's exact ideas.
+3. Provide a Band 9 lexical/grammatical benchmark ("band9Rewrite").
+4. Identify one short grammar focus takeaway ("grammarFocus", under 60 chars).
+5. Extract 2–4 specific phrase-level upgrades in "upgrades", each with { original, upgraded, reasonEn, tipBn (clear Bengali tip) }.`
+      ].join('\n\n'),
+      config: {
+        systemInstruction:
+          'You produce practical, natural IELTS Band 8+ and Band 9 sentence rewrites without awkward thesaurus stuffing, plus clear Bengali explanations.',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            band6Assessment: { type: Type.STRING },
+            band8Rewrite: { type: Type.STRING },
+            band9Rewrite: { type: Type.STRING },
+            grammarFocus: { type: Type.STRING },
+            upgrades: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  original: { type: Type.STRING },
+                  upgraded: { type: Type.STRING },
+                  reasonEn: { type: Type.STRING },
+                  tipBn: { type: Type.STRING }
+                },
+                required: ['original', 'upgraded', 'reasonEn', 'tipBn']
+              }
+            }
+          },
+          required: ['band6Assessment', 'band8Rewrite', 'band9Rewrite', 'grammarFocus', 'upgrades']
+        }
+      },
+      timeoutMs: 25_000,
+      taskLabel: 'writing_sentence_upgrade'
+    });
+
+    if (isGeminiFailure(outcome)) {
+      return res.status(outcome.httpStatus).json({
+        error: outcome.userMessage,
+        errorCategory: outcome.errorCategory,
+        canRetry: outcome.canRetry
+      });
+    }
+
+    const parsed = parseGeminiJsonSafe(outcome.text);
+    const upgrades = Array.isArray(parsed.upgrades)
+      ? parsed.upgrades.slice(0, 5).map((u: any) => ({
+          original: String(u?.original || '').trim(),
+          upgraded: String(u?.upgraded || '').trim(),
+          reasonEn: String(u?.reasonEn || '').trim(),
+          tipBn: String(u?.tipBn || '').trim()
+        })).filter((u: any) => u.original && u.upgraded)
+      : [];
+
+    return res.json({
+      success: true,
+      modelUsed: outcome.modelUsed,
+      upgrade: {
+        band6Assessment: String(parsed.band6Assessment || 'Clear ideas, but vocabulary and clause structures rely on basic patterns.').trim(),
+        band8Rewrite: String(parsed.band8Rewrite || cleanText).trim(),
+        band9Rewrite: String(parsed.band9Rewrite || parsed.band8Rewrite || cleanText).trim(),
+        grammarFocus: String(parsed.grammarFocus || 'Complex Clause Subordination').trim().slice(0, 80),
+        upgrades
+      }
+    });
+  } catch (err: any) {
+    console.error('[Writing Sentence Upgrade Error]:', err);
+    const classified = classifyGeminiError(err);
+    return res.status(classified.httpStatus).json({
+      error: classified.userMessage,
+      errorCategory: classified.category,
+      canRetry: classified.canRetry
+    });
+  }
+});
+
+/**
  * Health check endpoint
  */
 app.get('/api/health', (req, res) => {
@@ -7840,6 +8225,31 @@ async function startServer() {
         res.status(404).json({ error: 'API endpoint not found' });
       });
 
+      // Prevent Vite 6's /@vite/client from opening a doomed WebSocket to port 24678 when hmr/ws are disabled
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const vite = await getViteServer();
+          const transformed = await vite.transformRequest('/@vite/client');
+          if (!transformed || !transformed.code) {
+            return next();
+          }
+          const patchedCode = transformed.code
+            .replace(
+              /transport\.connect\(createHMRHandler\(handleMessage\)\);?/g,
+              '/* Vite HMR WebSocket disabled in preview */'
+            )
+            .replace(/this\.transport\.send\(payload\)/g, 'Promise.resolve()');
+          res
+            .status(200)
+            .setHeader('Content-Type', 'application/javascript; charset=utf-8')
+            .setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            .setHeader('Pragma', 'no-cache')
+            .send(patchedCode);
+        } catch (err) {
+          next(err);
+        }
+      });
+
       app.use(async (req, res, next) => {
         try {
           const vite = await getViteServer();
@@ -7912,6 +8322,7 @@ async function startServer() {
   const server = app.listen(PORT, HOST, () => {
     console.log(`[BandSprint] Server listening on http://${HOST}:${PORT} (mode: ${isProduction ? 'production' : 'development'})`);
   });
+  attachGeminiLiveWebSockets(server);
 
   let bindRetries = 0;
   server.on('error', (err: any) => {

@@ -24,6 +24,7 @@ import { audioManager } from '../../services/AudioManager';
 import { BandSprintLogo } from '../common/BandSprintLogo';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
+import { StreakCounterBadge } from '../common/StreakCounterBadge';
 import { useTheme } from '../../context/ThemeContext';
 import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { prefetchRoute } from '../../router/useAppRouter';
@@ -198,10 +199,13 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                       {sanitizedName}
                     </div>
                     <div className="flex items-center gap-2 text-[11px] text-[#546B68] dark:text-[#96B0AC] mt-0.5 tabular-nums">
-                      <span className="flex items-center gap-0.5 text-[#B45309] dark:text-[#F4A62A] font-semibold">
-                        <Flame className="w-3 h-3 fill-current" />
-                        {streakDays}d
-                      </span>
+                      <StreakCounterBadge
+                        streakDays={streakDays}
+                        variant="compact"
+                        unit="d"
+                        enableConfetti={false}
+                        testId="mobile-drawer-streak-counter"
+                      />
                     </div>
                   </div>
                 </button>

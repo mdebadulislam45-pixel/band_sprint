@@ -31,9 +31,12 @@ import {
   Save,
   IdCard,
   BadgeCheck,
-  FileCheck
+  FileCheck,
+  Download,
+  Loader2
 } from 'lucide-react';
 import { soundManager } from '../utils/audioEffects';
+import { exportScorecardPdf } from '../utils/pdfExport';
 import { speakBritish, stopSpeech, audioService } from '../utils/britishVoice';
 import { ieltsAudioEngine } from '../services/IELTSAudioEngine';
 import {
@@ -216,6 +219,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
   const [resultsTab, setResultsTab] = useState<'overview' | 'breakdowns' | 'Scorecard_certificate'>('overview');
   const [playingModelTurnIdx, setPlayingModelTurnIdx] = useState<number | null>(null);
   const [savedTurnErrors, setSavedTurnErrors] = useState<Record<string, boolean>>({});
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
 
   // 7. UI Helpers & Hardware Verification
   const [micPermission, setMicPermission] = useState<'prompt' | 'granted' | 'denied'>('prompt');
@@ -2498,12 +2502,117 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                 </p>
               </div>
 
-              <button
-                onClick={() => window.print()}
-                className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer self-start sm:self-auto"
-              >
-                Print / Save Practice Scorecard PDF
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  disabled={isExportingPdf}
+                  data-testid="download-speaking-scorecard-pdf-btn"
+                  onClick={async () => {
+                    if (isExportingPdf) return;
+                    setIsExportingPdf(true);
+                    try {
+                      const refCode = testId.slice(-8).toUpperCase();
+                      const strengths = [
+                        ...criteria.fluency.strengths,
+                        ...criteria.lexical.strengths,
+                        ...criteria.grammar.strengths
+                      ].slice(0, 4);
+                      const weaknesses = [
+                        ...criteria.fluency.improvements,
+                        ...criteria.lexical.improvements,
+                        ...criteria.grammar.improvements,
+                        ...criteria.pronunciation.improvements
+                      ].slice(0, 4);
+                      await exportScorecardPdf({
+                        fileName: `BandSprint-Speaking-TRF-${refCode}.pdf`,
+                        reportTitle: 'TEST REPORT FORM - SPEAKING MODULE',
+                        subtitle: `Centre GB599 · Examiner: ${activeExaminerName}`,
+                        referenceId: refCode,
+                        generatedDate: new Date().toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric'
+                        }),
+                        candidateName: candidateIdentity.fullName || 'REGISTERED CANDIDATE',
+                        candidateEmailOrId: candidateIdentity.origin || 'International',
+                        examMode: 'IELTS Speaking Simulation (Parts 1-3)',
+                        overallBand: typeof overallBand === 'number' ? overallBand : null,
+                        cefrLabel:
+                          typeof overallBand === 'number'
+                            ? overallBand >= 8.0
+                              ? 'C2 (Mastery)'
+                              : overallBand >= 7.0
+                                ? 'C1 (Effective Operational)'
+                                : overallBand >= 5.5
+                                  ? 'B2 (Vantage)'
+                                  : 'B1 (Threshold)'
+                            : typeof partialThreeCriterionIndex === 'number'
+                              ? `Partial 3/4 Index: ${partialThreeCriterionIndex.toFixed(1)}`
+                              : 'Unassessed',
+                        summaryText: `Speech Rate: ${analytics.averageWpm} WPM | Unique Lexical Items: ${analytics.uniqueVocabularyCount} | Total Words: ${analytics.totalWordsSpoken}.`,
+                        skills: [
+                          {
+                            label: 'Speaking',
+                            band: typeof overallBand === 'number' ? overallBand : null,
+                            note: `${completedAnswers.length} turns recorded`
+                          }
+                        ],
+                        criteriaTitle: 'IELTS Speaking Assessment Criteria',
+                        criteria: [
+                          {
+                            code: 'FC',
+                            title: 'Fluency & Coherence',
+                            band: typeof criteria.fluency.band === 'number' ? criteria.fluency.band : null,
+                            comment: criteria.fluency.strengths[0] || criteria.fluency.improvements[0]
+                          },
+                          {
+                            code: 'LR',
+                            title: 'Lexical Resource',
+                            band: typeof criteria.lexical.band === 'number' ? criteria.lexical.band : null,
+                            comment: criteria.lexical.strengths[0] || criteria.lexical.improvements[0]
+                          },
+                          {
+                            code: 'GRA',
+                            title: 'Grammatical Range & Accuracy',
+                            band: typeof criteria.grammar.band === 'number' ? criteria.grammar.band : null,
+                            comment: criteria.grammar.strengths[0] || criteria.grammar.improvements[0]
+                          },
+                          {
+                            code: 'PR',
+                            title: 'Pronunciation',
+                            band: typeof criteria.pronunciation.band === 'number' ? criteria.pronunciation.band : null,
+                            comment:
+                              typeof criteria.pronunciation.band === 'number'
+                                ? criteria.pronunciation.strengths[0] || criteria.pronunciation.improvements[0]
+                                : 'Pronunciation unassessed in transcript-only mode'
+                          }
+                        ],
+                        strengths,
+                        weaknesses
+                      });
+                    } catch (err) {
+                      console.error('Speaking PDF export failed:', err);
+                    } finally {
+                      setIsExportingPdf(false);
+                    }
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-60 text-white text-xs font-bold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  {isExportingPdf ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isExportingPdf ? 'Generating PDF...' : 'Download Scorecard PDF'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition whitespace-nowrap cursor-pointer"
+                >
+                  Print
+                </button>
+              </div>
             </div>
 
             {/* Candidate Details Grid */}

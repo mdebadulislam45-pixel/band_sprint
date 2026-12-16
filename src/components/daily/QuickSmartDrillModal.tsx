@@ -22,10 +22,11 @@ import {
   SpellingTrapItem
 } from '../../data/ieltsSpellingData';
 import { loadSpellingProgress, saveSpellingProgress } from '../../utils/spellingProgressStore';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { MistakeItem } from '../../types';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
+import { SoundWaveIndicator } from '../audio/SoundWaveIndicator';
 import {
   triggerBarnabyCelebration,
   triggerBarnabyPerformanceReaction
@@ -178,10 +179,22 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
   const [correctCount, setCorrectCount] = useState(0);
   const [vaultReviewedCount, setVaultReviewedCount] = useState(0);
   const [spellingUpdatedCount, setSpellingUpdatedCount] = useState(0);
+  const [isSpeakingTrap, setIsSpeakingTrap] = useState(false);
   const drillStreakRef = useRef(0);
+
+  const playTrapWord = (word: string, rate: number) => {
+    setIsSpeakingTrap(true);
+    speakWithWebSpeech(word, {
+      rate,
+      onStart: () => setIsSpeakingTrap(true),
+      onEnd: () => setIsSpeakingTrap(false),
+      onError: () => setIsSpeakingTrap(false)
+    });
+  };
 
   const startFreshSession = () => {
     stopSpeech();
+    setIsSpeakingTrap(false);
     setDeck(buildAdaptiveDrillDeck());
     setCurrentIdx(0);
     setTimeLeftSec(300);
@@ -200,9 +213,13 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     if (isOpen) {
       startFreshSession();
     } else {
+      setIsSpeakingTrap(false);
       stopSpeech();
     }
-    return () => stopSpeech();
+    return () => {
+      setIsSpeakingTrap(false);
+      stopSpeech();
+    };
   }, [isOpen]);
 
   // 5:00 countdown timer
@@ -227,7 +244,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
   useEffect(() => {
     if (isOpen && !isFinished && currentItem?.kind === 'spelling') {
       const t = setTimeout(() => {
-        speakBritish(currentItem.trap.word, { rate: 0.92 });
+        playTrapWord(currentItem.trap.word, 0.92);
       }, 250);
       return () => clearTimeout(t);
     }
@@ -620,8 +637,9 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                     <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                            Listen carefully &amp; spell the IELTS trap word:
+                          <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center gap-2">
+                            <span>Listen carefully &amp; spell the IELTS trap word:</span>
+                            <SoundWaveIndicator active={isSpeakingTrap} size="sm" tone="pine" />
                           </div>
                           <div className="text-xs text-[#566664] dark:text-slate-400 mt-0.5">
                             Meaning: <strong>{currentItem.trap.meaning_bn}</strong> ({currentItem.trap.phonetic})
@@ -631,17 +649,21 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => speakBritish(currentItem.trap.word, { rate: 0.72 })}
+                            onClick={() => playTrapWord(currentItem.trap.word, 0.72)}
                             className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] cursor-pointer transition"
                           >
                             0.7× Slow
                           </button>
                           <button
                             type="button"
-                            onClick={() => speakBritish(currentItem.trap.word, { rate: 0.96 })}
+                            onClick={() => playTrapWord(currentItem.trap.word, 0.96)}
                             className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
                           >
-                            <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
+                            {isSpeakingTrap ? (
+                              <SoundWaveIndicator active size="sm" tone="gold" />
+                            ) : (
+                              <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
+                            )}
                             <span>Hear Word</span>
                           </button>
                         </div>

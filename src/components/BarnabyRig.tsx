@@ -109,17 +109,17 @@ interface PoseAnatomySpec {
 const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   stand: {
     eyes: [
-      { cx: 33.4, cy: 26.8, rx: 4.9, ry: 3.8 },
-      { cx: 45.4, cy: 26.6, rx: 4.9, ry: 3.8 },
+      { cx: 33.4, cy: 26.8, rx: 4.2, ry: 3.2 },
+      { cx: 45.4, cy: 26.6, rx: 4.2, ry: 3.2 },
     ],
     eyelidColor: '#90D2C4',
     lashColor: '#3C2D59',
-    mouth: { x: 38.4, y: 32.6, w: 8.4, h: 5.2 },
+    mouth: { x: 38.4, y: 34.4, w: 7.4, h: 4.4 },
     glassesBox: { top: 20.5, left: 26.2, width: 25.5, height: 11.8 },
-    earL: { clipPath: 'polygon(18% 1%, 33.8% 1%, 33.8% 15.5%, 22% 17%)', origin: '29% 14%' },
-    earR: { clipPath: 'polygon(47.8% 1%, 63.5% 1%, 63.5% 16%, 47.8% 15.5%)', origin: '53% 14%' },
+    earL: { clipPath: 'polygon(18% 1%, 34.2% 1%, 34.2% 15.8%, 21.5% 17.5%)', origin: '29% 14%' },
+    earR: { clipPath: 'polygon(47.4% 1%, 63.5% 1%, 63.5% 16.5%, 47.4% 15.8%)', origin: '53% 14%' },
     tail: {
-      clipPath: 'polygon(53.5% 21%, 94% 21%, 94% 84%, 53% 84%, 53% 65%, 61% 45%, 61% 21%)',
+      clipPath: 'polygon(53% 20%, 94% 20%, 94% 84%, 53% 84%, 53% 65%, 60.5% 45%, 60.5% 20%)',
       origin: '55% 68%',
     },
     bodyClipPath:
@@ -127,17 +127,17 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   idle: {
     eyes: [
-      { cx: 28.0, cy: 28.8, rx: 4.9, ry: 2.6 },
-      { cx: 40.0, cy: 28.2, rx: 4.8, ry: 2.6 },
+      { cx: 28.0, cy: 28.5, rx: 4.1, ry: 2.2 },
+      { cx: 40.0, cy: 28.0, rx: 4.1, ry: 2.2 },
     ],
     eyelidColor: '#8CCDC0',
     lashColor: '#3C2D59',
-    mouth: { x: 34.4, y: 33.7, w: 8.2, h: 5.0 },
+    mouth: { x: 34.4, y: 35.0, w: 7.4, h: 4.4 },
     glassesBox: { top: 21.8, left: 20.8, width: 25.0, height: 11.4 },
-    earL: { clipPath: 'polygon(14% 1%, 28.5% 1%, 28.5% 15.5%, 16% 17%)', origin: '24% 14%' },
-    earR: { clipPath: 'polygon(42% 1%, 57.5% 1%, 57.5% 16%, 42% 15.5%)', origin: '48% 14%' },
+    earL: { clipPath: 'polygon(14% 1%, 28.8% 1%, 28.8% 15.8%, 16% 17.5%)', origin: '24% 14%' },
+    earR: { clipPath: 'polygon(41.8% 1%, 57.5% 1%, 57.5% 16.5%, 41.8% 15.8%)', origin: '48% 14%' },
     tail: {
-      clipPath: 'polygon(48.5% 21%, 88% 21%, 88% 83%, 48.5% 83%, 48.5% 64%, 56% 44%, 56% 21%)',
+      clipPath: 'polygon(48% 20%, 88% 20%, 88% 83%, 48% 83%, 48% 64%, 55.5% 44%, 55.5% 20%)',
       origin: '50% 68%',
     },
     bodyClipPath:
@@ -145,17 +145,17 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   think: {
     eyes: [
-      { cx: 32.5, cy: 26.8, rx: 4.9, ry: 3.8 },
-      { cx: 43.9, cy: 26.6, rx: 4.9, ry: 3.8 },
+      { cx: 32.5, cy: 26.8, rx: 4.2, ry: 3.2 },
+      { cx: 43.9, cy: 26.6, rx: 4.2, ry: 3.2 },
     ],
     eyelidColor: '#91D2C4',
     lashColor: '#3C2D59',
-    mouth: { x: 37.6, y: 32.3, w: 7.8, h: 4.8 },
+    mouth: { x: 37.6, y: 34.0, w: 7.0, h: 4.2 },
     glassesBox: { top: 21.0, left: 25.4, width: 24.5, height: 11.5 },
-    earL: { clipPath: 'polygon(18% 1%, 33.8% 1%, 33.8% 15%, 21% 17%)', origin: '28% 14%' },
-    earR: { clipPath: 'polygon(46.5% 1%, 62.5% 1%, 62.5% 16%, 46.5% 15.5%)', origin: '52% 14%' },
+    earL: { clipPath: 'polygon(18% 1%, 34.2% 1%, 34.2% 15.5%, 21% 17.5%)', origin: '28% 14%' },
+    earR: { clipPath: 'polygon(46.2% 1%, 62.5% 1%, 62.5% 16.5%, 46.2% 15.8%)', origin: '52% 14%' },
     tail: {
-      clipPath: 'polygon(53.5% 21%, 92% 21%, 92% 83%, 53% 83%, 53% 65%, 60.5% 45%, 60.5% 21%)',
+      clipPath: 'polygon(53% 20%, 92% 20%, 92% 83%, 53% 83%, 53% 65%, 60% 45%, 60% 20%)',
       origin: '55% 68%',
     },
     bodyClipPath:
@@ -163,17 +163,17 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   proud: {
     eyes: [
-      { cx: 36.6, cy: 27.0, rx: 5.0, ry: 3.8 },
-      { cx: 47.7, cy: 26.6, rx: 4.9, ry: 3.8 },
+      { cx: 36.6, cy: 27.0, rx: 4.2, ry: 3.2 },
+      { cx: 47.7, cy: 26.6, rx: 4.2, ry: 3.2 },
     ],
     eyelidColor: '#92D3C5',
     lashColor: '#3C2D59',
-    mouth: { x: 42.1, y: 33.9, w: 9.0, h: 5.4 },
+    mouth: { x: 42.1, y: 34.0, w: 8.6, h: 5.0 },
     glassesBox: { top: 20.5, left: 29.6, width: 24.6, height: 11.5 },
-    earL: { clipPath: 'polygon(25% 1%, 38.2% 1%, 38.2% 15%, 26% 16.5%)', origin: '32% 14%' },
-    earR: { clipPath: 'polygon(51.5% 1%, 66.5% 1%, 66.5% 16%, 51.5% 15.5%)', origin: '57% 14%' },
+    earL: { clipPath: 'polygon(25% 1%, 38.5% 1%, 38.5% 15.5%, 26% 17%)', origin: '32% 14%' },
+    earR: { clipPath: 'polygon(51.2% 1%, 66.5% 1%, 66.5% 16.5%, 51.2% 15.8%)', origin: '57% 14%' },
     tail: {
-      clipPath: 'polygon(57% 20%, 95% 20%, 95% 84%, 57% 84%, 57% 65%, 65.5% 45%, 65.5% 20%)',
+      clipPath: 'polygon(57% 20%, 95% 20%, 95% 84%, 57% 84%, 57% 65%, 65% 45%, 65% 20%)',
       origin: '59% 68%',
     },
     bodyClipPath:
@@ -181,18 +181,18 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   encourage: {
     eyes: [
-      { cx: 33.4, cy: 26.8, rx: 4.8, ry: 3.8 },
-      { cx: 45.2, cy: 26.8, rx: 4.9, ry: 3.8 },
+      { cx: 33.4, cy: 26.8, rx: 4.1, ry: 3.2 },
+      { cx: 45.2, cy: 26.8, rx: 4.2, ry: 3.2 },
     ],
     eyelidColor: '#90D2C4',
     lashColor: '#3C2D59',
-    mouth: { x: 39.6, y: 34.9, w: 9.0, h: 5.4 },
+    mouth: { x: 39.6, y: 34.9, w: 8.6, h: 5.0 },
     glassesBox: { top: 21.0, left: 26.8, width: 25.0, height: 11.6 },
-    earL: { clipPath: 'polygon(20% 1%, 33.8% 1%, 33.8% 15.5%, 21% 17%)', origin: '29% 14%' },
-    earR: { clipPath: 'polygon(47.8% 1%, 63% 1%, 63% 16%, 47.8% 15.5%)', origin: '53% 14%' },
+    earL: { clipPath: 'polygon(20% 1%, 34.2% 1%, 34.2% 15.8%, 21% 17.5%)', origin: '29% 14%' },
+    earR: { clipPath: 'polygon(47.4% 1%, 63% 1%, 63% 16.5%, 47.4% 15.8%)', origin: '53% 14%' },
     tail: {
       clipPath:
-        'polygon(62% 20%, 94% 20%, 94% 84%, 54% 84%, 54% 58%, 67.5% 53%, 67.5% 40%, 62% 35%)',
+        'polygon(64% 20%, 95% 20%, 95% 84%, 55% 84%, 55% 58%, 68.5% 52%, 69.5% 38%, 64% 33%)',
       origin: '56% 68%',
     },
     bodyClipPath:
@@ -200,17 +200,17 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   hover: {
     eyes: [
-      { cx: 29.1, cy: 28.0, rx: 5.2, ry: 4.0 },
-      { cx: 42.1, cy: 27.9, rx: 5.1, ry: 4.0 },
+      { cx: 29.1, cy: 28.0, rx: 4.4, ry: 3.3 },
+      { cx: 42.1, cy: 27.9, rx: 4.4, ry: 3.3 },
     ],
     eyelidColor: '#90D3C4',
     lashColor: '#3C2D59',
-    mouth: { x: 36.0, y: 35.1, w: 8.6, h: 5.2 },
+    mouth: { x: 36.0, y: 36.8, w: 7.6, h: 4.6 },
     glassesBox: { top: 22.0, left: 22.0, width: 26.0, height: 12.2 },
-    earL: { clipPath: 'polygon(14% 1%, 31.5% 1%, 31.5% 15.5%, 16% 17%)', origin: '26% 14%' },
-    earR: { clipPath: 'polygon(44% 1%, 61% 1%, 61% 16%, 44% 15.5%)', origin: '50% 14%' },
+    earL: { clipPath: 'polygon(14% 1%, 31.8% 1%, 31.8% 15.8%, 16% 17.5%)', origin: '26% 14%' },
+    earR: { clipPath: 'polygon(43.8% 1%, 61% 1%, 61% 16.5%, 43.8% 15.8%)', origin: '50% 14%' },
     tail: {
-      clipPath: 'polygon(52% 20%, 96% 20%, 96% 85%, 51% 85%, 51% 65%, 60% 45%, 60% 20%)',
+      clipPath: 'polygon(51.5% 20%, 96% 20%, 96% 85%, 51% 85%, 51% 65%, 59.5% 45%, 59.5% 20%)',
       origin: '54% 68%',
     },
     bodyClipPath:
@@ -218,25 +218,25 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
   },
   walk: {
     eyes: [
-      { cx: 7.3, cy: 40.5, rx: 2.0, ry: 3.1 },
-      { cx: 14.3, cy: 40.1, rx: 3.6, ry: 3.3 },
+      { cx: 7.3, cy: 40.3, rx: 1.7, ry: 2.6 },
+      { cx: 14.3, cy: 40.0, rx: 3.0, ry: 2.7 },
     ],
     eyelidColor: '#8BCAC1',
     lashColor: '#3C2D59',
-    mouth: { x: 13.0, y: 29.5, w: 6.8, h: 4.2 },
+    mouth: { x: 10.6, y: 46.8, w: 5.6, h: 3.2 },
     glassesBox: { top: 35.5, left: 4.5, width: 15.0, height: 9.8 },
-    earL: { clipPath: 'polygon(22% 5%, 38% 5%, 38% 21%, 24% 22%)', origin: '30% 20%' },
+    earL: { clipPath: 'polygon(21% 4%, 39.5% 4%, 39.5% 21.5%, 22% 21.5%)', origin: '30% 20%' },
     earR: null,
     tail: { clipPath: 'polygon(59% 5%, 97% 5%, 97% 67%, 59% 67%)', origin: '61% 56%' },
     bodyClipPath:
-      'polygon(0% 18%, 24% 18%, 24% 5%, 37% 5%, 37% 20%, 60.8% 20%, 60.8% 66%, 100% 66%, 100% 100%, 0% 100%)',
+      'polygon(0% 18%, 23% 18%, 23% 4%, 38.5% 4%, 38.5% 20%, 60.8% 20%, 60.8% 66%, 100% 66%, 100% 100%, 0% 100%)',
   },
   sleep: {
     eyes: [],
     eyelidColor: '#8ECDC1',
     lashColor: '#3C2D59',
-    mouth: { x: 32.0, y: 35.6, w: 7.2, h: 4.2 },
-    glassesBox: { top: 22.0, left: 20.0, width: 25.0, height: 11.0 },
+    mouth: { x: 34.5, y: 59.5, w: 7.2, h: 4.2 },
+    glassesBox: { top: 44.0, left: 18.0, width: 32.0, height: 15.0 },
     earL: null,
     earR: null,
     tail: null,
@@ -286,6 +286,7 @@ const BarnabyLayeredPose: React.FC<{
           src={src}
           alt="Barnaby, BandSprint's study mentor companion"
           referrerPolicy="no-referrer"
+          decoding="sync"
           draggable={false}
           onError={onImageError}
           className={`w-full h-full object-contain pointer-events-none select-none transition-[filter] duration-300 ease-out ${filterClass}`}
@@ -307,6 +308,7 @@ const BarnabyLayeredPose: React.FC<{
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
+          decoding="sync"
           draggable={false}
           className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none z-[1] ${tailClass} ${filterClass}`}
           style={{
@@ -323,6 +325,7 @@ const BarnabyLayeredPose: React.FC<{
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
+          decoding="sync"
           draggable={false}
           className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none z-[2] barnaby-rig-ear-left ${filterClass}`}
           style={{
@@ -339,6 +342,7 @@ const BarnabyLayeredPose: React.FC<{
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
+          decoding="sync"
           draggable={false}
           className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none z-[2] barnaby-rig-ear-right ${filterClass}`}
           style={{
@@ -354,6 +358,7 @@ const BarnabyLayeredPose: React.FC<{
         src={src}
         alt="Barnaby, BandSprint's study mentor companion"
         referrerPolicy="no-referrer"
+        decoding="sync"
         draggable={false}
         onError={onImageError}
         className={`relative z-[5] w-full h-full object-contain pointer-events-none select-none transition-[filter] duration-300 ease-out ${filterClass}`}
@@ -822,7 +827,6 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   const [liveMicLevel, setLiveMicLevel] = useState(0);
   const [internalBlinking, setInternalBlinking] = useState(false);
   const [blinkSeq, setBlinkSeq] = useState(0);
-  const [sleepPeekOpen, setSleepPeekOpen] = useState(false);
   const [isSpeechSynthActive, setIsSpeechSynthActive] = useState(false);
   const prevEffectiveBlinkRef = useRef(false);
 
@@ -1060,39 +1064,6 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
       isEncouragingIdle ||
       activeEmote === 'encouraging');
 
-  // While sleepy, periodically peek eyes open briefly so Barnaby never appears stuck asleep
-  useEffect(() => {
-    if (typeof window === 'undefined' || !isSleepingState || paused || lightweightBadge) {
-      setSleepPeekOpen(false);
-      return;
-    }
-    let cancelled = false;
-    let peekStartTimer: number | null = null;
-    let peekEndTimer: number | null = null;
-
-    const schedulePeek = () => {
-      if (cancelled) return;
-      peekStartTimer = window.setTimeout(() => {
-        peekStartTimer = null;
-        if (cancelled) return;
-        setSleepPeekOpen(true);
-        peekEndTimer = window.setTimeout(() => {
-          peekEndTimer = null;
-          if (cancelled) return;
-          setSleepPeekOpen(false);
-          schedulePeek();
-        }, 1150);
-      }, 4200);
-    };
-
-    schedulePeek();
-    return () => {
-      cancelled = true;
-      if (peekStartTimer !== null) window.clearTimeout(peekStartTimer);
-      if (peekEndTimer !== null) window.clearTimeout(peekEndTimer);
-    };
-  }, [isSleepingState, lightweightBadge, paused]);
-
   const activePose: BarnabyPoseKey = lightweightBadge
     ? isSleepingState
       ? 'sleep'
@@ -1108,9 +1079,8 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
         locomotion: effectiveLocomotion,
       });
 
-  const visualPose: BarnabyPoseKey =
-    !lightweightBadge && isSleepingState && sleepPeekOpen ? 'idle' : activePose;
-  const isSleepingVisual = isSleepingState && !sleepPeekOpen;
+  const visualPose: BarnabyPoseKey = activePose;
+  const isSleepingVisual = isSleepingState;
 
   // Smooth cross-fade state between pose transitions (prevents hard visual snapping)
   const [outgoingPose, setOutgoingPose] = useState<BarnabyPoseKey | null>(null);
@@ -1325,7 +1295,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
               } as React.CSSProperties
             }
           >
-            {/* Square 1:1 stage so per-pose 0..100 coordinates align 1:1 with the 512x512 sprites */}
+            {/* Square 1:1 stage so per-pose 0..100 coordinates align 1:1 with the 1024x1024 sprites */}
             <div
               className="relative aspect-square w-full h-full max-w-full max-h-full flex items-center justify-center transition-transform duration-300 ease-out"
               style={{

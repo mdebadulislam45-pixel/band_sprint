@@ -15,6 +15,7 @@ import {
 import { UserProfile, ExamHistoryRecord } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { describeExamHistoryDisplay } from '../../utils/userStorage';
+import { StreakCounterBadge } from '../common/StreakCounterBadge';
 
 interface PracticeHeatmapProps {
   user?: UserProfile | null;
@@ -356,8 +357,14 @@ export const PracticeHeatmap: React.FC<PracticeHeatmapProps> = ({
             <Flame className="w-3 h-3 text-amber-500 fill-amber-500" />
             <span>Streak</span>
           </div>
-          <div className="text-sm sm:text-base font-black text-amber-600 dark:text-amber-400 mt-0.5 font-mono">
-            {streakDays} <span className="text-xs font-normal text-slate-400">Days</span>
+          <div className="mt-0.5">
+            <StreakCounterBadge
+              streakDays={streakDays}
+              variant="stat"
+              unit="Days"
+              showFlame={false}
+              testId="heatmap-streak-counter"
+            />
           </div>
         </div>
 

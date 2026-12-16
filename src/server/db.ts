@@ -286,6 +286,7 @@ class DatabaseStore {
     analyticsIdempotencyIndex?: Record<string, string>;
     questionProblemReports?: Record<string, QuestionProblemReport>;
     adminDailyGenerations?: Record<string, Record<string, number>>;
+    publicPdfExams?: Record<string, any>;
   } = {
     users: {},
     sessions: {},
@@ -300,7 +301,8 @@ class DatabaseStore {
     analyticsEvents: {},
     analyticsIdempotencyIndex: {},
     questionProblemReports: {},
-    adminDailyGenerations: {}
+    adminDailyGenerations: {},
+    publicPdfExams: {}
   };
 
   constructor() {
@@ -1036,6 +1038,31 @@ class DatabaseStore {
     this.data.adminDailyGenerations[dateStr][adminId] = next;
     this.scheduleSave();
     return next;
+  }
+
+  public savePublicPdfExam(exam: any): any {
+    if (!this.data.publicPdfExams) {
+      this.data.publicPdfExams = {};
+    }
+    this.data.publicPdfExams[exam.id] = exam;
+    const keys = Object.keys(this.data.publicPdfExams);
+    if (keys.length > 100) {
+      const sorted = Object.values(this.data.publicPdfExams).sort((a: any, b: any) =>
+        String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+      );
+      for (let i = 0; i < sorted.length - 100; i++) {
+        if (sorted[i]?.id) delete this.data.publicPdfExams[sorted[i].id];
+      }
+    }
+    this.scheduleSave();
+    return exam;
+  }
+
+  public listPublicPdfExams(): any[] {
+    if (!this.data.publicPdfExams) return [];
+    return Object.values(this.data.publicPdfExams).sort((a: any, b: any) =>
+      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    );
   }
 }
 

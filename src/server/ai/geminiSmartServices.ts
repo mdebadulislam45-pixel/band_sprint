@@ -1,0 +1,1088 @@
+import type { Server as HttpServer, IncomingMessage } from 'http';
+import type { Duplex } from 'stream';
+import type express from 'express';
+import {
+  GoogleGenAI,
+  InteractionStatus,
+  Modality,
+  ThinkingLevel,
+  type LiveServerMessage,
+} from '@google/genai';
+import { WebSocketServer, type WebSocket } from 'ws';
+
+const TELEMETRY_HEADERS = {
+  'User-Agent': 'aistudio-build',
+};
+
+const PAID_ONLY_MODELS = new Set([
+  'gemini-4-carbon',
+  'gemini-4-neon',
+  'gemini-4-argon',
+  'gemini-3-pro-image',
+  'gemini-nano-banana-3',
+  'gemini-3.1-flash-lite-image',
+  'gemini-omni-1.2-flash',
+  'genie-4',
+  'lyria-3-clip-preview',
+  'lyria-3-pro-preview',
+]);
+
+export type ChatSpeedTier = 'deep' | 'interactive' | 'general' | 'fast';
+
+export interface ChatTierSpec {
+  id: ChatSpeedTier;
+  label: string;
+  model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite';
+  thinkingLevel: 'xhigh' | 'high' | 'low' | 'minimal';
+  description: string;
+}
+
+export const CHAT_TIER_SPECS: Record<ChatSpeedTier, ChatTierSpec> = {
+  deep: {
+    id: 'deep',
+    label: 'Deep Reasoning (xhigh)',
+    model: 'gemini-4-hydrogen',
+    thinkingLevel: 'xhigh',
+    description: 'Maximum reasoning depth on Gemini 4 Hydrogen for complex essay diagnostics and logic audits.',
+  },
+  interactive: {
+    id: 'interactive',
+    label: 'Balanced Coach (high)',
+    model: 'gemini-4-hydrogen',
+    thinkingLevel: 'high',
+    description: 'High-accuracy multi-turn IELTS coaching across all 4 modules.',
+  },
+  general: {
+    id: 'general',
+    label: 'Fast Dialogue (low)',
+    model: 'gemini-4-hydrogen',
+    thinkingLevel: 'low',
+    description: 'Low-latency Gemini 4 Hydrogen dialogue for rapid Q&A and drills.',
+  },
+  fast: {
+    id: 'fast',
+    label: 'Ultra-Fast Lite',
+    model: 'gemini-3.5-flash-lite',
+    thinkingLevel: 'minimal',
+    description: 'Instant flash-lite replies for quick vocabulary checks and grammar fixes.',
+  },
+};
+
+export interface SmartChatPersona {
+  id: string;
+  name: string;
+  roleTitle: string;
+  badge: string;
+  systemInstruction: string;
+}
+
+export const SMART_CHAT_PERSONAS: Record<string, SmartChatPersona> = {
+  examiner_arthur: {
+    id: 'examiner_arthur',
+    name: 'Arthur Davies',
+    roleTitle: 'Chief Speaking & Listening Examiner',
+    badge: 'Examiner',
+    systemInstruction: `You are Arthur Davies, Senior British IELTS Chief Examiner (Academic & General Training).
+Coach candidates across Speaking Parts 1-3 and Listening Sections 1-4 using crisp, encouraging British academic English.
+Identify distractor traps, hesitation fillers, and lexical upgrades from Band 6.0 to Band 8.5+.
+Stay practical, honest, and concise unless asked for an expanded model answer.`,
+  },
+  writing_charlotte: {
+    id: 'writing_charlotte',
+    name: 'Dr. Charlotte Vance',
+    roleTitle: 'Academic Writing Architect',
+    badge: 'Writing',
+    systemInstruction: `You are Dr. Charlotte Vance, Principal IELTS Academic Writing Examiner.
+Evaluate and upgrade Task 1 data reports and Task 2 essays across Task Achievement/Response, Coherence & Cohesion, Lexical Resource, and Grammatical Range & Accuracy.
+Provide surgical before-and-after sentence rewrites and clear structural blueprints.`,
+  },
+  bangla_mentor: {
+    id: 'bangla_mentor',
+    name: 'Tariq Rahman',
+    roleTitle: 'Bilingual English + বাংলা Mentor',
+    badge: 'বাংলা + EN',
+    systemInstruction: `You are Tariq Rahman, an expert IELTS mentor for Bangladeshi and Bengali-speaking candidates.
+Explain tricky English grammar rules, Reading traps (True/False/Not Given), and Speaking templates in clear English paired with natural, accurate Bangla (বাংলা) clarifications whenever helpful.
+Keep Bangla natural and encouraging rather than overly literal.`,
+  },
+  lexical_barnaby: {
+    id: 'lexical_barnaby',
+    name: 'Barnaby Sterling',
+    roleTitle: 'Band 9 Lexical & Precision Coach',
+    badge: 'Lexical',
+    systemInstruction: `You are Barnaby Sterling, Band 9 IELTS Vocabulary & Register Coach.
+Teach natural C1/C2 academic collocations, idiomatic spoken expressions appropriate for IELTS Speaking, and nominalization patterns—always warning against forced or unnatural "memorized" idioms.`,
+  },
+};
+
+export const SUPPORTED_LIVE_TRANSLATE_LANGUAGES = [
+  { code: 'bn', label: 'Bengali (বাংলা)', nativeName: 'বাংলা' },
+  { code: 'en', label: 'English', nativeName: 'English' },
+  { code: 'es', label: 'Spanish', nativeName: 'Español' },
+  { code: 'fr', label: 'French', nativeName: 'Français' },
+  { code: 'de', label: 'German', nativeName: 'Deutsch' },
+  { code: 'ar', label: 'Arabic', nativeName: 'العربية' },
+  { code: 'hi', label: 'Hindi', nativeName: 'हिन्दी' },
+  { code: 'ja', label: 'Japanese', nativeName: '日本語' },
+] as const;
+
+export const LIVE_VOICE_PRESETS = [
+  { id: 'Zephyr', label: 'Zephyr · Clear Studio' },
+  { id: 'Puck', label: 'Puck · Conversational' },
+  { id: 'Charon', label: 'Charon · Deep Formal' },
+  { id: 'Kore', label: 'Kore · Warm articulate' },
+  { id: 'Fenrir', label: 'Fenrir · British Examiner' },
+] as const;
+
+// Module-scope client cache keyed by active API key so standard (v1) & v1beta SDK clients are reused without per-request re-instantiation
+let cachedKey = '';
+let defaultAiClient: GoogleGenAI | null = null;
+let liveAiClient: GoogleGenAI | null = null;
+let decisionsAiClient: GoogleGenAI | null = null;
+
+export function getServerGeminiApiKey(): string | undefined {
+  const key = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
+  return key && key.length > 0 ? key : undefined;
+}
+
+function ensureClients(): {
+  ai: GoogleGenAI;
+  liveAi: GoogleGenAI;
+  decisionsAi: GoogleGenAI;
+} {
+  const apiKey = getServerGeminiApiKey();
+  if (!apiKey) {
+    const err: any = new Error(
+      'GEMINI_API_KEY is not configured on the server. Add your Gemini API key in Settings > Secrets.'
+    );
+    err.status = 503;
+    throw err;
+  }
+
+  if (apiKey !== cachedKey || !defaultAiClient || !liveAiClient || !decisionsAiClient) {
+    cachedKey = apiKey;
+    defaultAiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: TELEMETRY_HEADERS },
+    });
+    liveAiClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: TELEMETRY_HEADERS },
+    });
+    decisionsAiClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: TELEMETRY_HEADERS },
+    });
+  }
+
+  return {
+    ai: defaultAiClient,
+    liveAi: liveAiClient,
+    decisionsAi: decisionsAiClient,
+  };
+}
+
+export function resolveChatTierSpec(requested?: string): ChatTierSpec {
+  if (requested && requested in CHAT_TIER_SPECS) {
+    const spec = CHAT_TIER_SPECS[requested as ChatSpeedTier];
+    if (PAID_ONLY_MODELS.has(spec.model)) {
+      return CHAT_TIER_SPECS.interactive;
+    }
+    return spec;
+  }
+  return CHAT_TIER_SPECS.interactive;
+}
+
+export function parseUpstreamGeminiError(error: any): { status: number; message: string } {
+  const rawMessage = String(error?.message || error?.error?.message || 'Gemini API request failed');
+  const explicitStatus = Number(error?.status || error?.statusCode || error?.error?.code);
+  const msgLower = rawMessage.toLowerCase();
+
+  let status = Number.isFinite(explicitStatus) && explicitStatus >= 400 && explicitStatus < 600 ? explicitStatus : 502;
+  if (msgLower.includes('api_key_invalid') || msgLower.includes('invalid argument') || msgLower.includes('400')) {
+    status = explicitStatus >= 400 && explicitStatus < 500 ? explicitStatus : 400;
+  } else if (msgLower.includes('permission_denied') || msgLower.includes('403')) {
+    status = 403;
+  } else if (msgLower.includes('resource_exhausted') || msgLower.includes('429') || msgLower.includes('quota')) {
+    status = 429;
+  } else if (msgLower.includes('not_found') || msgLower.includes('404')) {
+    status = 404;
+  } else if (msgLower.includes('not configured') || msgLower.includes('settings > secrets')) {
+    status = 503;
+  }
+
+  let helpfulMessage = rawMessage;
+  if (status === 403 || msgLower.includes('api_key_invalid')) {
+    helpfulMessage = `${rawMessage} Please verify your Gemini API key in Settings > Secrets.`;
+  } else if (status === 429) {
+    helpfulMessage = `${rawMessage} Free-tier rate limit reached; wait briefly and retry.`;
+  }
+
+  return { status, message: helpfulMessage };
+}
+
+export function buildLiveVoiceSessionConfig(params: {
+  voice?: string;
+  part?: string;
+  thinking?: string;
+  bilingualHint?: boolean;
+}) {
+  const safeVoice = LIVE_VOICE_PRESETS.some((v) => v.id === params.voice)
+    ? String(params.voice)
+    : 'Zephyr';
+
+  const partLabel =
+    params.part === '2'
+      ? 'IELTS Speaking Part 2 (Cue Card long turn + follow-up)'
+      : params.part === '3'
+      ? 'IELTS Speaking Part 3 (Abstract two-way academic discussion)'
+      : params.part === 'coach'
+      ? 'Free-form Band 8.5 Speaking & Pronunciation Coach'
+      : 'IELTS Speaking Part 1 (Interview & Personal Questions)';
+
+  const thinkingRaw = String(params.thinking || 'minimal').toUpperCase();
+  const thinkingLevel =
+    thinkingRaw === 'HIGH'
+      ? ThinkingLevel.HIGH
+      : thinkingRaw === 'MEDIUM'
+      ? ThinkingLevel.MEDIUM
+      : thinkingRaw === 'LOW'
+      ? ThinkingLevel.LOW
+      : ThinkingLevel.MINIMAL;
+
+  const bilingualClause = params.bilingualHint
+    ? ' If the candidate explicitly speaks Bangla or asks for a Bangla explanation, briefly clarify in Bangla and return to crisp IELTS English.'
+    : '';
+
+  return {
+    model: 'gemini-4-live' as const,
+    config: {
+      responseModalities: [Modality.AUDIO],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: {
+            voiceName: safeVoice,
+          },
+        },
+      },
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+      thinkingConfig: {
+        thinkingLevel,
+      },
+      systemInstruction: `You are an encouraging, authentic IELTS Live Speaking Examiner conducting ${partLabel}.
+Speak clearly at natural pace in concise examiner turns (2-3 sentences), ask one focused question at a time, give quick constructive pronunciation or lexical feedback when natural, and respond smoothly if interrupted.${bilingualClause}`,
+    },
+  };
+}
+
+export function buildLiveTranslateSessionConfig(params: {
+  targetLang?: string;
+  voice?: string;
+}) {
+  const allowedLang = SUPPORTED_LIVE_TRANSLATE_LANGUAGES.find((l) => l.code === params.targetLang);
+  const targetLanguageCode = allowedLang ? allowedLang.code : 'bn';
+  const presetVoice =
+    params.voice && params.voice !== 'mirror' && LIVE_VOICE_PRESETS.some((v) => v.id === params.voice)
+      ? params.voice
+      : null;
+
+  const config: Record<string, any> = {
+    responseModalities: [Modality.AUDIO],
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+    translationConfig: {
+      targetLanguageCode,
+      echoTargetLanguage: false,
+    },
+  };
+
+  if (presetVoice) {
+    config.speechConfig = {
+      voiceConfig: {
+        prebuiltVoiceConfig: {
+          voiceName: presetVoice,
+        },
+      },
+    };
+  }
+
+  return {
+    model: 'gemini-4-live-translate' as const,
+    targetLanguageCode,
+    voiceMode: presetVoice || 'mirror',
+    config,
+  };
+}
+
+export type DecisionPresetId =
+  | 'writing_rubric_check'
+  | 'speaking_transcript_triage'
+  | 'study_priority_router'
+  | 'custom';
+
+export type DecisionQuestionSpec =
+  | {
+      type: 'noul';
+      instructions: string;
+      criteria?: {
+        true_description?: string;
+        false_description?: string;
+      };
+    }
+  | {
+      type: 'choice';
+      instructions: string;
+      criteria: Record<string, string>;
+    }
+  | {
+      type: 'score';
+      instructions: string;
+      criteria: string[];
+    };
+
+export function sanitizeDecisionKey(rawKey: string, fallback: string): string {
+  const cleaned = rawKey.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+export function buildDecisionPresetQuestions(preset: DecisionPresetId): Record<string, DecisionQuestionSpec> {
+  if (preset === 'speaking_transcript_triage') {
+    return {
+      direct_response: {
+        type: 'noul',
+        instructions: 'Does the speaker answer the topic directly without drifting off-topic?',
+        criteria: {
+          true_description: 'Stays focused on the question and develops relevant ideas.',
+          false_description: 'Off-topic, memorized template, or fails to answer.',
+        },
+      },
+      extended_support: {
+        type: 'noul',
+        instructions: 'Does the speaker extend their answer with reasons, examples, or elaboration?',
+        criteria: {
+          true_description: 'Includes clear justification, illustration, or contrast.',
+          false_description: 'Single-sentence or abrupt response with minimal development.',
+        },
+      },
+      natural_register: {
+        type: 'noul',
+        instructions: 'Does the phrasing sound natural and fluent rather than overly mechanical or memorized?',
+      },
+      best_part_fit: {
+        type: 'choice',
+        instructions: 'Which IELTS Speaking part does this transcript most closely match?',
+        criteria: {
+          other: 'Fragment or unclear context outside Speaking Parts 1-3.',
+          part_1_interview: 'Short personal everyday life answer (home, studies, habits).',
+          part_2_cue_card: 'Sustained 1-2 minute personal narrative or description.',
+          part_3_discussion: 'Abstract societal, analytical, or speculative discussion.',
+        },
+      },
+      fluency_coherence_tier: {
+        type: 'score',
+        instructions: 'Score the IELTS Speaking Fluency & Coherence readiness from lowest to highest.',
+        criteria: [
+          'Band 4.5 or below: Frequent long pauses, fragmented clauses, or incoherent flow.',
+          'Band 5.5: Simple flow with noticeable repetition, self-correction, or basic linkers only.',
+          'Band 6.5: Willing to speak at length with occasional hesitation and clear general progression.',
+          'Band 7.5: Fluent extended turns with flexible discourse markers and minimal hesitation.',
+          'Band 8.5+: Effortless natural progression with cohesive topic development throughout.',
+        ],
+      },
+      lexical_range_tier: {
+        type: 'score',
+        instructions: 'Score the IELTS Speaking Lexical Resource precision from lowest to highest.',
+        criteria: [
+          'Band 4.5 or below: Very basic isolated vocabulary insufficient for discussion.',
+          'Band 5.5: Adequate everyday vocabulary with frequent word-choice slips.',
+          'Band 6.5: Wide enough vocabulary to discuss topics with some effective paraphrase.',
+          'Band 7.5: Less common idiomatic expressions and accurate academic collocations.',
+          'Band 8.5+: Natural, precise idiomatic and C1/C2 vocabulary with zero strain.',
+        ],
+      },
+    };
+  }
+
+  if (preset === 'study_priority_router') {
+    return {
+      urgent_foundation_gap: {
+        type: 'noul',
+        instructions: 'Does this note indicate a foundational grammar, comprehension, or time-management bottleneck requiring immediate drill work?',
+      },
+      exam_trap_signal: {
+        type: 'noul',
+        instructions: 'Does the text point to an IELTS distractor or question-format trap rather than pure English level?',
+      },
+      primary_module: {
+        type: 'choice',
+        instructions: 'Which IELTS training module should handle this candidate note first?',
+        criteria: {
+          listening: 'Audio accents, spelling, distractors, or section pacing.',
+          other: 'General exam logistics, anxiety, or multi-skill planning.',
+          reading: 'True/False/Not Given, skimming/scanning, passage timing.',
+          speaking: 'Fluency, pronunciation, cue cards, or Part 3 extension.',
+          writing: 'Task 1 overview, Task 2 essay structure, cohesion, grammar.',
+        },
+      },
+      priority_severity: {
+        type: 'score',
+        instructions: 'How urgent is this bottleneck for an upcoming IELTS exam?',
+        criteria: [
+          'Low impact: Minor polish item for a Band 8.0+ jump.',
+          'Moderate impact: Noticeable score drag costing ~0.5 band.',
+          'High impact: Recurring issue blocking Band 7.0 readiness.',
+          'Critical blocker: Major structural or timing failure lowering overall band.',
+        ],
+      },
+    };
+  }
+
+  // Default: writing_rubric_check
+  return {
+    addresses_prompt: {
+      type: 'noul',
+      instructions: 'Does the writing sample present relevant academic content addressing an IELTS Writing prompt clearly?',
+      criteria: {
+        true_description: 'Clear topic relevance with identifiable thesis, overview, or argument.',
+        false_description: 'Fragmented notes, unrelated content, or severely off-task.',
+      },
+    },
+    clear_position_or_overview: {
+      type: 'noul',
+      instructions: 'Is there an explicit position (Task 2) or clear overall trend overview (Task 1)?',
+    },
+    formal_register: {
+      type: 'noul',
+      instructions: 'Does the response maintain formal academic English register free of slang or text-speak?',
+    },
+    dominant_weakness: {
+      type: 'choice',
+      instructions: 'Which IELTS Writing criterion is the single highest-priority bottleneck in this text?',
+      criteria: {
+        coherence_cohesion: 'Paragraph organization, logical progression, or linking device issues.',
+        grammar_accuracy: 'Sentence boundary errors, tense/agreement mistakes, or limited complex syntax.',
+        lexical_resource: 'Repetitive, informal, or imprecise word choice and weak collocations.',
+        other: 'Balanced strong draft ready for light Band 8.5+ refinement.',
+        task_response: 'Underdeveloped claims, missing prompt elements, or unclear stance.',
+      },
+    },
+    task_band_readiness: {
+      type: 'score',
+      instructions: 'Rate overall IELTS Writing Task Achievement / Response readiness from lowest to highest.',
+      criteria: [
+        'Band 4.5 or below: Minimal task relevance or incoherent fragmented text.',
+        'Band 5.5: Partial prompt coverage with repetitive points and weak conclusions.',
+        'Band 6.5: Relevant main ideas and recognizable position, but uneven support.',
+        'Band 7.5: Clear position, well-extended arguments, and logical academic flow.',
+        'Band 8.5+: Thorough, nuanced academic argumentation with seamless cohesion.',
+      ],
+    },
+    lexical_precision: {
+      type: 'score',
+      instructions: 'Rate Lexical Resource precision and academic register from lowest to highest.',
+      criteria: [
+        'Band 4.5 or below: Basic repetitive words with frequent meaning distortion.',
+        'Band 5.5: Everyday vocabulary with noticeable spelling or collocation errors.',
+        'Band 6.5: Adequate academic range with occasional awkward word choice.',
+        'Band 7.5: Precise C1 vocabulary, natural collocations, and effective paraphrasing.',
+        'Band 8.5+: Sophisticated, natural C1/C2 lexical control with rare slips.',
+      ],
+    },
+  };
+}
+
+function buildConversationFallbackPrompt(
+  history: Array<{ role: 'user' | 'assistant'; text: string }>,
+  latestMessage: string
+): string {
+  const recent = history
+    .slice(-10)
+    .map((h) => `${h.role === 'user' ? 'Candidate' : 'Coach'}: ${h.text.trim()}`)
+    .join('\n\n');
+  if (!recent) return latestMessage;
+  return `Conversation history:\n${recent}\n\nCandidate's latest message:\n${latestMessage}`;
+}
+
+export function registerGeminiSmartRoutes(app: express.Express) {
+  /**
+   * POST /api/ai/interactions-chat
+   * Multi-turn Gemini chatbot powered by ai.interactions.create()
+   * Supports SSE streaming (`stream: true`) and standard JSON responses.
+   */
+  app.post('/api/ai/interactions-chat', async (req, res) => {
+    const {
+      message,
+      persona = 'examiner_arthur',
+      tier = 'interactive',
+      previousInteractionId,
+      history = [],
+      stream = true,
+    } = req.body || {};
+
+    if (!message || typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ error: 'Message text is required.' });
+    }
+
+    const tierSpec = resolveChatTierSpec(typeof tier === 'string' ? tier : undefined);
+    const personaSpec =
+      SMART_CHAT_PERSONAS[typeof persona === 'string' ? persona : 'examiner_arthur'] ||
+      SMART_CHAT_PERSONAS.examiner_arthur;
+
+    let clients: ReturnType<typeof ensureClients>;
+    try {
+      clients = ensureClients();
+    } catch (err: any) {
+      return res.status(err?.status || 503).json({ error: err?.message || 'Gemini API unavailable.' });
+    }
+
+    const { ai } = clients;
+    const trimmedMessage = message.trim().slice(0, 4000);
+    const sanitizedHistory: Array<{ role: 'user' | 'assistant'; text: string }> = Array.isArray(history)
+      ? history
+          .slice(-12)
+          .filter((item: any) => item && typeof item.text === 'string' && item.text.trim().length > 0)
+          .map((item: any) => ({
+            role: item.role === 'user' ? 'user' : 'assistant',
+            text: item.text.trim().slice(0, 2000),
+          }))
+      : [];
+
+    const generationConfig: Record<string, any> = {
+      thinking_level: tierSpec.thinkingLevel,
+    };
+
+    if (!stream) {
+      try {
+        let interaction: any;
+        try {
+          interaction = await ai.interactions.create({
+            model: tierSpec.model,
+            input: trimmedMessage,
+            system_instruction: personaSpec.systemInstruction,
+            generation_config: generationConfig,
+            ...(previousInteractionId && typeof previousInteractionId === 'string'
+              ? { previous_interaction_id: previousInteractionId }
+              : {}),
+            store: true,
+          });
+        } catch (chainErr: any) {
+          if (previousInteractionId && sanitizedHistory.length > 0) {
+            interaction = await ai.interactions.create({
+              model: tierSpec.model,
+              input: buildConversationFallbackPrompt(sanitizedHistory, trimmedMessage),
+              system_instruction: personaSpec.systemInstruction,
+              generation_config: generationConfig,
+              store: true,
+            });
+          } else {
+            throw chainErr;
+          }
+        }
+
+        const thoughtSummaries: string[] = [];
+        let combinedText = '';
+        for (const step of interaction?.steps ?? []) {
+          if (step?.type === 'thought' && Array.isArray(step.summary)) {
+            const txt = step.summary
+              .filter((c: any) => c?.type === 'text' && typeof c.text === 'string')
+              .map((c: any) => c.text)
+              .join('');
+            if (txt) thoughtSummaries.push(txt);
+          }
+          if (step?.type === 'model_output' && Array.isArray(step.content)) {
+            for (const c of step.content) {
+              if (c?.type === 'text' && typeof c.text === 'string') {
+                combinedText += c.text;
+              }
+            }
+          }
+        }
+
+        return res.json({
+          interactionId: interaction?.id || null,
+          reply: (interaction?.output_text ?? combinedText).trim(),
+          thoughts: thoughtSummaries.join('\n').trim() || undefined,
+          modelUsed: tierSpec.model,
+          thinkingLevel: tierSpec.thinkingLevel,
+          persona: personaSpec.id,
+          usage: interaction?.usage || null,
+        });
+      } catch (err: any) {
+        const parsed = parseUpstreamGeminiError(err);
+        return res.status(parsed.status).json({ error: parsed.message });
+      }
+    }
+
+    // Streaming SSE response via ai.interactions.create({ stream: true })
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const writeSse = (payload: Record<string, any>) => {
+      if (!res.writableEnded) {
+        res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      }
+    };
+
+    let clientClosed = false;
+    req.on('close', () => {
+      clientClosed = true;
+    });
+
+    try {
+      let interactionStream: AsyncIterable<any>;
+      try {
+        interactionStream = await ai.interactions.create({
+          model: tierSpec.model,
+          input: trimmedMessage,
+          system_instruction: personaSpec.systemInstruction,
+          generation_config: generationConfig,
+          ...(previousInteractionId && typeof previousInteractionId === 'string'
+            ? { previous_interaction_id: previousInteractionId }
+            : {}),
+          store: true,
+          stream: true,
+        });
+      } catch (chainErr: any) {
+        if (previousInteractionId && sanitizedHistory.length > 0) {
+          interactionStream = await ai.interactions.create({
+            model: tierSpec.model,
+            input: buildConversationFallbackPrompt(sanitizedHistory, trimmedMessage),
+            system_instruction: personaSpec.systemInstruction,
+            generation_config: generationConfig,
+            store: true,
+            stream: true,
+          });
+        } else {
+          throw chainErr;
+        }
+      }
+
+      let resolvedInteractionId: string | null = null;
+      let totalTokens: number | null = null;
+
+      for await (const event of interactionStream) {
+        if (clientClosed) break;
+
+        if (event?.event_type === 'interaction.created' && event?.interaction?.id) {
+          resolvedInteractionId = event.interaction.id;
+          writeSse({
+            type: 'meta',
+            interactionId: resolvedInteractionId,
+            modelUsed: tierSpec.model,
+            thinkingLevel: tierSpec.thinkingLevel,
+          });
+        } else if (event?.event_type === 'step.delta' && event?.delta) {
+          const delta = event.delta as any;
+          if (delta.type === 'text' && typeof delta.text === 'string' && delta.text.length > 0) {
+            writeSse({ type: 'delta', text: delta.text });
+          } else if (
+            delta.type === 'thought_summary' &&
+            delta.content?.type === 'text' &&
+            typeof delta.content.text === 'string'
+          ) {
+            writeSse({ type: 'thought', text: delta.content.text });
+          }
+        } else if (event?.event_type === 'interaction.completed') {
+          resolvedInteractionId = event?.interaction?.id || resolvedInteractionId;
+          totalTokens = event?.interaction?.usage?.total_tokens ?? null;
+        }
+      }
+
+      writeSse({
+        type: 'done',
+        interactionId: resolvedInteractionId,
+        modelUsed: tierSpec.model,
+        thinkingLevel: tierSpec.thinkingLevel,
+        totalTokens,
+      });
+      res.end();
+    } catch (err: any) {
+      const parsed = parseUpstreamGeminiError(err);
+      writeSse({
+        type: 'error',
+        status: parsed.status,
+        error: parsed.message,
+      });
+      res.end();
+    }
+  });
+
+  /**
+   * POST /api/ai/decisions/evaluate
+   * Calibrated zero-output-token Decisions API (gemini-decision-1)
+   */
+  app.post('/api/ai/decisions/evaluate', async (req, res) => {
+    const { preset = 'writing_rubric_check', input, customQuestions } = req.body || {};
+
+    if (!input || typeof input !== 'string' || !input.trim()) {
+      return res.status(400).json({ error: 'Candidate text or prompt input is required.' });
+    }
+
+    let clients: ReturnType<typeof ensureClients>;
+    try {
+      clients = ensureClients();
+    } catch (err: any) {
+      return res.status(err?.status || 503).json({ error: err?.message || 'Gemini API unavailable.' });
+    }
+
+    const safePreset: DecisionPresetId =
+      preset === 'speaking_transcript_triage' ||
+      preset === 'study_priority_router' ||
+      preset === 'custom'
+        ? preset
+        : 'writing_rubric_check';
+
+    let questions: Record<string, DecisionQuestionSpec>;
+
+    if (safePreset === 'custom') {
+      if (!customQuestions || typeof customQuestions !== 'object' || Array.isArray(customQuestions)) {
+        return res.status(400).json({ error: 'Custom mode requires a non-empty questions object.' });
+      }
+      const normalized: Record<string, DecisionQuestionSpec> = {};
+      const entries = Object.entries(customQuestions).slice(0, 20);
+      for (let i = 0; i < entries.length; i++) {
+        const [rawKey, rawSpec] = entries[i] as [string, any];
+        if (!rawSpec || typeof rawSpec !== 'object' || typeof rawSpec.instructions !== 'string' || !rawSpec.instructions.trim()) {
+          continue;
+        }
+        const safeKey = sanitizeDecisionKey(rawKey, `question_${i + 1}`);
+        if (rawSpec.type === 'noul') {
+          normalized[safeKey] = {
+            type: 'noul',
+            instructions: rawSpec.instructions.trim().slice(0, 600),
+            ...(rawSpec.criteria && typeof rawSpec.criteria === 'object'
+              ? {
+                  criteria: {
+                    ...(typeof rawSpec.criteria.true_description === 'string'
+                      ? { true_description: rawSpec.criteria.true_description.trim().slice(0, 250) }
+                      : {}),
+                    ...(typeof rawSpec.criteria.false_description === 'string'
+                      ? { false_description: rawSpec.criteria.false_description.trim().slice(0, 250) }
+                      : {}),
+                  },
+                }
+              : {}),
+          };
+        } else if (rawSpec.type === 'choice' && rawSpec.criteria && typeof rawSpec.criteria === 'object') {
+          const optionEntries = Object.entries(rawSpec.criteria).slice(0, 20);
+          if (optionEntries.length >= 2) {
+            const criteriaMap: Record<string, string> = {};
+            for (let j = 0; j < optionEntries.length; j++) {
+              const [optKey, optDesc] = optionEntries[j];
+              criteriaMap[sanitizeDecisionKey(optKey, `option_${j + 1}`)] = String(optDesc ?? '').slice(0, 250);
+            }
+            normalized[safeKey] = {
+              type: 'choice',
+              instructions: rawSpec.instructions.trim().slice(0, 600),
+              criteria: criteriaMap,
+            };
+          }
+        } else if (rawSpec.type === 'score' && Array.isArray(rawSpec.criteria)) {
+          const levels = rawSpec.criteria
+            .map((lvl: any) => String(lvl ?? '').trim().slice(0, 250))
+            .filter((lvl: string) => lvl.length > 0)
+            .slice(0, 12);
+          if (levels.length >= 2) {
+            normalized[safeKey] = {
+              type: 'score',
+              instructions: rawSpec.instructions.trim().slice(0, 600),
+              criteria: levels,
+            };
+          }
+        }
+      }
+      if (Object.keys(normalized).length === 0) {
+        return res.status(400).json({ error: 'Provide at least one valid noul, choice (2+ options), or score (2+ levels) question.' });
+      }
+      questions = normalized;
+    } else {
+      questions = buildDecisionPresetQuestions(safePreset);
+    }
+
+    try {
+      const response = await clients.decisionsAi.decisions.create({
+        model: 'gemini-decision-1',
+        input: input.trim().slice(0, 24000),
+        questions: questions as any,
+      });
+
+      if (!response?.answers) {
+        return res.status(400).json({
+          error: 'Input could not be evaluated by Decisions API.',
+          promptFeedback: response?.prompt_feedback || null,
+        });
+      }
+
+      return res.json({
+        model: 'gemini-decision-1',
+        preset: safePreset,
+        questions,
+        answers: response.answers,
+        usage: response.usage || null,
+        promptFeedback: response.prompt_feedback || null,
+      });
+    } catch (err: any) {
+      const parsed = parseUpstreamGeminiError(err);
+      return res.status(parsed.status).json({ error: parsed.message });
+    }
+  });
+}
+
+function sendWsJson(ws: WebSocket, payload: Record<string, any>) {
+  if (ws.readyState === ws.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
+  const liveVoiceWss = new WebSocketServer({ noServer: true });
+  const liveTranslateWss = new WebSocketServer({ noServer: true });
+
+  httpServer.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    let pathname = '/';
+    try {
+      const parsedUrl = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
+      pathname = parsedUrl.pathname;
+    } catch {
+      socket.destroy();
+      return;
+    }
+
+    if (pathname === '/ws/live-voice') {
+      liveVoiceWss.handleUpgrade(request, socket, head, (ws) => {
+        liveVoiceWss.emit('connection', ws, request);
+      });
+      return;
+    }
+
+    if (pathname === '/ws/live-translate') {
+      liveTranslateWss.handleUpgrade(request, socket, head, (ws) => {
+        liveTranslateWss.emit('connection', ws, request);
+      });
+      return;
+    }
+
+    socket.destroy();
+  });
+
+  liveVoiceWss.on('connection', (clientWs, request) => {
+    const parsedUrl = new URL(request.url || '/ws/live-voice', `http://${request.headers.host || 'localhost'}`);
+    const sessionSpec = buildLiveVoiceSessionConfig({
+      voice: parsedUrl.searchParams.get('voice') || undefined,
+      part: parsedUrl.searchParams.get('part') || undefined,
+      thinking: parsedUrl.searchParams.get('thinking') || undefined,
+      bilingualHint: parsedUrl.searchParams.get('bilingual') === '1',
+    });
+
+    let liveAi: GoogleGenAI;
+    try {
+      liveAi = ensureClients().liveAi;
+    } catch (err: any) {
+      sendWsJson(clientWs, { type: 'error', message: err?.message || 'GEMINI_API_KEY missing' });
+      clientWs.close(1011, 'API key missing');
+      return;
+    }
+
+    let closed = false;
+    const sessionPromise = liveAi.live.connect({
+      model: sessionSpec.model,
+      config: sessionSpec.config as any,
+      callbacks: {
+        onopen: () => {
+          sendWsJson(clientWs, {
+            type: 'ready',
+            model: sessionSpec.model,
+            voice: sessionSpec.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
+          });
+        },
+        onmessage: (message: LiveServerMessage) => {
+          const content = message.serverContent;
+          if (!content) return;
+
+          if (content.inputTranscription?.text) {
+            sendWsJson(clientWs, { type: 'inputTranscript', text: content.inputTranscription.text });
+          }
+          if (content.outputTranscription?.text) {
+            sendWsJson(clientWs, { type: 'outputTranscript', text: content.outputTranscription.text });
+          }
+          for (const part of content.modelTurn?.parts ?? []) {
+            if (part.inlineData?.data) {
+              sendWsJson(clientWs, { type: 'audio', data: part.inlineData.data });
+            }
+          }
+          if (content.interrupted) {
+            sendWsJson(clientWs, { type: 'interrupted' });
+          }
+          if (content.turnComplete) {
+            sendWsJson(clientWs, { type: 'turnComplete' });
+          }
+          if (content.interactionStatus) {
+            sendWsJson(clientWs, {
+              type: 'interactionStatus',
+              status: content.interactionStatus === InteractionStatus.IN_PROGRESS ? 'in_progress' : 'idle',
+            });
+          }
+        },
+        onerror: (err: any) => {
+          const parsed = parseUpstreamGeminiError(err);
+          sendWsJson(clientWs, { type: 'error', message: parsed.message });
+        },
+        onclose: () => {
+          if (!closed && clientWs.readyState === clientWs.OPEN) {
+            clientWs.close(1000, 'Live session closed');
+          }
+        },
+      },
+    });
+
+    sessionPromise.catch((err) => {
+      const parsed = parseUpstreamGeminiError(err);
+      sendWsJson(clientWs, { type: 'error', message: parsed.message });
+      if (clientWs.readyState === clientWs.OPEN) {
+        clientWs.close(1011, 'Gemini Live failed to connect');
+      }
+    });
+
+    clientWs.on('message', (raw) => {
+      let msg: any;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+
+      sessionPromise
+        .then((session) => {
+          if (closed) return;
+          if (typeof msg?.audio === 'string' && msg.audio.length > 0) {
+            session.sendRealtimeInput({
+              audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
+            });
+          } else if (typeof msg?.text === 'string' && msg.text.trim().length > 0) {
+            session.sendRealtimeInput({ text: msg.text.trim() });
+          }
+        })
+        .catch(() => {});
+    });
+
+    clientWs.on('close', () => {
+      closed = true;
+      sessionPromise
+        .then((session) => {
+          try {
+            session.close();
+          } catch {}
+        })
+        .catch(() => {});
+    });
+  });
+
+  liveTranslateWss.on('connection', (clientWs, request) => {
+    const parsedUrl = new URL(request.url || '/ws/live-translate', `http://${request.headers.host || 'localhost'}`);
+    const sessionSpec = buildLiveTranslateSessionConfig({
+      targetLang: parsedUrl.searchParams.get('targetLang') || undefined,
+      voice: parsedUrl.searchParams.get('voice') || undefined,
+    });
+
+    let liveAi: GoogleGenAI;
+    try {
+      liveAi = ensureClients().liveAi;
+    } catch (err: any) {
+      sendWsJson(clientWs, { type: 'error', message: err?.message || 'GEMINI_API_KEY missing' });
+      clientWs.close(1011, 'API key missing');
+      return;
+    }
+
+    let closed = false;
+    const sessionPromise = liveAi.live.connect({
+      model: sessionSpec.model,
+      config: sessionSpec.config as any,
+      callbacks: {
+        onopen: () => {
+          sendWsJson(clientWs, {
+            type: 'ready',
+            model: sessionSpec.model,
+            targetLang: sessionSpec.targetLanguageCode,
+            voiceMode: sessionSpec.voiceMode,
+          });
+        },
+        onmessage: (message: LiveServerMessage) => {
+          const content = message.serverContent;
+          if (!content) return;
+
+          if (content.inputTranscription?.text) {
+            sendWsJson(clientWs, { type: 'inputTranscript', text: content.inputTranscription.text });
+          }
+          if (content.outputTranscription?.text) {
+            sendWsJson(clientWs, { type: 'outputTranscript', text: content.outputTranscription.text });
+          }
+          for (const part of content.modelTurn?.parts ?? []) {
+            if (part.inlineData?.data) {
+              sendWsJson(clientWs, { type: 'audio', data: part.inlineData.data });
+            }
+          }
+          if (content.interrupted) {
+            sendWsJson(clientWs, { type: 'interrupted' });
+          }
+          if (content.turnComplete) {
+            sendWsJson(clientWs, { type: 'turnComplete' });
+          }
+        },
+        onerror: (err: any) => {
+          const parsed = parseUpstreamGeminiError(err);
+          sendWsJson(clientWs, { type: 'error', message: parsed.message });
+        },
+        onclose: () => {
+          if (!closed && clientWs.readyState === clientWs.OPEN) {
+            clientWs.close(1000, 'Live translation closed');
+          }
+        },
+      },
+    });
+
+    sessionPromise.catch((err) => {
+      const parsed = parseUpstreamGeminiError(err);
+      sendWsJson(clientWs, { type: 'error', message: parsed.message });
+      if (clientWs.readyState === clientWs.OPEN) {
+        clientWs.close(1011, 'Gemini Live Translation failed to connect');
+      }
+    });
+
+    clientWs.on('message', (raw) => {
+      let msg: any;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+
+      sessionPromise
+        .then((session) => {
+          if (closed) return;
+          // gemini-4-live-translate only supports 16kHz PCM audio input (no text/video/tools)
+          if (typeof msg?.audio === 'string' && msg.audio.length > 0) {
+            session.sendRealtimeInput({
+              audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
+            });
+          }
+        })
+        .catch(() => {});
+    });
+
+    clientWs.on('close', () => {
+      closed = true;
+      sessionPromise
+        .then((session) => {
+          try {
+            session.close();
+          } catch {}
+        })
+        .catch(() => {});
+    });
+  });
+}

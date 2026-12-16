@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Award,
   CheckCircle2,
   AlertTriangle,
   Printer,
   Download,
+  Loader2,
   X,
   FileText,
   TrendingUp,
@@ -16,6 +17,7 @@ import {
 import { UserProfile } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
+import { exportScorecardPdf } from '../../utils/pdfExport';
 
 interface OfficialDiagnosticReportModalProps {
   isOpen: boolean;
@@ -28,6 +30,8 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
   onClose,
   user
 }) => {
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
   if (!isOpen) return null;
 
   const examHistory = user.progress.examHistory || [];
@@ -55,6 +59,37 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
     window.print();
   };
 
+  const handleDownloadPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    soundManager.playBeep(640, 0.04);
+    try {
+      await exportScorecardPdf({
+        reportTitle: 'Candidate Diagnostic Performance Profile',
+        subtitle: `Standardized Evaluation Protocol | Ref: TRF-${user.id.slice(0, 8).toUpperCase()}`,
+        referenceId: `TRF-${user.id.slice(0, 8).toUpperCase()}`,
+        candidateName: user.name,
+        candidateEmailOrId: user.email,
+        examMode: user.progress.intendedFormat || 'Academic',
+        targetBand,
+        overallBand,
+        cefrLabel: getCefrLevel(overallBand),
+        summaryText:
+          overallBand !== null
+            ? `Based on verified assessment history, your current trajectory is Band ${overallBand.toFixed(1)}. To achieve your target Band ${targetBand.toFixed(1)}+, focus on balancing all 4 test modules and reviewing recurring mistakes in the Mistake Vault.`
+            : 'Complete a verified mock exam or module test in Listening, Reading, Writing, or Speaking to generate your tailored practice assessment prescription.',
+        skills: [
+          { label: 'Listening', band: listeningBand, allowZero: true, note: 'Section 1-4 Audio' },
+          { label: 'Reading', band: readingBand, allowZero: true, note: 'Passage 1-3' },
+          { label: 'Writing', band: writingBand, allowZero: false, note: 'Task 1 & Task 2' },
+          { label: 'Speaking', band: speakingBand, allowZero: false, note: 'Parts 1-3 Interview' }
+        ]
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in select-none">
       <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#101B32] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-8 space-y-6 print:p-0 print:border-none print:shadow-none print:bg-white print:text-black">
@@ -68,15 +103,26 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={handlePrint}
-              className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition"
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isExportingPdf}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-60"
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save as PDF</span>
+              {isExportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>{isExportingPdf ? 'Exporting...' : 'Download PDF'}</span>
             </button>
             <button
+              type="button"
+              onClick={handlePrint}
+              className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print</span>
+            </button>
+            <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+              className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

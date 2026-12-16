@@ -170,6 +170,34 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
   const currentAttempt = attemptsByKey[currentQuestionInfo.key] || null;
 
+  const livePaceMetrics = useMemo(() => {
+    const textSource = isRecording
+      ? liveTranscript
+      : currentAttempt?.transcript || '';
+    const cleanText = textSource.trim();
+    const words = cleanText ? cleanText.split(/\s+/).filter(Boolean).length : 0;
+    const elapsed = isRecording ? recordingSec : currentAttempt?.durationSec || 0;
+    const wpm = elapsed >= 3 && words > 0 ? Math.round((words / elapsed) * 60) : 0;
+    const fillerMatches = cleanText.match(/\b(um+|uh+|er+|ah+|like|you know|actually|basically)\b/gi);
+    const fillerCount = fillerMatches ? fillerMatches.length : 0;
+
+    let paceStatus = 'Speak clearly at 120–150 WPM';
+    let paceToneClass = 'text-[#566664] dark:text-[#96B0AC]';
+    if (wpm > 0) {
+      if (wpm >= 120 && wpm <= 155) {
+        paceStatus = 'Ideal Examiner Pace (120–155 WPM)';
+        paceToneClass = 'text-emerald-700 dark:text-emerald-300';
+      } else if (wpm > 155) {
+        paceStatus = 'Fast Pace (>155 WPM) — pause between clauses';
+        paceToneClass = 'text-amber-700 dark:text-amber-300';
+      } else {
+        paceStatus = 'Measured / Slow (<120 WPM) — extend ideas smoothly';
+        paceToneClass = 'text-sky-700 dark:text-sky-300';
+      }
+    }
+    return { words, wpm, fillerCount, paceStatus, paceToneClass };
+  }, [currentAttempt?.durationSec, currentAttempt?.transcript, isRecording, liveTranscript, recordingSec]);
+
   // Optional untimed elapsed clock
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -843,6 +871,26 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
                   {currentAttempt?.audioUrl && (
                     <audio src={currentAttempt.audioUrl} controls className="w-full h-8" />
+                  )}
+
+                  {(isRecording || currentAttempt) && (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+                        <span>
+                          Pace:{' '}
+                          <strong className="text-[#0E1F1E] dark:text-[#EEF3F1]">
+                            {livePaceMetrics.wpm > 0 ? `${livePaceMetrics.wpm} WPM` : 'Listening...'}
+                          </strong>
+                        </span>
+                        <span className="opacity-40">·</span>
+                        <span>Words: {livePaceMetrics.words}</span>
+                        <span className="opacity-40">·</span>
+                        <span>Fillers: {livePaceMetrics.fillerCount}</span>
+                      </div>
+                      <span className={`font-semibold ${livePaceMetrics.paceToneClass}`}>
+                        {livePaceMetrics.paceStatus}
+                      </span>
+                    </div>
                   )}
 
                   <div className="p-3 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/20 text-xs sm:text-sm min-h-[70px]">

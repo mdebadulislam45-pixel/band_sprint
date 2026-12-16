@@ -1,6 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Printer,
+  Download,
+  Loader2,
   X,
   Target,
   CheckCircle2,
@@ -27,6 +29,7 @@ import {
 } from '../../utils/vaultStorage';
 import { getCurrentUser, describeExamHistoryDisplay } from '../../utils/userStorage';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
+import { exportScorecardPdf } from '../../utils/pdfExport';
 
 export interface LatestMockSummaryOverride {
   testTitle: string;
@@ -61,6 +64,8 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
   latestMockOverride,
   onShowToast
 }) => {
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -171,9 +176,65 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
 
   const handlePrint = () => {
     if (onShowToast) {
-      onShowToast('Opening print dialog — choose "Save as PDF" to export your Practice Report.');
+      onShowToast('Opening print dialog — choose "Save as PDF" or use Download PDF.');
     }
     window.print();
+  };
+
+  const handleDownloadPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const recentAttempts = agg.evaluatedRecords.slice(0, 8).map((ev, idx) => {
+        const rec = ev.record;
+        const desc = describeExamHistoryDisplay(rec, agg.evaluatedRecords.length - idx);
+        return {
+          date: new Date(rec.timestamp).toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+          }),
+          title: desc.title,
+          detail: desc.statusNote
+            ? `${desc.skillSummaryParts.join(' | ')} (${desc.statusNote})`
+            : desc.skillSummaryParts.join(' | '),
+          score: desc.badgeScore
+        };
+      });
+
+      const savedFile = await exportScorecardPdf({
+        reportTitle: `IELTS ${examMode} Practice Score Report`,
+        subtitle: latestMockOverride
+          ? `Session: ${latestMockOverride.testTitle} | Generated ${generatedDate}`
+          : `Practice Readiness Statement | Generated ${generatedDate}`,
+        generatedDate,
+        candidateName,
+        candidateEmailOrId: candidateEmail,
+        examMode,
+        targetBand,
+        examDateLabel,
+        daysLeft,
+        overallBand,
+        skills: skillRows.map((s) => ({
+          label: s.label,
+          band: s.band,
+          allowZero: s.allowZero,
+          note: s.note
+        })),
+        studyHealth: {
+          vaultSummary: `${vaultStats.dueCount} due | ${vaultStats.masteredCount}/${vaultStats.total} mastered (${vaultStats.retentionRate}%)`,
+          spellingSummary: `${spelling.masteredWords.length}/${TOTAL_SPELLING_WORDS} mastered`,
+          primaryTrap: topTrap ? `${topTrap.category} (${topTrap.count})` : 'No recurring traps'
+        },
+        recentAttempts,
+        priorities
+      });
+      onShowToast?.(`Practice report PDF downloaded (${savedFile})`);
+    } catch {
+      onShowToast?.('Failed to generate PDF report. Try Print / Save PDF.');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   return (
@@ -196,16 +257,26 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
         <div className="no-print px-5 py-3.5 bg-[#0F4C45] text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider font-bold text-[#F4A62A]">
             <Award className="w-4 h-4" />
-            <span>Practice Score &amp; Readiness Report (Print / PDF Ready)</span>
+            <span>Practice Score &amp; Readiness Report (PDF Export)</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={handleDownloadPdf}
+              disabled={isExportingPdf}
+              data-testid="download-practice-report-pdf-btn"
+              className="px-4 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#D0891F] text-[#0E1F1E] font-bold text-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {isExportingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              <span>{isExportingPdf ? 'Exporting...' : 'Download PDF'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrint}
-              className="px-4 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#D0891F] text-[#0E1F1E] font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Print / Save as PDF</span>
+              <span>Print</span>
             </button>
             <button
               type="button"

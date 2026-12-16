@@ -121,9 +121,15 @@ function currentIsoWeekKey(date: Date = new Date()): string {
   return `${d.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-function broadcastSyncEvents(): void {
+export interface StreakUpdateEventDetail {
+  currentStreak?: number;
+  streakIncremented?: boolean;
+  celebratedUpdate?: boolean;
+}
+
+function broadcastSyncEvents(detail?: StreakUpdateEventDetail): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('bandsprint_streak_updated'));
+  window.dispatchEvent(new CustomEvent('bandsprint_streak_updated', { detail }));
   window.dispatchEvent(new CustomEvent('bandsprint_tasks_updated'));
 }
 
@@ -355,7 +361,11 @@ export function applyStreakFreeze(): { applied: boolean; state: StreakState } {
   };
 
   saveStreakState(next);
-  broadcastSyncEvents();
+  broadcastSyncEvents({
+    currentStreak: next.currentStreak,
+    streakIncremented: next.currentStreak > state.currentStreak,
+    celebratedUpdate: true,
+  });
   return { applied: true, state: next };
 }
 
@@ -391,7 +401,11 @@ export function completeStreakRescueQuest(): { rescued: boolean; restoredStreak:
   maybeGrantWeeklyFreeze(next);
   pruneOldDates(next, today);
   saveStreakState(next);
-  broadcastSyncEvents();
+  broadcastSyncEvents({
+    currentStreak: next.currentStreak,
+    streakIncremented: true,
+    celebratedUpdate: true,
+  });
   return { rescued: true, restoredStreak: healedStreak, state: next };
 }
 
@@ -454,7 +468,13 @@ export function recordActivity(
   maybeGrantWeeklyFreeze(next);
   pruneOldDates(next, today);
   saveStreakState(next);
-  broadcastSyncEvents();
+  const streakIncremented = next.currentStreak > state.currentStreak;
+  const activatedToday = state.lastActiveDate !== today;
+  broadcastSyncEvents({
+    currentStreak: next.currentStreak,
+    streakIncremented,
+    celebratedUpdate: streakIncremented || activatedToday,
+  });
   return next;
 }
 
@@ -559,12 +579,19 @@ export function toggleMissionProgress(
     }
   }
 
-  broadcastSyncEvents();
-
   const allCompletedNow =
     !wasCompleted &&
     allMissionIds.length > 0 &&
     allMissionIds.every((id) => nextCompleted.includes(id));
+
+  const streakIncremented = !wasCompleted && next.currentStreak > state.currentStreak;
+  const activatedToday = !wasCompleted && state.lastActiveDate !== today;
+
+  broadcastSyncEvents({
+    currentStreak: next.currentStreak,
+    streakIncremented,
+    celebratedUpdate: streakIncremented || activatedToday || allCompletedNow,
+  });
 
   return {
     state: next,

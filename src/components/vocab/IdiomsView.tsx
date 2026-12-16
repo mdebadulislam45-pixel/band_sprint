@@ -13,11 +13,12 @@ import {
 } from 'lucide-react';
 import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { audioService, AudioPlaybackState } from '../../services/audioService';
 import { AudioPlaybackWaveform } from '../audio/AudioPlaybackWaveform';
 import { VocabVisualBanner } from './VocabVisualCue';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from './LexicalTopicPackGrid';
+import { LexicalAudioToolbar } from './LexicalAudioToolbar';
 
 interface IdiomsViewProps {
   idioms: VocabCard[];
@@ -105,6 +106,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
   const [activePackId, setActivePackId] = useState<string | null>(null);
   const [activeIdiomIndex, setActiveIdiomIndex] = useState(0);
   const [pronouncingItem, setPronouncingItem] = useState<string | null>(null);
+  const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [audioPlaybackState, setAudioPlaybackState] = useState<AudioPlaybackState>(audioService.getState());
 
   useEffect(() => {
@@ -159,7 +161,8 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
     if (e) e.stopPropagation();
     stopSpeech();
     setPronouncingItem(text);
-    speakBritish(text, {
+    speakWithWebSpeech(text, {
+      rate: isSlowRate ? 0.75 : 0.96,
       onEnd: () => setPronouncingItem(null),
       onError: () => setPronouncingItem(null)
     });
@@ -209,8 +212,21 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
         </button>
 
         {activePackId && (
-          <div className="text-xs font-semibold text-[#566664] dark:text-[#96B0AC]">
-            Pack: <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{activePackDef.title}</span> · {filtered.length} idioms
+          <div className="flex flex-wrap items-center gap-3">
+            <LexicalAudioToolbar
+              items={filtered.map((item) => ({
+                id: item.item,
+                text: `${item.item}. ${item.exampleSentence}`
+              }))}
+              isSlowRate={isSlowRate}
+              onToggleSlowRate={() => setIsSlowRate((s) => !s)}
+              activeId={pronouncingItem}
+              onActiveIdChange={setPronouncingItem}
+              nounLabel="idioms"
+            />
+            <div className="text-xs font-semibold text-[#566664] dark:text-[#96B0AC]">
+              Pack: <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{activePackDef.title}</span> · {filtered.length} idioms
+            </div>
           </div>
         )}
       </div>

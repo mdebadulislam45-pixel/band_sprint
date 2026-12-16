@@ -68,6 +68,8 @@ export interface VerifiedQuestionSet {
   keyVocab?: string[];
   questions?: VerifiedSubQuestion[];
   chartData?: Task1ChartData | null;
+  sourceType?: 'ai-factory' | 'public-pdf-import' | 'cambridge-style';
+  suggestedMinutes?: number;
   qualityScore: number;
   verificationStatus: 'blind-verified';
   verificationNotes?: string;
@@ -185,10 +187,23 @@ function mergeWithPublicSeed(
   );
 }
 
+async function fetchServerPublicPdfExams(): Promise<VerifiedQuestionSet[]> {
+  try {
+    const res = await fetch('/api/questions/public-exams');
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data?.exams) ? (data.exams as VerifiedQuestionSet[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchSharedVerifiedQuestions(): Promise<VerifiedQuestionSet[]> {
   const localItems = readLocalVerifiedCache();
+  const serverPublicItems = await fetchServerPublicPdfExams();
+
   if (!auth?.currentUser) {
-    return mergeWithPublicSeed(localItems);
+    return mergeWithPublicSeed([...serverPublicItems, ...localItems]);
   }
 
   try {
@@ -205,9 +220,10 @@ export async function fetchSharedVerifiedQuestions(): Promise<VerifiedQuestionSe
       _isCloudSynced: true
     }));
 
-    // Preserve local user-generated items + public seed + cloud items
+    // Preserve local user-generated items + server public PDF imports + public seed + cloud items
     const nonSeedCached = new Map<string, VerifiedQuestionSet>();
     for (const item of localItems) nonSeedCached.set(item.id, item);
+    for (const item of serverPublicItems) nonSeedCached.set(item.id, item);
     for (const item of cloudItems) nonSeedCached.set(item.id, item);
     writeLocalVerifiedCache(
       Array.from(nonSeedCached.values()).sort((a, b) =>
@@ -215,7 +231,7 @@ export async function fetchSharedVerifiedQuestions(): Promise<VerifiedQuestionSe
       )
     );
 
-    return mergeWithPublicSeed(localItems, cloudItems);
+    return mergeWithPublicSeed([...serverPublicItems, ...localItems], cloudItems);
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
     const isTransient =
@@ -231,7 +247,7 @@ export async function fetchSharedVerifiedQuestions(): Promise<VerifiedQuestionSe
         // Fall back gracefully to local cache + public seed so UI stays responsive
       }
     }
-    return mergeWithPublicSeed(localItems);
+    return mergeWithPublicSeed([...serverPublicItems, ...localItems]);
   }
 }
 
@@ -262,7 +278,7 @@ export async function saveVerifiedQuestionToFirestore(
   };
 
   if (drill.passageOrScript) {
-    firestorePayload.passageOrScript = String(drill.passageOrScript).slice(0, 12000);
+    firestorePayload.passageOrScript = String(drill.passageOrScript).slice(0, 18000);
   }
   if (drill.modelAnswer) {
     firestorePayload.modelAnswer = String(drill.modelAnswer).slice(0, 8000);
@@ -271,7 +287,7 @@ export async function saveVerifiedQuestionToFirestore(
     firestorePayload.keyVocab = drill.keyVocab.map((v) => String(v).slice(0, 180)).slice(0, 15);
   }
   if (Array.isArray(drill.questions) && drill.questions.length > 0) {
-    firestorePayload.questions = drill.questions.slice(0, 15).map((q) => ({
+    firestorePayload.questions = drill.questions.slice(0, 20).map((q) => ({
       number: Number(q.number) || 1,
       type: q.type,
       prompt: String(q.prompt || '').slice(0, 600),
@@ -287,6 +303,12 @@ export async function saveVerifiedQuestionToFirestore(
   }
   if (drill.chartData) {
     firestorePayload.chartData = drill.chartData;
+  }
+  if (drill.sourceType && ['ai-factory', 'public-pdf-import', 'cambridge-style'].includes(drill.sourceType)) {
+    firestorePayload.sourceType = drill.sourceType;
+  }
+  if (typeof drill.suggestedMinutes === 'number' && Number.isFinite(drill.suggestedMinutes)) {
+    firestorePayload.suggestedMinutes = Math.max(1, Math.min(180, Math.round(drill.suggestedMinutes)));
   }
   if (drill.verificationNotes) {
     firestorePayload.verificationNotes = String(drill.verificationNotes).slice(0, 1000);
@@ -559,6 +581,51 @@ export async function convertPrivatePdfToExam(params: {
   }
 
   return data.exam as PrivatePdfExam;
+}
+
+export async function extractPublicPdfExamViaApi(params: {
+  extractedText: string;
+  fileName: string;
+  pageRangeLabel: string;
+  moduleHint: VerifiedModule | 'auto';
+  examTrack?: VerifiedExamTrack;
+  targetBand?: number;
+}): Promise<Omit<VerifiedQuestionSet, 'createdBy' | '_isCloudSynced'>> {
+  const res = await fetch('/api/questions/extract-public-pdf-exam', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params)
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.drill) {
+    throw new Error(data?.error || `Failed to extract public exam set (HTTP ${res.status}).`);
+  }
+
+  return data.drill as Omit<VerifiedQuestionSet, 'createdBy' | '_isCloudSynced'>;
+}
+
+export async function publishPublicPdfExam(
+  draft: Omit<VerifiedQuestionSet, 'createdBy' | '_isCloudSynced'>
+): Promise<VerifiedQuestionSet> {
+  const payload: Omit<VerifiedQuestionSet, 'createdBy' | '_isCloudSynced'> = {
+    ...draft,
+    sourceType: 'public-pdf-import',
+    verificationStatus: 'blind-verified',
+    updatedAt: new Date().toISOString()
+  };
+
+  try {
+    await fetch('/api/questions/public-exams', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exam: payload })
+    });
+  } catch {
+    // Firestore and local cache still preserve the published set
+  }
+
+  return saveVerifiedQuestionToFirestore(payload);
 }
 
 export function loadPrivatePdfExams(userScope?: string): PrivatePdfExam[] {

@@ -667,8 +667,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   const { pos, effSize, dragVelocity, isDragging, dockSide, resetToSafeCorner, setPosition, handlers } =
     useBarnabyDragPhysics({
-      characterSize: 96,
-      mobileCharacterSize: 60,
+      characterSize: 104,
+      mobileCharacterSize: 76,
       desktopBottomOffset: 12,
       desktopRightOffset: 12,
       mobileBottomOffset: 76,
@@ -3031,7 +3031,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 }}
                 aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions, double-tap for a fresh clear spot, or drag to move."
                 title="Ask Barnaby · Drag to move anywhere · Right-click for Quick Actions"
-                className={`relative w-[60px] h-[60px] sm:w-[76px] sm:h-[76px] md:w-[96px] md:h-[96px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:scale-[1.04] hover:-rotate-2 ${
+                className={`relative w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
                   isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
               >
@@ -3116,7 +3116,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           gazeRef={gazeRef}
                           testId="floating-barnaby-rig"
                           className="relative w-full h-full bg-transparent"
-                          canvasClassName="w-[60px] h-[60px] sm:w-[76px] sm:h-[76px] md:w-[96px] md:h-[96px] pointer-events-none select-none bg-transparent"
+                          canvasClassName="w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] pointer-events-none select-none bg-transparent"
                         />
                       </div>
                     </div>

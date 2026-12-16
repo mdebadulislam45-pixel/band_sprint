@@ -4,7 +4,6 @@ import {
   BookOpen,
   PenTool,
   Mic,
-  Flame,
   AlertCircle,
   Volume2,
   ArrowRight,
@@ -12,6 +11,7 @@ import {
   ClipboardCheck,
   Compass
 } from 'lucide-react';
+import { StreakCounterBadge } from '../common/StreakCounterBadge';
 import { UserProfile, VocabCard } from '../../types';
 import { DiagnosticResult, DiagnosticSkill } from '../../services/diagnosticResultStore';
 import { getMistakes } from '../../utils/vaultStorage';
@@ -443,10 +443,12 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
           <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
             Weekly Momentum
           </h2>
-          <div className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#9B6314] dark:text-[#F4A62A] tabular-nums">
-            <Flame className="w-4 h-4 fill-[#F4A62A] text-[#F4A62A]" />
-            <span>{streakDays}d streak</span>
-          </div>
+          <StreakCounterBadge
+            streakDays={streakDays}
+            variant="inline"
+            unit="d streak"
+            testId="weekly-momentum-streak-counter"
+          />
         </div>
 
         {/* 7-Day Activity Strip */}

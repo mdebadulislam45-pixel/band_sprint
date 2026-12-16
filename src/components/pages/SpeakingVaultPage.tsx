@@ -1,31 +1,68 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Volume2,
   VolumeX,
   Mic,
   Award,
-  Sparkles,
-  BookOpen,
-  Filter,
-  CheckCircle2,
   Copy,
   Check,
-  Clock
+  Clock,
+  Headphones,
+  BookOpen,
+  ArrowRight
 } from 'lucide-react';
 import { SPEAKING_MODEL_VAULT, SpeakingModelItem } from '../../data/speakingVaultData';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
+import { SoundWaveIndicator } from '../audio/SoundWaveIndicator';
+import {
+  ShadowingPractice,
+  SHADOW_CUSTOM_STORAGE_KEY,
+  SHADOW_LOAD_EVENT
+} from '../speaking/ShadowingPractice';
 
 interface SpeakingVaultPageProps {
   onBack: () => void;
   onShowToast: (msg: string) => void;
 }
 
+function extractShadowExcerpt(transcript: string): string {
+  const normalized = transcript.replace(/\s+/g, ' ').trim();
+  const sentences = normalized.match(/[^.!?]+[.!?]+/g);
+  if (!sentences || sentences.length === 0) {
+    return normalized.slice(0, 180);
+  }
+  const first = sentences[0].trim();
+  const second = sentences[1]?.trim();
+  if (second && first.length + second.length <= 210) {
+    return `${first} ${second}`;
+  }
+  return first;
+}
+
 export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, onShowToast }) => {
+  const [activeWorkspace, setActiveWorkspace] = useState<'studio' | 'vault'>('studio');
   const [selectedPart, setSelectedPart] = useState<'All' | 'Part 1' | 'Part 2' | 'Part 3'>('All');
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(SHADOW_CUSTOM_STORAGE_KEY)) {
+        setActiveWorkspace('studio');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const onCustomLoad = () => setActiveWorkspace('studio');
+    window.addEventListener(SHADOW_LOAD_EVENT, onCustomLoad);
+    return () => {
+      window.removeEventListener(SHADOW_LOAD_EVENT, onCustomLoad);
+      stopSpeech();
+    };
+  }, []);
 
   const filteredItems = SPEAKING_MODEL_VAULT.filter((item) => {
     return selectedPart === 'All' || item.part === selectedPart;
@@ -39,8 +76,9 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
     }
     setPlayingId(item.id);
     speakBritish(item.modelAnswerTranscript, {
-      onEnd: () => setPlayingId(null),
-      onError: () => setPlayingId(null)
+      onStart: () => setPlayingId(item.id),
+      onEnd: () => setPlayingId((prev) => (prev === item.id ? null : prev)),
+      onError: () => setPlayingId((prev) => (prev === item.id ? null : prev))
     });
   };
 
@@ -51,176 +89,261 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const handleShadowExcerpt = (item: SpeakingModelItem) => {
+    stopSpeech();
+    setPlayingId(null);
+    const excerpt = extractShadowExcerpt(item.modelAnswerTranscript);
+    const payload = {
+      text: excerpt,
+      topic: `${item.part}: ${item.topic}`,
+      ts: Date.now()
+    };
+    try {
+      sessionStorage.setItem(SHADOW_CUSTOM_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage errors
+    }
+    setActiveWorkspace('studio');
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent(SHADOW_LOAD_EVENT, { detail: payload }));
+    }, 30);
+    soundManager.playBeep(640, 0.04);
+  };
+
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-16">
-      {/* Top Bar with Back Button */}
-      <div className="flex items-center justify-between gap-3">
+      {/* Top Bar with Back Button & Workspace Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
-          onClick={onBack}
-          className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
+          type="button"
+          onClick={() => {
+            stopSpeech();
+            onBack();
+          }}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Speaking</span>
+          <span>Back</span>
         </button>
 
-        <div className="text-right">
-          <div className="text-xs font-bold text-slate-900 font-mono">SPEAKING BAND 9 VAULT</div>
-          <div className="text-[10px] text-slate-400">Audio Monologues & Discourse</div>
-        </div>
-      </div>
-
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-rose-950 via-slate-900 to-purple-950 text-white p-6 sm:p-7 rounded-3xl shadow-md border border-rose-800/40">
-        <div className="flex flex-wrap items-center gap-2 mb-2">
-          <span className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-mono font-bold uppercase tracking-wider border border-rose-400/30">
-            NATIVE BRITISH FLUENCY & CADENCE
-          </span>
-          <span className="text-[11px] text-rose-200">
-            Parts 1, 2 (Cue Card) & 3 Answers
-          </span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-black text-white">
-          IELTS Speaking Band 9 Audio Vault
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
-          Listen to how Band 9 candidates handle actual Practice test prompts with natural hesitations, rhetorical discourse markers, and rich academic vocabulary.
-        </p>
-      </div>
-
-      {/* Part Filter Strip */}
-      <div className="flex items-center gap-2">
-        {(['All', 'Part 1', 'Part 2', 'Part 3'] as const).map((part) => {
-          const isActive = selectedPart === part;
-          return (
-            <button
-              key={part}
-              onClick={() => {
-                setSelectedPart(part);
-                soundManager.playBeep(600, 0.04);
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition border ${
-                isActive
-                  ? 'bg-rose-700 text-white border-rose-700 shadow-2xs'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {part}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Speaking Cards */}
-      <div className="space-y-5">
-        {filteredItems.map((item) => (
-          <div
-            key={item.id}
-            className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-7 shadow-xs space-y-4 hover:border-slate-300 transition"
+        {/* Clean 2-Tab Switcher: Interactive Shadowing Studio vs Band 9 Model Audio Vault */}
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330]">
+          <button
+            type="button"
+            onClick={() => {
+              stopSpeech();
+              setPlayingId(null);
+              setActiveWorkspace('studio');
+              soundManager.playBeep(600, 0.03);
+            }}
+            className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              activeWorkspace === 'studio'
+                ? 'bg-[#0F4C45] text-white'
+                : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-white'
+            }`}
           >
-            {/* Header */}
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 text-[10px] font-mono font-bold border border-rose-200">
-                    {item.part}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
-                    Band {item.bandScore}
-                  </span>
-                  <span className="text-[10px] text-slate-400 flex items-center gap-1 font-mono">
-                    <Clock className="w-3 h-3" />
-                    {item.durationEstimate}
-                  </span>
-                </div>
-                <h2 className="text-base sm:text-lg font-black text-slate-900">
-                  {item.topic}
-                </h2>
-              </div>
+            <Headphones className="w-4 h-4" />
+            <span>Interactive Shadowing Studio</span>
+          </button>
 
-              {/* Controls */}
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handlePlayVoice(item)}
-                  className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
-                >
-                  {playingId === item.id ? (
-                    <>
-                      <VolumeX className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                      <span>Stop Audio</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span>Play Band 9 Audio</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => handleCopy(item.modelAnswerTranscript, item.id)}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
-                  title="Copy transcript"
-                >
-                  {copiedId === item.id ? (
-                    <Check className="w-4 h-4 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Prompt or Cue Card Frame */}
-            <div className="p-3.5 bg-rose-50/50 border border-rose-200/70 rounded-2xl text-xs space-y-2">
-              <div className="font-bold text-rose-900 flex items-center gap-1.5">
-                <Mic className="w-3.5 h-3.5 text-rose-600" />
-                <span>Examiner Prompt: {item.promptOrCue}</span>
-              </div>
-
-              {item.cuePoints && (
-                <div className="pl-5 space-y-1 text-slate-700">
-                  <div className="text-[10px] font-mono text-slate-400 uppercase">You should say:</div>
-                  <ul className="list-disc space-y-0.5">
-                    {item.cuePoints.map((pt, idx) => (
-                      <li key={idx}>{pt}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-
-            {/* Model Transcript */}
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs sm:text-sm text-slate-800 leading-relaxed font-serif whitespace-pre-line">
-              {item.modelAnswerTranscript}
-            </div>
-
-            {/* High-Band Lexical Highlights */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-2">
-              <span className="text-[10px] font-mono text-slate-400 uppercase font-bold mr-1">
-                Band 9 Collocations:
-              </span>
-              {item.highBandPhrases.map((p, idx) => (
-                <span
-                  key={idx}
-                  className="px-2 py-0.5 rounded-lg bg-purple-50 text-purple-900 border border-purple-200 text-[11px]"
-                  title={`Bangla: ${p.meaning_bn}`}
-                >
-                  <strong>{p.phrase}</strong> ({p.meaning_bn})
-                </span>
-              ))}
-            </div>
-
-            {/* Coach tip */}
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-950 flex items-start gap-2">
-              <Award className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-              <div>
-                <strong>Examiner Secret: </strong>
-                <span>{item.examinerNotes}</span>
-              </div>
-            </div>
-          </div>
-        ))}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveWorkspace('vault');
+              soundManager.playBeep(640, 0.03);
+            }}
+            className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              activeWorkspace === 'vault'
+                ? 'bg-[#0F4C45] text-white'
+                : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-white'
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>Band 9 Model Audio Vault</span>
+          </button>
+        </div>
       </div>
+
+      {activeWorkspace === 'studio' ? (
+        <ShadowingPractice onShowToast={onShowToast} />
+      ) : (
+        <div className="space-y-6 animate-fade-in">
+          {/* Hero Banner */}
+          <div className="bg-[#0F4C45] text-white p-6 sm:p-7 rounded-2xl border border-[#1F8A70]/45 space-y-2">
+            <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#F4A62A]">
+              NATIVE BRITISH FLUENCY &amp; CADENCE · PARTS 1, 2 &amp; 3
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+              IELTS Speaking Band 9 Audio Vault
+            </h1>
+            <p className="text-xs sm:text-sm text-[#EEF3F1]/85 max-w-2xl leading-relaxed">
+              Listen to full Band 9 candidate answers with natural discourse markers and academic collocations — or send any answer straight into the interactive Shadowing Studio.
+            </p>
+          </div>
+
+          {/* Part Filter Strip */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(['All', 'Part 1', 'Part 2', 'Part 3'] as const).map((part) => {
+              const isActive = selectedPart === part;
+              return (
+                <button
+                  key={part}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPart(part);
+                    soundManager.playBeep(600, 0.04);
+                  }}
+                  className={`min-h-[42px] px-4 py-2 rounded-lg text-xs font-bold transition-colors border cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                      : 'bg-white dark:bg-[#11201E] text-[#354745] dark:text-[#C5D6D3] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
+                  }`}
+                >
+                  {part}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Speaking Cards */}
+          <div className="space-y-5">
+            {filteredItems.map((item) => {
+              const isPlaying = playingId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-5 sm:p-6 shadow-xs space-y-4 transition-colors hover:border-[#0F4C45]/60"
+                >
+                  {/* Header */}
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF3F1] dark:border-[#1E3330] pb-3.5">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                        <span className="px-2 py-0.5 rounded-md bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#F4A62A] font-bold border border-[#D3DDDA] dark:border-[#1E3330]">
+                          {item.part}
+                        </span>
+                        <span className="text-[#566664] dark:text-[#96B0AC]">·</span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#FEF6E6] dark:bg-[#231D10] text-[#9A5B06] dark:text-[#F4A62A] font-bold border border-[#F4A62A]/40">
+                          Band {item.bandScore}
+                        </span>
+                        <span className="text-[#566664] dark:text-[#96B0AC]">·</span>
+                        <span className="text-[#566664] dark:text-[#96B0AC] flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>{item.durationEstimate}</span>
+                        </span>
+                      </div>
+                      <h2 className="text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center gap-2 flex-wrap">
+                        <span>{item.topic}</span>
+                        <SoundWaveIndicator active={isPlaying} size="sm" tone="pine" />
+                      </h2>
+                    </div>
+
+                    {/* Controls */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePlayVoice(item)}
+                        className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                          isPlaying
+                            ? 'bg-[#F4A62A] text-[#0E1F1E]'
+                            : 'bg-[#0F4C45] hover:bg-[#145E55] text-white'
+                        }`}
+                      >
+                        {isPlaying ? (
+                          <>
+                            <VolumeX className="w-4 h-4" />
+                            <span>Stop Audio</span>
+                            <SoundWaveIndicator active={true} size="sm" tone="pine" />
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-4 h-4" />
+                            <span>Play Band 9 Audio</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleShadowExcerpt(item)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#FEF6E6] dark:bg-[#231D10] hover:bg-[#F4A62A] text-[#9A5B06] dark:text-[#F4A62A] hover:text-[#0E1F1E] border border-[#F4A62A]/50 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        title="Send the opening sentences directly into the Shadowing Studio"
+                      >
+                        <Headphones className="w-3.5 h-3.5" />
+                        <span>Shadow Excerpt</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(item.modelAnswerTranscript, item.id)}
+                        className="min-h-[40px] min-w-[40px] p-2 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#DFE8E5] dark:hover:bg-[#182D2A] border border-[#D3DDDA] dark:border-[#1E3330] text-[#354745] dark:text-[#C5D6D3] transition-colors flex items-center justify-center cursor-pointer"
+                        title="Copy transcript"
+                      >
+                        {copiedId === item.id ? (
+                          <Check className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Prompt or Cue Card Frame */}
+                  <div className="p-3.5 bg-[#FEF6E6]/60 dark:bg-[#231D10]/50 border border-[#F4A62A]/35 rounded-xl text-xs space-y-2">
+                    <div className="font-bold text-[#0E1F1E] dark:text-[#F4A62A] flex items-center gap-1.5">
+                      <Mic className="w-3.5 h-3.5 text-[#9A5B06] dark:text-[#F4A62A]" />
+                      <span>Examiner Prompt: {item.promptOrCue}</span>
+                    </div>
+
+                    {item.cuePoints && (
+                      <div className="pl-5 space-y-1 text-[#354745] dark:text-[#C5D6D3]">
+                        <div className="text-[10px] font-mono text-[#566664] dark:text-[#96B0AC] uppercase">
+                          You should say:
+                        </div>
+                        <ul className="list-disc space-y-0.5">
+                          {item.cuePoints.map((pt, idx) => (
+                            <li key={idx}>{pt}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Model Transcript */}
+                  <div className="p-4 bg-[#F7F9F8] dark:bg-[#0B1514] rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed font-serif whitespace-pre-line">
+                    {item.modelAnswerTranscript}
+                  </div>
+
+                  {/* High-Band Lexical Highlights */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] font-mono text-[#566664] dark:text-[#96B0AC] uppercase font-bold mr-1">
+                      Band 9 Collocations:
+                    </span>
+                    {item.highBandPhrases.map((p, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-0.5 rounded-md bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1E3330] text-[11px]"
+                        title={`Bangla: ${p.meaning_bn}`}
+                      >
+                        <strong>{p.phrase}</strong> ({p.meaning_bn})
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Coach tip */}
+                  <div className="p-3 bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3330] rounded-xl text-xs text-[#0E1F1E] dark:text-[#EEF3F1] flex items-start gap-2">
+                    <Award className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" />
+                    <div>
+                      <strong>Examiner Secret: </strong>
+                      <span className="text-[#354745] dark:text-[#C5D6D3]">{item.examinerNotes}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

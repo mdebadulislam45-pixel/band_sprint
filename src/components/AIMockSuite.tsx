@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Timer, Award, CheckCircle2, AlertTriangle, Sparkles, RefreshCw, Flame, BookOpen, Layers, Save, Volume2, VolumeX, Copy, Check, Headphones } from 'lucide-react';
+import { Timer, Award, CheckCircle2, AlertTriangle, Sparkles, RefreshCw, Flame, BookOpen, Layers, Save, Volume2, VolumeX, Copy, Check, Headphones, Download, Loader2 } from 'lucide-react';
+import { exportScorecardPdf } from '../utils/pdfExport';
 import { ExamEvaluation } from '../types';
 import { soundManager } from '../utils/audioEffects';
 import { addMistake } from '../utils/vaultStorage';
@@ -338,12 +339,78 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
   // Keep attempt submission state strictly separate from verified AI evaluation completion state
   const [hasSubmittedAttempt, setHasSubmittedAttempt] = useState(false);
   const [evaluation, setEvaluation] = useState<ExamEvaluation | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const isWritingEvaluationComplete =
     evaluation?.assessmentStatus === 'evaluated' &&
     evaluation.isValidAttempt !== false &&
     typeof evaluation.overallBand === 'number' &&
     Number.isFinite(evaluation.overallBand);
+
+  const handleDownloadScorecardPdf = async () => {
+    if (!evaluation || !isWritingEvaluationComplete || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const taskLabel = testType === 'task1' ? 'Academic Writing Task 1' : 'Academic Writing Task 2';
+      await exportScorecardPdf({
+        fileName: `BandSprint-Writing-${testType.toUpperCase()}-Scorecard.pdf`,
+        reportTitle: 'IELTS WRITING PRACTICE SCORECARD',
+        subtitle: `${taskLabel} · AI Diagnostic Assessment`,
+        generatedDate: new Date().toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric'
+        }),
+        candidateName: 'Candidate',
+        examMode: taskLabel,
+        overallBand: evaluation.overallBand,
+        cefrLabel: evaluation.proficiencyTitle,
+        summaryText: evaluation.verdict,
+        skills: [
+          {
+            label: 'Writing',
+            band: evaluation.overallBand,
+            note: taskLabel
+          }
+        ],
+        criteriaTitle: 'Official IELTS Writing Assessment Criteria',
+        criteria: [
+          {
+            code: testType === 'task1' ? 'TA' : 'TR',
+            title: testType === 'task1' ? 'Task Achievement' : 'Task Response',
+            band: evaluation.trScore,
+            comment: evaluation.trComment
+          },
+          {
+            code: 'CC',
+            title: 'Coherence & Cohesion',
+            band: evaluation.ccScore,
+            comment: evaluation.ccComment
+          },
+          {
+            code: 'LR',
+            title: 'Lexical Resource',
+            band: evaluation.lrScore,
+            comment: evaluation.lrComment
+          },
+          {
+            code: 'GRA',
+            title: 'Grammatical Range & Accuracy',
+            band: evaluation.graScore,
+            comment: evaluation.graComment
+          }
+        ],
+        strengths: evaluation.strengths,
+        weaknesses: evaluation.weaknesses
+      });
+      onShowToast('Writing Scorecard PDF downloaded!');
+    } catch (err) {
+      console.error('Writing PDF export failed:', err);
+      onShowToast('Unable to export PDF right now. Please try again.');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -1157,12 +1224,28 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
                   <p className="text-xs sm:text-sm text-blue-200 mt-2 max-w-xl leading-relaxed">{evaluation.verdict}</p>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-md border border-white/20 p-5 rounded-3xl text-center shrink-0 w-36">
-                  <span className="text-[11px] uppercase tracking-wider text-blue-200 font-bold block">Overall Band</span>
-                  <span className="font-mono text-5xl font-black text-amber-300 my-1 block">
-                    {formatNullableBand(evaluation.overallBand)}
-                  </span>
-                  <span className="text-[10px] text-emerald-300 font-semibold">Scale: 1.0 - 9.0</span>
+                <div className="flex flex-col items-stretch sm:items-end gap-3 shrink-0">
+                  <div className="bg-white/10 backdrop-blur-md border border-white/20 p-5 rounded-3xl text-center w-full sm:w-36">
+                    <span className="text-[11px] uppercase tracking-wider text-blue-200 font-bold block">Overall Band</span>
+                    <span className="font-mono text-5xl font-black text-amber-300 my-1 block tabular-nums">
+                      {formatNullableBand(evaluation.overallBand)}
+                    </span>
+                    <span className="text-[10px] text-emerald-300 font-semibold">Scale: 1.0 - 9.0</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownloadScorecardPdf}
+                    disabled={isExportingPdf}
+                    data-testid="download-writing-scorecard-pdf-btn"
+                    className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 text-xs font-bold shadow-md transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    {isExportingPdf ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isExportingPdf ? 'Generating...' : 'Download PDF'}</span>
+                  </button>
                 </div>
               </div>
 

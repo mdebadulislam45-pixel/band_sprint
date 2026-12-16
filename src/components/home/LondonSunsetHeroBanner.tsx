@@ -1,7 +1,8 @@
 import React from 'react';
-import { Target, Calendar, Flame, ArrowRight, Sparkles } from 'lucide-react';
+import { Target, Calendar, ArrowRight } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { BandSprintMark } from '../common/BandSprintMark';
+import { StreakCounterBadge } from '../common/StreakCounterBadge';
 
 interface LondonSunsetHeroBannerProps {
   userName: string;
@@ -70,12 +71,12 @@ export const LondonSunsetHeroBanner: React.FC<LondonSunsetHeroBannerProps> = ({
             </span>
           </div>
 
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#11201E]/60 border border-[#1F8A70]/40 flex items-center gap-2">
-            <Flame className="w-4 h-4 text-[#F4A62A] fill-[#F4A62A]" />
-            <span className="text-xs font-mono font-semibold text-[#F4A62A]">
-              {streakDays}d streak
-            </span>
-          </div>
+          <StreakCounterBadge
+            streakDays={streakDays}
+            variant="hero"
+            unit="d streak"
+            testId="hero-banner-streak-counter"
+          />
 
           <button
             type="button"

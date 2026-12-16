@@ -526,8 +526,8 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
               : 'border-transparent text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
           }`}
         >
-          <Lock className="w-4 h-4" />
-          <span>Private PDF Exam Room</span>
+          <FileText className="w-4 h-4" />
+          <span>PDF Exam Importer</span>
         </button>
 
         <button
@@ -720,6 +720,14 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                           <span>{drill.questionType}</span>
                           <span>·</span>
                           <span>{drill.questions?.length || 0} Qs</span>
+                          {drill.sourceType === 'public-pdf-import' && (
+                            <>
+                              <span>·</span>
+                              <span className="text-[#B45309] dark:text-[#F4A62A] font-semibold">
+                                Public PDF Import
+                              </span>
+                            </>
+                          )}
                           {drill.chartData && (
                             <>
                               <span>·</span>
@@ -897,17 +905,39 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                 )}
               </div>
 
-              {/* Examiner Tips */}
-              <div className="p-4 bg-[#F4A62A]/10 border border-[#F4A62A]/35 rounded-xl text-xs space-y-1">
-                <div className="font-bold text-[#0E1F1E] dark:text-[#FEF3C7] flex items-center gap-1.5 font-mono">
-                  <Sparkles className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F4A62A]" />
-                  <span>Examiner Scoring Strategy</span>
+              {/* Examiner Tips (English + Bangla) */}
+              <div className="p-4 bg-[#F4A62A]/10 border border-[#F4A62A]/35 rounded-xl text-xs space-y-3">
+                <div className="space-y-1">
+                  <div className="font-bold text-[#0E1F1E] dark:text-[#FEF3C7] flex items-center gap-1.5 font-mono">
+                    <Sparkles className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F4A62A]" />
+                    <span>Examiner Scoring Strategy</span>
+                  </div>
+                  <ul className="list-disc pl-5 text-[#0E1F1E] dark:text-[#EEF3F1] space-y-0.5 leading-relaxed">
+                    {activeQuestion.examinerTips.map((tip, idx) => (
+                      <li key={idx}>{tip}</li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="list-disc pl-5 text-[#0E1F1E] dark:text-[#EEF3F1] space-y-0.5 leading-relaxed">
-                  {activeQuestion.examinerTips.map((tip, idx) => (
-                    <li key={idx}>{tip}</li>
-                  ))}
-                </ul>
+
+                {(activeQuestion.banglaHint || (activeQuestion.examinerTipsBn && activeQuestion.examinerTipsBn.length > 0)) && (
+                  <div className="pt-2.5 border-t border-[#F4A62A]/30 space-y-1.5">
+                    <div className="font-bold text-[#0F4C45] dark:text-[#7CD4C4] font-mono">
+                      বাংলা টিপস ও কৌশল (Bangla Strategy)
+                    </div>
+                    {activeQuestion.banglaHint && (
+                      <p className="text-[#0E1F1E] dark:text-[#EEF3F1] font-medium leading-relaxed">
+                        {activeQuestion.banglaHint}
+                      </p>
+                    )}
+                    {activeQuestion.examinerTipsBn && activeQuestion.examinerTipsBn.length > 0 && (
+                      <ul className="list-disc pl-5 text-[#0E1F1E] dark:text-[#EEF3F1] space-y-0.5 leading-relaxed">
+                        {activeQuestion.examinerTipsBn.map((tipBn, idx) => (
+                          <li key={idx}>{tipBn}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Type vs Photo Upload */}
@@ -1278,9 +1308,17 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 3: LAYER 3 — PRIVATE "PRACTICE YOUR OWN PDF" EXAM ROOM            */}
+      {/* TAB 3: PUBLIC & PRIVATE PDF EXAM IMPORTER                             */}
       {/* ===================================================================== */}
-      {activeViewTab === 'private-pdf' && <PrivatePdfExamRoom onShowToast={onShowToast} />}
+      {activeViewTab === 'private-pdf' && (
+        <PrivatePdfExamRoom
+          onShowToast={onShowToast}
+          onPublishedPublicDrill={(saved) => {
+            setCloudDrills((prev) => [saved, ...prev.filter((d) => d.id !== saved.id)]);
+            setActiveViewTab('bank');
+          }}
+        />
+      )}
 
       {/* ===================================================================== */}
       {/* TAB 4: MY SUBMISSIONS VAULT                                           */}

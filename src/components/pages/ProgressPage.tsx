@@ -33,6 +33,8 @@ import {
   SPRING_SNAPPY,
   EASE_EDITORIAL
 } from '../common/MotionPrimitives';
+import { StreakCounterBadge } from '../common/StreakCounterBadge';
+import { getStreakState } from '../../services/streakService';
 
 // Embedded Performance & Quick-Tool Widgets
 import { AIBandScorecard } from '../home/AIBandScorecard';
@@ -100,16 +102,18 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, syncSprint);
     window.addEventListener('bandsprint_cloud_sync_updated', syncSprint);
     window.addEventListener('bandsprint_diagnostic_saved', syncSprint);
+    window.addEventListener('bandsprint_streak_updated', syncSprint);
     return () => {
       window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, syncSprint);
       window.removeEventListener('bandsprint_cloud_sync_updated', syncSprint);
       window.removeEventListener('bandsprint_diagnostic_saved', syncSprint);
+      window.removeEventListener('bandsprint_streak_updated', syncSprint);
     };
   }, []);
 
   const examMode = user?.progress?.intendedFormat || 'Academic';
   const targetBand = user?.progress?.targetBand || 7.5;
-  const streakDays = user?.progress?.streakDays || 0;
+  const streakDays = Math.max(getStreakState().currentStreak, user?.progress?.streakDays || 0);
   const examHistory = user?.progress?.examHistory || [];
   const agg = aggregateExamHistory(examHistory);
 
@@ -298,9 +302,13 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             <div className="text-[10px] font-mono uppercase tracking-wider text-[#EEF3F1]/65">
               Current Streak
             </div>
-            <div className="font-mono font-bold text-base text-white tabular-nums">
-              <AnimatedNumber value={streakDays} decimals={0} /> {streakDays === 1 ? 'day' : 'days'}
-            </div>
+            <StreakCounterBadge
+              streakDays={streakDays}
+              variant="light-text"
+              unit={streakDays === 1 ? 'day' : 'days'}
+              showFlame={false}
+              testId="progress-page-streak-counter"
+            />
           </div>
         </div>
       </section>

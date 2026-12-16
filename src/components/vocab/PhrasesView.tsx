@@ -15,10 +15,11 @@ import {
 } from 'lucide-react';
 import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { VocabVisualBanner } from './VocabVisualCue';
 import { AudioPlaybackWaveform } from '../audio/AudioPlaybackWaveform';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from './LexicalTopicPackGrid';
+import { LexicalAudioToolbar } from './LexicalAudioToolbar';
 
 interface PhrasesViewProps {
   phrases: VocabCard[];
@@ -213,6 +214,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
   const [modalPhrase, setModalPhrase] = useState<VocabCard | null>(null);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [activeSpeakingPhrase, setActiveSpeakingPhrase] = useState<string | null>(null);
+  const [isSlowRate, setIsSlowRate] = useState(false);
 
   const objectives = PHRASE_OBJECTIVES.map((o) => o.id);
 
@@ -253,7 +255,8 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
     stopSpeech();
     setIsPlayingAudio(true);
     if (phraseId) setActiveSpeakingPhrase(phraseId);
-    speakBritish(text, {
+    speakWithWebSpeech(text, {
+      rate: isSlowRate ? 0.75 : 0.96,
       onEnd: () => {
         setIsPlayingAudio(false);
         setActiveSpeakingPhrase(null);
@@ -307,8 +310,24 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
           <span>All Phrase Packs</span>
         </button>
 
-        <div className="text-xs font-semibold text-[#566664] dark:text-[#96B0AC]">
-          Pack: <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{selectedObjective === 'All' ? 'All Discourse Phrases' : selectedObjective}</span> · {filtered.length} phrases
+        <div className="flex flex-wrap items-center gap-3">
+          <LexicalAudioToolbar
+            items={filtered.map((p) => ({
+              id: p.id,
+              text: `${p.item}. ${p.exampleSentence}`
+            }))}
+            isSlowRate={isSlowRate}
+            onToggleSlowRate={() => setIsSlowRate((s) => !s)}
+            activeId={activeSpeakingPhrase}
+            onActiveIdChange={(id) => {
+              setActiveSpeakingPhrase(id);
+              setIsPlayingAudio(Boolean(id));
+            }}
+            nounLabel="phrases"
+          />
+          <div className="text-xs font-semibold text-[#566664] dark:text-[#96B0AC]">
+            Pack: <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{selectedObjective === 'All' ? 'All Discourse Phrases' : selectedObjective}</span> · {filtered.length} phrases
+          </div>
         </div>
       </div>
 

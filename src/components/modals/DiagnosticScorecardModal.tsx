@@ -12,12 +12,14 @@ import {
   ExternalLink,
   QrCode,
   Copy,
-  Check
+  Check,
+  Loader2
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { soundManager } from '../../utils/audioEffects';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
+import { exportScorecardPdf } from '../../utils/pdfExport';
 
 interface DiagnosticScorecardModalProps {
   isOpen: boolean;
@@ -35,6 +37,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
   onShowToast
 }) => {
   const [copiedLink, setCopiedLink] = React.useState(false);
+  const [isExportingPdf, setIsExportingPdf] = React.useState(false);
   const printAreaRef = useRef<HTMLDivElement>(null);
 
   const examHistory = user?.progress?.examHistory || [];
@@ -89,6 +92,41 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
     window.print();
   };
 
+  const handleDownloadPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    soundManager.playSuccess();
+    try {
+      const savedFile = await exportScorecardPdf({
+        reportTitle: 'IELTS Diagnostic Scorecard & Certificate',
+        subtitle: `Certificate ID: ${candidateId} | Assessed ${todayFormatted}`,
+        referenceId: candidateId,
+        generatedDate: todayFormatted,
+        candidateName,
+        candidateEmailOrId: user?.email || candidateId,
+        examMode,
+        targetBand,
+        overallBand: scores.overall,
+        cefrLabel: getCefrLevel(scores.overall),
+        summaryText:
+          scores.overall !== null
+            ? `Demonstrates ${getCefrLevel(scores.overall)} proficiency across verified BandSprint diagnostic assessments.`
+            : 'Take an assessment in Listening, Reading, Writing, or Speaking to generate your verified diagnostic scorecard.',
+        skills: [
+          { label: 'Listening', band: scores.listening, allowZero: true, note: 'Section 1-4 Audio' },
+          { label: 'Reading', band: scores.reading, allowZero: true, note: 'Passages 1-3' },
+          { label: 'Writing', band: scores.writing, allowZero: false, note: 'Task 1 & 2' },
+          { label: 'Speaking', band: scores.speaking, allowZero: false, note: 'Parts 1-3 Fluency' }
+        ]
+      });
+      onShowToast?.(`Diagnostic scorecard PDF downloaded (${savedFile})`);
+    } catch {
+      onShowToast?.('Could not export PDF. Please use Print instead.');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   const handleShare = async () => {
     if (!hasAttempts || scores.overall === null) {
       onShowToast?.('Complete at least one evaluated test to share your verified scorecard!');
@@ -135,15 +173,26 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isExportingPdf}
+              className="px-3.5 py-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-2xs disabled:opacity-60"
+              title="Download PDF Scorecard"
+            >
+              {isExportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>{isExportingPdf ? 'Exporting...' : 'Download PDF'}</span>
+            </button>
+
             <button
               type="button"
               onClick={handlePrint}
               className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-2xs"
-              title="Print or Save as PDF"
+              title="Print scorecard"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save PDF</span>
+              <span>Print</span>
             </button>
 
             <button

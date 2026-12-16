@@ -30,8 +30,14 @@ import {
 import { VocabCard } from '../types';
 import { soundManager } from '../utils/audioEffects';
 import { addMistake } from '../utils/vaultStorage';
-import { speakBritish, stopSpeech } from '../utils/britishVoice';
+import { speakWithWebSpeech, stopSpeech } from '../utils/britishVoice';
 import { audioService, AudioPlaybackState } from '../services/audioService';
+import {
+  loadVocabProgress,
+  saveVocabProgress,
+  VOCAB_PROGRESS_SYNCED_EVENT
+} from '../utils/vocabProgressStore';
+import { LexicalAudioToolbar } from './vocab/LexicalAudioToolbar';
 import { AudioPlaybackWaveform } from './audio/AudioPlaybackWaveform';
 import { VocabCardView } from './vocab/VocabCardView';
 import { VocabVisualBanner } from './vocab/VocabVisualCue';
@@ -986,38 +992,35 @@ export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
 export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
   const [cards, setCards] = useState<VocabCard[]>(() => {
     try {
+      const vp = loadVocabProgress();
+      const masteredSet = new Set(vp.masteredVocabIds);
       const saved = localStorage.getItem('ielts_vocab_cards_v5') || localStorage.getItem('ielts_vocab_cards_v4');
       if (saved) {
         const parsed: VocabCard[] = JSON.parse(saved);
         const existingMastered = new Map(parsed.map(c => [c.id, c.mastered]));
         return ALL_COMBINED_VOCAB.map(item => ({
           ...item,
-          mastered: existingMastered.has(item.id) ? !!existingMastered.get(item.id) : item.mastered
+          mastered: masteredSet.has(item.id) || (existingMastered.has(item.id) ? !!existingMastered.get(item.id) : item.mastered)
         }));
       }
-      return ALL_COMBINED_VOCAB;
+      return ALL_COMBINED_VOCAB.map(item => ({
+        ...item,
+        mastered: masteredSet.has(item.id) || item.mastered
+      }));
     } catch {
       return ALL_COMBINED_VOCAB;
     }
   });
 
   const [activeTab, setActiveTab] = useState<'sprint' | 'vocab' | 'quiz' | 'savedQuiz' | 'idioms' | 'phrases' | 'review'>('vocab');
-  const [savedIds, setSavedIds] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('ielts_saved_vocab_ids');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return ['vc_w1', 'vc_w2', 'vc_w3', 'vc_w4', 'vc_w5'];
-  });
+  const [savedIds, setSavedIds] = useState<string[]>(() => loadVocabProgress().savedVocabIds);
 
   const handleToggleSave = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setSavedIds((prev) => {
       const exists = prev.includes(id);
       const updated = exists ? prev.filter((item) => item !== id) : [...prev, id];
-      try {
-        localStorage.setItem('ielts_saved_vocab_ids', JSON.stringify(updated));
-      } catch {}
+      saveVocabProgress({ savedVocabIds: updated });
       if (exists) {
         soundManager.playBeep(450, 0.05);
         if (onShowToast) onShowToast('Removed from Saved Vocab List');
@@ -1038,6 +1041,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
   const [isFlipped, setIsFlipped] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pronouncingItem, setPronouncingItem] = useState<string | null>(null);
+  const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [audioPlaybackState, setAudioPlaybackState] = useState<AudioPlaybackState>(audioService.getState());
 
   const [selectedDetailCard, setSelectedDetailCard] = useState<VocabCard | null>(null);
@@ -1067,6 +1071,28 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
       localStorage.setItem('ielts_vocab_cards_v5', JSON.stringify(cards));
     } catch {}
   }, [cards]);
+
+  useEffect(() => {
+    const syncFromStore = (e: Event) => {
+      const detail = (e as CustomEvent<ReturnType<typeof loadVocabProgress>>).detail || loadVocabProgress();
+      const masteredSet = new Set(detail.masteredVocabIds);
+      setCards((prev) => {
+        let changed = false;
+        const next = prev.map((c) => {
+          const nextMastered = masteredSet.has(c.id);
+          if (c.mastered !== nextMastered) {
+            changed = true;
+            return { ...c, mastered: nextMastered };
+          }
+          return c;
+        });
+        return changed ? next : prev;
+      });
+      setSavedIds(detail.savedVocabIds);
+    };
+    window.addEventListener(VOCAB_PROGRESS_SYNCED_EVENT, syncFromStore);
+    return () => window.removeEventListener(VOCAB_PROGRESS_SYNCED_EVENT, syncFromStore);
+  }, []);
 
   const topics = [
     'All',
@@ -1214,8 +1240,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
   const toggleMastery = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    setCards((prev) =>
-      prev.map((c) => {
+    setCards((prev) => {
+      const next = prev.map((c) => {
         if (c.id === id) {
           const nextState = !c.mastered;
           if (nextState) soundManager.playSuccess();
@@ -1223,15 +1249,20 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
           return { ...c, mastered: nextState };
         }
         return c;
-      })
-    );
+      });
+      saveVocabProgress({
+        masteredVocabIds: next.filter((c) => c.mastered).map((c) => c.id)
+      });
+      return next;
+    });
   };
 
   const handlePronounce = (text: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     stopSpeech();
     setPronouncingItem(text);
-    speakBritish(text, {
+    speakWithWebSpeech(text, {
+      rate: isSlowRate ? 0.75 : 0.96,
       onEnd: () => setPronouncingItem(null),
       onError: () => setPronouncingItem(null)
     });
@@ -1504,7 +1535,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         {/* Search & Category Filter Bar (shown inside Flashcard / List / Quiz practice modes) */}
         {viewMode !== 'packs' && (
         <div className="space-y-4">
-        <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
+        <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
           <button
             type="button"
             onClick={() => {
@@ -1513,14 +1544,27 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               setSearchQuery('');
               soundManager.playBeep(560, 0.04);
             }}
-            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>All Topic Packs</span>
           </button>
 
-          <div className="text-xs font-semibold text-slate-500">
-            Pack: <span className="font-bold text-slate-900">{selectedTopic === 'All' ? 'All IELTS Vocabulary' : selectedTopic}</span> · {filteredCards.length} cards
+          <div className="flex flex-wrap items-center gap-3">
+            <LexicalAudioToolbar
+              items={filteredCards.map((c) => ({
+                id: c.item,
+                text: `${c.item}. ${c.exampleSentence}`
+              }))}
+              isSlowRate={isSlowRate}
+              onToggleSlowRate={() => setIsSlowRate((s) => !s)}
+              activeId={pronouncingItem}
+              onActiveIdChange={setPronouncingItem}
+              nounLabel="words"
+            />
+            <div className="text-xs font-semibold text-slate-500">
+              Pack: <span className="font-bold text-slate-900">{selectedTopic === 'All' ? 'All IELTS Vocabulary' : selectedTopic}</span> · {filteredCards.length} cards
+            </div>
           </div>
         </div>
         <div className="pt-1 flex flex-col md:flex-row gap-3 items-stretch">

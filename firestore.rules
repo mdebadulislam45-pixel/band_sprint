@@ -41,7 +41,9 @@ service cloud.firestore {
         'dailySprintProgress',
         'adaptivePreferences',
         'activeLabDrafts',
-        'achievements'
+        'achievements',
+        'vocabProgress',
+        'mistakeRescue'
       ];
     }
 
@@ -208,6 +210,20 @@ service cloud.firestore {
             && (!('unlockedAtById' in payload) || (payload.unlockedAtById is map && payload.unlockedAtById.keys().size() <= 40))
             && (!('pinnedBadgeIds' in payload) || isBoundedStringList(payload.pinnedBadgeIds, 3))
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
+          || (kind == 'vocabProgress'
+            && payload.keys().hasOnly(['masteredVocabIds', 'savedVocabIds', 'c1MasteredIds', 'updatedAt'])
+            && (!('masteredVocabIds' in payload) || isBoundedStringList(payload.masteredVocabIds, 750))
+            && (!('savedVocabIds' in payload) || isBoundedStringList(payload.savedVocabIds, 300))
+            && (!('c1MasteredIds' in payload) || isBoundedStringList(payload.c1MasteredIds, 500))
+            && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
+          || (kind == 'mistakeRescue'
+            && payload.keys().hasOnly(['intervalDaysByKey', 'nextDueAtByKey', 'graduatedKeys', 'rescuedTodayCount', 'lastSessionDate', 'updatedAt'])
+            && (!('intervalDaysByKey' in payload) || (payload.intervalDaysByKey is map && payload.intervalDaysByKey.keys().size() <= 120))
+            && (!('nextDueAtByKey' in payload) || (payload.nextDueAtByKey is map && payload.nextDueAtByKey.keys().size() <= 120))
+            && (!('graduatedKeys' in payload) || isBoundedStringList(payload.graduatedKeys, 250))
+            && (!('rescuedTodayCount' in payload) || (payload.rescuedTodayCount is number && payload.rescuedTodayCount >= 0 && payload.rescuedTodayCount <= 500))
+            && (!('lastSessionDate' in payload) || (payload.lastSessionDate is string && payload.lastSessionDate.size() <= 16))
+            && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
         );
     }
 
@@ -231,8 +247,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'createdBy', 'module', 'examTrack', 'questionType', 'topic',
           'targetBand', 'title', 'passageOrScript', 'prompt', 'modelAnswer',
-          'keyVocab', 'questions', 'chartData', 'qualityScore',
-          'verificationStatus', 'verificationNotes', 'reportCount',
+          'keyVocab', 'questions', 'chartData', 'sourceType', 'suggestedMinutes',
+          'qualityScore', 'verificationStatus', 'verificationNotes', 'reportCount',
           'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == questionSetId && isValidId(data.id)
@@ -243,12 +259,14 @@ service cloud.firestore {
         && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120
         && data.targetBand is number && data.targetBand >= 4.0 && data.targetBand <= 9.0
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 220
-        && (!('passageOrScript' in data) || (data.passageOrScript is string && data.passageOrScript.size() <= 12000))
+        && (!('passageOrScript' in data) || (data.passageOrScript is string && data.passageOrScript.size() <= 18000))
         && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 3000
         && (!('modelAnswer' in data) || (data.modelAnswer is string && data.modelAnswer.size() <= 8000))
         && (!('keyVocab' in data) || isBoundedStringList(data.keyVocab, 15))
-        && (!('questions' in data) || (data.questions is list && data.questions.size() <= 15 && (data.questions.size() == 0 || data.questions[0] is map)))
+        && (!('questions' in data) || (data.questions is list && data.questions.size() <= 20 && (data.questions.size() == 0 || data.questions[0] is map)))
         && (!('chartData' in data) || (data.chartData == null || (data.chartData is map && data.chartData.keys().size() <= 12)))
+        && (!('sourceType' in data) || data.sourceType in ['ai-factory', 'public-pdf-import', 'cambridge-style'])
+        && (!('suggestedMinutes' in data) || (data.suggestedMinutes is number && data.suggestedMinutes >= 1 && data.suggestedMinutes <= 180))
         && data.qualityScore is number && data.qualityScore >= 0 && data.qualityScore <= 100
         && data.verificationStatus == 'blind-verified'
         && (!('verificationNotes' in data) || (data.verificationNotes is string && data.verificationNotes.size() <= 1000))
@@ -310,7 +328,7 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(chatId);
       }
 
-      // Cross-Device Study State (Diagnostic, Exam Setup, Spelling Mastery, Daily Sprint)
+      // Cross-Device Study State (Diagnostic, Exam Setup, Spelling, Daily Sprint, Vocab & Mistake Rescue)
       match /studyState/{stateId} {
         allow get: if isOwner(userId) && isValidStateId(stateId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
@@ -327,7 +345,7 @@ service cloud.firestore {
       }
     }
 
-    // 5. Shared Blind-Verified IELTS Practice Question Sets (Zero PII)
+    // 5. Shared Blind-Verified IELTS Practice Question Sets & Public PDF Exams (Zero PII)
     match /verifiedQuestions/{questionSetId} {
       allow get: if isSignedIn() && isValidId(questionSetId) && existing().verificationStatus == 'blind-verified';
       allow list: if isSignedIn() && resource.data.verificationStatus == 'blind-verified';

@@ -20,9 +20,11 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import { DailyMasteryExamQuestion } from '../../data/dailyBanglaSprintData';
 import { PomodoroDailySprintHub } from '../daily/PomodoroDailySprintHub';
+import { MistakeRescueSession } from '../daily/MistakeRescueSession';
 import { SpeakingShadowingDrill } from '../daily/SpeakingShadowingDrill';
 import { SmartSprintIntelligenceOverlay } from '../daily/SmartSprintIntelligenceOverlay';
 import { DailySprintMissionHub } from '../home/DailySprintMissionHub';
+import { buildMistakeRescueQueue, MISTAKE_RESCUE_SYNCED_EVENT } from '../../utils/mistakeRescueQueue';
 import { audioManager } from '../../services/AudioManager';
 import {
   completeReviewQueueItem,
@@ -79,7 +81,22 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     loadDailySprintProgress()
   );
   const [cycleOffset, setCycleOffset] = useState<number>(0);
-  const [activeStudioTab, setActiveStudioTab] = useState<StudioWorkspaceTab>('focus');
+  const [activeStudioTab, setActiveStudioTab] = useState<StudioWorkspaceTab>(() => {
+    try {
+      const pending = sessionStorage.getItem('bandsprint_daily_sprint_tab');
+      if (pending) {
+        sessionStorage.removeItem('bandsprint_daily_sprint_tab');
+        if (pending === 'focus' || pending === 'review' || pending === 'missions' || pending === 'speaking') {
+          return pending;
+        }
+      }
+      const param = new URLSearchParams(window.location.search).get('tab');
+      if (param === 'focus' || param === 'review' || param === 'missions' || param === 'speaking') {
+        return param;
+      }
+    } catch {}
+    return 'focus';
+  });
   const [revealedQueueIds, setRevealedQueueIds] = useState<Record<string, boolean>>({});
   const [showAllQueued, setShowAllQueued] = useState<boolean>(false);
   const [activeSpeakingIdx, setActiveSpeakingIdx] = useState<number>(0);
@@ -107,6 +124,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       setVaultVersion((v) => v + 1);
     };
     window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, syncState);
+    window.addEventListener(MISTAKE_RESCUE_SYNCED_EVENT, syncState);
     window.addEventListener('vault_updated', syncState);
     window.addEventListener('bandsprint_cloud_sync_updated', syncState);
     window.addEventListener('bandsprint_mastery_exam_completed', syncState);
@@ -115,6 +133,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     window.addEventListener(STREAK_REMINDER_UPDATED_EVENT, syncState);
     return () => {
       window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, syncState);
+      window.removeEventListener(MISTAKE_RESCUE_SYNCED_EVENT, syncState);
       window.removeEventListener('vault_updated', syncState);
       window.removeEventListener('bandsprint_cloud_sync_updated', syncState);
       window.removeEventListener('bandsprint_mastery_exam_completed', syncState);
@@ -269,6 +288,13 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     );
   };
 
+  const rescueQueueDueCount = useMemo(() => {
+    void vaultVersion;
+    return buildMistakeRescueQueue().dueItems.length;
+  }, [vaultVersion]);
+
+  const totalDueReviewCount = dueQueueItems.length + rescueQueueDueCount;
+
   const studioTabs: Array<{
     id: StudioWorkspaceTab;
     label: string;
@@ -283,8 +309,8 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     },
     {
       id: 'review',
-      label: 'Smart Review Queue',
-      meta: dueQueueItems.length > 0 ? `${dueQueueItems.length} due` : 'Clear',
+      label: 'Mistake Rescue',
+      meta: totalDueReviewCount > 0 ? `${totalDueReviewCount} due` : 'Clear',
       icon: RefreshCw
     },
     {
@@ -558,6 +584,8 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
           )}
 
           {activeStudioTab === 'review' && (
+            <div className="space-y-5">
+              <MistakeRescueSession onShowToast={onShowToast} onNavigate={onNavigate} />
             <section
               data-testid="spaced-repetition-warmup-queue"
               className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-6 space-y-5"
@@ -722,6 +750,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                 </div>
               )}
             </section>
+            </div>
           )}
 
           {activeStudioTab === 'missions' && (

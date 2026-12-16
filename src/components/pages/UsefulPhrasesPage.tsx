@@ -13,10 +13,11 @@ import {
 } from 'lucide-react';
 import { RICH_PHRASES_DATABASE } from '../../data/richVocabulary';
 import { BAND_7_9_PHRASES_AND_IDIOMS } from '../../data/band7to9PhrasesAndIdioms';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
 import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from '../vocab/LexicalTopicPackGrid';
+import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 
 interface UsefulPhrasesPageProps {
   onBack: () => void;
@@ -101,6 +102,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedPhrase, setSelectedPhrase] = useState<PhraseItem | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const categories = [
@@ -171,8 +173,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
       return;
     }
     setPlayingId(item.id);
-    speakBritish(`${item.phrase}. For example: ${item.example}`, {
-      onEnd: () => setPlayingId(null)
+    speakWithWebSpeech(`${item.phrase}. For example: ${item.example}`, {
+      rate: isSlowRate ? 0.75 : 0.96,
+      onEnd: () => setPlayingId(null),
+      onError: () => setPlayingId(null)
     });
   };
 
@@ -270,33 +274,43 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
         )}
       </div>
 
-      {/* Category Filter Chips */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-        <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap shrink-0 flex items-center gap-1 font-mono uppercase">
-          <Filter className="w-3.5 h-3.5 text-blue-600" />
-          Category:
-        </span>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {categories.map((cat) => {
-            const isActive = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                onClick={() => {
-                  setSelectedCategory(cat);
-                  soundManager.playBeep(600, 0.04);
-                }}
-                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
-                  isActive
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                    : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
-                }`}
-              >
-                {cat}
-              </button>
-            );
-          })}
+      {/* Category Filter Chips + Audio Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap shrink-0 flex items-center gap-1 font-mono uppercase">
+            <Filter className="w-3.5 h-3.5 text-blue-600" />
+            Category:
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {categories.map((cat) => {
+              const isActive = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    soundManager.playBeep(600, 0.04);
+                  }}
+                  className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                      : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
         </div>
+        <LexicalAudioToolbar
+          items={filteredPhrases.map((p) => ({ id: p.id, text: `${p.phrase}. ${p.example}` }))}
+          isSlowRate={isSlowRate}
+          onToggleSlowRate={() => setIsSlowRate((s) => !s)}
+          activeId={playingId}
+          onActiveIdChange={setPlayingId}
+          nounLabel="phrases"
+        />
       </div>
 
       {/* Phrase Cards Grid */}

@@ -22,6 +22,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { soundManager } from '../utils/audioEffects';
+import { BilingualTipsAndTricksPanel } from './learn/BilingualTipsAndTricksPanel';
 
 interface BanglaIELTSGuideProps {
   onNavigateToModule?: (moduleId: string) => void;
@@ -43,7 +44,8 @@ export const BanglaIELTSGuide: React.FC<BanglaIELTSGuideProps> = ({
     { id: 'modules', label: '৫. ৪টি মডিউলের বিস্তারিত', icon: Award },
     { id: 'mistakes', label: '৬. বাংলাদেশীদের সাধারণ ভুল ও সমাধান', icon: ShieldAlert },
     { id: 'roadmap', label: '৭. ৬০ দিনের স্টাডি প্ল্যান', icon: Calendar },
-    { id: 'faq', label: '৮. প্রয়োজনীয় প্রশ্নোত্তর (FAQ)', icon: HelpCircle }
+    { id: 'faq', label: '৮. প্রয়োজনীয় প্রশ্নোত্তর (FAQ)', icon: HelpCircle },
+    { id: 'tips', label: '৯. স্পেশাল টিপস ও ট্রিকস (EN/বাংলা)', icon: Sparkles }
   ];
 
   const handleTabChange = (tabId: string) => {
@@ -737,6 +739,15 @@ export const BanglaIELTSGuide: React.FC<BanglaIELTSGuideProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB 9: Bilingual English & Bangla Tips & Tricks */}
+      {activeTab === 'tips' && (
+        <BilingualTipsAndTricksPanel
+          defaultLangMode="both"
+          titleEn="25 Proven IELTS Tips, Traps & Examiner Tricks (English & বাংলা)"
+          titleBn="চারটি মডিউল ও কম্পিউটার টেস্টের ২৫টি কার্যকর কৌশল (ইংরেজি ও বাংলায়)"
+        />
       )}
     </div>
   );

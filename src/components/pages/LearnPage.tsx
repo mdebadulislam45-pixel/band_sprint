@@ -14,6 +14,7 @@ import {
   FileText,
   Target,
   ArrowRight,
+  Flame,
   LucideIcon
 } from 'lucide-react';
 import { audioManager } from '../../services/AudioManager';
@@ -21,9 +22,10 @@ import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { IELTS_SPELLING_TRAPS } from '../../data/ieltsSpellingData';
 import { InteractiveLearningPath } from '../learn/InteractiveLearningPath';
 import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
+import { BilingualTipsAndTricksPanel } from '../learn/BilingualTipsAndTricksPanel';
 import { getCurrentUser, getTopWeakness } from '../../utils/userStorage';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
-import { getMistakes } from '../../utils/vaultStorage';
+import { buildMistakeRescueQueue } from '../../utils/mistakeRescueQueue';
 import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 
 interface LearnItem {
@@ -53,11 +55,15 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
   const topWeakness = getTopWeakness() || diagnostic?.weakest || user?.progress?.weakestSkill || null;
   const examMode = diagnostic?.examType || user?.progress?.intendedFormat || 'Academic';
   const userName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
-  const mistakeCount = (() => {
+  const rescueSummary = (() => {
     try {
-      return getMistakes().filter((m) => !m.mastered).length;
+      return buildMistakeRescueQueue();
     } catch {
-      return 0;
+      return {
+        dueItems: [],
+        allItems: [],
+        countsBySource: { spelling: 0, reading_listening: 0, writing_grammar: 0 }
+      };
     }
   })();
 
@@ -240,8 +246,8 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
         onShowToast={onShowToast}
       />
 
-      {/* Featured Start Strip: Diagnostic + Study Plan */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Featured Start Strip: Diagnostic + Study Plan + 5-Min Mistake Rescue */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           type="button"
           onClick={() => {
@@ -302,10 +308,49 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            audioManager.playUiClick('check');
+            try {
+              sessionStorage.setItem('bandsprint_daily_sprint_tab', 'review');
+            } catch {}
+            onNavigate('/learn/daily-sprint');
+          }}
+          className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A] transition text-left flex flex-col justify-between gap-4 group cursor-pointer"
+        >
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#9B6314] dark:text-[#F4A62A]">
+                <Flame className="w-4 h-4" />
+                <span>5-Min Sprint · 1→3→7d</span>
+              </div>
+              <span className="font-mono text-xs font-bold text-[#0E1F1E] dark:text-white tabular-nums">
+                {rescueSummary.dueItems.length} due
+              </span>
+            </div>
+            <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
+              Mistake Rescue Queue
+            </h2>
+            <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
+              {rescueSummary.dueItems.length > 0
+                ? `${rescueSummary.countsBySource.spelling} spelling traps · ${rescueSummary.countsBySource.reading_listening} Reading/Listening · ${rescueSummary.countsBySource.writing_grammar} Writing fixes due today.`
+                : 'Drill your missed Spelling traps, Reading/Listening misses, and Writing grammar fixes on a 1→3→7 day schedule.'}
+            </p>
+          </div>
+          <div className="text-xs font-bold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
+            <span>Start 5-Min Rescue</span>
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+          </div>
+        </button>
       </section>
 
       {/* 4-Skill Question Type Breakdown with Toggleable Bangla Layer */}
       <QuestionTypeBanglaGuide onNavigate={onNavigate} />
+
+      {/* Bilingual IELTS Tips & Tricks Library (English & বাংলা) */}
+      <BilingualTipsAndTricksPanel defaultLangMode="sync" />
 
       {/* Group 1: Language & Lexical Foundations */}
       <section className="space-y-3">

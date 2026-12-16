@@ -14,7 +14,8 @@ import {
   Cloud,
   Volume2,
   CheckCircle2,
-  FileText
+  FileText,
+  Download
 } from 'lucide-react';
 import { UserProfile, ExamHistoryRecord } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
@@ -22,17 +23,28 @@ import {
   summarizeExamHistoryCounts,
   describeExamHistoryDisplay
 } from '../../utils/userStorage';
-import { aggregateExamHistory } from '../../utils/historyAggregation';
+import { sanitizeCandidateName } from '../../utils/nameSanitizer';
+import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
+import { exportScorecardPdf } from '../../utils/pdfExport';
 import { MOCK_EXAM_SETS } from '../../data/mockExams';
 import { loadExamSetup, saveExamSetup } from '../../services/examSetupService';
 import { PageLoader } from '../common/LoadingStates';
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
+
+import {
+  VerifiedQuestionSet,
+  fetchSharedVerifiedQuestions,
+  markQuestionCompleted
+} from '../../services/verifiedQuestionBankService';
 
 const CDIELTSExamMode = lazy(() =>
   import('../cdielts/CDIELTSExamMode').then((m) => ({ default: m.CDIELTSExamMode }))
 );
 const CDIELTSSpeakingSuite = lazy(() =>
   import('../cdielts/CDIELTSSpeakingSuite').then((m) => ({ default: m.CDIELTSSpeakingSuite }))
+);
+const VerifiedDrillPlayer = lazy(() =>
+  import('../questions/VerifiedDrillPlayer').then((m) => ({ default: m.VerifiedDrillPlayer }))
 );
 
 export type CDMockModule = 'full_mock' | 'listening' | 'reading' | 'writing' | 'speaking';
@@ -71,7 +83,28 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
   });
 
   const [activeExamSession, setActiveExamSession] = useState<ActiveExamSession | null>(null);
-  const { overlayClassName } = useFullScreenSection(Boolean(activeExamSession));
+  const [publicImportedDrills, setPublicImportedDrills] = useState<VerifiedQuestionSet[]>([]);
+  const [isLoadingPublicDrills, setIsLoadingPublicDrills] = useState<boolean>(true);
+  const [activePublicDrill, setActivePublicDrill] = useState<VerifiedQuestionSet | null>(null);
+  const { overlayClassName } = useFullScreenSection(
+    Boolean(activeExamSession || activePublicDrill)
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    setIsLoadingPublicDrills(true);
+    fetchSharedVerifiedQuestions()
+      .then((all) => {
+        if (!mounted) return;
+        setPublicImportedDrills(all.filter((d) => d.sourceType === 'public-pdf-import'));
+      })
+      .finally(() => {
+        if (mounted) setIsLoadingPublicDrills(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const selectedSet =
     MOCK_EXAM_SETS.find((s) => s.id === selectedSetId) || MOCK_EXAM_SETS[0];
@@ -181,6 +214,27 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
       icon: Mic
     }
   ];
+
+  // Full-screen Public Imported PDF Exam Overlay
+  if (activePublicDrill) {
+    return (
+      <div
+        className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514] overflow-y-auto p-3 sm:p-6`}
+        data-testid="public-pdf-drill-overlay"
+      >
+        <div className="max-w-6xl mx-auto">
+          <Suspense fallback={<PageLoader label="Loading Imported Exam Set…" />}>
+            <VerifiedDrillPlayer
+              drill={activePublicDrill}
+              onBack={() => setActivePublicDrill(null)}
+              onComplete={(id, pct) => markQuestionCompleted(id, pct)}
+              onShowToast={onShowToast}
+            />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
 
   // Full-screen Computer-Delivered IELTS Exam Workstation Overlay
   if (activeExamSession) {
@@ -438,6 +492,85 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
         </div>
       </section>
 
+      {/* 2B. Public Imported Cambridge & PDF Exam Sets */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-[#96B0AC]">
+            Public Imported Cambridge &amp; PDF Exam Sets ({publicImportedDrills.length})
+          </h2>
+          <button
+            type="button"
+            onClick={() => onNavigate('/practice/question-bank')}
+            className="text-xs font-semibold text-[#0F4C45] dark:text-[#F4A62A] hover:underline cursor-pointer"
+          >
+            Import More PDFs →
+          </button>
+        </div>
+
+        {isLoadingPublicDrills ? (
+          <div className="p-4 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] text-xs text-[#566664] dark:text-[#96B0AC]">
+            Loading public imported PDF exam sets…
+          </div>
+        ) : publicImportedDrills.length === 0 ? (
+          <div className="p-4 rounded-xl bg-white dark:bg-[#11201E] border border-dashed border-[#D3DDDA] dark:border-[#1E3330] flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-[#566664] dark:text-[#96B0AC]">
+              No public PDF exam sets published yet. Upload a Cambridge PDF or paste a passage in the PDF Exam Importer to launch it here.
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/practice/question-bank')}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+            >
+              Open PDF Importer
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {publicImportedDrills.map((drill) => (
+              <div
+                key={drill.id}
+                className="p-4 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] transition flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className="font-bold uppercase text-[#0F4C45] dark:text-[#7CD4C4]">
+                      {drill.module} · {drill.examTrack} · Band {drill.targetBand.toFixed(1)}
+                    </span>
+                    <span className="text-[#566664] dark:text-[#96B0AC] flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {drill.suggestedMinutes || 20}m · {drill.questions?.length || 0} Qs
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1] line-clamp-1">
+                    {drill.title}
+                  </div>
+                  <div className="text-xs text-[#566664] dark:text-[#96B0AC] line-clamp-1">
+                    {drill.topic} · {drill.questionType}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-[#D3DDDA]/60 dark:border-[#1E3330]">
+                  <span className="text-[11px] font-mono font-semibold text-[#B45309] dark:text-[#F4A62A]">
+                    Public PDF Import
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundManager.playBeep(560, 0.035);
+                      setActivePublicDrill(drill);
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Launch Timed Set</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* 3. Recent Test Attempts */}
       <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
@@ -550,13 +683,51 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/progress/history')}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition cursor-pointer"
-                  >
-                    View History
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const candidateName = sanitizeCandidateName(user.name, 'Candidate');
+                          const overallVal = validateOptionalHalfBand(test.overallBand);
+                          await exportScorecardPdf({
+                            fileName: `BandSprint-Attempt-${attemptNumber}-Scorecard.pdf`,
+                            reportTitle: 'IELTS MOCK ATTEMPT SCORECARD',
+                            subtitle: `${desc.title} · ${testDate}`,
+                            referenceId: test.id ? String(test.id).slice(-8).toUpperCase() : `ATT-${attemptNumber}`,
+                            generatedDate: testDate,
+                            candidateName,
+                            candidateEmailOrId: user.email || undefined,
+                            examMode: desc.isFullMock ? 'Full 4-Skill Mock' : desc.title,
+                            targetBand: user.progress?.targetBand,
+                            overallBand: overallVal,
+                            summaryText: desc.statusNote || `${desc.title} (${desc.skillSummaryParts.join(' · ')})`,
+                            skills: [
+                              { label: 'Listening', band: validateOptionalHalfBand(test.listeningBand), allowZero: true },
+                              { label: 'Reading', band: validateOptionalHalfBand(test.readingBand), allowZero: true },
+                              { label: 'Writing', band: validateOptionalHalfBand(test.writingBand) },
+                              { label: 'Speaking', band: validateOptionalHalfBand(test.speakingBand) }
+                            ]
+                          });
+                          onShowToast(`Attempt #${attemptNumber} PDF scorecard downloaded!`);
+                        } catch (err) {
+                          console.error('Attempt PDF export failed:', err);
+                          onShowToast('Unable to generate PDF scorecard right now.');
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/progress/history')}
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition whitespace-nowrap cursor-pointer"
+                    >
+                      View History
+                    </button>
+                  </div>
                 </div>
               );
             })}

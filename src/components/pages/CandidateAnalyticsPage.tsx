@@ -10,7 +10,9 @@ import {
   BarChart3,
   ShieldAlert,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Download,
+  Loader2
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -34,6 +36,7 @@ import {
 } from '../../utils/historyAggregation';
 import { describeExamHistoryDisplay } from '../../utils/userStorage';
 import { getStoredSessionToken } from '../../services/authService';
+import { exportAnalyticsReportPdf } from '../../utils/pdfExport';
 
 export interface AnalyticsEventItem {
   id: string;
@@ -110,10 +113,12 @@ export async function fetchCandidateAnalyticsEvents(params: {
 
 export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
   user,
-  onNavigate
+  onNavigate,
+  onShowToast
 }) => {
   const [events, setEvents] = useState<CandidateAnalyticsEventLike[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedFormat, setSelectedFormat] = useState<'All' | 'Academic' | 'General Training'>('All');
   const [dateRangePreset, setDateRangePreset] = useState<DateRangePreset>('all');
@@ -219,6 +224,111 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
     comparableTrend.trend.status !== 'insufficient_data' &&
     comparableTrend.trend.delta !== null;
 
+  const handleExportAnalyticsPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const dateRangeLabel =
+        dateRangePreset === 'all'
+          ? 'All Time'
+          : dateRangePreset === '30d'
+          ? 'Last 30 Days'
+          : 'Last 7 Days';
+
+      const moduleBreakdown = [
+        {
+          name: 'Listening',
+          latestBand: stats.latestModuleBand.listening,
+          bestBand: stats.bestModuleBand.listening,
+          evaluatedCount: stats.moduleEvaluatedCounts.listening,
+          attemptedCount: stats.moduleAttemptCounts.listening
+        },
+        {
+          name: 'Reading',
+          latestBand: stats.latestModuleBand.reading,
+          bestBand: stats.bestModuleBand.reading,
+          evaluatedCount: stats.moduleEvaluatedCounts.reading,
+          attemptedCount: stats.moduleAttemptCounts.reading
+        },
+        {
+          name: 'Writing',
+          latestBand: stats.latestModuleBand.writing,
+          bestBand: stats.bestModuleBand.writing,
+          evaluatedCount: stats.moduleEvaluatedCounts.writing,
+          attemptedCount: stats.moduleAttemptCounts.writing
+        },
+        {
+          name: 'Speaking',
+          latestBand: stats.latestModuleBand.speaking,
+          bestBand: stats.bestModuleBand.speaking,
+          evaluatedCount: stats.moduleEvaluatedCounts.speaking,
+          attemptedCount: stats.moduleAttemptCounts.speaking
+        }
+      ];
+
+      const historyRows = historyAgg.evaluatedRecords.map((ev, idx) => {
+        const attemptNumber = historyAgg.evaluatedRecords.length - idx;
+        const desc = describeExamHistoryDisplay(ev.record, attemptNumber);
+        const date = new Date(ev.record.timestamp).toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric'
+        });
+        return {
+          date,
+          title: desc.title,
+          detail: desc.statusNote
+            ? `${desc.skillSummaryParts.join(' | ')} (${desc.statusNote})`
+            : desc.skillSummaryParts.join(' | '),
+          score: desc.badgeScore
+        };
+      });
+
+      const savedFile = await exportAnalyticsReportPdf({
+        candidateName: user?.name || 'BandSprint Candidate',
+        candidateEmail: user?.email,
+        selectedFormat,
+        dateRangeLabel,
+        latestBand: comparableTrend.latestBand,
+        latestModule: comparableTrend.latestModule,
+        latestDate: comparableTrend.latestDate,
+        trendDelta: showTrendDelta ? comparableTrend.trend.delta : null,
+        completedFullMocks: historyAgg.completedFullMockCount,
+        bestOverallBand: historyAgg.overall.best,
+        averageOverallBand: historyAgg.overall.average,
+        evaluatedCount: stats.evaluatedCount,
+        excludedCount: stats.incompleteOrUnassessedCount,
+        totalRecorded: stats.totalRecorded,
+        completionRatePct:
+          stats.totalRecorded > 0
+            ? Math.round((stats.completedCount / stats.totalRecorded) * 100)
+            : null,
+        completedCount: stats.completedCount,
+        exitedCount: stats.exitedCount,
+        moduleBreakdown,
+        writingCriteria: stats.writingCriteria.hasAnyCriterion
+          ? stats.writingCriteria.values
+          : undefined,
+        speakingCriteria: stats.speakingCriteria.hasAnyCriterion
+          ? stats.speakingCriteria.values
+          : undefined,
+        strongestSkill: stats.strongestModule,
+        focusOpportunity: stats.weakestModule,
+        scorePoints: stats.scorePoints.map((pt) => ({
+          date: pt.date,
+          module: pt.module,
+          band: pt.band
+        })),
+        historyRows
+      });
+      onShowToast?.(`Analytics PDF downloaded (${savedFile})`);
+    } catch {
+      onShowToast?.('Could not generate analytics PDF. Please try again.');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] p-2 sm:p-4 space-y-6 pb-24">
       {/* 1. Header Banner & Exam Format / Date Filters */}
@@ -271,6 +381,21 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={handleExportAnalyticsPdf}
+              disabled={isExportingPdf}
+              data-testid="export-analytics-pdf-btn"
+              className="px-3.5 py-1.5 rounded-xl bg-[#F4A62A] hover:bg-[#D0891F] text-[#0E1F1E] font-bold text-xs transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              {isExportingPdf ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>{isExportingPdf ? 'Exporting...' : 'Export Analytics PDF'}</span>
+            </button>
           </div>
         </div>
 

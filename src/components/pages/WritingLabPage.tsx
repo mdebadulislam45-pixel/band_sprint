@@ -12,6 +12,7 @@ import { Task1Visualizer } from '../Task1Visualizer';
 import { ArgumentMatrix } from '../ArgumentMatrix';
 import { CDIELTSWritingExamRoom, convertDraftToWritingTestSet } from '../cdielts/CDIELTSWritingExamRoom';
 import { WritingModeSelector } from '../writing/WritingModeSelector';
+import { SentenceUpgradeClinic } from '../writing/SentenceUpgradeClinic';
 import { CandidateAiPilotPanel } from '../common/CandidateAiPilotPanel';
 import { soundManager } from '../../utils/audioEffects';
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
@@ -33,7 +34,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
   onTransferToMock
 }) => {
   const [selectedLocalMode, setSelectedLocalMode] = useState<'selector' | 'exam' | 'practice'>('selector');
-  const [activeTab, setActiveTab] = useState<'task2' | 'task1' | 'pestle' | 'ai_pilots'>('task2');
+  const [activeTab, setActiveTab] = useState<'task2' | 'upgrades' | 'task1' | 'pestle' | 'ai_pilots'>('task2');
   const [customPilotSet, setCustomPilotSet] = useState<any>(null);
   const { overlayClassName } = useFullScreenSection(selectedLocalMode === 'exam');
 
@@ -138,6 +139,21 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
               <PenTool className="w-3.5 h-3.5" />
               <span>Practice Sandbox</span>
             </button>
+
+            <button
+              onClick={() => {
+                setActiveTab('upgrades');
+                soundManager.playBeep(620, 0.04);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'upgrades'
+                  ? 'bg-[#0F4C45] text-white'
+                  : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Band 6 → 8+ Upgrades</span>
+            </button>
           </div>
         </div>
 
@@ -162,6 +178,10 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
             initialText={initialText || ''}
             onShowToast={onShowToast}
           />
+        )}
+
+        {activeTab === 'upgrades' && (
+          <SentenceUpgradeClinic initialText={initialText || ''} onShowToast={onShowToast} />
         )}
 
         {activeTab === 'task1' && <Task1Visualizer onShowToast={onShowToast} />}

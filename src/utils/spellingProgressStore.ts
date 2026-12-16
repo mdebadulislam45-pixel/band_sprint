@@ -79,3 +79,24 @@ export function saveSpellingProgress(
   }
   return clean;
 }
+
+export function recordSpellingAttempt(word: string, isCorrect: boolean): SpellingProgressState {
+  const cleanWord = String(word || '').trim().slice(0, 64);
+  const current = loadSpellingProgress();
+  if (!cleanWord) return current;
+
+  const lower = cleanWord.toLowerCase();
+  const nextMastered = isCorrect
+    ? Array.from(new Set([...current.masteredWords, cleanWord]))
+    : current.masteredWords;
+  const nextWrong = isCorrect
+    ? current.wrongWords.filter((w) => w.toLowerCase() !== lower)
+    : Array.from(new Set([...current.wrongWords, cleanWord]));
+
+  return saveSpellingProgress({
+    correctCount: current.correctCount + (isCorrect ? 1 : 0),
+    attemptedCount: current.attemptedCount + 1,
+    masteredWords: nextMastered,
+    wrongWords: nextWrong
+  });
+}

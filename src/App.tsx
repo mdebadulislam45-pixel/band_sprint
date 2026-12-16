@@ -654,7 +654,27 @@ function AppContent() {
       case '/learn/grammar':
         return <GrammarLabPage onBack={goBack} onShowToast={showToast} />;
       case '/learn/spelling':
-        return <SpellingLabPage onBack={goBack} onShowToast={showToast} />;
+        return (
+          <SpellingLabPage
+            onBack={goBack}
+            onShowToast={showToast}
+            onOpenShadowing={(sentence, topic) => {
+              try {
+                sessionStorage.setItem(
+                  'bandsprint_shadow_custom_sentence',
+                  JSON.stringify({
+                    text: sentence,
+                    topic: topic || 'Spelling Practice Sentence',
+                    ts: Date.now()
+                  })
+                );
+              } catch {
+                // Ignore storage errors
+              }
+              navigate('/learn/shadowing');
+            }}
+          />
+        );
       case '/learn/shadowing':
         return <SpeakingVaultPage onBack={goBack} onShowToast={showToast} />;
       case '/learn/model-answers':

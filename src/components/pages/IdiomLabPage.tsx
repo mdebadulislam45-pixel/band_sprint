@@ -15,10 +15,11 @@ import { RICH_IDIOMS_DATABASE } from '../../data/richVocabulary';
 import { BAND_7_9_PHRASES_AND_IDIOMS } from '../../data/band7to9PhrasesAndIdioms';
 import { B2_IDIOMS_AND_WORDS } from '../../data/b2IdiomsWords';
 import { C1_IDIOMS_AND_PHRASES } from '../../data/c1IdiomsAndPhrasesData';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from '../vocab/LexicalTopicPackGrid';
+import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 
 interface IdiomLabPageProps {
   onBack: () => void;
@@ -117,6 +118,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
   const [activePackId, setActivePackId] = useState<string | null>(null);
   const [selectedIdiom, setSelectedIdiom] = useState<IdiomItem | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const packDefs: Array<{
@@ -250,8 +252,8 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
       return;
     }
     setPlayingId(item.id);
-    speakBritish(`${item.idiom}. Meaning: ${item.englishMeaning}. Example: ${item.example}`, {
-      deliveryProfile: 'vocabulary_example',
+    speakWithWebSpeech(`${item.idiom}. Example: ${item.example}`, {
+      rate: isSlowRate ? 0.75 : 0.96,
       onEnd: () => setPlayingId(null),
       onError: () => setPlayingId(null)
     });
@@ -346,27 +348,37 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
           )}
         </div>
 
-        {/* Difficulty Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {['All', 'B1', 'B2', 'C1', 'C2'].map((diff) => {
-            const isActive = selectedDifficulty === diff;
-            return (
-              <button
-                key={diff}
-                onClick={() => {
-                  setSelectedDifficulty(diff);
-                  soundManager.playBeep(600, 0.04);
-                }}
-                className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
-                  isActive
-                    ? 'bg-amber-400 text-slate-950 font-black border-amber-500 shadow-2xs'
-                    : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
-                }`}
-              >
-                {diff === 'All' ? 'All Levels' : diff}
-              </button>
-            );
-          })}
+        {/* Difficulty Chips + Audio Toolbar */}
+        <div className="flex flex-wrap items-center gap-2 justify-between">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {['All', 'B1', 'B2', 'C1', 'C2'].map((diff) => {
+              const isActive = selectedDifficulty === diff;
+              return (
+                <button
+                  key={diff}
+                  onClick={() => {
+                    setSelectedDifficulty(diff);
+                    soundManager.playBeep(600, 0.04);
+                  }}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
+                    isActive
+                      ? 'bg-amber-400 text-slate-950 font-black border-amber-500 shadow-2xs'
+                      : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
+                  }`}
+                >
+                  {diff === 'All' ? 'All Levels' : diff}
+                </button>
+              );
+            })}
+          </div>
+          <LexicalAudioToolbar
+            items={filteredIdioms.map((i) => ({ id: i.id, text: `${i.idiom}. ${i.example}` }))}
+            isSlowRate={isSlowRate}
+            onToggleSlowRate={() => setIsSlowRate((s) => !s)}
+            activeId={playingId}
+            onActiveIdChange={setPlayingId}
+            nounLabel="idioms"
+          />
         </div>
       </div>
 

@@ -34,7 +34,8 @@ import {
   Languages,
   Radio,
   MessageSquare,
-  Headphones
+  Headphones,
+  Scale
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
@@ -59,6 +60,10 @@ import { MASTER_1000_VOCAB_DATABASE } from '../../data/masterVocabDatabase';
 import { SpeakingVoiceOrb } from '../audio/SpeakingVoiceOrb';
 import { Icon3D, Icon3DVariant } from '../common/Icon3D';
 import { GeminiLiveAndTranscribeHub } from '../ai/GeminiLiveAndTranscribeHub';
+import { LiveVoiceConversationPanel } from '../ai/LiveVoiceConversationPanel';
+import { GeminiChatbotPanel } from '../ai/GeminiChatbotPanel';
+import { LiveTranslationPanel } from '../ai/LiveTranslationPanel';
+import { DecisionScorerPanel } from '../ai/DecisionScorerPanel';
 import { AIRewriter } from '../ai/AIRewriter';
 import { LiveAvatarSpeakingPartner } from '../speaking/LiveAvatarSpeakingPartner';
 import {
@@ -82,6 +87,8 @@ type StudioView =
   | 'live-voice-examiner'
   | 'audio-transcriber'
   | 'multi-model-chat'
+  | 'live-translate'
+  | 'decision-scorer'
   // Exam Practice
   | 'speaking-examiner'
   | 'writing-coach'
@@ -687,7 +694,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
   const [plannerGenerated, setPlannerGenerated] = useState(false);
 
   // Search & Filter
-  const filteredTools = useMemo(() => {
+  const allToolsList = useMemo(() => {
     const list: Array<{
       id: string;
       title: string;
@@ -696,6 +703,11 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
       icon: typeof Mic;
       variant: Icon3DVariant;
     }> = [
+      // Gemini Smart Features Suite
+      { id: 'live-voice-examiner', title: 'Live Voice Conversation', cat: 'exam', desc: 'Bidirectional 16kHz/24kHz real-time IELTS Speaking coach powered by Gemini 4 Live.', icon: Radio, variant: 'rose' },
+      { id: 'multi-model-chat', title: 'Multi-Turn Gemini Coach', cat: 'coaching', desc: 'Role-based IELTS chatbot (Examiner, Writing Architect, বাংলা+EN Mentor) with Interactions streaming.', icon: MessageSquare, variant: 'indigo' },
+      { id: 'live-translate', title: 'Live Speech Translator', cat: 'english', desc: 'Real-time speech-to-speech interpreter across বাংলা, English & study-abroad languages.', icon: Languages, variant: 'cyan' },
+      { id: 'decision-scorer', title: 'Sort, Score & Decide', cat: 'coaching', desc: 'Calibrated yes/no rubric gates, category routing & Band scoring via gemini-decision-1.', icon: Scale, variant: 'amber' },
       // Core Focused Suite & Exam Practice
       { id: 'speaking-examiner', title: 'Speaking Studio', cat: 'exam', desc: 'Simulate authentic face-to-face IELTS interviews (Parts 1–3) with real-time fluency scoring and instant grammar feedback.', icon: Mic, variant: 'rose' },
       { id: 'writing-coach', title: 'Writing Evaluator', cat: 'exam', desc: 'Task 1 & 2 evaluation with side-by-side Band 8.5 improvements & rewrite drills.', icon: PenTool, variant: 'purple' },
@@ -713,8 +725,20 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
       { id: 'targeted-retest', title: 'Targeted Re-test & Review', cat: 'coaching', desc: 'Generates instant 3-question mini-evaluations tailored to unmastered items.', icon: CheckCheck, variant: 'emerald' },
       { id: 'study-planner', title: 'Personal AI Study Planner', cat: 'coaching', desc: 'Calculates an honest daily and weekly study roadmap based on target score.', icon: Calendar, variant: 'blue' }
     ];
+    return list;
+  }, []);
 
-    return list.filter((tool) => {
+  const categoryCounts = useMemo(() => {
+    return {
+      all: allToolsList.length,
+      exam: allToolsList.filter((t) => t.cat === 'exam').length,
+      english: allToolsList.filter((t) => t.cat === 'english').length,
+      coaching: allToolsList.filter((t) => t.cat === 'coaching').length,
+    };
+  }, [allToolsList]);
+
+  const filteredTools = useMemo(() => {
+    return allToolsList.filter((tool) => {
       const matchCat = categoryFilter === 'all' || tool.cat === categoryFilter;
       const matchQuery =
         !searchQuery.trim() ||
@@ -722,7 +746,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         tool.desc.toLowerCase().includes(searchQuery.toLowerCase());
       return matchCat && matchQuery;
     });
-  }, [categoryFilter, searchQuery]);
+  }, [allToolsList, categoryFilter, searchQuery]);
 
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 sm:space-y-7 animate-fade-in pb-16 select-none">
@@ -849,6 +873,82 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         })}
       </div>
 
+      {/* ================= GEMINI SMART AI DOCK ================= */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#4DB6A4]">
+            Gemini Live &amp; Smart Intelligence Suite
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {[
+            {
+              id: 'live-voice-examiner' as const,
+              label: 'Live Voice Coach',
+              sub: 'gemini-4-live · 24kHz',
+              icon: Radio,
+            },
+            {
+              id: 'multi-model-chat' as const,
+              label: 'Multi-Turn Chatbot',
+              sub: 'Interactions · Role AI',
+              icon: MessageSquare,
+            },
+            {
+              id: 'live-translate' as const,
+              label: 'Live Speech Translate',
+              sub: 'Speech-to-Speech · বাংলা',
+              icon: Languages,
+            },
+            {
+              id: 'decision-scorer' as const,
+              label: 'Sort, Score & Decide',
+              sub: 'gemini-decision-1',
+              icon: Scale,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            const isActive = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  stopSpeech();
+                  soundManager.playBeep(640, 0.03);
+                  setActiveView(item.id);
+                }}
+                className={`p-3.5 rounded-xl border text-left transition flex items-center gap-3 cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                    : 'bg-[#F7FAF9] dark:bg-[#0D1A18] text-[#0E1F1E] dark:text-[#EEF3F1] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
+                }`}
+              >
+                <div
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                    isActive
+                      ? 'bg-white/20 text-[#F4A62A]'
+                      : 'bg-white dark:bg-[#11201E] text-[#0F4C45] dark:text-[#4DB6A4] border border-[#D3DDDA] dark:border-[#1E3330]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-bold truncate">{item.label}</div>
+                  <div
+                    className={`text-[11px] truncate font-mono ${
+                      isActive ? 'text-white/80' : 'text-[#566664] dark:text-[#96B0AC]'
+                    }`}
+                  >
+                    {item.sub}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* ================= INTERACTIVE 3D SPEAKING & ACOUSTIC STUDIO (LAZY-LOADED) ================= */}
       {activeView === 'overview' && (
         <React.Suspense
@@ -870,26 +970,32 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         </React.Suspense>
       )}
 
-      {/* ================= NEXT-GEN GEMINI LIVE VOICE / TRANSCRIBER / MULTI-MODEL CHAT VIEWS ================= */}
+      {/* ================= NEXT-GEN GEMINI LIVE VOICE / CHAT / TRANSLATE / DECISIONS VIEWS ================= */}
       {activeView === 'live-voice-examiner' && (
-        <GeminiLiveAndTranscribeHub
-          mode="live-voice"
-          onShowToast={onShowToast}
-          onVoiceActivityChange={setStudioVoiceActive}
-        />
-      )}
-
-      {activeView === 'audio-transcriber' && (
-        <GeminiLiveAndTranscribeHub
-          mode="transcriber"
+        <LiveVoiceConversationPanel
           onShowToast={onShowToast}
           onVoiceActivityChange={setStudioVoiceActive}
         />
       )}
 
       {activeView === 'multi-model-chat' && (
+        <GeminiChatbotPanel onShowToast={onShowToast} />
+      )}
+
+      {activeView === 'live-translate' && (
+        <LiveTranslationPanel
+          onShowToast={onShowToast}
+          onVoiceActivityChange={setStudioVoiceActive}
+        />
+      )}
+
+      {activeView === 'decision-scorer' && (
+        <DecisionScorerPanel onShowToast={onShowToast} />
+      )}
+
+      {activeView === 'audio-transcriber' && (
         <GeminiLiveAndTranscribeHub
-          mode="multi-chat"
+          mode="transcriber"
           onShowToast={onShowToast}
           onVoiceActivityChange={setStudioVoiceActive}
         />
@@ -910,7 +1016,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                     : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
                 }`}
               >
-                All Tools (13)
+                All Tools ({categoryCounts.all})
               </button>
               <button
                 type="button"
@@ -921,7 +1027,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                     : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
                 }`}
               >
-                Exam Practice (4)
+                Exam Practice ({categoryCounts.exam})
               </button>
               <button
                 type="button"
@@ -932,7 +1038,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                     : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
                 }`}
               >
-                English Improvement (5)
+                English Improvement ({categoryCounts.english})
               </button>
               <button
                 type="button"
@@ -943,7 +1049,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                     : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
                 }`}
               >
-                Personalized Coaching (4)
+                Personalized Coaching ({categoryCounts.coaching})
               </button>
             </div>
 

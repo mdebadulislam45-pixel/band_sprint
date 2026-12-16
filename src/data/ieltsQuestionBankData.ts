@@ -5,6 +5,7 @@
  */
 
 import { EXPANDED_MODULE_QB_ITEMS } from './expandedModuleQuestionBank';
+import { BILINGUAL_QUESTION_BANK_ADDITIONS } from './bilingualQuestionAdditions';
 
 export interface QuestionBankItem {
   id: string;
@@ -33,6 +34,8 @@ export interface QuestionBankItem {
   targetWordCount?: string;
   suggestedTimeMinutes: number;
   examinerTips: string[];
+  examinerTipsBn?: string[];
+  banglaHint?: string;
   keyVocabulary: { word: string; meaning_bn: string }[];
   modelAnswer: string;
   modelBand: string;
@@ -1519,7 +1522,11 @@ const ADDITIONAL_CAMBRIDGE_QB_ITEMS: QuestionBankItem[] = [
   }
 ];
 
-IELTS_QUESTION_BANK.push(...ADDITIONAL_CAMBRIDGE_QB_ITEMS, ...EXPANDED_MODULE_QB_ITEMS);
+IELTS_QUESTION_BANK.push(
+  ...ADDITIONAL_CAMBRIDGE_QB_ITEMS,
+  ...EXPANDED_MODULE_QB_ITEMS,
+  ...BILINGUAL_QUESTION_BANK_ADDITIONS
+);
 
 
 

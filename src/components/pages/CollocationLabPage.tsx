@@ -9,9 +9,10 @@ import {
   X
 } from 'lucide-react';
 import { ACADEMIC_COLLOCATIONS, CollocationItem } from '../../data/collocationsData';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from '../vocab/LexicalTopicPackGrid';
+import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 
 interface CollocationLabPageProps {
   onBack: () => void;
@@ -25,6 +26,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
   const [packSearchQuery, setPackSearchQuery] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const types = ['All', 'Verb + Noun', 'Adjective + Noun', 'Adverb + Adjective'];
@@ -90,8 +92,10 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
       return;
     }
     setPlayingId(item.id);
-    speakBritish(`${item.phrase}. Example: ${item.ieltsExample}`, {
-      onEnd: () => setPlayingId(null)
+    speakWithWebSpeech(`${item.phrase}. Example: ${item.ieltsExample}`, {
+      rate: isSlowRate ? 0.75 : 0.96,
+      onEnd: () => setPlayingId(null),
+      onError: () => setPlayingId(null)
     });
   };
 
@@ -194,30 +198,40 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
             )}
           </div>
 
-          {/* Type Filter Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-            <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap shrink-0 uppercase font-mono">
-              Type:
-            </span>
-            {types.map((type) => {
-              const isActive = selectedType === type;
-              return (
-                <button
-                  key={type}
-                  onClick={() => {
-                    setSelectedType(type);
-                    soundManager.playBeep(600, 0.04);
-                  }}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
-                    isActive
-                      ? 'bg-blue-700 text-white border-blue-700 shadow-2xs'
-                      : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
-                  }`}
-                >
-                  {type}
-                </button>
-              );
-            })}
+          {/* Type Filter Chips + Audio Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap shrink-0 uppercase font-mono">
+                Type:
+              </span>
+              {types.map((type) => {
+                const isActive = selectedType === type;
+                return (
+                  <button
+                    key={type}
+                    onClick={() => {
+                      setSelectedType(type);
+                      soundManager.playBeep(600, 0.04);
+                    }}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
+                      isActive
+                        ? 'bg-blue-700 text-white border-blue-700 shadow-2xs'
+                        : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
+                    }`}
+                  >
+                    {type}
+                  </button>
+                );
+              })}
+            </div>
+            <LexicalAudioToolbar
+              items={filteredCollocations.map((c) => ({ id: c.id, text: `${c.phrase}. ${c.ieltsExample}` }))}
+              isSlowRate={isSlowRate}
+              onToggleSlowRate={() => setIsSlowRate((s) => !s)}
+              activeId={playingId}
+              onActiveIdChange={setPlayingId}
+              nounLabel="pairings"
+            />
           </div>
 
           {/* Collocation List */}

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -8,12 +8,10 @@ import {
   Sparkles,
   Copy,
   Check,
-  Filter,
   CheckCircle2,
   Shuffle,
   ChevronRight,
   ChevronLeft,
-  RotateCcw,
   AlertTriangle,
   Award,
   Layers,
@@ -26,9 +24,16 @@ import {
   C1_GUIDE_METADATA,
   C1IdiomPhrase
 } from '../../data/c1IdiomsAndPhrasesData';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
+import { LexicalTopicPackGrid, LexicalTopicPack } from '../vocab/LexicalTopicPackGrid';
+import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
+import {
+  loadVocabProgress,
+  saveVocabProgress,
+  VOCAB_PROGRESS_SYNCED_EVENT
+} from '../../utils/vocabProgressStore';
 
 interface C1IdiomsPageProps {
   onBack: () => void;
@@ -37,6 +42,8 @@ interface C1IdiomsPageProps {
 
 export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [packSearchQuery, setPackSearchQuery] = useState('');
+  const [hasOpenedPack, setHasOpenedPack] = useState(false);
   const [selectedLevel, setSelectedLevel] = useState<'All' | 'C1' | 'C2'>('All');
   const [selectedType, setSelectedType] = useState<string>('All');
   const [selectedSuitability, setSelectedSuitability] = useState<string>('All');
@@ -45,24 +52,47 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
 
   // Audio state
   const [playingId, setPlayingId] = useState<number | null>(null);
+  const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
-  // Mastered items state in localStorage
+  // Mastered items synced via vocabProgressStore (+ legacy migration)
   const [masteredIds, setMasteredIds] = useState<number[]>(() => {
+    const store = loadVocabProgress();
+    if (store.c1MasteredIds.length > 0) {
+      return store.c1MasteredIds.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
+    }
     try {
       const saved = localStorage.getItem('c1_idioms_mastered_ids_v1');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const cleanNums = parsed.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
+          saveVocabProgress({ c1MasteredIds: cleanNums.map(String) });
+          return cleanNums;
+        }
+      }
+    } catch {}
+    return [];
   });
 
+  useEffect(() => {
+    const handleSync = (e: Event) => {
+      const detail = (e as CustomEvent<ReturnType<typeof loadVocabProgress>>).detail || loadVocabProgress();
+      setMasteredIds(
+        detail.c1MasteredIds.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0)
+      );
+    };
+    window.addEventListener(VOCAB_PROGRESS_SYNCED_EVENT, handleSync);
+    return () => window.removeEventListener(VOCAB_PROGRESS_SYNCED_EVENT, handleSync);
+  }, []);
+
   const toggleMastered = (id: number) => {
-    setMasteredIds(prev => {
-      const next = prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id];
+    setMasteredIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       try {
         localStorage.setItem('c1_idioms_mastered_ids_v1', JSON.stringify(next));
       } catch {}
+      saveVocabProgress({ c1MasteredIds: next.map(String) });
       return next;
     });
     soundManager.playBeep(600, 0.04);
@@ -71,13 +101,91 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
   // Types list
   const allTypes = useMemo(() => {
     const set = new Set<string>();
-    C1_IDIOMS_AND_PHRASES.forEach(item => set.add(item.type));
+    C1_IDIOMS_AND_PHRASES.forEach((item) => set.add(item.type));
     return ['All', ...Array.from(set)];
   }, []);
 
+  // Curated topic packs
+  const c1Packs: LexicalTopicPack[] = useMemo(() => {
+    const defs: Array<{
+      id: string;
+      title: string;
+      description: string;
+      iconKey: LexicalTopicPack['iconKey'];
+      predicate: (item: C1IdiomPhrase) => boolean;
+    }> = [
+      {
+        id: 'all',
+        title: 'All C1 & C2',
+        description: 'Complete library of high-band idioms, discourse connectors, and formal C1/C2 vocabulary.',
+        iconKey: 'all',
+        predicate: () => true
+      },
+      {
+        id: 'c1-idioms',
+        title: 'C1 Idioms',
+        description: 'Natural Band 8 idiomatic expressions tailored for Speaking Part 1, 2 & 3.',
+        iconKey: 'idiom',
+        predicate: (i) =>
+          (i.cefrLevel || (i.category === 'C2 Band-9 Mastery' ? 'C2' : 'C1')) === 'C1' &&
+          i.type.toLowerCase().includes('idiom')
+      },
+      {
+        id: 'c1-academic',
+        title: 'C1 Academic Vocabulary',
+        description: 'High-precision formal expressions, collocations, and cohesive phrases for Writing Task 2.',
+        iconKey: 'academic',
+        predicate: (i) =>
+          (i.cefrLevel || (i.category === 'C2 Band-9 Mastery' ? 'C2' : 'C1')) === 'C1' &&
+          !i.type.toLowerCase().includes('idiom')
+      },
+      {
+        id: 'c2-mastery',
+        title: 'C2 Band-9 Mastery',
+        description: 'Distinctive Band 8.5–9 lexical precision and nuanced academic rhetoric.',
+        iconKey: 'opinion',
+        predicate: (i) =>
+          (i.cefrLevel || (i.category === 'C2 Band-9 Mastery' ? 'C2' : 'C1')) === 'C2'
+      },
+      {
+        id: 'speaking',
+        title: 'Speaking (Recommended)',
+        description: 'Conversational idioms and thinking-time markers approved by examiners.',
+        iconKey: 'communication',
+        predicate: (i) => i.ieltsSuitability === 'Speaking (Recommended)'
+      },
+      {
+        id: 'writing',
+        title: 'Writing Formal',
+        description: 'Formal Task 2 connectors and academic phrasing with zero informal risk.',
+        iconKey: 'study',
+        predicate: (i) => i.ieltsSuitability === 'Writing Formal'
+      }
+    ];
+
+    const q = packSearchQuery.trim().toLowerCase();
+    return defs
+      .map((def) => {
+        const items = C1_IDIOMS_AND_PHRASES.filter(def.predicate);
+        const mastered = items.filter((i) => masteredIds.includes(i.id)).length;
+        return {
+          id: def.id,
+          title: def.title,
+          description: def.description,
+          iconKey: def.iconKey,
+          primaryCountLabel: `${items.length} items`,
+          secondaryCountLabel: `${items.length} UK audio`,
+          tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
+          _count: items.length
+        };
+      })
+      .filter((p) => p._count > 0)
+      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
+  }, [masteredIds, packSearchQuery]);
+
   // Filtered idioms
   const filteredList = useMemo(() => {
-    return C1_IDIOMS_AND_PHRASES.filter(item => {
+    return C1_IDIOMS_AND_PHRASES.filter((item) => {
       const itemLevel = item.cefrLevel || (item.category === 'C2 Band-9 Mastery' ? 'C2' : 'C1');
       const matchesLevel = selectedLevel === 'All' || itemLevel === selectedLevel;
       const matchesType = selectedType === 'All' || item.type === selectedType;
@@ -104,7 +212,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [quizFinished, setQuizFinished] = useState(false);
 
-  // Audio playback
+  // Audio playback via Web Speech API
   const handlePlayVoice = (item: C1IdiomPhrase, e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (playingId === item.id) {
@@ -115,7 +223,8 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
 
     setPlayingId(item.id);
     const textToSpeak = `${item.phrase}. For example: ${item.exampleSentence}`;
-    speakBritish(textToSpeak, {
+    speakWithWebSpeech(textToSpeak, {
+      rate: isSlowRate ? 0.75 : 0.96,
       onEnd: () => setPlayingId(null),
       onError: () => setPlayingId(null)
     });
@@ -171,13 +280,29 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 pb-20 animate-fade-in">
       {/* Top Bar Navigation */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <button
-          onClick={onBack}
-          className="flex items-center gap-2 text-slate-600 hover:text-slate-900 font-bold text-sm bg-white border border-slate-200 px-3.5 py-2 rounded-xl shadow-2xs hover:bg-slate-50 transition"
+          onClick={
+            !hasOpenedPack && !searchQuery.trim() && selectedLevel === 'All' && selectedType === 'All' && selectedSuitability === 'All'
+              ? onBack
+              : () => {
+                  setHasOpenedPack(false);
+                  setSelectedLevel('All');
+                  setSelectedType('All');
+                  setSelectedSuitability('All');
+                  setSearchQuery('');
+                  setCardIndex(0);
+                  soundManager.playBeep(560, 0.04);
+                }
+          }
+          className="min-h-[44px] flex items-center gap-2 text-slate-700 hover:text-slate-900 font-bold text-xs sm:text-sm bg-white border border-slate-200 px-3.5 py-2 rounded-xl shadow-2xs hover:bg-slate-50 transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Hub</span>
+          <span>
+            {!hasOpenedPack && !searchQuery.trim() && selectedLevel === 'All' && selectedType === 'All' && selectedSuitability === 'All'
+              ? 'Back to Hub'
+              : 'All C1 & C2 Packs'}
+          </span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -216,19 +341,55 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
         </div>
       </div>
 
+      {!hasOpenedPack &&
+      !searchQuery.trim() &&
+      selectedLevel === 'All' &&
+      selectedType === 'All' &&
+      selectedSuitability === 'All' &&
+      activeTab === 'browse' ? (
+        <LexicalTopicPackGrid
+          heading="C1 & C2 Topic Packs"
+          subtitle="Select a Band 8–9 pack below to practice with Web Speech pronunciation, flashcards, and speed quizzes."
+          packs={c1Packs}
+          searchQuery={packSearchQuery}
+          onSearchChange={setPackSearchQuery}
+          searchPlaceholder="Search C1/C2 packs..."
+          onBrowseAll={() => {
+            setSelectedLevel('All');
+            setSelectedType('All');
+            setSelectedSuitability('All');
+            setHasOpenedPack(true);
+          }}
+          browseAllLabel={`Browse All (${C1_IDIOMS_AND_PHRASES.length})`}
+          onStartPack={(pack) => {
+            setSelectedLevel(pack.id === 'c2-mastery' ? 'C2' : pack.id === 'c1-idioms' || pack.id === 'c1-academic' ? 'C1' : 'All');
+            setSelectedType(pack.id === 'c1-idioms' ? 'Idiom' : 'All');
+            setSelectedSuitability(
+              pack.id === 'speaking'
+                ? 'Speaking (Recommended)'
+                : pack.id === 'writing'
+                ? 'Writing Formal'
+                : 'All'
+            );
+            setCardIndex(0);
+            setHasOpenedPack(true);
+          }}
+        />
+      ) : (
+        <>
       {/* View Mode Switcher & CEFR C1 / C2 Filter Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setActiveTab('browse')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'browse'
                 ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>Browse All ({C1_IDIOMS_AND_PHRASES.length})</span>
+            <span>Browse ({filteredList.length})</span>
           </button>
           <button
             onClick={() => {
@@ -236,7 +397,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
               setCardIndex(0);
               setIsFlipped(false);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'flashcards'
                 ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -250,7 +411,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
               setActiveTab('quiz');
               resetQuiz();
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'quiz'
                 ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -270,7 +431,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
                 setSelectedLevel(lvl);
                 setCardIndex(0);
               }}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 selectedLevel === lvl
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -281,9 +442,17 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
           ))}
         </div>
 
-        <span className="text-xs font-mono font-bold text-slate-400 pr-2">
-          Showing {filteredList.length} of {C1_IDIOMS_AND_PHRASES.length} Expressions
-        </span>
+        <LexicalAudioToolbar
+          items={filteredList.map((i) => ({
+            id: String(i.id),
+            text: `${i.phrase}. For example: ${i.exampleSentence}`
+          }))}
+          isSlowRate={isSlowRate}
+          onToggleSlowRate={() => setIsSlowRate((s) => !s)}
+          activeId={playingId !== null ? String(playingId) : null}
+          onActiveIdChange={(id) => setPlayingId(id ? Number(id) : null)}
+          nounLabel="items"
+        />
       </div>
 
       {/* TAB 1: BROWSE ALL 200 */}
@@ -688,6 +857,8 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
             </div>
           )}
         </div>
+      )}
+        </>
       )}
 
       {/* C1/C2 Expression Details Modal */}

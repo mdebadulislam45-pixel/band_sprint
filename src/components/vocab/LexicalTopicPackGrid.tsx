@@ -24,7 +24,20 @@ import {
   Lightbulb,
   Layers,
   Search,
-  X
+  X,
+  Calendar,
+  CloudSun,
+  Trophy,
+  Ruler,
+  Car,
+  Wrench,
+  Palette,
+  Clock,
+  Volume2,
+  SpellCheck,
+  EyeOff,
+  PawPrint,
+  Shapes
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 
@@ -50,6 +63,19 @@ export type LexicalIconKey =
   | 'science'
   | 'travel'
   | 'idiom'
+  | 'calendar'
+  | 'weather'
+  | 'sports'
+  | 'measurement'
+  | 'vehicles'
+  | 'tools'
+  | 'colors'
+  | 'time'
+  | 'listening'
+  | 'spelling'
+  | 'silent'
+  | 'wildlife'
+  | 'shapes'
   | 'all';
 
 export interface LexicalTopicPack {
@@ -98,6 +124,19 @@ const ICON_MAP: Record<LexicalIconKey, React.FC<{ className?: string }>> = {
   science: FlaskConical,
   travel: Plane,
   idiom: Lightbulb,
+  calendar: Calendar,
+  weather: CloudSun,
+  sports: Trophy,
+  measurement: Ruler,
+  vehicles: Car,
+  tools: Wrench,
+  colors: Palette,
+  time: Clock,
+  listening: Volume2,
+  spelling: SpellCheck,
+  silent: EyeOff,
+  wildlife: PawPrint,
+  shapes: Shapes,
   all: Layers
 };
 
@@ -123,6 +162,19 @@ const ICON_ACCENT_MAP: Record<LexicalIconKey, string> = {
   science: 'bg-indigo-500/12 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300',
   travel: 'bg-sky-500/12 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300',
   idiom: 'bg-amber-500/14 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
+  calendar: 'bg-rose-500/12 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300',
+  weather: 'bg-sky-500/12 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300',
+  sports: 'bg-emerald-500/12 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300',
+  measurement: 'bg-indigo-500/12 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300',
+  vehicles: 'bg-cyan-500/12 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300',
+  tools: 'bg-stone-500/12 text-stone-800 dark:bg-stone-500/25 dark:text-stone-200',
+  colors: 'bg-fuchsia-500/12 text-fuchsia-800 dark:bg-fuchsia-500/20 dark:text-fuchsia-300',
+  time: 'bg-amber-500/12 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
+  listening: 'bg-[#0F4C45]/10 text-[#0F4C45] dark:bg-[#0F4C45]/30 dark:text-[#7CD4C4]',
+  spelling: 'bg-teal-500/12 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300',
+  silent: 'bg-violet-500/12 text-violet-800 dark:bg-violet-500/20 dark:text-violet-300',
+  wildlife: 'bg-lime-500/14 text-lime-800 dark:bg-lime-500/20 dark:text-lime-300',
+  shapes: 'bg-blue-500/12 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300',
   all: 'bg-[#0F4C45]/10 text-[#0F4C45] dark:bg-[#0F4C45]/30 dark:text-[#7CD4C4]'
 };
 
@@ -132,52 +184,166 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
 } {
   const lower = rawTitle.toLowerCase();
 
-  if (lower.includes('academic')) {
+  if (lower.includes('listening traps')) {
+    return {
+      description: 'Phonetic surprises, homophones, and British Listening Section 1–4 traps.',
+      iconKey: 'listening'
+    };
+  }
+  if (lower.includes('double letters')) {
+    return {
+      description: 'Double-consonant traps like accommodation, necessary, and questionnaire.',
+      iconKey: 'spelling'
+    };
+  }
+  if (lower.includes('silent letters')) {
+    return {
+      description: 'Easily dropped silent letters like environment, government, and psychology.',
+      iconKey: 'silent'
+    };
+  }
+  if (lower.includes('tricky vowels')) {
+    return {
+      description: 'Confusing vowel pairs (ei/ie, a/e, u/a) such as definitely, hierarchy, and gauge.',
+      iconKey: 'opinion'
+    };
+  }
+  if (lower.includes('academic writing')) {
+    return {
+      description: 'High-value formal nouns and adjectives tested in Task 1 & Task 2 essays.',
+      iconKey: 'academic'
+    };
+  }
+  if (lower.includes('days of the week') || lower.includes('months of the year')) {
+    return {
+      description: 'Days, months, and calendar words where capital and silent letters catch candidates.',
+      iconKey: 'calendar'
+    };
+  }
+  if (lower.includes('expressions & time') || lower.includes('time')) {
+    return {
+      description: 'Time phrases, durations, and scheduling words commonly dictated in Section 1.',
+      iconKey: 'time'
+    };
+  }
+  if (lower.includes('weather')) {
+    return {
+      description: 'Forecasts, seasons, temperatures, and climate terms tested in Section 2 & 4.',
+      iconKey: 'weather'
+    };
+  }
+  if (lower.includes('sport') || lower.includes('fitness')) {
+    return {
+      description: 'Sports clubs, equipment, venues, and fitness activities for Listening Part 1–2.',
+      iconKey: 'sports'
+    };
+  }
+  if (lower.includes('shape') || lower.includes('geometry')) {
+    return {
+      description: 'Geometric figures, layouts, and spatial shapes tested in map & diagram labelling.',
+      iconKey: 'shapes'
+    };
+  }
+  if (lower.includes('measurement') || lower.includes('dimension')) {
+    return {
+      description: 'Units, distances, weights, and dimensions frequently dictated in form-filling.',
+      iconKey: 'measurement'
+    };
+  }
+  if (lower.includes('vehicle') || lower.includes('transport')) {
+    return {
+      description: 'Commuting, vehicles, routes, and travel bookings tested across Sections 1 & 2.',
+      iconKey: 'vehicles'
+    };
+  }
+  if (lower.includes('equipment') || lower.includes('tool')) {
+    return {
+      description: 'Workshop gear, lab apparatus, and practical items for campus and field projects.',
+      iconKey: 'tools'
+    };
+  }
+  if (lower.includes('color') || lower.includes('colour')) {
+    return {
+      description: 'Shades, British spellings, and visual descriptors used in diagram & form tasks.',
+      iconKey: 'colors'
+    };
+  }
+  if (lower.includes('animal')) {
+    return {
+      description: 'Wildlife species, habitats, and conservation terms dictated in Section 4 talks.',
+      iconKey: 'wildlife'
+    };
+  }
+  if (lower.includes('plant') || lower.includes('botany')) {
+    return {
+      description: 'Flora, agriculture, forestry, and botanical terms from ecology lectures.',
+      iconKey: 'environment'
+    };
+  }
+  if (lower.includes('continent') || lower.includes('countr')) {
+    return {
+      description: 'Proper-noun geography, nationalities, and world regions requiring accurate caps.',
+      iconKey: 'global'
+    };
+  }
+  if (lower.includes('essential ielts exam')) {
+    return {
+      description: 'High-frequency exam instructions, forms, and academic terms tested across all parts.',
+      iconKey: 'academic'
+    };
+  }
+  if (lower.includes('academic') || lower.includes('verbs')) {
     return {
       description: 'Formal verbs, analytical nouns, and high-precision Task 2 and Reading vocabulary.',
       iconKey: 'academic'
     };
   }
-  if (lower.includes('education') || lower.includes('study') || lower.includes('university')) {
+  if (lower.includes('education') || lower.includes('study') || lower.includes('university') || lower.includes('college')) {
     return {
       description: 'Lectures, assignments, campus life, literacy, and higher-education policy.',
       iconKey: 'study'
     };
   }
-  if (lower.includes('work') || lower.includes('career') || lower.includes('effort')) {
+  if (lower.includes('work') || lower.includes('career') || lower.includes('effort') || lower.includes('job')) {
     return {
       description: 'Jobs, interviews, workplace dynamics, productivity, and career progression.',
       iconKey: 'work'
     };
   }
-  if (lower.includes('health') || lower.includes('medicine') || lower.includes('psychology')) {
+  if (lower.includes('health') || lower.includes('medicine') || lower.includes('psychology') || lower.includes('nutrition')) {
     return {
       description: 'Public health, medicine, mental resilience, exercise, and wellbeing.',
       iconKey: 'health'
     };
   }
-  if (lower.includes('food') || lower.includes('nutrition')) {
+  if (lower.includes('food')) {
     return {
       description: 'Diet, agriculture, culinary habits, restaurants, and sustainable nutrition.',
       iconKey: 'food'
     };
   }
-  if (lower.includes('environment') || lower.includes('climate') || lower.includes('nature') || lower.includes('wildlife')) {
+  if (lower.includes('environment') || lower.includes('climate') || lower.includes('nature') || lower.includes('wildlife') || lower.includes('landform')) {
     return {
       description: 'Ecosystems, biodiversity, weather patterns, clean energy, and conservation.',
       iconKey: 'environment'
     };
   }
-  if (lower.includes('travel') || lower.includes('tourism')) {
+  if (lower.includes('travel') || lower.includes('tour')) {
     return {
       description: 'Journeys, hospitality, cultural exchange, transport, and sustainable tourism.',
       iconKey: 'travel'
     };
   }
-  if (lower.includes('cities') || lower.includes('urban') || lower.includes('places')) {
+  if (lower.includes('cities') || lower.includes('urban') || lower.includes('city') || lower.includes('architecture') || lower.includes('home') || lower.includes('accommodation')) {
     return {
       description: 'Urban planning, housing, landmarks, transport networks, and infrastructure.',
       iconKey: 'cities'
+    };
+  }
+  if (lower.includes('places') || lower.includes('venue')) {
+    return {
+      description: 'Buildings, public venues, landmarks, and finding your way on a map.',
+      iconKey: 'places'
     };
   }
   if (lower.includes('tech') || lower.includes('ai')) {
@@ -186,15 +352,15 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
       iconKey: 'tech'
     };
   }
-  if (lower.includes('science') || lower.includes('research')) {
+  if (lower.includes('science') || lower.includes('research') || lower.includes('material') || lower.includes('substance')) {
     return {
-      description: 'Experiments, empirical evidence, scientific breakthroughs, and data inquiry.',
+      description: 'Experiments, materials, empirical evidence, and scientific breakthroughs.',
       iconKey: 'science'
     };
   }
-  if (lower.includes('economy') || lower.includes('finance') || lower.includes('business') || lower.includes('trade')) {
+  if (lower.includes('economy') || lower.includes('finance') || lower.includes('business') || lower.includes('trade') || lower.includes('money') || lower.includes('marketing')) {
     return {
-      description: 'Markets, inflation, fiscal policy, entrepreneurship, and global commerce.',
+      description: 'Payments, banking, marketing, fiscal policy, and global commerce.',
       iconKey: 'economy'
     };
   }
@@ -216,7 +382,7 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
       iconKey: 'media'
     };
   }
-  if (lower.includes('communication') || lower.includes('language') || lower.includes('clarif')) {
+  if (lower.includes('communication') || lower.includes('language') || lower.includes('clarif') || lower.includes('linguistic')) {
     return {
       description: 'Persuasion, conversation flow, linguistics, and precise expression.',
       iconKey: 'communication'
@@ -228,15 +394,15 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
       iconKey: 'global'
     };
   }
-  if (lower.includes('opinion') || lower.includes('argument') || lower.includes('agree') || lower.includes('disagree')) {
+  if (lower.includes('opinion') || lower.includes('argument') || lower.includes('agree') || lower.includes('disagree') || lower.includes('rating') || lower.includes('qualities') || lower.includes('adjective')) {
     return {
-      description: 'Balanced viewpoints, hedging statements, agreement, and nuanced reasoning.',
+      description: 'Descriptive adjectives, ratings, balanced viewpoints, and nuanced reasoning.',
       iconKey: 'opinion'
     };
   }
-  if (lower.includes('lifestyle') || lower.includes('everyday') || lower.includes('leisure')) {
+  if (lower.includes('lifestyle') || lower.includes('everyday') || lower.includes('leisure') || lower.includes('hobbies')) {
     return {
-      description: 'Daily routines, hobbies, personal habits, and natural conversational fluency.',
+      description: 'Daily routines, hobbies, crafts, and natural conversational fluency.',
       iconKey: 'lifestyle'
     };
   }
@@ -260,7 +426,7 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
   }
 
   return {
-    description: 'Curated Band 7–9 expressions with British pronunciation, examples, and Bangla notes.',
+    description: 'Curated Band 7–9 words with British dictation, memory tricks, and Bangla notes.',
     iconKey: 'academic'
   };
 }

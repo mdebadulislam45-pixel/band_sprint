@@ -88,6 +88,22 @@ import {
   sanitizeAchievementsState,
   mergeAchievementsState
 } from './achievementService';
+import {
+  VocabProgressState,
+  VOCAB_PROGRESS_SAVED_EVENT,
+  loadVocabProgress,
+  saveVocabProgress,
+  sanitizeVocabProgress,
+  mergeVocabProgress
+} from '../utils/vocabProgressStore';
+import {
+  MistakeRescueState,
+  MISTAKE_RESCUE_SAVED_EVENT,
+  loadMistakeRescueState,
+  saveMistakeRescueState,
+  sanitizeMistakeRescueState,
+  mergeMistakeRescueState
+} from '../utils/mistakeRescueQueue';
 
 export type SubmissionModule = 'listening' | 'reading' | 'writing' | 'speaking' | 'full_mock';
 
@@ -277,7 +293,9 @@ type StudyStateKind =
   | 'dailySprintProgress'
   | 'adaptivePreferences'
   | 'activeLabDrafts'
-  | 'achievements';
+  | 'achievements'
+  | 'vocabProgress'
+  | 'mistakeRescue';
 
 class FirebaseSyncService {
   private currentUser: FirebaseUser | null = null;
@@ -353,6 +371,20 @@ class FirebaseSyncService {
         const detail = (e as CustomEvent<AchievementsPersistenceState>).detail;
         if (this.currentUser && detail) {
           this.saveStudyStateToFirestore(this.currentUser.uid, 'achievements', detail).catch(() => {});
+        }
+      });
+
+      window.addEventListener(VOCAB_PROGRESS_SAVED_EVENT, (e: Event) => {
+        const detail = (e as CustomEvent<VocabProgressState>).detail;
+        if (this.currentUser && detail) {
+          this.saveStudyStateToFirestore(this.currentUser.uid, 'vocabProgress', detail).catch(() => {});
+        }
+      });
+
+      window.addEventListener(MISTAKE_RESCUE_SAVED_EVENT, (e: Event) => {
+        const detail = (e as CustomEvent<MistakeRescueState>).detail;
+        if (this.currentUser && detail) {
+          this.saveStudyStateToFirestore(this.currentUser.uid, 'mistakeRescue', detail).catch(() => {});
         }
       });
 
@@ -760,6 +792,14 @@ class FirebaseSyncService {
             const localAch = loadAchievementsState();
             const mergedAch = mergeAchievementsState(localAch, payload);
             saveAchievementsState(mergedAch, { skipCloud: true });
+          } else if (kind === 'vocabProgress') {
+            const localVp = loadVocabProgress();
+            const mergedVp = mergeVocabProgress(localVp, payload);
+            saveVocabProgress(mergedVp, { skipCloud: true });
+          } else if (kind === 'mistakeRescue') {
+            const localMr = loadMistakeRescueState();
+            const mergedMr = mergeMistakeRescueState(localMr, payload);
+            saveMistakeRescueState(mergedMr, { skipCloud: true });
           }
         });
 
@@ -819,6 +859,25 @@ class FirebaseSyncService {
               this.saveStudyStateToFirestore(userId, 'achievements', localAch).catch(() => {});
             }
           }
+          if (!remoteKinds.has('vocabProgress')) {
+            const localVp = loadVocabProgress();
+            if (
+              localVp.masteredVocabIds.length > 0 ||
+              localVp.c1MasteredIds.length > 0 ||
+              localVp.savedVocabIds.length > 0
+            ) {
+              this.saveStudyStateToFirestore(userId, 'vocabProgress', localVp).catch(() => {});
+            }
+          }
+          if (!remoteKinds.has('mistakeRescue')) {
+            const localMr = loadMistakeRescueState();
+            if (
+              Object.keys(localMr.intervalDaysByKey).length > 0 ||
+              localMr.graduatedKeys.length > 0
+            ) {
+              this.saveStudyStateToFirestore(userId, 'mistakeRescue', localMr).catch(() => {});
+            }
+          }
         }
 
         if (typeof window !== 'undefined') {
@@ -849,6 +908,8 @@ class FirebaseSyncService {
       | AdaptivePreferencesState
       | ActiveLabDraftsState
       | AchievementsPersistenceState
+      | VocabProgressState
+      | MistakeRescueState
   ): Promise<void> {
     const docRef = doc(db, 'users', userId, 'studyState', kind);
     const path = `users/${userId}/studyState/${kind}`;
@@ -924,6 +985,24 @@ class FirebaseSyncService {
         unlockedAtById: ach.unlockedAtById,
         pinnedBadgeIds: ach.pinnedBadgeIds,
         updatedAt: ach.updatedAt
+      };
+    } else if (kind === 'vocabProgress') {
+      const vp = sanitizeVocabProgress(rawPayload);
+      payload = {
+        masteredVocabIds: vp.masteredVocabIds,
+        savedVocabIds: vp.savedVocabIds,
+        c1MasteredIds: vp.c1MasteredIds,
+        updatedAt: vp.updatedAt
+      };
+    } else if (kind === 'mistakeRescue') {
+      const mr = sanitizeMistakeRescueState(rawPayload);
+      payload = {
+        intervalDaysByKey: mr.intervalDaysByKey,
+        nextDueAtByKey: mr.nextDueAtByKey,
+        graduatedKeys: mr.graduatedKeys,
+        rescuedTodayCount: mr.rescuedTodayCount,
+        lastSessionDate: mr.lastSessionDate,
+        updatedAt: mr.updatedAt
       };
     } else {
       const sp = sanitizeSpellingProgress(rawPayload);
