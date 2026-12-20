@@ -335,10 +335,10 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                 soundManager.playBeep(480, 0.04);
                 onNavigate(skill.path);
               }}
-              className={`p-4 rounded-xl border text-left transition flex flex-col justify-between gap-3.5 cursor-pointer group ${
+              className={`p-4 rounded-xl border text-left transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:scale-[1.015] flex flex-col justify-between gap-3.5 cursor-pointer group ${
                 isPriority
-                  ? 'bg-[#FEF6E8]/60 dark:bg-[#F4A62A]/10 border-[#F4A62A]/60 hover:border-[#F4A62A]'
-                  : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/25 hover:border-[#0F4C45] dark:hover:border-[#1F8A70]'
+                  ? 'bg-[#FEF6E8]/60 dark:bg-[#F4A62A]/10 border-[#F4A62A]/60 hover:border-[#F4A62A] shadow-2xs hover:shadow-[0_16px_32px_-10px_rgba(244,166,42,0.25)]'
+                  : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/25 hover:border-[#0F4C45] dark:hover:border-[#1F8A70] shadow-2xs hover:shadow-[0_16px_32px_-10px_rgba(15,76,69,0.18)]'
               }`}
             >
               <div className="flex items-start justify-between gap-3 w-full">

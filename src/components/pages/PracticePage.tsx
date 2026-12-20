@@ -106,7 +106,7 @@ interface ResumeSessionItem {
 }
 
 const LAB_CARD_ELEVATION_CLASS =
-  'rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shadow-2xs transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 hover:shadow-[0_14px_28px_-10px_rgba(15,76,69,0.16)] dark:hover:shadow-[0_16px_32px_-12px_rgba(0,0,0,0.5)] motion-reduce:hover:translate-y-0';
+  'rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shadow-2xs transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:scale-[1.015] hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 hover:shadow-[0_18px_36px_-10px_rgba(15,76,69,0.2)] dark:hover:shadow-[0_20px_40px_-12px_rgba(0,0,0,0.6)] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100';
 
 function collectSavedPracticeSessions(onNavigate: (path: string) => void): ResumeSessionItem[] {
   if (typeof localStorage === 'undefined') return [];
