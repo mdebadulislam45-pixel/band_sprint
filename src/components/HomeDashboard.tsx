@@ -383,7 +383,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onNavigate(diagnostic ? '/progress' : '/learn/diagnostic');
                 }}
-                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/40 text-left transition-all duration-150 hover:-translate-y-0.5 cursor-pointer min-h-[44px]"
+                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="View Band Progress"
               >
                 <div className="flex items-center gap-1 text-[11px] text-[#EEF3F1]/75 font-medium whitespace-nowrap">
@@ -406,7 +406,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onOpenBandModal();
                 }}
-                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/40 text-left transition-all duration-150 hover:-translate-y-0.5 cursor-pointer min-h-[44px]"
+                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Target Band"
               >
                 <div className="flex items-center gap-1 text-[11px] text-[#EEF3F1]/75 font-medium whitespace-nowrap">
@@ -427,7 +427,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onOpenBandModal();
                 }}
-                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/40 text-left transition-all duration-150 hover:-translate-y-0.5 cursor-pointer min-h-[44px]"
+                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Exam Date"
               >
                 <div className="flex items-center gap-1 text-[11px] text-[#EEF3F1]/75 font-medium whitespace-nowrap">
@@ -492,11 +492,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('check');
                   onNavigate('/learn/daily-sprint');
                 }}
-                className="group flex flex-col items-center gap-1 shrink-0 cursor-pointer focus-visible:outline-none"
+                className="group flex flex-col items-center gap-1 shrink-0 cursor-pointer rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] focus-visible:ring-offset-2"
                 title="Tap to practise Daily IELTS Sprint"
                 aria-label="Open Daily Sprint Hub"
               >
-                <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-[#1F8A70]/40 bg-[#0F4C45] shadow-xs group-hover:-translate-y-0.5 transition-transform">
+                <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-[#1F8A70]/40 bg-[#0F4C45] shadow-xs group-hover:-translate-y-0.5 group-hover:scale-[1.03] group-hover:shadow-md transition-all duration-200 motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100">
                   <img
                     src="/daily-sprint-icon.svg"
                     alt="Daily IELTS Sprint"

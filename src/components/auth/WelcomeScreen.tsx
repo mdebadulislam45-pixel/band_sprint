@@ -15,7 +15,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onGoogleSignIn
 }) => {
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-6 sm:p-8 max-w-md mx-auto relative overflow-hidden select-none">
+    <div className="min-h-dvh bg-slate-950 text-white flex flex-col justify-between p-6 sm:p-8 max-w-md mx-auto relative overflow-hidden select-none">
       {/* Background ambient radial gradients */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-96 bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-12 right-0 w-80 h-80 bg-indigo-600/15 rounded-full blur-3xl pointer-events-none" />

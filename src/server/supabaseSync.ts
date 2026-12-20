@@ -18,7 +18,8 @@ export async function hydrateStoreFromSupabase(): Promise<Record<string, any> | 
           apikey: SUPABASE_KEY,
           Authorization: `Bearer ${SUPABASE_KEY}`,
           Accept: 'application/json'
-        }
+        },
+        signal: AbortSignal.timeout(12000)
       }
     );
     if (!res.ok) {
@@ -60,7 +61,8 @@ export function syncStoreToSupabase(payload: Record<string, any>): void {
           id: STORE_ROW_ID,
           payload,
           updated_at: new Date().toISOString()
-        })
+        }),
+        signal: AbortSignal.timeout(12000)
       });
       if (!res.ok) {
         logger.warn('SupabaseSync', 'Persist returned non-OK status', { status: res.status });

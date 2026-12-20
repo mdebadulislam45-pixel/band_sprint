@@ -256,15 +256,17 @@ export async function runVaultVerification(
             confidence = inspection.classificationConfidence;
 
             // Map tests
-            detectedTests = inspection.inventory.tests.map((t) => ({
-              testNumber: t.testNumber,
-              testLabel: t.testLabel,
-              track: t.track,
-              listeningStartPage: t.modules.listening?.pageRange?.start?.pageNumber,
-              readingStartPage: t.modules.reading?.pageRange?.start?.pageNumber,
-              writingStartPage: t.modules.writing?.pageRange?.start?.pageNumber,
-              speakingStartPage: t.modules.speaking?.pageRange?.start?.pageNumber
-            }));
+            detectedTests = inspection.inventory.tests.map(
+              (t: (typeof inspection.inventory.tests)[number]) => ({
+                testNumber: t.testNumber,
+                testLabel: t.testLabel,
+                track: t.track,
+                listeningStartPage: t.modules.listening?.pageRange?.start?.pageNumber,
+                readingStartPage: t.modules.reading?.pageRange?.start?.pageNumber,
+                writingStartPage: t.modules.writing?.pageRange?.start?.pageNumber,
+                speakingStartPage: t.modules.speaking?.pageRange?.start?.pageNumber
+              })
+            );
 
             answerKeyPage = inspection.inventory.answerKeySection?.pageRange?.start?.pageNumber ?? null;
             audioscriptsPage = inspection.inventory.listeningScriptsSection?.pageRange?.start?.pageNumber ?? null;

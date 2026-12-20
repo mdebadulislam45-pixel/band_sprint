@@ -759,7 +759,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="text"
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="e.g. ebadul@example.com or Md. Ebadul Islam"
+                    placeholder="e.g. candidate@example.com or Full Name"
                     className="w-full pl-10 pr-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
                     required
                   />
@@ -876,7 +876,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="text"
                     value={regName}
                     onChange={(e) => setRegName(e.target.value)}
-                    placeholder="e.g. Md. Tanvir Ahmed"
+                    placeholder="e.g. Alex Rivera"
                     className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
                     required
                   />
@@ -893,7 +893,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="email"
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
-                    placeholder="e.g. tanvir@example.com"
+                    placeholder="e.g. candidate@example.com"
                     className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
                     required
                   />

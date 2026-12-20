@@ -141,7 +141,8 @@ test('Mode A (SpeakingExamMockMode) enforces Practice Simulation rules, human-ex
 test('Mode B (SpeakingPracticeMode) is explicitly untimed practice with retakes, examiner tips, and free navigation', () => {
   const practiceHtml = renderToStaticMarkup(
     React.createElement(SpeakingPracticeMode, {
-      onShowToast: () => {}
+      onShowToast: () => {},
+      initialSetId: 'spk_tech'
     })
   );
 
@@ -337,7 +338,8 @@ test('PracticePage exposes symmetric 2-mode cards across all 4 IELTS skills and 
 
   const speakingPracticeHtml = renderToStaticMarkup(
     React.createElement(SpeakingPracticeMode, {
-      onShowToast: () => {}
+      onShowToast: () => {},
+      initialSetId: 'spk_tech'
     })
   );
   assert.ok(speakingPracticeHtml.includes('data-testid="speaking-practice-set-picker-toggle"'));

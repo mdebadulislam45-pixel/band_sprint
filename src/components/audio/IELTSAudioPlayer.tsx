@@ -95,11 +95,26 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
     }
   }, [questionId]);
 
+  useEffect(() => {
+    return () => {
+      if (customOfficialFileUrl && customOfficialFileUrl.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(customOfficialFileUrl);
+        } catch {}
+      }
+    };
+  }, [customOfficialFileUrl]);
+
   const isOfficialActive = isAuthorizedOfficial || Boolean(customOfficialFileUrl);
 
   const handleAttachLicensedAudio = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (customOfficialFileUrl && customOfficialFileUrl.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(customOfficialFileUrl);
+      } catch {}
+    }
     const objUrl = URL.createObjectURL(file);
     setCustomOfficialFileUrl(objUrl);
     setCustomOfficialFileName(file.name);

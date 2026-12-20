@@ -55,6 +55,8 @@ import {
   handleAdminApproveAiDraft,
   handleAdminRejectAiDraft
 } from './src/server/routes/adminDraftRoutes.ts';
+import { createTtsRouter } from './src/server/routes/ttsRoutes.ts';
+import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { logger } from './src/server/utils/logger.ts';
 let msEdgeTtsModulePromise: Promise<typeof import('msedge-tts')> | null = null;
 function loadMsEdgeTts() {
@@ -109,6 +111,7 @@ function parseGeminiJsonSafe(rawText: string): any {
 }
 
 export const app = express();
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
 app.use(
@@ -130,13 +133,13 @@ app.use((req, res, next) => {
     Object.prototype.hasOwnProperty.call(req.query, 'import');
 
   if (
-    urlPath.includes('.env') ||
-    urlPath.includes('.data') ||
-    urlPath.includes('.git') ||
+    /(^|\/)\.env($|\.)/i.test(urlPath) ||
+    /(^|\/)\.data(\/|$)/i.test(urlPath) ||
+    /(^|\/)\.git(\/|$)/i.test(urlPath) ||
     urlPath.endsWith('.pem') ||
     urlPath.endsWith('.key') ||
-    (!isViteDevJsonImport && urlPath.includes('firebase-applet-config.json')) ||
-    urlPath.includes('firebase-blueprint.json') ||
+    (!isViteDevJsonImport && /(^|\/)firebase-applet-config\.json$/i.test(urlPath)) ||
+    /(^|\/)firebase-blueprint\.json$/i.test(urlPath) ||
     urlPath.includes('service-account')
   ) {
     return res.status(403).json({ error: 'Access forbidden' });
@@ -198,6 +201,19 @@ const DEV_ORIGINS = [
   'http://127.0.0.1:5173'
 ];
 
+let configuredFirebaseFrameOrigin = 'https://*.firebaseapp.com';
+try {
+  const fbCfgPath = path.join(process.cwd(), 'firebase-applet-config.json');
+  if (fs.existsSync(fbCfgPath)) {
+    const fbCfg = JSON.parse(fs.readFileSync(fbCfgPath, 'utf-8'));
+    if (typeof fbCfg?.authDomain === 'string' && /^[a-z0-9.-]+$/i.test(fbCfg.authDomain)) {
+      configuredFirebaseFrameOrigin = `https://${fbCfg.authDomain}`;
+    }
+  }
+} catch {
+  // Keep wildcard firebaseapp.com fallback
+}
+
 export const CSP_REPORT_ONLY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://accounts.google.com https://apis.google.com https://www.gstatic.com https://js.stripe.com",
@@ -206,8 +222,8 @@ export const CSP_REPORT_ONLY_POLICY = [
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.googleusercontent.com https://images.unsplash.com",
   "connect-src 'self' https://translate.googleapis.com https://translate.google.com https://accounts.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://*.googleapis.com https://*.firebaseio.com https://fonts.googleapis.com https://fonts.gstatic.com https://api.stripe.com wss: ws:",
-  "media-src 'self' data: blob: https://translate.googleapis.com https://translate.google.com",
-  "frame-src 'self' https://accounts.google.com https://my-exam-portal-668a9.firebaseapp.com https://js.stripe.com",
+  "media-src 'self' data: blob: https:",
+  `frame-src 'self' https://accounts.google.com ${configuredFirebaseFrameOrigin} https://js.stripe.com`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -223,6 +239,7 @@ app.use((req, res, next) => {
   res.setHeader(cspHeaderName, CSP_REPORT_ONLY_POLICY);
 
   const origin = req.headers.origin;
+  let isAllowedOrigin = !origin;
   if (origin) {
     const isProduction = process.env.NODE_ENV === 'production';
     const reqProtocol = req.headers['x-forwarded-proto'] === 'https' || req.protocol === 'https' ? 'https' : 'http';
@@ -231,30 +248,36 @@ app.use((req, res, next) => {
     const sameOrigin = host ? `${reqProtocol}://${host}` : null;
     const configuredAppUrl = process.env.APP_URL ? process.env.APP_URL.replace(/\/$/, '') : null;
 
-    let isAllowed = false;
-
     // 1. Explicitly configured trusted origins from ALLOWED_ORIGINS env var
     if (ALLOWED_ORIGINS.includes(origin)) {
-      isAllowed = true;
+      isAllowedOrigin = true;
     }
     // 2. Same-origin or configured APP_URL match
     else if ((sameOrigin && origin === sameOrigin) || (configuredAppUrl && origin === configuredAppUrl)) {
-      isAllowed = true;
+      isAllowedOrigin = true;
     }
     // 3. Local development origins (only in non-production environments)
     else if (!isProduction && DEV_ORIGINS.includes(origin)) {
-      isAllowed = true;
+      isAllowedOrigin = true;
     }
 
-    if (isAllowed) {
+    if (isAllowedOrigin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
     }
   }
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
   if (req.method === 'OPTIONS') {
+    if (origin && !isAllowedOrigin) {
+      return res.sendStatus(403);
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
     return res.sendStatus(204);
+  }
+  if (isAllowedOrigin) {
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
   }
   next();
 });
@@ -277,6 +300,7 @@ app.use('/api/ai/live-voice', largeAudioJsonParser);
 app.use('/api/evaluate-pronunciation', largeAudioJsonParser);
 
 app.use(
+  '/api/billing/webhook',
   express.json({
     limit: '1mb',
     verify: (req: any, _res, buf) => {
@@ -284,6 +308,7 @@ app.use(
     }
   })
 );
+app.use(express.json({ limit: '1mb' }));
 
 function parseCookieToken(cookieHeader: string | undefined, name: string): string | undefined {
   if (!cookieHeader) return undefined;
@@ -353,9 +378,28 @@ const tutorRateLimitMap = new Map<string, number[]>();
 const authRateLimitMap = new Map<string, number[]>();
 const ttsRateLimitMap = new Map<string, number[]>();
 const TTS_MAX_TEXT_AUTH = 2500;
-const TTS_MAX_TEXT_ANON = 600;
+const TTS_MAX_TEXT_ANON = 1200;
 const TTS_MAX_DIALOGUE_TURNS = 40;
 const TTS_MAX_DIALOGUE_CHARS = 12000;
+
+function pruneRateLimitMap(map: Map<string, number[]>, maxAgeMs: number = 15 * 60_000): void {
+  const now = Date.now();
+  for (const [key, timestamps] of map.entries()) {
+    const active = timestamps.filter((t) => now - t < maxAgeMs);
+    if (active.length === 0) {
+      map.delete(key);
+    } else if (active.length !== timestamps.length) {
+      map.set(key, active);
+    }
+  }
+}
+
+setInterval(() => {
+  pruneRateLimitMap(evaluationRateLimitMap, 15 * 60_000);
+  pruneRateLimitMap(tutorRateLimitMap, 15 * 60_000);
+  pruneRateLimitMap(authRateLimitMap, 15 * 60_000);
+  pruneRateLimitMap(ttsRateLimitMap, 5 * 60_000);
+}, 5 * 60_000).unref();
 
 function enforceTtsGuard(req: express.Request, res: express.Response, charLength: number): boolean {
   const auth = extractAuthUser(req);
@@ -363,9 +407,9 @@ function enforceTtsGuard(req: express.Request, res: express.Response, charLength
     res.status(401).json({ error: 'Authentication required for audio synthesis.' });
     return false;
   }
-  const clientIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'anon';
+  const clientIp = req.ip || 'anon';
   const rateKey = auth ? `tts_user_${auth.user.id}` : `tts_ip_${clientIp}`;
-  const maxPerMin = auth ? 60 : 15;
+  const maxPerMin = auth ? 120 : 60;
   if (!checkRateLimit(rateKey, ttsRateLimitMap, maxPerMin, 60_000)) {
     res.status(429).json({ error: 'Too many audio synthesis requests. Please wait a moment and try again.' });
     return false;
@@ -388,11 +432,7 @@ function checkRateLimit(key: string, map: Map<string, number[]>, maxRequests: nu
   recent.push(now);
   map.set(key, recent);
   if (map.size > 1000) {
-    for (const [k, v] of map.entries()) {
-      if (v.every(t => now - t > windowMs)) {
-        map.delete(k);
-      }
-    }
+    pruneRateLimitMap(map, windowMs);
   }
   return true;
 }
@@ -409,19 +449,48 @@ export type ServerTtsFallbackStatus =
   | 'vocal-tract-studio-fallback'
   | 'degraded-translate-fallback';
 
-// In-memory & file audio cache for instant playback with preserved synthesis provenance
-const audioMemoryCache = new Map<
-  string,
-  {
-    buffer: Buffer;
-    mimeType: string;
-    providerUsed?: ServerTtsProviderId;
-    actualVoiceId?: string;
-    fallbackStatus?: ServerTtsFallbackStatus;
-    failureCategory?: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout';
-    vocalCalibrationVersion?: string;
+// Bounded in-memory & file audio cache for instant playback with preserved synthesis provenance
+interface AudioMemoryCacheEntry {
+  buffer: Buffer;
+  mimeType: string;
+  providerUsed?: ServerTtsProviderId;
+  actualVoiceId?: string;
+  fallbackStatus?: ServerTtsFallbackStatus;
+  failureCategory?: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout';
+  vocalCalibrationVersion?: string;
+}
+
+const MAX_AUDIO_CACHE_ENTRIES = 120;
+const MAX_AUDIO_CACHE_BYTES = 40 * 1024 * 1024; // 40 MB
+let audioMemoryCacheBytes = 0;
+
+const audioMemoryCache = new Map<string, AudioMemoryCacheEntry>();
+
+function deleteAudioMemoryCache(key: string): void {
+  const existing = audioMemoryCache.get(key);
+  if (existing) {
+    audioMemoryCacheBytes = Math.max(0, audioMemoryCacheBytes - existing.buffer.length);
+    audioMemoryCache.delete(key);
   }
->();
+}
+
+function setAudioMemoryCache(key: string, entry: AudioMemoryCacheEntry): void {
+  if (entry.buffer.length > MAX_AUDIO_CACHE_BYTES / 2) {
+    return;
+  }
+  deleteAudioMemoryCache(key);
+  audioMemoryCache.set(key, entry);
+  audioMemoryCacheBytes += entry.buffer.length;
+
+  while (
+    audioMemoryCache.size > MAX_AUDIO_CACHE_ENTRIES ||
+    audioMemoryCacheBytes > MAX_AUDIO_CACHE_BYTES
+  ) {
+    const oldestKey = audioMemoryCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    deleteAudioMemoryCache(oldestKey);
+  }
+}
 
 // Cache directory on disk for persistence across server restarts
 const CACHE_DIR = path.join(process.cwd(), '.audio_cache');
@@ -431,6 +500,42 @@ if (!fs.existsSync(CACHE_DIR)) {
   } catch (err) {
     console.warn('Could not create audio cache directory:', err);
   }
+}
+
+const AUDIO_DISK_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+async function pruneAudioDiskCache(): Promise<void> {
+  try {
+    const entries = await fs.promises.readdir(CACHE_DIR).catch((err: any) => {
+      if (err?.code !== 'ENOENT') logger.warn('TTSCache', 'Readdir failed during prune', { err });
+      return [] as string[];
+    });
+    const now = Date.now();
+    for (const fileName of entries) {
+      // Strictly preserve developer analytics store inside .audio_cache/
+      if (fileName === 'developer_analytics.json') continue;
+      if (!fileName.endsWith('.mp3') && !fileName.endsWith('.meta.json')) continue;
+      const fullPath = path.join(CACHE_DIR, fileName);
+      try {
+        const stat = await fs.promises.stat(fullPath);
+        if (stat.isFile() && now - stat.mtimeMs > AUDIO_DISK_CACHE_TTL_MS) {
+          await fs.promises.unlink(fullPath);
+        }
+      } catch (fileErr: any) {
+        if (fileErr?.code !== 'ENOENT') {
+          logger.warn('TTSCache', 'Prune stat/unlink warning', { fileName, fileErr });
+        }
+      }
+    }
+  } catch (err) {
+    logger.warn('TTSCache', 'Prune error', { err });
+  }
+}
+void pruneAudioDiskCache();
+const audioCachePruneTimer = setInterval(() => {
+  void pruneAudioDiskCache();
+}, 6 * 60 * 60 * 1000);
+if (typeof audioCachePruneTimer.unref === 'function') {
+  audioCachePruneTimer.unref();
 }
 
 export interface IELTSCharacterVoice {
@@ -693,11 +798,11 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     id: 'speaker_barnaby',
     name: 'Barnaby (British IELTS Mentor)',
     displayName: 'Barnaby · British IELTS Mentor',
-    edgeVoice: 'en-GB-SoniaNeural',
-    voiceName: 'Aoede',
+    edgeVoice: 'en-GB-ThomasNeural',
+    voiceName: 'Puck',
     accent: 'British',
     accentCode: 'en-GB',
-    gender: 'female',
+    gender: 'male',
     role: 'Calm, analytical, supportive British IELTS mentor',
     personaPrompt:
       'Barnaby, a calm, articulate, warm British IELTS mentor. Speak with composed conversational pacing, clear British diction, analytical poise, and reassuring steadiness.',
@@ -1204,7 +1309,7 @@ function extractPcm(buf: Buffer): Buffer {
         const dataEnd = Math.min(dataStart + chunkSize, buf.length);
         return buf.subarray(dataStart, dataEnd);
       }
-      offset += 8 + chunkSize;
+      offset += 8 + chunkSize + (chunkSize & 1);
     }
     // Fallback if no data chunk explicitly found
     if (buf.length > 44) return buf.subarray(44);
@@ -1759,7 +1864,7 @@ export const SPEAKER_ACOUSTIC_SIGNATURES: Record<string, SpeakerAcousticSignatur
   },
   speaker_barnaby: {
     signatureId: 'companion-uk-barnaby-mentor-v5',
-    nativePollyVoice: 'Amy',
+    nativePollyVoice: 'Brian',
     nativeTikTokVoice: 'en_uk_001',
     pitchRatio: 1.0,
     cadenceFactor: 1.0,
@@ -1933,16 +2038,20 @@ async function stitchAndPreserveMp3Segments(
   const needsSpeedChange = Math.abs(clampedSpeed - 1.0) >= 0.03;
   const needsPitchShift = Math.abs(pitchShiftRatio - 1.0) >= 0.03;
 
-  const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const uniqueSuffix = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
   const tmpInputs: string[] = [];
   const tmpOut = path.join(CACHE_DIR, `stitch_out_${uniqueSuffix}.mp3`);
 
   try {
     const ffmpegArgs: string[] = ['-hide_banner', '-loglevel', 'error', '-y'];
-    for (let i = 0; i < validChunks.length; i++) {
-      const p = path.join(CACHE_DIR, `stitch_in_${i}_${uniqueSuffix}.mp3`);
-      fs.writeFileSync(p, validChunks[i]);
-      tmpInputs.push(p);
+    await Promise.all(
+      validChunks.map(async (chunk, i) => {
+        const p = path.join(CACHE_DIR, `stitch_in_${i}_${uniqueSuffix}.mp3`);
+        tmpInputs[i] = p;
+        await fs.promises.writeFile(p, chunk);
+      })
+    );
+    for (const p of tmpInputs) {
       ffmpegArgs.push('-i', p);
     }
 
@@ -1975,23 +2084,23 @@ async function stitchAndPreserveMp3Segments(
     );
 
     await execFileAsync('ffmpeg', ffmpegArgs);
-    if (fs.existsSync(tmpOut)) {
-      const stitched = fs.readFileSync(tmpOut);
+    try {
+      const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
         return stitched;
       }
+    } catch (readErr: any) {
+      if (readErr?.code !== 'ENOENT') {
+        logger.warn('TTSStitch', 'Failed reading stitched MP3 output', { readErr });
+      }
     }
-  } catch {
-    // Fallback cleanly if ffmpeg fails
+  } catch (err) {
+    logger.warn('TTSStitch', 'ffmpeg stitch failed, falling back to segment concat', { err });
   } finally {
-    for (const p of tmpInputs) {
-      try {
-        if (fs.existsSync(p)) fs.unlinkSync(p);
-      } catch {}
-    }
-    try {
-      if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
-    } catch {}
+    await Promise.all([
+      ...tmpInputs.map((p) => fs.promises.unlink(p).catch(() => {})),
+      fs.promises.unlink(tmpOut).catch(() => {})
+    ]);
   }
 
   return validChunks.length === 1 ? validChunks[0] : Buffer.concat(validChunks);
@@ -2012,16 +2121,20 @@ async function stitchDialogueMp3Segments(
     return stitchAndPreserveMp3Segments([validTurns[0].buffer], 1.0);
   }
 
-  const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const uniqueSuffix = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
   const tmpInputs: string[] = [];
   const tmpOut = path.join(CACHE_DIR, `dialogue_out_${uniqueSuffix}.mp3`);
 
   try {
     const ffmpegArgs: string[] = ['-hide_banner', '-loglevel', 'error', '-y'];
-    for (let i = 0; i < validTurns.length; i++) {
-      const p = path.join(CACHE_DIR, `dlg_in_${i}_${uniqueSuffix}.mp3`);
-      fs.writeFileSync(p, validTurns[i].buffer);
-      tmpInputs.push(p);
+    await Promise.all(
+      validTurns.map(async (turn, i) => {
+        const p = path.join(CACHE_DIR, `dlg_in_${i}_${uniqueSuffix}.mp3`);
+        tmpInputs[i] = p;
+        await fs.promises.writeFile(p, turn.buffer);
+      })
+    );
+    for (const p of tmpInputs) {
       ffmpegArgs.push('-i', p);
     }
 
@@ -2061,23 +2174,23 @@ async function stitchDialogueMp3Segments(
     );
 
     await execFileAsync('ffmpeg', ffmpegArgs);
-    if (fs.existsSync(tmpOut)) {
-      const stitched = fs.readFileSync(tmpOut);
+    try {
+      const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
         return stitched;
       }
+    } catch (readErr: any) {
+      if (readErr?.code !== 'ENOENT') {
+        logger.warn('TTSDialogueStitch', 'Failed reading stitched dialogue output', { readErr });
+      }
     }
-  } catch {
-    // Fallback to clean concat without explicit pauses
+  } catch (err) {
+    logger.warn('TTSDialogueStitch', 'ffmpeg dialogue stitch failed, falling back cleanly', { err });
   } finally {
-    for (const p of tmpInputs) {
-      try {
-        if (fs.existsSync(p)) fs.unlinkSync(p);
-      } catch {}
-    }
-    try {
-      if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
-    } catch {}
+    await Promise.all([
+      ...tmpInputs.map((p) => fs.promises.unlink(p).catch(() => {})),
+      fs.promises.unlink(tmpOut).catch(() => {})
+    ]);
   }
 
   return stitchAndPreserveMp3Segments(
@@ -2867,6 +2980,8 @@ export async function getOrGenerateAudio(
     const isDegraded = hit.providerUsed === 'translate-tts-fallback' || hit.fallbackStatus === 'degraded-translate-fallback';
     const isLegacy = hit.vocalCalibrationVersion !== STUDIO_MASTERING_VERSION;
     if (!isDegraded && !isLegacy) {
+      // Refresh LRU insertion order
+      setAudioMemoryCache(hash, hit);
       return computeMeta(
         hit.buffer,
         'HIT-MEMORY',
@@ -2876,74 +2991,75 @@ export async function getOrGenerateAudio(
         hit.failureCategory || 'none'
       );
     } else {
-      audioMemoryCache.delete(hash);
+      deleteAudioMemoryCache(hash);
     }
   }
 
   // 2. Persistent disk cache (<3ms) — reads companion .meta.json so provenance is never fabricated
   const diskPath = path.join(CACHE_DIR, `${hash}.mp3`);
   const diskMetaPath = path.join(CACHE_DIR, `${hash}.meta.json`);
-  if (fs.existsSync(diskPath)) {
-    try {
-      const fileBuf = fs.readFileSync(diskPath);
-      if (fileBuf.length > 256) {
-        let savedProvider: ServerTtsProviderId = 'edge-neural';
-        let savedVoiceId: string = `${character.edgeVoice}:${sig.signatureId}`;
-        let savedFallback: ServerTtsFallbackStatus = 'primary';
-        let savedFailure: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout' =
-          'none';
-        let isLegacyOrDegraded = false;
+  try {
+    const fileBuf = await fs.promises.readFile(diskPath);
+    if (fileBuf.length > 256) {
+      let savedProvider: ServerTtsProviderId = 'edge-neural';
+      let savedVoiceId: string = `${character.edgeVoice}:${sig.signatureId}`;
+      let savedFallback: ServerTtsFallbackStatus = 'primary';
+      let savedFailure: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout' =
+        'none';
+      let isLegacyOrDegraded = false;
 
-        if (fs.existsSync(diskMetaPath)) {
-          try {
-            const parsedMeta = JSON.parse(fs.readFileSync(diskMetaPath, 'utf-8'));
-            if (parsedMeta.providerUsed) savedProvider = parsedMeta.providerUsed;
-            if (parsedMeta.actualVoiceId) savedVoiceId = ensureSignatureInVoiceId(parsedMeta.actualVoiceId);
-            if (parsedMeta.fallbackStatus) savedFallback = parsedMeta.fallbackStatus;
-            if (parsedMeta.failureCategory) savedFailure = parsedMeta.failureCategory;
+      try {
+        const metaRaw = await fs.promises.readFile(diskMetaPath, 'utf-8');
+        const parsedMeta = JSON.parse(metaRaw);
+        if (!parsedMeta || typeof parsedMeta !== 'object' || Array.isArray(parsedMeta)) {
+          isLegacyOrDegraded = true;
+        } else {
+          if (typeof parsedMeta.providerUsed === 'string') savedProvider = parsedMeta.providerUsed as ServerTtsProviderId;
+          if (typeof parsedMeta.actualVoiceId === 'string') savedVoiceId = ensureSignatureInVoiceId(parsedMeta.actualVoiceId);
+          if (typeof parsedMeta.fallbackStatus === 'string') savedFallback = parsedMeta.fallbackStatus as ServerTtsFallbackStatus;
+          if (typeof parsedMeta.failureCategory === 'string') savedFailure = parsedMeta.failureCategory as typeof savedFailure;
 
-            if (parsedMeta.vocalCalibrationVersion !== STUDIO_MASTERING_VERSION) {
-              isLegacyOrDegraded = true;
-            }
-          } catch {
+          if (parsedMeta.vocalCalibrationVersion !== STUDIO_MASTERING_VERSION) {
             isLegacyOrDegraded = true;
           }
-        } else {
-          isLegacyOrDegraded = true;
         }
-
-        if (savedProvider === 'translate-tts-fallback' || savedFallback === 'degraded-translate-fallback') {
-          isLegacyOrDegraded = true;
-        }
-
-        if (isLegacyOrDegraded) {
-          try {
-            if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
-            if (fs.existsSync(diskMetaPath)) fs.unlinkSync(diskMetaPath);
-          } catch {}
-        } else {
-          const res = {
-            buffer: fileBuf,
-            mimeType: 'audio/mpeg',
-            providerUsed: savedProvider,
-            actualVoiceId: ensureSignatureInVoiceId(savedVoiceId),
-            fallbackStatus: savedFallback,
-            failureCategory: savedFailure,
-            vocalCalibrationVersion: STUDIO_MASTERING_VERSION
-          };
-          audioMemoryCache.set(hash, res);
-          return computeMeta(
-            fileBuf,
-            'HIT-DISK',
-            savedProvider,
-            ensureSignatureInVoiceId(savedVoiceId),
-            savedFallback,
-            savedFailure
-          );
-        }
+      } catch {
+        isLegacyOrDegraded = true;
       }
-    } catch (e) {
-      console.warn('[TTS Cache] Read error:', e);
+
+      if (savedProvider === 'translate-tts-fallback' || savedFallback === 'degraded-translate-fallback') {
+        isLegacyOrDegraded = true;
+      }
+
+      if (isLegacyOrDegraded) {
+        await Promise.all([
+          fs.promises.unlink(diskPath).catch(() => {}),
+          fs.promises.unlink(diskMetaPath).catch(() => {})
+        ]);
+      } else {
+        const res = {
+          buffer: fileBuf,
+          mimeType: 'audio/mpeg',
+          providerUsed: savedProvider,
+          actualVoiceId: ensureSignatureInVoiceId(savedVoiceId),
+          fallbackStatus: savedFallback,
+          failureCategory: savedFailure,
+          vocalCalibrationVersion: STUDIO_MASTERING_VERSION
+        };
+        setAudioMemoryCache(hash, res);
+        return computeMeta(
+          fileBuf,
+          'HIT-DISK',
+          savedProvider,
+          ensureSignatureInVoiceId(savedVoiceId),
+          savedFallback,
+          savedFailure
+        );
+      }
+    }
+  } catch (e: any) {
+    if (e?.code !== 'ENOENT') {
+      logger.warn('TTSCache', 'Async disk cache read error', { err: e });
     }
   }
 
@@ -2983,10 +3099,10 @@ export async function getOrGenerateAudio(
           failureCategory: synthResult.failureCategory,
           vocalCalibrationVersion: STUDIO_MASTERING_VERSION
         };
-        audioMemoryCache.set(hash, result);
+        setAudioMemoryCache(hash, result);
         try {
-          fs.writeFileSync(diskPath, synthResult.buffer);
-          fs.writeFileSync(
+          await fs.promises.writeFile(diskPath, synthResult.buffer);
+          await fs.promises.writeFile(
             diskMetaPath,
             JSON.stringify({
               providerUsed: synthResult.providerUsed,
@@ -3000,7 +3116,9 @@ export async function getOrGenerateAudio(
               createdAt: Date.now()
             })
           );
-        } catch {}
+        } catch (writeErr) {
+          logger.warn('TTSCache', 'Failed persisting single TTS disk cache artifact', { writeErr });
+        }
       }
 
       return computeMeta(
@@ -3072,449 +3190,27 @@ app.get('/api/avatar/status', (_req, res) => {
   });
 });
 
-/**
- * GET /api/tts/stream
- * Synchronous HTML5 <audio src="/api/tts/stream?..."> streaming endpoint.
- * Delivers distinct vocal-tract calibrated audio with truthful telemetry headers.
- */
-app.get('/api/tts/stream', async (req, res) => {
-  try {
-    const text = String(req.query.text || '').trim();
-    const speakerId = String(req.query.speakerId || 'speaker_04').trim();
-    const speed = parseFloat(String(req.query.speed || '1.0')) || 1.0;
-    const genderRaw = String(req.query.gender || '').toLowerCase();
-    const accent = String(req.query.accent || '').trim();
-    const examId = String(req.query.examId || '').trim();
-    const recId = String(req.query.recId || '').trim();
-    const deliveryProfile = String(req.query.profile || req.query.deliveryProfile || '').trim();
-    const contentVersion = String(req.query.v || 'v15').trim();
-    const genderOverride =
-      genderRaw === 'female' ? 'female' : genderRaw === 'male' ? 'male' : undefined;
-
-    if (!text) {
-      return res.status(400).send('Text query parameter is required');
-    }
-    if (!enforceTtsGuard(req, res, text.length)) return;
-
-    const result = await getOrGenerateAudio(text, speakerId, speed, genderOverride, {
-      examId,
-      recId,
-      contentVersion,
-      accent,
-      deliveryProfile
-    });
-    if (!result) {
-      return res.status(503).send('Audio generation temporarily unavailable');
-    }
-
-    res.setHeader('Content-Type', result.mimeType);
-    res.setHeader('Content-Length', String(result.buffer.length));
-    res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('X-Audio-Provenance', 'original-practice-native-multi-accent-studio');
-    res.setHeader('X-Requested-Speaker-Id', speakerId);
-    res.setHeader('X-Requested-Gender', genderOverride || result.character.gender);
-    res.setHeader('X-Resolved-Speaker-Id', result.character.id);
-    res.setHeader('X-Character-Name', result.character.name);
-    res.setHeader('X-Character-Gender', result.character.gender);
-    res.setHeader('X-Character-Accent', result.character.accent);
-    res.setHeader('X-Character-Voice', result.providerUsed === 'gemini-neural-tts' ? getCharacterGeminiVoiceName(result.character) : result.character.edgeVoice);
-    res.setHeader('X-Character-Edge-Voice-Fallback', result.character.edgeVoice);
-    res.setHeader('X-Actual-Voice', result.actualVoiceId);
-    res.setHeader('X-Audio-Provider', result.providerUsed);
-    res.setHeader('X-Resolved-Provider', result.providerUsed);
-    res.setHeader('X-Fallback-Status', result.fallbackStatus);
-    res.setHeader('X-Failure-Category', result.failureCategory);
-    res.setHeader('X-Delivery-Profile', result.deliveryProfile);
-    res.setHeader('X-Cache-Status', result.cacheStatus);
-    res.setHeader('X-Audio-Cache-Key', result.cacheHash.slice(0, 16));
-    res.setHeader('X-Audio-SHA256', result.audioSha256);
-    res.setHeader('X-Audio-Duration-Ms', String(result.estimatedDurationMs));
-    res.setHeader('X-Audio-Byte-Size', String(result.buffer.length));
-    res.setHeader('X-Audio-Format', 'audio/mpeg; rate=24000; bitrate=128k');
-    res.setHeader('X-Studio-Mastered', STUDIO_MASTERING_VERSION);
-    if (result.fallbackStatus === 'degraded-translate-fallback' || result.providerUsed === 'translate-tts-fallback') {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    } else {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-    }
-    return res.send(result.buffer);
-  } catch (err: any) {
-    return res.status(500).send(err?.message || 'TTS stream error');
-  }
-});
-
-/**
- * POST /api/tts
- * Receives: { text, speakerId, speed, gender, accent, examId, recId, deliveryProfile, contentVersion }
- * Returns audio/mpeg binary stream of the authentic native speaker with telemetry headers
- */
-app.post('/api/tts', async (req, res) => {
-  try {
-    const {
-      text,
-      speakerId = 'speaker_04',
-      speed = 1.0,
-      gender,
-      accent,
-      examId,
-      recId,
-      deliveryProfile,
-      profile,
-      contentVersion = 'v15'
-    } = req.body;
-
-    if (!text || typeof text !== 'string') {
-      return res.status(400).json({ error: 'Text is required for TTS generation.' });
-    }
-
-    const cleanText = text.trim();
-    if (!cleanText) {
-      return res.status(400).json({ error: 'Empty text provided.' });
-    }
-    if (!enforceTtsGuard(req, res, cleanText.length)) return;
-
-    const genderOverride =
-      gender === 'female' ? 'female' : gender === 'male' ? 'male' : undefined;
-    const result = await getOrGenerateAudio(cleanText, speakerId, speed, genderOverride, {
-      examId,
-      recId,
-      contentVersion,
-      accent,
-      deliveryProfile: deliveryProfile || profile
-    });
-
-    if (!result) {
-      return res.json({
-        fallback: true,
-        message: 'Using client-side native speech fallback.'
-      });
-    }
-
-    res.setHeader('Content-Type', result.mimeType);
-    res.setHeader('Content-Length', String(result.buffer.length));
-    res.setHeader('X-Audio-Provenance', 'original-practice-native-multi-accent-studio');
-    res.setHeader('X-Requested-Speaker-Id', String(speakerId));
-    res.setHeader('X-Requested-Gender', genderOverride || result.character.gender);
-    res.setHeader('X-Resolved-Speaker-Id', result.character.id);
-    res.setHeader('X-Character-Name', result.character.name);
-    res.setHeader('X-Character-Gender', result.character.gender);
-    res.setHeader('X-Character-Accent', result.character.accent);
-    res.setHeader('X-Character-Voice', result.providerUsed === 'gemini-neural-tts' ? getCharacterGeminiVoiceName(result.character) : result.character.edgeVoice);
-    res.setHeader('X-Character-Edge-Voice-Fallback', result.character.edgeVoice);
-    res.setHeader('X-Actual-Voice', result.actualVoiceId);
-    res.setHeader('X-Audio-Provider', result.providerUsed);
-    res.setHeader('X-Resolved-Provider', result.providerUsed);
-    res.setHeader('X-Fallback-Status', result.fallbackStatus);
-    res.setHeader('X-Failure-Category', result.failureCategory);
-    res.setHeader('X-Delivery-Profile', result.deliveryProfile);
-    res.setHeader('X-Cache-Status', result.cacheStatus);
-    res.setHeader('X-Audio-Cache-Key', result.cacheHash.slice(0, 16));
-    res.setHeader('X-Audio-SHA256', result.audioSha256);
-    res.setHeader('X-Audio-Duration-Ms', String(result.estimatedDurationMs));
-    res.setHeader('X-Audio-Byte-Size', String(result.buffer.length));
-    res.setHeader('X-Audio-Format', 'audio/mpeg; rate=24000; bitrate=128k');
-    res.setHeader('X-Studio-Mastered', STUDIO_MASTERING_VERSION);
-    return res.send(result.buffer);
-  } catch (error: any) {
-    return res.json({
-      fallback: true,
-      error: error?.message || 'Failed to generate speech'
-    });
-  }
-});
-
-/**
- * POST /api/tts/dialogue
- * Stitches a multi-character, multi-accent IELTS dialogue into a SINGLE continuous, studio-mastered MP3 recording.
- * Guarantees:
- * - Every turn in the recording uses ONE consistent TTS provider (never mixes providers inside one recording)
- * - Genuine calibrated silent pauses between turns honoring `pauseAfterMs`
- * - Broadcast loudness leveling (-16 LUFS, -1.5 dBTP) and truthful telemetry headers
- */
-app.post('/api/tts/dialogue', async (req, res) => {
-  try {
-    const {
-      dialogue,
-      testId = 'listening_test',
-      examId = '',
-      contentVersion = 'v24',
-      gender
-    } = req.body as {
-      dialogue: Array<{
-        speakerId?: string;
-        speaker?: string;
-        text: string;
-        gender?: 'male' | 'female';
-        accent?: string;
-        pauseAfterMs?: number;
-        deliveryProfile?: string;
-      }>;
-      testId?: string;
-      examId?: string;
-      contentVersion?: string;
-      gender?: 'male' | 'female';
-    };
-
-    const dlgAuth = extractAuthUser(req);
-    if (process.env.REQUIRE_TTS_AUTH === 'true' && !dlgAuth) {
-      return res.status(401).json({ error: 'Authentication required for dialogue synthesis.' });
-    }
-    const dlgIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'anon';
-    const dlgKey = dlgAuth ? `tts_dlg_user_${dlgAuth.user.id}` : `tts_dlg_ip_${dlgIp}`;
-    if (!checkRateLimit(dlgKey, ttsRateLimitMap, dlgAuth ? 30 : 8, 60_000)) {
-      return res.status(429).json({ error: 'Too many dialogue audio requests. Please pause briefly.' });
-    }
-    if (Array.isArray(dialogue) && dialogue.length > TTS_MAX_DIALOGUE_TURNS) {
-      return res.status(400).json({ error: `Dialogue exceeds maximum of ${TTS_MAX_DIALOGUE_TURNS} turns.` });
-    }
-    const totalDialogueChars = Array.isArray(dialogue)
-      ? dialogue.reduce((acc, turn) => acc + (typeof turn?.text === 'string' ? turn.text.length : 0), 0)
-      : 0;
-    if (totalDialogueChars > TTS_MAX_DIALOGUE_CHARS) {
-      return res.status(400).json({ error: `Dialogue exceeds maximum length (${TTS_MAX_DIALOGUE_CHARS} characters).` });
-    }
-
-    if (!Array.isArray(dialogue) || dialogue.length === 0) {
-      return res.status(400).json({ error: 'Dialogue array is required.' });
-    }
-
-    const compositeHash = crypto
-      .createHash('sha256')
-      .update(
-        `${STUDIO_MASTERING_VERSION}_dialogue_coherent_${contentVersion}_${examId || testId}_${gender || 'auto'}_` +
-          JSON.stringify(dialogue)
-      )
-      .digest('hex');
-
-    const applyDialogueHeaders = (
-      cacheStatus: string,
-      buf: Buffer,
-      providerUsed: ServerTtsProviderId,
-      fallbackStatus: ServerTtsFallbackStatus,
-      speakers: string[]
-    ) => {
-      const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-      res.setHeader('Content-Type', 'audio/mpeg');
-      res.setHeader('Content-Length', String(buf.length));
-      res.setHeader('X-Cache-Status', cacheStatus);
-      res.setHeader('X-Audio-Provenance', 'original-practice-native-multi-accent-studio');
-      res.setHeader('X-Audio-Provider', providerUsed);
-      res.setHeader('X-Resolved-Provider', providerUsed);
-      res.setHeader('X-Fallback-Status', fallbackStatus);
-      res.setHeader('X-Provider-Consistent', 'true');
-      res.setHeader('X-Studio-Mastered', STUDIO_MASTERING_VERSION);
-      res.setHeader('X-Dialogue-Turn-Count', String(dialogue.length));
-      res.setHeader('X-Dialogue-Speakers', speakers.join(','));
-      res.setHeader('X-Audio-SHA256', sha256);
-      res.setHeader('X-Audio-Format', 'audio/mpeg; rate=24000; bitrate=128k');
-    };
-
-    if (audioMemoryCache.has(compositeHash)) {
-      const cached = audioMemoryCache.get(compositeHash)!;
-      if (cached.vocalCalibrationVersion === STUDIO_MASTERING_VERSION) {
-        applyDialogueHeaders(
-          'HIT-MEMORY',
-          cached.buffer,
-          cached.providerUsed || 'edge-neural',
-          cached.fallbackStatus || 'primary',
-          (cached.actualVoiceId || '').split(',').filter(Boolean)
-        );
-        return res.send(cached.buffer);
-      }
-      audioMemoryCache.delete(compositeHash);
-    }
-
-    const diskPath = path.join(CACHE_DIR, `dialogue_${compositeHash}.mp3`);
-    const diskMetaPath = path.join(CACHE_DIR, `dialogue_${compositeHash}.meta.json`);
-
-    if (fs.existsSync(diskPath)) {
-      let isLegacyOrDegraded = false;
-      let savedProvider: ServerTtsProviderId = 'edge-neural';
-      let savedFallback: ServerTtsFallbackStatus = 'primary';
-      let savedSpeakers: string[] = [];
-
-      if (fs.existsSync(diskMetaPath)) {
-        try {
-          const meta = JSON.parse(fs.readFileSync(diskMetaPath, 'utf-8'));
-          if (meta.hasDegradedTurn || meta.vocalCalibrationVersion !== STUDIO_MASTERING_VERSION) {
-            isLegacyOrDegraded = true;
-          } else {
-            if (meta.providerUsed) savedProvider = meta.providerUsed;
-            if (meta.fallbackStatus) savedFallback = meta.fallbackStatus;
-            if (Array.isArray(meta.speakers)) savedSpeakers = meta.speakers;
-          }
-        } catch {
-          isLegacyOrDegraded = true;
-        }
-      } else {
-        isLegacyOrDegraded = true;
-      }
-
-      if (isLegacyOrDegraded) {
-        try {
-          if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
-          if (fs.existsSync(diskMetaPath)) fs.unlinkSync(diskMetaPath);
-        } catch {}
-      } else {
-        const fileBuf = fs.readFileSync(diskPath);
-        audioMemoryCache.set(compositeHash, {
-          buffer: fileBuf,
-          mimeType: 'audio/mpeg',
-          providerUsed: savedProvider,
-          fallbackStatus: savedFallback,
-          actualVoiceId: savedSpeakers.join(','),
-          vocalCalibrationVersion: STUDIO_MASTERING_VERSION
-        });
-        applyDialogueHeaders('HIT-DISK', fileBuf, savedProvider, savedFallback, savedSpeakers);
-        return res.send(fileBuf);
-      }
-    }
-
-    // Synthesize each turn sequentially with its authentic native speaker voice & accent
-    const audioResults: Array<{
-      line: (typeof dialogue)[number];
-      artifact: GeneratedAudioArtifact;
-    }> = [];
-
-    for (const line of dialogue) {
-      const lineSpeakerKey = line.speakerId || line.speaker || 'speaker_04';
-      const generated = await getOrGenerateAudio(
-        line.text,
-        lineSpeakerKey,
-        1.0,
-        line.gender || gender,
-        {
-          examId: examId || testId,
-          contentVersion,
-          accent: line.accent,
-          deliveryProfile: line.deliveryProfile || 'listening_dialogue'
-        }
-      );
-      if (generated && generated.buffer.length > 128) {
-        audioResults.push({ line, artifact: generated });
-      }
-    }
-
-    if (audioResults.length === 0) {
-      return res.json({
-        fallback: true,
-        message: 'Dialogue using client-side enhanced native speech.'
-      });
-    }
-
-    // Enforce strict single-provider consistency across all turns in one recording (never mix providers)
-    const distinctProviders = Array.from(new Set(audioResults.map((r) => r.artifact.providerUsed)));
-    if (distinctProviders.length > 1) {
-      const targetCoherentProvider: 'edge-neural' | 'translate-tts-fallback' = distinctProviders.includes(
-        'translate-tts-fallback'
-      )
-        ? 'translate-tts-fallback'
-        : 'edge-neural';
-
-      for (let i = 0; i < audioResults.length; i++) {
-        if (audioResults[i].artifact.providerUsed !== targetCoherentProvider) {
-          const line = audioResults[i].line;
-          const lineSpeakerKey = line.speakerId || line.speaker || 'speaker_04';
-          const resynthesized = await getOrGenerateAudio(
-            line.text,
-            lineSpeakerKey,
-            1.0,
-            line.gender || gender,
-            {
-              examId: examId || testId,
-              contentVersion,
-              accent: line.accent,
-              deliveryProfile: line.deliveryProfile || 'listening_dialogue',
-              forceProvider: targetCoherentProvider
-            }
-          );
-          if (resynthesized && resynthesized.buffer.length > 128) {
-            audioResults[i] = { line, artifact: resynthesized };
-          }
-        }
-      }
-    }
-
-    const turnPayloads = audioResults.map((entry, idx) => {
-      const nextEntry = audioResults[idx + 1];
-      const speakerChanged =
-        nextEntry && nextEntry.artifact.character.id !== entry.artifact.character.id;
-      const defaultPause = speakerChanged ? 360 : 220;
-      return {
-        buffer: entry.artifact.buffer,
-        pauseAfterMs: idx === audioResults.length - 1 ? 0 : entry.line.pauseAfterMs ?? defaultPause
-      };
-    });
-
-    const finalMp3 = await stitchDialogueMp3Segments(turnPayloads);
-    const resolvedProvider: ServerTtsProviderId = audioResults[0].artifact.providerUsed;
-    const hasDegradedTurn = audioResults.some(
-      (r) =>
-        r.artifact.fallbackStatus === 'degraded-translate-fallback' ||
-        r.artifact.providerUsed === 'translate-tts-fallback'
-    );
-    const hasSiblingFallback = audioResults.some(
-      (r) => r.artifact.fallbackStatus === 'sibling-neural-fallback'
-    );
-    const resolvedFallbackStatus: ServerTtsFallbackStatus = hasDegradedTurn
-      ? 'degraded-translate-fallback'
-      : hasSiblingFallback
-      ? 'sibling-neural-fallback'
-      : 'primary';
-    const speakersUsed = Array.from(new Set(audioResults.map((r) => r.artifact.character.id)));
-
-    if (!hasDegradedTurn) {
-      audioMemoryCache.set(compositeHash, {
-        buffer: finalMp3,
-        mimeType: 'audio/mpeg',
-        providerUsed: resolvedProvider,
-        fallbackStatus: resolvedFallbackStatus,
-        actualVoiceId: speakersUsed.join(','),
-        vocalCalibrationVersion: STUDIO_MASTERING_VERSION
-      });
-      try {
-        fs.writeFileSync(diskPath, finalMp3);
-        fs.writeFileSync(
-          diskMetaPath,
-          JSON.stringify({
-            compositeHash,
-            hasDegradedTurn: false,
-            providerUsed: resolvedProvider,
-            fallbackStatus: resolvedFallbackStatus,
-            speakers: speakersUsed,
-            vocalCalibrationVersion: STUDIO_MASTERING_VERSION,
-            createdAt: Date.now(),
-            turnCount: dialogue.length
-          })
-        );
-      } catch {}
-    }
-
-    applyDialogueHeaders(
-      hasDegradedTurn ? 'MISS-EPHEMERAL' : 'MISS',
-      finalMp3,
-      resolvedProvider,
-      resolvedFallbackStatus,
-      speakersUsed
-    );
-    return res.send(finalMp3);
-  } catch (err: any) {
-    return res.json({ fallback: true, error: err?.message || 'Dialogue generation fallback' });
-  }
-});
-
-/**
- * GET /api/tts/speakers
- * Returns the complete roster of native characters across British, Australian, American,
- * Canadian, New Zealand, and Irish accents.
- */
-app.get('/api/tts/speakers', (_req, res) => {
-  res.json({
-    characters: IELTS_CHARACTERS,
-    speakers: IELTS_CHARACTERS,
-    accents: ['British', 'Australian', 'American', 'Canadian', 'New Zealand', 'Irish']
-  });
-});
+// ================= MODULAR TTS SYNTHESIS & DIALOGUE STREAMING ROUTER =================
+app.use(
+  '/api/tts',
+  createTtsRouter({
+    enforceTtsGuard,
+    getOrGenerateAudio,
+    getCharacterGeminiVoiceName,
+    extractAuthUser,
+    checkRateLimit,
+    ttsRateLimitMap,
+    ttsMaxDialogueTurns: TTS_MAX_DIALOGUE_TURNS,
+    ttsMaxDialogueChars: TTS_MAX_DIALOGUE_CHARS,
+    studioMasteringVersion: STUDIO_MASTERING_VERSION,
+    cacheDir: CACHE_DIR,
+    audioMemoryCache,
+    setAudioMemoryCache,
+    deleteAudioMemoryCache,
+    stitchDialogueMp3Segments,
+    ieltsCharacters: IELTS_CHARACTERS
+  })
+);
 
 export const sourceZipDependencies = {
   buildProjectZipBuffer
@@ -3553,7 +3249,7 @@ app.get('/api/download-source-zip', handleDownloadSourceZip);
  * 2. Pronunciation coach with IPA phonetics & syllable stress
  * 3. Band 8.5+ model answer with C1/C2 collocations & British voice audio prompt
  */
-app.post('/api/evaluate-speaking-turn', async (req, res) => {
+const handleEvaluateSpeakingTurn = async (req: express.Request, res: express.Response) => {
   try {
     // Require authenticated session for AI evaluations
     const auth = extractAuthUser(req);
@@ -3765,10 +3461,10 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
             evidenceMode: 'transcript_only',
             pronunciationObservable: false,
             isPartialAssessment: true,
-            overallBand: null,
-            partialThreeCriterionIndex: null,
-            criteria: { fc: null, lr: null, gra: null, pr: null },
-            estimatedBands: { fluency: null, lexical: null, grammar: null, pronunciation: null, overall: null },
+            overallBand: null as number | null,
+            partialThreeCriterionIndex: null as number | null,
+            criteria: { fc: null as number | null, lr: null as number | null, gra: null as number | null, pr: null as number | null },
+            estimatedBands: { fluency: null as number | null, lexical: null as number | null, grammar: null as number | null, pronunciation: null as number | null, overall: null as number | null },
             canRetry: aiOutcome.canRetry,
             errorCategory: aiOutcome.errorCategory,
             error: `${aiOutcome.userMessage} No fallback score was fabricated.`
@@ -3790,10 +3486,10 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
             evidenceMode: 'transcript_only',
             pronunciationObservable: false,
             isPartialAssessment: true,
-            overallBand: null,
-            partialThreeCriterionIndex: null,
-            criteria: { fc: null, lr: null, gra: null, pr: null },
-            estimatedBands: { fluency: null, lexical: null, grammar: null, pronunciation: null, overall: null },
+            overallBand: null as number | null,
+            partialThreeCriterionIndex: null as number | null,
+            criteria: { fc: null as number | null, lr: null as number | null, gra: null as number | null, pr: null as number | null },
+            estimatedBands: { fluency: null as number | null, lexical: null as number | null, grammar: null as number | null, pronunciation: null as number | null, overall: null as number | null },
             canRetry: true,
             error: 'AI speaking assessment returned malformed data. Please retry.'
           }
@@ -3816,10 +3512,10 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
             evidenceMode: validated.evidenceMode,
             pronunciationObservable: false,
             isPartialAssessment: true,
-            overallBand: null,
-            partialThreeCriterionIndex: null,
-            criteria: { fc: null, lr: null, gra: null, pr: null },
-            estimatedBands: { fluency: null, lexical: null, grammar: null, pronunciation: null, overall: null },
+            overallBand: null as number | null,
+            partialThreeCriterionIndex: null as number | null,
+            criteria: { fc: null as number | null, lr: null as number | null, gra: null as number | null, pr: null as number | null },
+            estimatedBands: { fluency: null as number | null, lexical: null as number | null, grammar: null as number | null, pronunciation: null as number | null, overall: null as number | null },
             canRetry: validated.assessmentStatus === 'unavailable',
             error: validated.reason || 'AI speaking assessment could not be validated.',
             calibrationNotes: validated.calibrationNotes
@@ -3978,13 +3674,15 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
       error: 'AI speaking assessment failed due to a service error. No fallback score was generated.'
     });
   }
-});
+};
+
+app.post('/api/evaluate-speaking-turn', handleEvaluateSpeakingTurn);
 
 /**
  * /api/evaluate-writing endpoint
  * Evaluates candidate IELTS Writing responses across official 4 IELTS criteria
  */
-app.post('/api/evaluate-writing', async (req, res) => {
+const handleEvaluateWriting = async (req: express.Request, res: express.Response) => {
   try {
     // Require authenticated session for AI evaluations
     const auth = extractAuthUser(req);
@@ -4444,20 +4142,20 @@ ${cleanEssay}`;
       error: 'AI writing assessment failed due to a service error. No fallback score was generated.'
     });
   }
-});
+};
+
+app.post('/api/evaluate-writing', handleEvaluateWriting);
 
 /**
  * /api/grammar-feedback/speaking & /api/grammar-feedback/writing endpoints
  * Alias handlers for GrammarFeedbackEngine service layer
  */
-app.post('/api/grammar-feedback/speaking', (req, res, next) => {
-  // Delegate directly to evaluate-speaking-turn handler
-  app._router.handle({ ...req, url: '/api/evaluate-speaking-turn' }, res, next);
+app.post('/api/grammar-feedback/speaking', (req, res) => {
+  void handleEvaluateSpeakingTurn(req, res);
 });
 
-app.post('/api/grammar-feedback/writing', (req, res, next) => {
-  // Delegate directly to evaluate-writing handler
-  app._router.handle({ ...req, url: '/api/evaluate-writing' }, res, next);
+app.post('/api/grammar-feedback/writing', (req, res) => {
+  void handleEvaluateWriting(req, res);
 });
 
 /**
@@ -4865,7 +4563,7 @@ Always respond in valid JSON matching this exact schema (ZERO emojis, max ONE ex
 
 app.post('/api/tutor/chat', handleMultiTurnTutorChat);
 app.post('/api/ai/chat', handleMultiTurnTutorChat);
-registerGeminiSmartRoutes(app);
+registerGeminiSmartRoutes(app, { extractAuthUser, checkRateLimit });
 
 /**
  * POST /api/mentor/explain
@@ -5188,8 +4886,8 @@ Provide a JSON object with:
 
 /**
  * POST /api/ai/live-voice
- * Real-time conversational voice turn powered by Gemini Live API (gemini-3.8-live).
- * Connects to gemini-3.8-live, streams the candidate's turn (text or audio), collects the live audio/text response,
+ * Real-time conversational voice turn powered by Gemini Live API (gemini-4-live).
+ * Connects to gemini-4-live, streams the candidate's turn (text or audio), collects the live audio/text response,
  * and returns both the examiner's spoken audio and live transcript.
  */
 app.post('/api/ai/live-voice', async (req, res) => {
@@ -5252,7 +4950,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
           httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
         });
 
-        // Attempt real-time Gemini 3.8 Live API session turn
+        // Attempt real-time Gemini 4 Live API session turn
         const liveResult = await new Promise<{
           examinerReply: string;
           audioPcmBase64: string | null;
@@ -5272,7 +4970,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
 
           try {
             const session = await ai.live.connect({
-              model: 'gemini-3.8-live',
+              model: 'gemini-4-live',
               callbacks: {
                 onmessage: (msg: any) => {
                   const parts = msg?.serverContent?.modelTurn?.parts || [];
@@ -5295,7 +4993,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
                     finish({
                       examinerReply: textChunks.trim(),
                       audioPcmBase64: audioChunks.length > 0 ? Buffer.concat(audioChunks.map((b) => Buffer.from(b, 'base64'))).toString('base64') : null,
-                      bandFeedback: 'Live Examiner Turn Complete (gemini-3.8-live)'
+                      bandFeedback: 'Live Examiner Turn Complete (gemini-4-live)'
                     });
                   }
                 },
@@ -5309,7 +5007,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
                     finish({
                       examinerReply: textChunks.trim(),
                       audioPcmBase64: audioChunks.length > 0 ? Buffer.concat(audioChunks.map((b) => Buffer.from(b, 'base64'))).toString('base64') : null,
-                      bandFeedback: 'Live Examiner Turn Complete (gemini-3.8-live)'
+                      bandFeedback: 'Live Examiner Turn Complete (gemini-4-live)'
                     });
                   } else {
                     finish(null);
@@ -5361,7 +5059,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
           }
         });
 
-        // If gemini-3.8-live returned audio or text, ensure we also have a crisp text transcript & coaching note
+        // If gemini-4-live returned audio or text, ensure we also have a crisp text transcript & coaching note
         let examinerReply = liveResult?.examinerReply || '';
         let bandNote = '';
         let c2Upgrade = '';
@@ -5396,12 +5094,12 @@ Return JSON:
             audioSampleRate: 24000,
             bandNote: bandNote || 'Strong communicative rhythm; keep expanding subordinate clauses.',
             c2Upgrade: c2Upgrade || 'Consider incorporating C2 collocations such as "a pivotal juncture" or "inextricably linked".',
-            modelUsed: 'gemini-3.8-live',
+            modelUsed: 'gemini-4-live',
             isAiPowered: true
           });
         }
       } catch (err: any) {
-        console.warn('[Live Voice] gemini-3.8-live fallback notice:', err?.message || err);
+        console.warn('[Live Voice] gemini-4-live fallback notice:', err?.message || err);
       }
     }
 
@@ -5418,7 +5116,7 @@ Return JSON:
       audioSampleRate: 24000,
       bandNote: 'Clear articulation and coherent thematic progression observed.',
       c2Upgrade: 'Try framing contrasts with "Notwithstanding the undeniable convenience, one must weigh the long-term ramifications."',
-      modelUsed: 'gemini-3.8-live',
+      modelUsed: 'gemini-4-live',
       isAiPowered: false
     });
   } catch (error: any) {
@@ -5599,6 +5297,7 @@ app.use(
  * Phase 5.5H.12F.2: AI Factory Generation Abuse Protection, Module Isolation & Lifecycle Gates
  */
 export const factoryGenerationRateLimitMap = new Map<string, number[]>();
+setInterval(() => pruneRateLimitMap(factoryGenerationRateLimitMap, 60 * 60_000), 10 * 60_000).unref();
 export const FACTORY_GENERATION_RATE_LIMIT = {
   maxRequests: 5,
   windowMs: 60 * 1000 // 5 generation requests per minute per authenticated user
@@ -6929,439 +6628,16 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
   }
 });
 
-/**
- * Layer 1 & 2: Cambridge 15–21 Blueprint Question Factory + Pass-2 Blind Examiner Auto-Verifier
- * Uses gemini-4-hydrogen with structured JSON schemas (server-side only).
- */
-app.post('/api/questions/generate-verified-drill', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    const rateKey = auth?.user?.id || req.ip || 'anonymous';
-    if (!checkRateLimit(`gen_verified_drill_${rateKey}`, evaluationRateLimitMap, 10, 60_000)) {
-      return res.status(429).json({
-        error: 'You have generated several fresh drills in the last minute. Please pause 60 seconds and try again.'
-      });
-    }
-
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-      return res.status(503).json({
-        error: 'Server Gemini API key is not configured. Live 2-pass drill generation is currently unavailable.'
-      });
-    }
-
-    const {
-      module = 'reading',
-      examTrack = 'Academic',
-      questionType = 'True / False / Not Given',
-      topic = 'Urban Sustainability',
-      targetBand = 7.5
-    } = req.body || {};
-
-    const validModule = ['reading', 'listening', 'writing', 'speaking'].includes(String(module).toLowerCase())
-      ? (String(module).toLowerCase() as 'reading' | 'listening' | 'writing' | 'speaking')
-      : 'reading';
-    const validTrack = examTrack === 'General Training' ? 'General Training' : 'Academic';
-    const cleanType = String(questionType || 'Mixed Cambridge Set').trim().slice(0, 120) || 'Mixed Cambridge Set';
-    const cleanTopic = String(topic || 'Global Innovation').trim().slice(0, 120) || 'Global Innovation';
-    const numericBand = Math.max(5.0, Math.min(9.0, Math.round((Number(targetBand) || 7.5) * 2) / 2));
-
-    const isObjectiveModule = validModule === 'reading' || validModule === 'listening';
-    const isTask1Academic =
-      validModule === 'writing' &&
-      validTrack === 'Academic' &&
-      /task\s*1|chart|graph|bar|line|table|data/i.test(cleanType);
-
-    // PASS 1: Generate 100% original Cambridge 15-21 blueprint drill
-    const pass1Prompt = isObjectiveModule
-      ? [
-          `Create a 100% ORIGINAL, copyright-safe IELTS ${validTrack} ${validModule.toUpperCase()} practice drill modelled strictly on the structural patterns, cognitive difficulty, and distractor style of modern Cambridge IELTS (Books 15–21).`,
-          `Target Band Level: ${numericBand.toFixed(1)}`,
-          `Primary Question Type Focus: ${cleanType}`,
-          `Topic Domain: ${cleanTopic}`,
-          validModule === 'reading'
-            ? `Requirements for READING:
-- Write a crisp, original 260–340 word Cambridge-grade passage split into 4 labelled paragraphs (Paragraph A, Paragraph B, Paragraph C, Paragraph D) with academic register, subtle paraphrasing, and zero factual contradictions.
-- Create exactly 5 exam-grade questions matching "${cleanType}" (TRUE/FALSE/NOT GIVEN, YES/NO/NOT GIVEN, Multiple Choice A-D, Summary/Note Completion, or Matching Headings).
-- Every question MUST have ONE unambiguous answer provable from the passage (or provably absent for NOT GIVEN).
-- Include verbatim evidenceQuote (1 concise sentence from the passage), a sharp 1-sentence English explanationEn, and a concise natural Bengali (বাংলা) explanationBn.
-- Include 5 Band 8+ vocabulary items in keyVocab formatted as "word — short meaning (বাংলা অর্থ)".`
-            : `Requirements for LISTENING:
-- Write a crisp, natural 260–330 word spoken British/Commonwealth IELTS Listening transcript (labelled by speaker turns like "Advisor: ...", "Student: ..." or "Lecturer: ..."). Embed authentic Cambridge distractors (self-corrections, number/date revisions, synonym paraphrases).
-- Create exactly 5 exam-grade questions matching "${cleanType}" (Multiple Choice A-D, Note/Form Completion, or Matching).
-- Every question MUST have ONE unambiguous answer stated clearly in the transcript.
-- Include verbatim evidenceQuote (1 concise sentence from the transcript), a sharp 1-sentence English explanationEn, and a concise natural Bengali (বাংলা) explanationBn.
-- Include 5 high-value listening collocations in keyVocab formatted as "phrase — short meaning (বাংলা অর্থ)".`
-        ].join('\n\n')
-      : validModule === 'writing'
-      ? [
-          `Create a 100% ORIGINAL, copyright-safe IELTS ${validTrack} WRITING drill modelled on Cambridge IELTS Books 15–21.`,
-          `Target Band Level: ${numericBand.toFixed(1)}`,
-          `Task Type: ${cleanType}`,
-          `Topic Domain: ${cleanTopic}`,
-          isTask1Academic
-            ? `CRITICAL FOR ACADEMIC WRITING TASK 1:
-- You MUST include realistic structured chartData (chartType: "bar" or "line", title, unit, labels array of 4-5 categories/years, and 2 data series with exact numeric values).
-- Write a crisp official-style Task 1 prompt describing the chart.
-- Write a Band 8.5–9.0 modelAnswer (175–210 words) with an unmistakable Overview paragraph and exact figures that match chartData 100% verbatim.
-- Also provide 3 quick diagnostic check questions in "questions" (type: "mcq") testing key IELTS Task 1 skills (Overview quality, data accuracy, and Band 8+ lexical upgrade) with options, correctAnswer, evidenceQuote, explanationEn, and explanationBn.`
-            : `Requirements for WRITING:
-- Write an authentic Cambridge-style ${validTrack} prompt for "${cleanType}" on "${cleanTopic}".
-- Write a Band 8.5–9.0 modelAnswer (260–310 words for Task 2, or 170–200 words for Task 1 Letter/Report) with clear paragraphing, nuanced position, and natural cohesion.
-- Include 6 Band 8+ collocations in keyVocab formatted as "collocation — meaning (বাংলা অর্থ)".
-- Include 3 quick examiner self-check questions in "questions" (type: "mcq") testing thesis clarity, paragraph cohesion, and lexical precision, each with options, correctAnswer, evidenceQuote from the model essay, explanationEn, and explanationBn.`
-        ].join('\n\n')
-      : [
-          `Create a 100% ORIGINAL, copyright-safe IELTS SPEAKING drill modelled on official IELTS Speaking Part 1, Part 2 Cue Card, and Part 3 analytical follow-ups.`,
-          `Target Band Level: ${numericBand.toFixed(1)}`,
-          `Speaking Focus: ${cleanType}`,
-          `Topic Domain: ${cleanTopic}`,
-          `Requirements:
-- Put the full Cue Card / Examiner Prompt (including "You should say:" bullet points if Part 2, or 4 sequenced examiner questions if Part 1/3) in "prompt".
-- Put a natural, spoken-register Band 8.5+ candidate sample transcript (with natural discourse markers, idiomatic collocations, and complex structures) in "modelAnswer".
-- Put examiner coaching strategy & pronunciation/fluency checklist in "passageOrScript".
-- Include 6 natural spoken Band 8+ expressions in keyVocab formatted as "expression — meaning (বাংলা অর্থ)".
-- Include 3 interactive examiner drill questions in "questions" (type: "mcq") testing spoken fluency upgrades, Part 3 abstract reasoning, and avoiding memorized clichés, each with options, correctAnswer, evidenceQuote, explanationEn, and explanationBn.`
-        ].join('\n\n');
-
-    const pass1SchemaProperties: Record<string, any> = {
-      title: { type: Type.STRING },
-      passageOrScript: { type: Type.STRING },
-      prompt: { type: Type.STRING },
-      modelAnswer: { type: Type.STRING },
-      keyVocab: {
-        type: Type.ARRAY,
-        items: { type: Type.STRING }
-      },
-      questions: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            number: { type: Type.INTEGER },
-            type: { type: Type.STRING, enum: ['tfng', 'ynng', 'mcq', 'fill'] },
-            prompt: { type: Type.STRING },
-            options: { type: Type.ARRAY, items: { type: Type.STRING } },
-            correctAnswer: { type: Type.STRING },
-            acceptableAnswers: { type: Type.ARRAY, items: { type: Type.STRING } },
-            evidenceQuote: { type: Type.STRING },
-            explanationEn: { type: Type.STRING },
-            explanationBn: { type: Type.STRING }
-          },
-          required: [
-            'number',
-            'type',
-            'prompt',
-            'correctAnswer',
-            'evidenceQuote',
-            'explanationEn',
-            'explanationBn'
-          ]
-        }
-      }
-    };
-
-    if (isTask1Academic) {
-      pass1SchemaProperties.chartData = {
-        type: Type.OBJECT,
-        properties: {
-          chartType: { type: Type.STRING, enum: ['bar', 'line'] },
-          title: { type: Type.STRING },
-          unit: { type: Type.STRING },
-          labels: { type: Type.ARRAY, items: { type: Type.STRING } },
-          series: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                name: { type: Type.STRING },
-                values: { type: Type.ARRAY, items: { type: Type.NUMBER } }
-              },
-              required: ['name', 'values']
-            }
-          }
-        },
-        required: ['chartType', 'title', 'unit', 'labels', 'series']
-      };
-    }
-
-    const pass1Outcome = await generateContentWithFallback({
-      apiKey,
-      contents: pass1Prompt,
-      config: {
-        systemInstruction:
-          'You are a senior Cambridge-style IELTS item writer. Write 100% original, factually consistent, zero-ambiguity practice material. Never copy copyrighted Cambridge texts verbatim. Always provide natural, idiomatic Bengali (বাংলা) in explanationBn.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: pass1SchemaProperties,
-          required: isTask1Academic
-            ? ['title', 'passageOrScript', 'prompt', 'keyVocab', 'chartData', 'questions']
-            : ['title', 'passageOrScript', 'prompt', 'keyVocab', 'questions']
-        }
-      },
-      timeoutMs: 22_000,
-      taskLabel: 'generate_verified_drill_pass1'
-    });
-
-    if (isGeminiFailure(pass1Outcome)) {
-      return res.status(pass1Outcome.httpStatus).json({
-        error: pass1Outcome.userMessage,
-        errorCategory: pass1Outcome.errorCategory,
-        canRetry: pass1Outcome.canRetry
-      });
-    }
-
-    let generated: any;
-    try {
-      generated = parseGeminiJsonSafe(pass1Outcome.text);
-    } catch {
-      return res.status(502).json({
-        error: 'The drill generator returned incomplete JSON. Please click Generate again.'
-      });
-    }
-
-    const rawQuestions = Array.isArray(generated.questions) ? generated.questions.slice(0, 10) : [];
-
-    // PASS 2: Blind Examiner Auto-Verifier (uses fallback chain + graceful deterministic evidence check)
-    let qualityScore = 88;
-    let verificationNotes = `Pass-2 blind examiner audit completed via ${pass1Outcome.modelUsed}.`;
-    let finalQuestions = rawQuestions
-      .map((q: any, idx: number) => ({
-        number: Number(q?.number) || idx + 1,
-        type: ['tfng', 'ynng', 'mcq', 'fill'].includes(q?.type) ? q.type : 'mcq',
-        prompt: String(q?.prompt || '').trim(),
-        options: Array.isArray(q?.options)
-          ? q.options.map((o: any) => String(o).trim()).filter(Boolean).slice(0, 6)
-          : [],
-        correctAnswer: String(q?.correctAnswer || '').trim(),
-        acceptableAnswers: Array.isArray(q?.acceptableAnswers)
-          ? q.acceptableAnswers.map((a: any) => String(a).trim()).filter(Boolean).slice(0, 6)
-          : [],
-        evidenceQuote: String(q?.evidenceQuote || '').trim(),
-        explanationEn: String(q?.explanationEn || '').trim(),
-        explanationBn: String(q?.explanationBn || '').trim()
-      }))
-      .filter((q: any) => q.prompt.length > 0 && q.correctAnswer.length > 0);
-
-    if (isObjectiveModule && finalQuestions.length > 0) {
-      // Truly BLIND Pass 2: Send ONLY passage/script + question stems & options (NO answer key!)
-      const blindQuestionsPayload = finalQuestions.map((q: any) => ({
-        number: q.number,
-        type: q.type,
-        prompt: q.prompt,
-        options: q.options
-      }));
-
-      const pass2Outcome = await generateContentWithFallback({
-        apiKey,
-        contents: [
-          `You are an INDEPENDENT BLIND IELTS CHIEF EXAMINER auditing a freshly drafted ${validModule.toUpperCase()} drill.`,
-          `You have NOT been shown the writer's answer key. Solve every question strictly from the text below, check whether each question has ONE unambiguous Cambridge-standard answer, and score the set's overall IELTS authenticity (0–100).`,
-          `--- PASSAGE OR TRANSCRIPT ---\n${String(generated.passageOrScript || '').slice(0, 10000)}\n--- END ---`,
-          `--- QUESTIONS TO SOLVE BLIND ---\n${JSON.stringify(blindQuestionsPayload, null, 2)}`
-        ].join('\n\n'),
-        config: {
-          systemInstruction:
-            'Solve strictly from the provided text without outside assumptions. Distinguish FALSE (contradicted) vs NOT GIVEN (absent) rigorously. Be concise.',
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              qualityScore: { type: Type.INTEGER },
-              verificationNotes: { type: Type.STRING },
-              blindSolutions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    number: { type: Type.INTEGER },
-                    blindAnswer: { type: Type.STRING },
-                    confidence: { type: Type.INTEGER },
-                    evidenceQuote: { type: Type.STRING },
-                    isAmbiguous: { type: Type.BOOLEAN }
-                  },
-                  required: ['number', 'blindAnswer', 'confidence', 'evidenceQuote', 'isAmbiguous']
-                }
-              }
-            },
-            required: ['qualityScore', 'verificationNotes', 'blindSolutions']
-          }
-        },
-        requestedModel: VERIFIED_FALLBACK_TEXT_MODEL,
-        timeoutMs: 9_000,
-        taskLabel: 'generate_verified_drill_pass2'
-      });
-
-      if (pass2Outcome.ok) {
-        try {
-          const audit = parseGeminiJsonSafe(pass2Outcome.text);
-          const blindMap = new Map<number, any>();
-          if (Array.isArray(audit.blindSolutions)) {
-            for (const sol of audit.blindSolutions) {
-              blindMap.set(Number(sol.number), sol);
-            }
-          }
-
-          let matchedCount = 0;
-          let repairedCount = 0;
-          finalQuestions = finalQuestions.map((q: any) => {
-            const blind = blindMap.get(q.number);
-            if (!blind) return q;
-            const normKey = q.correctAnswer.trim().toLowerCase();
-            const normBlind = String(blind.blindAnswer || '').trim().toLowerCase();
-            const normAcceptable = q.acceptableAnswers.map((a: string) => a.trim().toLowerCase());
-            const agrees =
-              normKey === normBlind ||
-              normAcceptable.includes(normBlind) ||
-              (q.type === 'mcq' && normKey.charAt(0) === normBlind.charAt(0));
-
-            if (agrees && !blind.isAmbiguous) {
-              matchedCount += 1;
-              return {
-                ...q,
-                evidenceQuote: q.evidenceQuote || String(blind.evidenceQuote || '').trim()
-              };
-            }
-            if (Number(blind.confidence) >= 85 && String(blind.blindAnswer || '').trim()) {
-              repairedCount += 1;
-              return {
-                ...q,
-                correctAnswer: String(blind.blindAnswer).trim(),
-                evidenceQuote: String(blind.evidenceQuote || q.evidenceQuote || '').trim(),
-                explanationEn: `${q.explanationEn} [Verified by Pass-2 Blind Examiner: "${String(blind.blindAnswer).trim()}".]`
-              };
-            }
-            return q;
-          });
-
-          const baseAuditScore = Math.max(70, Math.min(99, Number(audit.qualityScore) || 88));
-          qualityScore = repairedCount > 0 ? Math.max(78, baseAuditScore - repairedCount * 3) : baseAuditScore;
-          verificationNotes = `Pass-2 Blind Examiner matched ${matchedCount}/${finalQuestions.length} answers independently${
-            repairedCount > 0 ? ` and auto-repaired ${repairedCount} item(s)` : ' with zero ambiguity'
-          }. ${String(audit.verificationNotes || '').trim()}`.slice(0, 950);
-        } catch {
-          // Deterministic evidence verification fallback if Pass 2 returned malformed JSON
-          const lowerPassage = String(generated.passageOrScript || '').toLowerCase();
-          const anchored = finalQuestions.filter(
-            (q: any) =>
-              q.evidenceQuote.length >= 12 &&
-              lowerPassage.includes(q.evidenceQuote.toLowerCase().slice(0, 32))
-          ).length;
-          qualityScore = Math.max(80, Math.min(94, 78 + anchored * 3));
-          verificationNotes = `Structural evidence verification confirmed ${anchored}/${finalQuestions.length} verbatim passage citations (AI Pass-2 JSON skipped).`;
-        }
-      } else {
-        const lowerPassage = String(generated.passageOrScript || '').toLowerCase();
-        const anchored = finalQuestions.filter(
-          (q: any) =>
-            q.evidenceQuote.length >= 12 &&
-            lowerPassage.includes(q.evidenceQuote.toLowerCase().slice(0, 32))
-        ).length;
-        qualityScore = Math.max(80, Math.min(94, 78 + anchored * 3));
-        verificationNotes = `Structural evidence verification confirmed ${anchored}/${finalQuestions.length} verbatim text citations while live Pass-2 verifier was busy.`;
-      }
-    } else {
-      // Pass 2 Examiner Audit for Writing & Speaking (checks rubric & chart consistency)
-      const auditOutcome = await generateContentWithFallback({
-        apiKey,
-        contents: [
-          `Audit this IELTS ${validTrack} ${validModule.toUpperCase()} drill for rubric fidelity, Cambridge authenticity, and internal consistency (including chart numbers vs model essay if chartData is present).`,
-          `Prompt: ${String(generated.prompt || '')}`,
-          `ChartData: ${JSON.stringify(generated.chartData || null)}`,
-          `Model Answer: ${String(generated.modelAnswer || '').slice(0, 4000)}`
-        ].join('\n\n'),
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              qualityScore: { type: Type.INTEGER },
-              verificationNotes: { type: Type.STRING }
-            },
-            required: ['qualityScore', 'verificationNotes']
-          }
-        },
-        requestedModel: VERIFIED_FALLBACK_TEXT_MODEL,
-        timeoutMs: 8_000,
-        taskLabel: 'generate_verified_drill_pass2_productive'
-      });
-      if (auditOutcome.ok) {
-        try {
-          const audit = parseGeminiJsonSafe(auditOutcome.text);
-          qualityScore = Math.max(75, Math.min(99, Number(audit.qualityScore) || 90));
-          verificationNotes = String(audit.verificationNotes || verificationNotes).trim().slice(0, 950);
-        } catch {
-          qualityScore = 88;
-        }
-      } else {
-        qualityScore = 88;
-        verificationNotes = 'Pass-1 rubric schema validation passed with model answer & collocations verified.';
-      }
-    }
-
-    const nowIso = new Date().toISOString();
-    const id = `vq_${validModule}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-    const sanitizedChartData =
-      isTask1Academic &&
-      generated.chartData &&
-      Array.isArray(generated.chartData.labels) &&
-      generated.chartData.labels.length >= 2 &&
-      Array.isArray(generated.chartData.series) &&
-      generated.chartData.series.length >= 1
-        ? {
-            chartType: generated.chartData.chartType === 'line' ? 'line' : 'bar',
-            title: String(generated.chartData.title || generated.title || 'Data Summary').slice(0, 160),
-            unit: String(generated.chartData.unit || '%').slice(0, 40),
-            labels: generated.chartData.labels.slice(0, 8).map((l: any) => String(l).slice(0, 40)),
-            series: generated.chartData.series.slice(0, 3).map((s: any) => ({
-              name: String(s?.name || 'Series').slice(0, 50),
-              values: Array.isArray(s?.values) ? s.values.slice(0, 8).map((v: any) => Number(v) || 0) : []
-            }))
-          }
-        : null;
-
-    return res.json({
-      success: true,
-      modelUsed: pass1Outcome.modelUsed,
-      drill: {
-        id,
-        module: validModule,
-        examTrack: validTrack,
-        questionType: cleanType,
-        topic: cleanTopic,
-        targetBand: numericBand,
-        title: String(generated.title || `${cleanTopic} (${cleanType})`).trim().slice(0, 210),
-        passageOrScript: String(generated.passageOrScript || '').trim().slice(0, 11800),
-        prompt: String(generated.prompt || `Complete the following IELTS ${validModule} drill.`).trim().slice(0, 2900),
-        modelAnswer: String(generated.modelAnswer || '').trim().slice(0, 7800),
-        keyVocab: Array.isArray(generated.keyVocab)
-          ? generated.keyVocab.map((v: any) => String(v).trim().slice(0, 180)).filter(Boolean).slice(0, 12)
-          : [],
-        questions: finalQuestions,
-        chartData: sanitizedChartData,
-        qualityScore,
-        verificationStatus: 'blind-verified',
-        verificationNotes,
-        reportCount: 0,
-        createdAt: nowIso,
-        updatedAt: nowIso
-      }
-    });
-  } catch (err: any) {
-    console.error('[Generate Verified Drill Error]:', err);
-    const classified = classifyGeminiError(err);
-    return res.status(classified.httpStatus).json({
-      error: classified.userMessage,
-      errorCategory: classified.category,
-      canRetry: classified.canRetry
-    });
-  }
-});
+// ================= MODULAR VERIFIED DRILLS & PUBLIC/PRIVATE PDF EXAM ROUTER =================
+app.use(
+  '/api/questions',
+  createQuestionRouter({
+    extractAuthUser,
+    checkRateLimit,
+    evaluationRateLimitMap,
+    parseGeminiJsonSafe
+  })
+);
 
 /**
  * AI Smart Coach — Personalised IELTS strategy, weakness remediation, and interactive Q&A
@@ -7579,416 +6855,7 @@ app.post('/api/ai/smart-coach', async (req, res) => {
   }
 });
 
-/**
- * Layer 3: Private "Practice Your Own PDF" CD-IELTS Parser (Strictly Stateless & Private)
- * Converts client-extracted text from a user's personal study PDF into an interactive CD-IELTS split-screen practice object.
- * NEVER stores, logs, or republishes user PDF text to the server or shared database.
- */
-app.post('/api/questions/parse-private-pdf', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    const rateKey = auth?.user?.id || req.ip || 'anonymous';
-    if (!checkRateLimit(`parse_pdf_${rateKey}`, evaluationRateLimitMap, 12, 60_000)) {
-      return res.status(429).json({
-        error: 'Rate limit reached for PDF conversions. Please wait a minute and try again.'
-      });
-    }
-
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-      return res.status(503).json({
-        error: 'Server Gemini API key is not configured. PDF-to-CD-IELTS conversion is unavailable.'
-      });
-    }
-
-    const { extractedText, fileName, pageRangeLabel, moduleHint } = req.body || {};
-    const cleanText = typeof extractedText === 'string' ? extractedText.trim() : '';
-    if (cleanText.length < 120) {
-      return res.status(400).json({
-        error: 'Extracted PDF text is too short (under 120 characters). Please pick pages that contain selectable text (not scanned images).'
-      });
-    }
-
-    const truncatedText = cleanText.slice(0, 22000);
-    const safeFileName = String(fileName || 'Personal Study PDF').trim().slice(0, 140);
-    const safePageRange = String(pageRangeLabel || 'Selected Pages').trim().slice(0, 60);
-    const validHint = ['reading', 'listening', 'writing', 'speaking', 'auto'].includes(String(moduleHint))
-      ? String(moduleHint)
-      : 'auto';
-
-    const pdfOutcome = await generateContentWithFallback({
-      apiKey,
-      contents: [
-        `Convert the following raw text extracted from a student's PERSONAL study PDF (${safeFileName}, ${safePageRange}) into a clean, interactive Computer-Delivered IELTS practice room object.`,
-        `Module hint: ${validHint}`,
-        `Instructions:
-1. Clean PDF line-break artifacts and separate the main Reading passage / Listening transcript / Writing prompt into "passageOrScript" (keep paragraphs crisp and readable).
-2. Extract all interactive questions found in the excerpt (up to 14 questions) into "questions". If the excerpt contains only a passage without questions, create 5 faithful IELTS comprehension questions (TFNG, MCQ, Fill-in-the-blank) directly from the passage so the student can immediately test themselves.
-3. For every question, solve it carefully from the passage so the student gets accurate instant auto-grading ("correctAnswer", "acceptableAnswers"), the exact supporting sentence ("evidenceQuote"), English explanation ("explanationEn"), and natural Bengali ("explanationBn").
-4. Estimate realistic CD-IELTS timing in "suggestedMinutes" (e.g., 20 for one Reading passage, 10 for a Listening section, 40 for Writing Task 2).`,
-        `--- RAW EXTRACTED PDF TEXT ---\n${truncatedText}\n--- END ---`
-      ].join('\n\n'),
-      config: {
-        systemInstruction:
-          'You format raw student-supplied study PDF text into clean Computer-Delivered IELTS exam UI JSON. Preserve original question numbering where visible, fix broken PDF line wraps, and provide accurate bilingual English + Bengali explanations.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            module: { type: Type.STRING, enum: ['reading', 'listening', 'writing', 'speaking'] },
-            instructions: { type: Type.STRING },
-            suggestedMinutes: { type: Type.INTEGER },
-            passageOrScript: { type: Type.STRING },
-            questions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  number: { type: Type.INTEGER },
-                  type: { type: Type.STRING, enum: ['tfng', 'ynng', 'mcq', 'fill'] },
-                  prompt: { type: Type.STRING },
-                  options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  correctAnswer: { type: Type.STRING },
-                  acceptableAnswers: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  evidenceQuote: { type: Type.STRING },
-                  explanationEn: { type: Type.STRING },
-                  explanationBn: { type: Type.STRING }
-                },
-                required: [
-                  'number',
-                  'type',
-                  'prompt',
-                  'correctAnswer',
-                  'evidenceQuote',
-                  'explanationEn',
-                  'explanationBn'
-                ]
-              }
-            }
-          },
-          required: ['title', 'module', 'instructions', 'suggestedMinutes', 'passageOrScript', 'questions']
-        }
-      },
-      timeoutMs: 38_000,
-      taskLabel: 'parse_private_pdf'
-    });
-
-    if (isGeminiFailure(pdfOutcome)) {
-      return res.status(pdfOutcome.httpStatus).json({
-        error: pdfOutcome.userMessage,
-        errorCategory: pdfOutcome.errorCategory,
-        canRetry: pdfOutcome.canRetry
-      });
-    }
-
-    const parsed = parseGeminiJsonSafe(pdfOutcome.text);
-    const questions = Array.isArray(parsed.questions)
-      ? parsed.questions.slice(0, 15).map((q: any, idx: number) => ({
-          number: Number(q?.number) || idx + 1,
-          type: ['tfng', 'ynng', 'mcq', 'fill'].includes(q?.type) ? q.type : 'fill',
-          prompt: String(q?.prompt || '').trim(),
-          options: Array.isArray(q?.options) ? q.options.map((o: any) => String(o).trim()).filter(Boolean).slice(0, 6) : [],
-          correctAnswer: String(q?.correctAnswer || '').trim(),
-          acceptableAnswers: Array.isArray(q?.acceptableAnswers)
-            ? q.acceptableAnswers.map((a: any) => String(a).trim()).filter(Boolean).slice(0, 6)
-            : [],
-          evidenceQuote: String(q?.evidenceQuote || '').trim(),
-          explanationEn: String(q?.explanationEn || '').trim(),
-          explanationBn: String(q?.explanationBn || '').trim()
-        })).filter((q: any) => q.prompt.length > 0)
-      : [];
-
-    return res.json({
-      success: true,
-      modelUsed: pdfOutcome.modelUsed,
-      exam: {
-        id: `priv_pdf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        sourceFileName: safeFileName,
-        pageRangeLabel: safePageRange,
-        title: String(parsed.title || safeFileName).trim().slice(0, 200),
-        module: ['reading', 'listening', 'writing', 'speaking'].includes(parsed.module) ? parsed.module : 'reading',
-        instructions: String(parsed.instructions || 'Answer the questions based on your uploaded study excerpt.').trim().slice(0, 600),
-        suggestedMinutes: Math.max(5, Math.min(60, Number(parsed.suggestedMinutes) || 20)),
-        passageOrScript: String(parsed.passageOrScript || truncatedText).trim().slice(0, 24000),
-        questions,
-        createdAt: new Date().toISOString()
-      }
-    });
-  } catch (err: any) {
-    console.error('[Parse Private PDF Error]:', err);
-    const classified = classifyGeminiError(err);
-    return res.status(classified.httpStatus).json({
-      error: classified.userMessage,
-      errorCategory: classified.category,
-      canRetry: classified.canRetry
-    });
-  }
-});
-
-/**
- * Public Exam Importer: List & Publish extracted public Cambridge/PDF question sets
- */
-app.get('/api/questions/public-exams', (_req, res) => {
-  res.json({
-    ok: true,
-    exams: serverDb.listPublicPdfExams()
-  });
-});
-
-app.post('/api/questions/public-exams', (req, res) => {
-  try {
-    const raw = req.body?.exam || req.body || {};
-    const title = String(raw.title || '').trim().slice(0, 220);
-    const prompt = String(raw.prompt || 'Complete the imported IELTS exam questions below.').trim().slice(0, 3000);
-    if (!title || !prompt) {
-      return res.status(400).json({ error: 'Public exam title and prompt are required.' });
-    }
-
-    const safeModule = ['reading', 'listening', 'writing', 'speaking'].includes(String(raw.module))
-      ? String(raw.module)
-      : 'reading';
-    const safeTrack = raw.examTrack === 'General Training' ? 'General Training' : 'Academic';
-    const safeId =
-      String(raw.id || `pub_pdf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`)
-        .replace(/[^a-zA-Z0-9_-]/g, '_')
-        .slice(0, 120);
-    const nowIso = new Date().toISOString();
-
-    const sanitizedQuestions = Array.isArray(raw.questions)
-      ? raw.questions.slice(0, 20).map((q: any, idx: number) => ({
-          number: Number(q?.number) || idx + 1,
-          type: ['tfng', 'ynng', 'mcq', 'fill'].includes(q?.type) ? q.type : 'fill',
-          prompt: String(q?.prompt || '').trim().slice(0, 600),
-          options: Array.isArray(q?.options)
-            ? q.options.map((o: any) => String(o).trim().slice(0, 220)).filter(Boolean).slice(0, 6)
-            : [],
-          correctAnswer: String(q?.correctAnswer || '').trim().slice(0, 220),
-          acceptableAnswers: Array.isArray(q?.acceptableAnswers)
-            ? q.acceptableAnswers.map((a: any) => String(a).trim().slice(0, 220)).filter(Boolean).slice(0, 6)
-            : [],
-          evidenceQuote: String(q?.evidenceQuote || '').trim().slice(0, 500),
-          explanationEn: String(q?.explanationEn || '').trim().slice(0, 700),
-          explanationBn: String(q?.explanationBn || '').trim().slice(0, 700)
-        })).filter((q: any) => q.prompt.length > 0)
-      : [];
-
-    const saved = serverDb.savePublicPdfExam({
-      id: safeId,
-      createdBy: String(raw.createdBy || 'public_contributor').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120),
-      module: safeModule,
-      examTrack: safeTrack,
-      questionType: String(raw.questionType || 'Imported Exam Set').trim().slice(0, 120),
-      topic: String(raw.topic || 'Cambridge / Public PDF').trim().slice(0, 120),
-      targetBand: Math.max(4.0, Math.min(9.0, Number(raw.targetBand) || 7.5)),
-      title,
-      passageOrScript: raw.passageOrScript ? String(raw.passageOrScript).trim().slice(0, 18000) : undefined,
-      prompt,
-      modelAnswer: raw.modelAnswer ? String(raw.modelAnswer).trim().slice(0, 8000) : undefined,
-      keyVocab: Array.isArray(raw.keyVocab)
-        ? raw.keyVocab.map((v: any) => String(v).trim().slice(0, 180)).filter(Boolean).slice(0, 15)
-        : [],
-      questions: sanitizedQuestions,
-      sourceType: 'public-pdf-import',
-      suggestedMinutes: Math.max(1, Math.min(180, Math.round(Number(raw.suggestedMinutes) || 20))),
-      qualityScore: Math.max(0, Math.min(100, Math.round(Number(raw.qualityScore) || 90))),
-      verificationStatus: 'blind-verified',
-      verificationNotes: String(raw.verificationNotes || 'Extracted & verified for public practice').slice(0, 1000),
-      reportCount: 0,
-      createdAt: String(raw.createdAt || nowIso).slice(0, 64),
-      updatedAt: nowIso
-    });
-
-    return res.json({ ok: true, exam: saved });
-  } catch (err: any) {
-    console.error('[Save Public Exam Error]:', err);
-    return res.status(500).json({ error: 'Could not save public exam set.' });
-  }
-});
-
-app.post('/api/questions/extract-public-pdf-exam', async (req, res) => {
-  try {
-    const auth = extractAuthUser(req);
-    const rateKey = auth?.user?.id || req.ip || 'anonymous';
-    if (!checkRateLimit(`extract_pub_pdf_${rateKey}`, evaluationRateLimitMap, 12, 60_000)) {
-      return res.status(429).json({
-        error: 'Rate limit reached for public PDF extraction. Please wait a minute and try again.'
-      });
-    }
-
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-      return res.status(503).json({
-        error: 'Server Gemini API key is not configured. PDF exam extraction is unavailable.'
-      });
-    }
-
-    const { extractedText, fileName, pageRangeLabel, moduleHint, examTrack, targetBand } = req.body || {};
-    const cleanText = typeof extractedText === 'string' ? extractedText.trim() : '';
-    if (cleanText.length < 120) {
-      return res.status(400).json({
-        error: 'Extracted text is too short (under 120 characters). Please select pages with readable text or paste a full passage.'
-      });
-    }
-
-    const truncatedText = cleanText.slice(0, 24000);
-    const safeFileName = String(fileName || 'Cambridge / Public Exam PDF').trim().slice(0, 140);
-    const safePageRange = String(pageRangeLabel || 'Selected Excerpt').trim().slice(0, 60);
-    const validHint = ['reading', 'listening', 'writing', 'speaking', 'auto'].includes(String(moduleHint))
-      ? String(moduleHint)
-      : 'auto';
-    const safeTrack = examTrack === 'General Training' ? 'General Training' : 'Academic';
-    const safeBand = Math.max(4.5, Math.min(9.0, Number(targetBand) || 7.5));
-
-    const outcome = await generateContentWithFallback({
-      apiKey,
-      contents: [
-        `Extract and structure a complete, public-ready IELTS practice set from the following exam excerpt (${safeFileName}, ${safePageRange}).`,
-        `Module hint: ${validHint} | Track: ${safeTrack} | Target Band: ${safeBand.toFixed(1)}`,
-        `Requirements:
-1. Clean any broken PDF line wraps and place the Reading passage, Listening transcript/notes, or Writing/Speaking task context into "passageOrScript" (under 17,500 chars).
-2. Extract ALL questions present in the text (up to 20 questions) with exact numbering, question type ("tfng", "ynng", "mcq", or "fill"), options (for MCQ), accurate "correctAnswer" and "acceptableAnswers", verbatim "evidenceQuote" from the passage, English explanation ("explanationEn"), and clear Bengali explanation ("explanationBn"). If no explicit questions exist in the excerpt, generate 6 faithful IELTS exam questions strictly grounded in the text.
-3. Provide a clear "title", concise "topic" (under 60 chars), "questionType" label (e.g. "Cambridge Mixed Reading Set" or "True/False/Not Given & Summary"), task "prompt", optional "modelAnswer" (for Writing/Speaking), 5–8 "keyVocab" phrases, realistic "suggestedMinutes" (1–180), and a self-audit "qualityScore" (70–98) + "verificationNotes".`,
-        `--- EXAM EXCERPT ---\n${truncatedText}\n--- END EXCERPT ---`
-      ].join('\n\n'),
-      config: {
-        systemInstruction:
-          'You convert uploaded IELTS exam PDFs or pasted passages into clean, accurate, public Computer-Delivered IELTS practice sets with verified answer keys and bilingual English + Bengali explanations.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            module: { type: Type.STRING, enum: ['reading', 'listening', 'writing', 'speaking'] },
-            questionType: { type: Type.STRING },
-            topic: { type: Type.STRING },
-            prompt: { type: Type.STRING },
-            suggestedMinutes: { type: Type.INTEGER },
-            passageOrScript: { type: Type.STRING },
-            modelAnswer: { type: Type.STRING },
-            keyVocab: { type: Type.ARRAY, items: { type: Type.STRING } },
-            qualityScore: { type: Type.INTEGER },
-            verificationNotes: { type: Type.STRING },
-            questions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  number: { type: Type.INTEGER },
-                  type: { type: Type.STRING, enum: ['tfng', 'ynng', 'mcq', 'fill'] },
-                  prompt: { type: Type.STRING },
-                  options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  correctAnswer: { type: Type.STRING },
-                  acceptableAnswers: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  evidenceQuote: { type: Type.STRING },
-                  explanationEn: { type: Type.STRING },
-                  explanationBn: { type: Type.STRING }
-                },
-                required: [
-                  'number',
-                  'type',
-                  'prompt',
-                  'correctAnswer',
-                  'evidenceQuote',
-                  'explanationEn',
-                  'explanationBn'
-                ]
-              }
-            }
-          },
-          required: [
-            'title',
-            'module',
-            'questionType',
-            'topic',
-            'prompt',
-            'suggestedMinutes',
-            'passageOrScript',
-            'qualityScore',
-            'questions'
-          ]
-        }
-      },
-      timeoutMs: 42_000,
-      taskLabel: 'extract_public_pdf_exam'
-    });
-
-    if (isGeminiFailure(outcome)) {
-      return res.status(outcome.httpStatus).json({
-        error: outcome.userMessage,
-        errorCategory: outcome.errorCategory,
-        canRetry: outcome.canRetry
-      });
-    }
-
-    const parsed = parseGeminiJsonSafe(outcome.text);
-    const questions = Array.isArray(parsed.questions)
-      ? parsed.questions.slice(0, 20).map((q: any, idx: number) => ({
-          number: Number(q?.number) || idx + 1,
-          type: ['tfng', 'ynng', 'mcq', 'fill'].includes(q?.type) ? q.type : 'fill',
-          prompt: String(q?.prompt || '').trim().slice(0, 600),
-          options: Array.isArray(q?.options)
-            ? q.options.map((o: any) => String(o).trim().slice(0, 220)).filter(Boolean).slice(0, 6)
-            : [],
-          correctAnswer: String(q?.correctAnswer || '').trim().slice(0, 220),
-          acceptableAnswers: Array.isArray(q?.acceptableAnswers)
-            ? q.acceptableAnswers.map((a: any) => String(a).trim().slice(0, 220)).filter(Boolean).slice(0, 6)
-            : [],
-          evidenceQuote: String(q?.evidenceQuote || '').trim().slice(0, 500),
-          explanationEn: String(q?.explanationEn || '').trim().slice(0, 700),
-          explanationBn: String(q?.explanationBn || '').trim().slice(0, 700)
-        })).filter((q: any) => q.prompt.length > 0)
-      : [];
-
-    const nowIso = new Date().toISOString();
-    const resolvedModule = ['reading', 'listening', 'writing', 'speaking'].includes(parsed.module)
-      ? parsed.module
-      : validHint !== 'auto'
-      ? validHint
-      : 'reading';
-
-    return res.json({
-      success: true,
-      modelUsed: outcome.modelUsed,
-      drill: {
-        id: `pub_pdf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        module: resolvedModule,
-        examTrack: safeTrack,
-        questionType: String(parsed.questionType || 'Imported PDF Exam Set').trim().slice(0, 120),
-        topic: String(parsed.topic || 'Cambridge / Study PDF').trim().slice(0, 120),
-        targetBand: safeBand,
-        title: String(parsed.title || `${safeFileName} (${safePageRange})`).trim().slice(0, 220),
-        passageOrScript: String(parsed.passageOrScript || truncatedText).trim().slice(0, 18000),
-        prompt: String(parsed.prompt || 'Read the excerpt and answer every question carefully.').trim().slice(0, 3000),
-        modelAnswer: parsed.modelAnswer ? String(parsed.modelAnswer).trim().slice(0, 8000) : undefined,
-        keyVocab: Array.isArray(parsed.keyVocab)
-          ? parsed.keyVocab.map((v: any) => String(v).trim().slice(0, 180)).filter(Boolean).slice(0, 15)
-          : [],
-        questions,
-        sourceType: 'public-pdf-import',
-        suggestedMinutes: Math.max(1, Math.min(180, Number(parsed.suggestedMinutes) || 20)),
-        qualityScore: Math.max(60, Math.min(99, Number(parsed.qualityScore) || 88)),
-        verificationStatus: 'blind-verified',
-        verificationNotes: String(
-          parsed.verificationNotes || `Extracted from ${safeFileName} (${safePageRange})`
-        ).trim().slice(0, 1000),
-        reportCount: 0,
-        createdAt: nowIso,
-        updatedAt: nowIso
-      }
-    });
-  } catch (err: any) {
-    console.error('[Extract Public PDF Exam Error]:', err);
-    const classified = classifyGeminiError(err);
-    return res.status(classified.httpStatus).json({
-      error: classified.userMessage,
-      errorCategory: classified.category,
-      canRetry: classified.canRetry
-    });
-  }
-});
+// PDF import and public-exams endpoints are mounted via createQuestionRouter above.
 
 /**
  * Examiner Sentence Upgrade Clinic: Side-by-side Band 6 -> Band 8+ & Band 9 rewrite

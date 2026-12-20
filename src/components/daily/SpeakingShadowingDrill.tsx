@@ -335,6 +335,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
           fetch('/api/evaluate-pronunciation', {
             method: 'POST',
             headers,
+            signal: AbortSignal.timeout(20_000),
             body: JSON.stringify({
               audioBase64,
               mimeType: blob.type || 'audio/webm',
@@ -346,7 +347,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
         'pronunciation_audit'
       );
 
-      const data = await resp.json().catch(() => null);
+      const data = await resp.json().catch((): null => null);
       if (!resp.ok || !data?.ok || typeof data.pronunciationBand !== 'number') {
         setPronunciationAudit(null);
         setPronunciationError(

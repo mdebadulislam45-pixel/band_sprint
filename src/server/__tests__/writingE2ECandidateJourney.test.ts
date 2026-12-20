@@ -39,7 +39,7 @@ describe('Phase 5.5H.10E — Full Writing Candidate Journey & Submission Verific
       const draft: any = {
         id: `draft_acad_${vType}_01`,
         userId: 'user_e2e_acad',
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         examType: 'writing',
         status: 'PENDING_REVIEW',
         validationStatus: 'PASSED',

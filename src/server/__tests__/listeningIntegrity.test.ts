@@ -15,7 +15,7 @@ import {
   SPEAKER_EDGE_VOICE_MAP,
   buildListeningExamDialogue,
   validateAndCoalesceDialogueSequence
-} from '../listeningAnswerEvaluator';
+} from '../../utils/listeningAnswerEvaluator';
 import { inferSpeechDeliveryProfile, SPEECH_DELIVERY_PROFILES } from '../../config/speechDirection';
 import { questionEngine, IELTSQuestion } from '../../services/QuestionEngine';
 import { zeroRepetitionEngine, extractQuestionScriptText } from '../../services/ZeroRepetitionEngine';
@@ -26,8 +26,8 @@ import {
   getActiveUser,
   recordExamAttempt,
   isFullMockExamRecord
-} from '../userStorage';
-import { addMistake, getMistakes, clearMistakes } from '../vaultStorage';
+} from '../../utils/userStorage';
+import { addMistake, getMistakes, clearMistakes } from '../../utils/vaultStorage';
 import { evaluateAchievements } from '../../services/achievementService';
 
 function ensureLocalStorageShim() {

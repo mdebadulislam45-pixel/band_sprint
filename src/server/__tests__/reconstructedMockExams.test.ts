@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict';
 import { MOCK_EXAM_SETS, SPEAKING_TOPIC_BANK } from '../../data/mockExams';
-import { SPRINT_17_SET } from '../../data/mockData/sprint17';
+import { SPRINT_17_SET } from '../../data/mockData/sprintMock17';
 import {
   calculateOfficialListeningBand,
   calculateOfficialAcademicReadingBand,
   calculateOfficialGeneralTrainingReadingBand,
   isAnswerCorrect,
   isListeningAnswerCorrect
-} from '../listeningAnswerEvaluator';
+} from '../../utils/listeningAnswerEvaluator';
 import { audioManager } from '../../services/AudioManager';
-import { deriveActiveReadingHeading, extractActiveReadingPassage } from '../mockExamScoring';
+import { deriveActiveReadingHeading, extractActiveReadingPassage } from '../../utils/mockExamScoring';
 
 function runReconstructedMockExamsTests() {
   console.log('=== Running BandSprint Phase 5.4B Reconstructed Mock Exam Verification Suite ===\n');
 
   assert.equal(MOCK_EXAM_SETS.length, 5, `Expected 5 mock exam sets in MOCK_EXAM_SETS, found ${MOCK_EXAM_SETS.length}`);
 
-  const targetIds = ['sprint-18', 'sprint-17', 'bc-authentic-3', 'sprint-16', 'gt-test-1'];
+  const targetIds = ['practice-18', 'practice-17', 'bc-practice-3', 'practice-16', 'gt-test-1'];
   
   for (const id of targetIds) {
     const exam = MOCK_EXAM_SETS.find(e => e.id === id);
@@ -166,10 +166,10 @@ function runReconstructedMockExamsTests() {
   console.log('✓ Reading Question Order & Passage Mapping (Q41-53 P1, Q54-66 P2, Q67-80 P3) Verified Across All 5 Exams (PASSED)');
 
   // 11. PHASE 5.5A — P0 Reading & Listening Answer-Key & Acceptable Alternatives Verification
-  const c18 = MOCK_EXAM_SETS.find(e => e.id === 'sprint-18')!;
-  const c17 = MOCK_EXAM_SETS.find(e => e.id === 'sprint-17')!;
-  const bc3 = MOCK_EXAM_SETS.find(e => e.id === 'bc-authentic-3')!;
-  const c16 = MOCK_EXAM_SETS.find(e => e.id === 'sprint-16')!;
+  const c18 = MOCK_EXAM_SETS.find(e => e.id === 'practice-18')!;
+  const c17 = MOCK_EXAM_SETS.find(e => e.id === 'practice-17')!;
+  const bc3 = MOCK_EXAM_SETS.find(e => e.id === 'bc-practice-3')!;
+  const c16 = MOCK_EXAM_SETS.find(e => e.id === 'practice-16')!;
   const gt1 = MOCK_EXAM_SETS.find(e => e.id === 'gt-test-1')!;
 
   const verifyQuestionVariants = (

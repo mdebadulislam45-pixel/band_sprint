@@ -50,7 +50,7 @@ import {
   GENERAL_TRAINING_WRITING_SETS,
 } from '../../components/cdielts/CDIELTSWritingExamRoom.tsx';
 import { MOCK_EXAM_SETS } from '../../data/mockExams.ts';
-import { extractActiveReadingPassage } from '../mockExamScoring.ts';
+import { extractActiveReadingPassage } from '../../utils/mockExamScoring.ts';
 
 const STORE_PATH = path.resolve(process.cwd(), '.data', 'sprint_store.json');
 
@@ -393,7 +393,11 @@ describe('Phase 5.5H.12F.4 — Candidate AI Pilot Integration, Approval-Status U
   const ADMIN_ID = 'usr_12f4_admin';
   let ADMIN_TOKEN = '';
 
+  let prevAdminEmails: string | undefined;
+
   before(() => {
+    prevAdminEmails = process.env.ADMIN_EMAILS;
+    process.env.ADMIN_EMAILS = 'mdebadulislam45@gmail.com';
     const rawDisk = fs.readFileSync(STORE_PATH);
     preTestDiskSize = rawDisk.length;
     preTestDiskSha256 = crypto.createHash('sha256').update(rawDisk).digest('hex');
@@ -460,6 +464,11 @@ describe('Phase 5.5H.12F.4 — Candidate AI Pilot Integration, Approval-Status U
       }
       serverDb.data = JSON.parse(inMemorySnapshot);
     } finally {
+      if (prevAdminEmails === undefined) {
+        delete process.env.ADMIN_EMAILS;
+      } else {
+        process.env.ADMIN_EMAILS = prevAdminEmails;
+      }
       if (originalPersistSync) {
         (serverDb as any).persistSync = originalPersistSync;
       }
@@ -829,7 +838,7 @@ describe('Phase 5.5H.12F.4 — Candidate AI Pilot Integration, Approval-Status U
         serverDb.data.aiDraftExams![`draft_state_${st}`] = {
           id: `draft_state_${st}`,
           userId: CANDIDATE_A_ID,
-          model: 'gemini-3.8-flash',
+          model: 'gemini-4-hydrogen',
           examType: 'speaking',
           status: st,
           validationStatus: st === 'VALIDATION_FAILED' || st === 'FAILED' ? 'FAILED' : 'PASSED',

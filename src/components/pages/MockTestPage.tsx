@@ -300,7 +300,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
     if (activeExamSession.mode === 'speaking') {
       return (
         <div
-          className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514] overflow-y-auto`}
+          className={`${overlayClassName} h-dvh max-h-dvh min-h-0 bg-[#F7F9F8] dark:bg-[#0B1514] overflow-hidden`}
           data-testid="cdielts-speaking-overlay"
         >
           <Suspense fallback={<PageLoader label="Loading CD-IELTS Speaking Interview…" />}>
@@ -321,7 +321,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
 
     return (
       <div
-        className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514]`}
+        className={`${overlayClassName} h-dvh max-h-dvh min-h-0 bg-[#F7F9F8] dark:bg-[#0B1514] overflow-hidden`}
         data-testid="cdielts-exam-overlay"
       >
         <Suspense fallback={<PageLoader label="Launching Computer-Delivered IELTS Exam Room…" />}>
@@ -618,11 +618,11 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
         </div>
       </section>
 
-      {/* 2B. Public Imported Cambridge & PDF Exam Sets */}
+      {/* 2B. Public Imported IELTS & PDF Exam Sets */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-[#96B0AC]">
-            Public Imported Cambridge &amp; PDF Exam Sets ({publicImportedDrills.length})
+            Public Imported IELTS &amp; PDF Exam Sets ({publicImportedDrills.length})
           </h2>
           <button
             type="button"
@@ -640,7 +640,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
         ) : publicImportedDrills.length === 0 ? (
           <div className="p-4 rounded-xl bg-white dark:bg-[#11201E] border border-dashed border-[#D3DDDA] dark:border-[#1E3330] flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-[#566664] dark:text-[#96B0AC]">
-              No public PDF exam sets published yet. Upload a Cambridge PDF or paste a passage in the PDF Exam Importer to launch it here.
+              No public PDF exam sets published yet. Upload an authorized IELTS PDF or paste a passage in the PDF Exam Importer to launch it here.
             </div>
             <button
               type="button"

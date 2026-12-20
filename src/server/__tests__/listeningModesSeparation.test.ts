@@ -91,7 +91,8 @@ test('Mode A (CD Exam Mock Test) renders mode label, single play rules, no trans
 test('Mode B (Practice) renders Practice label, replay/pause, live captions, hideable timer, gated transcript, and per-question explanations', () => {
   const practiceHtml = renderToStaticMarkup(
     React.createElement(ListeningPracticeMode, {
-      onShowToast: () => {}
+      onShowToast: () => {},
+      initialSetId: 'gt-test-1'
     })
   );
   assert.ok(practiceHtml.includes('>Practice<'), 'Practice screen must display Practice badge');

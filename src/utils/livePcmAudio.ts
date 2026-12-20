@@ -93,7 +93,7 @@ export async function startMicPcmCapture(options: {
 
   let stopped = false;
 
-  processor.onaudioprocess = (event) => {
+  processor.onaudioprocess = (event: AudioProcessingEvent) => {
     if (stopped) return;
     const channelData = event.inputBuffer.getChannelData(0);
     if (options.onLevel) {

@@ -201,11 +201,12 @@ export function exportStudyPlanToICS(
     eventDate.setHours(19, 0, 0, 0);
     const endDate = new Date(eventDate.getTime() + task.estimatedMinutes * 60 * 1000);
 
+    const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://bandsprint.app';
     const taskList = task.tasks.map((t, idx) => `${idx + 1}. ${t.description}`).join('\\n');
-    const description = `Phase: ${task.phase}\\nSkill: ${task.focusSkill}\\nDuration: ${task.estimatedMinutes} Mins\\n\\nChecklist:\\n${taskList}\\n\\nStrategy Tip: ${task.tipOfDay}\\n\\nLaunch in BandSprint: https://band-sprint.netlify.app`;
+    const description = `Phase: ${task.phase}\\nSkill: ${task.focusSkill}\\nDuration: ${task.estimatedMinutes} Mins\\n\\nChecklist:\\n${taskList}\\n\\nStrategy Tip: ${task.tipOfDay}\\n\\nLaunch in BandSprint: ${appOrigin}`;
 
     lines.push('BEGIN:VEVENT');
-    lines.push(`UID:ielts_sprint_day_${task.day}_${Date.now()}@band-sprint.netlify.app`);
+    lines.push(`UID:ielts_sprint_day_${task.day}_${Date.now()}@bandsprint.app`);
     lines.push(`DTSTAMP:${formatICSDate(new Date())}`);
     lines.push(`DTSTART:${formatICSDate(eventDate)}`);
     lines.push(`DTEND:${formatICSDate(endDate)}`);

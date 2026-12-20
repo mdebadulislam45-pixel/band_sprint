@@ -20,12 +20,16 @@ interface LiveRubricOverlayPanelProps {
   onShowToast?: (msg: string) => void;
 }
 
-interface DecisionEntry {
-  decision?: boolean | string | number;
+interface DecisionAnswerShape {
+  type?: 'noul' | 'choice' | 'score';
+  noul?: number;
+  choice?: string;
   score?: number;
-  expectedScore?: number;
+  legend?: Record<string, string>;
   probabilities?: Record<string, number>;
   confidence?: number;
+  decision?: boolean | string | number;
+  expectedScore?: number;
 }
 
 export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
@@ -36,7 +40,7 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
   const [draft, setDraft] = useState(initialDraft);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [answers, setAnswers] = useState<Record<string, DecisionEntry> | null>(null);
+  const [answers, setAnswers] = useState<Record<string, DecisionAnswerShape> | null>(null);
   const [questions, setQuestions] = useState<Record<string, any> | null>(null);
   const [capturedWords, setCapturedWords] = useState<string[]>([]);
 
@@ -51,6 +55,8 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
     setErrorMsg(null);
     soundManager.playBeep(600, 0.03);
 
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 20_000);
     try {
       const res = await fetch('/api/ai/decisions/evaluate', {
         method: 'POST',
@@ -59,6 +65,7 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
           preset: 'writing_rubric_check',
           input: draft.trim(),
         }),
+        signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -67,14 +74,17 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
       setAnswers(data.answers || {});
       setQuestions(data.questions || {});
       soundManager.playSuccess();
-      onShowToast?.('Live rubric gates evaluated via gemini-decision-1.');
+      onShowToast?.('Live rubric gates evaluated via gemini-decision-2.');
     } catch (err: any) {
       setAnswers(null);
       setErrorMsg(
-        err?.message ||
-          'Live rubric evaluation is currently unavailable. No fallback score was generated.'
+        err?.name === 'AbortError'
+          ? 'Live rubric evaluation timed out. Please retry.'
+          : err?.message ||
+              'Live rubric evaluation is currently unavailable. No fallback score was generated.'
       );
     } finally {
+      window.clearTimeout(timer);
       setLoading(false);
     }
   };
@@ -116,7 +126,7 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
             Instant Task Response, Register &amp; Cohesion Gates
           </h3>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            Powered by <span className="font-mono">gemini-decision-1</span> for calibrated yes/no rubric checks before you request a full band report.
+            Powered by <span className="font-mono">gemini-decision-2</span> for calibrated yes/no rubric checks before you request a full band report.
           </p>
         </div>
 
@@ -159,7 +169,7 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
           onChange={(e) => setDraft(e.target.value)}
           rows={4}
           placeholder="Paste or type your Task 1 overview or Task 2 body paragraph to run instant rubric gates..."
-          className="w-full rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-3.5 text-sm text-[#0E1F1E] dark:text-[#EEF3F1] placeholder:text-[#566664] focus:outline-none focus:border-[#0F4C45] resize-y"
+          className="w-full rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-3.5 text-sm text-[#0E1F1E] dark:text-[#EEF3F1] placeholder:text-[#566664] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus:border-[#0F4C45] resize-y"
         />
         <div className="flex items-center justify-between text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
           <span>{wordCount} words (min 10 for rubric check)</span>
@@ -182,20 +192,28 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {entries.map(([key, ans]) => {
             const qMeta = questions?.[key];
-            const isBool = typeof ans?.decision === 'boolean';
-            const isPass = ans?.decision === true;
+            const isNoul = ans?.type === 'noul' || typeof ans?.noul === 'number' || typeof ans?.decision === 'boolean';
+            const noulProb = typeof ans?.noul === 'number' ? ans.noul : ans?.decision === true ? 1 : 0;
+            const isPass = typeof ans?.decision === 'boolean' ? ans.decision : noulProb >= 0.5;
             const label = key
               .replace(/[_-]+/g, ' ')
               .replace(/\b\w/g, (c) => c.toUpperCase());
-            const displayVal = isBool
-              ? isPass
-                ? 'Pass'
-                : 'Needs Work'
-              : typeof ans?.expectedScore === 'number'
-              ? `${ans.expectedScore.toFixed(1)} / ${(qMeta?.criteria?.length || 4)}`
-              : typeof ans?.score === 'number'
-              ? ans.score.toFixed(1)
-              : String(ans?.decision ?? '—');
+            let displayVal = '—';
+            if (isNoul) {
+              const pct = Math.round(noulProb * 100);
+              displayVal = `${isPass ? 'Pass' : 'Needs Work'} (${pct}%)`;
+            } else if (ans?.type === 'choice' && ans.choice) {
+              displayVal = ans.choice.replace(/[_-]+/g, ' ');
+            } else if (ans?.type === 'score' && typeof ans.score === 'number') {
+              const maxScale = Math.max(1, (qMeta?.criteria?.length || Object.keys(ans.legend || {}).length || 5) - 1);
+              displayVal = `${ans.score.toFixed(1)} / ${maxScale}`;
+            } else if (typeof ans?.expectedScore === 'number') {
+              displayVal = `${ans.expectedScore.toFixed(1)} / ${qMeta?.criteria?.length || 4}`;
+            } else if (typeof ans?.score === 'number') {
+              displayVal = ans.score.toFixed(1);
+            } else if (ans?.decision !== undefined) {
+              displayVal = String(ans.decision);
+            }
 
             return (
               <div
@@ -206,14 +224,14 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
                   <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400 truncate">
                     {label}
                   </span>
-                  {isBool &&
+                  {isNoul &&
                     (isPass ? (
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     ) : (
                       <XCircle className="w-4 h-4 text-amber-600 dark:text-[#F4A62A] shrink-0" />
                     ))}
                 </div>
-                <div className="text-base font-black font-mono text-[#0E1F1E] dark:text-white tabular-nums">
+                <div className="text-base font-black font-mono text-[#0E1F1E] dark:text-white tabular-nums capitalize">
                   {displayVal}
                 </div>
                 {qMeta?.instructions && (

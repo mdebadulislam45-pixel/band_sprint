@@ -128,7 +128,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
 
     try {
       let extractedText = '';
-      let sourceName = 'Pasted Cambridge / IELTS Excerpt';
+      let sourceName = 'Pasted IELTS Practice Excerpt';
       let pageRangeLabel = 'Pasted Text';
 
       if (inputSource === 'pdf' && selectedFile) {
@@ -263,13 +263,13 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
             <div className="space-y-1">
               <h3 className="text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
                 {publishMode === 'public'
-                  ? 'Public Cambridge / PDF Exam Importer'
+                  ? 'Public IELTS / PDF Exam Importer'
                   : 'Private "Practice Your Own PDF" Exam Room'}
               </h3>
               <p className="text-xs text-[#566664] dark:text-[#96B0AC] leading-relaxed">
                 {publishMode === 'public' ? (
                   <>
-                    Extract passages, scripts, and up to 20 structured questions from any Cambridge IELTS PDF or pasted text, edit metadata before publishing, and share straight into the{' '}
+                    Extract passages, scripts, and up to 20 structured questions from any authorized IELTS PDF or pasted text, edit metadata before publishing, and share straight into the{' '}
                     <strong className="text-[#0E1F1E] dark:text-[#EEF3F1]">
                       Public Question Bank &amp; Mock Tests
                     </strong>
@@ -382,7 +382,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
               <div className="text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
                 {selectedFile
                   ? selectedFile.name
-                  : 'Choose a Cambridge or IELTS .PDF from Your Device'}
+                  : 'Choose an Authorized IELTS .PDF from Your Device'}
               </div>
               <p className="text-xs text-[#566664] dark:text-[#96B0AC]">
                 {selectedFile
@@ -469,7 +469,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                   value={pastedLabel}
                   onChange={(e) => setPastedLabel(e.target.value)}
                   maxLength={120}
-                  placeholder="e.g., Cambridge 19 Test 2 Reading Passage 1"
+                  placeholder="e.g., Volume 19 Test 2 Reading Passage 1"
                   className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45]"
                 />
               </label>
@@ -505,7 +505,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
                 rows={8}
-                placeholder="Paste any Cambridge passage + questions, Listening script, Writing Task 1/2 prompt, or Speaking cue card here..."
+                placeholder="Paste any authorized passage + questions, Listening script, Writing Task 1/2 prompt, or Speaking cue card here..."
                 className="w-full p-3.5 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45] leading-relaxed"
               />
             </label>
@@ -557,7 +557,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-[#566664] dark:text-[#96B0AC]">
-            Tip: For a Cambridge book, extract 1 passage or test section (2–5 pages) at a time for the cleanest CD-IELTS layout.
+            Tip: For a full practice book, extract 1 passage or test section (2–5 pages) at a time for the cleanest CD-IELTS layout.
           </div>
 
           <button

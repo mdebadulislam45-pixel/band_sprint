@@ -4,6 +4,8 @@
  * Every batch generation draws from this list to ensure systematic curriculum breadth.
  */
 
+import crypto from 'crypto';
+
 export interface TopicItem {
   id: string;
   title: string;
@@ -638,9 +640,9 @@ export function getTopicById(id: string): TopicItem | undefined {
 export function getRandomTopicByModule(module: 'reading' | 'listening' | 'writing' | 'speaking'): TopicItem {
   const eligible = TOPIC_BANK.filter((t) => t.recommendedModules.includes(module));
   if (eligible.length === 0) {
-    return TOPIC_BANK[Math.floor(Math.random() * TOPIC_BANK.length)];
+    return TOPIC_BANK[crypto.randomInt(0, TOPIC_BANK.length)];
   }
-  return eligible[Math.floor(Math.random() * eligible.length)];
+  return eligible[crypto.randomInt(0, eligible.length)];
 }
 
 export function getTopicsByCategory(category: 'academic' | 'general' | 'daily_life'): TopicItem[] {

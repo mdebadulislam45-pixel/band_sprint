@@ -197,7 +197,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
     setGenError(null);
     setIsGenerating(true);
     setGenElapsedSec(0);
-    setGenerationStage('Pass 1 of 2: Drafting original Cambridge 15–21 blueprint drill...');
+    setGenerationStage('Pass 1 of 2: Drafting original BandSprint Official-Style blueprint drill...');
 
     const controller = new AbortController();
     genAbortRef.current = controller;
@@ -464,7 +464,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span className="text-[#F4A62A] font-bold uppercase tracking-wider">
-              CAMBRIDGE 15–21 BLUEPRINT QUALITY
+              IELTS-STYLE 15–21 BLUEPRINT QUALITY
             </span>
             <span className="text-white/40">·</span>
             <span className="text-white/80">
@@ -475,7 +475,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
             IELTS Question Bank &amp; Private Exam Room
           </h1>
           <p className="text-xs sm:text-sm text-white/80 max-w-2xl leading-relaxed">
-            Practice shared <strong className="text-white">2-Pass Blind-Verified</strong> drills with zero repeats, generate fresh Cambridge-level passages &amp; Task 1 charts on demand, or convert your own personal study PDFs privately into a timed split-screen exam room.
+            Practice shared <strong className="text-white">2-Pass Blind-Verified</strong> drills with zero repeats, generate fresh exam-standard passages &amp; Task 1 charts on demand, or convert your own personal study PDFs privately into a timed split-screen exam room.
           </p>
         </div>
 
@@ -674,7 +674,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                       : 'No shared drills match your current filters'}
                   </div>
                   <p className="text-xs text-[#566664] dark:text-[#96B0AC]">
-                    Generate a fresh Cambridge-blueprint Reading, Listening, Writing (with live Task 1 charts), or Speaking drill — Pass 2 verifies every answer blind and saves it permanently to the shared bank.
+                    Generate a fresh BandSprint exam-blueprint Reading, Listening, Writing (with live Task 1 charts), or Speaking drill — Pass 2 verifies every answer blind and saves it permanently to the shared bank.
                   </p>
                 </div>
                 <button
@@ -1130,10 +1130,10 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                 <span>2-Pass Blind Examiner Auto-Verification</span>
               </div>
               <h2 className="text-lg sm:text-xl font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                Generate a Fresh Cambridge-Blueprint Drill
+                Generate a Fresh BandSprint Exam-Blueprint Drill
               </h2>
               <p className="text-xs sm:text-sm text-[#566664] dark:text-[#96B0AC] leading-relaxed">
-                Pass 1 writes a 100% original IELTS drill modelled on Cambridge 15–21 difficulty and distractor patterns. Pass 2 solves your questions <strong className="text-[#0E1F1E] dark:text-[#EEF3F1]">blind without seeing the answer key</strong> to catch ambiguity before saving it to the shared Question Bank.
+                Pass 1 writes a 100% original IELTS drill modelled on official-style difficulty and distractor patterns. Pass 2 solves your questions <strong className="text-[#0E1F1E] dark:text-[#EEF3F1]">blind without seeing the answer key</strong> to catch ambiguity before saving it to the shared Question Bank.
               </p>
             </div>
 

@@ -19,15 +19,19 @@ import { MOCK_EXAM_SETS, MockExamSet, getExamListeningSection } from '../../../d
 
 // Legacy ID alias map (maps historical aliases to authoritative set IDs)
 const MOCK_SET_ALIAS_MAP: Record<string, string> = {
-  cam18_mock_test1: 'sprint-18',
-  cam17_mock_test2: 'sprint-17',
-  cam16_mock_test3: 'sprint-16',
-  'bc-authentic-3': 'bc-authentic-3',
+  cam18_mock_test1: 'practice-18',
+  cam17_mock_test2: 'practice-17',
+  cam16_mock_test3: 'practice-16',
+  'sprint-18': 'practice-18',
+  'sprint-17': 'practice-17',
+  'sprint-16': 'practice-16',
+  'bc-authentic-3': 'bc-practice-3',
+  'bc-practice-3': 'bc-practice-3',
   'gt-test-1': 'gt-test-1',
-  'mock-set-1': 'sprint-18',
-  'mock-set-2': 'sprint-17',
-  'mock-set-3': 'bc-authentic-3',
-  'mock-set-4': 'sprint-16',
+  'mock-set-1': 'practice-18',
+  'mock-set-2': 'practice-17',
+  'mock-set-3': 'bc-practice-3',
+  'mock-set-4': 'practice-16',
   'mock-set-5': 'gt-test-1'
 };
 

@@ -49,7 +49,9 @@ service cloud.firestore {
     }
 
     function isBoundedStringList(val, maxItems) {
-      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+      return val is list
+        && val.size() <= maxItems
+        && (val.size() == 0 || (val[0] is string && val[val.size() - 1] is string));
     }
 
     // 3. Entity Validation Blueprints (called on BOTH create and update)
@@ -60,9 +62,9 @@ service cloud.firestore {
           'targetBand', 'testDate', 'streakDays', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
-        && data.email is string && data.email.size() <= 254
+        && data.email is string && data.email.size() <= 254 && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
         && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
-        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1024))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1024 && (data.photoURL == '' || data.photoURL.matches('^https://.*'))))
         && (!('targetBand' in data) || (data.targetBand is number && data.targetBand >= 0 && data.targetBand <= 9.0))
         && (!('testDate' in data) || (data.testDate is string && data.testDate.size() <= 32))
         && (!('streakDays' in data) || (data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 36500))
@@ -150,7 +152,7 @@ service cloud.firestore {
             && (!('id' in payload) || (payload.id is string && payload.id.size() <= 128))
             && (!('createdAt' in payload) || payload.createdAt is number)
             && (!('targetBand' in payload) || (payload.targetBand is number && payload.targetBand >= 4.0 && payload.targetBand <= 9.0))
-            && (!('examDate' in payload) || (payload.examDate is string && payload.examDate.size() <= 32))
+            && (!('examDate' in payload) || payload.examDate == null || (payload.examDate is string && payload.examDate.size() <= 32))
             && (!('dailyMinutes' in payload) || (payload.dailyMinutes is number && payload.dailyMinutes >= 5 && payload.dailyMinutes <= 600))
             && (!('examType' in payload) || payload.examType in ['Academic', 'General Training'])
             && (!('scores' in payload) || payload.scores is map)
@@ -201,8 +203,8 @@ service cloud.firestore {
             ])
             && (!('activeModule' in payload) || payload.activeModule in ['', 'writing', 'reading', 'listening', 'speaking'])
             && (!('writingTask1PromptId' in payload) || (payload.writingTask1PromptId is string && payload.writingTask1PromptId.size() <= 64))
-            && (!('writingTask1Draft' in payload) || (payload.writingTask1Draft is string && payload.writingTask1Draft.size() <= 6000))
-            && (!('writingTask2Draft' in payload) || (payload.writingTask2Draft is string && payload.writingTask2Draft.size() <= 6000))
+            && (!('writingTask1Draft' in payload) || (payload.writingTask1Draft is string && payload.writingTask1Draft.size() <= 20000))
+            && (!('writingTask2Draft' in payload) || (payload.writingTask2Draft is string && payload.writingTask2Draft.size() <= 20000))
             && (!('readingPassageId' in payload) || (payload.readingPassageId is string && payload.readingPassageId.size() <= 128))
             && (!('listeningSection' in payload) || (payload.listeningSection is number && payload.listeningSection >= 1 && payload.listeningSection <= 4))
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))

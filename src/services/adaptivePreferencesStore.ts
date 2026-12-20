@@ -192,7 +192,7 @@ export function saveAdaptivePreferences(
         daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
         skipIfCompletedToday: true,
         lastTriggeredDate: '',
-        snoozeUntil: null,
+        snoozeUntil: null as number | null,
         ...remObj,
         enabled: next.reminderEnabled,
         reminderTime: next.reminderTime

@@ -459,7 +459,7 @@ describe('Phase 5.5H.10C — Writing Factory Generation, Draft Persistence & Ada
     const mockDraft: any = {
       id: 'draft_writing_12345_abc',
       userId: 'user_test_1',
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       examType: 'writing',
       status: 'PENDING_REVIEW',
       validationStatus: 'PASSED',

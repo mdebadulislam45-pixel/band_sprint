@@ -35,7 +35,7 @@ describe('Phase 5.5H.10D — Controlled Writing Pilot Integration & Candidate Jo
     const academicDraft: any = {
       id: 'draft_writing_acad_pilot_01',
       userId: 'user_candidate_1',
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       examType: 'writing',
       status: 'PENDING_REVIEW',
       validationStatus: 'PASSED',

@@ -125,7 +125,7 @@ export function generateLocalSmartCoachBrief(payload: SmartCoachRequestPayload):
     microSteps: [
       {
         title: `Review ${weakest} Distractor Traps`,
-        detail: 'Examine common Cambridge distractors that reverse statements.',
+        detail: 'Examine common exam distractors that reverse statements.',
         durationMinutes: 10,
         route: '/progress/mistakes'
       },

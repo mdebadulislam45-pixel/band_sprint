@@ -167,7 +167,8 @@ function countMistakesBySkill(mistakes: readonly MistakeItem[] | null | undefine
     if (!item || item.mastered) continue;
     const mod = item.module;
     if (mod === 'listening' || mod === 'reading' || mod === 'writing' || mod === 'speaking') {
-      counts[mod] += 1;
+      const skill: DiagnosticSkill = mod;
+      counts[skill] += 1;
     }
   }
   return counts;

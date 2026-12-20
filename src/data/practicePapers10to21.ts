@@ -40,7 +40,7 @@ export interface PracticePaperItem {
 }
 
 export const PRACTICE_10_21_NOTICE =
-  'Original IELTS-style simulation calibrated to Volumes 10–21 (Academic & General Training). Not affiliated with or reproduced from Cambridge University Press & Assessment.';
+  'BandSprint Official-Style Practice Library (Volumes 10–21, Academic & General Training). 100% original IELTS-style simulations — not affiliated with or reproduced from official IELTS test partners.';
 
 export const PRACTICE_VOLUME_LIST: number[] = Array.from({ length: 12 }, (_, i) => 21 - i); // 21..10
 

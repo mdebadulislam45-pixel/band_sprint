@@ -23,7 +23,7 @@ Student: Thank you very much!
 
   // Test 2: 600–700 word monologue (Sprint Practice Set 18 Sec 4) sub-split into sentence sub-chunks
   console.log('[Test 2]: 600–700 word monologue (Sprint Practice Set 18 Sec 4) sub-chunking...');
-  const sprint18 = MOCK_EXAM_SETS.find((e) => e.id === 'sprint-18')!;
+  const sprint18 = MOCK_EXAM_SETS.find((e) => e.id === 'practice-18')!;
   const sec4 = getExamListeningSection(sprint18, 4);
   if (!sec4.script) throw new Error('Sprint Practice Set 18 Sec 4 script missing');
 

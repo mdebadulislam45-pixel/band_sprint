@@ -21,6 +21,7 @@ import {
   AdaptedSpeakingView
 } from '../../types/contentRegistry';
 import { StaticMockAdapter } from './adapters/StaticMockAdapter';
+import { StaticSprintAdapter } from '../../server/services/contentRegistry/adapters/StaticSprintAdapter';
 import { StaticWritingAdapter } from './adapters/StaticWritingAdapter';
 import { StaticQuestionBankAdapter } from './adapters/StaticQuestionBankAdapter';
 import { PrivatePdfVaultAdapter } from './adapters/PrivatePdfVaultAdapter';
@@ -176,12 +177,12 @@ export function resolveLegacyId(input: string): CanonicalURN | null {
     return parsed.success ? parsed.urn.raw : null;
   }
 
-  // 2. Mock Exam Sets (both canonical set IDs and historical aliases)
+  // 2. Mock Exam Sets (both canonical practice-* set IDs and historical aliases)
   const MOCK_SET_DIRECT_MATCH = [
-    'sprint-18',
-    'sprint-17',
-    'bc-authentic-3',
-    'sprint-16',
+    'practice-18',
+    'practice-17',
+    'bc-practice-3',
+    'practice-16',
     'gt-test-1'
   ];
   if (MOCK_SET_DIRECT_MATCH.includes(clean)) {
@@ -189,21 +190,25 @@ export function resolveLegacyId(input: string): CanonicalURN | null {
   }
 
   const MOCK_ALIAS_MAP: Record<string, string> = {
-    cam18_mock_test1: 'sprint-18',
-    cam17_mock_test2: 'sprint-17',
-    cam16_mock_test3: 'sprint-16',
-    'mock-set-1': 'sprint-18',
-    'mock-set-2': 'sprint-17',
-    'mock-set-3': 'bc-authentic-3',
-    'mock-set-4': 'sprint-16',
+    cam18_mock_test1: 'practice-18',
+    cam17_mock_test2: 'practice-17',
+    cam16_mock_test3: 'practice-16',
+    'sprint-18': 'practice-18',
+    'sprint-17': 'practice-17',
+    'sprint-16': 'practice-16',
+    'bc-authentic-3': 'bc-practice-3',
+    'mock-set-1': 'practice-18',
+    'mock-set-2': 'practice-17',
+    'mock-set-3': 'bc-practice-3',
+    'mock-set-4': 'practice-16',
     'mock-set-5': 'gt-test-1'
   };
   if (clean in MOCK_ALIAS_MAP) {
     return `urn:ielts:sprint_original:mock_exam:${MOCK_ALIAS_MAP[clean]}`;
   }
 
-  // 3. Sprint Catalogue Test Sets (e.g. sprint-18-academic-test-1)
-  if (/^sprint-\d+-(academic|general-training)-test-[1-4]$/.test(clean)) {
+  // 3. Sprint Catalogue Test Sets (e.g. practice-18-academic-test-1 or legacy sprint-18-academic-test-1)
+  if (/^(?:sprint|practice)-\d+-(academic|general-training)-test-[1-4]$/.test(clean)) {
     return `urn:ielts:sprint_catalogue:sprint_test:${clean}`;
   }
 
@@ -254,6 +259,7 @@ export class ContentRegistryService {
   constructor(autoRegisterDefaults = true) {
     if (autoRegisterDefaults) {
       this.registerAdapter(new StaticMockAdapter());
+      this.registerAdapter(new StaticSprintAdapter());
       this.registerAdapter(new StaticWritingAdapter());
       this.registerAdapter(new StaticQuestionBankAdapter());
       this.registerAdapter(new PrivatePdfVaultAdapter());

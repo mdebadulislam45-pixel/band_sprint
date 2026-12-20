@@ -168,7 +168,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
       firebaseSyncService
         .saveChatTurnToFirestore({
           persona: 'examiner_arthur_live',
-          model: 'gemini-3.8-live',
+          model: 'gemini-4-live',
           userMessage: userSpoken,
           aiReply: examinerReply,
           module: `speaking_part_${livePart}`
@@ -332,7 +332,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
     {
       id: 'chat_welcome',
       role: 'model',
-      text: 'Welcome to the Multi-Model Gemini Academic Hub. Choose between Gemini 4 Argon (Deep Reasoning & Complex Essay Critique), Gemini 3.8 Flash (Balanced Coaching), or Gemini 3.1 Flash-Lite (High-Speed Lexical Drills). How can I elevate your band score today?',
+      text: 'Welcome to the Multi-Model Gemini Academic Hub. Choose between Gemini 4 Argon (Deep Reasoning & Complex Essay Critique), Gemini 4 Hydrogen (Balanced Coaching), or Gemini 3.1 Flash-Lite (High-Speed Lexical Drills). How can I elevate your band score today?',
       strategyTip: 'All multi-turn conversations are automatically synced to your candidate Cloud Firestore profile.',
       collocations: ['empirical substantiation', 'cognitive agility', 'lexical sophistication'],
       modelUsed: 'gemini-3.5-flash-lite'
@@ -405,7 +405,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
     }
   };
 
-  // RENDER 1: GEMINI 3.8 LIVE VOICE EXAMINER
+  // RENDER 1: GEMINI 4 LIVE VOICE EXAMINER
   if (mode === 'live-voice') {
     return (
       <div className="p-5 sm:p-6 rounded-3xl bg-slate-900 text-white border border-slate-800 space-y-4 shadow-xl">
@@ -417,10 +417,10 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-black text-white">
-                  Gemini 3.8 Live Voice Examiner
+                  Gemini 4 Live Voice Examiner
                 </h2>
                 <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-mono text-[10px] font-bold">
-                  gemini-3.8-live
+                  gemini-4-live
                 </span>
               </div>
               <p className="text-xs text-slate-400">

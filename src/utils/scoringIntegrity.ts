@@ -790,8 +790,8 @@ export function evaluateShadowingAttempt(input: {
       recognitionConfidence: confidence,
       alignment: targetDisplayTokens.map((w) => ({
         targetWord: w,
-        spokenWord: null,
-        status: 'missing'
+        spokenWord: null as string | null,
+        status: 'missing' as const
       })),
       missingWords: targetDisplayTokens,
       substitutedPairs: [],
@@ -820,8 +820,8 @@ export function evaluateShadowingAttempt(input: {
       recognitionConfidence: confidence,
       alignment: targetDisplayTokens.map((w) => ({
         targetWord: w,
-        spokenWord: null,
-        status: 'missing'
+        spokenWord: null as string | null,
+        status: 'missing' as const
       })),
       missingWords: targetDisplayTokens,
       substitutedPairs: [],

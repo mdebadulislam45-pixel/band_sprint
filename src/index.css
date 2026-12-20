@@ -347,6 +347,7 @@ html, body {
 }
 
 /* Unified Full-Screen Workspace & Overlay Layout Architecture */
+@layer components {
 html.bandsprint-fullscreen-active,
 body.bandsprint-fullscreen-active {
   overflow: hidden !important;
@@ -402,6 +403,8 @@ body.bandsprint-fullscreen-active {
   padding: 0;
   overflow: hidden;
   overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+}
 }
 
 .sidebar-scroll {

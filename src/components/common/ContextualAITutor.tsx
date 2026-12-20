@@ -54,7 +54,7 @@ interface TutorResponse {
 }
 
 type TutorPersonaId = 'lexical_barnaby' | 'examiner_arthur' | 'writing_charlotte';
-type TutorModelId = 'gemini-3.8-flash' | 'gemini-3.1-flash-lite' | 'gemini-4-argon';
+type TutorModelId = 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite' | 'gemini-4-argon';
 
 interface MessageItem {
   id: string;
@@ -108,7 +108,7 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
   const [mascotMood, setMascotMood] = useState<MascotMood>('idle');
   const [liveHintBubble, setLiveHintBubble] = useState<string | null>(null);
   const [selectedPersona, setSelectedPersona] = useState<TutorPersonaId>('lexical_barnaby');
-  const [selectedModel, setSelectedModel] = useState<TutorModelId>('gemini-3.8-flash');
+  const [selectedModel, setSelectedModel] = useState<TutorModelId>('gemini-4-hydrogen');
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
   const [isTranscribingAudio, setIsTranscribingAudio] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -942,7 +942,7 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
                   aria-label="Select Gemini Model Tier"
                   className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[10px] font-mono font-bold text-blue-700 dark:text-blue-300 focus:outline-none"
                 >
-                  <option value="gemini-3.8-flash">gemini-3.8-flash (Balanced)</option>
+                  <option value="gemini-4-hydrogen">gemini-4-hydrogen (Balanced)</option>
                   <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Fast)</option>
                   <option value="gemini-4-argon">gemini-4-argon (Deep)</option>
                 </select>

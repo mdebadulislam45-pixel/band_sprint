@@ -47,7 +47,8 @@ export async function createDIDStream(sourceUrl: string): Promise<DIDStreamRespo
     body: JSON.stringify({
       source_url: sourceUrl,
       stream_warmup: true
-    })
+    }),
+    signal: AbortSignal.timeout(12000)
   });
 
   if (!response.ok) {
@@ -73,7 +74,8 @@ export async function submitDIDAnswer(streamId: string, sessionId: string, answe
     body: JSON.stringify({
       answer,
       session_id: sessionId
-    })
+    }),
+    signal: AbortSignal.timeout(12000)
   });
 
   if (!response.ok) {
@@ -105,7 +107,8 @@ export async function submitDIDIceCandidate(
       sdpMid: candidate.sdpMid,
       sdpMLineIndex: candidate.sdpMLineIndex,
       session_id: sessionId
-    })
+    }),
+    signal: AbortSignal.timeout(12000)
   });
 
   if (!response.ok) {
@@ -155,7 +158,8 @@ export async function sendDIDTalk(
         stitch: 'true'
       },
       session_id: sessionId
-    })
+    }),
+    signal: AbortSignal.timeout(12000)
   });
 
   if (!response.ok) {
@@ -179,7 +183,8 @@ export async function destroyDIDStream(streamId: string, sessionId: string): Pro
       },
       body: JSON.stringify({
         session_id: sessionId
-      })
+      }),
+      signal: AbortSignal.timeout(12000)
     });
     return { success: response.ok };
   } catch (err) {

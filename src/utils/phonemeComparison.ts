@@ -513,9 +513,9 @@ export function alignPhonemes(
       expectedIpa,
       spokenIpa: null,
       phonemeMatchPct: 0,
-      phonemes: targetPhones.map((p) => ({
+      phonemes: targetPhones.map((p): PhonemeAlignedUnit => ({
         expected: p,
-        heard: null,
+        heard: null as string | null,
         status: 'missing'
       }))
     };
@@ -968,7 +968,7 @@ export function analyzeRealtimeShadowing(input: {
   const alignedByTargetIdx: Array<{
     spokenWord: string | null;
     status: 'matched' | 'near_match' | 'substituted' | 'missing';
-  }> = Array.from({ length: m }, () => ({ spokenWord: null, status: 'missing' }));
+  }> = Array.from({ length: m }, () => ({ spokenWord: null as string | null, status: 'missing' as const }));
 
   let ti = m;
   let sj = n;
@@ -1012,17 +1012,17 @@ export function analyzeRealtimeShadowing(input: {
 
     if (isPending) {
       const targetPhones = textToPhonemes(targetWord);
-      const pendingPhonemes: PhonemeAlignedUnit[] = targetPhones.map((p) => ({
+      const pendingPhonemes: PhonemeAlignedUnit[] = targetPhones.map((p): PhonemeAlignedUnit => ({
         expected: p,
-        heard: null,
+        heard: null as string | null,
         status: 'missing'
       }));
       return {
         targetWord,
-        spokenWord: null,
-        alignmentStatus: 'pending',
+        spokenWord: null as string | null,
+        alignmentStatus: 'pending' as const,
         expectedIpa: targetPhones.length ? `/${targetPhones.join('')}/` : '',
-        spokenIpa: null,
+        spokenIpa: null as string | null,
         phonemeMatchPct: 0,
         phonemes: pendingPhonemes,
         syllables: buildWordSyllableHeatmap(targetWord, pendingPhonemes, true)

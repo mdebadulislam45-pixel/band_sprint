@@ -184,7 +184,9 @@ export class DIDStreamService {
     if (this.peerConnection) {
       try {
         this.peerConnection.close();
-      } catch {}
+      } catch (err) {
+        console.warn('[D-ID] peerConnection close error:', err);
+      }
       this.peerConnection = null;
     }
 
@@ -198,8 +200,11 @@ export class DIDStreamService {
       fetch(`/api/did/streams/${encodeURIComponent(sid)}`, {
         method: 'DELETE',
         headers: buildAuthJsonHeaders(),
-        body: JSON.stringify({ sessionId: sessId })
-      }).catch(() => {});
+        body: JSON.stringify({ sessionId: sessId }),
+        signal: AbortSignal.timeout(8000)
+      }).catch((err) => {
+        console.warn('[D-ID] Failed closing stream on server:', err);
+      });
     }
 
     this.isConnecting = false;

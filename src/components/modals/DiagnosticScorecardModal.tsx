@@ -132,13 +132,14 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
       onShowToast?.('Complete at least one evaluated test to share your verified scorecard!');
       return;
     }
-    const text = `🎯 I just completed my IELTS Diagnostic Assessment on BandSprint and scored a predicted Band ${scores.overall.toFixed(1)} (${getCefrLevel(scores.overall)})! Test your IELTS skills for free at https://band-sprint.netlify.app`;
+    const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://bandsprint.app';
+    const text = `🎯 I just completed my IELTS Diagnostic Assessment on BandSprint and scored a predicted Band ${scores.overall.toFixed(1)} (${getCefrLevel(scores.overall)})! Test your IELTS skills for free at ${appOrigin}`;
     if (navigator.share) {
       try {
         await navigator.share({
           title: 'My BandSprint Diagnostic Scorecard',
           text,
-          url: 'https://band-sprint.netlify.app'
+          url: appOrigin
         });
         onShowToast?.('Scorecard shared successfully!');
       } catch {}
@@ -332,7 +333,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
 
             <div className="flex items-center gap-1 font-mono text-[9px] text-slate-400">
               <QrCode className="w-3.5 h-3.5 text-slate-500" />
-              <span>https://band-sprint.netlify.app/verify/{candidateId}</span>
+              <span>{(typeof window !== 'undefined' ? window.location.origin : 'https://bandsprint.app')}/verify/{candidateId}</span>
             </div>
           </div>
         </div>

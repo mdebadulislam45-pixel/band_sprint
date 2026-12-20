@@ -58,7 +58,7 @@ export const PersonalizationFlow: React.FC<PersonalizationFlowProps> = ({ user, 
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-5 sm:p-8 max-w-md mx-auto relative overflow-hidden select-none">
+    <div className="min-h-dvh bg-slate-950 text-white flex flex-col justify-between p-5 sm:p-8 max-w-md mx-auto relative overflow-hidden select-none">
       {/* Background glow */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-80 h-80 bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
 

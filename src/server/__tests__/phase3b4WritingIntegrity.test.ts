@@ -521,7 +521,7 @@ async function runPhase3B4Tests() {
         onShowToast: () => {}
       })
     );
-    assert.ok(mockHtml.includes('AI Mock Exam Suite'));
+    assert.ok(mockHtml.includes('AI Writing Practice Suite'));
     assert.ok(!mockHtml.includes('NaN'));
 
     const archHtml = renderToStaticMarkup(React.createElement(Band9EssayArchitect));

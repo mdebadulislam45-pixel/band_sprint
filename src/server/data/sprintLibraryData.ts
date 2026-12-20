@@ -944,11 +944,12 @@ export function getAllSprintTests(): SprintTestSet[] {
 }
 
 export function getSprintTestById(testId: string): SprintTestSet | null {
+  const normalizedId = testId.trim().replace(/^sprint-(\d+-(?:academic|general-training)-test-\d+)$/i, 'practice-$1');
   const all = getAllSprintTests();
-  const direct = all.find((t) => t.id === testId);
+  const direct = all.find((t) => t.id === normalizedId);
   if (direct) return direct;
 
-  const match = testId.match(/practice-(\d+)-(academic|general-training)-test-(\d+)/i);
+  const match = normalizedId.match(/practice-(\d+)-(academic|general-training)-test-(\d+)/i);
   if (match) {
     const vol = parseInt(match[1], 10) as SprintVolumeNumber;
     const edition: SprintEdition = match[2].toLowerCase() === 'academic' ? 'Academic' : 'General Training';

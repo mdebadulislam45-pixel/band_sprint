@@ -114,7 +114,10 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
         return;
       }
 
-      const healthRes = await fetch('/api/health', { method: 'GET' }).catch(() => null);
+      const healthRes = await fetch('/api/health', {
+        method: 'GET',
+        signal: AbortSignal.timeout(8_000)
+      }).catch((): null => null);
       const user = getCurrentUser();
       const mistakes = getMistakes();
       const spelling = loadSpellingProgress();

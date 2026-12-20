@@ -78,8 +78,11 @@ export default defineConfig({
         ]
       },
       workbox: {
-        mode: 'development',
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        mode: 'production',
+        clientsClaim: true,
+        skipWaiting: true,
+        cleanupOutdatedCaches: true,
+        maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2,webmanifest}'],
         globIgnores: ['assets/barnaby/**', 'assets/barnaby-3d/**', 'assets/examiners/**', 'sw.js', 'workbox-*.js'],
         navigateFallback: '/index.html',
@@ -260,9 +263,6 @@ export default defineConfig({
           if (id.includes('vocabularyData')) {
             return 'vocab-general';
           }
-          if (id.includes('sprintLibraryData') || id.includes('sprintTestGenerator')) {
-            return 'sprint-data';
-          }
           if (id.includes('/data/mockData/') || id.includes('/data/mockExams')) {
             return 'mock-exams-data';
           }
@@ -274,9 +274,6 @@ export default defineConfig({
           }
           if (id.includes('band7to9PhrasesAndIdioms') || id.includes('c1IdiomsAndPhrasesData') || id.includes('collocationsData')) {
             return 'idioms-phrases-data';
-          }
-          if (id.includes('cambridgeLibraryData') || id.includes('cambridgeTestGenerator')) {
-            return 'cambridge-data';
           }
         }
       }

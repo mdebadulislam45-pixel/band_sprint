@@ -120,10 +120,11 @@ async function runTests() {
   );
 
   const serverSource = fs.readFileSync(path.resolve('server.ts'), 'utf-8');
+  const ttsRoutesSource = fs.readFileSync(path.resolve('src/server/routes/ttsRoutes.ts'), 'utf-8');
   assert.ok(!serverSource.includes("en-GB-MaisieNeural"), 'server.ts must not route any active character or fallback to child voice en-GB-MaisieNeural');
   assert.ok(serverSource.includes("STUDIO_MASTERING_VERSION = 'v24_studio_mastered'"), 'server.ts must have v24 studio mastering');
   assert.ok(serverSource.includes('stitchDialogueMp3Segments'), 'server.ts must stitch dialogue segments with real silent turn gaps');
-  assert.ok(serverSource.includes('X-Provider-Consistent'), 'server.ts must expose provider consistency telemetry');
+  assert.ok(ttsRoutesSource.includes('X-Provider-Consistent'), 'ttsRoutes.ts must expose provider consistency telemetry');
   console.log('   PASS: All voice config and architectural invariants verified.');
 
   // ── 3. Live HTTP synthesis & acoustic ffprobe/volumedetect tests ────────────

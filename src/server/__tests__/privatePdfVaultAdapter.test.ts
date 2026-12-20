@@ -25,7 +25,7 @@ import {
 import { PrivatePdfVaultAdapter } from '../../services/contentRegistry/adapters/PrivatePdfVaultAdapter';
 import { PdfVaultService } from '../../services/pdfVault/PdfVaultService';
 import { MOCK_EXAM_SETS } from '../../data/mockExams';
-import { CAMBRIDGE_VOLUMES_CATALOGUE } from '../../data/sprintLibraryData';
+import { CAMBRIDGE_VOLUMES_CATALOGUE } from '../data/sprintLibraryData';
 
 // Helper to create a minimal valid PDF buffer
 function createMinimalPdfBuffer(customMarker = 'sample_marker'): Buffer {
@@ -233,8 +233,8 @@ describe('Phase 3.2: Private PDF Vault Content Registry Adapter', () => {
     const aliasRes = await registry.resolve('cam18_mock_test1');
     assert.ok(aliasRes);
     assert.strictEqual(aliasRes.requestedLegacyId, 'cam18_mock_test1');
-    assert.strictEqual(aliasRes.canonicalId, 'sprint-18');
-    assert.strictEqual(aliasRes.urn, 'urn:ielts:sprint_original:mock_exam:sprint-18');
+    assert.strictEqual(aliasRes.canonicalId, 'practice-18');
+    assert.strictEqual(aliasRes.urn, 'urn:ielts:sprint_original:mock_exam:practice-18');
   });
 
   it('11. Zero PDF network transfer during adapter operations', async () => {

@@ -144,7 +144,8 @@ export async function createCheckoutSession(params: {
           Authorization: `Bearer ${stripeKey}`,
           'Content-Type': 'application/x-www-form-urlencoded'
         },
-        body: bodyParams
+        body: bodyParams,
+        signal: AbortSignal.timeout(12000)
       });
 
       if (!response.ok) {

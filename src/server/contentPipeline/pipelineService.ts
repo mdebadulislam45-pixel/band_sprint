@@ -19,6 +19,7 @@
  *    - Deterministic code-only checks (auditAcademicReadingTest).
  */
 
+import crypto from 'node:crypto';
 import { GoogleGenAI, Type } from '@google/genai';
 import { serverDb, type AIDraftExam } from '../db.ts';
 import { TOPIC_BANK, getTopicById, getRandomTopicByModule, type TopicItem } from './topics.ts';
@@ -70,12 +71,12 @@ export class ContentPipelineService {
   private ai: GoogleGenAI;
   private generatorModel: string;
   private solverModel: string;
-  private fallbackModels = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+  private fallbackModels = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
 
   constructor(apiKey?: string) {
     const key = apiKey || resolveGeminiApiKey();
     this.generatorModel = process.env.GENERATOR_MODEL || 'gemini-3.5-flash-lite';
-    this.solverModel = process.env.SOLVER_MODEL || 'gemini-3.5-flash';
+    this.solverModel = process.env.SOLVER_MODEL || 'gemini-4-hydrogen';
 
     this.ai = new GoogleGenAI({
       apiKey: key,
@@ -336,7 +337,7 @@ ${jsonFormatInstructions}`;
     const existingDrafts = serverDb.listAiDraftExams();
     const dupCheck = checkContentForDuplicates(rawContent, existingDrafts, 0.50);
 
-    const draftId = `draft_reading_${now}_${Math.random().toString(36).substring(2, 7)}`;
+    const draftId = `draft_reading_${now}_${crypto.randomBytes(4).toString('hex')}`;
     const overallPassed = solverReport.passed && codeChecks.passed && validation.passed && !dupCheck.isDuplicate;
 
     const draftRecord: AIDraftExam = {
@@ -749,7 +750,7 @@ For each question, provide a natural Band 8.5 sample candidate response (2-3 spo
     const completionTokens = Math.max(0, totalTokens - promptTokens);
 
     const now = Date.now();
-    const draftId = `draft_speaking_p1_${now}_${Math.random().toString(36).substring(2, 7)}`;
+    const draftId = `draft_speaking_p1_${now}_${crypto.randomBytes(4).toString('hex')}`;
 
     const draftRecord: AIDraftExam = {
       id: draftId,

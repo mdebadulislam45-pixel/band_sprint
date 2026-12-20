@@ -338,7 +338,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2 text-xs font-mono text-emerald-400">
               <Sparkles className="w-4 h-4" />
-              <span>CAMBRIDGE IELTS SCIENTIFIC SYLLABUS</span>
+              <span>BANDSPRINT IELTS SCIENTIFIC SYLLABUS</span>
               <span aria-hidden="true" className="text-slate-600">·</span>
               <span className="text-slate-300">Target Band {planConfig.targetBand}</span>
             </div>

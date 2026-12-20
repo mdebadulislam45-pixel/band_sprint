@@ -46,14 +46,14 @@ export const MockSetCardsPicker: React.FC<MockSetCardsPickerProps> = ({
             aria-checked={isSelected}
             data-testid={`${testIdPrefix}-${item.id}`}
             onClick={() => onSelect(item.id)}
-            className={`p-3 border text-left transition cursor-pointer flex items-start justify-between gap-2.5 ${
+            className={`min-h-[56px] p-3.5 border text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs motion-reduce:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 cursor-pointer flex items-start justify-between gap-2.5 ${
               isExam
                 ? isSelected
-                  ? 'rounded bg-[#EFF6FF] border-[#0066CC] text-[#0F172A]'
-                  : 'rounded bg-[#F8FAFC] hover:bg-white border-[#CBD5E1] text-[#1E293B]'
+                  ? 'rounded bg-[#EFF6FF] border-[#0066CC] text-[#0F172A] focus-visible:ring-[#0066CC]'
+                  : 'rounded bg-[#F8FAFC] hover:bg-white border-[#CBD5E1] text-[#1E293B] focus-visible:ring-[#0066CC]'
                 : isSelected
-                ? 'rounded-xl bg-[#0F4C45] text-white border-[#0F4C45]'
-                : 'rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-white border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45]'
+                ? 'rounded-xl bg-[#0F4C45] text-white border-[#0F4C45] focus-visible:ring-[#F4A62A]'
+                : 'rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-white border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A]'
             }`}
           >
             <div className="min-w-0 space-y-1">

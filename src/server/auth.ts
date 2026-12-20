@@ -169,7 +169,8 @@ export async function exchangeGoogleCode(code: string, redirectUri: string): Pro
       client_secret: clientSecret,
       redirect_uri: redirectUri,
       grant_type: 'authorization_code'
-    })
+    }),
+    signal: AbortSignal.timeout(12000)
   });
 
   if (!tokenRes.ok) {
@@ -184,7 +185,8 @@ export async function exchangeGoogleCode(code: string, redirectUri: string): Pro
   }
 
   const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-    headers: { Authorization: `Bearer ${tokenData.access_token}` }
+    headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    signal: AbortSignal.timeout(12000)
   });
 
   if (!userRes.ok) {
@@ -217,7 +219,9 @@ export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoog
     loadFirebaseAppletConfig().oAuthClientId
   ].filter(Boolean) as string[];
 
-  const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+  const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`, {
+    signal: AbortSignal.timeout(12000)
+  });
   if (!verifyRes.ok) {
     const errText = await verifyRes.text();
     console.error('[Google TokenInfo] Validation error:', errText);
@@ -322,7 +326,8 @@ async function getGoogleSecureTokenCerts(): Promise<Record<string, string>> {
   }
 
   const res = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+    { signal: AbortSignal.timeout(12000) }
   );
   if (!res.ok) {
     throw new Error(`Failed to fetch Google SecureToken public certificates (${res.status})`);
@@ -511,7 +516,8 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken })
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(12000)
       }
     );
     if (!lookupRes.ok) {
@@ -767,6 +773,7 @@ async function dispatchSmsViaProvider(e164Phone: string, otpCode: string): Promi
 
     const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Basic ${authHeader}`,
         'Content-Type': 'application/x-www-form-urlencoded'
@@ -787,8 +794,9 @@ async function dispatchSmsViaProvider(e164Phone: string, otpCode: string): Promi
     const apiKey = process.env.BULKSMSBD_API_KEY!;
     const senderId = process.env.BULKSMSBD_SENDER_ID!;
     const number = e164Phone.replace(/^\+/, '');
-    const res = await fetch('http://bulksmsbd.net/api/smsapi', {
+    const res = await fetch('https://bulksmsbd.net/api/smsapi', {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         api_key: apiKey,
@@ -810,6 +818,7 @@ async function dispatchSmsViaProvider(e164Phone: string, otpCode: string): Promi
     const msisdn = e164Phone.replace(/^\+/, '');
     const res = await fetch('https://smsplus.sslwireless.com/api/v3/send-sms', {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         api_token: apiToken,

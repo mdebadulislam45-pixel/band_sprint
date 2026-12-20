@@ -21,12 +21,12 @@ async function runListeningPilotRealismTests() {
   console.log('--- STARTING PHASE 5.2A PILOT LISTENING REALISM TEST SUITE ---\n');
   let passedCount = 0;
 
-  const pilotSet = MOCK_EXAM_SETS.find((s) => s.id === 'sprint-18');
-  assert.ok(pilotSet, 'Pilot Exam Set (sprint-18) must exist in MOCK_EXAM_SETS');
+  const pilotSet = MOCK_EXAM_SETS.find((s) => s.id === 'practice-18');
+  assert.ok(pilotSet, 'Pilot Exam Set (practice-18) must exist in MOCK_EXAM_SETS');
 
   // Test 1: Four-Section Completeness & Availability
   {
-    console.log('[Test 1] Pilot Exam (sprint-18) four-section completeness');
+    console.log('[Test 1] Pilot Exam (practice-18) four-section completeness');
     assert.ok(pilotSet.listeningSections, 'Pilot exam must have listeningSections map');
     
     for (let s = 1; s <= 4; s++) {
@@ -122,12 +122,12 @@ async function runListeningPilotRealismTests() {
 
   // Test 7: StaticMockAdapter Resolution
   {
-    console.log('[Test 7] StaticMockAdapter resolution for Pilot Exam (sprint-18)');
+    console.log('[Test 7] StaticMockAdapter resolution for Pilot Exam (practice-18)');
     const adapter = new StaticMockAdapter();
-    const urn = parseURN('urn:ielts:sprint_original:mock_exam:sprint-18');
+    const urn = parseURN('urn:ielts:sprint_original:mock_exam:practice-18');
     
     const listeningView = await adapter.getListening(urn);
-    assert.ok(listeningView, 'StaticMockAdapter must resolve listening view for sprint-18');
+    assert.ok(listeningView, 'StaticMockAdapter must resolve listening view for practice-18');
     assert.strictEqual(listeningView.sections.length, 4, 'AdaptedListeningView must contain 4 sections');
     
     let totalAdaptedQs = 0;
@@ -146,25 +146,25 @@ async function runListeningPilotRealismTests() {
   // Test 8: Central ContentRegistryService URN Resolution
   {
     console.log('[Test 8] Central ContentRegistryService URN resolution');
-    const res = await contentRegistry.resolve('urn:ielts:sprint_original:mock_exam:sprint-18');
-    assert.ok(res, 'ContentRegistryService must resolve URN for sprint-18');
-    assert.strictEqual(res.canonicalId, 'sprint-18');
+    const res = await contentRegistry.resolve('urn:ielts:sprint_original:mock_exam:practice-18');
+    assert.ok(res, 'ContentRegistryService must resolve URN for practice-18');
+    assert.strictEqual(res.canonicalId, 'practice-18');
     assert.strictEqual(res.provenance, 'sprint_original');
     assert.strictEqual(res.family, 'mock_exam');
     assert.ok(res.rawRef, 'Raw mock exam set reference must be attached');
 
-    const listeningView = await contentRegistry.getListening('urn:ielts:sprint_original:mock_exam:sprint-18');
+    const listeningView = await contentRegistry.getListening('urn:ielts:sprint_original:mock_exam:practice-18');
     assert.ok(listeningView, 'ContentRegistryService must resolve adapted listening view');
     assert.strictEqual(listeningView.sections.length, 4, 'Adapted listening view must contain 4 sections');
 
-    console.log('✓ PASS: ContentRegistryService resolves URN "urn:ielts:sprint_original:mock_exam:sprint-18" and returns 4-section listening view.\n');
+    console.log('✓ PASS: ContentRegistryService resolves URN "urn:ielts:sprint_original:mock_exam:practice-18" and returns 4-section listening view.\n');
     passedCount++;
   }
 
   // Test 9: Phase 5.2A.3 Acceptable Answer Edge-Case Regression
   {
     console.log('[Test 9] Phase 5.2A.3 Acceptable Answer Edge-Case Regression (Q3, Q6, Q31 & 37-question isolation)');
-    const { isListeningAnswerCorrect } = await import('../listeningAnswerEvaluator');
+    const { isListeningAnswerCorrect } = await import('../../utils/listeningAnswerEvaluator');
 
     // 1. Q3 Date Variations
     const q3 = pilotSet.questions.find((q) => q.id === 3)!;

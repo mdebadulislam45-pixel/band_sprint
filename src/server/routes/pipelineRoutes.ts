@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import { serverDb, type ServerUser, type ServerSession, type AIDraftExam, type QuestionProblemReport } from '../db.ts';
 import { contentPipelineService, DAILY_ADMIN_GENERATION_CAP } from '../contentPipeline/pipelineService.ts';
 import { TOPIC_BANK } from '../contentPipeline/topics.ts';
@@ -13,6 +14,7 @@ export interface PipelineRouterDeps {
 export function createPipelineRouter(deps: PipelineRouterDeps) {
   const router = express.Router();
   const { extractAuthUser, requireAdminAuth, sanitizeAdminDraftDetail } = deps;
+  const reportRateLimit = new Map<string, number[]>();
 
   router.get('/admin/pipeline/quota', (req, res) => {
     const auth = requireAdminAuth(req, res);
@@ -74,9 +76,10 @@ export function createPipelineRouter(deps: PipelineRouterDeps) {
       }
 
       if (targetModule === 'writing_task1') {
+        const safeCount = Math.min(10, Math.max(1, Math.floor(Number(count) || 1)));
         const results = await contentPipelineService.generateWritingTask1Batch({
           adminId: auth.user.id,
-          count: count || 1
+          count: safeCount
         });
         return res.json({
           success: true,
@@ -87,9 +90,10 @@ export function createPipelineRouter(deps: PipelineRouterDeps) {
       }
 
       if (targetModule === 'writing_task2') {
+        const safeCount = Math.min(10, Math.max(1, Math.floor(Number(count) || 1)));
         const results = await contentPipelineService.generateWritingTask2Batch({
           adminId: auth.user.id,
-          count: count || 1
+          count: safeCount
         });
         return res.json({
           success: true,
@@ -120,7 +124,7 @@ export function createPipelineRouter(deps: PipelineRouterDeps) {
       logger.error('Pipeline', 'Generation error', { err });
       return res.status(500).json({
         success: false,
-        error: err?.message || 'Failed to generate pipeline item.'
+        error: 'Failed to generate pipeline item.'
       });
     }
   });
@@ -157,12 +161,29 @@ export function createPipelineRouter(deps: PipelineRouterDeps) {
       logger.error('Pipeline', 'Pilot runner error', { err });
       return res.status(500).json({
         success: false,
-        error: err?.message || 'Pilot generation failed.'
+        error: 'Pilot generation failed.'
       });
     }
   });
 
   router.post('/feedback/report-question', (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    const now = Date.now();
+    const recent = (reportRateLimit.get(clientIp) || []).filter((t) => now - t < 15 * 60_000);
+    if (recent.length >= 10) {
+      return res.status(429).json({
+        success: false,
+        error: 'Too many reports submitted. Please wait before sending another.'
+      });
+    }
+    recent.push(now);
+    reportRateLimit.set(clientIp, recent);
+    if (reportRateLimit.size > 1000) {
+      for (const [k, v] of reportRateLimit.entries()) {
+        if (v.every((t) => now - t > 15 * 60_000)) reportRateLimit.delete(k);
+      }
+    }
+
     const { questionId, moduleId, examId, examTitle, issueType, comment } = req.body || {};
 
     if (!questionId || !moduleId || !issueType) {
@@ -174,16 +195,27 @@ export function createPipelineRouter(deps: PipelineRouterDeps) {
     }
 
     const auth = extractAuthUser(req);
-    const now = Date.now();
-    const reportId = `rep_${now}_${Math.random().toString(36).substring(2, 7)}`;
+    const reportId = `rep_${now}_${crypto.randomBytes(6).toString('hex')}`;
+
+    const allowedIssueTypes = new Set<QuestionProblemReport['issueType']>([
+      'wrong_key',
+      'ambiguous_wording',
+      'audio_mismatch',
+      'typo',
+      'other'
+    ]);
+    const rawIssueType = String(issueType) as QuestionProblemReport['issueType'];
+    const safeIssueType: QuestionProblemReport['issueType'] = allowedIssueTypes.has(rawIssueType)
+      ? rawIssueType
+      : 'other';
 
     const report: QuestionProblemReport = {
       id: reportId,
-      questionId,
-      moduleId: moduleId as any,
-      examId,
-      examTitle,
-      issueType,
+      questionId: String(questionId).slice(0, 128),
+      moduleId: String(moduleId).slice(0, 40) as QuestionProblemReport['moduleId'],
+      examId: examId ? String(examId).slice(0, 128) : undefined,
+      examTitle: examTitle ? String(examTitle).slice(0, 200) : undefined,
+      issueType: safeIssueType,
       comment: comment ? String(comment).slice(0, 1000) : undefined,
       studentUserId: auth?.user?.id,
       studentEmail: auth?.user?.email,
@@ -215,7 +247,11 @@ export function createPipelineRouter(deps: PipelineRouterDeps) {
     if (!report) {
       return res.status(404).json({ success: false, error: 'Report not found.' });
     }
-    report.status = req.body?.status === 'dismissed' ? 'dismissed' : 'resolved';
+    const status = req.body?.status;
+    if (status !== undefined && status !== 'resolved' && status !== 'dismissed') {
+      return res.status(400).json({ success: false, error: 'Status must be "resolved" or "dismissed".' });
+    }
+    report.status = status === 'dismissed' ? 'dismissed' : 'resolved';
     serverDb.saveQuestionProblemReport(report);
     res.json({ success: true, report });
   });

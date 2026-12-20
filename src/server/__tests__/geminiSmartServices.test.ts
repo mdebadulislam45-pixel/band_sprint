@@ -77,7 +77,7 @@ test('Live Translation config enforces gemini-4-live-translate interpreter const
   assert.equal(presetCfg.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
 });
 
-test('Decisions preset builders conform to gemini-decision-1 rules', () => {
+test('Decisions preset builders conform to gemini-decision-2 rules', () => {
   const keyPattern = /^[A-Za-z0-9_-]{1,64}$/;
   assert.match(sanitizeDecisionKey('task response!@#', 'fallback'), keyPattern);
 
@@ -113,5 +113,5 @@ test('all 4 smart Gemini UI panels render cleanly in SSR', () => {
   assert.match(html1, /gemini-4-live/);
   assert.match(html2, /Interactions API/);
   assert.match(html3, /gemini-4-live-translate/);
-  assert.match(html4, /gemini-decision-1/);
+  assert.match(html4, /gemini-decision-2/);
 });

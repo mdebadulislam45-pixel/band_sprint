@@ -506,13 +506,55 @@ function buildConversationFallbackPrompt(
   return `Conversation history:\n${recent}\n\nCandidate's latest message:\n${latestMessage}`;
 }
 
-export function registerGeminiSmartRoutes(app: express.Express) {
+export interface GeminiSmartRouteDeps {
+  extractAuthUser?: (req: express.Request) => { user: { id: string; email?: string } } | null;
+  checkRateLimit?: (key: string, map: Map<string, number[]>, maxRequests: number, windowMs: number) => boolean;
+}
+
+const smartChatRateMap = new Map<string, number[]>();
+const decisionsRateMap = new Map<string, number[]>();
+const interactionOwnerMap = new Map<string, { ownerKey: string; updatedAt: number }>();
+
+function defaultSmartRateCheck(key: string, map: Map<string, number[]>, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  const recent = (map.get(key) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= maxRequests) return false;
+  recent.push(now);
+  map.set(key, recent);
+  if (map.size > 1000) {
+    for (const [k, v] of map.entries()) {
+      if (v.every((t) => now - t >= windowMs)) map.delete(k);
+    }
+  }
+  return true;
+}
+
+function recordInteractionOwner(interactionId: string | null | undefined, ownerKey: string) {
+  if (!interactionId) return;
+  const now = Date.now();
+  interactionOwnerMap.set(interactionId, { ownerKey, updatedAt: now });
+  if (interactionOwnerMap.size > 2000) {
+    for (const [k, v] of interactionOwnerMap.entries()) {
+      if (now - v.updatedAt > 6 * 3600 * 1000) interactionOwnerMap.delete(k);
+    }
+  }
+}
+
+export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmartRouteDeps = {}) {
+  const rateLimitFn = deps.checkRateLimit || defaultSmartRateCheck;
+
   /**
    * POST /api/ai/interactions-chat
    * Multi-turn Gemini chatbot powered by ai.interactions.create()
    * Supports SSE streaming (`stream: true`) and standard JSON responses.
    */
   app.post('/api/ai/interactions-chat', async (req, res) => {
+    const auth = deps.extractAuthUser?.(req) || null;
+    const ownerKey = auth ? `user_${auth.user.id}` : `ip_${req.ip || 'anon'}`;
+    if (!rateLimitFn(`smart_chat_${ownerKey}`, smartChatRateMap, auth ? 30 : 12, 60_000)) {
+      return res.status(429).json({ error: 'Too many AI chat requests. Please pause briefly and try again.' });
+    }
+
     const {
       message,
       persona = 'examiner_arthur',
@@ -524,6 +566,17 @@ export function registerGeminiSmartRoutes(app: express.Express) {
 
     if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ error: 'Message text is required.' });
+    }
+
+    let verifiedPrevInteractionId: string | undefined =
+      typeof previousInteractionId === 'string' && previousInteractionId.trim().length > 0
+        ? previousInteractionId.trim()
+        : undefined;
+    if (verifiedPrevInteractionId) {
+      const recordedOwner = interactionOwnerMap.get(verifiedPrevInteractionId);
+      if (recordedOwner && recordedOwner.ownerKey !== ownerKey) {
+        verifiedPrevInteractionId = undefined;
+      }
     }
 
     const tierSpec = resolveChatTierSpec(typeof tier === 'string' ? tier : undefined);
@@ -563,13 +616,11 @@ export function registerGeminiSmartRoutes(app: express.Express) {
             input: trimmedMessage,
             system_instruction: personaSpec.systemInstruction,
             generation_config: generationConfig,
-            ...(previousInteractionId && typeof previousInteractionId === 'string'
-              ? { previous_interaction_id: previousInteractionId }
-              : {}),
+            ...(verifiedPrevInteractionId ? { previous_interaction_id: verifiedPrevInteractionId } : {}),
             store: true,
           });
         } catch (chainErr: any) {
-          if (previousInteractionId && sanitizedHistory.length > 0) {
+          if (verifiedPrevInteractionId && sanitizedHistory.length > 0) {
             interaction = await ai.interactions.create({
               model: tierSpec.model,
               input: buildConversationFallbackPrompt(sanitizedHistory, trimmedMessage),
@@ -601,6 +652,7 @@ export function registerGeminiSmartRoutes(app: express.Express) {
           }
         }
 
+        recordInteractionOwner(interaction?.id, ownerKey);
         return res.json({
           interactionId: interaction?.id || null,
           reply: (interaction?.output_text ?? combinedText).trim(),
@@ -641,14 +693,12 @@ export function registerGeminiSmartRoutes(app: express.Express) {
           input: trimmedMessage,
           system_instruction: personaSpec.systemInstruction,
           generation_config: generationConfig,
-          ...(previousInteractionId && typeof previousInteractionId === 'string'
-            ? { previous_interaction_id: previousInteractionId }
-            : {}),
+          ...(verifiedPrevInteractionId ? { previous_interaction_id: verifiedPrevInteractionId } : {}),
           store: true,
           stream: true,
         });
       } catch (chainErr: any) {
-        if (previousInteractionId && sanitizedHistory.length > 0) {
+        if (verifiedPrevInteractionId && sanitizedHistory.length > 0) {
           interactionStream = await ai.interactions.create({
             model: tierSpec.model,
             input: buildConversationFallbackPrompt(sanitizedHistory, trimmedMessage),
@@ -670,6 +720,7 @@ export function registerGeminiSmartRoutes(app: express.Express) {
 
         if (event?.event_type === 'interaction.created' && event?.interaction?.id) {
           resolvedInteractionId = event.interaction.id;
+          recordInteractionOwner(resolvedInteractionId, ownerKey);
           writeSse({
             type: 'meta',
             interactionId: resolvedInteractionId,
@@ -689,6 +740,7 @@ export function registerGeminiSmartRoutes(app: express.Express) {
           }
         } else if (event?.event_type === 'interaction.completed') {
           resolvedInteractionId = event?.interaction?.id || resolvedInteractionId;
+          recordInteractionOwner(resolvedInteractionId, ownerKey);
           totalTokens = event?.interaction?.usage?.total_tokens ?? null;
         }
       }
@@ -714,9 +766,15 @@ export function registerGeminiSmartRoutes(app: express.Express) {
 
   /**
    * POST /api/ai/decisions/evaluate
-   * Calibrated zero-output-token Decisions API (gemini-decision-1)
+   * Calibrated zero-output-token Decisions API (gemini-decision-2)
    */
   app.post('/api/ai/decisions/evaluate', async (req, res) => {
+    const auth = deps.extractAuthUser?.(req) || null;
+    const ownerKey = auth ? `user_${auth.user.id}` : `ip_${req.ip || 'anon'}`;
+    if (!rateLimitFn(`smart_decisions_${ownerKey}`, decisionsRateMap, auth ? 30 : 12, 60_000)) {
+      return res.status(429).json({ error: 'Too many rubric evaluation requests. Please pause briefly and try again.' });
+    }
+
     const { preset = 'writing_rubric_check', input, customQuestions } = req.body || {};
 
     if (!input || typeof input !== 'string' || !input.trim()) {
@@ -806,7 +864,7 @@ export function registerGeminiSmartRoutes(app: express.Express) {
 
     try {
       const response = await clients.decisionsAi.decisions.create({
-        model: 'gemini-decision-1',
+        model: 'gemini-decision-2',
         input: input.trim().slice(0, 24000),
         questions: questions as any,
       });
@@ -819,7 +877,7 @@ export function registerGeminiSmartRoutes(app: express.Express) {
       }
 
       return res.json({
-        model: 'gemini-decision-1',
+        model: 'gemini-decision-2',
         preset: safePreset,
         questions,
         answers: response.answers,
@@ -967,7 +1025,9 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
             session.sendRealtimeInput({ text: msg.text.trim() });
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn('[LiveVoiceWS] Failed to forward client message:', err?.message || err);
+        });
     });
 
     clientWs.on('close', () => {
@@ -976,9 +1036,13 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
         .then((session) => {
           try {
             session.close();
-          } catch {}
+          } catch (closeErr: any) {
+            console.warn('[LiveVoiceWS] Session close error:', closeErr?.message || closeErr);
+          }
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn('[LiveVoiceWS] Session cleanup error:', err?.message || err);
+        });
     });
   });
 
@@ -1071,7 +1135,9 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
             });
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn('[LiveTranslateWS] Failed to forward audio frame:', err?.message || err);
+        });
     });
 
     clientWs.on('close', () => {
@@ -1080,9 +1146,13 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
         .then((session) => {
           try {
             session.close();
-          } catch {}
+          } catch (closeErr: any) {
+            console.warn('[LiveTranslateWS] Session close error:', closeErr?.message || closeErr);
+          }
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn('[LiveTranslateWS] Session cleanup error:', err?.message || err);
+        });
     });
   });
 }

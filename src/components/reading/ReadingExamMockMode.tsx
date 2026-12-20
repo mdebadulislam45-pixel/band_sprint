@@ -682,7 +682,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-8">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-8">
           <div className="max-w-3xl mx-auto bg-white border border-[#CBD5E1] rounded-md shadow-2xs overflow-hidden">
             <div className="px-6 py-4 bg-[#1E293B] text-white flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1192,7 +1192,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             mobilePane === 'left'
               ? 'flex w-full md:w-[var(--cd-left-width)] h-full'
               : 'hidden md:flex md:w-[var(--cd-left-width)] h-full'
-          } overflow-y-auto flex-col border-b md:border-b-0 md:border-r p-4 sm:p-5 ${palette.paneBg} ${palette.border}`}
+          } min-h-0 overflow-y-auto flex-col border-b md:border-b-0 md:border-r p-4 sm:p-5 ${palette.paneBg} ${palette.border}`}
         >
           <article className={`max-w-[760px] w-full mx-auto border shadow-2xs p-5 sm:p-7 space-y-5 ${palette.cardBg}`}>
             <header className={`border-b pb-3 space-y-1 ${palette.border}`}>
@@ -1257,7 +1257,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             mobilePane === 'right'
               ? 'flex w-full md:w-[var(--cd-right-width)] h-full'
               : 'hidden md:flex md:w-[var(--cd-right-width)] h-full'
-          } overflow-y-auto flex-col p-0`}
+          } min-h-0 overflow-y-auto flex-col p-0`}
         >
           <CDIELTSReadingSheet
             readingPart={activePart}

@@ -1818,7 +1818,20 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
       {/* ================= VIEW MODE 1: 3D FLASHCARD STAGE ================= */}
       {viewMode === 'card' && activeCard && (
         <div className="w-full max-w-2xl mx-auto space-y-4 min-w-0">
-          <div onClick={handleFlip} className="perspective-1000 cursor-pointer min-h-[430px] w-full">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-pressed={isFlipped}
+            aria-label={isFlipped ? 'Flip vocabulary card back to front' : 'Flip vocabulary card to see definition'}
+            onClick={handleFlip}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleFlip();
+              }
+            }}
+            className="perspective-1000 cursor-pointer min-h-[430px] w-full rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
+          >
             <div
               className={`relative w-full h-[430px] rounded-3xl transition-transform duration-500 transform-style-3d shadow-lg ${
                 isFlipped ? 'rotate-y-180' : ''

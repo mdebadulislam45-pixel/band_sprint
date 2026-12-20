@@ -137,7 +137,9 @@ class TestPersistenceService {
         this.memoryFallback.set(sessionId, parsed);
         return parsed;
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[TestPersistenceService] Failed reading localStorage backup:', err);
+    }
 
     return null;
   }
@@ -156,7 +158,9 @@ class TestPersistenceService {
         this.memoryFallback.set(sessionId, parsed);
         return parsed;
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[TestPersistenceService] Failed parsing sync backup:', err);
+    }
     return null;
   }
 
@@ -167,7 +171,9 @@ class TestPersistenceService {
     this.memoryFallback.delete(sessionId);
     try {
       localStorage.removeItem(`ielts_test_backup_${sessionId}`);
-    } catch {}
+    } catch (err) {
+      console.warn('[TestPersistenceService] Failed removing localStorage backup:', err);
+    }
 
     try {
       const db = await this.getDB();

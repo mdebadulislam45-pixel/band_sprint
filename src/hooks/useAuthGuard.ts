@@ -194,7 +194,7 @@ export function useAuthGuard(options: UseAuthGuardOptions = {}): UseAuthGuardRes
 
     return {
       guardPassed: true,
-      guardViolation: null,
+      guardViolation: null as 'unauthenticated' | 'plan_insufficient' | null,
       featureName: effectiveRequirement.featureName
     };
   }, [effectiveRequirement, isAuthenticated, isPro, isMaster]);

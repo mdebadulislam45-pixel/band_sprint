@@ -28,13 +28,22 @@ describe('Phase 5.5H.12E — Admin AI Factory Operational Analytics & Multi-Fact
   const storeFilePath = path.resolve(process.cwd(), '.data', 'sprint_store.json');
   let initialStoreBuffer: Buffer | null = null;
 
+  let prevAdminEmails: string | undefined;
+
   before(() => {
+    prevAdminEmails = process.env.ADMIN_EMAILS;
+    process.env.ADMIN_EMAILS = adminEmail;
     if (fs.existsSync(storeFilePath)) {
       initialStoreBuffer = fs.readFileSync(storeFilePath);
     }
   });
 
   after(() => {
+    if (prevAdminEmails === undefined) {
+      delete process.env.ADMIN_EMAILS;
+    } else {
+      process.env.ADMIN_EMAILS = prevAdminEmails;
+    }
     const dbAny = serverDb as any;
     if (dbAny.saveTimeout) {
       clearTimeout(dbAny.saveTimeout);

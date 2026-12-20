@@ -1095,7 +1095,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
   return (
     <div
-      className={`h-screen w-full flex flex-col font-sans select-none overflow-hidden transition-colors duration-150 ${
+      className={`h-dvh max-h-dvh w-full flex flex-col font-sans select-none overflow-hidden transition-colors duration-150 ${
         isStandard ? 'bg-[#EAEEF2] text-[#111827]' : theme.bg
       } ${fontSizeClass}`}
     >

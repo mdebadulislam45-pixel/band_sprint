@@ -8,7 +8,7 @@ import { CAMBRIDGE_VOLUMES_CATALOGUE,
   importSprintTestContent,
   resolveSprintListeningPartAudio,
   evaluateSprintQuestionAnswer
-} from '../../data/sprintLibraryData';
+} from '../data/sprintLibraryData';
 import { SprintTestSet } from '../../types/sprintLibrary';
 import { audioManager } from '../../services/AudioManager';
 import { audioService } from '../../services/audioService';
@@ -72,7 +72,7 @@ describe('Phase 6A: IELTS 11–21 Practice Library', () => {
     const allTests = getAllSprintTests();
     assert.ok(allTests.length >= 3, 'Should have at least 3 pre-populated calibrated tests');
 
-    const c18Test1 = getSprintTestById('sprint-18-academic-test-1');
+    const c18Test1 = getSprintTestById('practice-18-academic-test-1');
     assert.ok(c18Test1, 'Sprint Practice Set 18 Academic Test 1 must exist');
     assert.strictEqual(c18Test1.volume, 18);
     assert.strictEqual(c18Test1.edition, 'Academic');
@@ -81,17 +81,17 @@ describe('Phase 6A: IELTS 11–21 Practice Library', () => {
       'c18Test1 provenance must be authentic_calibrated or original_practice'
     );
 
-    const c17Test1 = getSprintTestById('sprint-17-academic-test-1');
+    const c17Test1 = getSprintTestById('practice-17-academic-test-1');
     assert.ok(c17Test1, 'Sprint Practice Set 17 Academic Test 1 must exist');
     assert.strictEqual(c17Test1.volume, 17);
 
-    const c19GtTest1 = getSprintTestById('sprint-19-general-training-test-1');
+    const c19GtTest1 = getSprintTestById('practice-19-general-training-test-1');
     assert.ok(c19GtTest1, 'Sprint 19 General Training Test 1 must exist');
     assert.strictEqual(c19GtTest1.edition, 'General Training');
   });
 
   it('should provide complete 4-module structure for populated tests', () => {
-    const test = getSprintTestById('sprint-18-academic-test-1')!;
+    const test = getSprintTestById('practice-18-academic-test-1')!;
 
     // 1. Listening module
     assert.ok(test.listening, 'Listening module must exist');
@@ -229,7 +229,7 @@ describe('Phase 6A: IELTS 11–21 Practice Library', () => {
   // PHASE 5.5H: FULL-LENGTH LISTENING PLAYBACK RESTORATION & CROSS-ROUTE INTEGRITY
   // ============================================================================
   it('Phase 5.5H (Cases 1–6): Sprint Practice Set 18 Academic Test 1 Parts 1–4 resolve to full audioScript, sub-chunk <=90w/<=550c, and contain all 10 Part 4 answer cues', () => {
-    const c18 = getSprintTestById('sprint-18-academic-test-1')!;
+    const c18 = getSprintTestById('practice-18-academic-test-1')!;
     assert.ok(c18.listening, 'Sprint Practice Set 18 Academic Test 1 listening must exist');
 
     // Case 6: Parts 1, 2, 3, and 4 all use authoritative full audioScript (>650 spoken words each)

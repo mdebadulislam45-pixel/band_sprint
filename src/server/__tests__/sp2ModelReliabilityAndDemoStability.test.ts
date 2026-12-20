@@ -669,11 +669,11 @@ describe('SP-2 AI Model Reliability & Four-Skill Demonstration Stability', () =>
       }
     });
 
-    it('verifies Gemini TTS auth-invalid fast-fail and degraded fallback non-cache policy in server.ts', () => {
-      const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
-      assert.ok(serverSrc.includes("if (classified.category === 'auth_invalid')"), 'Gemini Neural TTS must fast-fail on invalid API key');
-      assert.ok(serverSrc.includes("'gemini-3.8-flash-lite-tts'") && serverSrc.includes("'gemini-3.8-flash-tts'"));
-      assert.ok(serverSrc.includes("res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');"));
+    it('verifies Gemini TTS auth-invalid fast-fail and degraded fallback non-cache policy in ttsRoutes.ts', () => {
+      const ttsRoutesSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'server', 'routes', 'ttsRoutes.ts'), 'utf-8');
+      assert.ok(ttsRoutesSrc.includes("if (classified.category === 'auth_invalid')"), 'Gemini Neural TTS must fast-fail on invalid API key');
+      assert.ok(ttsRoutesSrc.includes("'gemini-3.8-flash-lite-tts'") && ttsRoutesSrc.includes("'gemini-3.8-flash-tts'"));
+      assert.ok(ttsRoutesSrc.includes("res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');"));
     });
   });
 

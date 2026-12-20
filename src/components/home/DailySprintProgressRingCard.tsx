@@ -65,7 +65,7 @@ const DAILY_SPRINT_TASKS: DailySprintTaskItem[] = [
   {
     id: 'sprint_timed_drill',
     label: 'Timed Question Bank Drill',
-    detail: 'Complete 1 blind-verified Cambridge-style drill',
+    detail: 'Complete 1 blind-verified BandSprint exam-style drill',
     minutes: 10,
     route: '/practice/question-bank'
   },

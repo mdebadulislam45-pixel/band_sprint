@@ -240,22 +240,20 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
               <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
                     <MessageCircle className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-slate-900 dark:text-white text-xs">WhatsApp Candidate Helpline</h4>
+                    <h4 className="font-bold text-slate-900 dark:text-white text-xs">Candidate Support Desk</h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">Direct assistance for practice, mock exams & vouchers</p>
                   </div>
                 </div>
 
                 <a
-                  href="https://wa.me/8801700000000?text=Hello%20IELTS%20Sprint%20Support%2C%20I%20need%20help%20with%20my%20IELTS%20preparation."
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href="mailto:support@bandsprint.app?subject=BandSprint%20Candidate%20Support"
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
-                  <span>Chat on WhatsApp</span>
+                  <span>Email Support Desk</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>

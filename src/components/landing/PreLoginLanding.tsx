@@ -257,7 +257,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F9F8]';
 
   return (
-    <div className="min-h-screen bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] selection:text-white overflow-x-hidden">
+    <div className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] selection:text-white overflow-x-hidden">
       <LandingHeader
         focusRing={focusRing}
         mobileMenuOpen={mobileMenuOpen}

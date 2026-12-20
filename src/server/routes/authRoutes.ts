@@ -36,10 +36,24 @@ export function resolveAuthBaseUrl(req: express.Request): string {
     return configuredAppUrl.replace(/\/$/, '');
   }
   const forwardedHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
-  const host = forwardedHost || req.get('host') || 'localhost:3000';
+  const rawHost = forwardedHost || req.get('host') || 'localhost:3000';
+  const safeHost = /^[a-zA-Z0-9.\-:]+$/.test(rawHost) ? rawHost : 'localhost:3000';
   const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
   const protocol = forwardedProto === 'https' || req.protocol === 'https' ? 'https' : 'http';
-  return `${protocol}://${host}`;
+  return `${protocol}://${safeHost}`;
+}
+
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function setSessionCookie(res: express.Response, token: string): void {
+  res.cookie('bandsprint_session', token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none',
+    partitioned: true,
+    path: '/',
+    maxAge: 30 * 24 * 60 * 60 * 1000
+  });
 }
 
 function serializeAuthUser(user: ServerUser) {
@@ -114,7 +128,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       res.json({ url, state, redirectUri });
     } catch (err: any) {
       console.error('[OAuth] Failed to generate auth URL:', err);
-      res.status(500).json({ error: err.message || 'Failed to generate Google auth URL' });
+      res.status(500).json({ error: 'Failed to generate Google authentication URL.' });
     }
   });
 
@@ -139,24 +153,25 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent('No authorization code returned from Google.')}`);
       }
 
-      if (stateStr && !stateRecord) {
-        return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent('OAuth state expired or invalid. Please sign in again.')}`);
+      if (!stateStr || !stateRecord) {
+        return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent('OAuth state missing, expired, or invalid. Please sign in again.')}`);
       }
 
-      const redirectUri = stateRecord?.redirectUri || `${baseUrl}/api/auth/google/callback`;
+      const redirectUri = stateRecord.redirectUri || `${baseUrl}/api/auth/google/callback`;
 
       const googleUser = await exchangeGoogleCode(code, redirectUri);
       const user = findOrCreateGoogleUser(googleUser);
       const session = serverDb.createSession(
         user.id,
         req.get('user-agent'),
-        req.ip || (req.headers['x-forwarded-for'] as string)
+        req.ip
       );
 
-      res.redirect(`${returnOrigin}/?sessionToken=${encodeURIComponent(session.token)}&authSuccess=true`);
+      setSessionCookie(res, session.token);
+      res.redirect(`${returnOrigin}/?authSuccess=true`);
     } catch (err: any) {
-      console.error('[OAuth Callback Exception]:', err.message);
-      res.redirect(`${baseUrl}/?authError=${encodeURIComponent(err.message || 'Google authentication failed. Please try again.')}`);
+      console.error('[OAuth Callback Exception]:', err?.message || err);
+      res.redirect(`${baseUrl}/?authError=${encodeURIComponent('Google authentication failed. Please try again.')}`);
     }
   });
 
@@ -165,6 +180,10 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    */
   router.post('/google/verify', async (req, res) => {
     try {
+      const clientIp = req.ip || 'unknown';
+      if (!checkRateLimit(`google_verify_ip_${clientIp}`, authRateLimitMap, 20, 15 * 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many sign-in attempts. Please wait before trying again.' });
+      }
       const { credential } = req.body;
       if (!credential || typeof credential !== 'string') {
         return res.status(400).json({ error: 'Google credential ID token is required.' });
@@ -175,10 +194,11 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       const session = serverDb.createSession(
         user.id,
         req.get('user-agent'),
-        req.ip || (req.headers['x-forwarded-for'] as string)
+        req.ip
       );
       const subscription = serverDb.getSubscription(user.id);
 
+      setSessionCookie(res, session.token);
       res.json({
         success: true,
         sessionToken: session.token,
@@ -186,8 +206,8 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         subscription
       });
     } catch (err: any) {
-      console.error('[Google Verify] Error:', err.message);
-      res.status(401).json({ error: err.message || 'Failed to verify Google credential.' });
+      console.error('[Google Verify] Error:', err?.message || err);
+      res.status(401).json({ error: 'Failed to verify Google credential.' });
     }
   });
 
@@ -196,6 +216,10 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    */
   router.post('/firebase-session', async (req, res) => {
     try {
+      const clientIp = req.ip || 'unknown';
+      if (!checkRateLimit(`fb_session_ip_${clientIp}`, authRateLimitMap, 30, 15 * 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many session requests. Please wait before trying again.' });
+      }
       const { idToken, name, targetBand, intendedFormat, targetCountry } = req.body || {};
       if (!idToken || typeof idToken !== 'string') {
         return res.status(400).json({ error: 'A valid Firebase ID token is required.' });
@@ -203,22 +227,23 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
 
       const verified = await verifyFirebaseIdToken(idToken);
       const user = findOrCreateFirebaseUser(verified, {
-        name: typeof name === 'string' ? name : undefined,
-        targetBand: typeof targetBand === 'number' ? targetBand : undefined,
+        name: typeof name === 'string' ? name.slice(0, 120) : undefined,
+        targetBand: typeof targetBand === 'number' && targetBand >= 4 && targetBand <= 9 ? targetBand : undefined,
         intendedFormat:
           intendedFormat === 'Academic' || intendedFormat === 'General Training'
             ? intendedFormat
             : undefined,
-        targetCountry: typeof targetCountry === 'string' ? targetCountry : undefined
+        targetCountry: typeof targetCountry === 'string' ? targetCountry.slice(0, 120) : undefined
       });
 
       const session = serverDb.createSession(
         user.id,
         req.get('user-agent'),
-        req.ip || (req.headers['x-forwarded-for'] as string)
+        req.ip
       );
       const subscription = serverDb.getSubscription(user.id);
 
+      setSessionCookie(res, session.token);
       res.json({
         success: true,
         sessionToken: session.token,
@@ -229,9 +254,9 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         subscription
       });
     } catch (err: any) {
-      console.error('[Firebase Session Bridge] Verification failed:', err.message);
+      console.error('[Firebase Session Bridge] Verification failed:', err?.message || err);
       res.status(401).json({
-        error: err.message || 'Failed to verify Firebase authentication token.'
+        error: 'Failed to verify Firebase authentication token.'
       });
     }
   });
@@ -251,7 +276,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    * Requests a real SMS OTP code for an authenticated user when an SMS gateway is configured
    */
   router.post('/phone/send-otp', async (req, res) => {
-    const clientIp = req.ip || (req.headers['x-forwarded-for'] as string) || 'unknown';
+    const clientIp = req.ip || 'unknown';
     const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone : '';
     if (
       !checkRateLimit(`send_otp_ip_${clientIp}`, authRateLimitMap, 10, 15 * 60 * 1000) ||
@@ -291,7 +316,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    * Verifies a submitted 6-digit SMS OTP code against the server-side challenge
    */
   router.post('/phone/verify-otp', (req, res) => {
-    const clientIp = req.ip || (req.headers['x-forwarded-for'] as string) || 'unknown';
+    const clientIp = req.ip || 'unknown';
     const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone : '';
     if (
       !checkRateLimit(`verify_otp_ip_${clientIp}`, authRateLimitMap, 15, 15 * 60 * 1000) ||
@@ -337,7 +362,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    */
   router.post('/register', (req, res) => {
     try {
-      const clientIp = req.ip || (req.headers['x-forwarded-for'] as string) || 'unknown';
+      const clientIp = req.ip || 'unknown';
       const cleanEmailForRateLimit = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
       if (
         !checkRateLimit(`reg_ip_${clientIp}`, authRateLimitMap, 10, 15 * 60 * 1000) ||
@@ -351,17 +376,17 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       if (!name || typeof name !== 'string' || !name.trim()) {
         return res.status(400).json({ error: 'Full name is required.' });
       }
-      if (!email || typeof email !== 'string' || !email.includes('@')) {
+      if (!email || typeof email !== 'string' || email.trim().length > 254 || !EMAIL_FORMAT_REGEX.test(email.trim())) {
         return res.status(400).json({ error: 'A valid email address is required.' });
       }
-      if (!password || typeof password !== 'string' || password.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+      if (!password || typeof password !== 'string' || password.length < 8 || password.length > 128) {
+        return res.status(400).json({ error: 'Password must be between 8 and 128 characters long.' });
       }
 
       const cleanEmail = email.trim().toLowerCase();
       const existing = serverDb.findUserByEmail(cleanEmail);
       if (existing) {
-        return res.status(409).json({ error: 'An account with this email address already exists. Please log in.' });
+        return res.status(409).json({ error: 'Unable to complete registration with those details. If you already have an account, please log in.' });
       }
 
       const { hash, salt } = hashPassword(password);
@@ -383,7 +408,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       const session = serverDb.createSession(
         newUser.id,
         req.get('user-agent'),
-        req.ip || (req.headers['x-forwarded-for'] as string)
+        req.ip
       );
       const subscription = serverDb.getSubscription(newUser.id);
 
@@ -415,7 +440,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    */
   router.post('/login', (req, res) => {
     try {
-      const clientIp = req.ip || (req.headers['x-forwarded-for'] as string) || 'unknown';
+      const clientIp = req.ip || 'unknown';
       const cleanEmailForRateLimit = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
       if (
         !checkRateLimit(`login_ip_${clientIp}`, authRateLimitMap, 15, 15 * 60 * 1000) ||
@@ -429,48 +454,21 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         return res.status(400).json({ error: 'Email and password are required.' });
       }
 
-      const cleanEmail = email.trim().toLowerCase();
-      let user = serverDb.findUserByEmail(cleanEmail);
-      if (!user) {
-        const { hash, salt } = hashPassword(password);
-        const newUser: ServerUser = {
-          id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
-          email: cleanEmail,
-          name: cleanEmail.split('@')[0].replace(/[._]/g, ' '),
-          passwordHash: hash,
-          passwordSalt: salt,
-          isPhoneVerified: false,
-          targetBand: 7.5,
-          intendedFormat: 'Academic',
-          targetCountry: 'United Kingdom / Canada / Australia',
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        };
-        serverDb.saveUser(newUser);
-        user = newUser;
+      const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      const user = serverDb.findUserByEmail(cleanEmail);
+      if (!user || !user.passwordHash || !user.passwordSalt) {
+        return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
-      if (!user.passwordHash || !user.passwordSalt) {
-        if (user.googleId || user.firebaseUid) {
-          return res.status(400).json({
-            error: 'This account uses Google or Firebase sign-in. Please use "Continue with Google" to sign in.'
-          });
-        }
-        const { hash, salt } = hashPassword(password);
-        user.passwordHash = hash;
-        user.passwordSalt = salt;
-        serverDb.saveUser(user);
-      }
-
-      const isMatch = verifyPassword(password, user.passwordHash, user.passwordSalt);
+      const isMatch = verifyPassword(String(password), user.passwordHash, user.passwordSalt);
       if (!isMatch) {
-        return res.status(401).json({ error: 'Incorrect password. Please verify and try again.' });
+        return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
       const session = serverDb.createSession(
         user.id,
         req.get('user-agent'),
-        req.ip || (req.headers['x-forwarded-for'] as string)
+        req.ip
       );
       const subscription = serverDb.getSubscription(user.id);
 
@@ -535,6 +533,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
     if (auth) {
       serverDb.deleteSession(auth.session.token);
     }
+    res.clearCookie('bandsprint_session', { path: '/', secure: true, sameSite: 'none', partitioned: true });
     res.json({ success: true, message: 'Logged out successfully.' });
   });
 

@@ -275,7 +275,11 @@ describe('Phase 5.5H.12F.10 — Four-Module Real Application HTTP Integration & 
   const NON_ADMIN_ID = 'usr_http_nonadmin_12f10';
   let NON_ADMIN_TOKEN = '';
 
+  let prevAdminEmails: string | undefined;
+
   before(async () => {
+    prevAdminEmails = process.env.ADMIN_EMAILS;
+    process.env.ADMIN_EMAILS = 'mdebadulislam45@gmail.com';
     // 1. Capture exact baseline from disk
     const rawDisk = fs.readFileSync(STORE_PATH);
     preTestDiskSize = rawDisk.length;
@@ -367,6 +371,11 @@ describe('Phase 5.5H.12F.10 — Four-Module Real Application HTTP Integration & 
       }
       serverDb.data = JSON.parse(inMemorySnapshot);
     } finally {
+      if (prevAdminEmails === undefined) {
+        delete process.env.ADMIN_EMAILS;
+      } else {
+        process.env.ADMIN_EMAILS = prevAdminEmails;
+      }
       if (originalPersistSync) {
         (serverDb as any).persistSync = originalPersistSync;
       }
@@ -424,7 +433,7 @@ describe('Phase 5.5H.12F.10 — Four-Module Real Application HTTP Integration & 
         id: draftId,
         userId: CANDIDATE_A_ID,
         examType: 'academic_reading',
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         status: 'PENDING_REVIEW',
         validationStatus: 'PASSED',
         repairAttempts: 0,

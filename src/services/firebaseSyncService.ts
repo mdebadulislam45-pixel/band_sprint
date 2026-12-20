@@ -739,7 +739,9 @@ class FirebaseSyncService {
         localStorage.removeItem('bandsprint_exam_setup_v1');
         localStorage.removeItem('bandsprint_diagnostic_result_v1');
         localStorage.removeItem('ielts_voice_examiner_session_v1');
-      } catch {}
+      } catch (err) {
+        console.warn('[FirebaseSync] Failed clearing previous candidate storage:', err);
+      }
     }
 
     saveUser(mergedProfile);

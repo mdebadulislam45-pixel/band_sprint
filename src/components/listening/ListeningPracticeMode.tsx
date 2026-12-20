@@ -12,6 +12,7 @@ import {
   Headphones,
   HelpCircle,
   LayoutGrid,
+  Loader2,
   Lock,
   Pause,
   Play,
@@ -43,6 +44,8 @@ import {
   saveLastLabSetId,
   saveListeningPracticeDraft
 } from '../../utils/practiceLabDrafts';
+import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
+import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 
 interface ListeningPracticeModeProps {
   onShowToast: (msg: string) => void;
@@ -81,6 +84,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const [userAnswers, setUserAnswers] = useState<Record<number, string>>(() => initialDraft?.userAnswers || {});
   const [checkedQuestions, setCheckedQuestions] = useState<Record<number, boolean>>(() => initialDraft?.checkedQuestions || {});
   const [showSetPicker, setShowSetPicker] = useState<boolean>(false);
+  const [hasPickedPaper, setHasPickedPaper] = useState<boolean>(() => Boolean(initialSetId));
   const [showPapers10to21, setShowPapers10to21] = useState<boolean>(false);
   const [pickedPaper10to21, setPickedPaper10to21] = useState<{
     volume: number;
@@ -115,6 +119,14 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const partStartNum = (activePart - 1) * 10 + 1;
   const currentSetPartKey = `${activeSet.id}:${activePart}`;
   const isThisPartActiveStream = activePlaybackSetPartKey === currentSetPartKey;
+  const officialAudioKey = `${activeSet.id}-part-${activePart}`;
+  const [officialAudioEntry, setOfficialAudioEntry] = useState<OfficialAudioEntry | null>(() =>
+    getOfficialAudio(`${activeSet.id}-part-${activePart}`)
+  );
+
+  useEffect(() => {
+    setOfficialAudioEntry(getOfficialAudio(officialAudioKey));
+  }, [officialAudioKey]);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -196,16 +208,33 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   }, []);
 
   const startPartAudioFromBeginning = useCallback(() => {
+    const token = ++playbackTokenRef.current;
+    audioService.unlockAudio();
+    setHasStartedCurrentPart(true);
+    setActivePlaybackSetPartKey(currentSetPartKey);
+
+    if (officialAudioEntry?.url) {
+      setActiveCaptionIndex(-1);
+      setActiveCaptionLine(null);
+      void audioService.playAuthorizedAudioUrl(officialAudioEntry.url, {
+        onEnd: () => {
+          if (playbackTokenRef.current !== token) return;
+          onShowToast(`Finished official Part ${activePart} recording. Press Replay anytime.`);
+        },
+        onError: () => {
+          if (playbackTokenRef.current !== token) return;
+          onShowToast('Could not play the attached official audio file/URL. Please check the file or link.');
+        }
+      });
+      return;
+    }
+
     const lines = activeSection.dialogueLines;
     if (!lines || lines.length === 0) {
       onShowToast(`Dialogue script for Part ${activePart} is unavailable.`);
       return;
     }
 
-    const token = ++playbackTokenRef.current;
-    audioService.unlockAudio();
-    setHasStartedCurrentPart(true);
-    setActivePlaybackSetPartKey(currentSetPartKey);
     setActiveCaptionIndex(0);
     setActiveCaptionLine(lines[0] || null);
 
@@ -228,7 +257,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         onShowToast(msg);
       }
     });
-  }, [activeSection.dialogueLines, activePart, activeSet.id, currentSetPartKey, onShowToast]);
+  }, [activeSection.dialogueLines, activePart, activeSet.id, currentSetPartKey, officialAudioEntry, onShowToast]);
 
   const handlePlayOrPause = () => {
     audioService.unlockAudio();
@@ -267,6 +296,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     }
     setIsTranscriptExpanded(false);
     setShowSetPicker(false);
+    setHasPickedPaper(true);
   };
 
   const handleSwitchPart = (partNum: 1 | 2 | 3 | 4) => {
@@ -294,6 +324,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const isTranscriptUnlocked = checkedInPartCount > 0 || answeredInPartCount > 0;
 
   const isAudioActivelyPlaying = isThisPartActiveStream && audioState.isPlaying && !audioState.isPaused;
+  const isAudioBuffering = isThisPartActiveStream && audioState.isLoading;
   const isAudioPaused = isThisPartActiveStream && audioState.isPaused;
   const currentTime = isThisPartActiveStream ? audioState.currentTime : 0;
   const totalDuration =
@@ -350,10 +381,100 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     );
   }
 
+  if (!hasPickedPaper) {
+    const drafts = loadAllListeningPracticeDrafts();
+    return (
+      <div
+        data-testid="listening-practice-initial-picker"
+        className={`${overlayClassName} h-dvh max-h-dvh overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans`}
+      >
+        <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 py-3">
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
+              )}
+              <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#9B6314] dark:text-[#F4A62A] shrink-0">
+                Practice
+              </span>
+              <span aria-hidden="true" className="text-[#566664]/50 shrink-0">·</span>
+              <h1 className="font-display text-sm sm:text-base font-bold truncate">
+                Choose a Listening Test
+              </h1>
+            </div>
+          </div>
+        </header>
+
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-16 space-y-6">
+          <div className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-6 border border-[#0B3833] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
+                Volumes 10–21 Practice Library
+              </div>
+              <h2 className="font-display text-lg sm:text-xl font-bold">
+                96 BandSprint Official-Style Academic &amp; General Listening Papers
+              </h2>
+              <p className="text-xs text-[#EEF3F1]/85 leading-relaxed">
+                Pick any Volume (10–21), Edition, and Test (1–4) with multi-speaker UK, AU &amp; CA audio and auto-saved progress.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="listening-open-papers-10-21-btn"
+              onClick={() => {
+                audioService.stop();
+                setPickedPaper10to21(null);
+                setShowPapers10to21(true);
+              }}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              Browse Volumes 10–21
+            </button>
+          </div>
+
+          <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6 space-y-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-base sm:text-lg font-bold">
+                Full 40-Question Listening Practice Sets
+              </h2>
+              <p className="text-xs text-[#566664] dark:text-slate-300">
+                Select any test set below to start with pause, replay, speed control, live captions, and explanations.
+              </p>
+            </div>
+
+            <MockSetCardsPicker
+              variant="practice"
+              testIdPrefix="listening-practice-set-card"
+              selectedId=""
+              onSelect={handleSelectSet}
+              items={sets.map((s) => {
+                const d = drafts[s.id];
+                return {
+                  id: s.id,
+                  title: s.title,
+                  format: s.format,
+                  questionCount: s.allQuestions.length,
+                  draftSummary: d && d.answeredCount > 0 ? `Saved ${d.answeredCount}/40` : null,
+                };
+              })}
+            />
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="listening-practice-mode"
-      className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] overflow-y-auto font-sans`}
+      className={`${overlayClassName} h-dvh max-h-dvh bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] overflow-y-auto font-sans`}
     >
       {/* Top Bar: Mode Identity ("Practice"), Set Switcher, Optional Hideable Timer */}
       <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 py-3">
@@ -366,7 +487,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   stopPartAudio();
                   onBack();
                 }}
-                className="px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Back</span>
@@ -564,7 +685,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
             <div className="flex items-center justify-between text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
               <span>{formatElapsedTime(currentTime)}</span>
               <span>
-                {isAudioActivelyPlaying
+                {isAudioBuffering
+                  ? 'Loading audio…'
+                  : isAudioActivelyPlaying
                   ? 'Playing Practice Audio'
                   : isAudioPaused
                   ? 'Paused'
@@ -580,10 +703,16 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               <button
                 type="button"
                 data-testid="practice-play-pause-btn"
+                aria-busy={isAudioBuffering}
                 onClick={handlePlayOrPause}
-                className="px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus-visible:ring-offset-1 cursor-pointer"
               >
-                {isAudioActivelyPlaying ? (
+                {isAudioBuffering ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Loading…</span>
+                  </>
+                ) : isAudioActivelyPlaying ? (
                   <>
                     <Pause className="w-4 h-4 fill-current" />
                     <span>Pause</span>
@@ -670,6 +799,16 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               </button>
             </div>
           </div>
+
+          <OfficialAudioAttachBar
+            storageKey={officialAudioKey}
+            currentEntry={officialAudioEntry}
+            onChange={(next) => {
+              stopPartAudio();
+              setOfficialAudioEntry(next);
+            }}
+            onNotify={onShowToast}
+          />
 
           {/* LIVE CAPTIONS STRIP */}
           {showLiveCaptions && (

@@ -25,7 +25,7 @@ export const CDIELTSSVGMap: React.FC<InteractiveMapProps> = ({
       <div className="flex items-center justify-between border-b border-slate-300 pb-1.5 text-[11px] font-bold text-[#002F6C]">
         <div className="flex items-center gap-1.5">
           <Compass className="w-3.5 h-3.5 text-blue-700" />
-          <span>CAMBRIDGE UNIVERSITY CAMPUS PLAN · SECTION 2</span>
+          <span>UNIVERSITY CAMPUS PLAN · SECTION 2</span>
         </div>
         <span className="text-slate-500">[Click Map Pin A–E to Select Answer]</span>
       </div>

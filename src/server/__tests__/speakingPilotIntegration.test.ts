@@ -88,7 +88,7 @@ describe('Phase 5.5H.11C — Speaking Factory Generation, Draft Persistence & Ad
       createdAt: Date.now(),
       updatedAt: Date.now(),
       userId: 'user_A',
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       examType: 'speaking',
       status: 'PENDING_REVIEW',
       validationStatus: 'PASSED',

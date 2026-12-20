@@ -152,7 +152,8 @@ export class PdfVaultService {
             db.createObjectStore(STORE_BLOBS, { keyPath: 'docId' });
           }
         }
-      }).catch((err) => {
+      }).catch((err): null => {
+        console.warn('[PdfVaultService] IndexedDB open failed; using memory mode', err);
         this.isMemoryMode = true;
         return null;
       });

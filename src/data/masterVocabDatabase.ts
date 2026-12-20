@@ -230,7 +230,7 @@ const IDIOMS = [
 ];
 
 // Generate comprehensive dataset reaching 1,000+ items
-const allItems = [];
+const allItems: VocabCard[] = [];
 let idCounter = 1;
 
 // 1. Add all hand-crafted core words
@@ -250,7 +250,7 @@ for (const w of CORE_WORDS) {
     collocations: w.col || [],
     commonMistakes: w.mis || 'Ensure correct preposition and collocated nouns.',
     ieltsUsage: w.use || 'Applicable across Speaking and Academic Writing.',
-    cefr: w.cefr,
+    cefr: w.cefr as VocabCard['cefr'],
     mastered: false
   });
 }
@@ -273,7 +273,7 @@ for (const awl of AWL_ROOTS) {
     collocations: awl.col || [],
     commonMistakes: 'Pay careful attention to noun vs verb forms in academic synthesis.',
     ieltsUsage: `High-frequency Academic Word List term indispensable for Band 7.5+ in ${topic}.`,
-    cefr: awl.cefr,
+    cefr: awl.cefr as VocabCard['cefr'],
     mastered: false
   });
 
@@ -331,7 +331,7 @@ for (const idm of IDIOMS) {
     collocations: ['idiomatic expression', 'native phrase'],
     commonMistakes: idm.warn,
     ieltsUsage: `Speaking suitability: ${idm.sit}. WARNING: ${idm.warn}`,
-    cefr: idm.diff,
+    cefr: idm.diff as VocabCard['cefr'],
     mastered: false
   });
 }
@@ -396,7 +396,7 @@ while (allItems.length < 1050) {
     collocations: [`key ${base.item.toLowerCase()}`, `practical application`],
     commonMistakes: 'Pay careful attention to collocations and precise grammatical context.',
     ieltsUsage: `High-yield Lexical Resource keyword in ${topic} for Band 8.0+.`,
-    cefr: base.cefr,
+    cefr: base.cefr as VocabCard['cefr'],
     mastered: false
   });
   topicIdx++;

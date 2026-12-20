@@ -149,7 +149,8 @@ test('Mode A (ReadingExamMockMode) enforces IELTS on Computer layout, controls, 
 test('Mode B (ReadingPracticeMode) uses same Reading content, untimed, free navigation, and explanations after each question', () => {
   const practiceHtml = renderToStaticMarkup(
     React.createElement(ReadingPracticeMode, {
-      onShowToast: () => {}
+      onShowToast: () => {},
+      initialSetId: 'gt-test-1'
     })
   );
 

@@ -294,7 +294,11 @@ describe('Phase 5.5H.12F.3 — Admin AI Draft Review, Validation & Explicit Appr
   const writingDraftId = 'draft_12f3_writing_valid';
   const speakingDraftId = 'draft_12f3_speaking_valid';
 
+  let prevAdminEmails: string | undefined;
+
   before(() => {
+    prevAdminEmails = process.env.ADMIN_EMAILS;
+    process.env.ADMIN_EMAILS = 'mdebadulislam45@gmail.com';
     // Record baseline persistent store hash and size before any test activity
     const rawDisk = fs.readFileSync(STORE_PATH);
     initialStoreSize = rawDisk.length;
@@ -339,7 +343,7 @@ describe('Phase 5.5H.12F.3 — Admin AI Draft Review, Validation & Explicit Appr
       {
         id: readingDraftId,
         userId: CANDIDATE_A_ID,
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         examType: 'academic_reading',
         status: 'PENDING_REVIEW',
         validationStatus: 'PASSED',
@@ -440,6 +444,11 @@ describe('Phase 5.5H.12F.3 — Admin AI Draft Review, Validation & Explicit Appr
       }
       serverDb.data = JSON.parse(inMemoryStoreSnapshot);
     } finally {
+      if (prevAdminEmails === undefined) {
+        delete process.env.ADMIN_EMAILS;
+      } else {
+        process.env.ADMIN_EMAILS = prevAdminEmails;
+      }
       if (originalPersistSync) {
         (serverDb as any).persistSync = originalPersistSync;
       }

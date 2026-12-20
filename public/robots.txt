@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://band-sprint.onrender.com/sitemap.xml
+Sitemap: https://bandsprint.app/sitemap.xml

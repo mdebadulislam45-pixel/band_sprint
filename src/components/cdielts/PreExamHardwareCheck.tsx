@@ -746,7 +746,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
               }`}
             >
               <Maximize2 className="w-4 h-4" />
-              <span>Launch Exam Workstation</span>
+              <span>Launch Practice Exam Workstation</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

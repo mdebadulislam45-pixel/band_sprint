@@ -708,6 +708,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
           fetch('/api/evaluate-writing', {
             method: 'POST',
             headers,
+            signal: AbortSignal.timeout(25_000),
             body: JSON.stringify({
               essayText,
               prompt,
@@ -718,7 +719,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
         'ai_mock_writing'
       );
 
-      const data = await resp.json().catch(() => null);
+      const data = await resp.json().catch((): null => null);
       result = parseAIMockWritingResponse({
         httpOk: resp.ok,
         httpStatus: resp.status,

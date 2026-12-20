@@ -744,10 +744,11 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
 
   try {
     const res = await fetch('/api/auth/session', {
-      headers: { Authorization: `Bearer ${token}` }
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000)
     });
 
-    const data = res.ok ? await res.json().catch(() => null) : null;
+    const data = res.ok ? await res.json().catch((): null => null) : null;
 
     if (!res.ok || !data?.authenticated || !data?.user) {
       // If server session expired or server restarted, attempt token refresh via Firebase Auth if available

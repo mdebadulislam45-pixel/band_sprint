@@ -87,6 +87,7 @@ export interface WritingExamRoomProps {
   initialPrompt?: string;
   initialText?: string;
   initialFormat?: WritingExamFormat;
+  initialSetId?: string;
   customPilotSet?: WritingTestSet;
   pilotDraftId?: string;
   onExitPilot?: () => void;
@@ -1035,6 +1036,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   initialPrompt,
   initialText,
   initialFormat = 'Academic',
+  initialSetId,
   customPilotSet,
   pilotDraftId,
   onExitPilot,
@@ -1063,6 +1065,26 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         task1Res: null as ResolvedWritingDraftResult | null,
         task2Res: null as ResolvedWritingDraftResult | null
       };
+    }
+    if (initialSetId) {
+      const explicitAcIdx = ACADEMIC_WRITING_SETS.findIndex((s) => s.id === initialSetId);
+      if (explicitAcIdx >= 0) {
+        return {
+          format: 'Academic' as WritingExamFormat,
+          setIdx: explicitAcIdx,
+          task1Res: null as ResolvedWritingDraftResult | null,
+          task2Res: null as ResolvedWritingDraftResult | null
+        };
+      }
+      const explicitGtIdx = GENERAL_TRAINING_WRITING_SETS.findIndex((s) => s.id === initialSetId);
+      if (explicitGtIdx >= 0) {
+        return {
+          format: 'General Training' as WritingExamFormat,
+          setIdx: explicitGtIdx,
+          task1Res: null as ResolvedWritingDraftResult | null,
+          task2Res: null as ResolvedWritingDraftResult | null
+        };
+      }
     }
     const baseFormat: WritingExamFormat =
       savedDraft?.examFormat || initialFormat || 'Academic';
@@ -1123,7 +1145,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
       task1Res,
       task2Res
     };
-  }, [customPilotSet, initialFormat, initialTask, initialText, initialPrompt, savedDraft, savedLabDrafts, allStandardSets]);
+  }, [customPilotSet, initialSetId, initialFormat, initialTask, initialText, initialPrompt, savedDraft, savedLabDrafts, allStandardSets]);
 
   const [examFormat, setExamFormat] = useState<WritingExamFormat>(
     () => resolvedInitialState.format
@@ -1654,6 +1676,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
       const response = await fetch('/api/writing/deep-evaluate', {
         method: 'POST',
         headers,
+        signal: AbortSignal.timeout(25_000),
         body: JSON.stringify({
           essayText: trimmed,
           taskType: taskNum,
@@ -1667,7 +1690,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         })
       });
 
-      const data = await response.json().catch(() => null);
+      const data = await response.json().catch((): null => null);
       const mapped = mapDeepWritingResponseToDiagnostic({
         httpOk: response.ok,
         httpStatus: response.status,
@@ -1936,7 +1959,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
   return (
     <div
-      className={`h-screen w-full overflow-hidden flex flex-col select-none font-sans transition-colors duration-150 ${
+      className={`h-dvh max-h-dvh w-full overflow-hidden flex flex-col select-none font-sans transition-colors duration-150 ${
         isHighContrast ? cdTheme.bg : 'bg-[#EAEEF2] text-[#111827]'
       }`}
     >
@@ -2349,7 +2372,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         <div
           className={`${
             mobilePane === 'prompt' ? 'flex w-full md:w-[var(--w-left-width)]' : 'hidden md:flex md:w-[var(--w-left-width)]'
-          } h-full flex-col overflow-y-auto border-r p-4 sm:p-5 select-text transition-colors duration-150 ${cdFontSizeClass} ${
+          } h-full min-h-0 flex-col overflow-y-auto border-r p-4 sm:p-5 select-text transition-colors duration-150 ${cdFontSizeClass} ${
             isHighContrast
               ? `${cdTheme.bg} ${cdTheme.border} ${cdTheme.text}`
               : 'bg-[#EAEEF2] border-[#CBD5E1] text-[#111827]'
@@ -2694,7 +2717,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         <div
           className={`${
             mobilePane === 'editor' ? 'flex w-full md:w-[var(--w-right-width)]' : 'hidden md:flex md:w-[var(--w-right-width)]'
-          } h-full flex-col p-4 sm:p-5 overflow-y-auto ${
+          } h-full min-h-0 flex-col p-4 sm:p-5 overflow-y-auto ${
             isHighContrast ? cdTheme.bg : 'bg-[#EAEEF2]'
           }`}
         >

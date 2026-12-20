@@ -13,7 +13,7 @@ import {
   setPersistence,
   browserLocalPersistence
 } from 'firebase/auth';
-import { getFirestore, initializeFirestore, doc, getDocFromServer, type Firestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Use explicit VITE_FIREBASE_AUTH_DOMAIN if configured; otherwise use the provisioned Firebase authDomain
@@ -43,16 +43,17 @@ const resolvedConfig = {
 // Initialize Firebase App
 export const app = initializeApp(resolvedConfig);
 
-// Initialize Cloud Firestore using the configured database ID with auto-detected long polling
-// to avoid WebChannel "client is offline" stalls in preview iframes and restricted networks.
+// Initialize Cloud Firestore using the configured database ID with forced long polling
+// to avoid WebChannel 10-second stalls and "client is offline" errors in preview iframes and restricted proxies.
 let dbInstance: Firestore;
 try {
   dbInstance = initializeFirestore(
     app,
-    { experimentalAutoDetectLongPolling: true },
+    { experimentalForceLongPolling: true },
     firebaseConfig.firestoreDatabaseId
   );
-} catch {
+} catch (err) {
+  console.warn('[Firebase] initializeFirestore fallback to getFirestore:', err);
   dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 }
 export const db = dbInstance;
@@ -61,6 +62,7 @@ export const db = dbInstance;
 export const auth = getAuth(app);
 if (typeof window !== 'undefined') {
   setPersistence(auth, browserLocalPersistence).catch((err) => {
+    console.warn('[Firebase] Could not set local auth persistence:', err);
   });
 }
 
@@ -111,20 +113,18 @@ export interface FirestoreErrorInfo {
 }
 
 /**
- * Standardized Firestore error handler providing structured telemetry
+ * Standardized Firestore error handler providing structured non-PII diagnostics
  */
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid || null,
-      email: auth.currentUser?.email || null,
-      emailVerified: auth.currentUser?.emailVerified || null,
-      isAnonymous: auth.currentUser?.isAnonymous || null,
+      emailVerified: auth.currentUser?.emailVerified ?? null,
+      isAnonymous: auth.currentUser?.isAnonymous ?? null,
       tenantId: auth.currentUser?.tenantId || null,
       providerInfo: auth.currentUser?.providerData?.map((provider) => ({
-        providerId: provider.providerId,
-        email: provider.email,
+        providerId: provider.providerId
       })) || []
     },
     operationType,
@@ -133,15 +133,3 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
-async function testConnection() {
-  if (typeof window === 'undefined') return;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-void testConnection();

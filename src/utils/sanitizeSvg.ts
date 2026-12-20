@@ -139,11 +139,12 @@ export function sanitizeSvgMarkup(rawSvg: string | null | undefined): string {
     }
   }
 
-  // Non-browser fallback (SSR / Node tests): strip dangerous tags, event handlers, and unsafe URIs
+  // Non-browser fallback (SSR / Node tests): strip dangerous tags, event handlers, inline styles, and unsafe URIs
   return trimmed
     .replace(/<\s*(script|foreignObject|iframe|object|embed|style|link|meta|image|use)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
     .replace(/<\s*(script|foreignObject|iframe|object|embed|style|link|meta|image|use)[^>]*\/?\s*>/gi, '')
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\sstyle\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/\s(?:xlink:)?href\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(?:javascript|vbscript|data)\s*:/gi, '');
+    .replace(/(?:javascript|vbscript|data)\s*:|expression\s*\(/gi, '');
 }

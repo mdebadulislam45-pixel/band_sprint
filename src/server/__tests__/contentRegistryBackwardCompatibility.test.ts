@@ -17,12 +17,16 @@ describe('Phase 2: Central Content Registry & Backward-Compatible Adapters', () 
   it('1. Resolves every discovered legacy ID family to canonical URNs', () => {
     // 1.1 Mock Exam direct IDs
     assert.strictEqual(
+      resolveLegacyId('practice-18'),
+      'urn:ielts:sprint_original:mock_exam:practice-18'
+    );
+    assert.strictEqual(
       resolveLegacyId('sprint-18'),
-      'urn:ielts:sprint_original:mock_exam:sprint-18'
+      'urn:ielts:sprint_original:mock_exam:practice-18'
     );
     assert.strictEqual(
       resolveLegacyId('bc-authentic-3'),
-      'urn:ielts:sprint_original:mock_exam:bc-authentic-3'
+      'urn:ielts:sprint_original:mock_exam:bc-practice-3'
     );
     assert.strictEqual(
       resolveLegacyId('gt-test-1'),
@@ -32,15 +36,15 @@ describe('Phase 2: Central Content Registry & Backward-Compatible Adapters', () 
     // 1.2 Mock Exam legacy aliases
     assert.strictEqual(
       resolveLegacyId('cam18_mock_test1'),
-      'urn:ielts:sprint_original:mock_exam:sprint-18'
+      'urn:ielts:sprint_original:mock_exam:practice-18'
     );
     assert.strictEqual(
       resolveLegacyId('cam17_mock_test2'),
-      'urn:ielts:sprint_original:mock_exam:sprint-17'
+      'urn:ielts:sprint_original:mock_exam:practice-17'
     );
     assert.strictEqual(
       resolveLegacyId('mock-set-1'),
-      'urn:ielts:sprint_original:mock_exam:sprint-18'
+      'urn:ielts:sprint_original:mock_exam:practice-18'
     );
 
     // 1.3 Sprint catalogue tests (Volumes 11-21)
@@ -83,15 +87,15 @@ describe('Phase 2: Central Content Registry & Backward-Compatible Adapters', () 
     const urn1 = buildURN({
       provenance: 'sprint_original',
       family: 'mock_exam',
-      setId: 'sprint-18'
+      setId: 'practice-18'
     });
-    assert.strictEqual(urn1, 'urn:ielts:sprint_original:mock_exam:sprint-18');
+    assert.strictEqual(urn1, 'urn:ielts:sprint_original:mock_exam:practice-18');
 
     const parsed1 = parseURN(urn1);
     assert.strictEqual(parsed1.nid, 'ielts');
     assert.strictEqual(parsed1.provenance, 'sprint_original');
     assert.strictEqual(parsed1.family, 'mock_exam');
-    assert.strictEqual(parsed1.setId, 'sprint-18');
+    assert.strictEqual(parsed1.setId, 'practice-18');
     assert.strictEqual(parsed1.subType, undefined);
     assert.strictEqual(parsed1.subId, undefined);
 
@@ -115,7 +119,7 @@ describe('Phase 2: Central Content Registry & Backward-Compatible Adapters', () 
 
   it('3. Guarantees round-trip conversion without identity loss', () => {
     const testCases = [
-      'sprint-18',
+      'practice-18',
       'sprint-18-academic-test-1',
       'gt_set1_formal_repair',
       'cam18_writing_set1',
@@ -313,58 +317,58 @@ describe('Phase 2: Central Content Registry & Backward-Compatible Adapters', () 
     }> = [
       {
         inputAlias: 'cam18_mock_test1',
-        expectedCanonicalId: 'sprint-18',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-18'
+        expectedCanonicalId: 'practice-18',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-18'
       },
       {
         inputAlias: 'mock-set-1',
-        expectedCanonicalId: 'sprint-18',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-18'
+        expectedCanonicalId: 'practice-18',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-18'
       },
       {
         inputAlias: 'sprint-18',
-        expectedCanonicalId: 'sprint-18',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-18'
+        expectedCanonicalId: 'practice-18',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-18'
       },
       {
         inputAlias: 'cam17_mock_test2',
-        expectedCanonicalId: 'sprint-17',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-17'
+        expectedCanonicalId: 'practice-17',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-17'
       },
       {
         inputAlias: 'mock-set-2',
-        expectedCanonicalId: 'sprint-17',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-17'
+        expectedCanonicalId: 'practice-17',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-17'
       },
       {
         inputAlias: 'sprint-17',
-        expectedCanonicalId: 'sprint-17',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-17'
+        expectedCanonicalId: 'practice-17',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-17'
       },
       {
         inputAlias: 'cam16_mock_test3',
-        expectedCanonicalId: 'sprint-16',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-16'
+        expectedCanonicalId: 'practice-16',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-16'
       },
       {
         inputAlias: 'mock-set-4',
-        expectedCanonicalId: 'sprint-16',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-16'
+        expectedCanonicalId: 'practice-16',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-16'
       },
       {
         inputAlias: 'sprint-16',
-        expectedCanonicalId: 'sprint-16',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:sprint-16'
+        expectedCanonicalId: 'practice-16',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:practice-16'
       },
       {
         inputAlias: 'mock-set-3',
-        expectedCanonicalId: 'bc-authentic-3',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:bc-authentic-3'
+        expectedCanonicalId: 'bc-practice-3',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:bc-practice-3'
       },
       {
         inputAlias: 'bc-authentic-3',
-        expectedCanonicalId: 'bc-authentic-3',
-        expectedURN: 'urn:ielts:sprint_original:mock_exam:bc-authentic-3'
+        expectedCanonicalId: 'bc-practice-3',
+        expectedURN: 'urn:ielts:sprint_original:mock_exam:bc-practice-3'
       },
       {
         inputAlias: 'mock-set-5',
@@ -430,21 +434,21 @@ describe('Phase 2: Central Content Registry & Backward-Compatible Adapters', () 
     const resolved = await contentRegistry.resolve(restored.testSetId!);
     assert.ok(resolved, 'Restored session testSetId must resolve via ContentRegistry');
     assert.strictEqual(resolved.requestedLegacyId, 'cam18_mock_test1');
-    assert.strictEqual(resolved.canonicalId, 'sprint-18');
-    assert.strictEqual(resolved.urn, 'urn:ielts:sprint_original:mock_exam:sprint-18');
+    assert.strictEqual(resolved.canonicalId, 'practice-18');
+    assert.strictEqual(resolved.urn, 'urn:ielts:sprint_original:mock_exam:practice-18');
 
     // Clean up
     await testPersistenceService.clearProgress('test_hist_session_001');
   });
 
   it('13. Validates canonical URN resolution and direct URN queries', async () => {
-    const canonicalUrn = 'urn:ielts:sprint_original:mock_exam:sprint-18';
+    const canonicalUrn = 'urn:ielts:sprint_original:mock_exam:practice-18';
     const result = await contentRegistry.resolve(canonicalUrn);
     assert.ok(result);
     assert.strictEqual(result.urn, canonicalUrn);
-    assert.strictEqual(result.canonicalId, 'sprint-18');
+    assert.strictEqual(result.canonicalId, 'practice-18');
     assert.strictEqual(result.requestedLegacyId, canonicalUrn);
-    assert.strictEqual((result.rawRef as { id: string }).id, 'sprint-18');
+    assert.strictEqual((result.rawRef as { id: string }).id, 'practice-18');
   });
 
   it('14. Safely handles missing, invalid, and unsupported IDs without throwing', async () => {

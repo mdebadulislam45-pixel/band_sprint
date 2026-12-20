@@ -162,7 +162,7 @@ export const CDIELTSThemeContainer: React.FC<CDIELTSThemeContainerProps> = ({
       }}
     >
       <div
-        className={`w-full min-h-screen ${theme.bg} ${fontSizeClass} font-sans transition-colors duration-150 ${className}`}
+        className={`w-full min-h-dvh ${theme.bg} ${fontSizeClass} font-sans transition-colors duration-150 ${className}`}
       >
         {showTopBarControls && (
           <div className={`w-full px-4 py-2 border-b ${theme.border} ${theme.headerBg} flex items-center justify-between text-xs font-mono`}>

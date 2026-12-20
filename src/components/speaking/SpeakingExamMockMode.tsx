@@ -135,6 +135,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+  const createdBlobUrlsRef = useRef<Set<string>>(new Set());
   const recognitionRef = useRef<any>(null);
   const acousticMonitorRef = useRef<SpeakingAcousticMonitor | null>(null);
   const isMountedRef = useRef<boolean>(true);
@@ -213,6 +214,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
           });
           if (blob.size > 0) {
             audioUrl = URL.createObjectURL(blob);
+            createdBlobUrlsRef.current.add(audioUrl);
             audioBytes = blob.size;
             audioBlob = blob;
             latestAudioRef.current = { url: audioUrl, bytes: audioBytes, blob };
@@ -263,6 +265,12 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((track) => track.stop());
       }
+      createdBlobUrlsRef.current.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      });
+      createdBlobUrlsRef.current.clear();
     };
   }, []);
 
@@ -468,7 +476,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
             })
           })
             .then(async (r) => (r.ok ? r.json() : null))
-            .catch(() => null);
+            .catch((): null => null);
 
           // Verified multimodal Pronunciation check ONLY when genuine recorded audio exists
           let pronunciationPromise: Promise<any> = Promise.resolve(null);
@@ -483,6 +491,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                   return fetch('/api/evaluate-pronunciation', {
                     method: 'POST',
                     headers,
+                    signal: AbortSignal.timeout(20_000),
                     body: JSON.stringify({
                       audioBase64,
                       mimeType: bestAudioTurn.audioBlob?.type || 'audio/webm',
@@ -491,7 +500,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     })
                   }).then(async (r) => (r.ok ? r.json() : null));
                 })
-                .catch(() => null);
+                .catch((): null => null);
             }
           }
 
@@ -965,7 +974,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
   return (
     <div
       data-testid="speaking-exam-mock-screen"
-      className={`${overlayClassName} min-h-screen w-full bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] flex flex-col font-sans`}
+      className={`${overlayClassName} h-dvh max-h-dvh w-full bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] flex flex-col font-sans`}
     >
       {/* Top Bar */}
       <header className="w-full h-14 bg-[#0F4C45] text-white border-b border-[#0B3833] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
@@ -1031,7 +1040,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+      <main className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 pb-16">
         <div className="max-w-4xl mx-auto space-y-6">
           {/* ==================== STAGE 0: BRIEFING ==================== */}
           {stage === 'briefing' && (

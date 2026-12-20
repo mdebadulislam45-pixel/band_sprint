@@ -363,9 +363,12 @@ export class ExaminerAvatarAdapter implements IExaminerAvatarProvider {
     // Probe optional server-side external WebRTC avatar configuration without exposing keys
     try {
       if (typeof window !== 'undefined' && typeof fetch === 'function') {
-        const res = await fetch('/api/avatar/status', { method: 'GET' }).catch(() => null);
+        const res = await fetch('/api/avatar/status', {
+          method: 'GET',
+          signal: AbortSignal.timeout(8_000)
+        }).catch((): null => null);
         if (res && res.ok) {
-          const data = await res.json().catch(() => null);
+          const data = await res.json().catch((): null => null);
           if (data && data.externalStreamingConfigured) {
             this.externalProviderAvailable = true;
             this.externalProviderName = data.providerName || 'WebRTC Digital Human';

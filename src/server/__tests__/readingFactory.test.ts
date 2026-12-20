@@ -110,7 +110,7 @@ describe('Phase 5.5H.9A — Academic Reading Pilot & Factory Validation Test Sui
     assert.ok(result.draft, 'Draft record was created');
     assert.ok(result.draft.id.startsWith('draft_reading_'));
     assert.equal(result.draft.userId, testUserId);
-    assert.equal(result.draft.model, 'gemini-3.8-flash');
+    assert.equal(result.draft.model, 'gemini-4-hydrogen');
     assert.equal(result.draft.examType, 'academic_reading');
 
     // Check DB persistence isolation

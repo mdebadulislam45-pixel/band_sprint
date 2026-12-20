@@ -151,7 +151,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
           })
         );
         assert.match(html, new RegExp(`data-avatar-state="${st}"`));
-        assert.match(html, /data-character="barnaby-dragon"/);
+        assert.match(html, /data-character="barnaby-celestial-companion"/);
         // Verify lightweight SVG structure (no heavy mesh/canvas/Three.js nodes)
         assert.doesNotMatch(html, /<canvas|<webgl/i);
       }
@@ -202,7 +202,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
         React.createElement(ChubbyMascotAvatar, { mood: 'thinking', isSpeaking: false, size: 'md' })
       );
       assert.match(html, /data-testid="barnaby-companion-avatar"/);
-      assert.match(html, /data-character="barnaby-dragon"/);
+      assert.match(html, /data-character="barnaby-celestial-companion"/);
       assert.match(html, /data-avatar-state="thinking"/);
       assert.match(html, /data-is-speaking="false"/);
 
@@ -414,7 +414,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       const tfngTip = generateContextAwareCoachTip(ctxWithTfng);
       assert.match(tfngTip.text, /2 unresolved True \/ False \/ Not Given items/);
       assert.match(tfngTip.text, /FALSE means the passage contradicts/);
-      assert.equal(tfngTip.suggestedAction.route, '/learn/vault');
+      assert.equal(tfngTip.suggestedAction.route, '/progress/mistakes');
 
       const whisper = getContextualWhisper('/home', ctxWithTfng);
       assert.match(whisper.text, /2 unresolved True \/ False \/ Not Given items/);
@@ -467,7 +467,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       assert.equal(rated.bondXp, 43);
 
       const toggled = toggleBarnabyFreeRoam();
-      assert.equal(toggled.freeRoam, false);
+      assert.equal(toggled.freeRoam, true);
 
       const cleared = clearBarnabyChat('/');
       assert.equal(cleared.messages.length, 1);
@@ -528,13 +528,11 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       );
 
       assert.match(fullHtml, /data-variant="full"/);
-      assert.match(fullHtml, /data-anatomy="full-body"/);
-      assert.match(fullHtml, /data-anatomy-part="legs-and-feet"/);
-      assert.match(fullHtml, /data-anatomy-part="hoodie-and-belly"/);
-      assert.match(fullHtml, /data-anatomy-part="arms-and-paws"/);
-      assert.match(fullHtml, /data-anatomy-part="tail"/);
-      assert.match(fullHtml, /viewBox="-18 6 244 256"/);
-      assert.match(fullHtml, /BandSprint/);
+      assert.match(fullHtml, /data-renderer="studio-3d-cat-companion"/);
+      assert.match(fullHtml, /data-barnaby-pose="stand"/);
+      assert.match(fullHtml, /barnaby-rig-cat-tail/);
+      assert.match(fullHtml, /barnaby-rig-ear-left/);
+      assert.match(fullHtml, /barnaby-rig-ear-right/);
       assert.match(fullHtml, /overflow-visible/);
       assert.doesNotMatch(fullHtml, /rounded-full overflow-hidden/);
       assert.doesNotMatch(fullHtml, /data-mouth-state="speaking-active"/);

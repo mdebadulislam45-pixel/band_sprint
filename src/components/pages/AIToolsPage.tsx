@@ -708,7 +708,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
       { id: 'live-voice-examiner', title: 'Live Voice Conversation', cat: 'exam', desc: 'Bidirectional 16kHz/24kHz real-time IELTS Speaking coach powered by Gemini 4 Live.', icon: Radio, variant: 'rose' },
       { id: 'multi-model-chat', title: 'Multi-Turn Gemini Coach', cat: 'coaching', desc: 'Role-based IELTS chatbot (Examiner, Writing Architect, বাংলা+EN Mentor) with Interactions streaming.', icon: MessageSquare, variant: 'indigo' },
       { id: 'live-translate', title: 'Live Speech Translator', cat: 'english', desc: 'Real-time speech-to-speech interpreter across বাংলা, English & study-abroad languages.', icon: Languages, variant: 'cyan' },
-      { id: 'decision-scorer', title: 'Sort, Score & Decide', cat: 'coaching', desc: 'Calibrated yes/no rubric gates, category routing & Band scoring via gemini-decision-1.', icon: Scale, variant: 'amber' },
+      { id: 'decision-scorer', title: 'Sort, Score & Decide', cat: 'coaching', desc: 'Calibrated yes/no rubric gates, category routing & Band scoring via gemini-decision-2.', icon: Scale, variant: 'amber' },
       // Core Focused Suite & Exam Practice
       { id: 'speaking-examiner', title: 'Speaking Studio', cat: 'exam', desc: 'Simulate authentic face-to-face IELTS interviews (Parts 1–3) with real-time fluency scoring and instant grammar feedback.', icon: Mic, variant: 'rose' },
       { id: 'writing-coach', title: 'Writing Evaluator', cat: 'exam', desc: 'Task 1 & 2 evaluation with side-by-side Band 8.5 improvements & rewrite drills.', icon: PenTool, variant: 'purple' },
@@ -904,7 +904,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
             {
               id: 'decision-scorer' as const,
               label: 'Sort, Score & Decide',
-              sub: 'gemini-decision-1',
+              sub: 'gemini-decision-2',
               icon: Scale,
             },
           ].map((item) => {

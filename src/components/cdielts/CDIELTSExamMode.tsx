@@ -1437,7 +1437,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       readingTotal,
       readingBand: rBand,
       writingBand: wBand,
-      overallBand: null,
+      overallBand: null as number | null,
       wordCount: task2WordCount,
       task1WordCount,
       task1Essay,
@@ -1499,7 +1499,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       window.scrollTo(0, 0);
     };
     return (
-      <div className="h-full min-h-screen w-full overflow-y-auto bg-slate-950 text-slate-100 font-sans pb-10">
+      <div className="h-full min-h-dvh w-full overflow-y-auto bg-slate-950 text-slate-100 font-sans pb-10">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
           <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 text-slate-900 p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1664,7 +1664,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
   return (
     <div
-      className={`w-full h-screen flex flex-col ${theme.bg} ${getFontSizeClass()} font-sans select-none overflow-hidden`}
+      className={`w-full h-dvh max-h-dvh flex flex-col ${theme.bg} ${getFontSizeClass()} font-sans select-none overflow-hidden`}
       onMouseUp={handleTextSelection}
     >
       {/* Selection Micro-Popup for Text Highlighting, Underlining & Note Making */}
@@ -2497,7 +2497,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             mobilePane === 'left'
               ? 'flex w-full md:w-[var(--cd-left-width)] h-full'
               : 'hidden md:flex md:w-[var(--cd-left-width)] h-full'
-          } overflow-y-auto flex-col border-b md:border-b-0 md:border-r p-4 sm:p-5 ${
+          } min-h-0 overflow-y-auto flex-col border-b md:border-b-0 md:border-r p-4 sm:p-5 ${
             colorScheme === 'standard'
               ? 'bg-[#EAEEF2] text-[#111827] border-[#CBD5E1]'
               : `${theme.bg} ${theme.border}`
@@ -2642,12 +2642,12 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           ref={rightPaneScrollRef}
           className={`${
             activeSkill === 'listening'
-              ? 'flex flex-1 h-full overflow-y-auto'
+              ? 'flex flex-1 min-h-0 h-full overflow-y-auto'
               : mobilePane === 'right'
-              ? `flex w-full md:w-[var(--cd-right-width)] h-full overflow-y-auto ${
+              ? `flex w-full md:w-[var(--cd-right-width)] min-h-0 h-full overflow-y-auto ${
                   activeSkill === 'reading' ? 'p-0' : 'p-4 sm:p-5'
                 }`
-              : `hidden md:flex md:w-[var(--cd-right-width)] h-full overflow-y-auto ${
+              : `hidden md:flex md:w-[var(--cd-right-width)] min-h-0 h-full overflow-y-auto ${
                   activeSkill === 'reading' ? 'p-0' : 'p-4 sm:p-5'
                 }`
           } flex-col justify-between ${
@@ -2658,7 +2658,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               : 'bg-inherit'
           }`}
         >
-          <div className="w-full flex-1 flex flex-col">
+          <div className="w-full flex-1 min-h-0 flex flex-col">
           {activeSkill === 'writing' ? (
             <div className="flex-1 flex flex-col max-w-[760px] w-full mx-auto font-sans">
               <textarea

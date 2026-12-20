@@ -37,15 +37,19 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
         return res.status(401).json({ error: 'Authentication required to initiate subscription checkout.' });
       }
 
-      const { planId, billingInterval = 'monthly' } = req.body;
+      const { planId, billingInterval = 'monthly' } = req.body || {};
       if (planId !== 'pro' && planId !== 'master') {
         return res.status(400).json({ error: 'Invalid subscription plan ID. Must be "pro" or "master".' });
       }
+      if (billingInterval !== 'monthly' && billingInterval !== 'yearly') {
+        return res.status(400).json({ error: 'Invalid billing interval. Must be "monthly" or "yearly".' });
+      }
 
-      const host = req.get('host') || 'localhost:3000';
+      const configuredAppUrl = process.env.APP_URL?.trim();
+      const rawHost = req.get('host') || 'localhost:3000';
+      const safeHost = /^[a-zA-Z0-9.\-:]+$/.test(rawHost) ? rawHost : 'localhost:3000';
       const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
-      const defaultAppUrl = `${protocol}://${host}`;
-      const baseUrl = (process.env.APP_URL || defaultAppUrl).replace(/\/$/, '');
+      const baseUrl = (configuredAppUrl || `${protocol}://${safeHost}`).replace(/\/$/, '');
 
       const result = await createCheckoutSession({
         userId: auth.user.id,
@@ -58,8 +62,8 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
 
       res.json(result);
     } catch (err: any) {
-      console.error('[Billing Checkout] Error:', err.message);
-      res.status(500).json({ error: err.message || 'Failed to create checkout session.' });
+      console.error('[Billing Checkout] Error:', err?.message || err);
+      res.status(500).json({ error: 'Failed to create checkout session.' });
     }
   });
 
@@ -72,18 +76,18 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
       const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
       if (!webhookSecret) {
-        if (process.env.NODE_ENV === 'production') {
-          return res.status(500).json({ error: 'STRIPE_WEBHOOK_SECRET is not configured in production.' });
-        }
-      } else {
-        if (!sigHeader) {
-          return res.status(400).json({ error: 'Missing stripe-signature header' });
-        }
+        return res.status(503).json({ error: 'Stripe webhook secret is not configured.' });
+      }
+      if (!sigHeader || typeof sigHeader !== 'string') {
+        return res.status(400).json({ error: 'Missing stripe-signature header' });
+      }
+      if (!req.rawBody) {
+        return res.status(400).json({ error: 'Missing raw request body for signature verification' });
+      }
 
-        const isValid = verifyStripeSignature(req.rawBody || JSON.stringify(req.body), sigHeader as string, webhookSecret);
-        if (!isValid) {
-          return res.status(400).json({ error: 'Invalid webhook signature' });
-        }
+      const isValid = verifyStripeSignature(req.rawBody, sigHeader, webhookSecret);
+      if (!isValid) {
+        return res.status(400).json({ error: 'Invalid webhook signature' });
       }
 
       const event = req.body;
@@ -129,7 +133,7 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
   /**
    * Cancels active subscription at period end
    */
-  router.post('/billing/cancel-subscription', (req, res) => {
+  router.post('/billing/cancel-subscription', async (req, res) => {
     const auth = extractAuthUser(req);
     if (!auth) {
       return res.status(401).json({ error: 'Authentication required' });
@@ -138,6 +142,30 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
     const sub = serverDb.getSubscription(auth.user.id);
     if (sub.planId === 'free') {
       return res.status(400).json({ error: 'No active paid subscription to cancel.' });
+    }
+
+    if (sub.paymentMethod === 'stripe' && sub.stripeSubscriptionId && process.env.STRIPE_SECRET_KEY) {
+      try {
+        const stripeRes = await fetch(
+          `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(sub.stripeSubscriptionId)}`,
+          {
+            method: 'POST',
+            signal: AbortSignal.timeout(10000),
+            headers: {
+              Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
+              'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: new URLSearchParams({ cancel_at_period_end: 'true' })
+          }
+        );
+        if (!stripeRes.ok) {
+          console.error('[Billing Cancel] Stripe API returned', stripeRes.status);
+          return res.status(502).json({ error: 'Failed to cancel subscription with payment provider.' });
+        }
+      } catch (err: any) {
+        console.error('[Billing Cancel] Stripe request failed:', err?.message || err);
+        return res.status(502).json({ error: 'Unable to reach payment provider to cancel subscription.' });
+      }
     }
 
     sub.cancelAtPeriodEnd = true;
@@ -198,6 +226,8 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
     });
   });
 
+  const promoRateLimitMap = new Map<string, number[]>();
+
   /**
    * Validates and redeems a promotional code for free Premium or Master access
    */
@@ -206,6 +236,15 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
     if (!auth) {
       return res.status(401).json({ error: 'Authentication required to redeem promotional code.' });
     }
+
+    const now = Date.now();
+    const rateKey = `promo_${auth.user.id}_${req.ip || 'anon'}`;
+    const recent = (promoRateLimitMap.get(rateKey) || []).filter((t) => now - t < 15 * 60_000);
+    if (recent.length >= 8) {
+      return res.status(429).json({ error: 'Too many promotional code attempts. Please try again later.' });
+    }
+    recent.push(now);
+    promoRateLimitMap.set(rateKey, recent);
 
     const { code } = req.body;
     if (!code || typeof code !== 'string') {
@@ -253,16 +292,39 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
       return res.status(401).json({ error: 'Authentication required to create a payment order.' });
     }
 
-    const { planId = 'pro', billingInterval = 'monthly', callbackUrl } = req.body;
+    const { planId = 'pro', billingInterval = 'monthly', callbackUrl } = req.body || {};
     if (planId !== 'pro' && planId !== 'master') {
       return res.status(400).json({ error: 'Invalid planId. Must be "pro" or "master".' });
+    }
+    if (billingInterval !== 'monthly' && billingInterval !== 'yearly') {
+      return res.status(400).json({ error: 'Invalid billingInterval. Must be "monthly" or "yearly".' });
+    }
+
+    const configuredBase = (process.env.APP_URL || '').trim().replace(/\/$/, '');
+    let safeCallbackUrl: string | undefined;
+    if (callbackUrl !== undefined) {
+      if (typeof callbackUrl !== 'string') {
+        return res.status(400).json({ error: 'Invalid callbackUrl.' });
+      }
+      try {
+        const parsed = new URL(callbackUrl);
+        if (parsed.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && parsed.protocol === 'http:')) {
+          return res.status(400).json({ error: 'callbackUrl must use HTTPS.' });
+        }
+        if (configuredBase && !callbackUrl.startsWith(configuredBase)) {
+          return res.status(400).json({ error: 'callbackUrl must match the application origin.' });
+        }
+        safeCallbackUrl = parsed.toString();
+      } catch {
+        return res.status(400).json({ error: 'Invalid callbackUrl format.' });
+      }
     }
 
     const result = await bkashService.initiatePayment({
       userId: auth.user.id,
       planId,
       billingInterval,
-      callbackUrl
+      callbackUrl: safeCallbackUrl
     });
 
     res.json(result);

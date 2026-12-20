@@ -21,14 +21,19 @@ export function createAnalyticsStateStore(cacheDir: string) {
     try {
       if (fs.existsSync(analyticsFile)) {
         const parsed = JSON.parse(fs.readFileSync(analyticsFile, 'utf-8'));
-        return {
-          totalVisits: parsed.totalVisits || 0,
-          uniqueVisitors: Array.isArray(parsed.uniqueVisitors) ? parsed.uniqueVisitors : [],
-          totalLogins: parsed.totalLogins || 0,
-          loggedInUsers: parsed.loggedInUsers || {},
-          recentVisits: Array.isArray(parsed.recentVisits) ? parsed.recentVisits : [],
-          recentLogins: Array.isArray(parsed.recentLogins) ? parsed.recentLogins : []
-        };
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return {
+            totalVisits: Number(parsed.totalVisits) || 0,
+            uniqueVisitors: Array.isArray(parsed.uniqueVisitors) ? parsed.uniqueVisitors : [],
+            totalLogins: Number(parsed.totalLogins) || 0,
+            loggedInUsers:
+              parsed.loggedInUsers && typeof parsed.loggedInUsers === 'object' && !Array.isArray(parsed.loggedInUsers)
+                ? parsed.loggedInUsers
+                : {},
+            recentVisits: Array.isArray(parsed.recentVisits) ? parsed.recentVisits : [],
+            recentLogins: Array.isArray(parsed.recentLogins) ? parsed.recentLogins : []
+          };
+        }
       }
     } catch (err) {
       logger.warn('Analytics', 'Error reading analytics file', { err });
@@ -45,15 +50,23 @@ export function createAnalyticsStateStore(cacheDir: string) {
 
   const state: AnalyticsData = loadAnalytics();
 
+  let saveTimer: NodeJS.Timeout | null = null;
+
   function saveAnalytics(): void {
-    try {
-      if (!fs.existsSync(cacheDir)) {
-        fs.mkdirSync(cacheDir, { recursive: true });
-      }
-      fs.writeFileSync(analyticsFile, JSON.stringify(state, null, 2), 'utf-8');
-    } catch (err) {
-      logger.warn('Analytics', 'Error writing analytics file', { err });
-    }
+    if (saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      void (async () => {
+        try {
+          if (!fs.existsSync(cacheDir)) {
+            await fs.promises.mkdir(cacheDir, { recursive: true });
+          }
+          await fs.promises.writeFile(analyticsFile, JSON.stringify(state), 'utf-8');
+        } catch (err) {
+          logger.warn('Analytics', 'Error writing analytics file', { err });
+        }
+      })();
+    }, 1500);
   }
 
   return { state, saveAnalytics };
@@ -69,6 +82,17 @@ export interface AnalyticsRouterDeps {
 export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
   const router = express.Router();
   const { analyticsState, saveAnalytics, extractAuthUser, requireAdminAuth } = deps;
+  const visitRateMap = new Map<string, number[]>();
+  const uniqueVisitorSet = new Set<string>(analyticsState.uniqueVisitors);
+  const MAX_UNIQUE_VISITORS = 50000;
+
+  function anonymizeIp(raw: string): string {
+    const first = raw.split(',')[0].trim();
+    if (!first) return '';
+    if (first.includes(':')) return first.split(':').slice(0, 3).join(':') + '::';
+    const parts = first.split('.');
+    return parts.length === 4 ? `${parts[0]}.${parts[1]}.${parts[2]}.0` : '';
+  }
 
   function handleGetAnalyticsStats(req: express.Request, res: express.Response) {
     const auth = requireAdminAuth(req, res);
@@ -100,7 +124,7 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
     const auth = requireAdminAuth(req, res);
     if (!auth) return;
 
-    const limit = Math.min(parseInt(String(req.query.limit || '200'), 10) || 200, 500);
+    const limit = Math.max(1, Math.min(parseInt(String(req.query.limit || '200'), 10) || 200, 500));
     const rawEvents = analyticsService.getFactoryOperationalEvents(limit);
 
     // DEF-PRIV-01: Strip candidate userId before transmitting over the API boundary.
@@ -118,22 +142,36 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
 
   router.post('/visit', (req, res) => {
     try {
-      const { visitorId, path: pagePath, timestamp } = req.body || {};
-      const safeVid = (visitorId || 'v_unknown').toString();
-      const safePath = (pagePath || '/').toString();
-      const time = typeof timestamp === 'number' ? timestamp : Date.now();
+      const clientIp = (req.ip || 'unknown').toString();
+      const now = Date.now();
+      const recent = (visitRateMap.get(clientIp) || []).filter((t) => now - t < 60_000);
+      if (recent.length >= 120) {
+        return res.status(429).json({ error: 'Rate limit exceeded' });
+      }
+      recent.push(now);
+      visitRateMap.set(clientIp, recent);
+      if (visitRateMap.size > 2000) {
+        for (const [k, v] of visitRateMap.entries()) {
+          if (v.every((t) => now - t > 60_000)) visitRateMap.delete(k);
+        }
+      }
+
+      const { visitorId, path: pagePath } = req.body || {};
+      const safeVid = String(visitorId || 'v_unknown').slice(0, 80);
+      const safePath = String(pagePath || '/').split('?')[0].slice(0, 200);
 
       analyticsState.totalVisits++;
-      if (!analyticsState.uniqueVisitors.includes(safeVid)) {
+      if (!uniqueVisitorSet.has(safeVid) && uniqueVisitorSet.size < MAX_UNIQUE_VISITORS) {
+        uniqueVisitorSet.add(safeVid);
         analyticsState.uniqueVisitors.push(safeVid);
       }
 
       analyticsState.recentVisits.unshift({
         path: safePath,
         visitorId: safeVid,
-        timestamp: time,
-        ua: (req.headers['user-agent'] || '').slice(0, 100),
-        ip: (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim()
+        timestamp: now,
+        ua: String(req.headers['user-agent'] || '').slice(0, 100),
+        ip: anonymizeIp(String(req.ip || req.socket.remoteAddress || ''))
       });
       if (analyticsState.recentVisits.length > 50) {
         analyticsState.recentVisits = analyticsState.recentVisits.slice(0, 50);
@@ -141,7 +179,7 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
 
       saveAnalytics();
       res.json({ success: true, visits: analyticsState.totalVisits });
-    } catch (err) {
+    } catch {
       res.status(500).json({ error: 'Failed to record visit' });
     }
   });
@@ -153,15 +191,16 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
         return res.status(401).json({ error: 'Authentication required for telemetry login.' });
       }
 
-      const { userId, name, email, timestamp } = req.body || {};
+      const { userId } = req.body || {};
       const effectiveUserId = auth.user.id;
 
       if (userId && userId !== effectiveUserId) {
         return res.status(403).json({ error: 'Cannot record telemetry under another user identity.' });
       }
 
-      const effectiveName = auth.user.name || name || 'Student';
-      const effectiveEmail = auth.user.email || email;
+      const effectiveName = auth.user.name || 'Student';
+      const effectiveEmail = auth.user.email || '';
+      const serverNow = Date.now();
 
       analyticsState.totalLogins++;
       const prev = analyticsState.loggedInUsers[effectiveUserId] || {
@@ -176,7 +215,7 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
         id: effectiveUserId,
         name: effectiveName,
         email: effectiveEmail,
-        lastSeen: typeof timestamp === 'number' ? timestamp : Date.now(),
+        lastSeen: serverNow,
         loginCount: (prev.loginCount || 0) + 1
       };
 
@@ -184,7 +223,7 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
         userId: effectiveUserId,
         name: effectiveName,
         email: effectiveEmail,
-        timestamp: typeof timestamp === 'number' ? timestamp : Date.now()
+        timestamp: serverNow
       });
       if (analyticsState.recentLogins.length > 50) {
         analyticsState.recentLogins = analyticsState.recentLogins.slice(0, 50);
@@ -192,7 +231,7 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
 
       saveAnalytics();
       res.json({ success: true, totalLogins: analyticsState.totalLogins });
-    } catch (err) {
+    } catch {
       res.status(500).json({ error: 'Failed to record login' });
     }
   });
@@ -231,7 +270,7 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
 
-    const limit = Math.min(parseInt(String(req.query.limit || '100'), 10) || 100, 200);
+    const limit = Math.max(1, Math.min(parseInt(String(req.query.limit || '100'), 10) || 100, 200));
     const events = analyticsService.getCandidateEvents(auth.user.id, limit);
 
     return res.json({

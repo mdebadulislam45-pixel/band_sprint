@@ -27,6 +27,8 @@ import {
 } from '../../utils/listeningModeContent';
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
+import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
+import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 
 interface ListeningExamMockModeProps {
   onShowToast: (msg: string) => void;
@@ -113,6 +115,14 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const currentQuestion = allQuestions[activeQuestionIdx] || allQuestions[0];
   const partStartIdx = (activePart - 1) * 10;
   const partEndIdx = Math.min(allQuestions.length - 1, partStartIdx + 9);
+  const officialAudioKey = `${activeSet.id}-part-${activePart}`;
+  const [officialAudioEntry, setOfficialAudioEntry] = useState<OfficialAudioEntry | null>(() =>
+    getOfficialAudio(`${activeSet.id}-part-${activePart}`)
+  );
+
+  useEffect(() => {
+    setOfficialAudioEntry(getOfficialAudio(officialAudioKey));
+  }, [officialAudioKey]);
 
   // Suppress floating companion throughout entire exam room lifecycle
   useEffect(() => {
@@ -240,17 +250,44 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     const currentStatus = partAudioStatus[activePart];
     if (currentStatus !== 'ready') return;
 
-    const lines = activePartSection.dialogueLines;
-    if (!lines || lines.length === 0) {
-      setPartAudioError(`Audio script for Part ${activePart} is unavailable.`);
-      return;
-    }
-
     const token = ++playbackTokenRef.current;
     setPartAudioError(null);
     audioService.unlockAudio();
     audioService.setPlaybackRate(1.0);
     audioService.setVolume(isMuted ? 0 : volume);
+
+    if (officialAudioEntry?.url) {
+      setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'playing' }));
+      void audioService.playAuthorizedAudioUrl(officialAudioEntry.url, {
+        onEnd: () => {
+          if (playbackTokenRef.current !== token) return;
+          setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
+          if (activePart === 4) {
+            setIsFinalCheckPhase(true);
+            setFinalCheckRemainingSec(FINAL_CHECK_SECONDS);
+            onShowToast('Part 4 audio completed. You have 2 minutes to check your answers (no 10-minute transfer time).');
+          } else {
+            onShowToast(`Part ${activePart} audio completed. Proceed to Part ${activePart + 1} in order.`);
+          }
+        },
+        onError: (err) => {
+          if (playbackTokenRef.current !== token) return;
+          const msg = err instanceof Error ? err.message : 'Could not play the attached official audio recording.';
+          setPartAudioError(msg);
+          setPartAudioStatus((prev) => ({
+            ...prev,
+            [activePart]: prev[activePart] === 'played' ? 'played' : 'ready'
+          }));
+        }
+      });
+      return;
+    }
+
+    const lines = activePartSection.dialogueLines;
+    if (!lines || lines.length === 0) {
+      setPartAudioError(`Audio script for Part ${activePart} is unavailable.`);
+      return;
+    }
 
     setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'playing' }));
 
@@ -363,9 +400,9 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     return (
       <div
         data-testid="cd-exam-mock-lobby"
-        className={`${overlayClassName} bg-[#EAEEF2] text-[#111827] overflow-y-auto p-4 sm:p-8 flex items-center justify-center font-sans`}
+        className={`${overlayClassName} bg-[#EAEEF2] text-[#111827] overflow-y-auto p-4 sm:p-8 flex flex-col items-center font-sans`}
       >
-        <div className="max-w-2xl w-full bg-white border border-[#CBD5E1] shadow-sm p-6 sm:p-8 space-y-6">
+        <div className="max-w-2xl w-full my-auto bg-white border border-[#CBD5E1] shadow-sm p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
             <div className="space-y-1">
               <span
@@ -768,6 +805,18 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               style={{ width: `${progressPercentage}%` }}
             />
           </div>
+
+          <OfficialAudioAttachBar
+            compact
+            storageKey={officialAudioKey}
+            currentEntry={officialAudioEntry}
+            disabled={currentPartStatus !== 'ready'}
+            onChange={(next) => {
+              setPartAudioError(null);
+              setOfficialAudioEntry(next);
+            }}
+            onNotify={onShowToast}
+          />
 
           {partAudioError && (
             <div className="px-3 py-1.5 rounded border border-amber-500 bg-amber-50 text-amber-950 text-xs flex items-center justify-between gap-2">

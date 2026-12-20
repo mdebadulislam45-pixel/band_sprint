@@ -1067,8 +1067,7 @@ export const Barnaby3DCanvas: React.FC<Barnaby3DCanvasProps> = ({
     canvasEl.style.height = '100%';
     canvasEl.style.display = 'block';
     canvasEl.style.pointerEvents = 'none';
-    container.innerHTML = '';
-    container.appendChild(canvasEl);
+    container.replaceChildren(canvasEl);
 
     const scene = new THREE.Scene();
 

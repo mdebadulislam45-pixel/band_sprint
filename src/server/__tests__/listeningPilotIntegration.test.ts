@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { MOCK_EXAM_SETS, MockExamSet } from '../../data/mockExams';
 import { convertAiDraftToListeningMockSet } from '../../server/ai/questionFactory';
 import { audioManager } from '../../services/AudioManager';
-import { evaluateQuestionResponse } from '../mockExamScoring';
-import { isAnswerCorrect, calculateOfficialListeningBand } from '../listeningAnswerEvaluator';
+import { evaluateQuestionResponse } from '../../utils/mockExamScoring';
+import { isAnswerCorrect, calculateOfficialListeningBand } from '../../utils/listeningAnswerEvaluator';
 import { type AIDraftExam } from '../../server/db';
 
 describe('Phase 5.5H.9D — AI Listening Pilot Integration & Regression Acceptance', () => {
@@ -15,7 +15,7 @@ describe('Phase 5.5H.9D — AI Listening Pilot Integration & Regression Acceptan
     userId: 'test_user_integration',
     createdAt: Date.now(),
     updatedAt: Date.now(),
-    model: 'gemini-3.8-flash',
+    model: 'gemini-4-hydrogen',
     examType: 'listening',
     status: 'PENDING_REVIEW',
     validationStatus: 'PASSED',
@@ -235,7 +235,7 @@ SPEAKER 1: Sounds good. Let's aim to complete the first slide deck draft by Frid
     // Assert static registry length remains exactly 5 sets
     assert.equal(MOCK_EXAM_SETS.length, 5, 'Static MOCK_EXAM_SETS must contain exactly 5 static Sprint/BC sets');
 
-    const expectedIds = ['sprint-18', 'sprint-17', 'bc-authentic-3', 'sprint-16', 'gt-test-1'];
+    const expectedIds = ['practice-18', 'practice-17', 'bc-practice-3', 'practice-16', 'gt-test-1'];
     const actualIds = MOCK_EXAM_SETS.map(s => s.id);
     assert.deepEqual(actualIds, expectedIds, 'Static MOCK_EXAM_SETS IDs must be completely unpolluted');
 

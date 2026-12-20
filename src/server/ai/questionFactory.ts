@@ -788,14 +788,14 @@ export class AIQuestionFactory {
       const now = Date.now();
       const operationDeadlineMs = now + this.totalRetryBudgetMs;
       let isOperationTerminal = false;
-      const draftId = `draft_reading_${now}_${Math.random().toString(36).substring(2, 8)}`;
+      const draftId = `draft_reading_${now}_${crypto.randomBytes(4).toString('hex')}`;
 
       const draftRecord: AIDraftExam = {
         id: draftId,
         createdAt: now,
         updatedAt: now,
         userId: params.userId,
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         examType: 'academic_reading',
         status: 'GENERATING',
         validationStatus: 'FAILED',
@@ -822,7 +822,7 @@ export class AIQuestionFactory {
         const initialPrompt = buildAcademicReadingPrompt(params.topicSeed);
         const response = await this.callGeminiWithTimeoutBoundary(
           {
-            model: 'gemini-3.8-flash',
+            model: 'gemini-4-hydrogen',
             contents: initialPrompt,
             config: {
               systemInstruction: ACADEMIC_READING_SYSTEM_INSTRUCTION,
@@ -1005,7 +1005,7 @@ export class AIQuestionFactory {
       const now = Date.now();
       const operationDeadlineMs = now + this.totalRetryBudgetMs;
       let isOperationTerminal = false;
-      const draftId = `draft_listening_${now}_${Math.random().toString(36).substring(2, 8)}`;
+      const draftId = `draft_listening_${now}_${crypto.randomBytes(4).toString('hex')}`;
 
       const draftRecord: AIDraftExam = {
         id: draftId,
@@ -1228,7 +1228,7 @@ export class AIQuestionFactory {
       const now = Date.now();
       const operationDeadlineMs = now + this.totalRetryBudgetMs;
       let isOperationTerminal = false;
-      const draftId = `draft_writing_${now}_${Math.random().toString(36).substring(2, 8)}`;
+      const draftId = `draft_writing_${now}_${crypto.randomBytes(4).toString('hex')}`;
 
       const draftRecord: AIDraftExam = {
         id: draftId,
@@ -1459,7 +1459,7 @@ export class AIQuestionFactory {
       const now = Date.now();
       const operationDeadlineMs = now + this.totalRetryBudgetMs;
       let isOperationTerminal = false;
-      const draftId = `draft_speaking_${now}_${Math.random().toString(36).substring(2, 8)}`;
+      const draftId = `draft_speaking_${now}_${crypto.randomBytes(4).toString('hex')}`;
 
       let format: 'Academic' | 'General Training' = 'Academic';
       let difficulty: 'Standard' | 'Challenging' = 'Standard';

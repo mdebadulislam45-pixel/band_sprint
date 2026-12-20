@@ -81,6 +81,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
     () => new Set(initialDraft?.flaggedQuestions || [])
   );
   const [showSetPicker, setShowSetPicker] = useState<boolean>(false);
+  const [hasPickedPaper, setHasPickedPaper] = useState<boolean>(() => Boolean(initialSetId));
   const [showPapers10to21, setShowPapers10to21] = useState<boolean>(false);
   const [pickedPaper10to21, setPickedPaper10to21] = useState<{
     volume: number;
@@ -192,6 +193,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
       setElapsedSeconds(0);
     }
     setShowSetPicker(false);
+    setHasPickedPaper(true);
   };
 
   const handleResetProgress = () => {
@@ -325,10 +327,99 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
     );
   }
 
+  if (!hasPickedPaper) {
+    const drafts = loadAllReadingPracticeDrafts();
+    return (
+      <div
+        data-testid="reading-practice-initial-picker"
+        className={`${overlayClassName} h-dvh max-h-dvh overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans`}
+      >
+        <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 py-3">
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
+              )}
+              <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#9B6314] dark:text-[#F4A62A] shrink-0">
+                Practice
+              </span>
+              <span aria-hidden="true" className="text-[#566664]/50 shrink-0">·</span>
+              <h1 className="font-display text-sm sm:text-base font-bold truncate">
+                Choose a Reading Test
+              </h1>
+            </div>
+          </div>
+        </header>
+
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-16 space-y-6">
+          <div className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-6 border border-[#0B3833] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
+                Volumes 10–21 Practice Library
+              </div>
+              <h2 className="font-display text-lg sm:text-xl font-bold">
+                96 BandSprint Official-Style Academic &amp; General Reading Papers
+              </h2>
+              <p className="text-xs text-[#EEF3F1]/85 leading-relaxed">
+                Pick any Volume (10–21), Edition, and Test (1–4) with 12-question sprints or full 40-question papers and auto-saved drafts.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="reading-open-papers-10-21-btn"
+              onClick={() => {
+                setPickedPaper10to21(null);
+                setShowPapers10to21(true);
+              }}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              Browse Volumes 10–21
+            </button>
+          </div>
+
+          <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6 space-y-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-base sm:text-lg font-bold">
+                Full 40-Question Reading Practice Sets
+              </h2>
+              <p className="text-xs text-[#566664] dark:text-slate-300">
+                Select any passage set below to practice untimed with highlights, notes, and instant answer explanations.
+              </p>
+            </div>
+
+            <MockSetCardsPicker
+              variant="practice"
+              testIdPrefix="reading-practice-set-card"
+              selectedId=""
+              onSelect={handleSelectSet}
+              items={sets.map((s) => {
+                const d = drafts[s.id];
+                return {
+                  id: s.id,
+                  title: s.title,
+                  format: s.format,
+                  questionCount: s.allQuestions.length,
+                  draftSummary: d && d.answeredCount > 0 ? `Saved ${d.answeredCount}/40` : null,
+                };
+              })}
+            />
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="reading-practice-mode-screen"
-      className={`${overlayClassName} flex flex-col bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans overflow-hidden`}
+      className={`${overlayClassName} h-dvh max-h-dvh flex flex-col bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans overflow-hidden`}
     >
       {/* Top Practice Bar — Explicitly badged "Practice" (Untimed learning mode) */}
       <header className="w-full px-3 sm:px-5 py-2.5 bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 flex flex-wrap items-center justify-between gap-2.5 z-20">
@@ -426,7 +517,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
       </header>
 
       {showSetPicker && (
-        <div className="w-full px-3 sm:px-5 py-3 bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 z-20">
+        <div className="w-full max-h-[55vh] overflow-y-auto px-3 sm:px-5 py-3 bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 z-20">
           <div className="max-w-6xl mx-auto space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
@@ -538,7 +629,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
           ref={leftPaneRef}
           className={`${
             mobilePane === 'left' ? 'flex w-full md:w-1/2 h-full' : 'hidden md:flex md:w-1/2 h-full'
-          } overflow-y-auto p-4 sm:p-6 border-b md:border-b-0 md:border-r border-[#D3DDDA] dark:border-[#1F8A70]/30`}
+          } min-h-0 overflow-y-auto p-4 sm:p-6 border-b md:border-b-0 md:border-r border-[#D3DDDA] dark:border-[#1F8A70]/30`}
         >
           <article className="max-w-2xl w-full mx-auto bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 rounded-2xl p-5 sm:p-7 space-y-5 shadow-2xs h-max">
             <header className="border-b border-[#E2EBE8] dark:border-[#1F8A70]/25 pb-3 space-y-1">
@@ -577,7 +668,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
         <div
           className={`${
             mobilePane === 'right' ? 'flex w-full md:w-1/2 h-full' : 'hidden md:flex md:w-1/2 h-full'
-          } overflow-y-auto p-4 sm:p-6 flex-col`}
+          } min-h-0 overflow-y-auto p-4 sm:p-6 flex-col`}
         >
           <div className="max-w-2xl w-full mx-auto space-y-4 pb-8">
             <div className="flex items-center justify-between text-xs text-[#566664] dark:text-slate-300">

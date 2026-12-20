@@ -104,11 +104,16 @@ class BkashService {
 
     // 3. Official bKash Tokenized Checkout API flow (when credentials are provided)
     try {
-      const baseUrl = process.env.BKASH_BASE_URL || 'https://tokenized.sandbox.bka.sh/v2.0-preview';
-      const token = await this.grantToken(baseUrl);
+      const baseUrl = process.env.BKASH_BASE_URL?.trim();
+      if (!baseUrl && process.env.NODE_ENV === 'production') {
+        throw new Error('BKASH_BASE_URL must be configured in production.');
+      }
+      const effectiveBaseUrl = baseUrl || 'https://tokenized.sandbox.bka.sh/v2.0-preview';
+      const token = await this.grantToken(effectiveBaseUrl);
 
-      const response = await fetch(`${baseUrl}/tokenized/checkout/create`, {
+      const response = await fetch(`${effectiveBaseUrl}/tokenized/checkout/create`, {
         method: 'POST',
+        signal: AbortSignal.timeout(15000),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -202,16 +207,21 @@ class BkashService {
     }
 
     try {
-      const baseUrl = process.env.BKASH_BASE_URL || 'https://tokenized.sandbox.bka.sh/v2.0-preview';
-      const token = await this.grantToken(baseUrl);
+      const baseUrl = process.env.BKASH_BASE_URL?.trim();
+      if (!baseUrl && process.env.NODE_ENV === 'production') {
+        throw new Error('BKASH_BASE_URL must be configured in production.');
+      }
+      const effectiveBaseUrl = baseUrl || 'https://tokenized.sandbox.bka.sh/v2.0-preview';
+      const token = await this.grantToken(effectiveBaseUrl);
       const paymentId = params.paymentId || order.providerPaymentId;
 
       if (!paymentId) {
         return { success: false, error: 'Missing bKash paymentID for execution verification.' };
       }
 
-      const response = await fetch(`${baseUrl}/tokenized/checkout/execute`, {
+      const response = await fetch(`${effectiveBaseUrl}/tokenized/checkout/execute`, {
         method: 'POST',
+        signal: AbortSignal.timeout(15000),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -225,10 +235,30 @@ class BkashService {
         transactionStatus?: string;
         paymentID?: string;
         trxID?: string;
+        amount?: string;
+        currency?: string;
+        merchantInvoiceNumber?: string;
         customerMsisdn?: string;
         statusMessage?: string;
       };
       if (data.statusCode === '0000' && data.transactionStatus === 'Completed') {
+        const amountMismatch =
+          data.amount !== undefined && Math.abs(parseFloat(String(data.amount)) - order.amount) > 0.01;
+        const currencyMismatch =
+          data.currency !== undefined && String(data.currency).toUpperCase() !== 'BDT';
+        const invoiceMismatch =
+          data.merchantInvoiceNumber !== undefined && data.merchantInvoiceNumber !== order.orderId;
+        if (amountMismatch || currencyMismatch || invoiceMismatch) {
+          serverDb.updatePaymentOrderStatus(order.orderId, 'failed', {
+            errorMessage: 'Payment response mismatch against server order.'
+          });
+          return {
+            success: false,
+            order,
+            error: 'Payment verification failed due to order mismatch.'
+          };
+        }
+
         const updateResult = serverDb.updatePaymentOrderStatus(order.orderId, 'completed', {
           providerPaymentId: data.paymentID,
           providerTrxId: data.trxID,
@@ -270,6 +300,7 @@ class BkashService {
   private async grantToken(baseUrl: string): Promise<string> {
     const res = await fetch(`${baseUrl}/tokenized/checkout/token/grant`, {
       method: 'POST',
+      signal: AbortSignal.timeout(15000),
       headers: {
         'Content-Type': 'application/json',
         username: process.env.BKASH_USERNAME || '',

@@ -690,6 +690,7 @@ class AudioService {
   private dialoguePauseTimer: ReturnType<typeof setTimeout> | null = null;
   private dialoguePauseResolver: (() => void) | null = null;
   private loadTimeoutMs = 25000;
+  private audioUnlocked = false;
 
   private state: AudioPlaybackState = {
     isPlaying: false,
@@ -836,9 +837,17 @@ class AudioService {
 
       const voiceLabel = formatAudioVoiceLabel(telemetry, requestedAccent);
 
+      const ctype = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ctype.includes('audio') && !ctype.includes('octet-stream')) {
+        return fallbackResult;
+      }
+
       let audioSrc = streamUrl;
       try {
         const blob = await res.blob();
+        if (blob.size < 256) {
+          return fallbackResult;
+        }
         if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
           audioSrc = URL.createObjectURL(blob);
         }
@@ -895,6 +904,7 @@ class AudioService {
    */
   public setAudioElementForTesting(el: HTMLAudioElement | null): void {
     this.sharedAudio = el;
+    this.audioUnlocked = Boolean(el);
   }
 
   /**
@@ -1042,7 +1052,36 @@ class AudioService {
           this.audioCtx.resume().catch(() => {});
         }
       }
-      this.ensureSharedAudioElement();
+      const el = this.ensureSharedAudioElement();
+      if (
+        el &&
+        !this.audioUnlocked &&
+        !this.state.isPlaying &&
+        el.paused &&
+        !el.src &&
+        typeof el.play === 'function'
+      ) {
+        this.audioUnlocked = true;
+        const silentWav =
+          'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+        el.src = silentWav;
+        const p = el.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (el.src === silentWav) {
+              try {
+                el.pause();
+                el.currentTime = 0;
+                if (typeof el.removeAttribute === 'function') {
+                  el.removeAttribute('src');
+                } else {
+                  el.src = '';
+                }
+              } catch {}
+            }
+          }).catch(() => {});
+        }
+      }
     } catch {}
   }
 
@@ -1222,7 +1261,21 @@ class AudioService {
       speed: String(speed || this.state.playbackRate || 1.0),
       v: meta?.contentVersion || defaultVersion
     });
-    if (meta?.accent) params.set('accent', meta.accent);
+    if (meta?.accent) {
+      params.set('accent', meta.accent);
+    } else if (spDef?.accent) {
+      const lower = spDef.accent.toLowerCase();
+      if (lower.includes('australian')) params.set('accent', 'australian');
+      else if (lower.includes('canadian')) params.set('accent', 'canadian');
+      else if (lower.includes('american')) params.set('accent', 'american');
+      else if (lower.includes('new zealand')) params.set('accent', 'new zealand');
+      else if (lower.includes('irish')) params.set('accent', 'irish');
+      else if (lower.includes('commonwealth')) params.set('accent', 'commonwealth');
+      else if (lower.includes('bengali') || lower.includes('bangla')) params.set('accent', 'bengali');
+      else params.set('accent', 'british');
+    } else {
+      params.set('accent', 'british');
+    }
     if (meta?.examId) params.set('examId', meta.examId);
     if (meta?.recordingId) params.set('recId', meta.recordingId);
     if (meta?.deliveryProfile) {
@@ -1241,6 +1294,11 @@ class AudioService {
     this.unlockAudio();
     const myGen = this.stopActiveSync();
     this.isDialogueCancelled = false;
+    // Clear any prior TTS playlist so seek()/resume() operate directly on the official audio file
+    this.currentPlaylist = [];
+    this.currentPlaylistOptions = null;
+    this.playlistDurations = [];
+    this.playlistIndex = 0;
 
     const audio = this.ensureSharedAudioElement();
     if (!audio || !url) {
@@ -1333,6 +1391,10 @@ class AudioService {
       audio.onloadedmetadata = () => {
         if (this.playbackGeneration !== myGen || settled) return;
         clearLoadTimer();
+        try {
+          audio.muted = false;
+          audio.playbackRate = Math.max(0.75, Math.min(1.5, this.state.playbackRate || 1.0));
+        } catch {}
         this.updateState({
           isLoading: false,
           isPlaying: true,
@@ -1383,7 +1445,9 @@ class AudioService {
         if (!audio.paused) {
           try { audio.pause(); } catch {}
         }
+        audio.muted = false;
         audio.volume = Math.max(0, Math.min(1, this.state.volume));
+        audio.playbackRate = Math.max(0.75, Math.min(1.5, this.state.playbackRate || 1.0));
         audio.src = url;
         const p = audio.play();
         if (p !== undefined) {
@@ -2377,7 +2441,7 @@ class AudioService {
         spText.includes('william') ||
         spText.includes('natasha') ||
         spText.includes('callum') ||
-        acText.includes('au') ||
+        /\b(au|en-au)\b/.test(acText) ||
         acText.includes('australian')
       ) {
         if (line.gender === 'female' || spText.includes('natasha') || spText.includes('female')) {
@@ -2388,11 +2452,11 @@ class AudioService {
         return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: 'male' };
       }
 
-      // Canadian (only when Canadian/CA accent is explicitly specified, so British Dr. Clara Sterling is never misrouted!)
+      // Canadian (only when Canadian/CA accent is explicitly specified, so British Dr. Clara Sterling or American speakers are never misrouted!)
       if (
         spText.includes('canadian') ||
         spText.includes('liam') ||
-        acText.includes('ca') ||
+        /\b(ca|en-ca)\b/.test(acText) ||
         acText.includes('canadian')
       ) {
         if (line.gender === 'female' || spText.includes('clara') || spText.includes('female')) {
@@ -2408,7 +2472,7 @@ class AudioService {
         spText.includes('american') ||
         spText.includes('jenny') ||
         spText.includes('christopher') ||
-        acText.includes('us') ||
+        /\b(us|en-us)\b/.test(acText) ||
         acText.includes('american')
       ) {
         if (line.gender === 'female' || spText.includes('jenny') || spText.includes('female')) {
@@ -2425,7 +2489,7 @@ class AudioService {
         spText.includes('kiwi') ||
         spText.includes('mitchell') ||
         spText.includes('molly') ||
-        acText.includes('nz')
+        /\b(nz|en-nz)\b/.test(acText)
       ) {
         if (line.gender === 'female' || spText.includes('molly') || spText.includes('female')) {
           const sp = IELTS_SPEAKERS['speaker_14'];
@@ -2440,7 +2504,7 @@ class AudioService {
         spText.includes('irish') ||
         spText.includes('connor') ||
         spText.includes('emily') ||
-        acText.includes('ie')
+        /\b(ie|en-ie)\b/.test(acText)
       ) {
         if (line.gender === 'female' || spText.includes('emily') || spText.includes('female')) {
           const sp = IELTS_SPEAKERS['speaker_16'];

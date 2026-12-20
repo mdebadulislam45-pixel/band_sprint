@@ -729,7 +729,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                     British / Commonwealth Listening Audio
                   </div>
                   <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">
-                    Listen carefully for self-corrections and Cambridge distractors before checking the script.
+                    Listen carefully for self-corrections and exam distractors before checking the script.
                   </div>
                 </div>
                 <div className="flex items-center gap-2">

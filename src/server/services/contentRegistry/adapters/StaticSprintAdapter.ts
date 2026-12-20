@@ -34,11 +34,15 @@ export class StaticSprintAdapter implements IContentAdapter {
     return urn.provenance === 'sprint_catalogue' && urn.family === 'sprint_test';
   }
 
+  private normalizeCatalogueId(setId: string): string {
+    return setId.startsWith('sprint-') ? `practice-${setId.slice('sprint-'.length)}` : setId;
+  }
+
   private parseSprintSlug(
     setId: string
   ): { volume: SprintVolumeNumber; edition: SprintEdition; testNumber: SprintTestNumber } | null {
-    // Expected pattern: sprint-{volume}-{academic|general-training}-test-{testNumber}
-    const match = setId.match(/^sprint-(\d+)-(academic|general-training)-test-([1-4])$/);
+    // Expected pattern: (sprint|practice)-{volume}-{academic|general-training}-test-{testNumber}
+    const match = setId.match(/^(?:sprint|practice)-(\d+)-(academic|general-training)-test-([1-4])$/);
     if (!match) return null;
 
     const volume = parseInt(match[1], 10) as SprintVolumeNumber;
@@ -52,16 +56,17 @@ export class StaticSprintAdapter implements IContentAdapter {
   }
 
   private getTest(setId: string): SprintTestSet | null {
+    const normalizedId = this.normalizeCatalogueId(setId);
     // 1. Try direct lookup from static store
-    const direct = getSprintTestById(setId);
+    const direct = getSprintTestById(normalizedId) || getSprintTestById(setId);
     if (direct) return direct;
 
     // 2. Validate if the slug represents a supported volume in the active catalogue
     const parsed = this.parseSprintSlug(setId);
     if (!parsed) return null;
 
-    // Re-attempt by ID in case it was lazy-loaded
-    return getSprintTestById(setId) || null;
+    // Re-attempt by normalized ID in case it was lazy-loaded
+    return getSprintTestById(normalizedId) || null;
   }
 
   public async resolve(urn: ParsedURN): Promise<RegistryResolutionResult<SprintTestSet> | null> {
@@ -177,7 +182,7 @@ export class StaticSprintAdapter implements IContentAdapter {
       for (const ed of vol.availableEditions) {
         const slug = ed.toLowerCase().replace(/\s+/g, '-');
         for (let t = 1; t <= vol.testsCount; t++) {
-          urns.push(`urn:ielts:sprint_catalogue:sprint_test:sprint-${vol.volume}-${slug}-test-${t}`);
+          urns.push(`urn:ielts:sprint_catalogue:sprint_test:practice-${vol.volume}-${slug}-test-${t}`);
         }
       }
     }

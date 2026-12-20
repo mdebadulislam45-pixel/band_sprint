@@ -58,7 +58,9 @@ export async function trackVisit(pagePath: string = window.location.pathname || 
     const cur = parseInt(localStorage.getItem(LOCAL_VISITS_KEY) || '0', 10);
     localStorage.setItem(LOCAL_VISITS_KEY, String(cur + 1));
     localStorage.setItem(LOCAL_LAST_VISIT_TIME_KEY, String(Date.now()));
-  } catch {}
+  } catch (err) {
+    console.warn('[Analytics] Local visit counter storage unavailable:', err);
+  }
 
   try {
     await fetch('/api/analytics/visit', {
@@ -69,7 +71,8 @@ export async function trackVisit(pagePath: string = window.location.pathname || 
         path: pagePath,
         referrer: typeof document !== 'undefined' ? document.referrer : '',
         timestamp: Date.now()
-      })
+      }),
+      signal: AbortSignal.timeout(8000)
     });
   } catch {
     // Offline or silent failure

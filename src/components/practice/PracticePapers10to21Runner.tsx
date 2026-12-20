@@ -48,7 +48,15 @@ import {
   getCDThemeClasses,
 } from '../cdielts/CDExamToolkitBar';
 import { SmartTestLibrarySelector } from './SmartTestLibrarySelector';
-import { MultiSpeakerAudioPlayer, parseDialogueTurns } from '../../utils/multiSpeakerAudio';
+import {
+  buildOfficialStyleTurns,
+  MultiSpeakerAudioPlayer,
+  parseDialogueTurns,
+  playExamSectionChime,
+  resolveTurnVoiceLabel,
+} from '../../utils/multiSpeakerAudio';
+import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
+import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 
 interface PracticePapers10to21RunnerProps {
   skill: PaperSkill;
@@ -99,12 +107,15 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
   const [activeTurnIdx, setActiveTurnIdx] = useState<number>(-1);
   const [activeSpeaker, setActiveSpeaker] = useState<string>('');
   const [audioRate, setAudioRate] = useState<0.8 | 0.95 | 1.15>(0.95);
+  const [examIntroEnabled, setExamIntroEnabled] = useState<boolean>(true);
+  const [activeVoiceLabel, setActiveVoiceLabel] = useState<string>('');
   const [audioProvider, setAudioProvider] = useState<'idle' | 'loading' | 'studio' | 'browser'>('idle');
   const [draftSavedAt, setDraftSavedAt] = useState<number | null>(() => initialDraft?.updatedAt || null);
   const audioPlayerRef = useRef<MultiSpeakerAudioPlayer | null>(null);
   if (!audioPlayerRef.current) {
     audioPlayerRef.current = new MultiSpeakerAudioPlayer();
   }
+  const officialAudioElRef = useRef<HTMLAudioElement | null>(null);
 
   // Interactive Countdown Timer
   const [secondsLeft, setSecondsLeft] = useState<number>(() =>
@@ -149,10 +160,15 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
     opts?: { discardDraft?: boolean }
   ) => {
     audioPlayerRef.current?.stop();
+    if (officialAudioElRef.current) {
+      officialAudioElRef.current.pause();
+      officialAudioElRef.current.currentTime = 0;
+    }
     setIsSpeaking(false);
     setAudioProvider('idle');
     setActiveTurnIdx(-1);
     setActiveSpeaker('');
+    setActiveVoiceLabel('');
     setShowTranscript(false);
     setTimerRunning(false);
 
@@ -270,8 +286,12 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
   }, [timerRunning, onShowToast, answers, checkedMap, flaggedMap, activeSectionIdx, notes, paper.id, paper.totalQuestions, paper.recommendedMinutes, volume, edition, testNumber, skill, fullLength]);
 
   useEffect(() => {
+    const audioEl = officialAudioElRef.current;
     return () => {
       audioPlayerRef.current?.dispose();
+      if (audioEl) {
+        audioEl.pause();
+      }
     };
   }, []);
 
@@ -281,10 +301,44 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
   );
 
   const activeSection = paper.sections[activeSectionIdx] || paper.sections[0];
+  const officialAudioKey = `${paper.id}-sec-${activeSection.sectionNumber}`;
+  const [officialAudioEntry, setOfficialAudioEntry] = useState<OfficialAudioEntry | null>(() =>
+    skill === 'listening' ? getOfficialAudio(`${paper.id}-sec-${activeSection.sectionNumber}`) : null
+  );
+
+  useEffect(() => {
+    if (skill !== 'listening') {
+      setOfficialAudioEntry(null);
+      return;
+    }
+    setOfficialAudioEntry(getOfficialAudio(officialAudioKey));
+  }, [skill, officialAudioKey]);
+
   const activeTurns = useMemo(
     () => (skill === 'listening' ? parseDialogueTurns(activeSection.contentText) : []),
     [skill, activeSection.contentText]
   );
+
+  const playableTurns = useMemo(
+    () =>
+      skill === 'listening'
+        ? buildOfficialStyleTurns(
+            activeTurns,
+            activeSection.sectionNumber,
+            activeSection.title,
+            examIntroEnabled
+          )
+        : [],
+    [skill, activeTurns, activeSection.sectionNumber, activeSection.title, examIntroEnabled]
+  );
+
+  const playableSpeakers = useMemo(
+    () => Array.from(new Set(playableTurns.map((t) => t.speaker))),
+    [playableTurns]
+  );
+
+  // When exam intro/outro narrator turns are enabled, buildOfficialStyleTurns prepends 1 intro turn.
+  const introTurnOffset = examIntroEnabled && playableTurns.length > activeTurns.length ? 1 : 0;
 
   const correctCount = useMemo(
     () =>
@@ -308,26 +362,43 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
       setAudioProvider('idle');
       setActiveTurnIdx(-1);
       setActiveSpeaker('');
+      setActiveVoiceLabel('');
       return;
     }
+    if (officialAudioElRef.current) {
+      officialAudioElRef.current.pause();
+    }
     const chosenRate = rateOverride ?? audioRate;
+    const turnsToPlay = playableTurns.length > 0 ? playableTurns : activeTurns;
+    const accentCode = activeSection.accent || 'en-GB';
     setIsSpeaking(true);
+    if (examIntroEnabled && startIndex === 0 && !rateOverride) {
+      playExamSectionChime('start');
+    }
     audioPlayerRef.current?.play({
-      turns: activeTurns,
-      cacheKey: `${paper.id}_p${activeSection.sectionNumber}_t${startIndex}`,
+      turns: turnsToPlay,
+      cacheKey: `${paper.id}_p${activeSection.sectionNumber}_i${examIntroEnabled ? 1 : 0}_t${startIndex}`,
       startIndex,
-      accent: activeSection.accent || 'en-GB',
+      accent: accentCode,
       baseRate: chosenRate,
       onProviderChange: (p) => setAudioProvider(p),
       onTurnStart: (turnIdx, turn) => {
         setActiveTurnIdx(turnIdx);
         setActiveSpeaker(turn.speaker);
+        setActiveVoiceLabel(resolveTurnVoiceLabel(turn, playableSpeakers, accentCode));
+      },
+      onError: (msg) => {
+        onShowToast?.(msg);
       },
       onComplete: () => {
+        if (examIntroEnabled) {
+          playExamSectionChime('end');
+        }
         setIsSpeaking(false);
         setAudioProvider('idle');
         setActiveTurnIdx(-1);
         setActiveSpeaker('');
+        setActiveVoiceLabel('');
       },
     });
   };
@@ -406,7 +477,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
   return (
     <div
       data-testid={`practice-10-21-runner-${skill}`}
-      className={`min-h-screen w-full p-4 sm:p-6 space-y-4 ${palette.surface}`}
+      className={`min-h-dvh w-full p-4 sm:p-6 pb-16 space-y-4 ${palette.surface}`}
     >
       <div className="max-w-7xl mx-auto space-y-4">
         {/* Top Header + Interactive Timer */}
@@ -416,7 +487,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
               <button
                 type="button"
                 onClick={onBack}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${palette.border} ${palette.panel}`}
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer ${palette.border} ${palette.panel}`}
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Back to Lab</span>
@@ -448,7 +519,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
               type="button"
               data-testid="practice-paper-timer-toggle"
               onClick={() => setTimerRunning((r) => !r)}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] cursor-pointer"
             >
               {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               <span>{timerRunning ? 'Pause' : 'Start Timer'}</span>
@@ -462,7 +533,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 loadPaperOrDraft(volume, edition, testNumber, fullLength, { discardDraft: true });
                 onShowToast?.('Paper reset — previous saved draft cleared.');
               }}
-              className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border cursor-pointer ${palette.border} ${palette.panel}`}
+              className={`min-h-[40px] min-w-[40px] px-2.5 py-1.5 rounded-xl border inline-flex items-center justify-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer ${palette.border} ${palette.panel}`}
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -555,7 +626,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>{showLibraryPicker ? 'Hide Library' : 'Browse Library (10–21)'}</span>
+                <span>{showLibraryPicker ? 'Hide Library' : 'Change Paper (10–21)'}</span>
                 {showLibraryPicker ? (
                   <ChevronUp className="w-3.5 h-3.5" />
                 ) : (
@@ -613,8 +684,21 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
               <button
                 key={sec.sectionNumber}
                 type="button"
-                onClick={() => setActiveSectionIdx(sIdx)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
+                onClick={() => {
+                  if (sIdx === activeSectionIdx) return;
+                  audioPlayerRef.current?.stop();
+                  if (officialAudioElRef.current) {
+                    officialAudioElRef.current.pause();
+                    officialAudioElRef.current.currentTime = 0;
+                  }
+                  setIsSpeaking(false);
+                  setAudioProvider('idle');
+                  setActiveTurnIdx(-1);
+                  setActiveSpeaker('');
+                  setActiveVoiceLabel('');
+                  setActiveSectionIdx(sIdx);
+                }}
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] ${
                   sIdx === activeSectionIdx
                     ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                     : `${palette.panel}`
@@ -655,6 +739,49 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
 
             {skill === 'listening' ? (
               <div className="space-y-3">
+                <OfficialAudioAttachBar
+                  compact
+                  storageKey={officialAudioKey}
+                  currentEntry={officialAudioEntry}
+                  onChange={(next) => {
+                    audioPlayerRef.current?.stop();
+                    setIsSpeaking(false);
+                    setAudioProvider('idle');
+                    setOfficialAudioEntry(next);
+                  }}
+                  onNotify={onShowToast}
+                />
+
+                {officialAudioEntry?.url && (
+                  <div className={`rounded-xl border p-3 space-y-2 ${palette.border} bg-[#F7F9F8] dark:bg-[#0B1514]`}>
+                    <div className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 truncate">
+                      Playing Attached Official Audio: {officialAudioEntry.label}
+                    </div>
+                    <audio
+                      ref={officialAudioElRef}
+                      key={officialAudioEntry.url}
+                      src={officialAudioEntry.url}
+                      controls
+                      preload="metadata"
+                      onLoadedMetadata={(e) => {
+                        e.currentTarget.playbackRate = audioRate;
+                      }}
+                      onPlay={() => {
+                        audioPlayerRef.current?.stop();
+                        setIsSpeaking(false);
+                        setAudioProvider('idle');
+                        setActiveTurnIdx(-1);
+                        setActiveSpeaker('');
+                        setActiveVoiceLabel('');
+                      }}
+                      onError={() => {
+                        onShowToast?.('Could not play the attached official audio file/URL. Please check the file or link.');
+                      }}
+                      className="w-full h-9"
+                    />
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -670,7 +797,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                     ) : (
                       <>
                         <Volume2 className="w-4 h-4 text-[#F4A62A]" />
-                        <span>Play Part Audio (Multi-Voice)</span>
+                        <span>{officialAudioEntry ? 'Play Studio Backup (Multi-Voice)' : 'Play Part Audio (Multi-Voice)'}</span>
                       </>
                     )}
                   </button>
@@ -688,6 +815,9 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                         type="button"
                         onClick={() => {
                           setAudioRate(sp.val);
+                          if (officialAudioElRef.current) {
+                            officialAudioElRef.current.playbackRate = sp.val;
+                          }
                           if (isSpeaking) {
                             if (audioProvider === 'studio') {
                               audioPlayerRef.current?.setPlaybackRate(sp.val);
@@ -709,6 +839,18 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
 
                   <button
                     type="button"
+                    onClick={() => setExamIntroEnabled((v) => !v)}
+                    className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                      examIntroEnabled
+                        ? 'border-[#0F4C45] bg-[#0F4C45]/10 text-[#0F4C45] dark:border-[#F4A62A] dark:text-[#F4A62A]'
+                        : `${palette.border} ${palette.panel}`
+                    }`}
+                  >
+                    <span>Exam Intro: {examIntroEnabled ? 'On' : 'Off'}</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setShowTranscript((v) => !v)}
                     className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${palette.border} ${palette.panel}`}
                   >
@@ -719,17 +861,17 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
 
                 {/* Live Active Speaker & Turn Progress */}
                 <div className={`rounded-xl border p-3 space-y-2 ${palette.border} bg-[#F7F9F8] dark:bg-[#0B1514]`}>
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
                     <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">
                       {audioProvider === 'loading'
-                        ? 'Preparing Studio Multi-Voice Audio…'
+                        ? 'Preparing Official-Style Multi-Voice Audio…'
                         : isSpeaking
-                        ? `Speaking: ${activeSpeaker || 'Narrator'} (${audioProvider === 'studio' ? 'Studio MP3' : 'Browser Voice'})`
-                        : `${new Set(activeTurns.map((t) => t.speaker)).size} voices · ${activeTurns.length} dialogue turns`}
+                        ? `${activeSpeaker || 'Narrator'} · ${activeVoiceLabel || 'Studio Voice'} (${audioProvider === 'studio' ? 'Studio MP3' : 'Browser Voice'})`
+                        : `${new Set(activeTurns.map((t) => t.speaker)).size} speakers + Narrator · ${activeTurns.length} turns`}
                     </span>
                     <span className={palette.muted}>
                       {isSpeaking
-                        ? `Turn ${activeTurnIdx + 1}/${activeTurns.length}`
+                        ? `Turn ${activeTurnIdx + 1}/${(playableTurns.length || activeTurns.length)}`
                         : activeSection.accent || 'en-GB'}
                     </span>
                   </div>
@@ -738,7 +880,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                       className="h-full bg-[#0F4C45] dark:bg-[#F4A62A] transition-all duration-300"
                       style={{
                         width: isSpeaking
-                          ? `${Math.round(((activeTurnIdx + 1) / Math.max(1, activeTurns.length)) * 100)}%`
+                          ? `${Math.min(100, Math.round(((activeTurnIdx + 1) / Math.max(1, playableTurns.length || activeTurns.length)) * 100))}%`
                           : '0%',
                       }}
                     />
@@ -748,13 +890,14 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 {showTranscript ? (
                   <div className="space-y-2 pt-2 border-t border-current/15">
                     {activeTurns.map((turn) => {
-                      const isActive = isSpeaking && activeTurnIdx === turn.index;
+                      const playableIdx = turn.index + introTurnOffset;
+                      const isActive = isSpeaking && activeTurnIdx === playableIdx;
                       return (
                         <button
                           key={turn.index}
                           type="button"
-                          onClick={() => speakSection(turn.index)}
-                          className={`w-full text-left p-2.5 rounded-xl border transition cursor-pointer ${
+                          onClick={() => speakSection(playableIdx)}
+                          className={`w-full text-left p-2.5 rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer ${
                             isActive
                               ? 'bg-[#0F4C45]/10 dark:bg-[#1F8A70]/25 border-[#0F4C45] dark:border-[#F4A62A]'
                               : `${palette.border} hover:border-[#0F4C45]`

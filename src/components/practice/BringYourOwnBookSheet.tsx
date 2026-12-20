@@ -217,7 +217,7 @@ export const BringYourOwnBookSheet: React.FC<BringYourOwnBookSheetProps> = ({
             Bring-Your-Own-Book Digital Answer Sheet
           </h2>
           <p className={`text-xs ${palette.muted}`}>
-            Use your own physical Cambridge IELTS 10–21 book alongside our CD-IELTS timer, 40-question sheet, Band converter &amp; Mistake Vault. No copyrighted book text or audio is hosted.
+            Use your own physical IELTS practice book (Volumes 10–21) alongside our CD-IELTS timer, 40-question sheet, Band converter &amp; Mistake Vault. No copyrighted book text or audio is hosted.
           </p>
         </div>
 

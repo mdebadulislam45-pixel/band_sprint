@@ -205,7 +205,7 @@ export class PrivatePdfVaultAdapter implements IContentAdapter {
               ? 'Scanned image-only PDF document — visual page navigation only.'
               : 'Listening module boundaries not verified in structural inspection.'
             : undefined,
-          questions: []
+          questions: [] as AdaptedListeningView['sections'][number]['questions']
         };
       })
     };
@@ -240,7 +240,7 @@ export class PrivatePdfVaultAdapter implements IContentAdapter {
             : isScanned
             ? 'Scanned image-only document. Open PDF viewer to read passage.'
             : 'Reading passage boundaries not verified in document inspection.',
-          questions: []
+          questions: [] as AdaptedReadingView['passages'][number]['questions']
         };
       })
     };

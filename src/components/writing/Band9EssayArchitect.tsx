@@ -601,6 +601,7 @@ export const Band9EssayArchitect: React.FC = () => {
       const response = await fetch('/api/evaluate-writing', {
         method: 'POST',
         headers,
+        signal: AbortSignal.timeout(25_000),
         body: JSON.stringify({
           testType: essayTaskType,
           prompt: taskPromptString,
@@ -608,7 +609,7 @@ export const Band9EssayArchitect: React.FC = () => {
         })
       });
 
-      const data = await response.json().catch(() => null);
+      const data = await response.json().catch((): null => null);
       const parsed = parseArchitectWritingResponse({
         httpOk: response.ok,
         httpStatus: response.status,

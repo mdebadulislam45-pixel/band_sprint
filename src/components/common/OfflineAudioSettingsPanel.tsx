@@ -68,7 +68,7 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
               Offline Commute Audio Pack
             </h3>
             <p className="text-xs text-[#566664] dark:text-slate-400">
-              Download Cambridge-style neural MP3 audio clips &amp; vocabulary for plane/train study.
+              Download official-style neural MP3 audio clips &amp; vocabulary for plane/train study.
             </p>
           </div>
         </div>

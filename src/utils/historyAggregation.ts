@@ -977,10 +977,17 @@ export function aggregateCandidateAnalyticsEvents(
   const scorePoints: AggregatedAnalyticsView['scorePoints'] = [];
 
   for (const e of chronological) {
-    const mod = e.payload.moduleId;
-    if (mod in moduleAttemptCounts) {
-      moduleAttemptCounts[mod] += 1;
+    const rawMod = e.payload.moduleId;
+    if (
+      rawMod !== 'listening' &&
+      rawMod !== 'reading' &&
+      rawMod !== 'writing' &&
+      rawMod !== 'speaking'
+    ) {
+      continue;
     }
+    const mod: IeltsSkillKey = rawMod;
+    moduleAttemptCounts[mod] += 1;
 
     const validBand = extractValidAnalyticsEventBand(e);
     const isExited = e.eventType === 'practice_exited' || e.payload.completionStatus === 'abandoned';

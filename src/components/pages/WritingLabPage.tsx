@@ -10,10 +10,13 @@ import { AIMockSuite } from '../AIMockSuite';
 import { Task1Visualizer } from '../Task1Visualizer';
 import { ArgumentMatrix } from '../ArgumentMatrix';
 import {
+  ACADEMIC_WRITING_SETS,
   CDIELTSWritingExamRoom,
   convertDraftToWritingTestSet,
+  GENERAL_TRAINING_WRITING_SETS,
   type WritingExamFormat
 } from '../cdielts/CDIELTSWritingExamRoom';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { WritingModeSelector } from '../writing/WritingModeSelector';
 import { SentenceUpgradeClinic } from '../writing/SentenceUpgradeClinic';
 import { CandidateAiPilotPanel } from '../common/CandidateAiPilotPanel';
@@ -61,6 +64,11 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
     format: WritingExamFormat;
     volume: number;
   } | null>(null);
+  const [selectedExamSet, setSelectedExamSet] = useState<{
+    id: string;
+    format: WritingExamFormat;
+  } | null>(null);
+  const [pickerFormat, setPickerFormat] = useState<WritingExamFormat>('Academic');
   const { overlayClassName } = useFullScreenSection(selectedLocalMode === 'exam');
 
   useEffect(() => {
@@ -101,17 +109,122 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
   };
 
   if (selectedLocalMode === 'exam') {
+    const hasChosenExamPaper = Boolean(
+      selectedExamSet || examLaunchOverride || customPilotSet || initialPrompt
+    );
+
+    if (!hasChosenExamPaper) {
+      const formatSets =
+        pickerFormat === 'Academic' ? ACADEMIC_WRITING_SETS : GENERAL_TRAINING_WRITING_SETS;
+      return (
+        <div
+          data-testid="writing-exam-initial-picker"
+          className={`${overlayClassName} h-dvh max-h-dvh overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans`}
+        >
+          <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 py-3">
+            <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={handleExitSubMode}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/40 hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
+                <span className="px-2.5 py-0.5 rounded bg-[#0F4C45] text-white text-[11px] font-mono font-bold uppercase tracking-wider shrink-0">
+                  CD Exam Mock
+                </span>
+                <h1 className="font-display text-sm sm:text-base font-bold truncate">
+                  Choose a Writing Exam Paper
+                </h1>
+              </div>
+            </div>
+          </header>
+
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-16 space-y-6">
+            <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <h2 className="font-display text-base sm:text-lg font-bold">
+                    Full 60-Minute Writing Sets (Task 1 &amp; Task 2)
+                  </h2>
+                  <p className="text-xs text-[#566664] dark:text-slate-300">
+                    Choose Academic or General Training and pick the exact paper before the timer starts.
+                  </p>
+                </div>
+
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25">
+                  {(['Academic', 'General Training'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setPickerFormat(fmt)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                        pickerFormat === fmt
+                          ? 'bg-[#0F4C45] text-white'
+                          : 'text-[#566664] dark:text-slate-300'
+                      }`}
+                    >
+                      {fmt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <MockSetCardsPicker
+                variant="exam"
+                columns={2}
+                testIdPrefix="writing-exam-lobby-card"
+                selectedId=""
+                items={formatSets.map((s) => ({
+                  id: s.id,
+                  title: s.title,
+                  format: s.format || pickerFormat,
+                  questionCount: 2,
+                  draftSummary: 'Task 1 & 2'
+                }))}
+                onSelect={(nextId) => {
+                  soundManager.playSuccess();
+                  setExamLaunchOverride(null);
+                  setCustomPilotSet(null);
+                  setSelectedExamSet({ id: nextId, format: pickerFormat });
+                }}
+              />
+            </section>
+
+            <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6">
+              <VolumeWritingPromptsPicker
+                activePromptId={sandboxPromptSelection?.promptId}
+                onLoadInSandbox={(item) => {
+                  handleLoadVolumePromptInSandbox(item);
+                  setSelectedLocalMode('practice');
+                }}
+                onOpenInExamRoom={(item) => {
+                  setSelectedExamSet(null);
+                  handleOpenVolumePromptInExam(item);
+                }}
+              />
+            </section>
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <div className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514]`}>
+      <div className={`${overlayClassName} h-dvh max-h-dvh min-h-0 overflow-hidden bg-[#F7F9F8] dark:bg-[#0B1514]`}>
         <CDIELTSWritingExamRoom
+          key={selectedExamSet?.id || examLaunchOverride?.promptText || customPilotSet?.id || 'writing-exam'}
           onExit={() => {
             setExamLaunchOverride(null);
+            setSelectedExamSet(null);
             handleExitSubMode();
           }}
           onShowToast={onShowToast}
           initialText={initialText}
           initialTask={examLaunchOverride?.taskNumber || 1}
-          initialFormat={examLaunchOverride?.format || 'Academic'}
+          initialFormat={selectedExamSet?.format || examLaunchOverride?.format || 'Academic'}
+          initialSetId={selectedExamSet?.id}
           initialPrompt={examLaunchOverride?.promptText || initialPrompt}
           customPilotSet={customPilotSet}
           onExitPilot={() => {

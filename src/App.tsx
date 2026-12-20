@@ -31,7 +31,7 @@ import { audioManager } from './services/AudioManager';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
-  retries = 2
+  retries = 3
 ): React.LazyExoticComponent<T> {
   return lazy(async () => {
     let lastError: unknown;
@@ -41,8 +41,30 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
       } catch (err) {
         lastError = err;
         if (attempt < retries) {
-          await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
         }
+      }
+    }
+    const msg = lastError instanceof Error ? lastError.message : String(lastError || '');
+    const isDynamicImportError =
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      (lastError instanceof Error && lastError.name === 'ChunkLoadError');
+    if (
+      isDynamicImportError &&
+      typeof window !== 'undefined' &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+    ) {
+      try {
+        const key = 'bandsprint_chunk_reload_at';
+        const lastReload = Number(sessionStorage.getItem(key) || '0');
+        if (!Number.isFinite(lastReload) || Date.now() - lastReload > 30000) {
+          sessionStorage.setItem(key, String(Date.now()));
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      } catch (err) {
+        console.warn('[App] Chunk reload guard storage error:', err);
       }
     }
     throw lastError;
@@ -175,10 +197,14 @@ function AppContent() {
     try {
       try {
         await firebaseSyncService.signOut();
-      } catch {}
+      } catch (err) {
+        console.warn('[Auth] Firebase sign-out warning:', err);
+      }
       try {
         await logoutCandidate();
-      } catch {}
+      } catch (err) {
+        console.warn('[Auth] Server logout warning:', err);
+      }
       try {
         localStorage.removeItem('ielts_auth_session');
         localStorage.removeItem('ielts_active_user_id_v1');
@@ -188,7 +214,9 @@ function AppContent() {
         localStorage.removeItem('bandsprint_exam_setup_v1');
         localStorage.removeItem('bandsprint_diagnostic_result_v1');
         localStorage.removeItem('ielts_voice_examiner_session_v1');
-      } catch {}
+      } catch (err) {
+        console.warn('[Auth] Local storage sign-out cleanup warning:', err);
+      }
       setPendingPostAuthRoute(null);
       setIsGoogleAuthOpen(false);
       setIsPreAuthSurveyOpen(false);
@@ -450,7 +478,7 @@ function AppContent() {
       : 'signin';
 
     return (
-      <div className="min-h-screen bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] selection:text-white">
+      <div className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] selection:text-white">
         <ErrorBoundary label="landing page">
           <Suspense fallback={<PageLoader label="Loading BandSprint…" />}>
             <PreLoginLanding
@@ -861,7 +889,7 @@ function AppContent() {
       <div
         data-fullscreen-section={isFullScreenSection ? 'true' : 'false'}
         className={`${
-          isFullScreenSection ? fullScreenLayout.sectionClassName : 'min-h-screen'
+          isFullScreenSection ? fullScreenLayout.sectionClassName : 'min-h-dvh'
         } bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] flex flex-col md:flex-row font-sans selection:bg-[#0F4C45] selection:text-white transition-colors`}
       >
       {/* 1. Desktop Sidebar (Hub pages only; dedicated sections open full-screen) */}
@@ -897,7 +925,7 @@ function AppContent() {
         className={
           isFullScreenSection
             ? fullScreenLayout.workspaceClassName
-            : 'flex-1 flex flex-col min-w-0 min-h-screen md:pl-64 lg:pl-72 pb-24 md:pb-16'
+            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-24 md:pb-16'
         }
       >
         {/* App Header */}
@@ -944,9 +972,9 @@ function AppContent() {
             <Suspense fallback={<PageLoader />}>
               <motion.div
                 key={`${currentPath}:${user?.id || 'guest'}`}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                initial={isFullScreenSection ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                animate={isFullScreenSection ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 className="w-full"
               >
                 {renderActiveRoute()}
@@ -1074,7 +1102,9 @@ function AppContent() {
               };
               try {
                 sessionStorage.setItem('bandsprint_pending_cd_launch', JSON.stringify(launchPayload));
-              } catch {}
+              } catch (err) {
+                console.warn('[App] Failed saving pending preflight payload:', err);
+              }
               if (currentPath !== '/practice/mock-tests') {
                 navigate('/practice/mock-tests');
               }

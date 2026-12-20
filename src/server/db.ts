@@ -341,14 +341,24 @@ class DatabaseStore {
       }
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, 'utf-8');
-        this.data = JSON.parse(raw);
-        if (!this.data.users) this.data.users = {};
+        const parsed = JSON.parse(raw);
+        const isPlainObj = (v: unknown): v is Record<string, any> =>
+          Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+        if (!isPlainObj(parsed)) {
+          throw new Error('Corrupted sprint_store.json root payload (expected plain object).');
+        }
+        this.data = parsed as typeof this.data;
+        if (!isPlainObj(this.data.users)) this.data.users = {};
+        if (!isPlainObj(this.data.sessions)) this.data.sessions = {};
         if (!this.data.sessions) this.data.sessions = {};
         if (!this.data.subscriptions) this.data.subscriptions = {};
         if (!this.data.processedWebhookEvents) this.data.processedWebhookEvents = {};
         if (!this.data.dailyUsage) this.data.dailyUsage = {};
-        if (!this.data.promoCodes || Object.keys(this.data.promoCodes).length === 0) {
+        const shouldSeedPromos = process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_PROMOS === 'true';
+        if ((!this.data.promoCodes || Object.keys(this.data.promoCodes).length === 0) && shouldSeedPromos) {
           this.data.promoCodes = { ...DEFAULT_PROMO_CODES };
+        } else if (!this.data.promoCodes) {
+          this.data.promoCodes = {};
         }
         if (!this.data.promoRedemptions) this.data.promoRedemptions = {};
         if (!this.data.paymentOrders) this.data.paymentOrders = {};
@@ -357,11 +367,14 @@ class DatabaseStore {
         if (!this.data.analyticsEvents) this.data.analyticsEvents = {};
         if (!this.data.analyticsIdempotencyIndex) this.data.analyticsIdempotencyIndex = {};
       } else {
-        this.data.promoCodes = { ...DEFAULT_PROMO_CODES };
+        const shouldSeedPromos = process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_PROMOS === 'true';
+        this.data.promoCodes = shouldSeedPromos ? { ...DEFAULT_PROMO_CODES } : {};
         this.persistSync();
       }
     } catch (err) {
-      this.data.promoCodes = { ...DEFAULT_PROMO_CODES };
+      console.error('[DB] Failed to load sprint_store.json — initializing empty store:', err);
+      const shouldSeedPromos = process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_PROMOS === 'true';
+      this.data.promoCodes = shouldSeedPromos ? { ...DEFAULT_PROMO_CODES } : {};
     }
   }
 
@@ -370,7 +383,7 @@ class DatabaseStore {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
       }
-      const tmpFile = `${DB_FILE}.${Date.now()}.tmp`;
+      const tmpFile = `${DB_FILE}.${Date.now()}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`;
       fs.writeFileSync(tmpFile, JSON.stringify(this.data, null, 2), 'utf-8');
       fs.renameSync(tmpFile, DB_FILE);
       syncStoreToSupabase(this.data);

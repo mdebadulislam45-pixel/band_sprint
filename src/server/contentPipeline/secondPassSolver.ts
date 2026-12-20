@@ -9,7 +9,7 @@
  *   - strongest alternative answer with strength score from 0 to 3
  *   - Flags item if alternativeStrength >= 2
  * - Treats roman numerals and roman numeral + heading text as matches (Rule 1g)
- * - Uses a stronger solver model (defaults to process.env.SOLVER_MODEL || 'gemini-3.5-flash-lite' with fallback to 'gemini-3.5-flash' / 'gemini-3.5-flash-lite').
+ * - Uses a stronger solver model (defaults to process.env.SOLVER_MODEL || 'gemini-4-hydrogen' with fallback to 'gemini-3.5-flash-lite' / 'gemini-3.1-flash-lite').
  */
 
 import { GoogleGenAI, Type } from '@google/genai';
@@ -170,11 +170,11 @@ export function compareAnswers(
 export class SecondPassSolver {
   private ai: GoogleGenAI;
   private solverModel: string;
-  private fallbackModels = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+  private fallbackModels = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
 
   constructor(apiKey?: string) {
     const key = apiKey || resolveGeminiApiKey();
-    this.solverModel = process.env.SOLVER_MODEL || 'gemini-3.5-flash';
+    this.solverModel = process.env.SOLVER_MODEL || 'gemini-4-hydrogen';
     this.ai = new GoogleGenAI({
       apiKey: key,
       httpOptions: {
