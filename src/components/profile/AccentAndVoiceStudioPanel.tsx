@@ -32,6 +32,7 @@ import {
   OfflinePackStatus,
 } from '../../services/offlinePackService';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { ListeningAccentTrainer } from '../audio/ListeningAccentTrainer';
 
 interface AccentAndVoiceStudioPanelProps {
   onShowToast: (msg: string) => void;
@@ -486,6 +487,8 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
           <span>Offline mode active — cached drills and audio clips remain available.</span>
         </div>
       )}
+
+      {!compact && <ListeningAccentTrainer onShowToast={onShowToast} />}
     </section>
   );
 };

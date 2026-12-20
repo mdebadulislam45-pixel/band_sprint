@@ -52,6 +52,9 @@ import { SmartRecommendationBanner } from '../home/SmartRecommendationBanner';
 import { DailyBandTrendChart } from '../progress/DailyBandTrendChart';
 import { ExamReadinessCurveCard } from '../progress/ExamReadinessCurveCard';
 import { BarnabyBadgesModule } from '../progress/BarnabyBadgesModule';
+import { AutoCapturedVocabPanel } from '../vocab/AutoCapturedVocabPanel';
+import { WeakSpotWarmupPanel } from '../daily/WeakSpotWarmupPanel';
+import { GuidedStudyRoadmapPanel } from '../progress/GuidedStudyRoadmapPanel';
 
 interface ProgressItem {
   id: string;
@@ -420,6 +423,13 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               onOpenBandModal={onOpenBandModal}
             />
 
+            <GuidedStudyRoadmapPanel
+              currentBand={overallBand}
+              targetBand={targetBand}
+              daysUntilExam={examDateSnapshot.daysRemaining}
+              onNavigate={onNavigate}
+            />
+
             <SmartRecommendationBanner
               onNavigate={onNavigate}
               onShowToast={onShowToast}
@@ -458,6 +468,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 onOpenVault={onOpenVault || (() => onNavigate('/progress/saved'))}
               />
             </div>
+
+            <AutoCapturedVocabPanel onShowToast={onShowToast} />
+
+            <WeakSpotWarmupPanel onNavigate={onNavigate} />
 
             {/* IELTS Examiner Rubric Breakdown & Daily Sprint Retention */}
             {(() => {

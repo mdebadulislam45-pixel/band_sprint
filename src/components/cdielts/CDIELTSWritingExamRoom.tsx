@@ -67,6 +67,8 @@ import {
   getCDIELTSFontSizeClass
 } from './CDIELTSThemeContainer';
 import { WritingBandDiffStudio } from '../writing/WritingBandDiffStudio';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
+import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
 import {
   auditAndFixSentenceAllErrors,
   normalizeLineByLineCorrections,
@@ -1066,8 +1068,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
       savedDraft?.examFormat || initialFormat || 'Academic';
     const task2Res = resolveWritingTaskDraft({
       taskType: 2,
-      initialText,
-      initialPrompt,
+      initialText: initialTask === 2 ? initialText : undefined,
+      initialPrompt: initialTask === 2 ? initialPrompt : undefined,
       examSets: allStandardSets,
       preferExamFormat: baseFormat,
       cdDraftOverride: savedDraft,
@@ -1075,6 +1077,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     });
     const task1Res = resolveWritingTaskDraft({
       taskType: 1,
+      initialText: initialTask === 1 ? initialText : undefined,
+      initialPrompt: initialTask === 1 ? initialPrompt : undefined,
       examSets: allStandardSets,
       preferExamFormat: baseFormat,
       cdDraftOverride: savedDraft,
@@ -1094,6 +1098,16 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
       effectiveFormat === 'Academic' ? ACADEMIC_WRITING_SETS : GENERAL_TRAINING_WRITING_SETS;
 
     let setIdx = savedDraft?.selectedSetIdx ?? 0;
+    const hasSavedWritingDraft = Boolean(
+      savedDraft?.task1Text?.trim() || savedDraft?.task2Text?.trim()
+    );
+    if (!hasSavedWritingDraft) {
+      const rememberedId = loadLastLabSetId('writing_exam');
+      if (rememberedId) {
+        const remIdx = formatSets.findIndex((s) => s.id === rememberedId);
+        if (remIdx >= 0) setIdx = remIdx;
+      }
+    }
     if (matchedT2Set) {
       const idx = formatSets.findIndex((s) => s.id === matchedT2Set.id);
       if (idx >= 0) setIdx = idx;
@@ -1109,7 +1123,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
       task1Res,
       task2Res
     };
-  }, [customPilotSet, initialFormat, initialText, initialPrompt, savedDraft, savedLabDrafts, allStandardSets]);
+  }, [customPilotSet, initialFormat, initialTask, initialText, initialPrompt, savedDraft, savedLabDrafts, allStandardSets]);
 
   const [examFormat, setExamFormat] = useState<WritingExamFormat>(
     () => resolvedInitialState.format
@@ -2047,7 +2061,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               </button>
 
               {showOptionsMenu && (
-                <div className="absolute right-0 mt-1.5 w-72 bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans">
+                <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans max-h-[80vh] overflow-y-auto">
                   <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
                     <span className="font-bold text-xs text-[#0F172A]">Display &amp; Practice Options</span>
                     <button
@@ -2196,35 +2210,39 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     </div>
 
                     {!customPilotSet && (
-                      <div className="pt-1 space-y-1">
-                        <label className="block font-semibold text-[#475569]" htmlFor="writing-practice-set-select">
-                          Practice Test Set
-                        </label>
-                        <select
-                          id="writing-practice-set-select"
-                          value={selectedSetIdx}
-                          onChange={(e) => {
-                            const idx = Number(e.target.value);
-                            setSelectedSetIdx(idx);
-                            const nextSet = activeSets[idx] || activeSets[0];
-                            setTask1Override(null);
-                            setTask2Override(null);
-                            setTask1Text('');
-                            setTask2Text('');
-                            clearWritingTaskFromBothStores(1);
-                            clearWritingTaskFromBothStores(2);
-                            setTimeRemainingSec(60 * 60);
-                            setShowOptionsMenu(false);
-                            onShowToast(`Loaded ${nextSet.title}`);
-                          }}
-                          className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
-                        >
-                          {activeSets.map((s, idx) => (
-                            <option key={s.id} value={idx}>
-                              {s.title}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="pt-1 space-y-1.5">
+                        <div className="font-semibold text-[#475569]">Practice Test Set</div>
+                        <div id="writing-practice-set-select" data-testid="writing-practice-set-select">
+                          <MockSetCardsPicker
+                            variant="exam"
+                            columns={1}
+                            testIdPrefix="writing-set-card"
+                            selectedId={baseSet.id}
+                            items={activeSets.map((s) => ({
+                              id: s.id,
+                              title: s.title,
+                              format: s.format || examFormat,
+                              questionCount: 2,
+                              draftSummary: 'Task 1 & 2'
+                            }))}
+                            onSelect={(nextId) => {
+                              const idx = activeSets.findIndex((s) => s.id === nextId);
+                              if (idx < 0) return;
+                              setSelectedSetIdx(idx);
+                              const nextSet = activeSets[idx] || activeSets[0];
+                              saveLastLabSetId('writing_exam', nextSet.id);
+                              setTask1Override(null);
+                              setTask2Override(null);
+                              setTask1Text('');
+                              setTask2Text('');
+                              clearWritingTaskFromBothStores(1);
+                              clearWritingTaskFromBothStores(2);
+                              setTimeRemainingSec(60 * 60);
+                              setShowOptionsMenu(false);
+                              onShowToast(`Loaded ${nextSet.title}`);
+                            }}
+                          />
+                        </div>
                       </div>
                     )}
                   </div>

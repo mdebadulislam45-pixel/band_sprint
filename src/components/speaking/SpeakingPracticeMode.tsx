@@ -4,10 +4,13 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Eye,
   EyeOff,
   HelpCircle,
+  LayoutGrid,
   Lightbulb,
   Mic,
   Pause,
@@ -45,6 +48,18 @@ import {
 } from '../../utils/speakingAudioAnalyzer';
 import { buildEnrichedSpeakingResults } from '../../utils/speakingResultsFeedback';
 import { SpeakingResultsBreakdown } from './SpeakingResultsBreakdown';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
+import { PRACTICE_VOLUME_LIST } from '../../data/practicePapers10to21';
+import { getVolumeCompanionPrompts } from '../../data/volumePrompts10to21';
+import {
+  clearSpeakingPracticeDraft,
+  getSpeakingPracticeDraft,
+  loadAllSpeakingPracticeDrafts,
+  loadLastLabSetId,
+  saveLastLabSetId,
+  saveSpeakingPracticeDraft,
+  type SpeakingPracticeDraft
+} from '../../utils/practiceLabDrafts';
 
 interface SpeakingPracticeModeProps {
   onShowToast?: (msg: string) => void;
@@ -80,13 +95,33 @@ interface PracticeTurnResult {
   feedback?: InstantSpeakingFeedback | null;
 }
 
+function draftTurnsToState(
+  draft: SpeakingPracticeDraft | null
+): Record<string, PracticeTurnResult> {
+  if (!draft || !draft.turns) return {};
+  const restored: Record<string, PracticeTurnResult> = {};
+  for (const [k, t] of Object.entries(draft.turns)) {
+    if (!t) continue;
+    restored[k] = {
+      ...t,
+      audioUrl: null,
+      audioBytes: 0,
+      audioBlob: null
+    };
+  }
+  return restored;
+}
+
 export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
+  onShowToast,
   onBack,
   initialSetId
 }) => {
   const sets = useMemo(() => getSpeakingModeSets(), []);
   const [selectedSetId, setSelectedSetId] = useState<string>(() => {
     if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
+    const saved = loadLastLabSetId('speaking_practice');
+    if (saved && sets.some((s) => s.id === saved)) return saved;
     return sets[0]?.id || 'spk_tech';
   });
 
@@ -95,20 +130,41 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
     [sets, selectedSetId]
   );
 
-  const [activePart, setActivePart] = useState<SpeakingPart>(1);
-  const [part1Index, setPart1Index] = useState<number>(0);
-  const [part3Index, setPart3Index] = useState<number>(0);
+  const initialDraft = useMemo(() => getSpeakingPracticeDraft(selectedSetId), []);
+
+  const [activePart, setActivePart] = useState<SpeakingPart>(
+    () => initialDraft?.activePart || 1
+  );
+  const [part1Index, setPart1Index] = useState<number>(
+    () => initialDraft?.part1Index || 0
+  );
+  const [part3Index, setPart3Index] = useState<number>(
+    () => initialDraft?.part3Index || 0
+  );
+  const [volumePromptVol, setVolumePromptVol] = useState<number | null>(
+    () => initialDraft?.volumePromptVol ?? null
+  );
+  const [showSetDrawer, setShowSetDrawer] = useState<boolean>(false);
+  const [drawerTab, setDrawerTab] = useState<'sets' | 'volumes'>('sets');
 
   // Untimed study clock (optional, hideable, zero exam pressure)
-  const [showStudyClock, setShowStudyClock] = useState<boolean>(false);
+  const [showStudyClock, setShowStudyClock] = useState<boolean>(
+    () => initialDraft?.showStudyClock ?? false
+  );
   const [studyElapsedSec, setStudyElapsedSec] = useState<number>(0);
 
   // Optional Part 2 free-pacing helper timers (user can start/pause/reset anytime)
-  const [part2GuidePhase, setPart2GuidePhase] = useState<'prep' | 'talk'>('prep');
+  const [part2GuidePhase, setPart2GuidePhase] = useState<'prep' | 'talk'>(
+    () => initialDraft?.part2GuidePhase || 'prep'
+  );
   const [part2GuideSec, setPart2GuideSec] = useState<number>(0);
   const [part2GuideRunning, setPart2GuideRunning] = useState<boolean>(false);
-  const [showPart2Outline, setShowPart2Outline] = useState<boolean>(true);
-  const [practiceNotes, setPracticeNotes] = useState<string>('');
+  const [showPart2Outline, setShowPart2Outline] = useState<boolean>(
+    () => initialDraft?.showPart2Outline ?? true
+  );
+  const [practiceNotes, setPracticeNotes] = useState<string>(
+    () => initialDraft?.practiceNotes || ''
+  );
 
   // Voice recording state (no typed answers as speech)
   const [isRecording, setIsRecording] = useState<boolean>(false);
@@ -119,7 +175,9 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   const [isCheckingFeedback, setIsCheckingFeedback] = useState<boolean>(false);
 
   // Per-question saved attempts (unlimited retakes permitted)
-  const [attemptsByKey, setAttemptsByKey] = useState<Record<string, PracticeTurnResult>>({});
+  const [attemptsByKey, setAttemptsByKey] = useState<Record<string, PracticeTurnResult>>(() =>
+    draftTurnsToState(initialDraft)
+  );
 
   const liveTranscriptRef = useRef<string>('');
   const recordingSecRef = useRef<number>(0);
@@ -129,6 +187,95 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   const recognitionRef = useRef<any>(null);
   const acousticMonitorRef = useRef<SpeakingAcousticMonitor | null>(null);
   const { overlayClassName } = useFullScreenSection(true);
+
+  const activeVolumeCue = useMemo(
+    () => (volumePromptVol !== null ? getVolumeCompanionPrompts(volumePromptVol) : null),
+    [volumePromptVol]
+  );
+
+  const activePart2Bullets = useMemo(
+    () =>
+      activeVolumeCue
+        ? activeVolumeCue.speakingPart2Bullets
+        : activeSet.part2CueCard.bulletPoints,
+    [activeVolumeCue, activeSet.part2CueCard.bulletPoints]
+  );
+
+  const activePart2Outline = useMemo(() => {
+    if (!activeVolumeCue) return activeSet.part2CueCard.sampleOutline;
+    return [
+      `Opening frame (10s): Introduce "${activeVolumeCue.speakingPart2CueCard}" clearly in your own words.`,
+      `Point 1 & 2 (35s): Cover "${activeVolumeCue.speakingPart2Bullets[0]}" and "${activeVolumeCue.speakingPart2Bullets[1]}".`,
+      `Point 3 (40s): Add concrete detail or a short story for "${activeVolumeCue.speakingPart2Bullets[2]}".`,
+      `Point 4 reflection (35s): Conclude with your personal takeaway ("${activeVolumeCue.speakingPart2Bullets[3]}").`
+    ];
+  }, [activeVolumeCue, activeSet.part2CueCard.sampleOutline]);
+
+  // Persist selected Speaking practice set + auto-save turns/notes/navigation
+  useEffect(() => {
+    saveLastLabSetId('speaking_practice', selectedSetId);
+  }, [selectedSetId]);
+
+  useEffect(() => {
+    const turnEntries = Object.entries(attemptsByKey);
+    const hasProgress =
+      turnEntries.length > 0 ||
+      practiceNotes.trim().length > 0 ||
+      volumePromptVol !== null;
+    if (!hasProgress) return;
+
+    const timer = window.setTimeout(() => {
+      const serializableTurns: SpeakingPracticeDraft['turns'] = {};
+      for (const [key, item] of turnEntries) {
+        serializableTurns[key] = {
+          questionId: item.questionId,
+          part: item.part,
+          topic: item.topic,
+          questionText: item.questionText,
+          transcript: item.transcript,
+          durationSec: item.durationSec,
+          wordCount: item.wordCount,
+          pauseCount: item.pauseCount,
+          longPauseCount: item.longPauseCount,
+          clarityScore: item.clarityScore,
+          acousticMetrics: item.acousticMetrics,
+          sampleAnswer: item.sampleAnswer,
+          sampleKeyPhrases: item.sampleKeyPhrases,
+          mispronouncedWords: item.mispronouncedWords,
+          aiPronunciationBand: item.aiPronunciationBand ?? null,
+          aiPronunciationSummary: item.aiPronunciationSummary,
+          feedback: item.feedback ?? null
+        };
+      }
+      saveSpeakingPracticeDraft({
+        setId: selectedSetId,
+        activePart,
+        part1Index,
+        part3Index,
+        practiceNotes,
+        showStudyClock,
+        showPart2Outline,
+        part2GuidePhase,
+        volumePromptVol,
+        turns: serializableTurns,
+        answeredCount: turnEntries.length,
+        updatedAt: Date.now()
+      });
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    selectedSetId,
+    activePart,
+    part1Index,
+    part3Index,
+    practiceNotes,
+    showStudyClock,
+    showPart2Outline,
+    part2GuidePhase,
+    volumePromptVol,
+    attemptsByKey
+  ]);
 
   const currentQuestionInfo = useMemo(() => {
     if (activePart === 1) {
@@ -144,6 +291,19 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
       };
     }
     if (activePart === 2) {
+      if (activeVolumeCue) {
+        return {
+          key: `vol_${activeVolumeCue.volume}_p2_cue`,
+          part: 2 as SpeakingPart,
+          topic: `Volume ${activeVolumeCue.volume} (${activeVolumeCue.year}) Cue Card`,
+          questionText: activeVolumeCue.speakingPart2CueCard,
+          examinerTip:
+            'Spend 1 minute sketching short keywords for all four bullet points, then link them smoothly using signposting phrases.',
+          bulletPoints: activeVolumeCue.speakingPart2Bullets,
+          sampleAnswer: activeSet.part2CueCard.sampleAnswer,
+          keyPhrases: activeSet.part2CueCard.keyPhrases
+        };
+      }
       const c = activeSet.part2CueCard;
       return {
         key: c.id,
@@ -166,7 +326,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
       sampleAnswer: q.sampleAnswer,
       keyPhrases: q.keyPhrases
     };
-  }, [activePart, activeSet, part1Index, part3Index]);
+  }, [activePart, activeSet, activeVolumeCue, part1Index, part3Index]);
 
   const currentAttempt = attemptsByKey[currentQuestionInfo.key] || null;
 
@@ -461,7 +621,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
       const turnPromise = evaluateSingleSpeakingTurn(
         record,
-        currentQuestionInfo.part === 2 ? activeSet.part2CueCard.bulletPoints : []
+        currentQuestionInfo.part === 2 ? activePart2Bullets : []
       );
 
       let pronunciationPromise: Promise<any> = Promise.resolve(null);
@@ -520,24 +680,44 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
     if (isRecording) await stopPracticeCapture();
     stopSpeech();
     setSelectedSetId(nextId);
-    setActivePart(1);
-    setPart1Index(0);
-    setPart3Index(0);
-    setAttemptsByKey({});
-    setPracticeNotes('');
+    const saved = getSpeakingPracticeDraft(nextId);
+    setActivePart(saved?.activePart || 1);
+    setPart1Index(saved?.part1Index || 0);
+    setPart3Index(saved?.part3Index || 0);
+    setAttemptsByKey(draftTurnsToState(saved));
+    setPracticeNotes(saved?.practiceNotes || '');
+    setVolumePromptVol(saved?.volumePromptVol ?? null);
     setLiveTranscript('');
     setPart2GuideRunning(false);
     setPart2GuideSec(0);
+    setShowSetDrawer(false);
+    if (saved && saved.answeredCount > 0) {
+      onShowToast?.(`Resumed saved practice (${saved.answeredCount} recorded turn${saved.answeredCount === 1 ? '' : 's'})`);
+    }
+  };
+
+  const handleSelectVolumeCue = async (vol: number) => {
+    if (isRecording) await stopPracticeCapture();
+    stopSpeech();
+    setVolumePromptVol(vol);
+    setActivePart(2);
+    setShowSetDrawer(false);
+    setPart2GuideRunning(false);
+    setPart2GuideSec(0);
+    onShowToast?.(`Loaded Volume ${vol} Part 2 Cue Card`);
   };
 
   const handleResetSet = async () => {
     if (isRecording) await stopPracticeCapture();
     stopSpeech();
+    clearSpeakingPracticeDraft(selectedSetId);
     setAttemptsByKey({});
+    setVolumePromptVol(null);
     setLiveTranscript('');
     setPracticeNotes('');
     setPart2GuideRunning(false);
     setPart2GuideSec(0);
+    onShowToast?.(`Reset ${activeSet.title}`);
   };
 
   return (
@@ -603,53 +783,175 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
       <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
         <div className="max-w-5xl mx-auto space-y-5">
-          {/* Controls Strip: Set Selector + Part Switcher + Reset */}
-          <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-2">
-              {([1, 2, 3] as SpeakingPart[]).map((partNum) => (
-                <button
-                  key={partNum}
-                  type="button"
-                  data-testid={`speaking-practice-part-${partNum}`}
-                  onClick={() => setActivePart(partNum)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    activePart === partNum
-                      ? 'bg-[#0F4C45] text-white'
-                      : 'bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-slate-200 hover:border-[#0F4C45] border border-[#D3DDDA] dark:border-[#1F8A70]/30'
-                  }`}
-                >
-                  {partNum === 1
-                    ? 'Part 1 · Familiar Topics'
-                    : partNum === 2
-                    ? 'Part 2 · Task Card'
-                    : 'Part 3 · Discussion'}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Select Practice Speaking Set"
-                value={selectedSetId}
-                onChange={(e) => void handleSwitchSet(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold outline-none cursor-pointer"
-              >
-                {sets.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title} · {s.topicName}
-                  </option>
+          {/* Controls Strip: Part Switcher + Scannable Set & Volumes Drawer + Reset */}
+          <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 space-y-3 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {([1, 2, 3] as SpeakingPart[]).map((partNum) => (
+                  <button
+                    key={partNum}
+                    type="button"
+                    data-testid={`speaking-practice-part-${partNum}`}
+                    onClick={() => setActivePart(partNum)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                      activePart === partNum
+                        ? 'bg-[#0F4C45] text-white'
+                        : 'bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-slate-200 hover:border-[#0F4C45] border border-[#D3DDDA] dark:border-[#1F8A70]/30'
+                    }`}
+                  >
+                    {partNum === 1
+                      ? 'Part 1 · Familiar Topics'
+                      : partNum === 2
+                      ? 'Part 2 · Task Card'
+                      : 'Part 3 · Discussion'}
+                  </button>
                 ))}
-              </select>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => void handleResetSet()}
-                className="px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Set</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="speaking-practice-set-picker-toggle"
+                  onClick={() => setShowSetDrawer((v) => !v)}
+                  className="px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
+                  <span>
+                    {activeSet.title} · {activeSet.topicName}
+                    {activeVolumeCue ? ` + Vol ${activeVolumeCue.volume} Cue` : ''}
+                  </span>
+                  {showSetDrawer ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleResetSet()}
+                  className="px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Set</span>
+                </button>
+              </div>
             </div>
+
+            {showSetDrawer && (() => {
+              const savedDrafts = loadAllSpeakingPracticeDrafts();
+              return (
+                <div
+                  data-testid="speaking-practice-sets-drawer"
+                  className="pt-3 border-t border-[#D3DDDA] dark:border-[#1F8A70]/20 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      role="tablist"
+                      aria-label="Speaking Practice Collections"
+                      className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={drawerTab === 'sets'}
+                        onClick={() => setDrawerTab('sets')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                          drawerTab === 'sets'
+                            ? 'bg-[#0F4C45] text-white'
+                            : 'text-[#566664] dark:text-slate-300'
+                        }`}
+                      >
+                        Full Topic Sets (Parts 1–3)
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={drawerTab === 'volumes'}
+                        data-testid="speaking-practice-volumes-tab"
+                        onClick={() => setDrawerTab('volumes')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                          drawerTab === 'volumes'
+                            ? 'bg-[#0F4C45] text-white'
+                            : 'text-[#566664] dark:text-slate-300'
+                        }`}
+                      >
+                        Volumes 10–21 Cue Cards (12)
+                      </button>
+                    </div>
+
+                    {activeVolumeCue && (
+                      <button
+                        type="button"
+                        onClick={() => setVolumePromptVol(null)}
+                        className="text-xs font-semibold text-[#0F4C45] dark:text-[#F4A62A] hover:underline cursor-pointer"
+                      >
+                        Restore {activeSet.topicName} Cue Card
+                      </button>
+                    )}
+                  </div>
+
+                  {drawerTab === 'sets' ? (
+                    <MockSetCardsPicker
+                      variant="practice"
+                      columns={2}
+                      testIdPrefix="speaking-practice-card"
+                      selectedId={selectedSetId}
+                      items={sets.map((s) => {
+                        const d = savedDrafts[s.id];
+                        return {
+                          id: s.id,
+                          title: s.title,
+                          format: s.topicName,
+                          questionCount: s.part1Questions.length + 1 + s.part3Questions.length,
+                          draftSummary:
+                            d && d.answeredCount > 0 ? `Saved ${d.answeredCount} Qs` : null
+                        };
+                      })}
+                      onSelect={(nextId) => void handleSwitchSet(nextId)}
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[300px] overflow-y-auto pr-0.5">
+                      {PRACTICE_VOLUME_LIST.map((vol) => {
+                        const item = getVolumeCompanionPrompts(vol);
+                        const isPicked = volumePromptVol === vol;
+                        return (
+                          <button
+                            key={vol}
+                            type="button"
+                            data-testid={`speaking-vol-cue-card-${vol}`}
+                            onClick={() => void handleSelectVolumeCue(vol)}
+                            className={`p-3 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between gap-2 ${
+                              isPicked
+                                ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                                : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-white border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                              <span
+                                className={
+                                  isPicked
+                                    ? 'font-bold text-[#F4A62A]'
+                                    : 'font-bold text-[#0F4C45] dark:text-[#F4A62A]'
+                                }
+                              >
+                                Vol {vol} · {item.year}
+                              </span>
+                              <span className={isPicked ? 'text-white/80' : 'text-[#566664] dark:text-slate-400'}>
+                                Part 2 Cue
+                              </span>
+                            </div>
+                            <p className="text-xs font-semibold leading-snug line-clamp-2">
+                              {item.speakingPart2CueCard}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Free Question Chips for Part 1 & Part 3 */}
@@ -717,11 +1019,22 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                 {activePart === 2 && (
                   <div className="space-y-4">
                     <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-2 text-xs sm:text-sm">
-                      <div className="font-semibold text-[#566664] dark:text-slate-300">
-                        You should say:
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-semibold text-[#566664] dark:text-slate-300">
+                          You should say:
+                        </div>
+                        {activeVolumeCue && (
+                          <button
+                            type="button"
+                            onClick={() => setVolumePromptVol(null)}
+                            className="text-[11px] font-semibold text-[#0F4C45] dark:text-[#F4A62A] hover:underline cursor-pointer"
+                          >
+                            Switch back to {activeSet.topicName} cue card
+                          </button>
+                        )}
                       </div>
                       <ul className="list-disc pl-5 space-y-1">
-                        {activeSet.part2CueCard.bulletPoints.map((b, i) => (
+                        {activePart2Bullets.map((b, i) => (
                           <li key={i}>{b}</li>
                         ))}
                       </ul>
@@ -871,6 +1184,12 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
                   {currentAttempt?.audioUrl && (
                     <audio src={currentAttempt.audioUrl} controls className="w-full h-8" />
+                  )}
+
+                  {!isRecording && currentAttempt && !currentAttempt.audioUrl && currentAttempt.audioBytes === 0 && currentAttempt.transcript && (
+                    <p className="text-[11px] text-[#566664] dark:text-slate-400">
+                      Saved transcript restored — press <strong className="text-[#0F4C45] dark:text-[#F4A62A]">Retake Answer</strong> to record fresh microphone audio for Pronunciation scoring.
+                    </p>
                   )}
 
                   {(isRecording || currentAttempt) && (
@@ -1026,7 +1345,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
                 {showPart2Outline && (
                   <ol className="list-decimal pl-5 space-y-2 text-xs text-[#566664] dark:text-slate-300 leading-relaxed">
-                    {activeSet.part2CueCard.sampleOutline.map((step, idx) => (
+                    {activePart2Outline.map((step, idx) => (
                       <li key={idx}>{step}</li>
                     ))}
                   </ol>

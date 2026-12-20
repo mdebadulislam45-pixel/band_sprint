@@ -893,11 +893,16 @@ export const GT_TEST_1_PART_AUDIO_SECONDS: Record<1 | 2 | 3 | 4, number> = {
 
 export const EXAM_SECTION_AUDIO_DURATIONS: Record<string, Record<1 | 2 | 3 | 4, number>> = {
   'sprint-18': SPRINT_18_MOCK_EXAM_AUDIO_SECONDS,
+  'practice-18': SPRINT_18_MOCK_EXAM_AUDIO_SECONDS,
   'sprint-17': SPRINT_17_PART_AUDIO_SECONDS,
+  'practice-17': SPRINT_17_PART_AUDIO_SECONDS,
   'bc-authentic-3': BC_AUTHENTIC_3_PART_AUDIO_SECONDS,
+  'bc-practice-3': BC_AUTHENTIC_3_PART_AUDIO_SECONDS,
   'sprint-16': SPRINT_16_PART_AUDIO_SECONDS,
+  'practice-16': SPRINT_16_PART_AUDIO_SECONDS,
   'gt-test-1': GT_TEST_1_PART_AUDIO_SECONDS,
-  'sprint-18-academic-test-1': SPRINT_18_LIBRARY_MEASURED_AUDIO_SECONDS
+  'sprint-18-academic-test-1': SPRINT_18_LIBRARY_MEASURED_AUDIO_SECONDS,
+  'practice-18-academic-test-1': SPRINT_18_LIBRARY_MEASURED_AUDIO_SECONDS
 };
 
 export function getExamSectionAudioDurations(examId?: string): Record<1 | 2 | 3 | 4, number> {

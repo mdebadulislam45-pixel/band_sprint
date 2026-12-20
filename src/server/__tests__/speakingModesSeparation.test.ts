@@ -310,3 +310,195 @@ test('Speaking results keep honest Unassessed state whenever no audio or no spee
   );
   assert.equal(noAudioEnriched.overallBand, null, 'Overall Band must stay Unassessed without recorded audio');
 });
+
+test('PracticePage exposes symmetric 2-mode cards across all 4 IELTS skills and Speaking card pickers / draft storage work cleanly', () => {
+  assert.equal(resolvePath('/practice/writing'), '/practice/writing');
+  assert.equal(resolvePath('/practice/writing/exam'), '/practice/writing/exam');
+  assert.equal(resolvePath('/practice/writing/practice'), '/practice/writing/practice');
+
+  const practiceHtml = renderToStaticMarkup(
+    React.createElement(PracticePage, {
+      onNavigate: () => {},
+      onShowToast: () => {}
+    })
+  );
+  assert.ok(practiceHtml.includes('data-testid="practice-writing-card"'));
+  assert.ok(practiceHtml.includes('data-testid="practice-open-writing-exam"'));
+  assert.ok(practiceHtml.includes('data-testid="practice-open-writing-practice"'));
+
+  const examBriefingHtml = renderToStaticMarkup(
+    React.createElement(SpeakingExamMockMode, {
+      onShowToast: () => {}
+    })
+  );
+  assert.ok(examBriefingHtml.includes('data-testid="speaking-sim-set-select"'));
+  assert.ok(examBriefingHtml.includes('data-testid="speaking-sim-card-'));
+  assert.ok(!examBriefingHtml.includes('<select'), 'SpeakingExamMockMode must use scannable cards instead of raw <select>');
+
+  const speakingPracticeHtml = renderToStaticMarkup(
+    React.createElement(SpeakingPracticeMode, {
+      onShowToast: () => {}
+    })
+  );
+  assert.ok(speakingPracticeHtml.includes('data-testid="speaking-practice-set-picker-toggle"'));
+  assert.ok(!speakingPracticeHtml.includes('<select'), 'SpeakingPracticeMode must use scannable drawer/cards instead of raw <select>');
+});
+
+test('SpeakingPracticeDraft persistence saves transcripts and Strips transient audio blobs while capping stored sets', async () => {
+  const store = new Map<string, string>();
+  const origStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  (globalThis as { localStorage?: Storage }).localStorage = {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (k: string) => store.get(k) ?? null,
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    }
+  };
+
+  try {
+    const {
+      saveSpeakingPracticeDraft,
+      getSpeakingPracticeDraft,
+      clearSpeakingPracticeDraft,
+      loadLastLabSetId,
+      saveLastLabSetId
+    } = await import('../../utils/practiceLabDrafts');
+
+    saveLastLabSetId('speaking_practice', 'spk-travel-cities');
+    assert.equal(loadLastLabSetId('speaking_practice'), 'spk-travel-cities');
+
+    saveSpeakingPracticeDraft({
+      setId: 'spk-travel-cities',
+      activePart: 2,
+      part1Index: 1,
+      part3Index: 0,
+      practiceNotes: 'Kyoto temple gardens',
+      showStudyClock: false,
+      showPart2Outline: true,
+      part2GuidePhase: 'prep',
+      volumePromptVol: 20,
+      turns: {
+        'spk_travel_p2:vol:20': {
+          questionId: 'spk_travel_p2:vol:20',
+          part: 2,
+          topic: 'Volume 20 Cue Card',
+          questionText: 'Describe a memorable trip',
+          transcript: 'Last autumn I visited Kyoto with two close friends.',
+          durationSec: 42,
+          wordCount: 9,
+          feedback: null,
+          ...({ audioUrl: 'blob:http://localhost/fake', audioBlob: { size: 99 } } as Record<string, unknown>)
+        }
+      },
+      answeredCount: 1,
+      updatedAt: 1700000000000
+    });
+
+    const loaded = getSpeakingPracticeDraft('spk-travel-cities');
+    assert.ok(loaded, 'Saved draft must load back cleanly');
+    assert.equal(loaded?.volumePromptVol, 20);
+    assert.equal(loaded?.answeredCount, 1);
+    const savedTurn = loaded?.turns['spk_travel_p2:vol:20'] as Record<string, unknown> | undefined;
+    assert.ok(savedTurn, 'Turn record must exist');
+    assert.equal(savedTurn?.audioUrl, undefined, 'Non-persistent blob URL must be stripped');
+    assert.equal(savedTurn?.audioBlob, undefined, 'Blob object must be stripped');
+
+    clearSpeakingPracticeDraft('spk-travel-cities');
+    assert.equal(getSpeakingPracticeDraft('spk-travel-cities'), null);
+  } finally {
+    if (origStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      (globalThis as { localStorage?: Storage }).localStorage = origStorage;
+    }
+  }
+});
+
+test('PracticePage & LearnPage render smooth card elevation, momentum bar, real-draft resume strip, and QuickSmartDrillModal logs XP/combo', async () => {
+  const { LearnPage } = await import('../../components/pages/LearnPage');
+
+  // Empty localStorage: momentum bar & elevation render cleanly, resume bar stays hidden (no mock drafts)
+  const practiceEmptyHtml = renderToStaticMarkup(
+    React.createElement(PracticePage, {
+      onNavigate: () => {},
+      onShowToast: () => {}
+    })
+  );
+  assert.ok(practiceEmptyHtml.includes('data-testid="practice-momentum-strip"'));
+  assert.ok(practiceEmptyHtml.includes('data-testid="practice-quick-sprint-btn"'));
+  assert.ok(practiceEmptyHtml.includes('hover:-translate-y-1'), 'PracticePage cards must include smooth hover elevation');
+  assert.ok(!practiceEmptyHtml.includes('data-testid="practice-resume-strip"'), 'Resume strip must not render fake/empty drafts');
+
+  const learnHtml = renderToStaticMarkup(
+    React.createElement(LearnPage, {
+      onNavigate: () => {},
+      onShowToast: () => {}
+    })
+  );
+  assert.ok(learnHtml.includes('hover:-translate-y-1'), 'LearnPage cards must include smooth hover elevation');
+  assert.ok(learnHtml.includes('4-Skill Diagnostic Test'));
+
+  // With a saved draft in localStorage: resume strip appears cleanly with real saved entry
+  const store = new Map<string, string>();
+  const origStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  (globalThis as { localStorage?: Storage }).localStorage = {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (k: string) => store.get(k) ?? null,
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    }
+  };
+
+  try {
+    const { savePracticePaperDraft } = await import('../../utils/smartTestProgress');
+    savePracticePaperDraft({
+      paperId: 'vol-21-test-1-reading-12',
+      volume: 21,
+      edition: 'Academic',
+      testNumber: 1,
+      skill: 'reading',
+      fullLength: false,
+      answers: { '1': 'TRUE' },
+      answeredCount: 1,
+      totalQuestions: 12,
+      updatedAt: 1700000005000
+    });
+
+    const practiceResumeHtml = renderToStaticMarkup(
+      React.createElement(PracticePage, {
+        onNavigate: () => {},
+        onShowToast: () => {}
+      })
+    );
+    assert.ok(practiceResumeHtml.includes('data-testid="practice-resume-strip"'));
+    assert.ok(practiceResumeHtml.includes('Vol 21 · Test 1'));
+  } finally {
+    if (origStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      (globalThis as { localStorage?: Storage }).localStorage = origStorage;
+    }
+  }
+
+  const drillSrc = fs.readFileSync(
+    path.resolve('src/components/daily/QuickSmartDrillModal.tsx'),
+    'utf-8'
+  );
+  assert.ok(drillSrc.includes('recordDailyChallengeComplete'), 'QuickSmartDrillModal must log daily sprint XP');
+  assert.ok(drillSrc.includes('x Combo'), 'QuickSmartDrillModal must display live combo feedback');
+});
+

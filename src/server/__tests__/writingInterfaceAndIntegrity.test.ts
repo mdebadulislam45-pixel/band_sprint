@@ -1,10 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   ACADEMIC_WRITING_SETS,
   GENERAL_TRAINING_WRITING_SETS,
   CAMBRIDGE_WRITING_SETS
 } from '../../components/cdielts/CDIELTSWritingExamRoom';
+import { VolumeWritingPromptsPicker } from '../../components/writing/VolumeWritingPromptsPicker';
+import { WritingLabPage } from '../../components/pages/WritingLabPage';
+import { ExamSetup } from '../../components/cdielts/ExamSetup';
 import { checkWritingWordThreshold } from '../../services/WritingEvaluationService';
 
 describe('Phase 3: Professional Writing Examination Experience & Data Integrity', () => {
@@ -218,5 +223,43 @@ describe('Phase 3: Professional Writing Examination Experience & Data Integrity'
     assert.strictEqual(getTimerStatus(300), 'CRITICAL_5M');
     assert.strictEqual(getTimerStatus(10), 'CRITICAL_5M');
     assert.strictEqual(getTimerStatus(0), 'EXPIRED');
+  });
+
+  it('11. Renders Volumes 10–21 Writing prompt library, WritingLabPage practice mode, and ExamSetup cards in SSR', () => {
+    const pickerHtml = renderToStaticMarkup(
+      React.createElement(VolumeWritingPromptsPicker, {
+        onLoadInSandbox: () => {},
+        onOpenInExamRoom: () => {}
+      })
+    );
+    assert.ok(pickerHtml.includes('Volumes 10–21 Writing Prompt Library'));
+    assert.ok(pickerHtml.includes('Task 2 Essays'));
+    assert.ok(pickerHtml.includes('Academic Task 1'));
+    assert.ok(pickerHtml.includes('General Training Letters'));
+    assert.ok(pickerHtml.includes('Vol 21'));
+    assert.ok(pickerHtml.includes('Browse All 12 Volumes'));
+    assert.ok(pickerHtml.includes('Load Into Sandbox'));
+    assert.ok(pickerHtml.includes('Open Vol 21 in Exam Room'));
+
+    const labPracticeHtml = renderToStaticMarkup(
+      React.createElement(WritingLabPage, {
+        initialLocalMode: 'practice',
+        onBack: () => {},
+        onShowToast: () => {},
+        onTransferToMock: () => {}
+      })
+    );
+    assert.ok(labPracticeHtml.includes('Volumes 10–21 Writing Prompt Library'));
+
+    const setupHtml = renderToStaticMarkup(
+      React.createElement(ExamSetup, {
+        isOpen: true,
+        onClose: () => {},
+        onNavigate: () => {}
+      })
+    );
+    assert.ok(setupHtml.includes('data-testid="exam-mock-set"'));
+    assert.ok(setupHtml.includes('data-testid="exam-setup-set-card-'));
+    assert.ok(!setupHtml.includes('<select'), 'ExamSetup must use scannable cards instead of raw <select>');
   });
 });

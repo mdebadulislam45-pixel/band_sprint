@@ -30,6 +30,8 @@ import {
   type ReadingModeTestSet,
   type ReadingNoteItem
 } from '../../utils/readingModeContent';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
+import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
 
 interface ReadingExamMockModeProps {
   onShowToast?: (msg: string) => void;
@@ -89,8 +91,14 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
   const sets = useMemo(() => getReadingModeSets(), []);
   const [selectedSetId, setSelectedSetId] = useState<string>(() => {
     if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
+    const saved = loadLastLabSetId('reading_exam');
+    if (saved && sets.some((s) => s.id === saved)) return saved;
     return sets[0]?.id || 'gt-test-1';
   });
+
+  useEffect(() => {
+    saveLastLabSetId('reading_exam', selectedSetId);
+  }, [selectedSetId]);
 
   const activeSet: ReadingModeTestSet = useMemo(
     () => sets.find((s) => s.id === selectedSetId) || sets[0],
@@ -693,25 +701,29 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
 
             <div className="p-6 space-y-6">
               {/* Select Test Paper (Only permitted on Info screen before Start Test) */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="reading-exam-paper-select"
-                  className="block text-xs font-bold uppercase tracking-wider text-[#334155]"
-                >
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#334155]">
                   Select Reading Test Paper
-                </label>
-                <select
-                  id="reading-exam-paper-select"
-                  value={selectedSetId}
-                  onChange={(e) => setSelectedSetId(e.target.value)}
-                  className="w-full px-3 py-2 rounded border border-[#94A3B8] bg-white text-sm font-medium text-[#111827] outline-none focus:border-[#0066CC] cursor-pointer"
-                >
-                  {sets.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title} ({s.format} · 40 Questions)
-                    </option>
-                  ))}
-                </select>
+                </div>
+                <MockSetCardsPicker
+                  variant="exam"
+                  testIdPrefix="reading-exam-set-card"
+                  selectedId={selectedSetId}
+                  onSelect={setSelectedSetId}
+                  items={sets.map((s) => {
+                    const draft = loadReadingExamDraft(s.id);
+                    const savedCount = draft
+                      ? Object.values(draft.userAnswers || {}).filter((v) => String(v).trim().length > 0).length
+                      : 0;
+                    return {
+                      id: s.id,
+                      title: s.title,
+                      format: s.format,
+                      questionCount: 40,
+                      draftSummary: draft ? `Saved Draft · ${savedCount}/40` : null,
+                    };
+                  })}
+                />
                 <p className="text-xs text-[#64748B]">
                   Test selection and module settings are locked once you start the test.
                 </p>

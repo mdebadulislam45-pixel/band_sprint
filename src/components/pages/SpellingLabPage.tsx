@@ -16,7 +16,9 @@ import {
   Mic,
   MicOff,
   Headphones,
-  RotateCcw
+  RotateCcw,
+  BookmarkPlus,
+  Check
 } from 'lucide-react';
 import {
   IELTS_SPELLING_TRAPS,
@@ -33,6 +35,7 @@ import {
   loadSpellingProgress,
   saveSpellingProgress
 } from '../../utils/spellingProgressStore';
+import { recordSm2Review } from '../../utils/sm2Scheduler';
 import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
 import {
   LexicalTopicPackGrid,
@@ -40,6 +43,13 @@ import {
   resolveLexicalTopicMeta
 } from '../vocab/LexicalTopicPackGrid';
 import { SoundWaveIndicator } from '../audio/SoundWaveIndicator';
+import { StreakCounterBadge } from '../common/StreakCounterBadge';
+import {
+  computeSpellingCharDiff,
+  formatSpellOutLetters,
+  summarizeSpellingDiff
+} from '../../utils/spellingDiff';
+import { captureWordToVocabDeck } from '../../utils/vocabAutoCapture';
 import {
   evaluateShadowingAttempt,
   type ShadowingPracticeEvaluation
@@ -79,6 +89,10 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
   const [showHint, setShowHint] = useState(false);
   const [slowMode, setSlowMode] = useState(false);
   const [isDictating, setIsDictating] = useState(false);
+  const [isSpellingOut, setIsSpellingOut] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'wrong' | 'unseen' | 'mastered'>('all');
+  const [spellingStreak, setSpellingStreak] = useState(0);
+  const [savedVocabMap, setSavedVocabMap] = useState<Record<string, boolean>>({});
   const [score, setScore] = useState(() => {
     const saved = loadSpellingProgress();
     return { correct: saved.correctCount, attempted: saved.attemptedCount };
@@ -108,11 +122,16 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
   const shadowRecRef = useRef<any>(null);
   const shadowTranscriptRef = useRef('');
   const shadowStartRef = useRef(0);
+  const shadowEvalTimerRef = useRef<number | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return () => {
       pagePlaybackRunRef.current += 1;
       stopSpeech();
+      if (shadowEvalTimerRef.current !== null) {
+        window.clearTimeout(shadowEvalTimerRef.current);
+      }
       try {
         shadowRecRef.current?.abort();
       } catch {}
@@ -120,7 +139,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
   }, []);
 
   useEffect(() => {
-    const handleCloudSync = () => {
+    const syncSpellingState = () => {
       const saved = loadSpellingProgress();
       setScore({ correct: saved.correctCount, attempted: saved.attemptedCount });
       const map: Record<string, 'correct' | 'wrong'> = {};
@@ -132,8 +151,12 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
       });
       setStudiedWords(map);
     };
-    window.addEventListener('bandsprint_cloud_sync_updated', handleCloudSync);
-    return () => window.removeEventListener('bandsprint_cloud_sync_updated', handleCloudSync);
+    window.addEventListener('bandsprint_cloud_sync_updated', syncSpellingState);
+    window.addEventListener('bandsprint_spelling_progress_saved', syncSpellingState);
+    return () => {
+      window.removeEventListener('bandsprint_cloud_sync_updated', syncSpellingState);
+      window.removeEventListener('bandsprint_spelling_progress_saved', syncSpellingState);
+    };
   }, []);
 
   const deckBase = useMemo(() => {
@@ -158,11 +181,30 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
     return counts;
   }, [deckBase]);
 
+  const statusCounts = useMemo(() => {
+    let wrong = 0;
+    let mastered = 0;
+    let unseen = 0;
+    for (const item of deckBase) {
+      const matchCat = selectedCategory === 'All' || item.category === selectedCategory;
+      if (!matchCat) continue;
+      const st = studiedWords[item.id] ?? studiedWords[item.word.toLowerCase()];
+      if (st === 'correct') mastered += 1;
+      else if (st === 'wrong') wrong += 1;
+      else unseen += 1;
+    }
+    return { all: wrong + mastered + unseen, wrong, unseen, mastered };
+  }, [deckBase, selectedCategory, studiedWords]);
+
   const filteredTraps = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return deckBase.filter((item) => {
       const matchCat = selectedCategory === 'All' || item.category === selectedCategory;
       if (!matchCat) return false;
+      const st = studiedWords[item.id] ?? studiedWords[item.word.toLowerCase()];
+      if (statusFilter === 'wrong' && st !== 'wrong') return false;
+      if (statusFilter === 'mastered' && st !== 'correct') return false;
+      if (statusFilter === 'unseen' && (st === 'correct' || st === 'wrong')) return false;
       if (!q) return true;
       return (
         item.word.toLowerCase().includes(q) ||
@@ -173,7 +215,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
         (item.listeningCategoryBn || '').toLowerCase().includes(q)
       );
     });
-  }, [deckBase, selectedCategory, searchQuery]);
+  }, [deckBase, selectedCategory, searchQuery, statusFilter, studiedWords]);
 
   const safeIndex =
     filteredTraps.length > 0 ? Math.min(activeWordIndex, filteredTraps.length - 1) : 0;
@@ -193,10 +235,15 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
   const resetCardState = () => {
     pagePlaybackRunRef.current += 1;
     stopSpeech();
+    if (shadowEvalTimerRef.current !== null) {
+      window.clearTimeout(shadowEvalTimerRef.current);
+      shadowEvalTimerRef.current = null;
+    }
     try {
       shadowRecRef.current?.abort();
     } catch {}
     setIsDictating(false);
+    setIsSpellingOut(false);
     setIsPlayingPageAudio(false);
     setSpeakingWordId(null);
     setIsSpeakingShadowModel(false);
@@ -211,6 +258,9 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
   const selectWordAt = (idx: number) => {
     resetCardState();
     setActiveWordIndex(idx);
+    window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 60);
   };
 
   const spellingPacks: LexicalTopicPack[] = useMemo(() => {
@@ -342,6 +392,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
     pagePlaybackRunRef.current += 1;
     setIsPlayingPageAudio(false);
     setSpeakingWordId(null);
+    setIsSpellingOut(false);
     if (isDictating) {
       stopSpeech();
       setIsDictating(false);
@@ -354,7 +405,33 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
 
     speakBritish(textToSpeak, {
       rate: slowMode ? 0.74 : 0.92,
-      onEnd: () => setIsDictating(false)
+      onEnd: () => setIsDictating(false),
+      onError: () => {
+        setIsDictating(false);
+        onShowToast('Audio playback failed — tap Play Dictation to retry.');
+      }
+    });
+  };
+
+  const handleSpellOutLetters = () => {
+    if (!currentWord) return;
+    pagePlaybackRunRef.current += 1;
+    setIsPlayingPageAudio(false);
+    setSpeakingWordId(null);
+    setIsDictating(false);
+    if (isSpellingOut) {
+      stopSpeech();
+      setIsSpellingOut(false);
+      return;
+    }
+    setIsSpellingOut(true);
+    speakBritish(formatSpellOutLetters(currentWord.word), {
+      rate: 0.72,
+      onEnd: () => setIsSpellingOut(false),
+      onError: () => {
+        setIsSpellingOut(false);
+        onShowToast('Letter audio playback failed — try again.');
+      }
     });
   };
 
@@ -450,7 +527,11 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
       } catch {}
       soundManager.playBeep(640, 0.04);
       const elapsedSec = Math.max(1, (Date.now() - shadowStartRef.current) / 1000);
-      window.setTimeout(() => {
+      if (shadowEvalTimerRef.current !== null) {
+        window.clearTimeout(shadowEvalTimerRef.current);
+      }
+      shadowEvalTimerRef.current = window.setTimeout(() => {
+        shadowEvalTimerRef.current = null;
         const spoken = shadowTranscriptRef.current.trim();
         const wordsCount = targetSentence.split(/\s+/).filter(Boolean).length;
         const result = evaluateShadowingAttempt({
@@ -503,9 +584,13 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
       rec.onerror = () => {
         setIsShadowRecording(false);
       };
+      rec.onend = () => {
+        setIsShadowRecording(false);
+      };
       rec.start();
       setIsShadowRecording(true);
     } catch {
+      setIsShadowRecording(false);
       onShowToast('Could not start microphone recognition. Check mic permissions.');
     }
   };
@@ -548,9 +633,18 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
       wrongWords
     });
 
+    recordSm2Review({
+      id: currentWord.id,
+      kind: 'spelling',
+      label: currentWord.word,
+      hint: currentWord.meaning_bn || currentWord.memoryTrick || currentWord.category,
+      isCorrect: isMatch,
+    });
+
     if (isMatch) {
       const nextStreak = correctStreakRef.current + 1;
       correctStreakRef.current = nextStreak;
+      setSpellingStreak(nextStreak);
       soundManager.playSuccess();
       onShowToast(`Correct — "${currentWord.word}"`);
       triggerBarnabyPerformanceReaction({
@@ -565,6 +659,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
     } else {
       const brokenStreak = correctStreakRef.current;
       correctStreakRef.current = 0;
+      setSpellingStreak(0);
       soundManager.playBeep(350, 0.08);
       onShowToast(`Review the spelling of "${currentWord.word}".`);
       triggerBarnabyPerformanceReaction({
@@ -607,6 +702,74 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
     currentWord &&
     isSpellingAnswerMatch(userSpellingInput, currentWord.word);
 
+  const spellingDiffTokens = useMemo(() => {
+    if (!showAnswer || !currentWord || isExactMatch || !userSpellingInput.trim()) return [];
+    return computeSpellingCharDiff(userSpellingInput, currentWord.word);
+  }, [showAnswer, currentWord, isExactMatch, userSpellingInput]);
+
+  const spellingDiffSummary = useMemo(
+    () => summarizeSpellingDiff(spellingDiffTokens),
+    [spellingDiffTokens]
+  );
+
+  // Keyboard shortcuts: Enter advances on revealed card, Arrow keys step when input isn't focused, Alt+P replays
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (isPackBrowserView || !currentWord) return;
+      const target = ev.target as HTMLElement | null;
+      const isTextInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT';
+
+      if (showAnswer && ev.key === 'Enter' && !isTextInput) {
+        ev.preventDefault();
+        handleNextWord();
+        return;
+      }
+      if (ev.altKey && ev.key.toLowerCase() === 'p') {
+        ev.preventDefault();
+        handlePlayDictation(false);
+        return;
+      }
+      if (ev.altKey && ev.key.toLowerCase() === 'h' && !showAnswer) {
+        ev.preventDefault();
+        setShowHint((prev) => !prev);
+        return;
+      }
+      if (!isTextInput && ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        handleNextWord();
+      } else if (!isTextInput && ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        handlePrevWord();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isPackBrowserView, currentWord, showAnswer, safeIndex, filteredTraps.length, isDictating, slowMode]);
+
+  const handleSaveCurrentToVocab = () => {
+    if (!currentWord) return;
+    const res = captureWordToVocabDeck({
+      word: currentWord.word,
+      meaningEn: currentWord.hint,
+      meaningBn: currentWord.meaning_bn,
+      exampleSentence: currentWord.dictationSentence,
+      source: 'spelling',
+      phonetic: currentWord.phonetic,
+      commonError: currentWord.commonError,
+      alsoLogMistake: !isExactMatch
+    });
+    setSavedVocabMap((prev) => ({ ...prev, [currentWord.id]: true }));
+    soundManager.playSuccess();
+    onShowToast(
+      res.added
+        ? `Saved "${currentWord.word}" to your bilingual Vocab Deck!`
+        : `"${currentWord.word}" is already in your Vocab Deck.`
+    );
+  };
+
   const renderHighlightedSentence = (sentence: string, word: string) => {
     const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`(${escaped}\\w*)`, 'gi');
@@ -638,8 +801,15 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           <span>{isPackBrowserView ? 'Back to Learn' : 'All Spelling Packs'}</span>
         </button>
 
-        {/* Inline Tabular Session Stats */}
-        <div className="flex items-center gap-4 text-xs text-[#566664] dark:text-slate-300 font-mono tabular-nums">
+        {/* Inline Tabular Session Stats + Live Spelling Streak Badge */}
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-[#566664] dark:text-slate-300 font-mono tabular-nums">
+          <StreakCounterBadge
+            streakDays={spellingStreak}
+            variant="inline"
+            unit="streak"
+            enableConfetti={false}
+            testId="spelling-streak-badge"
+          />
           <span>
             Attempted: <strong className="text-[#0E1F1E] dark:text-white">{score.attempted}</strong>
           </span>
@@ -908,6 +1078,60 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
             );
           })}
         </div>
+
+        {/* Status Filter Pills & Pack Mastery Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-[#EEF3F1] dark:border-[#1F8A70]/20">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            {(
+              [
+                { id: 'all', label: 'All Status', count: statusCounts.all },
+                { id: 'wrong', label: 'Missed Only', count: statusCounts.wrong },
+                { id: 'unseen', label: 'Unseen', count: statusCounts.unseen },
+                { id: 'mastered', label: 'Mastered', count: statusCounts.mastered }
+              ] as const
+            ).map((pill) => {
+              const active = statusFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  data-testid={`spelling-status-filter-${pill.id}`}
+                  onClick={() => {
+                    setStatusFilter(pill.id);
+                    setBrowserPage(0);
+                    selectWordAt(0);
+                    soundManager.playBeep(590, 0.03);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition border cursor-pointer tabular-nums ${
+                    active
+                      ? pill.id === 'wrong'
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : pill.id === 'mastered'
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                      : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#566664] dark:text-slate-300 border-[#D3DDDA] dark:border-[#1F8A70]/25 hover:border-[#0F4C45]'
+                  }`}
+                >
+                  {pill.label} ({pill.count})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0 min-w-[180px]">
+            <div className="flex-1 h-2 rounded-full bg-[#EEF3F1] dark:bg-[#0B1514] overflow-hidden border border-[#D3DDDA]/60 dark:border-[#1F8A70]/20">
+              <div
+                className="h-full bg-[#1F8A70] dark:bg-[#4DB6A4] transition-all duration-300"
+                style={{
+                  width: `${statusCounts.all > 0 ? Math.round((statusCounts.mastered / statusCounts.all) * 100) : 0}%`
+                }}
+              />
+            </div>
+            <span className="text-[11px] font-mono font-semibold text-[#0F4C45] dark:text-[#6EE7B7] tabular-nums whitespace-nowrap">
+              {statusCounts.all > 0 ? Math.round((statusCounts.mastered / statusCounts.all) * 100) : 0}% mastered
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Empty Search State */}
@@ -922,9 +1146,12 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           <button
             type="button"
             onClick={() => {
+              resetCardState();
               setSearchQuery('');
               setSelectedCategory('All');
-              setDeckMode('all');
+              setSelectedListeningTopic('All');
+              setStatusFilter('all');
+              setBrowserPage(0);
               setActiveWordIndex(0);
             }}
             className="px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-semibold cursor-pointer"
@@ -1029,9 +1256,33 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
               <button
                 type="button"
                 onClick={() => handlePlayDictation(true)}
-                className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs transition cursor-pointer"
+                className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs transition cursor-pointer whitespace-nowrap"
               >
                 Sentence Only
+              </button>
+
+              <button
+                type="button"
+                data-testid="spell-out-letters-btn"
+                onClick={handleSpellOutLetters}
+                className={`min-h-[48px] px-4 py-2.5 rounded-xl border text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  isSpellingOut
+                    ? 'bg-[#F4A62A] border-[#F4A62A] text-[#0E1F1E]'
+                    : 'bg-[#EEF3F1] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1]'
+                }`}
+                title="Hear each letter spoken slowly (UK)"
+              >
+                {isSpellingOut ? (
+                  <>
+                    <SoundWaveIndicator active size="sm" tone="pine" />
+                    <span>Stop Letters</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
+                    <span>Spell Out Letters</span>
+                  </>
+                )}
               </button>
 
               <button
@@ -1069,6 +1320,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           {/* Spelling Input Form */}
           <form onSubmit={handleCheckSpelling} className="space-y-3 max-w-lg mx-auto">
             <input
+              ref={inputRef}
               type="text"
               autoComplete="off"
               autoCorrect="off"
@@ -1077,7 +1329,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
               disabled={showAnswer}
               value={userSpellingInput}
               onChange={(e) => setUserSpellingInput(e.target.value)}
-              placeholder="Type exact spelling here..."
+              placeholder="Type exact spelling here... (Alt+P audio · Alt+H hint)"
               className="w-full text-center text-lg sm:text-xl font-mono font-bold py-3.5 px-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-white border-2 border-[#D3DDDA] dark:border-[#1F8A70]/40 focus:border-[#0F4C45] dark:focus:border-[#F4A62A] focus:outline-none transition disabled:opacity-75"
             />
 
@@ -1110,7 +1362,12 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowAnswer(true)}
+                  onClick={() => {
+                    stopSpeech();
+                    setIsDictating(false);
+                    setIsSpellingOut(false);
+                    setShowAnswer(true);
+                  }}
                   className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#566664] dark:text-slate-300 font-semibold text-xs hover:border-[#0F4C45] transition inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -1147,12 +1404,6 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                       <span className="text-xl sm:text-2xl font-mono font-bold text-[#0F4C45] dark:text-emerald-400">
                         {currentWord.word}
                       </span>
-                      <SoundWaveIndicator
-                        active={speakingWordId === currentWord.id}
-                        size="md"
-                        tone="pine"
-                        label={`Playing pronunciation for ${currentWord.word}`}
-                      />
                     </div>
                   </div>
                   <button
@@ -1190,6 +1441,86 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                     {currentWord.phonetic}
                   </div>
                 </div>
+              </div>
+
+              {/* Character-by-Character Diff Feedback when answer is incorrect */}
+              {!isExactMatch && spellingDiffTokens.length > 0 && (
+                <div
+                  data-testid="spelling-char-diff"
+                  className="p-3.5 rounded-xl bg-white dark:bg-[#11201E] border border-amber-200 dark:border-amber-800/60 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className="font-bold uppercase tracking-wider text-amber-800 dark:text-[#F4A62A]">
+                      Letter-by-Letter Comparison
+                    </span>
+                    <span className="text-[#566664] dark:text-slate-400 tabular-nums">
+                      {spellingDiffSummary.missing > 0 && `${spellingDiffSummary.missing} missing · `}
+                      {spellingDiffSummary.extra > 0 && `${spellingDiffSummary.extra} extra · `}
+                      {spellingDiffSummary.wrong > 0 && `${spellingDiffSummary.wrong} wrong`}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 font-mono text-sm sm:text-base font-bold">
+                    {spellingDiffTokens.map((tok, idx) => (
+                      <span
+                        key={idx}
+                        title={
+                          tok.kind === 'missing'
+                            ? `Missing letter "${tok.expected}"`
+                            : tok.kind === 'extra'
+                            ? `Extra letter "${tok.char}"`
+                            : tok.kind === 'wrong'
+                            ? `Typed "${tok.char}", expected "${tok.expected}"`
+                            : 'Correct letter'
+                        }
+                        className={`inline-flex flex-col items-center justify-center min-w-[24px] px-1.5 py-1 rounded-md border ${
+                          tok.kind === 'match'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                            : tok.kind === 'missing'
+                            ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-[#F4A62A] border-dashed'
+                            : tok.kind === 'extra'
+                            ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 line-through'
+                            : 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-300'
+                        }`}
+                      >
+                        <span>{tok.char === ' ' ? '␣' : tok.char}</span>
+                        {tok.kind === 'wrong' && tok.expected && (
+                          <span className="text-[9px] text-emerald-700 dark:text-emerald-400 leading-none mt-0.5">
+                            {tok.expected}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Save to Bilingual Vocab Deck CTA */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-[#566664] dark:text-slate-400">
+                  Press <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 font-mono text-[10px]">Enter</kbd> for next word · <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 font-mono text-[10px]">Alt+P</kbd> audio
+                </span>
+                <button
+                  type="button"
+                  data-testid="spelling-save-vocab-btn"
+                  onClick={handleSaveCurrentToVocab}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
+                    savedVocabMap[currentWord.id]
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-white dark:bg-[#11201E] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] hover:border-[#0F4C45]'
+                  }`}
+                >
+                  {savedVocabMap[currentWord.id] ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Saved to Vocab Deck</span>
+                    </>
+                  ) : (
+                    <>
+                      <BookmarkPlus className="w-3.5 h-3.5 text-[#F4A62A]" />
+                      <span>Save to Vocab Deck</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               {/* Memory Trick */}

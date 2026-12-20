@@ -5,6 +5,7 @@ import {
   Crown,
   HelpCircle,
   Volume2,
+  VolumeX,
   Globe,
   Bell,
   Sliders,
@@ -33,7 +34,12 @@ import {
   switchActiveUser,
   exportAllUserData
 } from '../../utils/userStorage';
-import { soundManager } from '../../utils/audioEffects';
+import {
+  soundManager,
+  isStreakSoundEnabled,
+  setStreakSoundEnabled,
+  playStreakCelebrationIfEnabled,
+} from '../../utils/audioEffects';
 import { logoutCandidate } from '../../services/authService';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { setSavedExamDate } from '../../services/examDateStore';
@@ -49,7 +55,9 @@ import {
   PinnedBadgesStrip
 } from '../profile/BandSprintAchievementsPanel';
 import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel';
+import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
+import { OfflineAudioSettingsPanel } from '../common/OfflineAudioSettingsPanel';
 
 interface ProfilePageProps {
   user?: UserProfile | null;
@@ -416,7 +424,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               targetBand={safeTargetBand}
             />
 
+            {/* Streak Celebration Sound Effects Toggle */}
+            <StreakSoundToggleCard onShowToast={onShowToast} />
+
+            <DataBackupAndSyncCard onShowToast={onShowToast} />
+
             <AccentAndVoiceStudioPanel onShowToast={onShowToast} />
+
+            <OfflineAudioSettingsPanel onShowToast={onShowToast} />
 
             {/* Barnaby Companion Visibility Setting */}
             <div className="pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3" data-testid="barnaby-visibility-settings">
@@ -587,3 +602,86 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     </div>
   );
 };
+
+interface StreakSoundToggleCardProps {
+  onShowToast: (msg: string) => void;
+}
+
+const StreakSoundToggleCard: React.FC<StreakSoundToggleCardProps> = ({ onShowToast }) => {
+  const [enabled, setEnabled] = useState<boolean>(() => isStreakSoundEnabled());
+
+  const handleToggle = () => {
+    const next = !enabled;
+    setEnabled(next);
+    setStreakSoundEnabled(next);
+    if (next) {
+      playStreakCelebrationIfEnabled({ force: true });
+      onShowToast('Streak celebration sound effects turned ON.');
+    } else {
+      onShowToast('Streak celebration sound effects turned OFF.');
+    }
+  };
+
+  const handlePreview = () => {
+    playStreakCelebrationIfEnabled({ force: true });
+    onShowToast('Played streak celebration chime.');
+  };
+
+  return (
+    <section
+      data-testid="streak-sound-toggle-card"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+    >
+      <div className="flex items-start gap-3 min-w-0">
+        <div
+          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition ${
+            enabled
+              ? 'bg-[#F4A62A]/15 text-[#9B6314] dark:text-[#F4A62A]'
+              : 'bg-[#EEF3F1] dark:bg-[#0B1514] text-[#566664] dark:text-slate-400'
+          }`}
+        >
+          {enabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+        </div>
+        <div className="space-y-0.5 min-w-0">
+          <h3 className="text-sm font-bold text-[#0E1F1E] dark:text-white">
+            Streak Counter Celebration Sound Effects
+          </h3>
+          <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
+            Play a soft celebratory chime whenever your daily study streak increments or unlocks a milestone.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={handlePreview}
+          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+        >
+          Preview Sound
+        </button>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          data-testid="streak-sound-switch"
+          onClick={handleToggle}
+          className={`relative inline-flex h-8 w-14 items-center rounded-full border transition cursor-pointer shrink-0 ${
+            enabled
+              ? 'bg-[#0F4C45] border-[#0F4C45]'
+              : 'bg-[#D3DDDA] dark:bg-slate-700 border-[#BAC8C4] dark:border-slate-600'
+          }`}
+          aria-label="Toggle streak counter celebration sound effects"
+        >
+          <span
+            className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-xs transition ${
+              enabled ? 'translate-x-7' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </div>
+    </section>
+  );
+};
+

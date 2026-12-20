@@ -8,7 +8,7 @@ import { CAMBRIDGE_VOLUMES_CATALOGUE,
   importCambridgeTestContent,
   resolveCambridgeListeningPartAudio,
   evaluateCambridgeQuestionAnswer
-} from '../../data/cambridgeLibraryData';
+} from '../data/cambridgeLibraryData';
 import { CambridgeTestSet } from '../../types/cambridgeLibrary';
 import { audioManager } from '../../services/AudioManager';
 import { audioService } from '../../services/audioService';
@@ -18,12 +18,12 @@ import {
   CDIELTS_SECTION_REVIEW_SECONDS,
   CDIELTS_FINAL_CHECK_SECONDS,
   CDIELTS_TOTAL_BUFFER_SECONDS,
-  CAMBRIDGE_18_PART_AUDIO_SECONDS,
-  CAMBRIDGE_18_LIBRARY_MEASURED_AUDIO_SECONDS,
-  CAMBRIDGE_18_MOCK_EXAM_AUDIO_SECONDS,
-  CAMBRIDGE_17_PART_AUDIO_SECONDS,
+  SPRINT_18_PART_AUDIO_SECONDS as CAMBRIDGE_18_PART_AUDIO_SECONDS,
+  SPRINT_18_LIBRARY_MEASURED_AUDIO_SECONDS as CAMBRIDGE_18_LIBRARY_MEASURED_AUDIO_SECONDS,
+  SPRINT_18_MOCK_EXAM_AUDIO_SECONDS as CAMBRIDGE_18_MOCK_EXAM_AUDIO_SECONDS,
+  SPRINT_17_PART_AUDIO_SECONDS as CAMBRIDGE_17_PART_AUDIO_SECONDS,
   BC_AUTHENTIC_3_PART_AUDIO_SECONDS,
-  CAMBRIDGE_16_PART_AUDIO_SECONDS,
+  SPRINT_16_PART_AUDIO_SECONDS as CAMBRIDGE_16_PART_AUDIO_SECONDS,
   GT_TEST_1_PART_AUDIO_SECONDS,
   EXAM_SECTION_AUDIO_DURATIONS,
   getExamSectionAudioDurations,
@@ -41,18 +41,18 @@ import {
   submitListeningExamOnce
 } from '../../utils/cdieltsEvaluationEngine';
 
-describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
-  it('should enumerate all 11 volumes from Cambridge 11 to 21 (2016–2026)', () => {
-    assert.strictEqual(CAMBRIDGE_VOLUMES_CATALOGUE.length, 11);
+describe('Phase 6A: Cambridge IELTS 10–21 Practice Library', () => {
+  it('should enumerate all 12 volumes from Cambridge 10 to 21 (2015–2026)', () => {
+    assert.strictEqual(CAMBRIDGE_VOLUMES_CATALOGUE.length, 12);
 
     const volumes = CAMBRIDGE_VOLUMES_CATALOGUE.map((v) => v.volume);
-    for (let v = 11; v <= 21; v++) {
+    for (let v = 10; v <= 21; v++) {
       assert.ok(volumes.includes(v as any), `Volume ${v} should exist in catalogue`);
     }
 
-    // Verify publication release years span 2016 to 2026
+    // Verify publication release years span 2015 to 2026
     const years = CAMBRIDGE_VOLUMES_CATALOGUE.map((v) => v.publicationYear);
-    assert.strictEqual(Math.min(...years), 2016);
+    assert.strictEqual(Math.min(...years), 2015);
     assert.strictEqual(Math.max(...years), 2026);
   });
 
@@ -64,16 +64,16 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
       v.availableEditions.includes('General Training')
     );
 
-    assert.strictEqual(academicVolumes.length, 11, 'All 11 volumes should support Academic edition');
-    assert.strictEqual(gtVolumes.length, 11, 'All 11 volumes should support General Training edition');
+    assert.strictEqual(academicVolumes.length, 12, 'All 12 volumes should support Academic edition');
+    assert.strictEqual(gtVolumes.length, 12, 'All 12 volumes should support General Training edition');
   });
 
   it('should verify populated authentic-calibrated tests', () => {
     const allTests = getAllCambridgeTests();
     assert.ok(allTests.length >= 3, 'Should have at least 3 pre-populated calibrated tests');
 
-    const c18Test1 = getCambridgeTestById('cambridge-18-academic-test-1');
-    assert.ok(c18Test1, 'Cambridge 18 Academic Test 1 must exist');
+    const c18Test1 = getCambridgeTestById('practice-18-academic-test-1');
+    assert.ok(c18Test1, 'Practice 18 Academic Test 1 must exist');
     assert.strictEqual(c18Test1.volume, 18);
     assert.strictEqual(c18Test1.edition, 'Academic');
     assert.ok(
@@ -81,17 +81,17 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
       'c18Test1 provenance must be authentic_calibrated or original_practice'
     );
 
-    const c17Test1 = getCambridgeTestById('cambridge-17-academic-test-1');
-    assert.ok(c17Test1, 'Cambridge 17 Academic Test 1 must exist');
+    const c17Test1 = getCambridgeTestById('practice-17-academic-test-1');
+    assert.ok(c17Test1, 'Practice 17 Academic Test 1 must exist');
     assert.strictEqual(c17Test1.volume, 17);
 
-    const c19GtTest1 = getCambridgeTestById('cambridge-19-general-training-test-1');
-    assert.ok(c19GtTest1, 'Cambridge 19 General Training Test 1 must exist');
+    const c19GtTest1 = getCambridgeTestById('practice-19-general-training-test-1');
+    assert.ok(c19GtTest1, 'Practice 19 General Training Test 1 must exist');
     assert.strictEqual(c19GtTest1.edition, 'General Training');
   });
 
   it('should provide complete 4-module structure for populated tests', () => {
-    const test = getCambridgeTestById('cambridge-18-academic-test-1')!;
+    const test = getCambridgeTestById('practice-18-academic-test-1')!;
 
     // 1. Listening module
     assert.ok(test.listening, 'Listening module must exist');
@@ -229,7 +229,7 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
   // PHASE 5.5H: FULL-LENGTH LISTENING PLAYBACK RESTORATION & CROSS-ROUTE INTEGRITY
   // ============================================================================
   it('Phase 5.5H (Cases 1–6): Cambridge 18 Academic Test 1 Parts 1–4 resolve to full audioScript, sub-chunk <=90w/<=550c, and contain all 10 Part 4 answer cues', () => {
-    const c18 = getCambridgeTestById('cambridge-18-academic-test-1')!;
+    const c18 = getCambridgeTestById('practice-18-academic-test-1')!;
     assert.ok(c18.listening, 'Cambridge 18 Academic Test 1 listening must exist');
 
     // Case 6: Parts 1, 2, 3, and 4 all use authoritative full audioScript (>650 spoken words each)
@@ -288,8 +288,8 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
       );
     }
 
-    // Case 4b: Also verify mockExams cambridge-18 Section 4 script resolved through resolveCambridgeListeningPartAudio contains all 10 cues
-    const mockC18 = MOCK_EXAM_SETS.find((e) => e.id === 'cambridge-18')!;
+    // Case 4b: Also verify mockExams practice-18 Section 4 script resolved through resolveCambridgeListeningPartAudio contains all 10 cues
+    const mockC18 = MOCK_EXAM_SETS.find((e) => e.id === 'practice-18')!;
     const mockSec4 = getExamListeningSection(mockC18, 4);
     const resolvedMockSec4 = resolveCambridgeListeningPartAudio({
       audioScript: mockSec4.script,
@@ -348,8 +348,8 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
   });
 
   it('Phase 5.5H (Cases 15–17): Canonical answer evaluation in Cambridge Library accepts valid answers and rejects prefix/substring false positives & word-limit violations', () => {
-    // 1. Test Cambridge Library cambridge-18-academic-test-1 Part 4 questions (Q31–Q40)
-    const c18 = getCambridgeTestById('cambridge-18-academic-test-1')!;
+    // 1. Test Cambridge Library practice-18-academic-test-1 Part 4 questions (Q31–Q40)
+    const c18 = getCambridgeTestById('practice-18-academic-test-1')!;
     const libPart4Questions = c18.listening!.parts.find((p) => p.partNumber === 4)!.questions;
     assert.strictEqual(libPart4Questions.length, 10);
 
@@ -537,7 +537,7 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
     );
 
     // Verify Cambridge 18 Part 3 resolves "Hannah & Marcus" as its own turn with stripped label and preserved voice
-    const c18 = getCambridgeTestById('cambridge-18-academic-test-1')!;
+    const c18 = getCambridgeTestById('practice-18-academic-test-1')!;
     const part3 = c18.listening!.parts.find((p) => p.partNumber === 3)!;
     const resolvedP3 = resolveCambridgeListeningPartAudio(part3);
     assert.strictEqual(resolvedP3.ok, true);
@@ -930,25 +930,25 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
       string,
       { audioSec: number; exactTotalSec: number; clockSec: number; parts: Record<1 | 2 | 3 | 4, number> }
     > = {
-      'cambridge-18': {
+      'practice-18': {
         audioSec: 1487.96,
         exactTotalSec: 1987.96,
         clockSec: 1988,
         parts: CAMBRIDGE_18_MOCK_EXAM_AUDIO_SECONDS
       },
-      'cambridge-17': {
+      'practice-17': {
         audioSec: 1391.33,
         exactTotalSec: 1891.33,
         clockSec: 1892,
         parts: CAMBRIDGE_17_PART_AUDIO_SECONDS
       },
-      'bc-authentic-3': {
+      'bc-practice-3': {
         audioSec: 1297.65,
         exactTotalSec: 1797.65,
         clockSec: 1798,
         parts: BC_AUTHENTIC_3_PART_AUDIO_SECONDS
       },
-      'cambridge-16': {
+      'practice-16': {
         audioSec: 1330.42,
         exactTotalSec: 1830.42,
         clockSec: 1831,
@@ -960,7 +960,7 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
         clockSec: 1768,
         parts: GT_TEST_1_PART_AUDIO_SECONDS
       },
-      'cambridge-18-academic-test-1': {
+      'practice-18-academic-test-1': {
         audioSec: 1353.73,
         exactTotalSec: 1853.73,
         clockSec: 1854,
@@ -1051,7 +1051,7 @@ describe('Phase 6A: Cambridge IELTS 11–21 Practice Library', () => {
 
     // 4. Session restoration clamping verification
     // Valid cached state within range is preserved
-    const c17Durations = getExamSectionAudioDurations('cambridge-17');
+    const c17Durations = getExamSectionAudioDurations('practice-17');
     const c17Max = getCDIELTSSkillDurationSec('listening', c17Durations); // 1892
     const validCachedSec = 1200;
     const restoredValid =

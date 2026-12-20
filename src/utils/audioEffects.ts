@@ -673,3 +673,44 @@ class SoundManager {
 }
 
 export const soundManager = new SoundManager();
+
+export const STREAK_SOUND_ENABLED_KEY = 'bandsprint_streak_sound_enabled_v1';
+export const STREAK_SOUND_CHANGED_EVENT = 'bandsprint_streak_sound_changed';
+
+let lastStreakSoundAtMs = 0;
+
+export function isStreakSoundEnabled(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    const raw = localStorage.getItem(STREAK_SOUND_ENABLED_KEY);
+    if (raw === null) return true;
+    return raw !== 'false' && raw !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setStreakSoundEnabled(enabled: boolean): boolean {
+  const next = Boolean(enabled);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STREAK_SOUND_ENABLED_KEY, next ? 'true' : 'false');
+    } catch {}
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(STREAK_SOUND_CHANGED_EVENT, { detail: { enabled: next } })
+    );
+  }
+  return next;
+}
+
+export function playStreakCelebrationIfEnabled(options?: { force?: boolean }): boolean {
+  if (!options?.force && !isStreakSoundEnabled()) return false;
+  const now = Date.now();
+  if (!options?.force && now - lastStreakSoundAtMs < 650) return false;
+  lastStreakSoundAtMs = now;
+  soundManager.playCelebration();
+  return true;
+}
+

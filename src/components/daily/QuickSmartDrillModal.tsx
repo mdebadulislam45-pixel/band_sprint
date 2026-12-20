@@ -12,7 +12,8 @@ import {
   SpellCheck,
   BookOpen,
   Award,
-  Sparkles
+  Sparkles,
+  Flame
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getDueMistakes, getMistakes, recordSM2Review, addMistake } from '../../utils/vaultStorage';
@@ -31,6 +32,12 @@ import {
   triggerBarnabyCelebration,
   triggerBarnabyPerformanceReaction
 } from '../../utils/barnabyStateEngine';
+import {
+  localDateKey,
+  recordActivity,
+  recordDailyChallengeComplete,
+  XP_DAILY_CHALLENGE
+} from '../../services/streakService';
 
 interface TFNGTrapQuestion {
   id: string;
@@ -175,12 +182,17 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
   const [answeredState, setAnsweredState] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [selectedTfng, setSelectedTfng] = useState<'TRUE' | 'FALSE' | 'NOT GIVEN' | null>(null);
 
-  // Session score counters
+  // Session score & Duolingo-style combo/XP counters
   const [correctCount, setCorrectCount] = useState(0);
   const [vaultReviewedCount, setVaultReviewedCount] = useState(0);
   const [spellingUpdatedCount, setSpellingUpdatedCount] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [bestCombo, setBestCombo] = useState(0);
+  const [sessionXp, setSessionXp] = useState(0);
+  const [awardedChallengeXp, setAwardedChallengeXp] = useState(0);
   const [isSpeakingTrap, setIsSpeakingTrap] = useState(false);
   const drillStreakRef = useRef(0);
+  const hasLoggedCompletionRef = useRef(false);
 
   const playTrapWord = (word: string, rate: number) => {
     setIsSpeakingTrap(true);
@@ -206,7 +218,12 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     setCorrectCount(0);
     setVaultReviewedCount(0);
     setSpellingUpdatedCount(0);
+    setCombo(0);
+    setBestCombo(0);
+    setSessionXp(0);
+    setAwardedChallengeXp(0);
     drillStreakRef.current = 0;
+    hasLoggedCompletionRef.current = false;
   };
 
   useEffect(() => {
@@ -261,19 +278,35 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     return `${m}:${sec.toString().padStart(2, '0')}`;
   };
 
+  const finalizeDrillSession = () => {
+    setIsFinished(true);
+    soundManager.playSuccess();
+    const finalPct = deck.length > 0 ? Math.round((correctCount / deck.length) * 100) : 100;
+
+    if (!hasLoggedCompletionRef.current) {
+      hasLoggedCompletionRef.current = true;
+      recordDailyChallengeComplete();
+      let bonus = 0;
+      if (finalPct >= 80) {
+        bonus = 10;
+        recordActivity('mission_bonus', bonus, `smart_drill_mastery_${localDateKey()}`, 0);
+      }
+      setAwardedChallengeXp(XP_DAILY_CHALLENGE + bonus);
+    }
+
+    triggerBarnabyPerformanceReaction({
+      lab: 'Smart Drill',
+      outcome: 'summary',
+      scorePct: finalPct,
+      detailText: `5-Minute Smart Drill complete (${correctCount}/${deck.length} correct)!`
+    });
+    onShowToast(`5-Minute Smart Drill complete! +${XP_DAILY_CHALLENGE} XP logged.`);
+  };
+
   const advanceNext = () => {
     stopSpeech();
     if (currentIdx + 1 >= deck.length) {
-      setIsFinished(true);
-      soundManager.playSuccess();
-      const finalPct = deck.length > 0 ? Math.round((correctCount / deck.length) * 100) : 100;
-      triggerBarnabyPerformanceReaction({
-        lab: 'Smart Drill',
-        outcome: 'summary',
-        scorePct: finalPct,
-        detailText: `5-Minute Smart Drill complete (${correctCount}/${deck.length} correct)!`
-      });
-      onShowToast('5-Minute Smart Drill complete! Progress synced.');
+      finalizeDrillSession();
       return;
     }
     setCurrentIdx((prev) => prev + 1);
@@ -291,6 +324,9 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     if (quality === 5) {
       const nextStreak = drillStreakRef.current + 1;
       drillStreakRef.current = nextStreak;
+      setCombo(nextStreak);
+      setBestCombo((prev) => Math.max(prev, nextStreak));
+      setSessionXp((prev) => prev + (nextStreak >= 2 ? 15 : 10));
       setCorrectCount((c) => c + 1);
       setAnsweredState('correct');
       soundManager.playSuccess();
@@ -302,6 +338,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     } else {
       const brokenStreak = drillStreakRef.current;
       drillStreakRef.current = 0;
+      setCombo(0);
       setAnsweredState('wrong');
       soundManager.playBeep(360, 0.06);
       triggerBarnabyPerformanceReaction({
@@ -323,6 +360,9 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     if (isCorrect) {
       const nextStreak = drillStreakRef.current + 1;
       drillStreakRef.current = nextStreak;
+      setCombo(nextStreak);
+      setBestCombo((prev) => Math.max(prev, nextStreak));
+      setSessionXp((prev) => prev + (nextStreak >= 2 ? 15 : 10));
       mastered.add(currentItem.trap.id);
       wrong.delete(currentItem.trap.id);
       setCorrectCount((c) => c + 1);
@@ -336,6 +376,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     } else {
       const brokenStreak = drillStreakRef.current;
       drillStreakRef.current = 0;
+      setCombo(0);
       wrong.add(currentItem.trap.id);
       setAnsweredState('wrong');
       soundManager.playBeep(340, 0.08);
@@ -361,6 +402,9 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     if (isCorrect) {
       const nextStreak = drillStreakRef.current + 1;
       drillStreakRef.current = nextStreak;
+      setCombo(nextStreak);
+      setBestCombo((prev) => Math.max(prev, nextStreak));
+      setSessionXp((prev) => prev + (nextStreak >= 2 ? 15 : 10));
       setCorrectCount((c) => c + 1);
       setAnsweredState('correct');
       soundManager.playSuccess();
@@ -372,6 +416,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
     } else {
       const brokenStreak = drillStreakRef.current;
       drillStreakRef.current = 0;
+      setCombo(0);
       setAnsweredState('wrong');
       soundManager.playBeep(340, 0.08);
       triggerBarnabyPerformanceReaction({
@@ -446,18 +491,35 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
           </div>
         </div>
 
-        {/* Live Progress Strip */}
+        {/* Live Progress & Combo Strip */}
         {!isFinished && (
-          <div className="px-5 pt-3.5 pb-1 space-y-1.5 bg-[#F7F9F8] dark:bg-[#0B1514] border-b border-[#D3DDDA] dark:border-[#1F8A70]/25">
-            <div className="flex items-center justify-between text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
+          <div className="px-5 pt-3.5 pb-2 space-y-2 bg-[#F7F9F8] dark:bg-[#0B1514] border-b border-[#D3DDDA] dark:border-[#1F8A70]/25">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
               <span>
                 Card {Math.min(currentIdx + 1, deck.length)} of {deck.length}
               </span>
-              <span>Score: {correctCount} / {deck.length}</span>
+              <div className="flex items-center gap-3">
+                {combo >= 2 && (
+                  <motion.span
+                    key={combo}
+                    initial={{ scale: 0.85, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ duration: 0.16, ease: EASE_EDITORIAL }}
+                    className="inline-flex items-center gap-1 font-bold text-[#9B6314] dark:text-[#F4A62A]"
+                  >
+                    <Flame className="w-3.5 h-3.5 fill-[#F4A62A] text-[#F4A62A]" />
+                    <span>{combo}x Combo</span>
+                  </motion.span>
+                )}
+                <span className="font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
+                  +{sessionXp} XP
+                </span>
+                <span>Score: {correctCount}/{deck.length}</span>
+              </div>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#D3DDDA] dark:bg-[#1E3330] overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-[#D3DDDA] dark:bg-[#1E3330] overflow-hidden">
               <motion.div
-                className="h-full bg-[#0F4C45] dark:bg-[#F4A62A]"
+                className="h-full rounded-full bg-[#0F4C45] dark:bg-[#F4A62A]"
                 initial={false}
                 animate={{ width: `${progressPct}%` }}
                 transition={{ duration: 0.25, ease: EASE_EDITORIAL }}
@@ -490,7 +552,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 max-w-md mx-auto font-mono tabular-nums">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-w-lg mx-auto font-mono tabular-nums">
                 <div className="p-3 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30">
                   <div className="text-[10px] uppercase text-[#566664] dark:text-slate-400">Accuracy</div>
                   <div className="text-xl font-bold text-[#0F4C45] dark:text-[#F4A62A] mt-0.5">{accuracyPct}%</div>
@@ -502,12 +564,21 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30">
-                  <div className="text-[10px] uppercase text-[#566664] dark:text-slate-400">Synced</div>
-                  <div className="text-xl font-bold text-[#1F8A70] mt-0.5">
-                    {vaultReviewedCount + spellingUpdatedCount}
+                  <div className="text-[10px] uppercase text-[#566664] dark:text-slate-400">Best Combo</div>
+                  <div className="text-xl font-bold text-[#9B6314] dark:text-[#F4A62A] mt-0.5">
+                    {bestCombo}x
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30">
+                  <div className="text-[10px] uppercase text-[#566664] dark:text-slate-400">XP Logged</div>
+                  <div className="text-xl font-bold text-[#1F8A70] dark:text-[#6EE7B7] mt-0.5">
+                    +{awardedChallengeXp || XP_DAILY_CHALLENGE}
                   </div>
                 </div>
               </div>
+              <p className="text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
+                {vaultReviewedCount + spellingUpdatedCount} spaced-repetition item{vaultReviewedCount + spellingUpdatedCount === 1 ? '' : 's'} synced
+              </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button
@@ -792,18 +863,63 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                   </div>
                 )}
 
-                {/* Next Card CTA */}
+                {/* Duolingo-style Unified Bottom Feedback Dock */}
                 {answeredState !== 'idle' && (
-                  <div className="flex justify-end pt-2">
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: EASE_EDITORIAL }}
+                    className={`rounded-xl border-2 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      answeredState === 'correct'
+                        ? 'bg-[#EEF3F1] dark:bg-[#0F4C45]/35 border-[#0F4C45] dark:border-[#1F8A70]'
+                        : 'bg-[#FDF2F2] dark:bg-rose-950/35 border-[#CC3333]/65 dark:border-rose-700/70'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      {answeredState === 'correct' ? (
+                        <CheckCircle2 className="w-5 h-5 text-[#0F4C45] dark:text-[#6EE7B7] shrink-0 mt-0.5" />
+                      ) : (
+                        <XCircle className="w-5 h-5 text-[#B3261E] dark:text-rose-300 shrink-0 mt-0.5" />
+                      )}
+                      <div className="text-xs min-w-0">
+                        <div
+                          className={`font-bold ${
+                            answeredState === 'correct'
+                              ? 'text-[#0F4C45] dark:text-[#6EE7B7]'
+                              : 'text-[#8C1D18] dark:text-rose-200'
+                          }`}
+                        >
+                          {answeredState === 'correct'
+                            ? combo >= 2
+                              ? `Correct! ${combo}x Combo (+15 XP)`
+                              : 'Correct! (+10 XP)'
+                            : 'Not quite — saved to your review queue'}
+                        </div>
+                        <div className="text-[11px] text-[#566664] dark:text-slate-300 mt-0.5">
+                          {answeredState === 'correct'
+                            ? 'Keep the streak alive on the next card.'
+                            : 'Review the explanation above before moving on.'}
+                        </div>
+                      </div>
+                    </div>
+
                     <button
                       type="button"
                       onClick={advanceNext}
-                      className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center gap-2 cursor-pointer transition"
+                      className={`min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-[transform,background-color] duration-150 active:scale-[0.985] shrink-0 whitespace-nowrap ${
+                        answeredState === 'correct'
+                          ? 'bg-[#0F4C45] hover:bg-[#0B3833] text-white'
+                          : 'bg-[#B3261E] hover:bg-[#8C1D18] text-white'
+                      }`}
                     >
-                      <span>{currentIdx + 1 >= deck.length ? 'Finish & View Summary' : 'Next Card'}</span>
-                      <ArrowRight className="w-4 h-4 text-[#F4A62A]" />
+                      <span>
+                        {currentIdx + 1 >= deck.length
+                          ? `Complete Sprint (+${XP_DAILY_CHALLENGE} XP)`
+                          : 'Continue'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
                     </button>
-                  </div>
+                  </motion.div>
                 )}
               </motion.div>
             </AnimatePresence>

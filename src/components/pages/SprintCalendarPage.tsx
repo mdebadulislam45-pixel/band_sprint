@@ -13,9 +13,19 @@ import {
   PenTool,
   Archive,
   Award,
-  Zap
+  Zap,
+  WifiOff,
+  Download,
+  Flame,
+  RefreshCw
 } from 'lucide-react';
-import { soundManager } from '../../utils/audioEffects';
+import { soundManager, playStreakCelebrationIfEnabled } from '../../utils/audioEffects';
+import { StreakCounterBadge } from '../common/StreakCounterBadge';
+import {
+  buildAndCacheOfflineDrillPack,
+  loadCachedOfflineDrillPack,
+  type OfflineDrillPack
+} from '../../utils/offlineDrillCache';
 
 interface DayPlan {
   day: number;
@@ -165,6 +175,31 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
     return new Set([1]);
   });
 
+  const [offlinePack, setOfflinePack] = useState<OfflineDrillPack | null>(() =>
+    loadCachedOfflineDrillPack()
+  );
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  React.useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  const handleCacheOfflineDrills = () => {
+    const pack = buildAndCacheOfflineDrillPack();
+    setOfflinePack(pack);
+    soundManager.playSuccess();
+    onShowToast(`Cached ${pack.flashcards.length} flashcards & ${pack.tips.length} tips for offline drills.`);
+  };
+
   const toggleDayCompletion = (dayNum: number) => {
     setCompletedDays((prev) => {
       const next = new Set(prev);
@@ -173,8 +208,14 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
         onShowToast(`Day ${dayNum} marked as pending`);
       } else {
         next.add(dayNum);
-        soundManager.playSuccess();
-        onShowToast(`🎉 Day ${dayNum} marked complete! Keep the streak alive!`);
+        const hitMilestone = [3, 7, 14, 30].includes(next.size);
+        if (hitMilestone) {
+          playStreakCelebrationIfEnabled();
+          onShowToast(`Milestone unlocked! ${next.size} sprint days complete!`);
+        } else {
+          soundManager.playSuccess();
+          onShowToast(`Day ${dayNum} marked complete! Keep the streak alive!`);
+        }
       }
       try {
         localStorage.setItem('ielts_sprint_calendar_days', JSON.stringify(Array.from(next)));
@@ -216,13 +257,79 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
             </p>
           </div>
 
-          <div className="p-3 bg-white/5 rounded-2xl border border-white/10 text-left shrink-0">
+          <div className="p-3.5 bg-white/5 rounded-2xl border border-white/10 text-left shrink-0 space-y-1">
             <div className="text-[10px] text-slate-400 font-bold uppercase font-mono">Progress</div>
-            <div className="text-lg font-mono font-black text-white mt-0.5">
-              {completedDays.size} / 14 Days ({Math.round((completedDays.size / 14) * 100)}%)
+            <div className="flex items-center gap-3">
+              <div className="text-lg font-mono font-black text-white tabular-nums">
+                {completedDays.size} / 14 ({Math.round((completedDays.size / 14) * 100)}%)
+              </div>
+              <StreakCounterBadge
+                streakDays={completedDays.size}
+                variant="light-text"
+                unit="d"
+                testId="calendar-streak-badge"
+              />
             </div>
           </div>
         </div>
+      </div>
+
+      {/* ================= STREAK MILESTONES (3 / 7 / 14 / 30 DAYS) & RECOVERY QUEST ================= */}
+      <div
+        data-testid="streak-milestones-strip"
+        className="grid grid-cols-2 lg:grid-cols-5 gap-3"
+      >
+        {[
+          { days: 3, label: '3-Day Spark', perk: 'Consistent Warm-Up' },
+          { days: 7, label: '7-Day Momentum', perk: '1-Week Discipline Badge' },
+          { days: 14, label: '14-Day Sprint', perk: 'Full Study Cycle' },
+          { days: 30, label: '30-Day Mastery', perk: 'Exam-Ready Habit' }
+        ].map((m) => {
+          const unlocked = completedDays.size >= m.days;
+          return (
+            <div
+              key={m.days}
+              className={`p-3.5 rounded-2xl border transition flex items-center gap-3 ${
+                unlocked
+                  ? 'bg-[#0F4C45]/8 dark:bg-[#1F8A70]/18 border-[#0F4C45]/40 dark:border-[#4DB6A4]/50'
+                  : 'bg-white dark:bg-[#101B32] border-slate-200 dark:border-slate-800 opacity-75'
+              }`}
+            >
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  unlocked
+                    ? 'bg-[#F4A62A] text-[#0E1F1E]'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                }`}
+              >
+                <Flame className="w-4 h-4 fill-current" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                  {m.label}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {unlocked ? 'Unlocked' : m.perk}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => {
+            soundManager.playBeep(620, 0.04);
+            onNavigate('/learn/spelling');
+          }}
+          className="col-span-2 lg:col-span-1 p-3.5 rounded-2xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-left transition flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono font-bold uppercase opacity-80">Recovery Quest</div>
+            <div className="text-xs font-black truncate">5-Word Spelling Save</div>
+          </div>
+          <Zap className="w-4 h-4 shrink-0" />
+        </button>
       </div>
 
       {/* ================= 14-DAY HORIZONTAL CALENDAR GRID ================= */}
@@ -333,6 +440,85 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
           </div>
         </div>
       </div>
+
+      {/* ================= MOBILE-FIRST OFFLINE DRILL MODE ================= */}
+      <section
+        data-testid="offline-drill-mode-card"
+        className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#101B32] border border-slate-200 dark:border-slate-800 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] font-bold">
+              <WifiOff className="w-3.5 h-3.5 text-[#F4A62A]" />
+              <span>Mobile-First Offline Drill Mode</span>
+              {isOffline && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px]">
+                  Offline Active
+                </span>
+              )}
+            </div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Cached Daily Flashcards, Bilingual Tips &amp; Prompts
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {offlinePack
+                ? `Last cached ${new Date(offlinePack.cachedAt).toLocaleString()} · ${offlinePack.flashcards.length} flashcards & ${offlinePack.tips.length} exam tips ready without signal.`
+                : 'Cache today’s spelling traps, bilingual tips, and speaking/writing prompts to keep studying on slow or offline connections.'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            data-testid="cache-offline-drills-btn"
+            onClick={handleCacheOfflineDrills}
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+          >
+            {offlinePack ? <RefreshCw className="w-3.5 h-3.5 text-[#F4A62A]" /> : <Download className="w-3.5 h-3.5 text-[#F4A62A]" />}
+            <span>{offlinePack ? 'Refresh Offline Cache' : 'Cache Daily Drills'}</span>
+          </button>
+        </div>
+
+        {offlinePack && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <div className="text-[11px] font-mono font-bold uppercase text-slate-500 dark:text-slate-400">
+                Quick Bilingual Tips
+              </div>
+              {offlinePack.tips.map((t) => (
+                <div
+                  key={t.id}
+                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1 text-xs"
+                >
+                  <span className="font-mono font-bold text-[#0F4C45] dark:text-[#6EE7B7]">{t.skill}:</span>{' '}
+                  <span className="text-slate-800 dark:text-slate-200">{t.tipEn}</span>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">{t.tipBn}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-mono font-bold uppercase text-slate-500 dark:text-slate-400">
+                Cached Flashcards ({offlinePack.flashcards.length})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {offlinePack.flashcards.slice(0, 6).map((card, i) => (
+                  <div
+                    key={`${card.word}-${i}`}
+                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-0.5"
+                  >
+                    <div className="text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
+                      {card.word}
+                    </div>
+                    <div className="text-[11px] text-slate-700 dark:text-slate-300">
+                      {card.meaningBn}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

@@ -295,9 +295,17 @@ export function parseAIMockWritingResponse(params: {
   };
 }
 
+interface ExternalPromptSelection {
+  prompt: string;
+  taskNumber: 1 | 2;
+  promptId: string;
+  nonce: number;
+}
+
 interface AIMockSuiteProps {
   initialPrompt?: string;
   initialText?: string;
+  externalPromptSelection?: ExternalPromptSelection | null;
   userApiKey?: string;
   onShowToast: (msg: string) => void;
 }
@@ -305,6 +313,7 @@ interface AIMockSuiteProps {
 export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
   initialPrompt,
   initialText = '',
+  externalPromptSelection = null,
   onShowToast
 }) => {
   const [testType, setTestType] = useState<'task2' | 'task1' | 'speaking'>('task2');
@@ -420,6 +429,31 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
       setEssayText(initialText);
     }
   }, [initialText]);
+
+  // Load curated Volumes 10-21 Writing prompt when selected from library cards
+  const lastAppliedNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (!externalPromptSelection || externalPromptSelection.nonce === lastAppliedNonceRef.current) {
+      return;
+    }
+    lastAppliedNonceRef.current = externalPromptSelection.nonce;
+    const nextMode = externalPromptSelection.taskNumber === 1 ? 'task1' : 'task2';
+    setTestType(nextMode);
+    setTimeLeft(nextMode === 'task1' ? 20 * 60 : 40 * 60);
+    setTimerActive(false);
+    setPrompt(externalPromptSelection.prompt);
+    setActivePromptId(externalPromptSelection.promptId);
+    setPromptResolution(null);
+    setActiveTab('editor');
+    hasUserEditedRef.current = true;
+    syncWritingTaskToBothStores({
+      taskType: externalPromptSelection.taskNumber,
+      draftText: essayText,
+      promptText: externalPromptSelection.prompt,
+      promptId: externalPromptSelection.promptId,
+      promptVerified: true
+    });
+  }, [externalPromptSelection, essayText]);
 
   // Re-resolve draft/prompt if Firestore cloud sync hydrates drafts after mount before the user edits
   useEffect(() => {

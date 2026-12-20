@@ -66,6 +66,7 @@ import { LiveTranslationPanel } from '../ai/LiveTranslationPanel';
 import { DecisionScorerPanel } from '../ai/DecisionScorerPanel';
 import { AIRewriter } from '../ai/AIRewriter';
 import { LiveAvatarSpeakingPartner } from '../speaking/LiveAvatarSpeakingPartner';
+import { FullExamSpeakingSimPanel } from '../speaking/FullExamSpeakingSimPanel';
 import {
   normalizeLineByLineCorrections,
   verifyModelAnswerMatchesTask
@@ -972,10 +973,16 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
 
       {/* ================= NEXT-GEN GEMINI LIVE VOICE / CHAT / TRANSLATE / DECISIONS VIEWS ================= */}
       {activeView === 'live-voice-examiner' && (
-        <LiveVoiceConversationPanel
-          onShowToast={onShowToast}
-          onVoiceActivityChange={setStudioVoiceActive}
-        />
+        <div className="space-y-6">
+          <LiveVoiceConversationPanel
+            onShowToast={onShowToast}
+            onVoiceActivityChange={setStudioVoiceActive}
+          />
+          <FullExamSpeakingSimPanel
+            onShowToast={onShowToast}
+            onVoiceActivityChange={setStudioVoiceActive}
+          />
+        </div>
       )}
 
       {activeView === 'multi-model-chat' && (

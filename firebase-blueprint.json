@@ -79,13 +79,13 @@
     },
     "StudyState": {
       "title": "StudyState",
-      "description": "Cross-device candidate study state for diagnostic results, exam setup, spelling mastery, daily sprint progress, adaptive preferences, active lab drafts, and unlocked achievements",
+      "description": "Cross-device candidate study state for diagnostic results, exam setup, spelling mastery, daily sprint progress, adaptive preferences, active lab drafts, unlocked achievements, and smart practice library/BYOB/type-wise/SM-2/paper-drafts/last-selection records",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "enum": ["diagnostic", "examSetup", "spellingProgress", "dailySprintProgress", "adaptivePreferences", "activeLabDrafts", "achievements", "vocabProgress", "mistakeRescue"], "description": "Fixed state document identifier" },
+        "id": { "type": "string", "enum": ["diagnostic", "examSetup", "spellingProgress", "dailySprintProgress", "adaptivePreferences", "activeLabDrafts", "achievements", "vocabProgress", "mistakeRescue", "smartPracticeProgress"], "description": "Fixed state document identifier" },
         "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$", "description": "Owner candidate UID" },
-        "kind": { "type": "string", "enum": ["diagnostic", "examSetup", "spellingProgress", "dailySprintProgress", "adaptivePreferences", "activeLabDrafts", "achievements", "vocabProgress", "mistakeRescue"], "description": "Study state category" },
-        "payload": { "type": "object", "description": "Structured native map containing diagnostic, exam setup, spelling mastery, daily sprint, adaptive preferences, active lab drafts, achievements, vocab progress, or mistake rescue schedule fields" },
+        "kind": { "type": "string", "enum": ["diagnostic", "examSetup", "spellingProgress", "dailySprintProgress", "adaptivePreferences", "activeLabDrafts", "achievements", "vocabProgress", "mistakeRescue", "smartPracticeProgress"], "description": "Study state category" },
+        "payload": { "type": "object", "description": "Structured native map containing diagnostic, exam setup, spelling mastery, daily sprint, adaptive preferences, active lab drafts, achievements, vocab progress, mistake rescue schedule, or smart practice library/BYOB/type-wise/SM-2/paper-drafts/last-selection fields" },
         "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
         "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },

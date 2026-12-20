@@ -1,5 +1,4 @@
 import { loadDiagnosticResult } from '../services/diagnosticResultStore';
-import { MOCK_EXAM_SETS } from '../data/mockExams';
 import { getActiveUser, saveUser } from '../utils/userStorage';
 import {
   EXAM_SETUP_STORAGE_KEY,
@@ -69,14 +68,21 @@ function normaliseBand(value: unknown): number {
   return Math.min(9, Math.max(4, rounded));
 }
 
+const KNOWN_MOCK_SET_IDS = new Set([
+  'gt-test-1',
+  'practice-16',
+  'practice-17',
+  'practice-18',
+  'bc-practice-3',
+]);
+
 function sanitiseSetup(raw: unknown): ExamSetup {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<ExamSetup>;
-  const setIds = MOCK_EXAM_SETS.map((s) => s.id);
   return {
     targetBand: normaliseBand(r.targetBand),
     examDate: isValidExamDateString(r.examDate) ? r.examDate : null,
     examMode: r.examMode === 'General Training' ? 'General Training' : 'Academic',
-    mockSetId: typeof r.mockSetId === 'string' && setIds.includes(r.mockSetId) ? r.mockSetId : DEFAULT_EXAM_SETUP.mockSetId,
+    mockSetId: typeof r.mockSetId === 'string' && KNOWN_MOCK_SET_IDS.has(r.mockSetId) ? r.mockSetId : DEFAULT_EXAM_SETUP.mockSetId,
     scope: ['full', 'listening', 'reading', 'writing', 'speaking'].includes(r.scope as string)
       ? (r.scope as ExamScope)
       : 'full',

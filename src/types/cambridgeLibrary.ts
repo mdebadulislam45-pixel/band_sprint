@@ -6,7 +6,7 @@
 
 export type CambridgeEdition = 'Academic' | 'General Training';
 
-export type CambridgeVolumeNumber = 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21;
+export type CambridgeVolumeNumber = 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21;
 
 export type CambridgeTestNumber = 1 | 2 | 3 | 4;
 

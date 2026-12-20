@@ -6,11 +6,25 @@
 
 import confetti from 'canvas-confetti';
 import { UserProfile, ExamHistoryRecord } from '../types';
-import { questionEngine } from './QuestionEngine';
+import type { QuestionAttempt } from './QuestionEngine';
 import { soundManager } from '../utils/audioEffects';
 import { aggregateExamHistory } from '../utils/historyAggregation';
 import { getStreakState, localDateKey } from './streakService';
 import { loadDailySprintProgress } from '../utils/dailySprintProgressStore';
+
+const QUESTION_ATTEMPTS_STORAGE_KEY = 'ielts_sprint_question_attempts_v2';
+
+function loadStoredQuestionAttempts(): QuestionAttempt[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(QUESTION_ATTEMPTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as QuestionAttempt[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export type AchievementCategory =
   | 'vocabulary'
@@ -343,7 +357,7 @@ export function evaluateAchievements(
   const history: ExamHistoryRecord[] = user?.progress?.examHistory || [];
   const historyAgg = aggregateExamHistory(history);
   const completedModules = user?.progress?.completedModules || ['beginner'];
-  const qAttempts = questionEngine.getHistory();
+  const qAttempts = loadStoredQuestionAttempts();
   const streakState = getStreakState();
   const dailySprint = loadDailySprintProgress();
   const todayKey = localDateKey();
@@ -827,7 +841,7 @@ export function getGamificationStats(
     .filter((b) => b.isUnlocked)
     .reduce((sum, b) => sum + b.xpReward, 0);
 
-  const attemptsCount = questionEngine.getHistory().length;
+  const attemptsCount = loadStoredQuestionAttempts().length;
   const examsCount = user?.progress?.examHistory?.length || 0;
   const streakState = getStreakState();
   const streakDays = Math.max(user?.progress?.streakDays || 0, streakState.currentStreak || 0);

@@ -36,11 +36,13 @@ import { audioService } from '../../services/audioService';
 import { PostTestDiagnosticReport } from './PostTestDiagnosticReport';
 import {
   loadExamSetup,
+  saveExamSetup,
   daysUntilExam,
   formatExamDate,
   correctAnswersNeeded,
   type ExamSetup
 } from '../../services/examSetupService';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { useCDIELTSAutoSave } from '../../hooks/useCDIELTSAutoSave';
 import {
   evaluateCDIELTSWritingSuite,
@@ -1894,7 +1896,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 </button>
 
                 {showListeningOptionsMenu && (
-                  <div className="absolute right-0 mt-1.5 w-72 bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans">
+                  <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] max-h-[80vh] overflow-y-auto bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans">
                     <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
                       <span className="font-bold text-xs text-[#0F172A]">Display &amp; Practice Options</span>
                       <button
@@ -2052,61 +2054,66 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       </div>
 
                       {!customPilotSet && (
-                        <div className="pt-1 space-y-1">
-                          <label className="block font-semibold text-[#475569]" htmlFor="exam-practice-set-select">
+                        <div className="pt-1 space-y-1.5">
+                          <div className="block font-semibold text-[#475569]">
                             Practice Test Set
-                          </label>
-                          <select
-                            id="exam-practice-set-select"
-                            value={selectedSetIdx}
-                            onChange={(e) => {
-                              activePlaybackTokenRef.current += 1;
-                              setListeningAudioError(null);
-                              const idx = parseInt(e.target.value, 10);
-                              setSelectedSetIdx(idx);
-                              setActiveQuestionIdx(0);
-                              stopSpeech();
-                              audioService.stop();
-                              setIsAudioPlaying(false);
-                              setCompletedListeningParts({});
-                              setListeningSection(1);
-                              setViewedListeningPart(1);
-                              setViewedReadingPart(1);
-                              setShowReadingStudyKey(false);
-                              setListeningPhase('pre_read');
-                              setPhaseCountdownSec(CDIELTS_PRE_READ_SECONDS);
-                              setAudioPlaybackSec(0);
-                              if (leftPaneScrollRef.current) leftPaneScrollRef.current.scrollTop = 0;
-                              if (rightPaneScrollRef.current) rightPaneScrollRef.current.scrollTop = 0;
-                              passageScrollPosRef.current = 0;
-                              if (activeSkill === 'listening') {
-                                const targetExamId = MOCK_EXAM_SETS[idx]?.id;
-                                const targetDurations = getExamSectionAudioDurations(targetExamId);
-                                const initListSec = getCDIELTSSkillDurationSec('listening', targetDurations);
-                                setTimeRemainingSec(initListSec);
-                                endTimeRef.current = Date.now() + initListSec * 1000;
-                              } else if (activeSkill === 'reading') {
-                                const readDur = getCDIELTSSkillDurationSec('reading');
-                                setTimeRemainingSec(readDur);
-                                endTimeRef.current = Date.now() + readDur * 1000;
-                              } else {
-                                const writeDur = getCDIELTSSkillDurationSec('writing');
-                                setActiveWritingTask(1);
-                                setTimeRemainingSec(writeDur);
-                                endTimeRef.current = Date.now() + writeDur * 1000;
-                              }
-                              setShowListeningOptionsMenu(false);
-                              soundManager.playBeep(550, 0.04);
-                              onShowToast(`Loaded ${MOCK_EXAM_SETS[idx]?.title}`);
-                            }}
-                            className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
-                          >
-                            {MOCK_EXAM_SETS.map((s, idx) => (
-                              <option key={s.id} value={idx}>
-                                {s.title}
-                              </option>
-                            ))}
-                          </select>
+                          </div>
+                          <div data-testid="exam-practice-set-select">
+                            <MockSetCardsPicker
+                              variant="exam"
+                              columns={1}
+                              testIdPrefix="exam-practice-set-card"
+                              selectedId={currentSet.id}
+                              items={MOCK_EXAM_SETS.map((s) => ({
+                                id: s.id,
+                                title: s.title,
+                                format: s.format || 'Academic',
+                                questionCount: 40
+                              }))}
+                              onSelect={(nextId) => {
+                                const idx = MOCK_EXAM_SETS.findIndex((s) => s.id === nextId);
+                                if (idx < 0) return;
+                                activePlaybackTokenRef.current += 1;
+                                setListeningAudioError(null);
+                                setSelectedSetIdx(idx);
+                                saveExamSetup({ ...examSetup, mockSetId: nextId });
+                                setActiveQuestionIdx(0);
+                                stopSpeech();
+                                audioService.stop();
+                                setIsAudioPlaying(false);
+                                setCompletedListeningParts({});
+                                setListeningSection(1);
+                                setViewedListeningPart(1);
+                                setViewedReadingPart(1);
+                                setShowReadingStudyKey(false);
+                                setListeningPhase('pre_read');
+                                setPhaseCountdownSec(CDIELTS_PRE_READ_SECONDS);
+                                setAudioPlaybackSec(0);
+                                if (leftPaneScrollRef.current) leftPaneScrollRef.current.scrollTop = 0;
+                                if (rightPaneScrollRef.current) rightPaneScrollRef.current.scrollTop = 0;
+                                passageScrollPosRef.current = 0;
+                                if (activeSkill === 'listening') {
+                                  const targetExamId = MOCK_EXAM_SETS[idx]?.id;
+                                  const targetDurations = getExamSectionAudioDurations(targetExamId);
+                                  const initListSec = getCDIELTSSkillDurationSec('listening', targetDurations);
+                                  setTimeRemainingSec(initListSec);
+                                  endTimeRef.current = Date.now() + initListSec * 1000;
+                                } else if (activeSkill === 'reading') {
+                                  const readDur = getCDIELTSSkillDurationSec('reading');
+                                  setTimeRemainingSec(readDur);
+                                  endTimeRef.current = Date.now() + readDur * 1000;
+                                } else {
+                                  const writeDur = getCDIELTSSkillDurationSec('writing');
+                                  setActiveWritingTask(1);
+                                  setTimeRemainingSec(writeDur);
+                                  endTimeRef.current = Date.now() + writeDur * 1000;
+                                }
+                                setShowListeningOptionsMenu(false);
+                                soundManager.playBeep(550, 0.04);
+                                onShowToast(`Loaded ${MOCK_EXAM_SETS[idx]?.title}`);
+                              }}
+                            />
+                          </div>
                         </div>
                       )}
                     </div>

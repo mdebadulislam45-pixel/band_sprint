@@ -159,4 +159,20 @@ test('Mode B (ReadingPracticeMode) uses same Reading content, untimed, free navi
   assert.ok(practiceHtml.includes('not a timed exam'), 'Practice mode must never pretend to be the real exam');
   assert.ok(practiceHtml.includes('Check Answer &amp; Explain'), 'Practice mode must offer per-question explanation check');
   assert.ok(practiceHtml.includes('Part 1 (Q1–13)') && practiceHtml.includes('Part 2 (Q14–26)') && practiceHtml.includes('Part 3 (Q27–40)'));
+
+  const examInfoHtml = renderToStaticMarkup(
+    React.createElement(ReadingExamMockMode, {
+      onShowToast: () => {}
+    })
+  );
+  assert.ok(examInfoHtml.includes('role="radiogroup"'), 'Reading Exam Info must render smart card selector');
+  assert.ok(!examInfoHtml.includes('<select'), 'Reading Exam Info must replace raw <select> with cards');
+
+  const practiceSrc = fs.readFileSync(
+    path.resolve('src/components/reading/ReadingPracticeMode.tsx'),
+    'utf-8'
+  );
+  assert.ok(practiceSrc.includes('MockSetCardsPicker'), 'ReadingPracticeMode must use MockSetCardsPicker');
+  assert.ok(!practiceSrc.includes('<select'), 'ReadingPracticeMode must not use raw <select> dropdown');
+  assert.ok(practiceSrc.includes('SmartTestLibrarySelector'), 'Volumes 10–21 (Timed) must open SmartTestLibrarySelector first');
 });

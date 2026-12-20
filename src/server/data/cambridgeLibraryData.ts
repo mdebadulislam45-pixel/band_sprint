@@ -188,6 +188,21 @@ export const CAMBRIDGE_VOLUMES_CATALOGUE: CambridgeVolumeCatalogueEntry[] = [
       Academic: [1, 2, 3, 4],
       'General Training': [1, 2, 3, 4]
     }
+  },
+  {
+    volume: 10,
+    title: 'Practice IELTS 10',
+    publicationYear: 2015,
+    availableEditions: ['Academic', 'General Training'],
+    coverColor: 'from-slate-700 to-teal-900',
+    accentColor: '#0F766E',
+    difficultyRating: 'Band 5.5 – 8.0',
+    testsCount: 4,
+    description: 'Classic IELTS-style simulation foundation volume covering core Academic passages, British Section 1–4 listening formats, and Task 1/2 essays.',
+    verifiedTests: {
+      Academic: [1, 2, 3, 4],
+      'General Training': [1, 2, 3, 4]
+    }
   }
 ];
 

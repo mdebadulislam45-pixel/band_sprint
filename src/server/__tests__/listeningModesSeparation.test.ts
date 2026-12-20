@@ -105,4 +105,20 @@ test('Mode B (Practice) renders Practice label, replay/pause, live captions, hid
     'Transcript must be locked until answering in Practice mode'
   );
   assert.ok(practiceHtml.includes('not a timed exam'), 'Practice mode must never pretend to be the real exam');
+
+  const lobbyHtml = renderToStaticMarkup(
+    React.createElement(ListeningExamMockMode, {
+      onShowToast: () => {}
+    })
+  );
+  assert.ok(lobbyHtml.includes('role="radiogroup"'), 'CD Exam Mock Lobby must render smart card selector');
+  assert.ok(!lobbyHtml.includes('<select'), 'CD Exam Mock Lobby must replace raw <select> with cards');
+
+  const practiceSrc = fs.readFileSync(
+    path.resolve('src/components/listening/ListeningPracticeMode.tsx'),
+    'utf-8'
+  );
+  assert.ok(practiceSrc.includes('MockSetCardsPicker'), 'ListeningPracticeMode must use MockSetCardsPicker');
+  assert.ok(!practiceSrc.includes('<select'), 'ListeningPracticeMode must not use raw <select> dropdown');
+  assert.ok(practiceSrc.includes('SmartTestLibrarySelector'), 'Volumes 10–21 (Timed) must open SmartTestLibrarySelector first');
 });

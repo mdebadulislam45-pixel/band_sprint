@@ -43,6 +43,9 @@ interface LearnPageProps {
   onShowToast?: (msg: string) => void;
 }
 
+const LEARN_CARD_ELEVATION_CLASS =
+  'rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shadow-2xs transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 hover:shadow-[0_14px_28px_-10px_rgba(15,76,69,0.16)] dark:hover:shadow-[0_16px_32px_-12px_rgba(0,0,0,0.5)] motion-reduce:hover:translate-y-0 active:scale-[0.99]';
+
 export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast }) => {
   const diagnostic = loadDiagnosticResult();
   const user = getCurrentUser();
@@ -191,11 +194,11 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
           audioManager.playUiClick('soft');
           onNavigate(item.path);
         }}
-        className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/70 transition text-left flex flex-col justify-between space-y-4 group cursor-pointer min-h-[146px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
+        className={`p-5 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between space-y-4 group cursor-pointer min-h-[146px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
       >
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="w-10 h-10 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 flex items-center justify-center text-[#0F4C45] dark:text-[#F4A62A]">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 flex items-center justify-center text-[#0F4C45] dark:text-[#F4A62A] group-hover:scale-105 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]">
               <Icon className="w-5 h-5" />
             </div>
             <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400 tabular-nums">
@@ -204,7 +207,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
           </div>
 
           <div className="space-y-1">
-            <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white group-hover:text-[#0F4C45] dark:group-hover:text-[#F4A62A] transition">
+            <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white group-hover:text-[#0F4C45] dark:group-hover:text-[#F4A62A] transition-colors">
               {item.title}
             </h3>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed line-clamp-2">
@@ -215,7 +218,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
 
         <div className="text-xs font-semibold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
           <span>Open {item.shortName}</span>
-          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
         </div>
       </button>
     );
@@ -254,12 +257,12 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
             audioManager.playUiClick('check');
             onNavigate('/learn/diagnostic');
           }}
-          className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#0F4C45]/40 dark:border-[#F4A62A]/40 hover:border-[#0F4C45] dark:hover:border-[#F4A62A] transition text-left flex flex-col justify-between gap-4 group cursor-pointer"
+          className={`p-5 ${LEARN_CARD_ELEVATION_CLASS} border-[#0F4C45]/40 dark:border-[#F4A62A]/40 text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
         >
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
-                <Target className="w-4 h-4" />
+                <Target className="w-4 h-4 group-hover:scale-110 transition-transform duration-200" />
                 <span>{diagnostic ? 'Diagnostic Completed' : 'Start Here · 10 Minutes'}</span>
               </div>
               {diagnostic && (
@@ -268,7 +271,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
                 </span>
               )}
             </div>
-            <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
+            <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white group-hover:text-[#0F4C45] dark:group-hover:text-[#F4A62A] transition-colors">
               4-Skill Diagnostic Test
             </h2>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
@@ -279,7 +282,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
           </div>
           <div className="text-xs font-bold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
             <span>{diagnostic ? 'Review or Retake Diagnostic' : 'Take 10-Min Diagnostic'}</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
           </div>
         </button>
 
@@ -289,14 +292,14 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
             audioManager.playUiClick('soft');
             onNavigate('/learn/study-plan');
           }}
-          className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A] transition text-left flex flex-col justify-between gap-4 group cursor-pointer"
+          className={`p-5 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
         >
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
-              <Calendar className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
+              <Calendar className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A] group-hover:scale-110 transition-transform duration-200" />
               <span>Daily Roadmap</span>
             </div>
-            <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
+            <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white group-hover:text-[#0F4C45] dark:group-hover:text-[#F4A62A] transition-colors">
               30-Day Personal Study Plan
             </h2>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
@@ -305,7 +308,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
           </div>
           <div className="text-xs font-bold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
             <span>Open Study Plan</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
           </div>
         </button>
 
@@ -318,19 +321,19 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
             } catch {}
             onNavigate('/learn/daily-sprint');
           }}
-          className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A] transition text-left flex flex-col justify-between gap-4 group cursor-pointer"
+          className={`p-5 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
         >
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#9B6314] dark:text-[#F4A62A]">
-                <Flame className="w-4 h-4" />
+                <Flame className="w-4 h-4 group-hover:scale-110 transition-transform duration-200" />
                 <span>5-Min Sprint · 1→3→7d</span>
               </div>
               <span className="font-mono text-xs font-bold text-[#0E1F1E] dark:text-white tabular-nums">
                 {rescueSummary.dueItems.length} due
               </span>
             </div>
-            <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
+            <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white group-hover:text-[#0F4C45] dark:group-hover:text-[#F4A62A] transition-colors">
               Mistake Rescue Queue
             </h2>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
@@ -341,7 +344,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
           </div>
           <div className="text-xs font-bold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
             <span>Start 5-Min Rescue</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
           </div>
         </button>
       </section>

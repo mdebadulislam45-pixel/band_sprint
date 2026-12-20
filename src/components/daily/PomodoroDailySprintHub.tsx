@@ -65,6 +65,12 @@ import {
   SmartSprintBrief
 } from '../../utils/smartSprintEngine';
 import { isSpellingAnswerMatch } from '../../data/ieltsSpellingData';
+import { SmartDailySpellingTrainer } from './SmartDailySpellingTrainer';
+import { SmartDailyCardTrainer } from './SmartDailyCardTrainer';
+import { Section1SpeedSprintPanel } from './Section1SpeedSprintPanel';
+import { PhoneticConfusionDrillPanel } from './PhoneticConfusionDrillPanel';
+import { SentenceDictationReplayPanel } from './SentenceDictationReplayPanel';
+import { WeakSpotWarmupPanel } from './WeakSpotWarmupPanel';
 import { UserProfile } from '../../types';
 
 export type DailySprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar';
@@ -97,6 +103,7 @@ export interface PomodoroDailySprintHubProps {
 export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   user,
   onShowToast,
+  onNavigate,
   pools: propPools,
   smartBrief: propSmartBrief,
   cycleOffset: propCycleOffset,
@@ -160,6 +167,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   const [spellingInput, setSpellingInput] = useState<string>('');
   const [spellingFeedback, setSpellingFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [hideSpellingTargetWord, setHideSpellingTargetWord] = useState<boolean>(false);
+  const [spellingLabMode, setSpellingLabMode] = useState<'smart' | 'speed60' | 'confusion' | 'sentence'>('smart');
 
   // Grammar Quick-Check State (ruleId -> selected option index)
   const [grammarAnswers, setGrammarAnswers] = useState<Record<string, number>>({});
@@ -1181,6 +1189,24 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
         </div>
       </div>
 
+      <WeakSpotWarmupPanel
+        compact
+        onStartVocab={() => setActiveTab('vocabulary')}
+        onStartSpelling={() => {
+          setSpellingLabMode('smart');
+          setActiveTab('spelling');
+        }}
+        onStartSpeedSprint={() => {
+          setSpellingLabMode('speed60');
+          setActiveTab('spelling');
+        }}
+        onStartConfusion={() => {
+          setSpellingLabMode('confusion');
+          setActiveTab('spelling');
+        }}
+        onNavigate={onNavigate}
+      />
+
       {/* =====================================================================
           3. CLEAN 5-TARGET NAVIGATION TABS + VIEW / FILTER BAR
       ===================================================================== */}
@@ -1327,745 +1353,182 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           4. CLEAN STUDY WORKSPACE PANELS (Focus Card vs Clean List)
       ===================================================================== */}
 
-      {/* TAB 1: DAILY VOCABULARY */}
+      {/* TAB 1: DAILY VOCABULARY (SMART ZERO-SPOILER TRAINER) */}
       {activeTab === 'vocabulary' && (
-        <div data-testid="sprint-panel-vocabulary">
-          {filteredVocabList.length === 0 ? (
-            <div className="p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] text-center text-xs text-[#566664] dark:text-slate-400">
-              No matching vocabulary items left under your current filter.
-            </div>
-          ) : viewMode === 'flashcard' ? (
-            (() => {
-              const idx = Math.min(cardIndexByTab.vocabulary, filteredVocabList.length - 1);
-              const item = filteredVocabList[idx];
-              const isDone = sprintState.masteredVocabIds.includes(item.id);
-              const isRevealed = Boolean(revealedFlashcardIds[item.id]);
-              const adaptiveMeta = pools.adaptivePath.priorityByItemId[item.id];
-              return (
-                <div className="p-5 sm:p-6 rounded-2xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-5">
-                  <div className="flex items-center justify-between gap-3 text-xs text-[#566664] dark:text-slate-400">
-                    <div className="space-y-0.5">
-                      <span className="font-mono font-semibold tabular-nums block">
-                        Card {idx + 1} of {filteredVocabList.length} · {item.pos} · {item.bandLevel}
-                      </span>
-                      {adaptiveMeta && (
-                        <span className="text-[11px] font-semibold text-[#9B6314] dark:text-[#F4A62A] block">
-                          {adaptiveMeta.tag} · {adaptiveMeta.reason}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => stepCard('vocabulary', -1, filteredVocabList.length)}
-                        className="p-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
-                        aria-label="Previous word"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => stepCard('vocabulary', 1, filteredVocabList.length)}
-                        className="p-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
-                        aria-label="Next word"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                        {item.word}
-                      </h3>
-                      <span className="text-sm font-mono text-[#566664] dark:text-slate-400">
-                        {item.phonetic}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => speakEnglishTerm(item.word)}
-                        className="px-2.5 py-1 rounded-lg bg-[#0F4C45] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
-                        <span>Pronounce (UK)</span>
-                      </button>
-                    </div>
-                    <p className="text-sm text-[#384543] dark:text-slate-300 leading-relaxed">
-                      {item.englishDefinition}
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-[#D3DDDA]/60 dark:border-[#1F8A70]/25 space-y-2.5">
-                    {!isRevealed ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          audioManager.playUiClick('soft');
-                          setRevealedFlashcardIds((prev) => ({ ...prev, [item.id]: true }));
-                        }}
-                        className="px-4 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7] cursor-pointer"
-                      >
-                        Reveal বাংলা Meaning, Synonyms &amp; Example
-                      </button>
-                    ) : (
-                      <div className="space-y-2.5 text-xs sm:text-sm">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-                            বাংলা অর্থ: {item.banglaMeaning}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              speakBanglaCue(
-                                `${item.banglaMeaning}। ${item.banglaTip}`,
-                                `${item.word}: ${item.englishDefinition}`
-                              )
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[11px] font-bold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Volume2 className="w-3 h-3" />
-                            <span>বাংলা অডিও</span>
-                          </button>
-                        </div>
-                        <div className="text-xs text-[#566664] dark:text-slate-300">
-                          <strong className="text-[#0E1F1E] dark:text-white">Band 8+ Synonyms:</strong>{' '}
-                          {item.synonyms.join(' · ')}
-                        </div>
-                        <p className="text-xs italic text-[#0E1F1E] dark:text-[#EEF3F1]">
-                          “{item.exampleSentence}”
-                        </p>
-                        <p className="text-xs text-[#566664] dark:text-slate-400">{item.banglaTip}</p>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!isDone) toggleItemMastered('masteredVocabIds', item.id);
-                          stepCard('vocabulary', 1, filteredVocabList.length);
-                        }}
-                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-4 h-4 text-[#F4A62A]" />
-                        <span>{isDone ? 'Reviewed · Next Card' : 'Mark Mastered & Next'}</span>
-                      </button>
-
-                      <span className="hidden sm:inline text-[11px] font-mono text-[#566664] dark:text-slate-400">
-                        Space Reveal · ←/→ Step · M Mastered
-                      </span>
-                    </div>
-
-                    {isDone && (
-                      <button
-                        type="button"
-                        onClick={() => toggleItemMastered('masteredVocabIds', item.id)}
-                        className="text-xs text-[#566664] hover:underline cursor-pointer"
-                      >
-                        Unmark learned
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[520px] overflow-y-auto pr-1">
-              {filteredVocabList.map((item, idx) => {
-                const isDone = sprintState.masteredVocabIds.includes(item.id);
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-4 rounded-xl border transition space-y-2 ${
-                      isDone
-                        ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-600/30'
-                        : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/30'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-mono text-[#566664] tabular-nums">
-                            #{idx + 1}
-                          </span>
-                          <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                            {item.word}
-                          </h3>
-                          <span className="text-[11px] font-mono text-[#566664] dark:text-slate-400">
-                            {item.pos} · {item.bandLevel}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => speakEnglishTerm(item.word)}
-                            aria-label={`Pronounce ${item.word}`}
-                            className="p-1 rounded hover:bg-[#D3DDDA]/40 text-[#0F4C45] dark:text-[#6EE7B7] cursor-pointer"
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <div className="text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-                          বাংলা: {item.banglaMeaning}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleItemMastered('masteredVocabIds', item.id)}
-                        aria-label={isDone ? `Unmark ${item.word}` : `Mark ${item.word} learned`}
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition cursor-pointer ${
-                          isDone
-                            ? 'bg-[#0F4C45] text-white'
-                            : 'border-2 border-[#D3DDDA] dark:border-[#1F8A70]/40 text-transparent hover:border-[#0F4C45]'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <p className="text-xs text-[#384543] dark:text-slate-300">
-                      {item.englishDefinition}
-                    </p>
-                    <div className="text-[11px] text-[#566664] dark:text-slate-400">
-                      <strong className="text-[#0E1F1E] dark:text-slate-200">Synonyms:</strong>{' '}
-                      {item.synonyms.join(' · ')}
-                    </div>
-                    <p className="text-xs italic text-[#0E1F1E] dark:text-[#EEF3F1] pt-1 border-t border-[#D3DDDA]/50 dark:border-[#1F8A70]/20">
-                      “{item.exampleSentence}”
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <SmartDailyCardTrainer
+          testId="sprint-panel-vocabulary"
+          kind="vocab"
+          headingLabel="Vocabulary"
+          emptyLabel="No matching vocabulary items left under your current filter."
+          items={filteredVocabList.map((item) => ({
+            id: item.id,
+            term: item.word,
+            phonetic: item.phonetic,
+            metaLabel: `${item.pos} · ${item.bandLevel}`,
+            banglaMeaning: item.banglaMeaning,
+            definition: item.englishDefinition,
+            tip: item.banglaTip,
+            synonyms: item.synonyms,
+            exampleSentence: item.exampleSentence,
+            kind: 'vocab' as const,
+          }))}
+          masteredIds={sprintState.masteredVocabIds}
+          onToggleMastered={(id) => toggleItemMastered('masteredVocabIds', id)}
+          onMarkMastered={(id) => {
+            if (!sprintState.masteredVocabIds.includes(id)) {
+              toggleItemMastered('masteredVocabIds', id);
+            }
+          }}
+          onSpeakEnglish={speakEnglishTerm}
+          onSpeakBangla={speakBanglaCue}
+          onShowToast={onShowToast}
+        />
       )}
 
-      {/* TAB 2: DAILY IDIOMS */}
+      {/* TAB 2: DAILY IDIOMS (SMART ZERO-SPOILER TRAINER) */}
       {activeTab === 'idioms' && (
-        <div data-testid="sprint-panel-idioms">
-          {filteredIdiomList.length === 0 ? (
-            <div className="p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] text-center text-xs text-[#566664] dark:text-slate-400">
-              No matching idioms left under your current filter.
-            </div>
-          ) : viewMode === 'flashcard' ? (
-            (() => {
-              const idx = Math.min(cardIndexByTab.idioms, filteredIdiomList.length - 1);
-              const item = filteredIdiomList[idx];
-              const isDone = sprintState.masteredIdiomIds.includes(item.id);
-              return (
-                <div className="p-5 sm:p-6 rounded-2xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-4">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#566664] dark:text-slate-400">
-                    <span className="font-mono font-semibold tabular-nums">
-                      Idiom {idx + 1} of {filteredIdiomList.length} · Speaking {item.speakingPart}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => stepCard('idioms', -1, filteredIdiomList.length)}
-                        className="p-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => stepCard('idioms', 1, filteredIdiomList.length)}
-                        className="p-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <h3 className="font-display text-2xl font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                        {item.idiom}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => speakEnglishTerm(item.idiom)}
-                        className="px-2.5 py-1 rounded-lg bg-[#0F4C45] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
-                        <span>Hear UK</span>
-                      </button>
-                    </div>
-                    <div className="text-sm font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-                      বাংলা অর্থ: {item.banglaMeaning}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5 text-xs text-[#384543] dark:text-slate-300">
-                    <p>
-                      <strong>Meaning:</strong> {item.naturalMeaning}
-                    </p>
-                    <p className="text-[#0F4C45] dark:text-[#6EE7B7]">
-                      <strong>Usage Tip:</strong> {item.usageTip}
-                    </p>
-                    <p className="italic text-[#0E1F1E] dark:text-[#EEF3F1] pt-1">
-                      “{item.exampleSentence}”
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!isDone) toggleItemMastered('masteredIdiomIds', item.id);
-                        stepCard('idioms', 1, filteredIdiomList.length);
-                      }}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-[#F4A62A]" />
-                      <span>{isDone ? 'Reviewed · Next Idiom' : 'Mark Mastered & Next'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakBanglaCue(
-                          `${item.banglaMeaning}`,
-                          `${item.idiom}. ${item.naturalMeaning}`
-                        )
-                      }
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span>বাংলা অর্থ শুনুন</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })()
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[520px] overflow-y-auto pr-1">
-              {filteredIdiomList.map((item, idx) => {
-                const isDone = sprintState.masteredIdiomIds.includes(item.id);
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-4 rounded-xl border transition space-y-2 ${
-                      isDone
-                        ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-600/30'
-                        : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/30'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-mono text-[#566664]">#{idx + 1}</span>
-                          <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                            {item.idiom}
-                          </h3>
-                          <span className="text-[11px] font-mono text-[#92400E] dark:text-[#FDE68A]">
-                            Speaking {item.speakingPart}
-                          </span>
-                        </div>
-                        <div className="text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-                          বাংলা: {item.banglaMeaning}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleItemMastered('masteredIdiomIds', item.id)}
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition cursor-pointer ${
-                          isDone
-                            ? 'bg-[#0F4C45] text-white'
-                            : 'border-2 border-[#D3DDDA] dark:border-[#1F8A70]/40 text-transparent hover:border-[#0F4C45]'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <p className="text-xs text-[#384543] dark:text-slate-300">
-                      <strong>Meaning:</strong> {item.naturalMeaning}
-                    </p>
-                    <p className="text-xs text-[#0F4C45] dark:text-[#6EE7B7]">
-                      <strong>Tip:</strong> {item.usageTip}
-                    </p>
-                    <p className="text-xs italic text-[#0E1F1E] dark:text-[#EEF3F1] pt-1 border-t border-[#D3DDDA]/50 dark:border-[#1F8A70]/20">
-                      “{item.exampleSentence}”
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <SmartDailyCardTrainer
+          testId="sprint-panel-idioms"
+          kind="idiom"
+          headingLabel="Idiom"
+          emptyLabel="No matching idioms left under your current filter."
+          items={filteredIdiomList.map((item) => ({
+            id: item.id,
+            term: item.idiom,
+            metaLabel: `Speaking ${item.speakingPart}`,
+            banglaMeaning: item.banglaMeaning,
+            definition: item.naturalMeaning,
+            tip: item.usageTip,
+            exampleSentence: item.exampleSentence,
+            kind: 'idiom' as const,
+          }))}
+          masteredIds={sprintState.masteredIdiomIds}
+          onToggleMastered={(id) => toggleItemMastered('masteredIdiomIds', id)}
+          onMarkMastered={(id) => {
+            if (!sprintState.masteredIdiomIds.includes(id)) {
+              toggleItemMastered('masteredIdiomIds', id);
+            }
+          }}
+          onSpeakEnglish={speakEnglishTerm}
+          onSpeakBangla={speakBanglaCue}
+          onShowToast={onShowToast}
+        />
       )}
 
-      {/* TAB 3: DAILY PHRASES & COLLOCATIONS */}
+      {/* TAB 3: DAILY PHRASES & COLLOCATIONS (SMART ZERO-SPOILER TRAINER) */}
       {activeTab === 'phrases' && (
-        <div data-testid="sprint-panel-phrases">
-          {filteredPhraseList.length === 0 ? (
-            <div className="p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] text-center text-xs text-[#566664] dark:text-slate-400">
-              No matching phrases left under your current filter.
-            </div>
-          ) : viewMode === 'flashcard' ? (
-            (() => {
-              const idx = Math.min(cardIndexByTab.phrases, filteredPhraseList.length - 1);
-              const item = filteredPhraseList[idx];
-              const isDone = sprintState.masteredPhraseIds.includes(item.id);
-              return (
-                <div className="p-5 sm:p-6 rounded-2xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-4">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#566664] dark:text-slate-400">
-                    <span className="font-mono font-semibold tabular-nums">
-                      Collocation {idx + 1} of {filteredPhraseList.length} · {item.category}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => stepCard('phrases', -1, filteredPhraseList.length)}
-                        className="p-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => stepCard('phrases', 1, filteredPhraseList.length)}
-                        className="p-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <h3 className="font-display text-xl sm:text-2xl font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                        {item.phrase}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => speakEnglishTerm(item.phrase)}
-                        className="px-2.5 py-1 rounded-lg bg-[#0F4C45] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
-                        <span>Hear UK</span>
-                      </button>
-                    </div>
-                    <div className="text-sm font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-                      বাংলা অর্থ: {item.banglaMeaning}
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-[#384543] dark:text-slate-300">{item.englishFunction}</p>
-                  <div className="text-xs text-[#566664] dark:text-slate-400">
-                    <strong className="text-[#0E1F1E] dark:text-white">Equivalent C1 Forms:</strong>{' '}
-                    {item.synonyms.join(' · ')}
-                  </div>
-                  <p className="text-xs italic text-[#0E1F1E] dark:text-[#EEF3F1]">
-                    “{item.exampleSentence}”
-                  </p>
-
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!isDone) toggleItemMastered('masteredPhraseIds', item.id);
-                        stepCard('phrases', 1, filteredPhraseList.length);
-                      }}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-[#F4A62A]" />
-                      <span>{isDone ? 'Reviewed · Next Phrase' : 'Mark Mastered & Next'}</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })()
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[520px] overflow-y-auto pr-1">
-              {filteredPhraseList.map((item, idx) => {
-                const isDone = sprintState.masteredPhraseIds.includes(item.id);
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-4 rounded-xl border transition space-y-2 ${
-                      isDone
-                        ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-600/30'
-                        : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/30'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-mono text-[#566664]">#{idx + 1}</span>
-                          <h3 className="font-display text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                            {item.phrase}
-                          </h3>
-                          <span className="text-[11px] font-mono text-[#0F4C45] dark:text-[#6EE7B7]">
-                            {item.category}
-                          </span>
-                        </div>
-                        <div className="text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-                          বাংলা: {item.banglaMeaning}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleItemMastered('masteredPhraseIds', item.id)}
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition cursor-pointer ${
-                          isDone
-                            ? 'bg-[#0F4C45] text-white'
-                            : 'border-2 border-[#D3DDDA] dark:border-[#1F8A70]/40 text-transparent hover:border-[#0F4C45]'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <p className="text-xs text-[#384543] dark:text-slate-300">{item.englishFunction}</p>
-                    <div className="text-[11px] text-[#566664] dark:text-slate-400">
-                      <strong className="text-[#0E1F1E] dark:text-slate-200">C1 Forms:</strong>{' '}
-                      {item.synonyms.join(' · ')}
-                    </div>
-                    <p className="text-xs italic text-[#0E1F1E] dark:text-[#EEF3F1] pt-1 border-t border-[#D3DDDA]/50 dark:border-[#1F8A70]/20">
-                      “{item.exampleSentence}”
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <SmartDailyCardTrainer
+          testId="sprint-panel-phrases"
+          kind="phrase"
+          headingLabel="Collocation"
+          emptyLabel="No matching phrases left under your current filter."
+          items={filteredPhraseList.map((item) => ({
+            id: item.id,
+            term: item.phrase,
+            metaLabel: item.category,
+            banglaMeaning: item.banglaMeaning,
+            definition: item.englishFunction,
+            synonyms: item.synonyms,
+            exampleSentence: item.exampleSentence,
+            kind: 'phrase' as const,
+          }))}
+          masteredIds={sprintState.masteredPhraseIds}
+          onToggleMastered={(id) => toggleItemMastered('masteredPhraseIds', id)}
+          onMarkMastered={(id) => {
+            if (!sprintState.masteredPhraseIds.includes(id)) {
+              toggleItemMastered('masteredPhraseIds', id);
+            }
+          }}
+          onSpeakEnglish={speakEnglishTerm}
+          onSpeakBangla={speakBanglaCue}
+          onShowToast={onShowToast}
+        />
       )}
 
-      {/* TAB 4: DAILY SPELLING TARGETS + INTERACTIVE TYPE-THE-WORD DRILL */}
+      {/* TAB 4: SMART DAILY SPELLING TRAINER + POWER-UP LABS */}
       {activeTab === 'spelling' && (
-        <div data-testid="sprint-panel-spelling" className="space-y-4">
-          {/* Source Selector: Daily Targets vs Full 1,200 IELTS Listening Words PDF Pack */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30">
-            <div className="inline-flex rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] p-0.5 border border-[#D3DDDA] dark:border-[#1F8A70]/25">
-              <button
-                type="button"
-                onClick={() => {
-                  audioManager.playUiClick('toggle');
-                  setSpellingSourceMode('daily');
-                  setSpellingDrillIdx(0);
-                  setSpellingInput('');
-                  setSpellingFeedback('idle');
-                }}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
-                  spellingSourceMode === 'daily'
-                    ? 'bg-[#0F4C45] text-white'
-                    : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
-                }`}
-              >
-                Daily Targets ({activeSpellingList.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  audioManager.playUiClick('toggle');
-                  setSpellingSourceMode('listening1200');
-                  setSpellingDrillIdx(0);
-                  setSpellingInput('');
-                  setSpellingFeedback('idle');
-                }}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
-                  spellingSourceMode === 'listening1200'
-                    ? 'bg-[#0F4C45] text-white'
-                    : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
-                }`}
-              >
-                1,200 Listening PDF ({getListening1200SpellingItems('All').length})
-              </button>
-            </div>
-
-            {spellingSourceMode === 'listening1200' && (
-              <select
-                value={listening1200Category}
-                onChange={(e) => {
-                  setListening1200Category(e.target.value);
-                  setSpellingDrillIdx(0);
-                  setSpellingInput('');
-                  setSpellingFeedback('idle');
-                }}
-                aria-label="Filter 1,200 IELTS Listening category"
-                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer"
-              >
-                <option value="All">All 37 Listening Topics</option>
-                {LISTENING_1200_CATEGORY_LIST.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          {currentDrillSpellingItem && (
-            <form
-              onSubmit={handleVerifySpellingDrill}
-              className="p-4 sm:p-5 rounded-2xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#1F8A70]/35 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7]">
-                  <Sparkles className="w-4 h-4" />
-                  <span>
-                    Interactive Spelling Drill ({(spellingDrillIdx % Math.max(1, displayedSpellingList.length)) + 1}/
-                    {displayedSpellingList.length})
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audioManager.playUiClick('soft');
-                      speakEnglishTerm(currentDrillSpellingItem.word);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#0F4C45] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Volume2 className="w-3.5 h-3.5" />
-                    <span>Hear Dictation</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audioManager.playUiClick('toggle');
-                      setHideSpellingTargetWord((v) => !v);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold cursor-pointer"
-                  >
-                    {hideSpellingTargetWord ? 'Show Word' : 'Hide Word to Test'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <div className="text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                    বাংলা অর্থ: {currentDrillSpellingItem.banglaMeaning}{' '}
-                    <span className="text-xs font-mono text-[#566664] dark:text-slate-400">
-                      ({currentDrillSpellingItem.phonetic})
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#566664] dark:text-slate-400">
-                    <span>Trap Cue: {currentDrillSpellingItem.trapNote}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        audioManager.playUiClick('soft');
-                        speakBanglaCue(
-                          `${currentDrillSpellingItem.banglaMeaning}। ${currentDrillSpellingItem.trapNote}`,
-                          `Spelling word ${currentDrillSpellingItem.word}. Watch the double or silent letters carefully.`
-                        );
-                      }}
-                      className="px-2 py-0.5 rounded-md bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Volume2 className="w-3 h-3" />
-                      <span>বাংলা টিপ</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={spellingInput}
-                    onChange={(e) => {
-                      setSpellingInput(e.target.value);
-                      setSpellingFeedback('idle');
-                    }}
-                    placeholder={
-                      hideSpellingTargetWord
-                        ? 'Type the English spelling...'
-                        : `Type "${currentDrillSpellingItem.word}"...`
-                    }
-                    aria-label="Type the English spelling word"
-                    className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/40 text-xs sm:text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:ring-2 focus:ring-[#0F4C45]"
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-[38px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Check
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audioManager.playUiClick('soft');
-                      setSpellingDrillIdx((i) => (i + 1) % Math.max(1, displayedSpellingList.length));
-                      setSpellingInput('');
-                      setSpellingFeedback('idle');
-                    }}
-                    className="min-h-[38px] px-3 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold cursor-pointer"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-
-              {spellingFeedback === 'correct' && (
-                <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                  ✓ সাবাশ! 100% accurate spelling ({currentDrillSpellingItem.word}) — marked mastered!
-                </div>
-              )}
-              {spellingFeedback === 'wrong' && (
-                <div className="text-xs font-bold text-red-600 dark:text-red-400">
-                  ✗ Careful with the trap! Correct spelling:{' '}
-                  <span className="font-mono underline">{currentDrillSpellingItem.word}</span> —{' '}
-                  {currentDrillSpellingItem.trapNote}
-                </div>
-              )}
-            </form>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
-            {filteredSpellingList.slice(0, 120).map((item, idx) => {
-              const isDone = sprintState.masteredSpellingIds.includes(item.id);
-              const originalIdx = displayedSpellingList.findIndex((s) => s.id === item.id);
+        <div className="space-y-4">
+          <div
+            role="tablist"
+            aria-label="Spelling and Dictation Power-Up Labs"
+            className="flex items-center gap-1.5 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto scrollbar-none"
+          >
+            {(
+              [
+                { id: 'smart', label: 'Smart Spelling Trainer' },
+                { id: 'speed60', label: '60s Section 1 Sprint' },
+                { id: 'confusion', label: 'Sound-Alike Traps' },
+                { id: 'sentence', label: 'Sentence Dictation' },
+              ] as const
+            ).map((lab) => {
+              const active = spellingLabMode === lab.id;
               return (
-                <div
-                  key={item.id}
+                <button
+                  key={lab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`spelling-powerup-${lab.id}`}
                   onClick={() => {
-                    audioManager.playUiClick('soft');
-                    setSpellingDrillIdx(originalIdx >= 0 ? originalIdx : idx);
-                    setSpellingInput('');
-                    setSpellingFeedback('idle');
+                    audioManager.playUiClick('toggle');
+                    setSpellingLabMode(lab.id);
                   }}
-                  className={`p-3 rounded-xl border transition cursor-pointer flex items-start justify-between gap-2 ${
-                    isDone
-                      ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-600/30'
-                      : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45]'
+                  className={`flex-1 min-w-[140px] min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
+                    active
+                      ? 'bg-[#0F4C45] text-white'
+                      : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
                   }`}
                 >
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11px] font-mono text-[#566664]">#{idx + 1}</span>
-                      <span className="font-mono text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                        {item.word}
-                      </span>
-                      <span className="text-[10px] font-mono text-[#0F4C45] dark:text-[#6EE7B7]">
-                        · {item.sectionContext}
-                      </span>
-                    </div>
-                    <div className="text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-                      {item.banglaMeaning}
-                    </div>
-                    <div className="text-[11px] text-[#566664] dark:text-slate-400 leading-snug">
-                      {item.trapNote}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleItemMastered('masteredSpellingIds', item.id);
-                    }}
-                    className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition cursor-pointer ${
-                      isDone
-                        ? 'bg-[#0F4C45] text-white'
-                        : 'border-2 border-[#D3DDDA] dark:border-[#1F8A70]/40 text-transparent hover:border-[#0F4C45]'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                  {lab.label}
+                </button>
               );
             })}
           </div>
+
+          {spellingLabMode === 'smart' && (
+            <SmartDailySpellingTrainer
+              items={filteredSpellingList}
+              sourceMode={spellingSourceMode}
+              onSourceModeChange={(mode) => {
+                setSpellingSourceMode(mode);
+                setSpellingDrillIdx(0);
+                setSpellingInput('');
+                setSpellingFeedback('idle');
+              }}
+              dailyCount={activeSpellingList.length}
+              listening1200Count={getListening1200SpellingItems('All').length}
+              listening1200Category={listening1200Category}
+              listening1200Categories={LISTENING_1200_CATEGORY_LIST}
+              onListening1200CategoryChange={(cat) => {
+                setListening1200Category(cat);
+                setSpellingDrillIdx(0);
+                setSpellingInput('');
+                setSpellingFeedback('idle');
+              }}
+              masteredIds={sprintState.masteredSpellingIds}
+              onToggleMastered={(id) => toggleItemMastered('masteredSpellingIds', id)}
+              onMarkMastered={(id) => {
+                if (!sprintState.masteredSpellingIds.includes(id)) {
+                  toggleItemMastered('masteredSpellingIds', id);
+                }
+              }}
+              onSpeakEnglish={speakEnglishTerm}
+              onSpeakBangla={speakBanglaCue}
+              onShowToast={onShowToast}
+            />
+          )}
+
+          {spellingLabMode === 'speed60' && (
+            <Section1SpeedSprintPanel onShowToast={onShowToast} />
+          )}
+
+          {spellingLabMode === 'confusion' && (
+            <PhoneticConfusionDrillPanel onShowToast={onShowToast} />
+          )}
+
+          {spellingLabMode === 'sentence' && (
+            <SentenceDictationReplayPanel onShowToast={onShowToast} />
+          )}
         </div>
       )}
 

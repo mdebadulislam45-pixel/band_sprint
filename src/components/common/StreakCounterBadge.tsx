@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { AnimatedNumber } from './MotionPrimitives';
+import { playStreakCelebrationIfEnabled } from '../../utils/audioEffects';
 import type { StreakUpdateEventDetail } from '../../services/streakService';
 
 export interface StreakCounterBadgeProps {
@@ -74,6 +75,7 @@ export const StreakCounterBadge: React.FC<StreakCounterBadgeProps> = ({
       clearTimerRef.current = window.setTimeout(() => {
         setBurstId(0);
       }, 920);
+      playStreakCelebrationIfEnabled();
     }
 
     if (enableConfetti && !prefersReducedMotion() && typeof window !== 'undefined') {

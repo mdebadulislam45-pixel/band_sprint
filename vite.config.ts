@@ -52,14 +52,48 @@ export default defineConfig({
             type: 'image/png',
             purpose: 'maskable'
           }
+        ],
+        shortcuts: [
+          {
+            name: '5-Min Smart Drill',
+            short_name: 'Smart Drill',
+            description: 'Quick daily IELTS practice drill with XP and combo multiplier',
+            url: '/learn/daily-sprint',
+            icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }]
+          },
+          {
+            name: 'Listening Practice',
+            short_name: 'Listening',
+            description: 'Practice IELTS Listening sections with authentic British MP3 audio',
+            url: '/practice/listening',
+            icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }]
+          },
+          {
+            name: 'Mistake Vault',
+            short_name: 'Vault Rescue',
+            description: 'Review and rescue missed spelling traps and grammar errors',
+            url: '/progress/mistakes',
+            icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }]
+          }
         ]
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
+        mode: 'development',
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2,webmanifest}'],
+        globIgnores: ['assets/barnaby/**', 'assets/barnaby-3d/**', 'assets/examiners/**', 'sw.js', 'workbox-*.js'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/(barnaby|barnaby-3d|examiners)\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'mascot-examiner-assets',
+              expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
@@ -91,8 +125,7 @@ export default defineConfig({
         ]
       },
       devOptions: {
-        enabled: true,
-        type: 'module'
+        enabled: false
       }
     })
   ],
@@ -111,8 +144,13 @@ export default defineConfig({
     ]
   },
   optimizeDeps: {
-    // Only scan the real app entry instead of dist/ or public verification HTML files
-    entries: ['index.html'],
+    // Scan index.html plus lazy-loaded client modules so all dependencies share one consistent browserHash at startup
+    entries: [
+      'index.html',
+      'src/components/**/*.{ts,tsx}',
+      'src/utils/**/*.{ts,tsx}',
+      'src/services/**/*.{ts,tsx}'
+    ],
     include: [
       'react',
       'react-dom',
@@ -130,6 +168,8 @@ export default defineConfig({
       'three/examples/jsm/environments/RoomEnvironment.js',
       'three/addons/environments/RoomEnvironment.js',
       'pdfjs-dist',
+      'jspdf',
+      'workbox-window',
       'firebase/app',
       'firebase/auth',
       'firebase/firestore'
@@ -181,14 +221,10 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 800,
     rollupOptions: {
+      maxParallelFileOps: 4,
       output: {
         manualChunks: (id) => {
           if (id.includes('node_modules')) {
-            // React core changes far less often than app code: keep it in
-            // its own chunk so repeat visitors keep a stable cached copy
-            // while the rest of vendor churns. Still part of the initial
-            // load (App needs React immediately) — this is a caching win,
-            // not a byte saving.
             if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) {
               return 'react-vendor';
             }
@@ -200,6 +236,12 @@ export default defineConfig({
             }
             if (id.includes('pdfjs-dist')) {
               return 'pdf-vendor';
+            }
+            if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('canvg')) {
+              return 'pdf-export-vendor';
+            }
+            if (id.includes('@google/genai')) {
+              return 'genai-vendor';
             }
             if (id.includes('recharts') || id.includes('d3-')) {
               return 'charts-vendor';
@@ -220,6 +262,12 @@ export default defineConfig({
           }
           if (id.includes('sprintLibraryData') || id.includes('sprintTestGenerator')) {
             return 'sprint-data';
+          }
+          if (id.includes('/data/mockData/') || id.includes('/data/mockExams')) {
+            return 'mock-exams-data';
+          }
+          if (id.includes('practicePapers10to21') || id.includes('volumePrompts10to21')) {
+            return 'practice-10-21-data';
           }
           if (id.includes('comprehensiveQuestionBank') || id.includes('expandedModuleQuestionBank') || id.includes('extraComprehensiveQuestions')) {
             return 'question-bank-data';

@@ -25,6 +25,8 @@ import {
   type ListeningExamEvaluationSummary,
   type ListeningModeTestSet
 } from '../../utils/listeningModeContent';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
+import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
 
 interface ListeningExamMockModeProps {
   onShowToast: (msg: string) => void;
@@ -52,8 +54,14 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const sets = useMemo(() => getListeningModeSets(), []);
   const [selectedSetId, setSelectedSetId] = useState<string>(() => {
     if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
+    const saved = loadLastLabSetId('listening_exam');
+    if (saved && sets.some((s) => s.id === saved)) return saved;
     return sets[0]?.id || 'gt-test-1';
   });
+
+  useEffect(() => {
+    saveLastLabSetId('listening_exam', selectedSetId);
+  }, [selectedSetId]);
 
   const activeSet: ListeningModeTestSet = useMemo(
     () => sets.find((s) => s.id === selectedSetId) || sets[0],
@@ -382,21 +390,21 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label htmlFor="cd-mock-set-select" className="block text-xs font-bold uppercase tracking-wide text-[#475569]">
+            <div className="text-xs font-bold uppercase tracking-wide text-[#475569]">
               Select Listening Exam Paper
-            </label>
-            <select
-              id="cd-mock-set-select"
-              value={selectedSetId}
-              onChange={(e) => setSelectedSetId(e.target.value)}
-              className="w-full px-3 py-2.5 border border-[#94A3B8] bg-white text-[#111827] text-sm font-medium outline-none focus:border-[#0066CC]"
-            >
-              {sets.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title} ({s.format} · 40 Questions)
-                </option>
-              ))}
-            </select>
+            </div>
+            <MockSetCardsPicker
+              variant="exam"
+              testIdPrefix="cd-mock-set-card"
+              selectedId={selectedSetId}
+              onSelect={setSelectedSetId}
+              items={sets.map((s) => ({
+                id: s.id,
+                title: s.title,
+                format: s.format,
+                questionCount: 40,
+              }))}
+            />
           </div>
 
           <div className="bg-[#F8FAFC] border border-[#CBD5E1] p-4 space-y-2 text-xs text-[#334155] leading-relaxed">

@@ -43,7 +43,8 @@ service cloud.firestore {
         'activeLabDrafts',
         'achievements',
         'vocabProgress',
-        'mistakeRescue'
+        'mistakeRescue',
+        'smartPracticeProgress'
       ];
     }
 
@@ -223,6 +224,18 @@ service cloud.firestore {
             && (!('graduatedKeys' in payload) || isBoundedStringList(payload.graduatedKeys, 250))
             && (!('rescuedTodayCount' in payload) || (payload.rescuedTodayCount is number && payload.rescuedTodayCount >= 0 && payload.rescuedTodayCount <= 500))
             && (!('lastSessionDate' in payload) || (payload.lastSessionDate is string && payload.lastSessionDate.size() <= 16))
+            && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
+          || (kind == 'smartPracticeProgress'
+            && payload.keys().hasOnly([
+              'practiceAttempts', 'byobAttempts', 'typeWiseStats',
+              'sm2Records', 'paperDrafts', 'lastSelection', 'updatedAt'
+            ])
+            && (!('practiceAttempts' in payload) || (payload.practiceAttempts is list && payload.practiceAttempts.size() <= 40 && (payload.practiceAttempts.size() == 0 || payload.practiceAttempts[0] is map)))
+            && (!('byobAttempts' in payload) || (payload.byobAttempts is list && payload.byobAttempts.size() <= 30 && (payload.byobAttempts.size() == 0 || payload.byobAttempts[0] is map)))
+            && (!('typeWiseStats' in payload) || (payload.typeWiseStats is map && payload.typeWiseStats.keys().size() <= 12))
+            && (!('sm2Records' in payload) || (payload.sm2Records is map && payload.sm2Records.keys().size() <= 120))
+            && (!('paperDrafts' in payload) || (payload.paperDrafts is map && payload.paperDrafts.keys().size() <= 8))
+            && (!('lastSelection' in payload) || payload.lastSelection == null || (payload.lastSelection is map && payload.lastSelection.keys().size() <= 8))
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
         );
     }

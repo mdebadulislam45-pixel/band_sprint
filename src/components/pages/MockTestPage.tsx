@@ -30,6 +30,12 @@ import { MOCK_EXAM_SETS } from '../../data/mockExams';
 import { loadExamSetup, saveExamSetup } from '../../services/examSetupService';
 import { PageLoader } from '../common/LoadingStates';
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
+import { BringYourOwnBookSheet } from '../practice/BringYourOwnBookSheet';
+import { TypeWiseDrillHub } from '../practice/TypeWiseDrillHub';
+import { ClickableTranscriptTrapReview } from '../practice/ClickableTranscriptTrapReview';
+import { SmartTestLibrarySelector } from '../practice/SmartTestLibrarySelector';
+import type { PaperEdition, PaperSkill } from '../../data/practicePapers10to21';
+import { loadLastPaperSelection } from '../../utils/smartTestProgress';
 
 import {
   VerifiedQuestionSet,
@@ -45,6 +51,11 @@ const CDIELTSSpeakingSuite = lazy(() =>
 );
 const VerifiedDrillPlayer = lazy(() =>
   import('../questions/VerifiedDrillPlayer').then((m) => ({ default: m.VerifiedDrillPlayer }))
+);
+const PracticePapers10to21Runner = lazy(() =>
+  import('../practice/PracticePapers10to21Runner').then((m) => ({
+    default: m.PracticePapers10to21Runner,
+  }))
 );
 
 export type CDMockModule = 'full_mock' | 'listening' | 'reading' | 'writing' | 'speaking';
@@ -83,11 +94,36 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
   });
 
   const [activeExamSession, setActiveExamSession] = useState<ActiveExamSession | null>(null);
+  const [workspaceTab, setWorkspaceTab] = useState<
+    'mocks' | 'library' | 'byob' | 'typewise' | 'transcript'
+  >('mocks');
+  const [librarySkill, setLibrarySkill] = useState<PaperSkill>(
+    () => loadLastPaperSelection()?.skill || 'listening'
+  );
+  const [libraryEdition, setLibraryEdition] = useState<PaperEdition>(
+    () => loadLastPaperSelection()?.edition || 'Academic'
+  );
+  const [libraryVolume, setLibraryVolume] = useState<number>(
+    () => loadLastPaperSelection()?.volume || 21
+  );
+  const [libraryTestNumber, setLibraryTestNumber] = useState<1 | 2 | 3 | 4>(
+    () => loadLastPaperSelection()?.testNumber || 1
+  );
+  const [libraryFullLength, setLibraryFullLength] = useState<boolean>(
+    () => loadLastPaperSelection()?.fullLength || false
+  );
+  const [selectedLibraryPaper, setSelectedLibraryPaper] = useState<{
+    volume: number;
+    edition: PaperEdition;
+    testNumber: 1 | 2 | 3 | 4;
+    skill: PaperSkill;
+    fullLength: boolean;
+  } | null>(null);
   const [publicImportedDrills, setPublicImportedDrills] = useState<VerifiedQuestionSet[]>([]);
   const [isLoadingPublicDrills, setIsLoadingPublicDrills] = useState<boolean>(true);
   const [activePublicDrill, setActivePublicDrill] = useState<VerifiedQuestionSet | null>(null);
   const { overlayClassName } = useFullScreenSection(
-    Boolean(activeExamSession || activePublicDrill)
+    Boolean(activeExamSession || activePublicDrill || selectedLibraryPaper)
   );
 
   useEffect(() => {
@@ -214,6 +250,29 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
       icon: Mic
     }
   ];
+
+  // Full-screen Smart Library (Volumes 10-21) Runner Overlay
+  if (selectedLibraryPaper) {
+    return (
+      <div
+        className={`${overlayClassName} bg-[#F7F9F8] dark:bg-[#0B1514] overflow-y-auto`}
+        data-testid="practice-library-runner-overlay"
+      >
+        <Suspense fallback={<PageLoader label="Loading Practice Test Paper…" />}>
+          <PracticePapers10to21Runner
+            key={`${selectedLibraryPaper.skill}-${selectedLibraryPaper.volume}-${selectedLibraryPaper.edition}-${selectedLibraryPaper.testNumber}-${selectedLibraryPaper.fullLength ? '40' : '12'}`}
+            skill={selectedLibraryPaper.skill}
+            initialVolume={selectedLibraryPaper.volume}
+            initialEdition={selectedLibraryPaper.edition}
+            initialTestNumber={selectedLibraryPaper.testNumber}
+            initialFullLength={selectedLibraryPaper.fullLength}
+            onBack={() => setSelectedLibraryPaper(null)}
+            onShowToast={onShowToast}
+          />
+        </Suspense>
+      </div>
+    );
+  }
 
   // Full-screen Public Imported PDF Exam Overlay
   if (activePublicDrill) {
@@ -443,6 +502,73 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
         </div>
       </section>
 
+      {/* Clean 5-Mode Practice Workspace Switcher */}
+      <div
+        role="tablist"
+        aria-label="Mock Test and Practice Modes"
+        className="flex items-center gap-1.5 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto scrollbar-none"
+      >
+        {(
+          [
+            { id: 'mocks', label: 'Full & Skill Mocks' },
+            { id: 'library', label: 'Smart Library 10–21' },
+            { id: 'byob', label: 'BYOB Books 10–21 Sheet' },
+            { id: 'typewise', label: 'Type-Wise Drills' },
+            { id: 'transcript', label: 'Transcript Trap Review' },
+          ] as const
+        ).map((tab) => {
+          const active = workspaceTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`mock-workspace-tab-${tab.id}`}
+              onClick={() => {
+                soundManager.playBeep(560, 0.03);
+                setWorkspaceTab(tab.id);
+              }}
+              className={`flex-1 min-w-[148px] min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
+                active
+                  ? 'bg-[#0F4C45] text-white'
+                  : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {workspaceTab === 'library' && (
+        <SmartTestLibrarySelector
+          skill={librarySkill}
+          onSkillChange={setLibrarySkill}
+          selectedVolume={libraryVolume}
+          selectedEdition={libraryEdition}
+          onEditionChange={setLibraryEdition}
+          selectedTestNumber={libraryTestNumber}
+          selectedFullLength={libraryFullLength}
+          onFullLengthChange={setLibraryFullLength}
+          onNavigate={onNavigate}
+          onSelectPaper={(params) => {
+            soundManager.playBeep(560, 0.035);
+            setLibraryVolume(params.volume);
+            setLibraryTestNumber(params.testNumber);
+            setLibraryFullLength(params.fullLength);
+            setSelectedLibraryPaper(params);
+          }}
+        />
+      )}
+      {workspaceTab === 'byob' && <BringYourOwnBookSheet onShowToast={onShowToast} />}
+      {workspaceTab === 'typewise' && <TypeWiseDrillHub onShowToast={onShowToast} />}
+      {workspaceTab === 'transcript' && (
+        <ClickableTranscriptTrapReview onShowToast={onShowToast} />
+      )}
+
+      {workspaceTab === 'mocks' && (
+        <>
       {/* 2. Individual Skill Simulations */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -734,6 +860,8 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 };

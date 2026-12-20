@@ -46,6 +46,8 @@ import {
   SpeakingAiSummaryOverride
 } from '../../utils/speakingResultsFeedback';
 import { SpeakingResultsBreakdown } from './SpeakingResultsBreakdown';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
+import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
 
 interface SpeakingExamMockModeProps {
   onShowToast?: (msg: string) => void;
@@ -77,8 +79,14 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
   const sets = useMemo(() => getSpeakingModeSets(), []);
   const [selectedSetId, setSelectedSetId] = useState<string>(() => {
     if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
+    const saved = loadLastLabSetId('speaking_exam');
+    if (saved && sets.some((s) => s.id === saved)) return saved;
     return sets[0]?.id || 'spk_tech';
   });
+
+  useEffect(() => {
+    saveLastLabSetId('speaking_exam', selectedSetId);
+  }, [selectedSetId]);
 
   const activeSet: SpeakingModeSet = useMemo(
     () => sets.find((s) => s.id === selectedSetId) || sets[0],
@@ -1084,25 +1092,30 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
 
               {/* Pre-start Set Selector (Locked once simulation begins) */}
               <div className="space-y-2">
-                <label
-                  htmlFor="speaking-sim-set-select"
-                  className="block text-xs font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-300"
-                >
-                  Select Interview Topic Set (Locked Once Simulation Starts)
-                </label>
-                <select
-                  id="speaking-sim-set-select"
-                  data-testid="speaking-sim-set-select"
-                  value={selectedSetId}
-                  onChange={(e) => setSelectedSetId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-sm font-medium text-[#0E1F1E] dark:text-white outline-none focus:ring-2 focus:ring-[#0F4C45] cursor-pointer"
-                >
-                  {sets.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title} — {s.topicName}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-300">
+                    Select Interview Topic Set (Locked Once Simulation Starts)
+                  </span>
+                  <span className="text-[11px] font-mono text-[#0F4C45] dark:text-[#F4A62A]">
+                    Active: {activeSet.topicName}
+                  </span>
+                </div>
+                <div id="speaking-sim-set-select" data-testid="speaking-sim-set-select">
+                  <MockSetCardsPicker
+                    variant="practice"
+                    columns={2}
+                    testIdPrefix="speaking-sim-card"
+                    selectedId={selectedSetId}
+                    items={sets.map((s) => ({
+                      id: s.id,
+                      title: s.title,
+                      format: s.topicName,
+                      questionCount: s.part1Questions.length + 1 + s.part3Questions.length,
+                      draftSummary: 'Parts 1–3'
+                    }))}
+                    onSelect={(nextId) => setSelectedSetId(nextId)}
+                  />
+                </div>
               </div>
 
               {/* Microphone Verification (Voice-Only Requirement) */}

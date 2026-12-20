@@ -27,6 +27,7 @@ import {
   type ExamSetup as ExamSetupData
 } from '../../services/examSetupService';
 import { soundManager } from '../../utils/audioEffects';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 
 interface ExamSetupProps {
   isOpen: boolean;
@@ -362,22 +363,25 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
             })}
           </div>
 
-          <div className="space-y-2">
-            <label className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider" htmlFor="exam-mock-set">
+          <div className="space-y-2.5">
+            <div className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider">
               Which mock test?
-            </label>
-            <select
-              id="exam-mock-set"
-              value={setup.mockSetId}
-              onChange={(e) => update({ mockSetId: e.target.value })}
-              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 dark:border-[#1E3330] focus:border-[#0F4C45] dark:focus:border-[#4DB6A4] outline-none text-sm font-bold text-slate-900 dark:text-white bg-white dark:bg-[#0B1514] cursor-pointer"
-            >
-              {MOCK_EXAM_SETS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title} — {s.format || 'Academic'}
-                </option>
-              ))}
-            </select>
+            </div>
+            <div id="exam-mock-set" data-testid="exam-mock-set">
+              <MockSetCardsPicker
+                variant="practice"
+                columns={2}
+                testIdPrefix="exam-setup-set-card"
+                selectedId={setup.mockSetId}
+                items={MOCK_EXAM_SETS.map((s) => ({
+                  id: s.id,
+                  title: s.title,
+                  format: s.format || 'Academic',
+                  questionCount: 80
+                }))}
+                onSelect={(nextId) => update({ mockSetId: nextId })}
+              />
+            </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               {selectedSet.title} · {MODULE_TIMINGS[setup.scope].label} · {MODULE_TIMINGS[setup.scope].minutes}
             </p>

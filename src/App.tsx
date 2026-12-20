@@ -613,6 +613,28 @@ function AppContent() {
             }}
           />
         );
+      case '/practice/writing/exam':
+        return (
+          <WritingLabPage
+            initialLocalMode="exam"
+            onBack={() => navigate('/practice')}
+            onShowToast={showToast}
+            onTransferToMock={(_text, title) => {
+              showToast(`Loaded "${title || 'Essay Draft'}" into the Writing Exam Room.`);
+            }}
+          />
+        );
+      case '/practice/writing/practice':
+        return (
+          <WritingLabPage
+            initialLocalMode="practice"
+            onBack={() => navigate('/practice')}
+            onShowToast={showToast}
+            onTransferToMock={(_text, title) => {
+              showToast(`Loaded "${title || 'Essay Draft'}" into the Writing Exam Room.`);
+            }}
+          />
+        );
       case '/practice/speaking':
         return (
           <SpeakingLabPage

@@ -104,6 +104,21 @@ import {
   sanitizeMistakeRescueState,
   mergeMistakeRescueState
 } from '../utils/mistakeRescueQueue';
+import {
+  SmartPracticeSyncState,
+  SMART_PRACTICE_SAVED_EVENT,
+  loadSmartPracticeState,
+  saveSmartPracticeState,
+  sanitizeSmartPracticeState,
+  mergeSmartPracticeState
+} from '../utils/smartPracticeSyncStore';
+import {
+  PRACTICE_10_21_ATTEMPTS_EVENT,
+  PRACTICE_PAPER_DRAFTS_EVENT
+} from '../utils/smartTestProgress';
+import { BYOB_ATTEMPTS_EVENT } from '../utils/cambridgeScoreBands';
+import { TYPE_WISE_STATS_EVENT } from '../utils/typeWiseStatsStore';
+import { SM2_UPDATED_EVENT } from '../utils/sm2Scheduler';
 
 export type SubmissionModule = 'listening' | 'reading' | 'writing' | 'speaking' | 'full_mock';
 
@@ -295,7 +310,8 @@ type StudyStateKind =
   | 'activeLabDrafts'
   | 'achievements'
   | 'vocabProgress'
-  | 'mistakeRescue';
+  | 'mistakeRescue'
+  | 'smartPracticeProgress';
 
 class FirebaseSyncService {
   private currentUser: FirebaseUser | null = null;
@@ -304,6 +320,8 @@ class FirebaseSyncService {
   private listeners: Set<(user: FirebaseUser | null) => void> = new Set();
   private inFlightSyncs: Map<string, Promise<void>> = new Map();
   private lastSyncedProfileAt: Map<string, number> = new Map();
+  private isHydratingSmartPractice = false;
+  private smartPracticeDebounceTimer: number | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -387,6 +405,27 @@ class FirebaseSyncService {
           this.saveStudyStateToFirestore(this.currentUser.uid, 'mistakeRescue', detail).catch(() => {});
         }
       });
+
+      const scheduleSmartPracticePush = () => {
+        if (this.isHydratingSmartPractice || !this.currentUser) return;
+        const uid = this.currentUser.uid;
+        if (this.smartPracticeDebounceTimer !== null) {
+          window.clearTimeout(this.smartPracticeDebounceTimer);
+        }
+        this.smartPracticeDebounceTimer = window.setTimeout(() => {
+          this.smartPracticeDebounceTimer = null;
+          if (!this.currentUser || this.currentUser.uid !== uid) return;
+          const snapshot = loadSmartPracticeState();
+          this.saveStudyStateToFirestore(uid, 'smartPracticeProgress', snapshot).catch(() => {});
+        }, 1200);
+      };
+
+      window.addEventListener(SMART_PRACTICE_SAVED_EVENT, scheduleSmartPracticePush);
+      window.addEventListener(PRACTICE_10_21_ATTEMPTS_EVENT, scheduleSmartPracticePush);
+      window.addEventListener(PRACTICE_PAPER_DRAFTS_EVENT, scheduleSmartPracticePush);
+      window.addEventListener(BYOB_ATTEMPTS_EVENT, scheduleSmartPracticePush);
+      window.addEventListener(TYPE_WISE_STATS_EVENT, scheduleSmartPracticePush);
+      window.addEventListener(SM2_UPDATED_EVENT, scheduleSmartPracticePush);
 
       window.addEventListener('bandsprint_mistake_upserted', (e: Event) => {
         const detail = (e as CustomEvent<MistakeItem>).detail;
@@ -800,6 +839,15 @@ class FirebaseSyncService {
             const localMr = loadMistakeRescueState();
             const mergedMr = mergeMistakeRescueState(localMr, payload);
             saveMistakeRescueState(mergedMr, { skipCloud: true });
+          } else if (kind === 'smartPracticeProgress') {
+            const localSmart = loadSmartPracticeState();
+            const mergedSmart = mergeSmartPracticeState(localSmart, payload);
+            this.isHydratingSmartPractice = true;
+            try {
+              saveSmartPracticeState(mergedSmart, { skipCloud: true });
+            } finally {
+              this.isHydratingSmartPractice = false;
+            }
           }
         });
 
@@ -878,6 +926,19 @@ class FirebaseSyncService {
               this.saveStudyStateToFirestore(userId, 'mistakeRescue', localMr).catch(() => {});
             }
           }
+          if (!remoteKinds.has('smartPracticeProgress')) {
+            const localSmart = loadSmartPracticeState();
+            if (
+              localSmart.practiceAttempts.length > 0 ||
+              localSmart.byobAttempts.length > 0 ||
+              Object.keys(localSmart.typeWiseStats).length > 0 ||
+              Object.keys(localSmart.sm2Records).length > 0 ||
+              Object.keys(localSmart.paperDrafts).length > 0 ||
+              localSmart.lastSelection !== null
+            ) {
+              this.saveStudyStateToFirestore(userId, 'smartPracticeProgress', localSmart).catch(() => {});
+            }
+          }
         }
 
         if (typeof window !== 'undefined') {
@@ -910,6 +971,7 @@ class FirebaseSyncService {
       | AchievementsPersistenceState
       | VocabProgressState
       | MistakeRescueState
+      | SmartPracticeSyncState
   ): Promise<void> {
     const docRef = doc(db, 'users', userId, 'studyState', kind);
     const path = `users/${userId}/studyState/${kind}`;
@@ -1003,6 +1065,17 @@ class FirebaseSyncService {
         rescuedTodayCount: mr.rescuedTodayCount,
         lastSessionDate: mr.lastSessionDate,
         updatedAt: mr.updatedAt
+      };
+    } else if (kind === 'smartPracticeProgress') {
+      const sp = sanitizeSmartPracticeState(rawPayload);
+      payload = {
+        practiceAttempts: sp.practiceAttempts,
+        byobAttempts: sp.byobAttempts,
+        typeWiseStats: sp.typeWiseStats,
+        sm2Records: sp.sm2Records,
+        paperDrafts: sp.paperDrafts,
+        lastSelection: sp.lastSelection,
+        updatedAt: sp.updatedAt
       };
     } else {
       const sp = sanitizeSpellingProgress(rawPayload);

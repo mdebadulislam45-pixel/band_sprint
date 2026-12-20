@@ -2,14 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Eye,
   EyeOff,
   Flag,
   HelpCircle,
   Highlighter,
+  LayoutGrid,
   RotateCcw,
   StickyNote,
   XCircle
@@ -23,6 +26,19 @@ import {
   type ReadingModeTestSet,
   type ReadingNoteItem
 } from '../../utils/readingModeContent';
+import { PracticePapers10to21Runner } from '../practice/PracticePapers10to21Runner';
+import { SmartTestLibrarySelector } from '../practice/SmartTestLibrarySelector';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
+import type { PaperEdition } from '../../data/practicePapers10to21';
+import { loadLastPaperSelection } from '../../utils/smartTestProgress';
+import {
+  clearReadingPracticeDraft,
+  getReadingPracticeDraft,
+  loadAllReadingPracticeDrafts,
+  loadLastLabSetId,
+  saveLastLabSetId,
+  saveReadingPracticeDraft
+} from '../../utils/practiceLabDrafts';
 
 interface ReadingPracticeModeProps {
   onShowToast?: (msg: string) => void;
@@ -38,12 +54,15 @@ function formatElapsedTime(seconds: number): string {
 }
 
 export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
+  onShowToast,
   onBack,
   initialSetId
 }) => {
   const sets = useMemo(() => getReadingModeSets(), []);
   const [selectedSetId, setSelectedSetId] = useState<string>(() => {
     if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
+    const saved = loadLastLabSetId('reading_practice');
+    if (saved && sets.some((s) => s.id === saved)) return saved;
     return sets[0]?.id || 'gt-test-1';
   });
 
@@ -52,19 +71,34 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
     [sets, selectedSetId]
   );
 
-  const [activePart, setActivePart] = useState<1 | 2 | 3>(1);
-  const [activeQuestionIdx, setActiveQuestionIdx] = useState<number>(0);
-  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
-  const [checkedQuestions, setCheckedQuestions] = useState<Record<number, boolean>>({});
-  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<number>>(new Set());
+  const initialDraft = useMemo(() => getReadingPracticeDraft(selectedSetId), []);
+
+  const [activePart, setActivePart] = useState<1 | 2 | 3>(() => initialDraft?.activePart || 1);
+  const [activeQuestionIdx, setActiveQuestionIdx] = useState<number>(() => initialDraft?.activeQuestionIdx || 0);
+  const [userAnswers, setUserAnswers] = useState<Record<number, string>>(() => initialDraft?.userAnswers || {});
+  const [checkedQuestions, setCheckedQuestions] = useState<Record<number, boolean>>(() => initialDraft?.checkedQuestions || {});
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<number>>(
+    () => new Set(initialDraft?.flaggedQuestions || [])
+  );
+  const [showSetPicker, setShowSetPicker] = useState<boolean>(false);
+  const [showPapers10to21, setShowPapers10to21] = useState<boolean>(false);
+  const [pickedPaper10to21, setPickedPaper10to21] = useState<{
+    volume: number;
+    edition: PaperEdition;
+    testNumber: 1 | 2 | 3 | 4;
+    fullLength: boolean;
+  } | null>(null);
+  const [libraryFilterEdition, setLibraryFilterEdition] = useState<PaperEdition>(
+    () => loadLastPaperSelection()?.edition || 'Academic'
+  );
 
   // Untimed mode: optional relaxed study elapsed timer that can be shown/hidden anytime (zero countdown pressure)
   const [showStudyClock, setShowStudyClock] = useState<boolean>(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => initialDraft?.elapsedSeconds || 0);
 
   // Study annotations (highlights & notes)
-  const [highlights, setHighlights] = useState<string[]>([]);
-  const [notes, setNotes] = useState<ReadingNoteItem[]>([]);
+  const [highlights, setHighlights] = useState<string[]>(() => initialDraft?.highlights || []);
+  const [notes, setNotes] = useState<ReadingNoteItem[]>(() => initialDraft?.notes || []);
   const [showNotesPanel, setShowNotesPanel] = useState<boolean>(false);
   const [noteInput, setNoteInput] = useState<string>('');
   const [mobilePane, setMobilePane] = useState<'left' | 'right'>('left');
@@ -102,22 +136,71 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
     [allQuestions, activePart]
   );
 
+  useEffect(() => {
+    saveLastLabSetId('reading_practice', selectedSetId);
+  }, [selectedSetId]);
+
+  const elapsedRef = useRef<number>(elapsedSeconds);
+  elapsedRef.current = elapsedSeconds;
+  useEffect(() => {
+    const answeredCount = Object.values(userAnswers).filter((v) => String(v || '').trim().length > 0).length;
+    const hasChecked = Object.values(checkedQuestions).some(Boolean);
+    if (
+      answeredCount === 0 &&
+      !hasChecked &&
+      flaggedQuestions.size === 0 &&
+      highlights.length === 0 &&
+      notes.length === 0
+    ) {
+      return;
+    }
+    saveReadingPracticeDraft({
+      setId: selectedSetId,
+      activePart,
+      activeQuestionIdx,
+      userAnswers,
+      checkedQuestions,
+      flaggedQuestions: Array.from(flaggedQuestions),
+      highlights,
+      notes,
+      elapsedSeconds: elapsedRef.current,
+      answeredCount,
+      updatedAt: Date.now(),
+    });
+  }, [selectedSetId, activePart, activeQuestionIdx, userAnswers, checkedQuestions, flaggedQuestions, highlights, notes]);
+
   const handleSelectSet = (newSetId: string) => {
     setSelectedSetId(newSetId);
-    setActivePart(1);
-    setActiveQuestionIdx(0);
+    const saved = getReadingPracticeDraft(newSetId);
+    if (saved) {
+      setActivePart(saved.activePart || 1);
+      setActiveQuestionIdx(saved.activeQuestionIdx || 0);
+      setUserAnswers(saved.userAnswers || {});
+      setCheckedQuestions(saved.checkedQuestions || {});
+      setFlaggedQuestions(new Set(saved.flaggedQuestions || []));
+      setHighlights(saved.highlights || []);
+      setNotes(saved.notes || []);
+      setElapsedSeconds(saved.elapsedSeconds || 0);
+    } else {
+      setActivePart(1);
+      setActiveQuestionIdx(0);
+      setUserAnswers({});
+      setCheckedQuestions({});
+      setFlaggedQuestions(new Set());
+      setHighlights([]);
+      setNotes([]);
+      setElapsedSeconds(0);
+    }
+    setShowSetPicker(false);
+  };
+
+  const handleResetProgress = () => {
+    clearReadingPracticeDraft(selectedSetId);
     setUserAnswers({});
     setCheckedQuestions({});
     setFlaggedQuestions(new Set());
     setHighlights([]);
     setNotes([]);
-    setElapsedSeconds(0);
-  };
-
-  const handleResetProgress = () => {
-    setUserAnswers({});
-    setCheckedQuestions({});
-    setFlaggedQuestions(new Set());
     setElapsedSeconds(0);
   };
 
@@ -199,6 +282,49 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
     (q) => checkedQuestions[q.id] && checkSingleReadingQuestion(q, userAnswers[q.id] || '')
   ).length;
 
+  if (showPapers10to21) {
+    if (!pickedPaper10to21) {
+      const lastSel = loadLastPaperSelection();
+      return (
+        <div
+          data-testid="reading-library-first-picker"
+          className={`${overlayClassName} overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] p-4 sm:p-6`}
+        >
+          <div className="max-w-6xl mx-auto">
+            <SmartTestLibrarySelector
+              skill="reading"
+              selectedVolume={lastSel?.volume || 21}
+              selectedEdition={libraryFilterEdition}
+              onEditionChange={setLibraryFilterEdition}
+              selectedTestNumber={lastSel?.testNumber || 1}
+              selectedFullLength={lastSel?.fullLength}
+              onBack={() => setShowPapers10to21(false)}
+              backLabel="Back to Practice Lab"
+              onSelectPaper={({ volume, edition, testNumber, fullLength }) => {
+                setPickedPaper10to21({ volume, edition, testNumber, fullLength });
+              }}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className={`${overlayClassName} overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514]`}>
+        <PracticePapers10to21Runner
+          key={`r-${pickedPaper10to21.volume}-${pickedPaper10to21.edition}-${pickedPaper10to21.testNumber}-${pickedPaper10to21.fullLength ? '40' : '12'}`}
+          skill="reading"
+          initialVolume={pickedPaper10to21.volume}
+          initialEdition={pickedPaper10to21.edition}
+          initialTestNumber={pickedPaper10to21.testNumber}
+          initialFullLength={pickedPaper10to21.fullLength}
+          onBack={() => setPickedPaper10to21(null)}
+          onShowToast={onShowToast}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="reading-practice-mode-screen"
@@ -228,18 +354,32 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Select Reading Practice Test"
-            value={selectedSetId}
-            onChange={(e) => handleSelectSet(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] text-xs font-semibold cursor-pointer outline-none"
+          <button
+            type="button"
+            data-testid="reading-practice-change-paper-btn"
+            onClick={() => setShowSetPicker((v) => !v)}
+            className="px-2.5 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer max-w-[230px]"
           >
-            {sets.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title} ({s.format})
-              </option>
-            ))}
-          </select>
+            <LayoutGrid className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0" />
+            <span className="truncate">{activeSet.title}</span>
+            {showSetPicker ? (
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="reading-open-papers-10-21-btn"
+            onClick={() => {
+              setPickedPaper10to21(null);
+              setShowPapers10to21(true);
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+          >
+            Volumes 10–21 (Timed)
+          </button>
 
           <button
             type="button"
@@ -284,6 +424,44 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
           </button>
         </div>
       </header>
+
+      {showSetPicker && (
+        <div className="w-full px-3 sm:px-5 py-3 bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 z-20">
+          <div className="max-w-6xl mx-auto space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
+                Choose Reading Practice Paper
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowSetPicker(false)}
+                className="text-[11px] font-semibold text-[#566664] dark:text-slate-300 underline cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <MockSetCardsPicker
+              variant="practice"
+              testIdPrefix="reading-practice-set-card"
+              selectedId={selectedSetId}
+              onSelect={handleSelectSet}
+              items={(() => {
+                const drafts = loadAllReadingPracticeDrafts();
+                return sets.map((s) => {
+                  const d = drafts[s.id];
+                  return {
+                    id: s.id,
+                    title: s.title,
+                    format: s.format,
+                    questionCount: s.allQuestions.length,
+                    draftSummary: d && d.answeredCount > 0 ? `Saved ${d.answeredCount}/40` : null,
+                  };
+                });
+              })()}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Secondary Part Bar + Mobile Split Toggle */}
       <div className="w-full px-3 sm:px-5 py-2 bg-[#EEF3F1] dark:bg-[#0E1B1A] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs">

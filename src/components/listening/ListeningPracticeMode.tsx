@@ -3,12 +3,15 @@ import {
   BookOpen,
   Captions,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   Clock,
   Eye,
   EyeOff,
   Headphones,
   HelpCircle,
+  LayoutGrid,
   Lock,
   Pause,
   Play,
@@ -27,6 +30,19 @@ import {
   stripListeningQuestionPrefix,
   type ListeningModeTestSet
 } from '../../utils/listeningModeContent';
+import { PracticePapers10to21Runner } from '../practice/PracticePapers10to21Runner';
+import { SmartTestLibrarySelector } from '../practice/SmartTestLibrarySelector';
+import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
+import type { PaperEdition } from '../../data/practicePapers10to21';
+import { loadLastPaperSelection } from '../../utils/smartTestProgress';
+import {
+  clearListeningPracticeDraft,
+  getListeningPracticeDraft,
+  loadAllListeningPracticeDrafts,
+  loadLastLabSetId,
+  saveLastLabSetId,
+  saveListeningPracticeDraft
+} from '../../utils/practiceLabDrafts';
 
 interface ListeningPracticeModeProps {
   onShowToast: (msg: string) => void;
@@ -49,6 +65,8 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const sets = useMemo(() => getListeningModeSets(), []);
   const [selectedSetId, setSelectedSetId] = useState<string>(() => {
     if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
+    const saved = loadLastLabSetId('listening_practice');
+    if (saved && sets.some((s) => s.id === saved)) return saved;
     return sets[0]?.id || 'gt-test-1';
   });
 
@@ -57,13 +75,26 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     [sets, selectedSetId]
   );
 
-  const [activePart, setActivePart] = useState<1 | 2 | 3 | 4>(1);
-  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
-  const [checkedQuestions, setCheckedQuestions] = useState<Record<number, boolean>>({});
+  const initialDraft = useMemo(() => getListeningPracticeDraft(selectedSetId), []);
+
+  const [activePart, setActivePart] = useState<1 | 2 | 3 | 4>(() => initialDraft?.activePart || 1);
+  const [userAnswers, setUserAnswers] = useState<Record<number, string>>(() => initialDraft?.userAnswers || {});
+  const [checkedQuestions, setCheckedQuestions] = useState<Record<number, boolean>>(() => initialDraft?.checkedQuestions || {});
+  const [showSetPicker, setShowSetPicker] = useState<boolean>(false);
+  const [showPapers10to21, setShowPapers10to21] = useState<boolean>(false);
+  const [pickedPaper10to21, setPickedPaper10to21] = useState<{
+    volume: number;
+    edition: PaperEdition;
+    testNumber: 1 | 2 | 3 | 4;
+    fullLength: boolean;
+  } | null>(null);
+  const [libraryFilterEdition, setLibraryFilterEdition] = useState<PaperEdition>(
+    () => loadLastPaperSelection()?.edition || 'Academic'
+  );
 
   // Optional hideable study timer (no timer pressure)
   const [isTimerVisible, setIsTimerVisible] = useState<boolean>(true);
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => initialDraft?.elapsedSeconds || 0);
 
   // Live captions & post-answer transcript state
   const [showLiveCaptions, setShowLiveCaptions] = useState<boolean>(true);
@@ -123,6 +154,29 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     (isThisPartActiveStream && currentPlaybackPracticeVoiceLabel) ||
     practiceVoiceLabels[activePart] ||
     'Voice: requested British English — actual voice unconfirmed';
+
+  // Remember last selected set
+  useEffect(() => {
+    saveLastLabSetId('listening_practice', selectedSetId);
+  }, [selectedSetId]);
+
+  // Auto-save practice progress whenever answers or checked state update
+  const elapsedRef = useRef<number>(elapsedSeconds);
+  elapsedRef.current = elapsedSeconds;
+  useEffect(() => {
+    const answeredCount = Object.values(userAnswers).filter((v) => String(v || '').trim().length > 0).length;
+    const hasChecked = Object.values(checkedQuestions).some(Boolean);
+    if (answeredCount === 0 && !hasChecked) return;
+    saveListeningPracticeDraft({
+      setId: selectedSetId,
+      activePart,
+      userAnswers,
+      checkedQuestions,
+      elapsedSeconds: elapsedRef.current,
+      answeredCount,
+      updatedAt: Date.now(),
+    });
+  }, [selectedSetId, activePart, userAnswers, checkedQuestions]);
 
   // Optional relaxed elapsed timer (never locks, never pressures, can be hidden)
   useEffect(() => {
@@ -197,12 +251,22 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const handleSelectSet = (newSetId: string) => {
     stopPartAudio();
     setSelectedSetId(newSetId);
-    setActivePart(1);
-    setUserAnswers({});
-    setCheckedQuestions({});
+    const saved = getListeningPracticeDraft(newSetId);
+    if (saved) {
+      setActivePart(saved.activePart || 1);
+      setUserAnswers(saved.userAnswers || {});
+      setCheckedQuestions(saved.checkedQuestions || {});
+      setElapsedSeconds(saved.elapsedSeconds || 0);
+      onShowToast(`Resumed saved draft (${saved.answeredCount}/40 answered).`);
+    } else {
+      setActivePart(1);
+      setUserAnswers({});
+      setCheckedQuestions({});
+      setElapsedSeconds(0);
+      onShowToast('Loaded Practice set.');
+    }
     setIsTranscriptExpanded(false);
-    setElapsedSeconds(0);
-    onShowToast('Loaded Practice set.');
+    setShowSetPicker(false);
   };
 
   const handleSwitchPart = (partNum: 1 | 2 | 3 | 4) => {
@@ -242,6 +306,49 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     const p = (q.prompt || '').toLowerCase();
     return t.includes('map') || p.includes('floor plan');
   });
+
+  if (showPapers10to21) {
+    if (!pickedPaper10to21) {
+      const lastSel = loadLastPaperSelection();
+      return (
+        <div
+          data-testid="listening-library-first-picker"
+          className={`${overlayClassName} overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] p-4 sm:p-6`}
+        >
+          <div className="max-w-6xl mx-auto">
+            <SmartTestLibrarySelector
+              skill="listening"
+              selectedVolume={lastSel?.volume || 21}
+              selectedEdition={libraryFilterEdition}
+              onEditionChange={setLibraryFilterEdition}
+              selectedTestNumber={lastSel?.testNumber || 1}
+              selectedFullLength={lastSel?.fullLength}
+              onBack={() => setShowPapers10to21(false)}
+              backLabel="Back to Practice Lab"
+              onSelectPaper={({ volume, edition, testNumber, fullLength }) => {
+                setPickedPaper10to21({ volume, edition, testNumber, fullLength });
+              }}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className={`${overlayClassName} overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514]`}>
+        <PracticePapers10to21Runner
+          key={`l-${pickedPaper10to21.volume}-${pickedPaper10to21.edition}-${pickedPaper10to21.testNumber}-${pickedPaper10to21.fullLength ? '40' : '12'}`}
+          skill="listening"
+          initialVolume={pickedPaper10to21.volume}
+          initialEdition={pickedPaper10to21.edition}
+          initialTestNumber={pickedPaper10to21.testNumber}
+          initialFullLength={pickedPaper10to21.fullLength}
+          onBack={() => setPickedPaper10to21(null)}
+          onShowToast={onShowToast}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -299,22 +406,92 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               </button>
             </div>
 
-            {/* Same Shared Test Sets Selector */}
-            <select
-              aria-label="Select Practice Test Set"
-              value={selectedSetId}
-              onChange={(e) => handleSelectSet(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] text-xs font-semibold outline-none focus:border-[#0F4C45] cursor-pointer max-w-[230px]"
+            {/* Paper Picker Drawer Trigger */}
+            <button
+              type="button"
+              data-testid="listening-practice-change-paper-btn"
+              onClick={() => setShowSetPicker((v) => !v)}
+              className="px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer max-w-[240px]"
             >
-              {sets.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
+              <LayoutGrid className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0" />
+              <span className="truncate">{activeSet.title}</span>
+              {showSetPicker ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              data-testid="listening-open-papers-10-21-btn"
+              onClick={() => {
+                audioService.stop();
+                setPickedPaper10to21(null);
+                setShowPapers10to21(true);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              Volumes 10–21 (Timed)
+            </button>
           </div>
         </div>
       </header>
+
+      {showSetPicker && (
+        <div className="bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 py-4">
+          <div className="max-w-6xl mx-auto space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
+                Choose Listening Practice Paper
+              </span>
+              <div className="flex items-center gap-3">
+                {Object.values(userAnswers).some((v) => String(v || '').trim().length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearListeningPracticeDraft(selectedSetId);
+                      setUserAnswers({});
+                      setCheckedQuestions({});
+                      setElapsedSeconds(0);
+                      onShowToast('Cleared saved progress for this set.');
+                    }}
+                    className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 underline cursor-pointer"
+                  >
+                    Reset Current Set
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowSetPicker(false)}
+                  className="text-[11px] font-semibold text-[#566664] dark:text-slate-300 underline cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <MockSetCardsPicker
+              variant="practice"
+              testIdPrefix="listening-practice-set-card"
+              selectedId={selectedSetId}
+              onSelect={handleSelectSet}
+              items={(() => {
+                const drafts = loadAllListeningPracticeDrafts();
+                return sets.map((s) => {
+                  const d = drafts[s.id];
+                  return {
+                    id: s.id,
+                    title: s.title,
+                    format: s.format,
+                    questionCount: s.allQuestions.length,
+                    draftSummary: d && d.answeredCount > 0 ? `Saved ${d.answeredCount}/40` : null,
+                  };
+                });
+              })()}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
         {/* Practice Audio Player + Controls (Play, Pause, Replay, Scrub, Speed, Live Captions Toggle) */}
