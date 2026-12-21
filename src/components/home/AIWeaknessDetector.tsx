@@ -38,7 +38,7 @@ const IELTS_TRAPS: TrapItem[] = [
     bandImpact: 'Common Band 6.5 → 7.5 blocker',
     remedy:
       'FALSE requires a direct contradiction in the passage. If the author never confirms or refutes the claim, choose NOT GIVEN.',
-    drillTitle: 'Practise Reading TFNG'
+    drillTitle: 'Practice Reading TFNG'
   },
   {
     id: 'listening_distractor_trap',
@@ -51,7 +51,7 @@ const IELTS_TRAPS: TrapItem[] = [
     bandImpact: 'Frequent Section 1–3 pitfall',
     remedy:
       'Stay alert past the initial answer for pivot signals like "actually", "originally we planned", or "hang on, that changed".',
-    drillTitle: 'Practise Listening Lab'
+    drillTitle: 'Practice Listening Lab'
   },
   {
     id: 'writing_linker_trap',

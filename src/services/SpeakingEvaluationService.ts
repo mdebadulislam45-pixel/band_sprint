@@ -26,6 +26,7 @@ import {
   roundOfficialIELTSBand
 } from '../utils/scoringIntegrity';
 import { getStoredSessionToken } from './authService';
+import type { SpeakingAudioEvidence } from '../utils/speakingAudioEvidence';
 import { setBarnabyAnalyzing } from '../utils/getBarnabyState';
 
 export interface SpeakingInputGateResult {
@@ -655,6 +656,8 @@ export async function evaluateSingleSpeakingTurn(
     transcript: string;
     durationSec: number;
     wordsPerMinute: number;
+    /** Actual recorded-audio bytes; required by the server (Prompt 10). */
+    audioEvidence?: SpeakingAudioEvidence | null;
   },
   optionalBulletPoints?: string[]
 ): Promise<InstantSpeakingFeedback> {
@@ -807,7 +810,8 @@ export async function evaluateSingleSpeakingTurn(
         cueCardBulletPoints,
         transcript: transcript.trim(),
         durationSec,
-        wordsPerMinute
+        wordsPerMinute,
+        evidence: params.audioEvidence || undefined
       })
     });
 
@@ -827,6 +831,16 @@ export async function evaluateSingleSpeakingTurn(
           errData?.error || 'Active subscription or daily allowance required for AI speaking evaluation.',
           'AI স্পিকিং মূল্যায়নের দৈনিক সীমা পূর্ণ হয়েছে।',
           { canRetry: false, authRequired: false }
+        );
+      }
+      if (response.status === 422) {
+        return buildUnavailableTurnFeedback(
+          errData?.feedbackTitle || 'Unassessed — Recorded Speech Required',
+          errData?.feedbackEn ||
+            'Unassessed. A Speaking band can only be awarded from recorded audio of you speaking. Typed text is never scored as Speaking.',
+          errData?.feedbackBn ||
+            'মূল্যায়ন করা হয়নি। স্পিকিং ব্যান্ড শুধুমাত্র রেকর্ড করা কণ্ঠ থেকে দেওয়া যায়।',
+          { canRetry: true, authRequired: false, status: 'insufficient_evidence' }
         );
       }
       return buildUnavailableTurnFeedback(

@@ -496,7 +496,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
             <div className="min-w-0">
               <div className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[#0F4C45] dark:text-[#F4A62A] inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>Volumes 10–21 · {skill === 'listening' ? 'Listening' : 'Reading'} Practice Papers</span>
+                <span>{skill === 'listening' ? 'Listening' : 'Reading'} Practice Papers</span>
               </div>
               <h1 className="font-display text-base sm:text-lg font-bold truncate">
                 {paper.title}
@@ -755,7 +755,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 {officialAudioEntry?.url && (
                   <div className={`rounded-xl border p-3 space-y-2 ${palette.border} bg-[#F7F9F8] dark:bg-[#0B1514]`}>
                     <div className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 truncate">
-                      Playing Attached Official Audio: {officialAudioEntry.label}
+                      Playing your audio: {officialAudioEntry.label}
                     </div>
                     <audio
                       ref={officialAudioElRef}
@@ -775,7 +775,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                         setActiveVoiceLabel('');
                       }}
                       onError={() => {
-                        onShowToast?.('Could not play the attached official audio file/URL. Please check the file or link.');
+                        onShowToast?.('Could not play your attached audio file or link. Please check the file or link.');
                       }}
                       className="w-full h-9"
                     />
@@ -864,7 +864,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
                     <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">
                       {audioProvider === 'loading'
-                        ? 'Preparing Official-Style Multi-Voice Audio…'
+                        ? 'Preparing practice audio…'
                         : isSpeaking
                         ? `${activeSpeaker || 'Narrator'} · ${activeVoiceLabel || 'Studio Voice'} (${audioProvider === 'studio' ? 'Studio MP3' : 'Browser Voice'})`
                         : `${new Set(activeTurns.map((t) => t.speaker)).size} speakers + Narrator · ${activeTurns.length} turns`}

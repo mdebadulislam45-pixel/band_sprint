@@ -525,7 +525,7 @@ async function runPhase3B1Tests() {
     const serverSrc = fs.readFileSync(path.join(root, 'server.ts'), 'utf8');
     assert.equal(serverSrc.includes('function generateServerDiagnosticEvaluation'), false, 'Dead server diagnostic fallback must be removed');
     assert.equal(serverSrc.includes('function generateServerSpeakingTurnEvaluation'), false, 'Dead server turn fallback must be removed');
-    assert.ok(serverSrc.includes('const hasVerifiedAudioEvidence = false;'), 'Server must enforce verified audio evidence rather than trusting client boolean');
+    assert.ok(serverSrc.includes('validateRecordedAudioEvidence'), 'Server must validate recorded-audio bytes rather than trusting client boolean');
 
     const grammarSrc = fs.readFileSync(path.join(root, 'src/services/GrammarFeedbackEngine.ts'), 'utf8');
     assert.equal(grammarSrc.includes('generateOfflineSpeakingFallback'), false, 'Dead offline speaking fallback must be removed');

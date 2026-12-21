@@ -27,6 +27,8 @@ import {
 } from '../../utils/listeningModeContent';
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
+import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
+import { getCurrentUser } from '../../utils/userStorage';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 
@@ -54,12 +56,14 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   initialSetId
 }) => {
   const sets = useMemo(() => getListeningModeSets(), []);
-  const [selectedSetId, setSelectedSetId] = useState<string>(() => {
-    if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
-    const saved = loadLastLabSetId('listening_exam');
-    if (saved && sets.some((s) => s.id === saved)) return saved;
-    return sets[0]?.id || 'gt-test-1';
-  });
+  const [selectedSetId, setSelectedSetId] = useState<string>(() =>
+    // Track-correct default (Phase A2): never preselect the wrong module.
+    resolveTrackDefaultSetId(sets, {
+      initialSetId,
+      savedSetId: loadLastLabSetId('listening_exam'),
+      track: getCurrentUser()?.progress?.intendedFormat
+    })
+  );
 
   useEffect(() => {
     saveLastLabSetId('listening_exam', selectedSetId);
@@ -145,12 +149,44 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
   // Voice telemetry tracking for honest voice labelling
   const [partVoiceLabels, setPartVoiceLabels] = useState<Record<number, string>>({
-    1: 'Voice: requested British English — actual voice unconfirmed',
-    2: 'Voice: requested British English — actual voice unconfirmed',
-    3: 'Voice: requested British English — actual voice unconfirmed',
-    4: 'Voice: requested British English — actual voice unconfirmed'
+    1: 'Practice audio uses computer voices, not real exam recordings.',
+    2: 'Practice audio uses computer voices, not real exam recordings.',
+    3: 'Practice audio uses computer voices, not real exam recordings.',
+    4: 'Practice audio uses computer voices, not real exam recordings.'
   });
   const [currentPlaybackVoiceLabel, setCurrentPlaybackVoiceLabel] = useState<string>('');
+  const [headsetTestState, setHeadsetTestState] = useState<'idle' | 'playing' | 'done' | 'failed'>('idle');
+
+  // Phase A4: instant local test tone (no network/TTS) with visible
+  // confirmation, so the headset check can never fail silently.
+  const playHeadsetTestTone = useCallback(() => {
+    try {
+      audioService.unlockAudio();
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) throw new Error('WebAudio unavailable');
+      const ctx = new Ctx();
+      void ctx.resume();
+      const gain = ctx.createGain();
+      gain.gain.value = Math.max(0.05, Math.min(0.5, volume * 0.4));
+      gain.connect(ctx.destination);
+      setHeadsetTestState('playing');
+      [660, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        const start = ctx.currentTime + i * 0.45;
+        osc.start(start);
+        osc.stop(start + 0.4);
+      });
+      window.setTimeout(() => {
+        setHeadsetTestState('done');
+        void ctx.close().catch(() => {});
+      }, 1000);
+    } catch {
+      setHeadsetTestState('failed');
+    }
+  }, [volume]);
 
   // Subscribe to audioService for progress bar time/duration and confirmed voice telemetry
   useEffect(() => {
@@ -161,7 +197,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       });
       if (s.activeVoiceLabel) {
         setCurrentPlaybackVoiceLabel(s.activeVoiceLabel);
-        if (!s.activeVoiceLabel.includes('unconfirmed')) {
+        if (!s.activeVoiceLabel.includes('fallback')) {
           setPartVoiceLabels((prev) => ({
             ...prev,
             [activePart]: s.activeVoiceLabel!
@@ -175,7 +211,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const currentVoiceLabel =
     (partAudioStatus[activePart] === 'playing' && currentPlaybackVoiceLabel) ||
     partVoiceLabels[activePart] ||
-    'Voice: requested British English — actual voice unconfirmed';
+    'Practice audio uses computer voices, not real exam recordings.';
 
   // Submit & score helper
   const submitExam = useCallback(() => {
@@ -272,7 +308,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
         },
         onError: (err) => {
           if (playbackTokenRef.current !== token) return;
-          const msg = err instanceof Error ? err.message : 'Could not play the attached official audio recording.';
+          const msg = err instanceof Error ? err.message : 'Could not play your attached audio file.';
           setPartAudioError(msg);
           setPartAudioStatus((prev) => ({
             ...prev,
@@ -461,19 +497,28 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => {
-                  audioService.unlockAudio();
-                  audioService.speakText(
-                    'This is a headset volume check for your CD Exam Mock Test. Adjust your volume to a comfortable level.',
-                    'speaker_04',
-                    { rate: 1.0 }
-                  );
-                }}
+                data-testid="headset-test-btn"
+                onClick={playHeadsetTestTone}
                 className="px-4 py-2.5 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Headphones className="w-4 h-4 text-[#0066CC]" />
                 <span>Test Headset Sound</span>
               </button>
+              {headsetTestState === 'playing' && (
+                <span data-testid="headset-test-status" className="text-[11px] font-semibold text-[#334155]">
+                  Playing test sound…
+                </span>
+              )}
+              {headsetTestState === 'done' && (
+                <span data-testid="headset-test-status" className="text-[11px] font-semibold text-[#166534]">
+                  Test sound played. No sound? Check your headset is plugged in, your device volume is up, and this tab is not muted.
+                </span>
+              )}
+              {headsetTestState === 'failed' && (
+                <span data-testid="headset-test-status" className="text-[11px] font-semibold text-[#B91C1C]">
+                  Could not play the test sound. Check your headset, device volume, and that this tab is not muted, then try again.
+                </span>
+              )}
               {currentPlaybackVoiceLabel && (
                 <span
                   data-testid="listening-headset-voice-label"

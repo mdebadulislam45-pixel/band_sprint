@@ -14,6 +14,7 @@ import {
   validateWritingAiPayload,
   roundOfficialIELTSBand
 } from './src/utils/scoringIntegrity.ts';
+import { validateRecordedAudioEvidence } from './src/utils/speakingAudioEvidence.ts';
 import {
   normalizeLineByLineCorrections,
   repairCorrectedSentence,
@@ -298,6 +299,8 @@ const largeAudioJsonParser = express.json({ limit: '10mb' });
 app.use('/api/ai/transcribe', largeAudioJsonParser);
 app.use('/api/ai/live-voice', largeAudioJsonParser);
 app.use('/api/evaluate-pronunciation', largeAudioJsonParser);
+app.use('/api/evaluate-speaking-turn', largeAudioJsonParser);
+app.use('/api/grammar-feedback/speaking', largeAudioJsonParser);
 
 app.use(
   '/api/billing/webhook',
@@ -3266,13 +3269,64 @@ const handleEvaluateSpeakingTurn = async (req: express.Request, res: express.Res
       wordsPerMinute = 0
     } = req.body || {};
 
-    // SERVER-SIDE EVIDENCE INTEGRITY GATE:
-    // This endpoint currently receives and forwards text transcripts only (no multimodal audio ingestion).
-    // Client-supplied hasAudioEvidence flags or metadata MUST NEVER unlock acoustic pronunciation scoring.
-    const hasVerifiedAudioEvidence = false;
+    // SERVER-SIDE EVIDENCE INTEGRITY GATE (Prompt 10):
+    // A Speaking band may only be awarded from recorded audio of the
+    // student speaking. The request must carry the actual recording
+    // bytes; the server validates container magic bytes, size and mime
+    // family itself. Client-supplied flags/claims (hasAudioEvidence,
+    // source:'recording', etc.) are ignored. Typed text alone — through
+    // the UI or a direct API call — returns Unassessed with no band.
+    const evidenceInput =
+      req.body?.evidence && typeof req.body.evidence === 'object' ? req.body.evidence : {};
+    const audioEvidence = validateRecordedAudioEvidence({
+      audioBase64: evidenceInput.audioBase64 ?? req.body?.audioBase64,
+      mimeType: evidenceInput.mimeType ?? req.body?.mimeType
+    });
+    const hasVerifiedAudioEvidence = audioEvidence.valid;
 
     const cleanTranscript = typeof transcript === 'string' ? transcript.trim() : '';
     const textSignals = analyzeTextQualitySignals(cleanTranscript);
+
+    if (!hasVerifiedAudioEvidence) {
+      return res.status(422).json({
+        isValidAttempt: false,
+        assessmentStatus: 'unassessed_no_audio_evidence',
+        evidenceMode: 'no_recorded_audio',
+        pronunciationObservable: false,
+        isPartialAssessment: true,
+        unassessedCriteria: [
+          'Fluency & Coherence',
+          'Lexical Resource',
+          'Grammatical Range & Accuracy',
+          'Pronunciation'
+        ],
+        wordCount: textSignals.wordCount,
+        overallBand: null,
+        partialThreeCriterionIndex: null,
+        criteria: { fc: null, lr: null, gra: null, pr: null },
+        estimatedBands: { fluency: null, lexical: null, grammar: null, pronunciation: null, overall: null },
+        feedbackTitle: 'Unassessed — Recorded Speech Required',
+        feedbackEn:
+          'Unassessed. A Speaking band can only be awarded from recorded audio of you speaking. Typed text is never scored as Speaking — please record your answer with the microphone and try again.',
+        feedbackBn:
+          'মূল্যায়ন করা হয়নি। স্পিকিং ব্যান্ড শুধুমাত্র আপনার রেকর্ড করা কণ্ঠ থেকে দেওয়া যায়। টাইপ করা লেখা কখনো স্পিকিং হিসেবে স্কোর করা হয় না — অনুগ্রহ করে মাইক্রোফোনে রেকর্ড করে আবার চেষ্টা করুন।',
+        error:
+          'Unassessed: valid recorded-audio evidence is required for Speaking evaluation. Typed text cannot earn a Speaking band.',
+        errorCode: 'NO_RECORDED_AUDIO_EVIDENCE',
+        evidenceReason: audioEvidence.reason,
+        grammaticalErrors: [],
+        pronunciation: {
+          clarityBand: null,
+          cadenceWpm: 0,
+          trickyWords: [],
+          connectedSpeechTips: [],
+          intonationPattern: 'Unassessed — no recorded audio supplied.',
+          rhythmVerdict: 'Unassessed — recorded speech is required.'
+        },
+        actionableTips: [],
+        isEstimated: true
+      });
+    }
 
     if (textSignals.wordCount < 5 || textSignals.isGibberish) {
       return res.json({
@@ -3359,7 +3413,7 @@ const handleEvaluateSpeakingTurn = async (req: express.Request, res: express.Res
       serverDb.incrementDailyUsage(auth.user.id, 'speakingEvaluations');
 
       const audioEvidenceNotice =
-        'TRANSCRIPT-ONLY INPUT (NO AUDIO SUPPLIED): You CANNOT observe acoustic pronunciation, accent, stress, or intonation. You MUST set "estimatedBands.pronunciation" to null, "estimatedBands.overall" to null, and "pronunciation.clarityBand" to null, and clearly state in "pronunciation.rhythmVerdict" that acoustic pronunciation was not assessed from text alone.';
+        'RECORDED AUDIO ATTACHED: Listen to the actual recording. Score all four criteria from what you hear plus the transcript. If the audio is silent, unintelligible, contains no English speech, or clearly does not match the transcript, set every estimatedBands value to null and explain in evidenceSummary — never award a band for speech you cannot hear.';
 
       const speakingEvaluatorSystemInstruction = buildEvaluatorSystemInstruction(
         'speaking',
@@ -3396,8 +3450,8 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
     "fluency": number,
     "lexical": number,
     "grammar": number,
-    "pronunciation": null,
-    "overall": null
+    "pronunciation": number,
+    "overall": number
   },
   "evidenceSummary": string,
   "criterionNotes": {
@@ -3420,7 +3474,7 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
     }
   ],
   "pronunciation": {
-    "clarityBand": null,
+    "clarityBand": number,
     "cadenceWpm": number,
     "trickyWords": [
       { "word": string, "ipa": string, "syllableStress": string, "tip": string }
@@ -3443,12 +3497,25 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
 
       const aiOutcome = await generateContentWithFallback({
         apiKey,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType: audioEvidence.mimeType,
+                  data: audioEvidence.cleanBase64
+                }
+              },
+              { text: prompt }
+            ]
+          }
+        ],
         config: {
           systemInstruction: speakingEvaluatorSystemInstruction,
           responseMimeType: 'application/json'
         },
-        timeoutMs: 15_000,
+        timeoutMs: 20_000,
         taskLabel: 'evaluate_speaking_turn'
       });
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Lightbulb, ArrowRight, ShieldCheck, Brain, Sparkles, Clock } from 'lucide-react';
-import { getMistakes, getDueMistakes, getVaultRetentionStats, seedHighYieldMistakes } from '../../utils/vaultStorage';
+import { getMistakes, seedHighYieldMistakes } from '../../utils/vaultStorage';
+import { deriveDueMistakes, deriveVaultCounts } from '../../utils/studentNumbers';
 import { MistakeItem } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 
@@ -13,15 +14,16 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
   onOpenVault
 }) => {
   const [allMistakes, setAllMistakes] = useState<MistakeItem[]>([]);
-  const [dueList, setDueList] = useState<MistakeItem[]>([]);
-  const [stats, setStats] = useState(() => getVaultRetentionStats());
 
   const loadMistakes = () => {
-    const all = getMistakes();
-    setAllMistakes(all);
-    setDueList(getDueMistakes());
-    setStats(getVaultRetentionStats());
+    setAllMistakes(getMistakes());
   };
+
+  // One vault derivation everywhere (Phase A1) — same counts as the Vault page.
+  const counts = deriveVaultCounts(allMistakes);
+  const dueList = deriveDueMistakes(allMistakes);
+  const retentionRate =
+    counts.total > 0 ? Math.round((counts.mastered / counts.total) * 100) : 100;
 
   useEffect(() => {
     loadMistakes();
@@ -53,15 +55,15 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
           </div>
           <div>
             <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <span>SM-2 Mistake Vault</span>
-              {stats.dueCount > 0 && (
+              <span>Mistake Vault</span>
+              {counts.due > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 font-mono text-[10px] font-black">
-                  {stats.dueCount} Due
+                  {counts.due} Due
                 </span>
               )}
             </h3>
             <span className="text-[10px] text-slate-400">
-              SuperMemo SM-2 Spaced Repetition
+              Spaced Repetition
             </span>
           </div>
         </div>
@@ -74,24 +76,24 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
         </button>
       </div>
 
-      {/* SM-2 Retention Mini Telemetry Strip */}
+      {/* Retention Mini Telemetry Strip */}
       <div className="grid grid-cols-3 gap-2 text-center font-mono">
         <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
           <span className="text-[9px] uppercase text-slate-400 block font-bold">Due Today</span>
-          <span className={`text-xs font-black ${stats.dueCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-            {stats.dueCount}
+          <span className={`text-xs font-black ${counts.due > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {counts.due}
           </span>
         </div>
         <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
           <span className="text-[9px] uppercase text-slate-400 block font-bold">Mastered</span>
           <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
-            {stats.masteredCount}/{stats.total}
+            {counts.mastered}/{counts.total}
           </span>
         </div>
         <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
           <span className="text-[9px] uppercase text-slate-400 block font-bold">Retention</span>
           <span className="text-xs font-black text-blue-600 dark:text-blue-400">
-            {stats.retentionRate}%
+            {retentionRate}%
           </span>
         </div>
       </div>
@@ -124,7 +126,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
             }}
             className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-2 shadow-xs"
           >
-            <span>Start 5-Min SM-2 Recall ({stats.dueCount || count} Cards)</span>
+            <span>Start 5-Min Recall ({counts.due || count} Cards)</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -134,12 +136,12 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
             <ShieldCheck className="w-4 h-4" />
           </div>
           <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-            {allMistakes.length > 0 ? 'All SM-2 Cards Mastered!' : 'Mistake Vault Ready'}
+            {allMistakes.length > 0 ? 'All Cards Mastered!' : 'Mistake Vault Ready'}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
             {allMistakes.length > 0
               ? 'Zero cards due right now. Your memory retention is sharp!'
-              : 'Load 5 high-yield Practice distractor traps to test SM-2 active recall.'}
+              : 'Load 5 high-yield Practice distractor traps to test active recall.'}
           </div>
           {allMistakes.length === 0 && (
             <button

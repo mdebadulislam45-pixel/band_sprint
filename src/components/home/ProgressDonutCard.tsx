@@ -10,6 +10,10 @@ interface ProgressDonutCardProps {
   targetBand?: number;
   completedCount?: number;
   examHistory?: ExamHistoryRecord[];
+  /** Shared per-skill bands (Phase A1) — same numbers as Dashboard/Progress. */
+  skillBands?: Record<'listening' | 'reading' | 'writing' | 'speaking', number | null>;
+  /** Plain-words readiness basis, or the honest empty-state message. */
+  readinessBasis?: string;
   onViewAnalytics?: () => void;
   onNavigate?: (module: string) => void;
 }
@@ -20,6 +24,8 @@ export const ProgressDonutCard: React.FC<ProgressDonutCardProps> = ({
   targetBand = 7.5,
   completedCount,
   examHistory = [],
+  skillBands,
+  readinessBasis,
   onViewAnalytics,
   onNavigate
 }) => {
@@ -33,14 +39,19 @@ export const ProgressDonutCard: React.FC<ProgressDonutCardProps> = ({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (safePercent / 100) * circumference;
 
-  const listeningScore =
-    agg.skills.listening.latest !== null ? agg.skills.listening.latest.toFixed(1) : '—';
-  const readingScore =
-    agg.skills.reading.latest !== null ? agg.skills.reading.latest.toFixed(1) : '—';
-  const writingScore =
-    agg.skills.writing.latest !== null ? agg.skills.writing.latest.toFixed(1) : '—';
-  const speakingScore =
-    agg.skills.speaking.latest !== null ? agg.skills.speaking.latest.toFixed(1) : '—';
+  // Skill pills read the shared derivation (diagnostic + history) so they can
+  // never say "Not assessed" next to real bands on the Dashboard (Phase A1).
+  const pillScore = (skill: 'listening' | 'reading' | 'writing' | 'speaking'): string => {
+    const shared = skillBands?.[skill];
+    if (typeof shared === 'number') return shared.toFixed(1);
+    if (skillBands) return '—';
+    const latest = agg.skills[skill].latest;
+    return latest !== null ? latest.toFixed(1) : '—';
+  };
+  const listeningScore = pillScore('listening');
+  const readingScore = pillScore('reading');
+  const writingScore = pillScore('writing');
+  const speakingScore = pillScore('speaking');
 
   const completedFullMocks =
     typeof completedCount === 'number' && Number.isFinite(completedCount) && examHistory.length === 0
@@ -129,6 +140,11 @@ export const ProgressDonutCard: React.FC<ProgressDonutCardProps> = ({
           <p className="text-[10px] text-slate-500 dark:text-slate-400">
             {subtitleText}
           </p>
+          {readinessBasis && (
+            <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+              {hasScore ? `Readiness basis: ${readinessBasis}` : readinessBasis}
+            </p>
+          )}
         </div>
         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/60">
           Goal {targetBand.toFixed(1)}
@@ -171,10 +187,10 @@ export const ProgressDonutCard: React.FC<ProgressDonutCardProps> = ({
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
             <span className="text-[9px] text-slate-400 font-bold uppercase font-mono">
-              {hasScore ? 'Readiness' : 'Syllabus'}
+              {hasScore ? 'Readiness' : 'No baseline'}
             </span>
             <span className="text-base font-black text-slate-900 dark:text-white font-mono leading-none mt-0.5">
-              {safePercent}%
+              {hasScore ? `${safePercent}%` : '—'}
             </span>
           </div>
         </div>

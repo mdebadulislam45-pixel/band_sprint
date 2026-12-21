@@ -15,6 +15,8 @@ import { loadSpellingProgress } from '../../utils/spellingProgressStore';
 import { loadVocabProgress } from '../../utils/vocabProgressStore';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { soundManager } from '../../utils/audioEffects';
+import { getStreakState } from '../../services/streakService';
+import { deriveStreakDays } from '../../utils/studentNumbers';
 
 interface DataBackupAndSyncCardProps {
   onShowToast: (msg: string) => void;
@@ -47,7 +49,7 @@ export function buildProgressCsvReport(): string {
       new Date().toISOString().slice(0, 10),
       'Account Overview',
       `Target Band ${user?.progress?.targetBand ?? 7.5}`,
-      `Streak: ${user?.progress?.streakDays ?? 0}d | Spelling Mastered: ${spelling.masteredWords.length} | Vocab Mastered: ${vocab.masteredVocabIds.length} | Mistakes Logged: ${mistakes.length}`,
+      `Streak: ${deriveStreakDays(getStreakState().currentStreak, user?.progress?.streakDays)}d | Spelling Mastered: ${spelling.masteredWords.length} | Vocab Mastered: ${vocab.masteredVocabIds.length} | Mistakes Logged: ${mistakes.length}`,
     ],
   ];
 

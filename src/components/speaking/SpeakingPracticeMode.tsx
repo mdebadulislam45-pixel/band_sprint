@@ -24,6 +24,7 @@ import {
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { getStoredSessionToken } from '../../services/authService';
+import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import {
   evaluateSingleSpeakingTurn,
   evaluateSpeakingSession
@@ -628,8 +629,9 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
         acousticMetrics: currentAttempt.acousticMetrics
       });
 
+      const audioEvidence = await audioBlobToEvidence(currentAttempt.audioBlob);
       const turnPromise = evaluateSingleSpeakingTurn(
-        record,
+        { ...record, audioEvidence },
         currentQuestionInfo.part === 2 ? activePart2Bullets : []
       );
 
@@ -807,7 +809,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                       : 'text-[#566664] dark:text-slate-300'
                   }`}
                 >
-                  Volumes 10–21 Cue Cards (12)
+                  Cue Cards (12)
                 </button>
               </div>
             </div>
@@ -1021,7 +1023,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                             : 'text-[#566664] dark:text-slate-300'
                         }`}
                       >
-                        Volumes 10–21 Cue Cards (12)
+                        Cue Cards (12)
                       </button>
                     </div>
 

@@ -374,19 +374,19 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       const { name, email, password, targetBand, intendedFormat, targetCountry } = req.body;
 
       if (!name || typeof name !== 'string' || !name.trim()) {
-        return res.status(400).json({ error: 'Full name is required.' });
+        return res.status(400).json({ error: 'Full name is required.', code: 'NAME_REQUIRED' });
       }
       if (!email || typeof email !== 'string' || email.trim().length > 254 || !EMAIL_FORMAT_REGEX.test(email.trim())) {
-        return res.status(400).json({ error: 'A valid email address is required.' });
+        return res.status(400).json({ error: 'A valid email address is required.', code: 'EMAIL_INVALID' });
       }
       if (!password || typeof password !== 'string' || password.length < 8 || password.length > 128) {
-        return res.status(400).json({ error: 'Password must be between 8 and 128 characters long.' });
+        return res.status(400).json({ error: 'Password must be between 8 and 128 characters long.', code: 'PASSWORD_RULE' });
       }
 
       const cleanEmail = email.trim().toLowerCase();
       const existing = serverDb.findUserByEmail(cleanEmail);
       if (existing) {
-        return res.status(409).json({ error: 'Unable to complete registration with those details. If you already have an account, please log in.' });
+        return res.status(409).json({ error: 'This email already has an account — log in instead.', code: 'EMAIL_EXISTS' });
       }
 
       const { hash, salt } = hashPassword(password);
@@ -431,7 +431,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       });
     } catch (err: any) {
       console.error('[Register] Error:', err);
-      res.status(500).json({ error: 'Registration failed. Please try again.' });
+      res.status(500).json({ error: 'Something went wrong on our side, please try again.', code: 'SERVER_ERROR' });
     }
   });
 

@@ -572,7 +572,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 },
                 {
                   step: '03.',
-                  title: 'Practise & fix mistakes with AI feedback',
+                  title: 'Practice & fix mistakes with AI feedback',
                   description:
                     'Sit 5 full original mock tests, get 4-criteria Writing and Speaking evaluations every day, and review logged errors in your Mistake Vault.',
                   action: 'Try the feedback demo',

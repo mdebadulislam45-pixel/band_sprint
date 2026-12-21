@@ -242,7 +242,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
                     }}
                     className="text-xs font-bold text-[#0F4C45] dark:text-[#F4A62A] hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <span>Practise {modLabel}</span>
+                    <span>Practice {modLabel}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>

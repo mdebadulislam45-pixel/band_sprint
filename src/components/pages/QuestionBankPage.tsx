@@ -197,7 +197,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
     setGenError(null);
     setIsGenerating(true);
     setGenElapsedSec(0);
-    setGenerationStage('Pass 1 of 2: Drafting original BandSprint Official-Style blueprint drill...');
+    setGenerationStage('Pass 1 of 2: Drafting your original BandSprint practice drill...');
 
     const controller = new AbortController();
     genAbortRef.current = controller;
@@ -1068,7 +1068,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                 <div className="p-5 sm:p-6 bg-[#0E1F1E] text-[#EEF3F1] rounded-2xl space-y-4 border border-[#1F8A70]/35">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                     <span className="font-mono font-bold text-xs text-[#F4A62A] uppercase">
-                      Official-Style {activeQuestion.modelBand} Model Response
+                      Band {activeQuestion.modelBand} model response
                     </span>
                     <div className="flex items-center gap-2">
                       <button

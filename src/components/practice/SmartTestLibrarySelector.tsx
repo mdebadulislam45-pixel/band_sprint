@@ -210,7 +210,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
               </button>
             )}
             <div className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[#0F4C45] dark:text-[#F4A62A]">
-              Smart Test Library · Volumes 10–21
+              Smart Test Library
             </div>
           </div>
           <h2 className="font-display text-lg sm:text-xl font-bold text-[#0E1F1E] dark:text-white">

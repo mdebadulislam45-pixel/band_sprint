@@ -232,7 +232,7 @@ describe('Phase 3: Professional Writing Examination Experience & Data Integrity'
         onOpenInExamRoom: () => {}
       })
     );
-    assert.ok(pickerHtml.includes('Volumes 10–21 Writing Prompt Library'));
+    assert.ok(pickerHtml.includes('Writing Prompt Library'));
     assert.ok(pickerHtml.includes('Task 2 Essays'));
     assert.ok(pickerHtml.includes('Academic Task 1'));
     assert.ok(pickerHtml.includes('General Training Letters'));
@@ -249,7 +249,7 @@ describe('Phase 3: Professional Writing Examination Experience & Data Integrity'
         onTransferToMock: () => {}
       })
     );
-    assert.ok(labPracticeHtml.includes('Volumes 10–21 Writing Prompt Library'));
+    assert.ok(labPracticeHtml.includes('Writing Prompt Library'));
 
     const setupHtml = renderToStaticMarkup(
       React.createElement(ExamSetup, {

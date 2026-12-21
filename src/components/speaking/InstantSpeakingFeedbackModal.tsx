@@ -192,7 +192,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
 
     setSavedErrors((prev) => ({ ...prev, [key]: true }));
     soundManager.playSuccess();
-    onShowToast('Saved grammar rule to SuperMemo SM-2 Mistake Vault!');
+    onShowToast('Saved grammar rule to Mistake Vault!');
   };
 
   const handleSaveCollocation = (phrase: string, meaning: string, bandLevel: string, idx: number) => {
@@ -212,7 +212,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
 
     setSavedCollocations((prev) => ({ ...prev, [key]: true }));
     soundManager.playSuccess();
-    onShowToast(`Saved "${phrase}" to SM-2 Mistake Vault!`);
+    onShowToast(`Saved "${phrase}" to Mistake Vault!`);
   };
 
   const handleModalClose = () => {
@@ -757,12 +757,12 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
                 </div>
               </div>
 
-              {/* Highlighted C1/C2 Collocations with SM-2 Vault Save */}
+              {/* Highlighted C1/C2 Collocations with Vault Save */}
               {feedback.band8Answer.highlightedCollocations.length > 0 && (
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                    High-Yield Collocations in Model Answer (Save to SM-2 Vault)
+                    High-Yield Collocations in Model Answer (Save to Vault)
                   </h4>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -800,7 +800,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
                             {isColSaved ? (
                               <>
                                 <Check className="w-3 h-3" />
-                                <span>Saved in SM-2 Vault</span>
+                                <span>Saved in Vault</span>
                               </>
                             ) : (
                               <>
@@ -920,7 +920,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
                             }`}
                           >
                             {isSaved ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
-                            <span>{isSaved ? 'Saved to Vault' : 'Save to SM-2 Vault'}</span>
+                            <span>{isSaved ? 'Saved to Vault' : 'Save to Vault'}</span>
                           </button>
                         </div>
                       </div>

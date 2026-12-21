@@ -706,7 +706,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
             <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-[#D3DDDA] dark:border-[#1E3330] space-y-1.5">
               <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#0F4C45] dark:text-[#F4A62A]">
                 {activeModule === 'writing'
-                  ? 'Official-Style Writing Prompt'
+                  ? 'Writing practice prompt'
                   : activeModule === 'speaking'
                   ? 'Examiner Speaking Prompt / Cue Card'
                   : 'Task Instructions'}

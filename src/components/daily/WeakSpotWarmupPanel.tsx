@@ -130,7 +130,7 @@ export const WeakSpotWarmupPanel: React.FC<WeakSpotWarmupPanelProps> = ({
       duration: '2 min',
       title:
         snap.sm2.dueNow > 0
-          ? `Clear ${snap.sm2.dueNow} SM-2 due review ${snap.sm2.dueNow === 1 ? 'item' : 'items'}`
+          ? `Clear ${snap.sm2.dueNow} due review ${snap.sm2.dueNow === 1 ? 'item' : 'items'}`
           : 'Recall today’s core vocabulary targets',
       actionLabel: snap.sm2.dueNow > 0 ? 'Start Review' : 'Drill Vocab',
       onClick: () => handleAction(onStartVocab, '/learn/daily-sprint'),
@@ -169,7 +169,7 @@ export const WeakSpotWarmupPanel: React.FC<WeakSpotWarmupPanelProps> = ({
         <div className="space-y-0.5">
           <div className="text-[11px] font-mono uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A] font-semibold flex items-center gap-1.5">
             <Flame className="w-3.5 h-3.5" />
-            <span>5-Minute Smart Warm-Up · SM-2 Spaced Repetition</span>
+            <span>5-Minute Smart Warm-Up · Spaced Repetition</span>
           </div>
           <h3 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
             Personal Weak-Spot Focus
@@ -194,7 +194,7 @@ export const WeakSpotWarmupPanel: React.FC<WeakSpotWarmupPanelProps> = ({
       {/* Compact Tabular KPI Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <div className="p-3 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA]/80 dark:border-[#1F8A70]/25">
-          <div className="text-[11px] text-[#566664] dark:text-slate-400">Due Today (SM-2)</div>
+          <div className="text-[11px] text-[#566664] dark:text-slate-400">Due Today (spaced repetition)</div>
           <div className="font-mono text-lg font-bold text-[#0F4C45] dark:text-[#F4A62A] tabular-nums">
             {hydrated ? snap.sm2.dueNow : 0}
           </div>
@@ -258,7 +258,7 @@ export const WeakSpotWarmupPanel: React.FC<WeakSpotWarmupPanelProps> = ({
         ))}
       </div>
 
-      {/* Live Missed Words / Due SM-2 Preview (Unboxed text-link chips) */}
+      {/* Live Missed Words / Due Preview (Unboxed text-link chips) */}
       {hydrated && (snap.dueItems.length > 0 || snap.missedSpellingWords.length > 0) && (
         <div className="pt-2 border-t border-[#EEF3F1] dark:border-[#1F8A70]/20 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
           <span className="text-[#566664] dark:text-slate-400 font-semibold inline-flex items-center gap-1">
@@ -296,7 +296,7 @@ export const WeakSpotWarmupPanel: React.FC<WeakSpotWarmupPanelProps> = ({
         <div className="text-xs text-[#566664] dark:text-slate-400 flex items-center gap-1.5 pt-1">
           <Zap className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
           <span>
-            Complete any Spelling, Vocab, or Sound-Alike drill and SM-2 will automatically schedule 1 / 3 / 7 / 14-day reviews here.
+            Complete any Spelling, Vocab, or Sound-Alike drill and spaced repetition will automatically schedule 1 / 3 / 7 / 14-day reviews here.
           </span>
         </div>
       )}

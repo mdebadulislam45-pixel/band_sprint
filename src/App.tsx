@@ -436,6 +436,28 @@ function AppContent() {
     };
   }, [syncUserData, navigate, showToast]);
 
+  // Phase A4: warm the main hub chunks during idle time after sign-in so
+  // navigation renders instantly instead of waiting behind a loader.
+  useEffect(() => {
+    if (!isLoggedIn || typeof window === 'undefined') return;
+    const preload = () => {
+      void import('./components/HomeDashboard').catch(() => {});
+      void import('./components/pages/PracticePage').catch(() => {});
+      void import('./components/pages/LearnPage').catch(() => {});
+      void import('./components/pages/ProgressPage').catch(() => {});
+      void import('./components/pages/ProfilePage').catch(() => {});
+    };
+    const ric = (window as any).requestIdleCallback as
+      | ((cb: () => void, opts?: { timeout: number }) => number)
+      | undefined;
+    if (ric) {
+      const id = ric(preload, { timeout: 4000 });
+      return () => (window as any).cancelIdleCallback?.(id);
+    }
+    const t = window.setTimeout(preload, 1500);
+    return () => window.clearTimeout(t);
+  }, [isLoggedIn]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -510,7 +532,7 @@ function AppContent() {
           </Suspense>
         </ErrorBoundary>
         {isPreAuthSurveyOpen && (
-          <Suspense fallback={<div className="fixed inset-0 z-50 bg-[#F7F9F8]" />}>
+          <Suspense fallback={<PageLoader label="Loading…" />}>
             <PreAuthOnboardingFunnel
               isOpen={isPreAuthSurveyOpen}
               onClose={() => setIsPreAuthSurveyOpen(false)}
@@ -528,7 +550,7 @@ function AppContent() {
           </Suspense>
         )}
         {showAuthPage && !isPreAuthSurveyOpen && (
-          <Suspense fallback={<div className="fixed inset-0 z-50 bg-[#F7F9F8]" />}>
+          <Suspense fallback={<PageLoader label="Loading…" />}>
             <ProductionAuthModal
               isOpen={showAuthPage}
               initialMode={effectiveAuthMode}

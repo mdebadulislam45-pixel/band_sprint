@@ -6,6 +6,10 @@
  */
 
 import { AcousticTelemetry } from '../types/speakingTypes';
+import {
+  audioBlobToEvidence,
+  type SpeakingAudioEvidence
+} from '../utils/speakingAudioEvidence';
 
 export interface SpeechRecognitionCallbacks {
   onInterimResult?: (transcript: string) => void;
@@ -39,6 +43,12 @@ export class SpeechRecognitionService {
   private wasSpeakingLoudly: boolean = false;
   private hasMeasuredAcousticSample: boolean = false;
   private lastAcousticTelemetry: AcousticTelemetry | null = null;
+  // Prompt 10: capture the actual recording alongside recognition so a
+  // Speaking band can be evidenced by recorded audio, never typed text.
+  private mediaRecorder: MediaRecorder | null = null;
+  private recordedChunks: Blob[] = [];
+  private recordedBlob: Blob | null = null;
+  private recordedBlobPromise: Promise<Blob | null> | null = null;
 
   constructor() {
     this.checkSupport();
@@ -106,6 +116,21 @@ export class SpeechRecognitionService {
       }
 
       this.mediaStream = stream;
+      this.recordedChunks = [];
+      this.recordedBlob = null;
+      this.recordedBlobPromise = null;
+      try {
+        if (typeof MediaRecorder !== 'undefined') {
+          const recorder = new MediaRecorder(stream);
+          this.mediaRecorder = recorder;
+          recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
+          };
+          recorder.start(250);
+        }
+      } catch {
+        this.mediaRecorder = null;
+      }
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       const ctx: AudioContext = new AudioCtx();
       this.audioContext = ctx;
@@ -218,6 +243,24 @@ export class SpeechRecognitionService {
   }
 
   private stopAcousticTelemetry(): void {
+    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+      const recorder = this.mediaRecorder;
+      this.recordedBlobPromise = new Promise<Blob | null>((resolve) => {
+        recorder.onstop = () => {
+          const blob = new Blob(this.recordedChunks, {
+            type: recorder.mimeType || 'audio/webm'
+          });
+          this.recordedBlob = blob.size > 0 ? blob : null;
+          resolve(this.recordedBlob);
+        };
+        try {
+          recorder.stop();
+        } catch {
+          resolve(this.recordedBlob);
+        }
+      });
+      this.mediaRecorder = null;
+    }
     if (this.acousticInterval !== null) {
       clearInterval(this.acousticInterval);
       this.acousticInterval = null;
@@ -242,6 +285,18 @@ export class SpeechRecognitionService {
         })
       );
     }
+  }
+
+  /** Recorded-audio evidence for Speaking evaluation (Prompt 10). */
+  public async getRecordedAudioEvidence(): Promise<SpeakingAudioEvidence | null> {
+    let blob = this.recordedBlob;
+    if (!blob && this.recordedBlobPromise) {
+      blob = await this.recordedBlobPromise.catch((): null => null);
+    }
+    if (!blob && this.recordedChunks.length > 0) {
+      blob = new Blob(this.recordedChunks, { type: 'audio/webm' });
+    }
+    return audioBlobToEvidence(blob);
   }
 
   public getLastAcousticTelemetry(): AcousticTelemetry | undefined {

@@ -32,6 +32,7 @@ import {
 } from '../../utils/readingModeContent';
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
+import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 
 interface ReadingExamMockModeProps {
   onShowToast?: (msg: string) => void;
@@ -89,12 +90,14 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
   initialSetId
 }) => {
   const sets = useMemo(() => getReadingModeSets(), []);
-  const [selectedSetId, setSelectedSetId] = useState<string>(() => {
-    if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
-    const saved = loadLastLabSetId('reading_exam');
-    if (saved && sets.some((s) => s.id === saved)) return saved;
-    return sets[0]?.id || 'gt-test-1';
-  });
+  const [selectedSetId, setSelectedSetId] = useState<string>(() =>
+    // Track-correct default (Phase A2): never preselect the wrong module.
+    resolveTrackDefaultSetId(sets, {
+      initialSetId,
+      savedSetId: loadLastLabSetId('reading_exam'),
+      track: getCurrentUser()?.progress?.intendedFormat
+    })
+  );
 
   useEffect(() => {
     saveLastLabSetId('reading_exam', selectedSetId);

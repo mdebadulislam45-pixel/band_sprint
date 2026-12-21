@@ -10,6 +10,7 @@
 
 import { getStoredSessionToken } from './authService';
 import { validateClientWritingEvaluation } from '../utils/scoringIntegrity';
+import type { SpeakingAudioEvidence } from '../utils/speakingAudioEvidence';
 import {
   normalizeLineByLineCorrections,
   verifyModelAnswerMatchesTask,
@@ -66,6 +67,8 @@ export interface SpeakingGrammarFeedbackParams {
   cueCardBulletPoints?: string[];
   durationSec?: number;
   wordsPerMinute?: number;
+  /** Actual recorded-audio bytes; required by the server (Prompt 10). */
+  audioEvidence?: SpeakingAudioEvidence | null;
 }
 
 export interface SpeakingGrammarFeedbackResult {
@@ -176,7 +179,8 @@ class GrammarFeedbackEngineService {
       topic = 'General',
       cueCardBulletPoints = [],
       durationSec = 20,
-      wordsPerMinute = 120
+      wordsPerMinute = 120,
+      audioEvidence = null
     } = params;
 
     const token = getStoredSessionToken();
@@ -199,7 +203,8 @@ class GrammarFeedbackEngineService {
           topic,
           cueCardBulletPoints,
           durationSec,
-          wordsPerMinute
+          wordsPerMinute,
+          evidence: audioEvidence || undefined
         })
       });
 
@@ -215,7 +220,8 @@ class GrammarFeedbackEngineService {
             topic,
             cueCardBulletPoints,
             durationSec,
-            wordsPerMinute
+            wordsPerMinute,
+            evidence: audioEvidence || undefined
           })
         });
 

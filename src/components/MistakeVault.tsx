@@ -37,6 +37,8 @@ import {
   DistractorRootCauseId
 } from '../utils/distractorRootCause';
 import { soundManager } from '../utils/audioEffects';
+import { deriveDueMistakes } from '../utils/studentNumbers';
+import { stripMarkdownMarkers } from '../utils/plainText';
 import { speakBritish } from '../utils/britishVoice';
 import { ResponsiveModal } from './common/ResponsiveModal';
 
@@ -65,7 +67,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
   const [hasRenderError, setHasRenderError] = useState<boolean>(false);
 
-  // SM-2 Rapid Flashcard Workout State
+  // Rapid Flashcard Workout State
   const [sm2WorkoutActive, setSm2WorkoutActive] = useState<boolean>(false);
   const [sm2Index, setSm2Index] = useState<number>(0);
   const [sm2AnswerRevealed, setSm2AnswerRevealed] = useState<boolean>(false);
@@ -141,8 +143,9 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
   };
 
   const now = Date.now();
+  // One vault-due definition everywhere (Phase A1).
   const dueMistakes = useMemo(
-    () => (mistakes || []).filter((m) => !m.mastered && (m.nextReviewAt ?? 0) <= now),
+    () => deriveDueMistakes(mistakes || [], now),
     [mistakes, now]
   );
 
@@ -212,7 +215,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
       soundManager.playSuccess();
       setDrillFeedback('correct');
       recordSM2Review(activeDrillItem.id, 5);
-      onShowToast('Perfect! SM-2 interval upgraded and item mastered.');
+      onShowToast('Perfect! interval upgraded and item mastered.');
       loadData();
       setTimeout(() => {
         setActiveDrillItem(null);
@@ -231,12 +234,12 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
     soundManager.playBeep(quality >= 4 ? 660 : 480, 0.04);
     loadData();
     if (updated?.mastered) {
-      onShowToast(`Graduated "${item.title}" to Mastered via SM-2!`);
+      onShowToast(`Graduated "${item.title}" to Mastered via spaced repetition!`);
     } else if (updated) {
       onShowToast(
         quality === 1
           ? 'Scheduled for immediate re-review (1m)'
-          : `Next SM-2 review scheduled in ${updated.intervalDays} day(s)`
+          : `Next review scheduled in ${updated.intervalDays} day(s)`
       );
     }
 
@@ -248,7 +251,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
         setSm2WorkoutActive(false);
         setSm2Index(0);
         soundManager.playSuccess();
-        onShowToast('SM-2 Due Queue Completed! Great memory retention.');
+        onShowToast('Due Queue Completed! Great memory retention.');
       }
     }
   };
@@ -280,13 +283,13 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
         <div>
           <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
             <Archive className="w-3.5 h-3.5" />
-            <span>SuperMemo SM-2 Mistake Vault &amp; Bilingual Trap Engine</span>
+            <span>Mistake Vault &amp; Bilingual Trap Engine</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
             IELTS Mistake Vault &amp; Active Recall Arena
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Every incorrect response across Listening, Reading, Writing, and Speaking is scheduled via SM-2 spaced repetition.
+            Every incorrect response across Listening, Reading, Writing, and Speaking is scheduled with spaced repetition.
           </p>
         </div>
 
@@ -348,17 +351,17 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
         </div>
       </div>
 
-      {/* SM-2 Spaced Repetition Telemetry & Rapid Workout Launcher */}
+      {/* Spaced Repetition Telemetry & Rapid Workout Launcher */}
       <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 text-white border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-mono text-amber-400 font-bold uppercase tracking-wider">
             <Brain className="w-4 h-4" />
-            <span>SM-2 Spaced Repetition Queue</span>
+            <span>Spaced Repetition Queue</span>
           </div>
           <div className="text-sm sm:text-base font-bold">
             {dueMistakes.length > 0
               ? `${dueMistakes.length} Weak Item${dueMistakes.length > 1 ? 's' : ''} Due for Active Recall Now`
-              : 'All Scheduled SM-2 Reviews Up to Date'}
+              : 'All Scheduled Reviews Up to Date'}
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
             <span>Due Now: {dueMistakes.length}</span>
@@ -381,7 +384,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
               className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition flex items-center gap-2 cursor-pointer shadow-sm"
             >
               <Zap className="w-4 h-4 fill-current" />
-              <span>{sm2WorkoutActive ? 'Exit SM-2 Workout' : `Start 5-Min SM-2 Workout (${dueMistakes.length})`}</span>
+              <span>{sm2WorkoutActive ? 'Exit Workout' : `Start 5-Min Workout (${dueMistakes.length})`}</span>
             </button>
           ) : (
             <button
@@ -395,13 +398,13 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
         </div>
       </div>
 
-      {/* Interactive SM-2 Flashcard Active Recall Workout Deck */}
+      {/* Interactive Flashcard Active Recall Workout Deck */}
       {sm2WorkoutActive && currentWorkoutCard && (
         <div className="p-5 sm:p-6 rounded-3xl bg-slate-950 text-white border border-slate-800 space-y-5 animate-fade-in">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2 text-xs font-mono">
               <span className="text-amber-400 font-bold uppercase">
-                SM-2 Active Recall Card {sm2Index + 1} of {dueMistakes.length}
+                Active Recall Card {sm2Index + 1} of {dueMistakes.length}
               </span>
               <span aria-hidden="true" className="text-slate-600">·</span>
               <span className="text-slate-400 uppercase">{currentWorkoutCard.module}</span>
@@ -467,7 +470,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                     🇬🇧 Practice Examiner Logic
                   </span>
                   <p className="text-slate-300 leading-relaxed">
-                    {currentWorkoutCard.trapExplanationEn || currentWorkoutCard.explanation}
+                    {stripMarkdownMarkers(currentWorkoutCard.trapExplanationEn || currentWorkoutCard.explanation)}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
@@ -475,16 +478,18 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                     🇧🇩 বাংলা ট্র্যাপ বিশ্লেষণ
                   </span>
                   <p className="text-emerald-200 leading-relaxed">
-                    {currentWorkoutCard.trapExplanationBn ||
-                      currentWorkoutCard.explanation ||
-                      'সঠিক নিয়ম ও কী-ওয়ার্ড মিলিয়ে উত্তরটি যাচাই করুন।'}
+                    {stripMarkdownMarkers(
+                      currentWorkoutCard.trapExplanationBn ||
+                        currentWorkoutCard.explanation ||
+                        'সঠিক নিয়ম ও কী-ওয়ার্ড মিলিয়ে উত্তরটি যাচাই করুন।'
+                    )}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="text-[11px] font-mono text-slate-400 text-center">
-                  Rate your recall to schedule next SuperMemo SM-2 interval:
+                  Rate your recall to schedule next interval:
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
@@ -642,7 +647,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
             </h4>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
               {tabFilter === 'mastered'
-                ? 'Complete targeted SM-2 reviews or 1-question re-drills to graduate items to Mastered.'
+                ? 'Complete targeted reviews or 1-question re-drills to graduate items to Mastered.'
                 : 'Any incorrect questions from Listening, Reading, Writing, or Speaking automatically sync here.'}
             </p>
           </div>
@@ -780,16 +785,18 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                           : 'text-slate-700 dark:text-slate-300 font-serif'
                       }`}
                     >
-                      {lang === 'bn'
-                        ? item.trapExplanationBn ||
-                          item.explanation ||
-                          'এই উত্তরটি সঠিক নিয়মানুযায়ী যাচাই করা হয়েছে।'
-                        : item.trapExplanationEn || item.explanation}
+                      {stripMarkdownMarkers(
+                        lang === 'bn'
+                          ? item.trapExplanationBn ||
+                            item.explanation ||
+                            'এই উত্তরটি সঠিক নিয়মানুযায়ী যাচাই করা হয়েছে।'
+                          : item.trapExplanationEn || item.explanation
+                      )}
                     </p>
                   </div>
                 </div>
 
-                {/* Card Actions Footer with Quick SM-2 Intervals */}
+                {/* Card Actions Footer with Quick Intervals */}
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <button
@@ -808,9 +815,9 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                       <button
                         onClick={() => handleSM2Rate(item, 4)}
                         className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-                        title="Schedule next SM-2 review"
+                        title="Schedule next review"
                       >
-                        SM-2 +3d
+                        +3d
                       </button>
                     )}
                   </div>
@@ -850,7 +857,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
 
             <div className="space-y-3">
               <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-300">
-                {activeDrillItem.module.toUpperCase()} DRILL · SM-2 VERIFICATION
+                {activeDrillItem.module.toUpperCase()} DRILL · VERIFICATION
               </span>
 
               <h4 className="text-sm font-bold text-slate-100">{activeDrillItem.title}</h4>
@@ -893,7 +900,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                 <div className="p-3 rounded-xl bg-emerald-950 border border-emerald-700 text-emerald-200 text-xs flex items-center justify-between animate-fade-in">
                   <span className="font-bold flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    Correct! SM-2 graduated &amp; marked as mastered!
+                    Correct! graduated &amp; marked as mastered!
                   </span>
                 </div>
               )}

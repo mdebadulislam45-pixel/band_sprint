@@ -608,7 +608,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                 transition={{ duration: 0.18, ease: EASE_EDITORIAL }}
                 className="space-y-4"
               >
-                {/* TYPE 1: MISTAKE VAULT SM-2 ACTIVE RECALL */}
+                {/* TYPE 1: MISTAKE VAULT ACTIVE RECALL */}
                 {currentItem.kind === 'vault' && (
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">

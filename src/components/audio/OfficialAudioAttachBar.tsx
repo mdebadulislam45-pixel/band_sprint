@@ -42,7 +42,7 @@ export const OfficialAudioAttachBar: React.FC<OfficialAudioAttachBarProps> = ({
     setUrlError(null);
     setIsOpen(false);
     onChange(entry);
-    onNotify?.(`Official audio attached: ${file.name}`);
+    onNotify?.(`Your audio file is attached: ${file.name}`);
   };
 
   const handleSaveUrl = (e: React.FormEvent) => {
@@ -61,13 +61,13 @@ export const OfficialAudioAttachBar: React.FC<OfficialAudioAttachBarProps> = ({
     setUrlError(null);
     setIsOpen(false);
     onChange(saved);
-    onNotify?.(`Official audio link saved: ${saved.label}`);
+    onNotify?.(`Your audio link is saved: ${saved.label}`);
   };
 
   const handleRemove = () => {
     clearOfficialAudio(storageKey);
     onChange(null);
-    onNotify?.('Switched back to Studio Multi-Voice audio.');
+    onNotify?.('Switched back to BandSprint practice audio.');
   };
 
   return (
@@ -85,13 +85,13 @@ export const OfficialAudioAttachBar: React.FC<OfficialAudioAttachBarProps> = ({
           <div className="inline-flex items-center gap-2 min-h-[38px] px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200 text-xs font-semibold max-w-full">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span className="truncate max-w-[210px]" title={currentEntry.label}>
-              Official Audio: {currentEntry.label}
+              Your audio: {currentEntry.label}
             </span>
             {!disabled && (
               <button
                 type="button"
                 onClick={handleRemove}
-                aria-label="Remove attached official audio"
+                aria-label="Remove your attached audio"
                 className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md hover:bg-emerald-200/70 dark:hover:bg-emerald-900/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
@@ -107,7 +107,7 @@ export const OfficialAudioAttachBar: React.FC<OfficialAudioAttachBarProps> = ({
             className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#F7F9F8] dark:bg-[#0B1514] hover:border-[#0F4C45] dark:hover:border-[#F4A62A] text-xs font-semibold text-[#0F4C45] dark:text-[#F4A62A] transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
-            <span>Attach Official Audio</span>
+            <span>Use my own audio file</span>
             {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         )}
@@ -126,8 +126,7 @@ export const OfficialAudioAttachBar: React.FC<OfficialAudioAttachBarProps> = ({
       {isOpen && !disabled && (
         <div className="rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] p-3.5 space-y-3 text-xs">
           <p className="text-[11px] text-[#566664] dark:text-slate-300 leading-relaxed">
-            Copyrighted official IELTS recordings cannot be bundled directly. Attach your own
-            licensed MP3/WAV file (this session) or paste an authorized HTTPS audio URL (saved on this device).
+            Real exam recordings cannot be included in BandSprint. If you own the audio for this paper, attach your MP3/WAV file (this session) or paste a direct audio link (saved on this device).
           </p>
 
           <div className="flex flex-wrap items-center gap-2">

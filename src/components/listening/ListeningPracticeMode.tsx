@@ -44,6 +44,8 @@ import {
   saveLastLabSetId,
   saveListeningPracticeDraft
 } from '../../utils/practiceLabDrafts';
+import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
+import { getCurrentUser } from '../../utils/userStorage';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 
@@ -66,12 +68,14 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   initialSetId
 }) => {
   const sets = useMemo(() => getListeningModeSets(), []);
-  const [selectedSetId, setSelectedSetId] = useState<string>(() => {
-    if (initialSetId && sets.some((s) => s.id === initialSetId)) return initialSetId;
-    const saved = loadLastLabSetId('listening_practice');
-    if (saved && sets.some((s) => s.id === saved)) return saved;
-    return sets[0]?.id || 'gt-test-1';
-  });
+  const [selectedSetId, setSelectedSetId] = useState<string>(() =>
+    // Track-correct default (Phase A2): never preselect the wrong module.
+    resolveTrackDefaultSetId(sets, {
+      initialSetId,
+      savedSetId: loadLastLabSetId('listening_practice'),
+      track: getCurrentUser()?.progress?.intendedFormat
+    })
+  );
 
   const activeSet: ListeningModeTestSet = useMemo(
     () => sets.find((s) => s.id === selectedSetId) || sets[0],
@@ -138,10 +142,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
   // Voice telemetry tracking for honest voice labelling
   const [practiceVoiceLabels, setPracticeVoiceLabels] = useState<Record<number, string>>({
-    1: 'Voice: requested British English — actual voice unconfirmed',
-    2: 'Voice: requested British English — actual voice unconfirmed',
-    3: 'Voice: requested British English — actual voice unconfirmed',
-    4: 'Voice: requested British English — actual voice unconfirmed'
+    1: 'Practice audio uses computer voices, not real exam recordings.',
+    2: 'Practice audio uses computer voices, not real exam recordings.',
+    3: 'Practice audio uses computer voices, not real exam recordings.',
+    4: 'Practice audio uses computer voices, not real exam recordings.'
   });
   const [currentPlaybackPracticeVoiceLabel, setCurrentPlaybackPracticeVoiceLabel] = useState<string>('');
 
@@ -165,7 +169,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const currentPracticeVoiceLabel =
     (isThisPartActiveStream && currentPlaybackPracticeVoiceLabel) ||
     practiceVoiceLabels[activePart] ||
-    'Voice: requested British English — actual voice unconfirmed';
+    'Practice audio uses computer voices, not real exam recordings.';
 
   // Remember last selected set
   useEffect(() => {
@@ -223,7 +227,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         },
         onError: () => {
           if (playbackTokenRef.current !== token) return;
-          onShowToast('Could not play the attached official audio file/URL. Please check the file or link.');
+          onShowToast('Could not play your attached audio file or link. Please check the file or link.');
         }
       });
       return;
@@ -416,10 +420,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
           <div className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-6 border border-[#0B3833] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1 max-w-xl">
               <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
-                Volumes 10–21 Practice Library
+                Practice Paper Library
               </div>
               <h2 className="font-display text-lg sm:text-xl font-bold">
-                96 BandSprint Official-Style Academic &amp; General Listening Papers
+                96 BandSprint Academic &amp; General Listening practice papers
               </h2>
               <p className="text-xs text-[#EEF3F1]/85 leading-relaxed">
                 Pick any Volume (10–21), Edition, and Test (1–4) with multi-speaker UK, AU &amp; CA audio and auto-saved progress.
@@ -435,7 +439,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               }}
               className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
             >
-              Browse Volumes 10–21
+              Browse practice papers
             </button>
           </div>
 
@@ -553,7 +557,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               }}
               className="px-3 py-1.5 rounded-lg bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
             >
-              Volumes 10–21 (Timed)
+              Practice papers (Timed)
             </button>
           </div>
         </div>

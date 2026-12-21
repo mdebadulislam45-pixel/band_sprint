@@ -51,6 +51,55 @@ export interface PreAuthOnboardingFunnelProps {
 
 const TOTAL_STEPS = 7;
 
+// Phase A3: preserve in-progress answers across interruptions (auth prompt,
+// reload, back navigation) so a student never repeats finished steps.
+const FUNNEL_DRAFT_KEY = 'bandsprint_onboarding_draft_v1';
+
+interface FunnelDraft {
+  step: number;
+  purpose: OnboardingPurpose;
+  examTrack: 'Academic' | 'General Training';
+  currentBand: number | 'unsure';
+  targetBand: number;
+  weakestSkill: OnboardingWeakSkill;
+  coachingPainPoint: CoachingPainPoint;
+  examTimeline: ExamTimelineId;
+  dailyMinutes: 15 | 30 | 45 | 60;
+  selectedMicroOption: string | null;
+}
+
+function loadFunnelDraft(): FunnelDraft | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(FUNNEL_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<FunnelDraft>;
+    if (!parsed || typeof parsed.step !== 'number') return null;
+    return {
+      step: Math.min(TOTAL_STEPS, Math.max(1, Math.floor(parsed.step))),
+      purpose: parsed.purpose || 'study_abroad',
+      examTrack: parsed.examTrack === 'General Training' ? 'General Training' : 'Academic',
+      currentBand: parsed.currentBand ?? 6.0,
+      targetBand: typeof parsed.targetBand === 'number' ? parsed.targetBand : 7.5,
+      weakestSkill: parsed.weakestSkill || 'speaking',
+      coachingPainPoint: parsed.coachingPainPoint || 'slow_feedback',
+      examTimeline: parsed.examTimeline || '60_days',
+      dailyMinutes: parsed.dailyMinutes || 30,
+      selectedMicroOption: parsed.selectedMicroOption ?? null
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearFunnelDraft(): void {
+  try {
+    localStorage.removeItem(FUNNEL_DRAFT_KEY);
+  } catch {
+    // storage unavailable — draft simply will not persist
+  }
+}
+
 interface MicroCheckItem {
   skill: OnboardingWeakSkill;
   kicker: string;
@@ -197,30 +246,31 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
   onSkipToLogin
 }) => {
   const existing = useMemo(() => loadOnboardingSurvey(), []);
+  const draft = useMemo(() => loadFunnelDraft(), []);
 
-  const [step, setStep] = useState<number>(1);
+  const [step, setStep] = useState<number>(draft?.step || 1);
   const [direction, setDirection] = useState<number>(1);
 
   // Survey state
-  const [purpose, setPurpose] = useState<OnboardingPurpose>(existing?.purpose || 'study_abroad');
+  const [purpose, setPurpose] = useState<OnboardingPurpose>(draft?.purpose || existing?.purpose || 'study_abroad');
   const [examTrack, setExamTrack] = useState<'Academic' | 'General Training'>(
-    existing?.examTrack || 'Academic'
+    draft?.examTrack || existing?.examTrack || 'Academic'
   );
-  const [currentBand, setCurrentBand] = useState<number | 'unsure'>(existing?.currentBand ?? 6.0);
-  const [targetBand, setTargetBand] = useState<number>(existing?.targetBand || 7.5);
+  const [currentBand, setCurrentBand] = useState<number | 'unsure'>(draft?.currentBand ?? existing?.currentBand ?? 6.0);
+  const [targetBand, setTargetBand] = useState<number>(draft?.targetBand || existing?.targetBand || 7.5);
   const [weakestSkill, setWeakestSkill] = useState<OnboardingWeakSkill>(
-    existing?.weakestSkill || 'speaking'
+    draft?.weakestSkill || existing?.weakestSkill || 'speaking'
   );
   const [coachingPainPoint, setCoachingPainPoint] = useState<CoachingPainPoint>(
-    existing?.coachingPainPoint || 'slow_feedback'
+    draft?.coachingPainPoint || existing?.coachingPainPoint || 'slow_feedback'
   );
   const [examTimeline, setExamTimeline] = useState<ExamTimelineId>(
-    existing?.examTimeline || '60_days'
+    draft?.examTimeline || existing?.examTimeline || '60_days'
   );
   const [dailyMinutes, setDailyMinutes] = useState<15 | 30 | 45 | 60>(
-    existing?.dailyMinutes || 30
+    draft?.dailyMinutes || existing?.dailyMinutes || 30
   );
-  const [selectedMicroOption, setSelectedMicroOption] = useState<string | null>(null);
+  const [selectedMicroOption, setSelectedMicroOption] = useState<string | null>(draft?.selectedMicroOption ?? null);
   const [step6Error, setStep6Error] = useState<string>('');
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -232,7 +282,20 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
 
   useEffect(() => {
     if (!isOpen) return;
-    const latest = loadOnboardingSurvey();
+    const savedDraft = loadFunnelDraft();
+    if (savedDraft) {
+      setStep(savedDraft.step);
+      setPurpose(savedDraft.purpose);
+      setExamTrack(savedDraft.examTrack);
+      setCurrentBand(savedDraft.currentBand);
+      setTargetBand(savedDraft.targetBand);
+      setWeakestSkill(savedDraft.weakestSkill);
+      setCoachingPainPoint(savedDraft.coachingPainPoint);
+      setExamTimeline(savedDraft.examTimeline);
+      setDailyMinutes(savedDraft.dailyMinutes);
+      setSelectedMicroOption(savedDraft.selectedMicroOption);
+    }
+    const latest = savedDraft ? null : loadOnboardingSurvey();
     if (latest) {
       setPurpose(latest.purpose);
       setExamTrack(latest.examTrack);
@@ -251,6 +314,39 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    try {
+      const payload: FunnelDraft = {
+        step,
+        purpose,
+        examTrack,
+        currentBand,
+        targetBand,
+        weakestSkill,
+        coachingPainPoint,
+        examTimeline,
+        dailyMinutes,
+        selectedMicroOption
+      };
+      localStorage.setItem(FUNNEL_DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      // storage unavailable — funnel still works for this session
+    }
+  }, [
+    isOpen,
+    step,
+    purpose,
+    examTrack,
+    currentBand,
+    targetBand,
+    weakestSkill,
+    coachingPainPoint,
+    examTimeline,
+    dailyMinutes,
+    selectedMicroOption
+  ]);
 
   const microCheck = SKILL_MICRO_CHECKS[weakestSkill];
   const selectedMicroObj = microCheck.options.find((o) => o.id === selectedMicroOption) || null;
@@ -321,6 +417,7 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
     soundManager.playSuccess();
     const payload = buildPayload();
     saveOnboardingSurvey(payload);
+    clearFunnelDraft();
     onCompleteToAuth(mode, payload);
   };
 
@@ -997,7 +1094,7 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
               {step === 7 && (
                 <>
                   <div className="space-y-1.5">
-                    <p className="text-xs font-semibold text-[#0F4C45]">Your Custom Blueprint Is Ready</p>
+                    <p className="text-xs font-semibold text-[#0F4C45]">60-second level check complete — here is your starting plan</p>
                     <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0E1F1E] tracking-tight">
                       Your {timelineDaysLabel} to Band {targetBand.toFixed(1)}
                     </h1>
@@ -1104,6 +1201,16 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
                     <BandSprintMark size={18} />
                     <span>Takes under 60 seconds · No card needed</span>
                   </div>
+                  {step > 1 && (
+                    <button
+                      type="button"
+                      data-testid="onboarding-skip-btn"
+                      onClick={() => handleFinish('register')}
+                      className="min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-semibold text-[#566664] hover:text-[#0E1F1E] hover:bg-[#EEF3F1] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Skip
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={goNext}

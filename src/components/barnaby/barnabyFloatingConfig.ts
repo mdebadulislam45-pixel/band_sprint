@@ -5,6 +5,7 @@ import type {
 import type { BarnabyBadgeCssClass } from '../../utils/barnabyBadgeAnimations';
 
 export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v3';
+export const SESSION_DISMISSED_STORAGE_KEY = 'bandsprint_barnaby_session_dismissed_v1';
 export const BUBBLE_COLLAPSED_STORAGE_KEY = 'bandsprint_barnaby_bubble_collapsed_v1';
 export const BUBBLE_POS_STORAGE_KEY = 'barnaby_bubble_pos_v1';
 export const DOCKED_POS_STORAGE_KEY = 'barnaby_docked_pos_v1';
@@ -244,6 +245,23 @@ export function readMinimizedPreference(): boolean {
   } catch {
     return false;
   }
+}
+
+export function readSessionDismissedPreference(): boolean {
+  if (typeof sessionStorage === 'undefined') return false;
+  try {
+    return sessionStorage.getItem(SESSION_DISMISSED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveSessionDismissedPreference(dismissed: boolean): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    if (dismissed) sessionStorage.setItem(SESSION_DISMISSED_STORAGE_KEY, 'true');
+    else sessionStorage.removeItem(SESSION_DISMISSED_STORAGE_KEY);
+  } catch {}
 }
 
 export function readBubbleCollapsedPreference(): boolean {

@@ -585,38 +585,26 @@ export function formatAudioVoiceLabel(
   telemetry?: AudioVoiceTelemetry | null,
   requestedAccent: string = 'British English'
 ): string {
+  // Plain-language disclosure only (Phase A5): never show raw voice IDs,
+  // provider names or model names to students.
+  void requestedAccent;
+  const base = 'Practice audio uses computer voices, not real exam recordings.';
   if (!telemetry || !telemetry.isConfirmed || !telemetry.actualVoice) {
-    const accentName = requestedAccent.includes('English')
-      ? requestedAccent
-      : `${requestedAccent} English`;
-    return `Voice: requested ${accentName} — actual voice unconfirmed`;
+    return base;
   }
-
   const { actualVoice, provider, fallbackStatus } = telemetry;
-
-  // 1. Degraded translate fallback
   if (
     fallbackStatus === 'degraded-translate-fallback' ||
     provider === 'translate-tts-fallback' ||
-    actualVoice.startsWith('translate-tts')
+    actualVoice.startsWith('translate-tts') ||
+    fallbackStatus === 'sibling-neural-fallback'
   ) {
-    return 'Voice: Fallback (Standard Speech Synthesis)';
+    return 'Practice audio uses computer voices (fallback voice), not real exam recordings.';
   }
-
-  // 2. Client-side browser speech synthesis fallback
   if (provider === 'browser-speech-synthesis' || actualVoice.startsWith('browser-')) {
-    return 'Voice: Fallback (Browser Speech Synthesis)';
+    return 'Practice audio uses computer voices (browser voice), not real exam recordings.';
   }
-
-  // 3. Sibling neural fallback
-  if (fallbackStatus === 'sibling-neural-fallback') {
-    const clean = formatVoiceIdentifier(actualVoice);
-    return `Voice: Fallback Neural (${clean})`;
-  }
-
-  // 4. Primary or normal synthesis
-  const clean = formatVoiceIdentifier(actualVoice);
-  return `Voice: ${clean}`;
+  return base;
 }
 
 export interface AudioPlaybackState {

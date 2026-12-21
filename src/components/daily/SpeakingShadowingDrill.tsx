@@ -413,7 +413,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
       userAnswer: combinedText.slice(0, 240) || `Fillers: ${analysis.fillerCount}, Missed: ${focusPhrase}`,
       userWrongAnswer: combinedText.slice(0, 240) || 'Missed target phrase or used hesitation fillers',
       correctAnswer: card.band8OpenerEnglish,
-      explanation: `Recorded ${analysis.wordCount} words (${analysis.wpm} WPM, ${analysis.fillerCount} fillers). Practise weaving "${focusPhrase}" naturally.`,
+      explanation: `Recorded ${analysis.wordCount} words (${analysis.wpm} WPM, ${analysis.fillerCount} fillers). Practice weaving "${focusPhrase}" naturally.`,
       trapExplanationEn: `Target ${card.targetPhrases.join(', ')} while keeping WPM around 120–150 without hesitation fillers.`,
       trapExplanationBn: analysis.banglaFeedback
     });

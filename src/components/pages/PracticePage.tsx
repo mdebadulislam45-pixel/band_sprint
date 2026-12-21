@@ -26,10 +26,11 @@ import { StreakCounterBadge } from '../common/StreakCounterBadge';
 import { QuickSmartDrillModal } from '../daily/QuickSmartDrillModal';
 import {
   getStreakState,
-  getWeeklyXp,
   WEEKLY_XP_GOAL,
   type StreakState
 } from '../../services/streakService';
+import { deriveStreakDays, deriveWeeklyXp } from '../../utils/studentNumbers';
+import { getCurrentUser } from '../../utils/userStorage';
 import {
   loadPracticePaperDrafts,
   saveLastPaperSelection,
@@ -220,8 +221,13 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
     };
   }, [onNavigate]);
 
-  const weeklyXp = getWeeklyXp(streakState);
+  const weeklyXp = deriveWeeklyXp(streakState);
   const weeklyPct = Math.min(100, Math.round((weeklyXp / WEEKLY_XP_GOAL) * 100));
+  // One streak number everywhere (Phase A1): same derivation as Dashboard/Progress.
+  const streakDays = deriveStreakDays(
+    streakState.currentStreak,
+    getCurrentUser()?.progress?.streakDays
+  );
   const freezesAvailable = streakState.streakFreezesAvailable || 0;
 
   const renderCard = (item: PracticeItem) => {
@@ -354,7 +360,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
       >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0">
           <StreakCounterBadge
-            streakDays={streakState.currentStreak}
+            streakDays={streakDays}
             unit="day streak"
             testId="practice-streak-badge"
           />
@@ -473,7 +479,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Listening
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  Timed exam mock or auto-saved Volumes 10–21 practice papers.
+                  Timed exam mock or auto-saved practice papers.
                 </p>
               </div>
             </div>
@@ -527,7 +533,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Reading
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  Official CD exam room or auto-saved Volumes 10–21 study practice.
+                  Official CD exam room or auto-saved study practice.
                 </p>
               </div>
             </div>
@@ -581,7 +587,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Writing
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  60-minute Task 1 &amp; 2 exam room or untimed Volumes 10–21 writing sandbox.
+                  60-minute Task 1 &amp; 2 exam room or untimed writing practice sandbox.
                 </p>
               </div>
             </div>

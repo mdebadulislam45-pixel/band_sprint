@@ -505,7 +505,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
       sourceContext: testTitle
     });
     setSavedToVaultIds((prev) => new Set(prev).add(q.id));
-    onShowToast(`Queued Q${q.id} into Daily Sprint & SM-2 Mistake Vault`);
+    onShowToast(`Queued Q${q.id} into Daily Sprint & Mistake Vault`);
   };
 
   const handleSaveAllIncorrectToVault = () => {
@@ -530,9 +530,9 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
       const nextSet = new Set(savedToVaultIds);
       questions.forEach((q) => nextSet.add(q.id));
       setSavedToVaultIds(nextSet);
-      onShowToast(`Sent ${added} missed item${added > 1 ? 's' : ''} to Daily Sprint & SM-2 Vault`);
+      onShowToast(`Sent ${added} missed item${added > 1 ? 's' : ''} to Daily Sprint & Vault`);
     } else {
-      onShowToast('All missed items are already queued in your Daily Sprint & SM-2 Vault');
+      onShowToast('All missed items are already queued in your Daily Sprint & Vault');
     }
   };
 
@@ -1274,7 +1274,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Save to SM-2 Vault Button */}
+                    {/* Save to Vault Button */}
                     {!isCorrect && (
                       <button
                         onClick={() => handleSaveQuestionToVault(q)}

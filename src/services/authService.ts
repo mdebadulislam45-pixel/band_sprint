@@ -65,6 +65,8 @@ export interface AuthResult {
   success: boolean;
   message?: string;
   error?: string;
+  /** Machine-readable server error code, e.g. EMAIL_EXISTS (Phase A3). */
+  errorCode?: string;
   user?: UserProfile;
   subscription?: ServerSubscriptionInfo;
   sessionToken?: string;
@@ -618,7 +620,8 @@ export async function registerCandidateWithServer(details: {
     if (!res.ok || data.success === false) {
       return {
         success: false,
-        error: data.error || 'Registration failed. Please check your details.'
+        error: data.error || 'Registration failed. Please check your details.',
+        errorCode: typeof data.code === 'string' ? data.code : undefined
       };
     }
 

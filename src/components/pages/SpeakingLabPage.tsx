@@ -548,7 +548,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
 
     setSavedUpgradeIds((prev) => ({ ...prev, [key]: true }));
     soundManager.playSuccess();
-    onShowToast('Saved Fluency & Coherence upgrade to SuperMemo SM-2 Mistake Vault!');
+    onShowToast('Saved Fluency & Coherence upgrade to Mistake Vault!');
   };
 
   const activeRegionConfig = BRITISH_REGIONAL_ACCENT_METADATA[regionalAccent];
@@ -1058,7 +1058,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
               </div>
             </div>
 
-            {/* Right 5 Cols: Fluency vs. Coherence Diagnostic & SM-2 Vault Integration */}
+            {/* Right 5 Cols: Fluency vs. Coherence Diagnostic & Vault Integration */}
             <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between space-y-4">
               <div className="space-y-4">
                 <div className="border-b border-slate-100 pb-3">
@@ -1142,7 +1142,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
                 </div>
               </div>
 
-              {/* Save to SM-2 Mistake Vault Action */}
+              {/* Save to Mistake Vault Action */}
               <div className="pt-3 border-t border-slate-100 space-y-2">
                 <button
                   onClick={handleSaveUpgradeToVault}
@@ -1170,12 +1170,12 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
                   ] ? (
                     <>
                       <Check className="w-4 h-4" />
-                      <span>Scheduled in SuperMemo SM-2 Mistake Vault</span>
+                      <span>Scheduled in Mistake Vault</span>
                     </>
                   ) : (
                     <>
                       <BookmarkPlus className="w-4 h-4 text-amber-400" />
-                      <span>Save Coherence Upgrade to SM-2 Mistake Vault</span>
+                      <span>Save Coherence Upgrade to Mistake Vault</span>
                     </>
                   )}
                 </button>
@@ -1186,7 +1186,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
                     className="w-full py-2 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 transition flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <Brain className="w-3.5 h-3.5" />
-                    <span>Open SM-2 Spaced Repetition Vault</span>
+                    <span>Open Spaced Repetition Vault</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </button>
                 )}

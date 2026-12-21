@@ -115,10 +115,10 @@ export const VolumeWritingPromptsPicker: React.FC<VolumeWritingPromptsPickerProp
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-0.5">
           <div className="text-xs font-mono uppercase tracking-wider text-[#0F4C45] dark:text-[#4DB6A4] font-semibold">
-            Volumes 10–21 Writing Prompt Library · 36 Curated Tasks
+            Writing Prompt Library · 36 Curated Tasks
           </div>
           <h2 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
-            Pick a Volume Prompt to Practise or Sit Timed Exam
+            Pick a Volume Prompt to Practice or Sit Timed Exam
           </h2>
           <p className="text-xs text-[#566664] dark:text-slate-400">
             Selected: Vol {activeCard.volume} ({activeCard.year}) · {activeCard.format} · Part{' '}

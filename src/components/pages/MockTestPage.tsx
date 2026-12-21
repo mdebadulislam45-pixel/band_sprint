@@ -36,6 +36,7 @@ import { ClickableTranscriptTrapReview } from '../practice/ClickableTranscriptTr
 import { SmartTestLibrarySelector } from '../practice/SmartTestLibrarySelector';
 import type { PaperEdition, PaperSkill } from '../../data/practicePapers10to21';
 import { loadLastPaperSelection } from '../../utils/smartTestProgress';
+import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 
 import {
   VerifiedQuestionSet,
@@ -87,10 +88,12 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
 
   const [selectedSetId, setSelectedSetId] = useState<string>(() => {
     const setup = loadExamSetup();
-    if (setup.mockSetId && MOCK_EXAM_SETS.some((s) => s.id === setup.mockSetId)) {
-      return setup.mockSetId;
-    }
-    return MOCK_EXAM_SETS[0]?.id || 'practice-16';
+    // Track-correct default (Phase A2): a saved setup pointing at the wrong
+    // module must not preselect it for this account.
+    return resolveTrackDefaultSetId(MOCK_EXAM_SETS, {
+      savedSetId: setup.mockSetId,
+      track: user.progress.intendedFormat
+    });
   });
 
   const [activeExamSession, setActiveExamSession] = useState<ActiveExamSession | null>(null);
@@ -101,7 +104,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
     () => loadLastPaperSelection()?.skill || 'listening'
   );
   const [libraryEdition, setLibraryEdition] = useState<PaperEdition>(
-    () => loadLastPaperSelection()?.edition || 'Academic'
+    () => loadLastPaperSelection()?.edition || user.progress.intendedFormat || 'Academic'
   );
   const [libraryVolume, setLibraryVolume] = useState<number>(
     () => loadLastPaperSelection()?.volume || 21

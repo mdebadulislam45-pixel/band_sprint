@@ -85,19 +85,28 @@ function makeValidDeepWritingJson() {
   });
 }
 
+// Prompt 10: recorded-audio evidence fixture (WebM container bytes).
+const RECORDED_AUDIO_EVIDENCE = {
+  audioBase64: Buffer.concat([
+    Buffer.from([0x1a, 0x45, 0xdf, 0xa3]),
+    Buffer.alloc(4096, 0x2a)
+  ]).toString('base64'),
+  mimeType: 'audio/webm'
+};
+
 function makeValidSpeakingEvalJson() {
   return JSON.stringify({
     estimatedBands: {
       fluency: 7.5,
       lexical: 7.5,
       grammar: 7.0,
-      pronunciation: null,
-      overall: null
+      pronunciation: 7.5,
+      overall: 7.5
     },
     evidenceSummary: 'Coherent response with natural linking and specific personal example.',
     grammaticalErrors: [],
     pronunciation: {
-      clarityBand: null,
+      clarityBand: 7.5,
       cadenceWpm: 132,
       trickyWords: [
         {
@@ -108,8 +117,8 @@ function makeValidSpeakingEvalJson() {
         }
       ],
       connectedSpeechTips: ['Link "clear my mind" smoothly without hard pauses.'],
-      intonationPattern: 'Not observable from transcript-only input.',
-      rhythmVerdict: 'Acoustic pronunciation was not assessed from text alone.'
+      intonationPattern: 'Natural rise-fall intonation heard in recording.',
+      rhythmVerdict: 'Steady rhythm heard in the recorded audio.'
     },
     band8Answer: {
       bandScore: 8.5,
@@ -425,7 +434,8 @@ describe('SP-2 AI Model Reliability & Four-Skill Demonstration Stability', () =>
           question: 'Do you think public parks are important in cities?',
           part: 1,
           topic: 'Parks',
-          durationSec: 25
+          durationSec: 25,
+          evidence: RECORDED_AUDIO_EVIDENCE
         })
       });
       assert.equal(resOk.status, 200);
@@ -433,8 +443,8 @@ describe('SP-2 AI Model Reliability & Four-Skill Demonstration Stability', () =>
       assert.equal(okBody.isValidAttempt, true);
       assert.equal(okBody.modelUsed, 'gemini-4-hydrogen');
       assert.equal(okBody.fallbackUsed, false);
-      assert.equal(okBody.overallBand, null);
-      assert.equal(okBody.criteria.pr, null);
+      assert.equal(okBody.overallBand, 7.5);
+      assert.equal(okBody.criteria.pr, 7.5);
       assert.equal(okBody.criteria.fc, 7.5);
       assert.deepEqual(primaryCalls, ['gemini-4-hydrogen']);
 
@@ -461,7 +471,8 @@ describe('SP-2 AI Model Reliability & Four-Skill Demonstration Stability', () =>
           question: 'Do you think public parks are important in cities?',
           part: 1,
           topic: 'Parks',
-          durationSec: 28
+          durationSec: 28,
+          evidence: RECORDED_AUDIO_EVIDENCE
         })
       });
       assert.equal(resFb.status, 200);
@@ -469,7 +480,7 @@ describe('SP-2 AI Model Reliability & Four-Skill Demonstration Stability', () =>
       assert.equal(fbBody.isValidAttempt, true);
       assert.equal(fbBody.modelUsed, 'gemini-3.1-flash-lite');
       assert.equal(fbBody.fallbackUsed, true);
-      assert.equal(fbBody.overallBand, null);
+      assert.equal(fbBody.overallBand, 7.5);
       assert.deepEqual(fallbackCalls, ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
 
       // All models fail -> unavailable with null criteria and zero fake score
@@ -490,7 +501,8 @@ describe('SP-2 AI Model Reliability & Four-Skill Demonstration Stability', () =>
           question: 'Why do cities invest in parks?',
           part: 3,
           topic: 'Urban Planning',
-          durationSec: 30
+          durationSec: 30,
+          evidence: RECORDED_AUDIO_EVIDENCE
         })
       });
       assert.equal(resDown.status, 502);

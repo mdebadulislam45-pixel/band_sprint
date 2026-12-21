@@ -173,8 +173,13 @@ export async function requestSmartCoachBrief(
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.brief) {
-      // Graceful fallback instead of throwing forever error
-      return generateLocalSmartCoachBrief(payload);
+      // Graceful fallback instead of throwing forever error. Cache it too
+      // (Phase A4) so repeat visits do not sit on "Analysing..." again.
+      const fallback = generateLocalSmartCoachBrief(payload);
+      if (!payload.customQuestion?.trim()) {
+        writeCachedSmartCoachBrief(payload.focusMode, fallback);
+      }
+      return fallback;
     }
 
     const brief = data.brief as SmartCoachBrief;
@@ -183,8 +188,13 @@ export async function requestSmartCoachBrief(
     }
     return brief;
   } catch {
-    // Return robust local fallback so coach never gets stuck
-    return generateLocalSmartCoachBrief(payload);
+    // Return robust local fallback so coach never gets stuck; cache it so
+    // the next visit renders instantly instead of re-waiting (Phase A4).
+    const fallback = generateLocalSmartCoachBrief(payload);
+    if (!payload.customQuestion?.trim()) {
+      writeCachedSmartCoachBrief(payload.focusMode, fallback);
+    }
+    return fallback;
   } finally {
     window.clearTimeout(timeoutId);
     signal?.removeEventListener('abort', onExternalAbort);

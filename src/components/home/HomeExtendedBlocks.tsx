@@ -26,6 +26,7 @@ import {
   type StreakState
 } from '../../services/streakService';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
+import { deriveStreakDays } from '../../utils/studentNumbers';
 import {
   computeDashboardScorePredictor,
   normalizeCompletedDiagnosticScores
@@ -94,7 +95,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     };
   }, []);
 
-  const streakDays = Math.max(streakState.currentStreak, user?.progress?.streakDays || 0);
+  const streakDays = deriveStreakDays(streakState.currentStreak, user?.progress?.streakDays);
   const weeklyXp = getWeeklyXp(streakState);
   const weeklyXpPercent = Math.min(100, Math.round((weeklyXp / WEEKLY_XP_GOAL) * 100));
 

@@ -418,7 +418,7 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
             <div className="p-3.5 rounded-xl bg-[#F7F9F8] border border-[#D3DDDA] space-y-1">
               <div className="text-[10px] font-mono uppercase text-[#566664] flex items-center gap-1">
                 <BookOpen className="w-3.5 h-3.5 text-[#0F4C45]" />
-                <span>Mistake Vault (SM-2)</span>
+                <span>Mistake Vault (spaced repetition)</span>
               </div>
               <div className="font-mono text-lg font-bold text-[#0E1F1E] tabular-nums">
                 {vaultStats.dueCount} due · {vaultStats.masteredCount}/{vaultStats.total} mastered

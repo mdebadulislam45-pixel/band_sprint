@@ -47,7 +47,7 @@ const SKILL_LABEL: Record<DiagnosticSkill, string> = {
 
 const SKILL_TIP: Record<DiagnosticSkill, string> = {
   listening:
-    'Trap answers change numbers and times mid-sentence. Practise Section 1 first, then move to Sections 3–4. / সংখ্যা ও সময় মাঝপথে বদলে যায় — Section 1 দিয়ে শুরু করুন।',
+    'Trap answers change numbers and times mid-sentence. Practice Section 1 first, then move to Sections 3–4. / সংখ্যা ও সময় মাঝপথে বদলে যায় — Section 1 দিয়ে শুরু করুন।',
   reading:
     'Skim the questions first, then scan for keywords. True / False / Not Given is about what the text actually says, not what you think. / প্রশ্ন আগে পড়ুন, তারপর keyword খুঁজুন।',
   writing:

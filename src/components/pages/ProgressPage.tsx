@@ -17,10 +17,7 @@ import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { useExamDate } from '../../services/examDateStore';
 import { PrintablePracticeReportModal } from '../reports/PrintablePracticeReportModal';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
-import {
-  computeDashboardScorePredictor,
-  normalizeCompletedDiagnosticScores
-} from '../../utils/scorePredictor';
+import { normalizeCompletedDiagnosticScores } from '../../utils/scorePredictor';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
   isReviewItemDueToday,
@@ -35,6 +32,11 @@ import {
 } from '../common/MotionPrimitives';
 import { StreakCounterBadge } from '../common/StreakCounterBadge';
 import { getStreakState } from '../../services/streakService';
+import {
+  deriveReadiness,
+  deriveSkillBands,
+  deriveStreakDays
+} from '../../utils/studentNumbers';
 
 // Embedded Performance & Quick-Tool Widgets
 import { AIBandScorecard } from '../home/AIBandScorecard';
@@ -116,21 +118,18 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
 
   const examMode = user?.progress?.intendedFormat || 'Academic';
   const targetBand = user?.progress?.targetBand || 7.5;
-  const streakDays = Math.max(getStreakState().currentStreak, user?.progress?.streakDays || 0);
+  // One derivation for every student number (Phase A1) — same as Dashboard/Practice.
+  const streakDays = deriveStreakDays(getStreakState().currentStreak, user?.progress?.streakDays);
   const examHistory = user?.progress?.examHistory || [];
   const agg = aggregateExamHistory(examHistory);
 
   const normDiagnostic = normalizeCompletedDiagnosticScores(diagnostic);
-  const scorePredictor = computeDashboardScorePredictor({
+  const derivedBands = deriveSkillBands({
     examHistory,
     diagnostic,
     targetBand
   });
-
-  const overallBand =
-    scorePredictor.status === 'ready'
-      ? scorePredictor.overallEstimate
-      : agg.overall.latest ?? normDiagnostic?.scores.overall ?? null;
+  const overallBand = derivedBands.overallBand;
   const overallSourceLabel =
     agg.overall.latest !== null &&
     (!normDiagnostic || (agg.overall.latestTimestamp ?? 0) >= normDiagnostic.createdAt)
@@ -139,30 +138,15 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       ? 'Diagnostic Est.'
       : 'Overall Band';
 
-  const getPredictedSkill = (skill: 'listening' | 'reading' | 'writing' | 'speaking'): number | null => {
-    const entry = scorePredictor.orderedSkills.find((s) => s.skill === skill);
-    if (entry) return entry.estimatedBand;
-    return agg.skills[skill].latest ?? normDiagnostic?.scores[skill] ?? null;
-  };
+  const skillBands = derivedBands.skillBands;
 
-  const skillBands = {
-    listening: getPredictedSkill('listening'),
-    reading: getPredictedSkill('reading'),
-    writing: getPredictedSkill('writing'),
-    speaking: getPredictedSkill('speaking')
-  };
-
-  const assessedSkillCount = [
-    skillBands.listening,
-    skillBands.reading,
-    skillBands.writing,
-    skillBands.speaking
-  ].filter((v) => v !== null).length;
-
-  const overallPercentage =
-    overallBand !== null
-      ? Math.min(100, Math.round((overallBand / targetBand) * 100))
-      : Math.round((assessedSkillCount / 4) * 100);
+  const readiness = deriveReadiness({
+    overallBand,
+    targetBand,
+    hasBaseline: derivedBands.hasBaseline,
+    basisLabel: derivedBands.basisLabel
+  });
+  const overallPercentage = readiness.pct ?? 0;
 
   const destinations: ProgressItem[] = [
     {
@@ -444,6 +428,8 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 targetBand={targetBand}
                 completedCount={agg.completedFullMockCount}
                 examHistory={examHistory}
+                skillBands={skillBands}
+                readinessBasis={readiness.pct !== null ? readiness.basisLabel : readiness.emptyMessage}
                 onViewAnalytics={() => onNavigate('/progress/analytics')}
                 onNavigate={onNavigate}
               />

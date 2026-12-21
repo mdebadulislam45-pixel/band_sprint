@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Moon, MoreHorizontal } from 'lucide-react';
+import { Moon, MoreHorizontal, X } from 'lucide-react';
 import type { UserProfile } from '../types';
 import type {
   BarnabyAnimationState,
@@ -36,6 +36,8 @@ import {
   readBubbleCollapsedPreference,
   readBubbleOffsetPreference,
   readMinimizedPreference,
+  readSessionDismissedPreference,
+  saveSessionDismissedPreference,
   resolveBarnabyCssAnimationClass,
   saveBubbleCollapsedPreference,
   saveBubbleOffsetPreference,
@@ -152,6 +154,9 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   );
   const [isCelebrating, setIsCelebrating] = useState(false);
   const [isMinimized, setIsMinimized] = useState<boolean>(() => readMinimizedPreference());
+  const [isSessionDismissed, setIsSessionDismissed] = useState<boolean>(() =>
+    readSessionDismissedPreference()
+  );
   const [isFocusMode, setIsFocusMode] = useState<boolean>(() => getBarnabyFocusMode());
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<BarnabyDrawerTab>('coach');
@@ -520,6 +525,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     try {
       localStorage.setItem(MINIMIZED_STORAGE_KEY, String(nextVal));
     } catch {}
+  }, []);
+
+  // Phase A6: clear dismiss that stays dismissed for the whole session.
+  const dismissForSession = useCallback(() => {
+    setIsSessionDismissed(true);
+    saveSessionDismissedPreference(true);
+    setMicroBubbleText(null);
+    setIsQuickMenuOpen(false);
+    setStopCueSignal((n) => n + 1);
   }, []);
 
   const toggleFocusMode = useCallback((nextVal: boolean) => {
@@ -2635,8 +2649,18 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     syncRootTransform(livePosRef.current.x, livePosRef.current.y);
   }, [drawerClearDx, pos.x, pos.y, syncRootTransform]);
 
-  // Strict unmounting during full-screen CD-IELTS exam overlays, exam routes, or Hidden preference
-  if (globalExamActive || isCdExamRoute || visibility === 'hidden_focus_only') {
+  // Strict unmounting during full-screen CD-IELTS exam overlays, exam routes, or Hidden preference.
+  // Phase A6: also unmount when dismissed for the session, and on Progress
+  // routes where the in-page Barnaby (AITutorWidget) is the single instance.
+  const isProgressRoute =
+    normalizedPath === '/progress' || normalizedPath.startsWith('/progress/');
+  if (
+    globalExamActive ||
+    isCdExamRoute ||
+    visibility === 'hidden_focus_only' ||
+    isSessionDismissed ||
+    isProgressRoute
+  ) {
     return null;
   }
 
@@ -2954,8 +2978,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   toggleFocusMode(true);
                 }}
                 onMinimize={() => {
-                  setIsQuickMenuOpen(false);
-                  toggleMinimized(true);
+                  dismissForSession();
                 }}
               />
             )}
@@ -3153,6 +3176,22 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   hopSignal={hopSignal + affectionSignal}
                   isDragging={isDragging}
                 />
+                {/* Phase A6: always-visible dismiss; stays hidden for the session */}
+                <button
+                  type="button"
+                  data-no-drag="true"
+                  data-testid="floating-barnaby-dismiss"
+                  aria-label="Hide Barnaby for this session"
+                  title="Hide Barnaby for this session"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dismissForSession();
+                  }}
+                  className="absolute -top-1 -right-1 z-30 flex h-6 w-6 items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
 
               {/* Subtle Hover/Focus Utility Strip */}
@@ -3203,10 +3242,9 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   data-testid="floating-barnaby-dock-action"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setIsQuickMenuOpen(false);
-                    toggleMinimized(true);
+                    dismissForSession();
                   }}
-                  aria-label="Minimize Barnaby"
+                  aria-label="Hide Barnaby for this session"
                   className="flex items-center justify-center px-2 py-0.5 rounded-full bg-white/95 dark:bg-[#11201E]/95 border border-[#134E41]/20 dark:border-[#1F8A70]/40 text-[10px] font-medium text-[#566664] dark:text-[#EEF3F1] hover:text-[#134E41] dark:hover:text-[#F59E0B] shadow-xs cursor-pointer"
                 >
                   Hide

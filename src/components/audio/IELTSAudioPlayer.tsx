@@ -211,7 +211,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
               <span className="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-300">
                 {isOfficialActive
-                  ? provenanceBadge || 'Authorized Official Audio'
+                  ? provenanceBadge || 'Practice audio'
                   : provenanceBadge || `Native Speaker: ${activeSpeakerName}`}
               </span>
               {audioId && (
@@ -247,7 +247,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300'
                 : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
             }`}
-            title="Have a legally licensed IELTS official audio file (.mp3/.wav)? Attach it here for authentic playback."
+            title="Own the audio file for this paper (.mp3/.wav)? Attach it here to play it instead."
           >
             {customOfficialFileUrl ? (
               <>
@@ -426,7 +426,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               ? 'Buffering British RP Studio Audio...'
               : state.isPlaying
               ? isOfficialActive
-                ? 'Licensed Official Audio Stream'
+                ? 'Practice audio'
                 : 'Original Practice Audio Stream'
               : 'Audio Engine Ready'
           }

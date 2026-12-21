@@ -19,6 +19,7 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { getStoredSessionToken } from '../../services/authService';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { evaluateSpeakingSession } from '../../services/SpeakingEvaluationService';
+import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import {
   DetailedGrammarError,
   SpeakingAnswerRecord,
@@ -462,6 +463,13 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
 
           const nextOverride: SpeakingAiSummaryOverride = {};
 
+          // Prompt 10: send the actual recorded audio as evidence; without
+          // it the server returns Unassessed and no band is awarded.
+          const bestEvidenceTurn = [...recordedTurnsWithAudio].sort(
+            (a, b) => b.audioBytes - a.audioBytes
+          )[0];
+          const audioEvidence = await audioBlobToEvidence(bestEvidenceTurn?.audioBlob);
+
           const turnPromise = fetch('/api/evaluate-speaking-turn', {
             method: 'POST',
             headers,
@@ -472,7 +480,8 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
               transcript: combinedTranscript,
               durationSec: Math.max(10, totalDuration),
               wordsPerMinute:
-                totalDuration > 0 ? Math.round((wordCount / totalDuration) * 60) : 0
+                totalDuration > 0 ? Math.round((wordCount / totalDuration) * 60) : 0,
+              evidence: audioEvidence || undefined
             })
           })
             .then(async (r) => (r.ok ? r.json() : null))

@@ -28,6 +28,7 @@ import {
 } from '../utils/scorePredictor';
 import { computeDaysInactive } from '../utils/getBarnabyState';
 import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
+import { deriveStreakDays } from '../utils/studentNumbers';
 import { getMistakes } from '../utils/vaultStorage';
 import { getTopWeakness, TOP_WEAKNESS_UPDATED_EVENT } from '../utils/userStorage';
 import {
@@ -520,7 +521,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
-                    {smartBrief.todayReadinessPct}% ready
+                    {smartBrief.todayReadinessPct}% of today's plan done
                   </span>
                   {smartBrief.dueReviewCount > 0 && (
                     <>
@@ -587,7 +588,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             topMistakeTopics={topMistakeTopics}
             todayCompletedTasks={completedTaskIds.length}
             todayTotalTasks={4}
-            streakDays={Math.max(streakState.currentStreak, user?.progress?.streakDays || 0)}
+            streakDays={deriveStreakDays(streakState.currentStreak, user?.progress?.streakDays)}
             onNavigate={onNavigate}
           />
 

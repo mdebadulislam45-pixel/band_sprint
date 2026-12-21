@@ -64,6 +64,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   const [authMode, setAuthMode] = useState<'signin' | 'register'>(initialMode);
   const [isLoading, setIsLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [showLoginInstead, setShowLoginInstead] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
   const [surveyData, setSurveyData] = useState<OnboardingSurveyData | null>(() => loadOnboardingSurvey());
 
@@ -391,13 +392,18 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
     if (isLoading) return;
     setAuthError('');
     setAuthNotice('');
+    setShowLoginInstead(false);
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes('@')) {
       setAuthError('Please enter a valid email address.');
       return;
     }
-    if (!password || password.length < 6) {
+    if (authMode === 'register' && (!password || password.length < 8 || password.length > 128)) {
+      setAuthError('Password must be between 8 and 128 characters long.');
+      return;
+    }
+    if (authMode !== 'register' && (!password || password.length < 6)) {
       setAuthError('Password must be at least 6 characters long.');
       return;
     }
@@ -441,7 +447,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
             } catch (fbErr: any) {
               const fbCode = fbErr?.code || '';
               if (fbCode === 'auth/email-already-in-use') {
-                setAuthError('An account with this email already exists. Switch to Log in below.');
+                setAuthError('This email already has an account — log in instead.');
+                setShowLoginInstead(true);
                 setIsLoading(false);
                 return;
               }
@@ -467,6 +474,9 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
           }
 
           setAuthError(serverRes.error || 'Registration failed. Please check your details.');
+          if (serverRes.errorCode === 'EMAIL_EXISTS') {
+            setShowLoginInstead(true);
+          }
           setIsLoading(false);
           return;
         }
@@ -919,9 +929,22 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                 {step === 1 && (
                   <div className="space-y-4">
                     {authError && (
-                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2" role="alert">
                         <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        <span>{authError}</span>
+                        <span className="flex-1">{authError}</span>
+                        {showLoginInstead && authMode === 'register' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAuthMode('signin');
+                              setAuthError('');
+                              setShowLoginInstead(false);
+                            }}
+                            className="shrink-0 font-bold text-[#0F4C45] underline underline-offset-2 cursor-pointer"
+                          >
+                            Log in
+                          </button>
+                        )}
                       </div>
                     )}
 
@@ -1035,8 +1058,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                             type={showPassword ? 'text' : 'password'}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            placeholder="At least 6 characters"
-                            minLength={6}
+                            placeholder={authMode === 'register' ? 'At least 8 characters' : 'Your password'}
+                            minLength={authMode === 'register' ? 8 : 6}
                             className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#D3DDDA] bg-[#F7F9F8] text-sm text-[#0E1F1E] focus:outline-none focus:border-[#0F4C45] focus:bg-white transition"
                             required
                           />
@@ -1049,6 +1072,11 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                           </button>
                         </div>
+                        {authMode === 'register' && (
+                          <p className="text-[11px] text-[#566664] mt-1.5">
+                            At least 8 characters.
+                          </p>
+                        )}
                       </div>
 
                       {authMode === 'register' && (

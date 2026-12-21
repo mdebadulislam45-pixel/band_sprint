@@ -74,7 +74,7 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
       setAnswers(data.answers || {});
       setQuestions(data.questions || {});
       soundManager.playSuccess();
-      onShowToast?.('Live rubric gates evaluated via gemini-decision-2.');
+      onShowToast?.('Live rubric gates evaluated via BandSprint AI.');
     } catch (err: any) {
       setAnswers(null);
       setErrorMsg(
@@ -126,7 +126,7 @@ export const LiveRubricOverlayPanel: React.FC<LiveRubricOverlayPanelProps> = ({
             Instant Task Response, Register &amp; Cohesion Gates
           </h3>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            Powered by <span className="font-mono">gemini-decision-2</span> for calibrated yes/no rubric checks before you request a full band report.
+            Powered by <span className="font-mono">BandSprint AI</span> for calibrated yes/no rubric checks before you request a full band report.
           </p>
         </div>
 

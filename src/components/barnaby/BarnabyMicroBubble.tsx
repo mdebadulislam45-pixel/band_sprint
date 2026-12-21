@@ -39,6 +39,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
       : { width: 1200, height: 800 }
   );
   const [isDraggingBubble, setIsDraggingBubble] = useState(false);
+  const [isObstructing, setIsObstructing] = useState(false);
 
   const dragRef = useRef({
     active: false,
@@ -82,6 +83,45 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
     dragDx: bubbleDragOffset.dx,
     dragDy: bubbleDragOffset.dy,
   });
+
+  // Phase A6: never cover a button, link, input, price or plan name.
+  // If the bubble would overlap interactive/protected content, it waits
+  // (hidden) until Barnaby moves to a clear spot.
+  useEffect(() => {
+    if (!visible || !text || typeof document === 'undefined') {
+      setIsObstructing(false);
+      return;
+    }
+    const check = () => {
+      const bubbleRect = {
+        left: screenPos.x,
+        top: screenPos.y,
+        right: screenPos.x + size.width,
+        bottom: screenPos.y + size.height,
+      };
+      const protectedEls = document.querySelectorAll<HTMLElement>(
+        'main button, main a[href], main input, main select, main textarea, main [role="button"], [data-barnaby-protect]'
+      );
+      let blocked = false;
+      protectedEls.forEach((el) => {
+        if (blocked) return;
+        if (el.closest('[data-barnaby-overlay="true"]')) return;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return;
+        const overlapX = Math.min(bubbleRect.right, r.right) - Math.max(bubbleRect.left, r.left);
+        const overlapY = Math.min(bubbleRect.bottom, r.bottom) - Math.max(bubbleRect.top, r.top);
+        if (overlapX > 8 && overlapY > 8) blocked = true;
+      });
+      setIsObstructing(blocked);
+    };
+    check();
+    window.addEventListener('scroll', check, { passive: true, capture: true });
+    window.addEventListener('resize', check, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', check, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', check);
+    };
+  }, [visible, text, screenPos.x, screenPos.y, size.width, size.height]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
@@ -136,8 +176,9 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
         transform: `translate3d(${screenPos.x}px, ${screenPos.y}px, 0)`,
         touchAction: 'none',
       }}
-      className={`fixed left-0 top-0 max-w-[calc(100vw-24px)] z-30 transition-opacity duration-200 ease-out ${
-        visible && text
+      data-barnaby-bubble-obstructing={isObstructing ? 'true' : 'false'}
+      className={`fixed left-0 top-0 max-w-[min(248px,calc(100vw-24px))] z-30 transition-opacity duration-200 ease-out ${
+        visible && text && !isObstructing
           ? 'opacity-100 pointer-events-auto'
           : 'opacity-0 pointer-events-none'
       }`}
@@ -149,7 +190,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
           onPointerUp={handlePointerFinish}
           onPointerCancel={handlePointerFinish}
           title="Drag to move message · Click × to collapse"
-          className={`bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-medium px-3 py-2.5 rounded-2xl shadow-lg border border-[#134E41]/18 dark:border-[#1F8A70]/35 max-w-full sm:max-w-[276px] flex flex-col gap-1.5 select-none ${
+          className={`bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-medium px-3 py-2.5 rounded-2xl shadow-lg border border-[#134E41]/18 dark:border-[#1F8A70]/35 max-w-full sm:max-w-[248px] flex flex-col gap-1.5 select-none ${
             isDraggingBubble ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >

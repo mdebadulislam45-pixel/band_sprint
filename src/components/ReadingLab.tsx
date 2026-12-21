@@ -2224,7 +2224,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
               onClick={handleCheckAnswers}
               className="w-full min-h-[46px] py-3.5 px-4 rounded-2xl bg-[#1E3A8A] hover:bg-[#172E6E] text-white font-bold text-xs shadow-sm transition active:scale-95 cursor-pointer"
             >
-              Verify {activePassage.topic} Answers &amp; Log to SM-2 Vault
+              Verify {activePassage.topic} Answers &amp; Log to Vault
             </button>
           </div>
         </div>

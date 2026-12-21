@@ -142,6 +142,51 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
 
   const formattedExamDate = formatExamDateLabel(examDate ?? null);
 
+  // No baseline, no forecast (Phase A1): never invent a starting band.
+  if (currentBand === null) {
+    return (
+      <section
+        data-testid="exam-readiness-curve-card"
+        className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 space-y-3"
+      >
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#566664] dark:text-slate-400">
+          <span className="font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1">
+            <Compass className="w-3.5 h-3.5 text-[#F4A62A]" />
+            <span>Dynamic Exam Runway &amp; Readiness Curve</span>
+          </span>
+        </div>
+        <h3 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
+          Complete a diagnostic or full mock to see your readiness
+        </h3>
+        <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed max-w-2xl">
+          Your exam-day forecast appears here once a 10-minute diagnostic or a full mock
+          establishes your current band — we never guess a starting score.
+          {plan.daysUntilExam !== null
+            ? ` Exam date: ${formattedExamDate} (${plan.daysUntilExam}d left).`
+            : ''}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => onNavigate('/practice/mock-tests')}
+            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <span>Take the diagnostic or a full mock</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenBandModal}
+            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <Calendar className="w-3.5 h-3.5 text-[#F4A62A]" />
+            <span>{plan.daysUntilExam !== null ? 'Update Exam Date' : 'Set Exam Date'}</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       data-testid="exam-readiness-curve-card"
@@ -166,6 +211,12 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
           </h3>
           <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed max-w-2xl">
             {plan.strategyNote}
+          </p>
+          <p className="text-[11px] text-[#566664] dark:text-slate-400">
+            Forecast basis: current Band {currentBand.toFixed(1)} → target Band{' '}
+            {targetBand.toFixed(1)}
+            {plan.daysUntilExam !== null ? ` over ${plan.daysUntilExam} days` : ' over 30 days'}.
+            Estimate only — not a guaranteed result.
           </p>
         </div>
 

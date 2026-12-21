@@ -299,7 +299,7 @@ export const Task1VisualPromptStudio: React.FC<Task1VisualPromptStudioProps> = (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#566664] dark:text-slate-400">
-              Interactive Recharts Data Visual (% of Total Electricity)
+              Interactive data visual (% of Total Electricity)
             </span>
             <div className="inline-flex rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] p-0.5 text-[11px] font-bold">
               <button

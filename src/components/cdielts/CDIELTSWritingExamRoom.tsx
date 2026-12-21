@@ -69,6 +69,7 @@ import {
 import { WritingBandDiffStudio } from '../writing/WritingBandDiffStudio';
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
+import { resolveWritingDefaultFormat } from '../../utils/trackDefaultSet';
 import {
   auditAndFixSentenceAllErrors,
   normalizeLineByLineCorrections,
@@ -1086,8 +1087,16 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         };
       }
     }
-    const baseFormat: WritingExamFormat =
-      savedDraft?.examFormat || initialFormat || 'Academic';
+    // Track-correct default (Phase A2): a stale saved format must not
+    // preselect the wrong module; a draft with real writing is protected.
+    const baseFormat: WritingExamFormat = resolveWritingDefaultFormat({
+      initialFormat: initialFormat || null,
+      savedDraftFormat: savedDraft?.examFormat || null,
+      hasSavedDraftText: Boolean(
+        savedDraft?.task1Text?.trim() || savedDraft?.task2Text?.trim()
+      ),
+      track: activeUser?.progress?.intendedFormat || null
+    });
     const task2Res = resolveWritingTaskDraft({
       taskType: 2,
       initialText: initialTask === 2 ? initialText : undefined,
@@ -1145,7 +1154,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
       task1Res,
       task2Res
     };
-  }, [customPilotSet, initialSetId, initialFormat, initialTask, initialText, initialPrompt, savedDraft, savedLabDrafts, allStandardSets]);
+  }, [customPilotSet, initialSetId, initialFormat, initialTask, initialText, initialPrompt, savedDraft, savedLabDrafts, allStandardSets, activeUser?.progress?.intendedFormat]);
 
   const [examFormat, setExamFormat] = useState<WritingExamFormat>(
     () => resolvedInitialState.format

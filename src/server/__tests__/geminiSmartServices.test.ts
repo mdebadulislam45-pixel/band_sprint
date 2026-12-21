@@ -113,5 +113,5 @@ test('all 4 smart Gemini UI panels render cleanly in SSR', () => {
   assert.match(html1, /gemini-4-live/);
   assert.match(html2, /Interactions API/);
   assert.match(html3, /gemini-4-live-translate/);
-  assert.match(html4, /gemini-decision-2/);
+  assert.match(html4, /BandSprint AI/);
 });

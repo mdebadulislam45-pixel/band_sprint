@@ -51,6 +51,7 @@ import { ExaminerHumanoidCanvas } from '../speaking/ExaminerHumanoidCanvas';
 import { SpeakingResultsBreakdown } from '../speaking/SpeakingResultsBreakdown';
 import { buildEnrichedSpeakingResults } from '../../utils/speakingResultsFeedback';
 import { evaluateSpeakingSession } from '../../services/SpeakingEvaluationService';
+import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import { buildSpeakingAnswerRecord } from '../../utils/speakingModeContent';
 
 interface CDIELTSSpeakingSuiteProps {
@@ -590,6 +591,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recognitionRef = useRef<any>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+  const recordedBlobRef = useRef<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [capturedAudioBytes, setCapturedAudioBytes] = useState<number>(0);
   const [capturedAudioStage, setCapturedAudioStage] = useState<SpeakingStage | null>(null);
@@ -799,6 +801,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
         const mimeType = recorder.mimeType || 'audio/webm';
         const blob = new Blob(recordedChunksRef.current, { type: mimeType });
         if (blob.size > 0) {
+          recordedBlobRef.current = blob;
           const url = URL.createObjectURL(blob);
           setAudioUrl(url);
           setCapturedAudioBytes(blob.size);
@@ -878,7 +881,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     setIsExaminerSpeaking(false);
     setStage('result');
 
-    const combinedText = (spokenTranscript || candidateNotes || '').trim();
+    // Prompt 10: typed candidate notes are an unscored aid and must never
+    // be submitted for a Speaking band — only the spoken transcript counts.
+    const combinedText = (spokenTranscript || '').trim();
     const words = combinedText ? combinedText.split(/\s+/).filter(Boolean).length : 0;
 
     if (words < 5) {
@@ -894,6 +899,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       const durationSec = Math.max(10, 120 - speakSecondsLeft);
       const wordsPerMinute = Math.round((words / durationSec) * 60);
 
+      const audioEvidence = await audioBlobToEvidence(recordedBlobRef.current);
       const res = await fetch('/api/evaluate-speaking-turn', {
         method: 'POST',
         headers,
@@ -903,7 +909,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
           cueCardBulletPoints: part2CueCard.cues,
           transcript: combinedText,
           durationSec,
-          wordsPerMinute
+          wordsPerMinute,
+          evidence: audioEvidence || undefined
         })
       });
 
@@ -1899,7 +1906,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5 opacity-70" />
-                    <span>Candidate Note Sheet (keywords &amp; bullet points)</span>
+                    <span>Candidate Note Sheet (keywords &amp; bullet points — not scored)</span>
                   </label>
                   <textarea
                     value={candidateNotes}

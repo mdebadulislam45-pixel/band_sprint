@@ -1604,7 +1604,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
     setSavedErrorIds((prev) => ({ ...prev, [err.id]: true }));
     soundManager.playSuccess();
     if (onShowToast) {
-      onShowToast('Saved spoken grammar correction to your SM-2 Mistake Vault!');
+      onShowToast('Saved spoken grammar correction to your Mistake Vault!');
     }
   };
 

@@ -106,7 +106,10 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
       }
 
       try {
-        const result = await requestSmartCoachBrief(
+        // Hard cap (Phase A4): never sit disabled on "Analysing..." — after
+        // 15s show a plain fallback with Retry instead.
+        const result = await Promise.race([
+          requestSmartCoachBrief(
           {
             candidateName,
             examTrack,
@@ -122,8 +125,20 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
             focusMode: mode,
             customQuestion: cleanQuestion || undefined
           },
-          controller.signal
-        );
+            controller.signal
+          ),
+          new Promise<never>((_, reject) =>
+            window.setTimeout(
+              () =>
+                reject(
+                  new Error(
+                    'Coach is taking longer than usual. Check your connection and tap Try Again — your plan from your last session is unchanged.'
+                  )
+                ),
+              15_000
+            )
+          )
+        ]);
         if (isMountedRef.current && reqId === requestIdRef.current) {
           setBrief(result);
         }

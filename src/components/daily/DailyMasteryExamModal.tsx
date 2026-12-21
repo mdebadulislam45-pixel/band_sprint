@@ -218,7 +218,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
       estimatedBand: summary.estimatedBand
     });
 
-    // Keep Mistake Vault SM-2 intervals synced bidirectionally
+    // Keep Mistake Vault intervals synced bidirectionally
     for (const qId of missedIds) {
       if (qId.startsWith('vault_')) {
         recordSM2Review(qId.slice(6), 1);
