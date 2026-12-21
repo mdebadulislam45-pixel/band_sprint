@@ -160,7 +160,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
             onClick={onPreviewExamRoom}
             className={`font-semibold text-[#0F4C45] hover:underline underline-offset-4 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${focusRing}`}
           >
-            <span>Open full exam simulator</span>
+            <span>Preview a full mock test</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -257,7 +257,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                   )}
 
                   <p className="text-xs text-[#566664] leading-relaxed">
-                    Local heuristic preview for instant testing. Inside your free account, AI Writing Lab evaluates full Task 1 &amp; Task 2 essays with line-by-line grammar corrections and Band 9 rewrites.
+                    Local heuristic preview for instant testing. Inside your free account, AI Writing evaluates full Task 1 &amp; Task 2 essays with line-by-line grammar corrections and Band 9 rewrites.
                   </p>
                 </div>
 
@@ -300,10 +300,10 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
 
                   <button
                     type="button"
-                    onClick={() => onStartFree('/practice/writing')}
+                    onClick={() => onStartFree('/learn/diagnostic')}
                     className={`min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${focusRing}`}
                   >
-                    <span>Get 1 free full AI essay evaluation daily</span>
+                    <span>Start free diagnostic</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>

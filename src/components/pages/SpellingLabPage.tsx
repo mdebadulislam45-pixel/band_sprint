@@ -648,7 +648,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
       soundManager.playSuccess();
       onShowToast(`Correct — "${currentWord.word}"`);
       triggerBarnabyPerformanceReaction({
-        lab: 'Spelling Lab',
+        lab: 'Spelling',
         outcome: nextStreak >= 3 ? 'streak' : 'correct',
         streakCount: nextStreak,
         detailText:
@@ -663,7 +663,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
       soundManager.playBeep(350, 0.08);
       onShowToast(`Review the spelling of "${currentWord.word}".`);
       triggerBarnabyPerformanceReaction({
-        lab: 'Spelling Lab',
+        lab: 'Spelling',
         outcome: 'wrong',
         brokenStreak,
         detailText:
@@ -1349,7 +1349,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                     setShowHint(willOpen);
                     if (willOpen && currentWord) {
                       triggerBarnabyPerformanceReaction({
-                        lab: 'Spelling Lab',
+                        lab: 'Spelling',
                         outcome: 'hint',
                         detailText: `Inspecting clue: ${currentWord.hint}`
                       });

@@ -147,7 +147,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="space-y-1.5">
                 <h3 className="font-bold text-slate-900 dark:text-white text-sm">1. Audio Recordings & Voice Data</h3>
                 <p>
-                  Microphone input captured during Speaking Lab simulations is processed in real-time strictly for pronunciation analysis and syllable stress calibration. Voice audio streams are never sold to data brokers or used to train third-party advertising algorithms.
+                  Microphone input captured during Speaking simulations is processed in real-time strictly for pronunciation analysis and syllable stress calibration. Voice audio streams are never sold to data brokers or used to train third-party advertising algorithms.
                 </p>
               </div>
 
@@ -217,7 +217,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-3">
                 <div className="flex items-center gap-2">
                   <Building className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <span className="font-black text-slate-900 dark:text-white text-sm">BandSprint Academic Hub</span>
+                  <span className="font-black text-slate-900 dark:text-white text-sm">BandSprint</span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300">
                   Dedicated candidate support for test-takers across Bangladesh, South Asia, and global international study applicants.

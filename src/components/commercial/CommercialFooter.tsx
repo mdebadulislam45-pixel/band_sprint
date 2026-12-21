@@ -67,7 +67,7 @@ export const CommercialFooter: React.FC<CommercialFooterProps> = ({
                   }}
                   className="hover:text-blue-600 dark:hover:text-blue-400 transition"
                 >
-                  Realistic Listening Lab
+                  Realistic Listening
                 </button>
               </li>
               <li>
@@ -103,7 +103,7 @@ export const CommercialFooter: React.FC<CommercialFooterProps> = ({
                   }}
                   className="hover:text-blue-600 dark:hover:text-blue-400 transition"
                 >
-                  Academic Reading Lab
+                  Academic Reading
                 </button>
               </li>
               <li>

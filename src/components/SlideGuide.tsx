@@ -125,7 +125,7 @@ export const SlideGuide: React.FC<SlideGuideProps> = ({ onNavigate }) => {
                   onClick={() => onNavigate('listening')}
                   className="mt-4 text-xs font-bold text-blue-700 flex items-center gap-1 hover:underline"
                 >
-                  Enter Listening Lab <ArrowRight className="w-3.5 h-3.5" />
+                  Enter Listening <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
@@ -142,7 +142,7 @@ export const SlideGuide: React.FC<SlideGuideProps> = ({ onNavigate }) => {
                   onClick={() => onNavigate('reading')}
                   className="mt-4 text-xs font-bold text-emerald-700 flex items-center gap-1 hover:underline"
                 >
-                  Enter Reading Lab <ArrowRight className="w-3.5 h-3.5" />
+                  Enter Reading <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 

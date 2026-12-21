@@ -272,7 +272,7 @@ export const QuestionHistoryPage: React.FC<QuestionHistoryPageProps> = ({
             <Archive className="w-10 h-10 text-slate-300 mx-auto" />
             <h4 className="text-sm font-bold text-slate-700">No Historical Question Attempts Found</h4>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              Answer practice questions in Listening Lab, Speaking Studio, or Reading Lab. Every attempt is logged here with full Practice diagnostics.
+              Answer practice questions in Listening, Speaking Studio, or Reading. Every attempt is logged here with full Practice diagnostics.
             </p>
             <button
               onClick={() => onNavigate('listening')}

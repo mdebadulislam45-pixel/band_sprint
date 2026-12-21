@@ -464,17 +464,6 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
             )}
           </button>
 
-          <button
-            type="button"
-            data-testid="reading-open-papers-10-21-btn"
-            onClick={() => {
-              setPickedPaper10to21(null);
-              setShowPapers10to21(true);
-            }}
-            className="px-2.5 py-1.5 rounded-lg bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
-          >
-            Practice papers (Timed)
-          </button>
 
           <button
             type="button"

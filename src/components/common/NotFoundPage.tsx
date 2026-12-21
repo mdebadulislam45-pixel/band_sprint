@@ -41,7 +41,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
           className="min-h-[44px] w-full sm:w-auto px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs shadow-sm transition flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           <Home className="w-4 h-4" />
-          <span>Return to Home Hub</span>
+          <span>Return to Home</span>
         </button>
 
         <button

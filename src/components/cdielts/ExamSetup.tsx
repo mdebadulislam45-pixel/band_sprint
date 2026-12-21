@@ -139,7 +139,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#0F4C45] dark:text-[#4DB6A4]">
-              BandSprint Exam Room
+              Full Mock Tests
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">Set up your exam — then Barnaby guides you through it</div>
           </div>

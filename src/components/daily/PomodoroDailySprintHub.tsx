@@ -1866,7 +1866,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             </motion.div>
 
             <div className="relative z-10 text-center text-[11px] font-mono text-[#EEF3F1]/40">
-              Press Esc anytime to return to your Daily Sprint Hub
+              Press Esc anytime to return to your Daily Sprint
             </div>
           </motion.div>
         )}

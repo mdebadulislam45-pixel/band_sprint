@@ -170,7 +170,7 @@ export const CuteChubbyExaminerAvatar: React.FC<CuteChubbyExaminerAvatarProps> =
   mouthOpenness = 0,
   candidateVolumeRms = 0,
   examinerName,
-  activePartLabel = 'IELTS Speaking Studio',
+  activePartLabel = 'IELTS Speaking',
   compact = false,
   allowCompanionSelection = false,
   showPersonaSwitcher = false,

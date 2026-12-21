@@ -162,7 +162,7 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
     );
   }
   priorities.push(
-    `Master 15–20 words/day in the 683-Word Listening Spelling Lab (currently ${spelling.masteredWords.length}/${TOTAL_SPELLING_WORDS} mastered).`
+    `Master 15–20 words/day in the 683-Word Listening Spelling (currently ${spelling.masteredWords.length}/${TOTAL_SPELLING_WORDS} mastered).`
   );
   priorities.push(
     `Complete 1 timed full or single-skill CD-IELTS mock simulation this week and review the Side-by-Side Band 8.5+ Writing Diff.`
@@ -413,7 +413,7 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
             </div>
           </div>
 
-          {/* Study Health: Mistake Vault & 683-Word Spelling Lab */}
+          {/* Study Health: Mistake Vault & 683-Word Spelling */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="p-3.5 rounded-xl bg-[#F7F9F8] border border-[#D3DDDA] space-y-1">
               <div className="text-[10px] font-mono uppercase text-[#566664] flex items-center gap-1">
@@ -431,7 +431,7 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
             <div className="p-3.5 rounded-xl bg-[#F7F9F8] border border-[#D3DDDA] space-y-1">
               <div className="text-[10px] font-mono uppercase text-[#566664] flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5 text-[#0F4C45]" />
-                <span>Listening Spelling Lab</span>
+                <span>Listening Spelling</span>
               </div>
               <div className="font-mono text-lg font-bold text-[#0E1F1E] tabular-nums">
                 {spelling.masteredWords.length} / {TOTAL_SPELLING_WORDS} words

@@ -232,8 +232,21 @@ export const CSP_REPORT_ONLY_POLICY = [
 ].join('; ');
 
 app.use((req, res, next) => {
+  // Explicit production security headers (Phase C3). Set here as well as via
+  // helmet defaults so they do not silently depend on helmet's defaults.
+  // CSP stays Report-Only below; flipping it to enforcing is a separate
+  // owner decision (ENFORCE_CSP env var), not changed here.
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Mic/camera stay available to the app itself (Speaking recording, avatar);
+  // everything else sensitive is off. Payment is left unrestricted for the
+  // existing billing integration.
+  res.setHeader(
+    'Permissions-Policy',
+    'camera=(self), microphone=(self), geolocation=(), usb=(), bluetooth=(), serial=()'
+  );
   const cspHeaderName = process.env.ENFORCE_CSP === 'true'
     ? 'Content-Security-Policy'
     : 'Content-Security-Policy-Report-Only';
@@ -461,7 +474,17 @@ interface AudioMemoryCacheEntry {
   fallbackStatus?: ServerTtsFallbackStatus;
   failureCategory?: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout';
   vocalCalibrationVersion?: string;
+  /** When this entry was stored; bounds short-TTL degraded-fallback reuse. */
+  storedAt?: number;
 }
+
+/**
+ * Degraded fallback audio is never written to the canonical disk cache (the
+ * preferred voice must be able to recover), but replaying a section within
+ * this window reuses the in-memory copy instead of regenerating it.
+ * Telemetry stays truthful: cached degraded audio is still labelled degraded.
+ */
+export const DEGRADED_AUDIO_CACHE_TTL_MS = 10 * 60 * 1000;
 
 const MAX_AUDIO_CACHE_ENTRIES = 120;
 const MAX_AUDIO_CACHE_BYTES = 40 * 1024 * 1024; // 40 MB
@@ -2982,7 +3005,11 @@ export async function getOrGenerateAudio(
     const hit = audioMemoryCache.get(hash)!;
     const isDegraded = hit.providerUsed === 'translate-tts-fallback' || hit.fallbackStatus === 'degraded-translate-fallback';
     const isLegacy = hit.vocalCalibrationVersion !== STUDIO_MASTERING_VERSION;
-    if (!isDegraded && !isLegacy) {
+    const degradedWithinTtl =
+      isDegraded &&
+      typeof hit.storedAt === 'number' &&
+      Date.now() - hit.storedAt < DEGRADED_AUDIO_CACHE_TTL_MS;
+    if ((!isDegraded || degradedWithinTtl) && !isLegacy) {
       // Refresh LRU insertion order
       setAudioMemoryCache(hash, hit);
       return computeMeta(
@@ -3089,6 +3116,21 @@ export async function getOrGenerateAudio(
       const isDegradedResult =
         synthResult.providerUsed === 'translate-tts-fallback' ||
         synthResult.fallbackStatus === 'degraded-translate-fallback';
+
+      if (isDegradedResult) {
+        // Memory-only, short-TTL reuse so section replays do not regenerate
+        // degraded audio; never written to the canonical disk cache.
+        setAudioMemoryCache(hash, {
+          buffer: synthResult.buffer,
+          mimeType: 'audio/mpeg',
+          providerUsed: synthResult.providerUsed,
+          actualVoiceId: finalActualVoiceId,
+          fallbackStatus: synthResult.fallbackStatus,
+          failureCategory: synthResult.failureCategory,
+          vocalCalibrationVersion: STUDIO_MASTERING_VERSION,
+          storedAt: Date.now()
+        });
+      }
 
       // Never store or serve degraded Translate TTS fallback audio as canonical neural cache
       if (!isDegradedResult) {
@@ -7093,6 +7135,39 @@ async function startServer() {
       return res.sendFile(targetPath);
     }
     return res.status(404).send('sitemap.xml not found');
+  });
+
+  // Legacy well-known paths browsers/tools request directly. Without these
+  // they fall through to the SPA shell and return HTML. /favicon.ico serves
+  // the existing PNG app icon (browsers accept PNG at the .ico path; no
+  // binary .ico needs to live in the repo); /manifest.json serves the same
+  // manifest as /manifest.webmanifest (single source, no duplicate file).
+  app.get('/favicon.ico', (_req, res) => {
+    const candidates = [
+      path.resolve(process.cwd(), 'dist', 'icon-192.png'),
+      path.resolve(process.cwd(), 'public', 'icon-192.png')
+    ];
+    const targetPath = candidates.find((c) => fs.existsSync(c));
+    if (targetPath) {
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(targetPath);
+    }
+    return res.status(404).send('favicon.ico not found');
+  });
+
+  app.get('/manifest.json', (_req, res) => {
+    const candidates = [
+      path.resolve(process.cwd(), 'dist', 'manifest.webmanifest'),
+      path.resolve(process.cwd(), 'public', 'manifest.webmanifest')
+    ];
+    const targetPath = candidates.find((c) => fs.existsSync(c));
+    if (targetPath) {
+      res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(targetPath);
+    }
+    return res.status(404).send('manifest.json not found');
   });
 
   app.get('/robots.txt', (_req, res) => {

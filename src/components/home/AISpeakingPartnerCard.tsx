@@ -261,7 +261,7 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
             onClick={() => handleEnterStudio(activePersona)}
             className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs shadow-xs transition flex items-center gap-2 cursor-pointer whitespace-nowrap"
           >
-            <span>Enter Speaking Studio</span>
+            <span>Start Speaking Practice</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>

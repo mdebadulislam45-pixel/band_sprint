@@ -323,7 +323,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
           {/* Left: Greeting + Next Best Action */}
           <div className="space-y-3 max-w-2xl">
             <p className="text-xs font-medium text-[#EEF3F1]/80">
-              {intendedFormat} Track · Daily Command Center
+              {intendedFormat} Track · Today’s plan
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
               Welcome back, {sanitizedFirstName}
@@ -495,7 +495,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 }}
                 className="group flex flex-col items-center gap-1 shrink-0 cursor-pointer rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] focus-visible:ring-offset-2"
                 title="Tap to practise Daily IELTS Sprint"
-                aria-label="Open Daily Sprint Hub"
+                aria-label="Open Daily Sprint"
               >
                 <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-[#1F8A70]/40 bg-[#0F4C45] shadow-xs group-hover:-translate-y-0.5 group-hover:scale-[1.03] group-hover:shadow-md transition-all duration-200 motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100">
                   <img
@@ -513,7 +513,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono text-[#566664] dark:text-slate-400">
                   <span className="font-bold uppercase tracking-wide text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1">
                     <Flame className="w-3 h-3 text-[#F4A62A]" />
-                    <span>Smart Pomodoro Hub</span>
+                    <span>Pomodoro timer</span>
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">

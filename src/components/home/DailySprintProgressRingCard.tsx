@@ -153,7 +153,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
     [streakState]
   );
 
-  // Auto-detect organic completion from Daily Sprint Hub activity too
+  // Auto-detect organic completion from Daily Sprint activity too
   const effectiveCompletedSet = useMemo(() => {
     const set = new Set<string>(completedMissionIds);
     if (
@@ -288,7 +288,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
             }}
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
           >
-            <span>Open Sprint Hub</span>
+            <span>Open Daily Sprint</span>
             <ArrowUpRight className="w-3.5 h-3.5 text-[#F4A62A]" />
           </button>
         )}

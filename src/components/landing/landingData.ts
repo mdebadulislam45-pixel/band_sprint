@@ -101,7 +101,7 @@ export function evaluateWritingParagraphLive(text: string) {
 
   let summary = '';
   if (overall >= 7.5) {
-    summary = 'Strong lexical precision and organic cohesion. Inside BandSprint Writing Lab, AI evaluation also checks full essay structure, thesis consistency, and exact sentence rewrites.';
+    summary = 'Strong lexical precision and organic cohesion. Inside BandSprint Writing, AI evaluation also checks full essay structure, thesis consistency, and exact sentence rewrites.';
   } else if (mechanicalLinkers.length > 0) {
     summary = `Detected mechanical enumerators (${mechanicalLinkers.join(', ')}). Replacing them with causal subordination ("thereby", "whereas") typically lifts Coherence & Cohesion above Band 6.5.`;
   } else if (words < 25) {
@@ -152,7 +152,7 @@ export const FAQ_ITEMS = [
   {
     question: 'What is included in the free BandSprint account?',
     answer:
-      'Candidate Free (৳0 BDT) includes the 10-minute 4-skill diagnostic test, a personalised daily study plan, 5 full original mock tests, the full Learn hub (Vocabulary with বাংলা meanings, Grammar Lab, Idioms & Phrases, Collocations, Spelling Lab, Bangla IELTS Guide, Beginner 101), 2 AI Speaking evaluations per day, and 1 AI Writing evaluation per day.'
+      'Candidate Free (৳0 BDT) includes the 10-minute 4-skill diagnostic test, a personalised daily study plan, 5 full original mock tests, the full Learn library (Vocabulary with বাংলা meanings, Grammar, Idioms & Phrases, Collocations, Spelling, Bangla IELTS Guide, Beginner 101), 2 AI Speaking evaluations per day, and 1 AI Writing evaluation per day.'
   },
   {
     question: 'Does BandSprint support both Academic and General Training formats?',

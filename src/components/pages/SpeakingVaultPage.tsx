@@ -126,7 +126,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
           <span>Back</span>
         </button>
 
-        {/* Clean 2-Tab Switcher: Interactive Shadowing Studio vs Band 9 Model Audio Vault */}
+        {/* Clean 2-Tab Switcher: Interactive Shadowing vs Band 9 Model Audio Vault */}
         <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330]">
           <button
             type="button"
@@ -143,7 +143,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
             }`}
           >
             <Headphones className="w-4 h-4" />
-            <span>Interactive Shadowing Studio</span>
+            <span>Interactive Shadowing</span>
           </button>
 
           <button

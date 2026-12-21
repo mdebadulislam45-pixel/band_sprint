@@ -292,17 +292,18 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               </h1>
 
               <p className="text-[#566664] text-base sm:text-lg leading-relaxed max-w-xl">
-                Take a real 10-minute diagnostic across Listening, Reading, Writing, and Speaking. Get a study plan built around your weakest skill, then practise daily with rubric feedback and বাংলা trap explanations.
+                Create a free account, then take a real 10-minute diagnostic across Listening, Reading, Writing, and Speaking. Get a study plan built around your weakest skill, then practise daily with rubric feedback and বাংলা trap explanations.
               </p>
 
               {/* Primary & Secondary CTAs */}
               <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 max-w-xl">
                 <button
                   type="button"
-                  onClick={() => handleStartFreeClick('/')}
+                  data-testid="landing-primary-cta"
+                  onClick={() => handleStartFreeClick('/learn/diagnostic')}
                   className={`min-h-[52px] px-6 py-3.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-sm sm:text-base transition-colors flex items-center justify-center gap-2.5 whitespace-nowrap cursor-pointer ${focusRing}`}
                 >
-                  <span>Create my free account</span>
+                  <span>Start free diagnostic</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
 
@@ -319,16 +320,6 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 <p className="text-sm text-[#0E1F1E]">
                   <span className="font-semibold text-[#0F4C45]">Free — no card needed:</span>{' '}
                   5 full mock tests, 10-minute diagnostic, 2 AI Speaking + 1 AI Writing evaluation every day.
-                </p>
-                <p className="text-xs sm:text-sm text-[#566664]">
-                  <button
-                    type="button"
-                    onClick={() => handleStartFreeClick('/learn/diagnostic')}
-                    className={`font-semibold text-[#0F4C45] hover:underline underline-offset-4 cursor-pointer ${focusRing}`}
-                  >
-                    Take the free 10-minute diagnostic →
-                  </button>{' '}
-                  Start with your real baseline across all four skills instead of guessing what to study.
                 </p>
               </div>
 
@@ -499,7 +490,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     onClick={handleLockPlannerAndStart}
                     className={`min-h-[46px] w-full px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${focusRing}`}
                   >
-                    <span>Lock in this plan with 10-min diagnostic</span>
+                    <span>Start free diagnostic with this plan</span>
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
                   <p className="text-[11px] text-[#566664] text-center">
@@ -559,24 +550,18 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   title: 'Take the 10-minute diagnostic',
                   description:
                     'A real mini-test across Listening, Reading, Writing, and Speaking — not a personality quiz. Pinpoint your baseline band and weakest skill immediately.',
-                  action: 'Start the diagnostic free',
-                  onAction: () => handleStartFreeClick('/learn/diagnostic')
                 },
                 {
                   step: '02.',
                   title: 'Follow your personal study plan',
                   description:
                     'BandSprint allocates your daily study minutes around your target band, exam date, and weakest skill — with clear daily checklists you can finish on mobile or laptop.',
-                  action: 'Build my study plan',
-                  onAction: () => handleStartFreeClick('/learn/study-plan')
                 },
                 {
                   step: '03.',
                   title: 'Practice & fix mistakes with AI feedback',
                   description:
                     'Sit 5 full original mock tests, get 4-criteria Writing and Speaking evaluations every day, and review logged errors in your Mistake Vault.',
-                  action: 'Try the feedback demo',
-                  onAction: undefined
                 }
               ].map((item) => (
                 <div
@@ -590,24 +575,6 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     <h3 className="font-display text-lg font-bold text-[#0E1F1E]">{item.title}</h3>
                     <p className="text-sm text-[#566664] leading-relaxed">{item.description}</p>
                   </div>
-                  {item.onAction ? (
-                    <button
-                      type="button"
-                      onClick={item.onAction}
-                      className={`inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F4C45] hover:underline underline-offset-4 self-start cursor-pointer ${focusRing}`}
-                    >
-                      <span>{item.action}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <a
-                      href="#practice"
-                      className={`inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F4C45] hover:underline underline-offset-4 self-start ${focusRing}`}
-                    >
-                      <span>{item.action}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </a>
-                  )}
                 </div>
               ))}
             </div>
@@ -628,14 +595,6 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   Learn the method before you sit the timer
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => handleStartFreeClick('/learn')}
-                className={`min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors inline-flex items-center gap-2 whitespace-nowrap self-start md:self-auto cursor-pointer ${focusRing}`}
-              >
-                <span>Open the free library</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
@@ -646,14 +605,14 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     B1–C2 Lexicon · English &amp; বাংলা
                   </p>
                   <h3 className="font-display text-xl sm:text-2xl font-bold">
-                    Vocabulary Decks, Idioms &amp; Spelling Lab
+                    Vocabularys, Idioms &amp; Spelling
                   </h3>
                   <p className="text-sm text-[#EEF3F1]/85 leading-relaxed max-w-xl">
                     Over 1,000 academic words, B2–C2 speaking idioms with clear Writing usage warnings, and British pronunciation audio — paired with natural বাংলা meanings so you remember nuance, not just translations.
                   </p>
                 </div>
                 <div className="pt-3 border-t border-white/15 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#EEF3F1]/90 font-medium">
-                  <span>B2–C2 Idioms Lab</span>
+                  <span>B2–C2 Idioms</span>
                   <span>Topic Collocations</span>
                   <span>Spelling Trap Drills</span>
                 </div>
@@ -663,7 +622,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               <div className="md:col-span-5 p-6 sm:p-7 rounded-2xl bg-[#F7F9F8] border border-[#D3DDDA] flex flex-col justify-between gap-4">
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-[#0F4C45]">Writing &amp; Speaking Mechanics</p>
-                  <h3 className="font-display text-xl font-bold text-[#0E1F1E]">Grammar Lab</h3>
+                  <h3 className="font-display text-xl font-bold text-[#0E1F1E]">Grammar</h3>
                   <p className="text-sm text-[#566664] leading-relaxed">
                     Targeted structures that actually raise Grammatical Range &amp; Accuracy: inversion, relative clauses, conditionals, and article fixes for common South Asian error patterns.
                   </p>
@@ -721,14 +680,6 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   Everything a coaching center promises — without the ৳20,000 fee or 5-day wait
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => handleStartFreeClick('/')}
-                className={`min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors inline-flex items-center gap-2 whitespace-nowrap self-start md:self-auto cursor-pointer ${focusRing}`}
-              >
-                <span>Build my personal study plan (60 sec)</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
             </div>
 
             <div className="rounded-2xl bg-white border border-[#D3DDDA] overflow-hidden">
@@ -791,7 +742,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     {[
                       '10-minute 4-skill diagnostic & personal study plan',
                       '5 full original mock tests (Listening & Reading)',
-                      'Full Learn Hub (Vocabulary, Grammar, Idioms, বাংলা Guide)',
+                      'Full Learn library (Vocabulary, Grammar, Idioms, বাংলা Guide)',
                       '2 AI Speaking evaluations per day',
                       '1 AI Writing evaluation per day'
                     ].map((feat) => (
@@ -804,10 +755,10 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleStartFreeClick('/')}
+                  onClick={() => handleStartFreeClick('/learn/diagnostic')}
                   className={`relative z-10 min-h-[48px] w-full rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors cursor-pointer ${focusRing}`}
                 >
-                  Create my free account
+                  Start free diagnostic
                 </button>
               </div>
 

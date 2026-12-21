@@ -11,8 +11,6 @@ import {
   LogOut,
   User as UserIcon,
   Target,
-  Flame,
-  BookmarkCheck,
   Maximize2,
   Minimize2
 } from 'lucide-react';
@@ -32,11 +30,9 @@ export interface AppHeaderProps {
   isFullScreenSection?: boolean;
   backLabel?: string;
   onOpenSearch: () => void;
-  onOpenVault: () => void;
   onOpenProfile: () => void;
   onSignOut?: () => void;
   onOpenMobileMenu?: () => void;
-  mistakeCount: number;
   user: UserProfile | null;
   streakDays?: number;
   examMode?: 'Academic' | 'General Training';
@@ -51,11 +47,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   isFullScreenSection = false,
   backLabel,
   onOpenSearch,
-  onOpenVault,
   onOpenProfile,
   onSignOut,
   onOpenMobileMenu,
-  mistakeCount,
   user,
   examMode: propExamMode,
   onExamModeChange
@@ -139,33 +133,33 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   const getPageTitle = (page: string): string => {
     const clean = page.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
-    if (clean === '/' || clean === '/home') return 'Command Center';
-    if (clean === '/practice') return 'Practice Hub';
+    if (clean === '/' || clean === '/home') return 'Home';
+    if (clean === '/practice') return 'Practice';
     if (clean === '/practice/listening') return 'Listening';
     if (clean === '/practice/listening/exam') return 'CD Exam Mock Test';
     if (clean === '/practice/listening/practice') return 'Listening Practice';
     if (clean === '/practice/reading') return 'Reading';
     if (clean === '/practice/reading/exam') return 'Reading · CD Exam Mock Test';
     if (clean === '/practice/reading/practice') return 'Reading Practice';
-    if (clean === '/practice/writing') return 'Writing Lab';
+    if (clean === '/practice/writing') return 'Writing';
     if (clean === '/practice/speaking') return 'Speaking';
     if (clean === '/practice/speaking/exam') return 'Speaking · CD Exam Mock Test';
     if (clean === '/practice/speaking/practice') return 'Speaking Practice';
-    if (clean === '/practice/mock-tests') return 'Mock Tests & Exam Room';
+    if (clean === '/practice/mock-tests') return 'Full Mock Tests';
     if (clean === '/practice/question-bank') return 'Question Bank';
-    if (clean === '/practice/sprint') return 'Pomodoro & Daily Sprint';
-    if (clean === '/practice/speed-reading') return 'Speed Reading Lab';
-    if (clean === '/practice/ai-tools') return 'AI Tools';
-    if (clean === '/learn') return 'Learning Library';
-    if (clean === '/learn/daily-sprint') return 'Pomodoro & Daily Sprint';
-    if (clean === '/learn/diagnostic') return 'Diagnostic Test';
+    if (clean === '/practice/sprint') return 'Daily Sprint';
+    if (clean === '/practice/speed-reading') return 'Speed Reading';
+    if (clean === '/practice/ai-tools') return 'AI Coach';
+    if (clean === '/learn') return 'Learn';
+    if (clean === '/learn/daily-sprint') return 'Daily Sprint';
+    if (clean === '/learn/diagnostic') return '10-Minute Diagnostic';
     if (clean === '/learn/study-plan') return '30-Day Study Plan';
-    if (clean === '/learn/spelling') return 'Spelling Lab';
-    if (clean === '/learn/vocabulary') return 'Vocabulary Deck';
+    if (clean === '/learn/spelling') return 'Spelling';
+    if (clean === '/learn/vocabulary') return 'Vocabulary';
     if (clean === '/learn/phrases') return 'Useful Phrases';
-    if (clean === '/learn/idioms') return 'Idiom Lab';
+    if (clean === '/learn/idioms') return 'Idioms';
     if (clean === '/learn/collocations') return 'Academic Collocations';
-    if (clean === '/learn/grammar') return 'Grammar Lab';
+    if (clean === '/learn/grammar') return 'Grammar';
     if (clean === '/learn/shadowing') return 'Shadowing & Pronunciation';
     if (clean === '/learn/model-answers') return 'Band 9 Model Answers';
     if (clean === '/learn/band-descriptors') return 'Band Descriptors';
@@ -174,14 +168,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/learn/slide-guide') return 'Visual Slide Guide';
     if (clean === '/learn/task1-visualizer') return 'Task 1 Visualizer';
     if (clean === '/learn/argument-matrix') return 'Task 2 Argument Matrix';
-    if (clean === '/progress') return 'Progress Hub';
+    if (clean === '/progress') return 'Progress';
     if (clean === '/progress/analytics') return 'Candidate Analytics';
     if (clean === '/progress/history') return 'Practice History';
     if (clean === '/progress/saved' || clean === '/progress/mistakes') return 'Mistake Vault';
     if (clean === '/progress/calendar') return 'Sprint Calendar';
     if (clean === '/progress/badges') return 'Badges & Rewards';
     if (clean === '/progress/admin-analytics') return 'Operational Analytics';
-    if (clean === '/profile') return 'Candidate Profile';
+    if (clean === '/profile') return 'Profile';
     if (clean === '/profile/details') return 'Candidate Details';
     if (clean === '/profile/settings') return 'App Settings';
     if (clean === '/profile/subscription') return 'Subscription & Billing';
@@ -273,43 +267,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
       {/* ================= RIGHT: THEME TOGGLE, SEARCH & CONTROLS ================= */}
       <div className="flex items-center gap-1 sm:gap-2 shrink-0 relative" ref={menuRef}>
-        <button
-          type="button"
-          data-testid="header-daily-sprint-btn"
-          onClick={() => {
-            audioManager.playUiClick('tab');
-            onNavigate('/learn/daily-sprint');
-          }}
-          className={`min-h-[44px] px-2.5 rounded-xl border transition hidden sm:flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap text-xs font-semibold ${
-            currentPage === '/learn/daily-sprint' || currentPage === '/practice/sprint'
-              ? 'bg-[#F4A62A] text-[#0E1F1E] border-[#F4A62A] font-bold'
-              : 'bg-white dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] hover:border-[#0F4C45]'
-          }`}
-          title="Pomodoro & Daily IELTS Sprint Hub (বাংলা)"
-        >
-          <Flame className="w-4 h-4 text-[#D97706] dark:text-[#F4A62A]" />
-          <span className="hidden lg:inline">Daily Sprint</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="header-mistake-vault-btn"
-          onClick={() => {
-            audioManager.playUiClick('soft');
-            onOpenVault();
-          }}
-          className="relative min-w-[44px] min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] hover:border-[#0F4C45] transition hidden sm:flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
-          title="Open Mistake Vault"
-          aria-label="Open Mistake Vault"
-        >
-          <BookmarkCheck className="w-4 h-4 text-[#0F4C45] dark:text-[#4DB6A4]" />
-          {mistakeCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-md bg-[#F4A62A]/20 text-[#9A5B00] dark:text-[#F4A62A] font-mono text-[10px] font-bold tabular-nums">
-              {mistakeCount}
-            </span>
-          )}
-        </button>
-
         <button
           type="button"
           onClick={() => {

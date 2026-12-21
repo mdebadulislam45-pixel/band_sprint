@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ArrowLeft,
   Mic,
@@ -50,6 +50,8 @@ import {
 import { addMistake } from '../../utils/vaultStorage';
 import { getActiveUser } from '../../utils/userStorage';
 import { evaluateSingleSpeakingTurn } from '../../services/SpeakingEvaluationService';
+import { SpeakingRecorder } from '../../utils/speakingRecorder';
+import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import { InstantSpeakingFeedback, SpeakingAnswerRecord } from '../../types/speakingTypes';
 import { CandidateAiPilotPanel } from '../common/CandidateAiPilotPanel';
 import { CDIELTSSpeakingSuite } from '../cdielts/CDIELTSSpeakingSuite';
@@ -210,6 +212,21 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
   );
   const [liveEvaluation, setLiveEvaluation] = useState<InstantSpeakingFeedback | null>(null);
   const [isEvaluatingCustom, setIsEvaluatingCustom] = useState<boolean>(false);
+  // Recorded-audio evidence for the diagnostic sandbox (Phase C5). Typed or
+  // pasted text is unscored practice; only a real recording can earn a band.
+  const [isRecordingCustom, setIsRecordingCustom] = useState<boolean>(false);
+  const [customRecordSec, setCustomRecordSec] = useState<number>(0);
+  const customRecorderRef = useRef<SpeakingRecorder | null>(null);
+  if (!customRecorderRef.current) customRecorderRef.current = new SpeakingRecorder();
+  const customRecognitionRef = useRef<any>(null);
+  const customRecordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const customCaptureRef = useRef<{
+    blob: Blob | null;
+    durationSec: number;
+    transcript: string;
+  } | null>(null);
+  const customSourceRef = useRef<'spoken' | 'typed' | null>(null);
+  const customTranscriptRef = useRef<string>('');
   const [isPlayingUpgradeAudio, setIsPlayingUpgradeAudio] = useState<boolean>(false);
   const [savedUpgradeIds, setSavedUpgradeIds] = useState<Record<string, boolean>>({});
 
@@ -434,10 +451,90 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
       ? Number((currentFluencyScore - currentCoherenceScore).toFixed(1))
       : 0;
 
+  const stopCustomRecording = async (): Promise<void> => {
+    if (customRecordTimerRef.current) clearInterval(customRecordTimerRef.current);
+    if (customRecognitionRef.current) {
+      try { customRecognitionRef.current.stop(); } catch {}
+      customRecognitionRef.current = null;
+    }
+    setIsRecordingCustom(false);
+    const blob = await customRecorderRef.current!.stop();
+    customCaptureRef.current = {
+      blob,
+      durationSec: Math.max(1, customRecordSecRef.current),
+      transcript: customTranscriptRef.current.trim(),
+    };
+  };
+  const customRecordSecRef = useRef<number>(0);
+
+  const startCustomRecording = async () => {
+    stopSpeech();
+    setCustomTranscript('');
+    customTranscriptRef.current = '';
+    customCaptureRef.current = null;
+    customSourceRef.current = null;
+    setCustomRecordSec(0);
+    customRecordSecRef.current = 0;
+    const started = await customRecorderRef.current!.start();
+    if (!started) {
+      onShowToast(
+        'Microphone recording unavailable or blocked. A Speaking band needs recorded speech; typed notes stay unscored.'
+      );
+      return;
+    }
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-GB';
+        recognition.onresult = (event: any) => {
+          let full = '';
+          for (let i = 0; i < event.results.length; i++) {
+            full += event.results[i][0].transcript + ' ';
+          }
+          const cleaned = full.trim();
+          customSourceRef.current = 'spoken';
+          customTranscriptRef.current = cleaned;
+          setCustomTranscript(cleaned);
+        };
+        recognition.onerror = (e: any) => {
+          if (e?.error === 'not-allowed') {
+            void stopCustomRecording();
+            onShowToast('Microphone access blocked. Typed notes stay unscored.');
+          }
+        };
+        recognition.start();
+        customRecognitionRef.current = recognition;
+      } catch {}
+    }
+    setIsRecordingCustom(true);
+    if (customRecordTimerRef.current) clearInterval(customRecordTimerRef.current);
+    customRecordTimerRef.current = setInterval(() => {
+      customRecordSecRef.current += 1;
+      setCustomRecordSec(customRecordSecRef.current);
+    }, 1000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (customRecordTimerRef.current) clearInterval(customRecordTimerRef.current);
+      if (customRecognitionRef.current) {
+        try { customRecognitionRef.current.stop(); } catch {}
+      }
+      customRecorderRef.current?.discard();
+    };
+  }, []);
+
   const handleAnalyzeCustomSpeech = async () => {
+    if (isRecordingCustom) {
+      await stopCustomRecording();
+    }
     const trimmed = customTranscript.trim();
     if (!trimmed || trimmed.split(/\s+/).length < 6) {
-      onShowToast('Please enter at least 6 words of a spoken response to run the Fluency vs. Coherence radar.');
+      onShowToast('Please record at least a few sentences of spoken response to run the Fluency vs. Coherence radar.');
       return;
     }
 
@@ -445,8 +542,15 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
     soundManager.playBeep(620, 0.05);
 
     const words = trimmed.split(/\s+/).length;
-    const durationSec = Math.max(15, Math.round(words / 2.2));
-    const wpm = Math.round((words / durationSec) * 60);
+    const capture = customCaptureRef.current;
+    const captureMatches =
+      customSourceRef.current === 'spoken' &&
+      Boolean(capture?.blob) &&
+      capture!.transcript === trimmed;
+    // Real recorded duration when spoken; typed text has no honest
+    // duration, so WPM is reported as 0 rather than fabricated.
+    const durationSec = captureMatches ? Math.max(1, capture!.durationSec) : 0;
+    const wpm = durationSec > 0 ? Math.round((words / durationSec) * 60) : 0;
     const fillers = trimmed.match(/\b(um|uh|er|like|you know|basically)\b/gi) || [];
 
     const record: SpeakingAnswerRecord = {
@@ -467,8 +571,15 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
     };
 
     try {
-      const result = await evaluateSingleSpeakingTurn(record);
-      if (result.isValidAttempt === false || result.assessmentStatus === 'unavailable') {
+      const audioEvidence = captureMatches
+        ? await audioBlobToEvidence(capture!.blob)
+        : null;
+      const result = await evaluateSingleSpeakingTurn({ ...record, audioEvidence });
+      if (
+        result.isValidAttempt === false ||
+        result.assessmentStatus === 'unavailable' ||
+        result.assessmentStatus === 'insufficient_evidence'
+      ) {
         onShowToast(result.feedbackEn || result.error || 'AI speaking assessment is currently unavailable. No score was generated.');
         return;
       }
@@ -529,7 +640,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
         explanation: liveEvaluation.band8Answer.examinerRationale,
         trapExplanationEn: `Fluency (${fluencyLabel}) vs Coherence optimization using C1 discourse markers: ${liveEvaluation.band8Answer.keyDiscourseMarkers.join(', ')}.`,
         trapExplanationBn: 'স্পিকিংয়ে শুধুমাত্র দ্রুত কথা বললেই Band 8 পাওয়া যায় না; সঠিক ডিসকোর্স মার্কার ও লজিক্যাল সংযোগ (Coherence) বজায় রাখা জরুরি।',
-        sourceContext: `Speaking Lab AI Feedback · Part ${liveEvaluation.part}`
+        sourceContext: `Speaking AI Feedback · Part ${liveEvaluation.part}`
       });
     } else {
       addMistake({
@@ -542,7 +653,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
         explanation: activePreset.discourseUpgrade.explanationEn,
         trapExplanationEn: activePreset.verdictEn,
         trapExplanationBn: activePreset.discourseUpgrade.explanationBn,
-        sourceContext: `Speaking Lab Spider Chart Diagnostic · ${activePreset.topic}`
+        sourceContext: `Speaking Spider Chart Diagnostic · ${activePreset.topic}`
       });
     }
 
@@ -606,7 +717,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
             onClick={onBack}
             className="min-h-[40px] min-w-[40px] px-3 py-1.5 rounded-md bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <span className="hidden sm:inline">Practice Hub</span>
+            <span className="hidden sm:inline">Practice</span>
             <span className="sm:hidden">Exit</span>
           </button>
         </div>
@@ -1230,13 +1341,34 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
                 <textarea
                   rows={3}
                   value={customTranscript}
-                  onChange={(e) => setCustomTranscript(e.target.value)}
-                  placeholder="Paste or type a spoken response here (e.g., 'In my view, university education is undergoing a paradigm shift because artificial intelligence automates routine grading, thereby allowing professors to focus on critical mentorship...')"
+                  onChange={(e) => {
+                    if (e.target.value.trim() !== customTranscriptRef.current.trim()) {
+                      customSourceRef.current = 'typed';
+                      customCaptureRef.current = null;
+                    }
+                    setCustomTranscript(e.target.value);
+                  }}
+                  placeholder="Record your spoken response with the microphone for a scored band, or type unscored practice notes here..."
                   className="w-full p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600 leading-relaxed"
                 />
               </div>
 
-              <div className="flex items-center justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  onClick={isRecordingCustom ? () => void stopCustomRecording() : () => void startCustomRecording()}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer ${
+                    isRecordingCustom
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                      : 'bg-white border border-slate-300 hover:bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  <Mic className="w-4 h-4" />
+                  <span>
+                    {isRecordingCustom
+                      ? `Stop recording (${customRecordSec}s)`
+                      : 'Record spoken response'}
+                  </span>
+                </button>
                 <button
                   onClick={handleAnalyzeCustomSpeech}
                   disabled={isEvaluatingCustom}
@@ -1259,7 +1391,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
                       ? liveEvaluation.candidateTranscript
                       : '')
                   }
-                  contextLabel={customQuestion || 'Speaking Lab AI Radar Audit'}
+                  contextLabel={customQuestion || 'Speaking AI Radar Audit'}
                   onShowToast={onShowToast}
                 />
               )}

@@ -330,7 +330,7 @@ describe('Dashboard Score Predictor & Post-Diagnostic Integrity', () => {
         onNavigate: () => {}
       })
     );
-    assert.match(html, /Start 10-Min Diagnostic/);
+    assert.match(html, /Start 10-Minute Diagnostic/);
     assert.match(html, /not a guaranteed IELTS result/i);
     assert.ok(!/not assessed/i.test(html));
   });

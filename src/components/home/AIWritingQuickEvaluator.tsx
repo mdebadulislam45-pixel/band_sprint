@@ -240,7 +240,7 @@ export const AIWritingQuickEvaluator: React.FC<AIWritingQuickEvaluatorProps> = (
                 }}
                 className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1 self-start sm:self-auto shrink-0 cursor-pointer"
               >
-                <span>Open Full Writing Studio for AI Scoring</span>
+                <span>Open Writing for AI scoring</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

@@ -20,7 +20,6 @@ import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { WritingModeSelector } from '../writing/WritingModeSelector';
 import { SentenceUpgradeClinic } from '../writing/SentenceUpgradeClinic';
 import { CandidateAiPilotPanel } from '../common/CandidateAiPilotPanel';
-import { LiveRubricOverlayPanel } from '../writing/LiveRubricOverlayPanel';
 import { BandCalibrationLadderCard } from '../writing/BandCalibrationLadderCard';
 import {
   VolumeWritingPromptsPicker,
@@ -69,6 +68,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
     format: WritingExamFormat;
   } | null>(null);
   const [pickerFormat, setPickerFormat] = useState<WritingExamFormat>('Academic');
+  const [editorPromptId, setEditorPromptId] = useState<string>('');
   const { overlayClassName } = useFullScreenSection(selectedLocalMode === 'exam');
 
   useEffect(() => {
@@ -105,7 +105,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
       volume: item.volume
     });
     setSelectedLocalMode('exam');
-    onShowToast(`Opened Vol ${item.volume} Part ${item.taskNumber} in CD Exam Room`);
+    onShowToast(`Opened Vol ${item.volume} Part ${item.taskNumber} in CD Exam Mock Test`);
   };
 
   if (selectedLocalMode === 'exam') {
@@ -133,7 +133,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
                   <span>Back</span>
                 </button>
                 <span className="px-2.5 py-0.5 rounded bg-[#0F4C45] text-white text-[11px] font-mono font-bold uppercase tracking-wider shrink-0">
-                  CD Exam Mock
+                  CD Exam Mock Test
                 </span>
                 <h1 className="font-display text-sm sm:text-base font-bold truncate">
                   Choose a Writing Exam Paper
@@ -354,23 +354,22 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
 
         {activeTab === 'task2' && (
           <div className="space-y-5">
+            {/* One editor, one prompt (Phase B5): the picker loads into the
+                single editor below, and its highlight mirrors the editor's
+                actual prompt. */}
             <VolumeWritingPromptsPicker
-              activePromptId={sandboxPromptSelection?.promptId}
+              activePromptId={editorPromptId || sandboxPromptSelection?.promptId}
               onLoadInSandbox={handleLoadVolumePromptInSandbox}
               onOpenInExamRoom={handleOpenVolumePromptInExam}
             />
-            <LiveRubricOverlayPanel
-              initialDraft={initialText || ''}
-              taskLabel="Task 1 & 2"
-              onShowToast={onShowToast}
-            />
-            <BandCalibrationLadderCard />
             <AIMockSuite
               initialPrompt={initialPrompt}
               initialText={initialText || ''}
               externalPromptSelection={sandboxPromptSelection}
               onShowToast={onShowToast}
+              onPromptChange={(info) => setEditorPromptId(info.promptId)}
             />
+            <BandCalibrationLadderCard />
           </div>
         )}
 

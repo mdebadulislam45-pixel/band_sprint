@@ -270,7 +270,7 @@ export const ExamEtiquetteOverlay: React.FC<ExamEtiquetteOverlayProps> = ({
               onClick={handleConfirmDismiss}
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-md shadow-cyan-600/20 cursor-pointer"
             >
-              <span>I&apos;m Ready — Enter Studio</span>
+              <span>I&apos;m Ready — Start Speaking</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

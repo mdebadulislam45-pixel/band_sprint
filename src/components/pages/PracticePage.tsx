@@ -5,8 +5,6 @@ import {
   Mic,
   PenTool,
   Award,
-  BookMarked,
-  Sparkles,
   FileText,
   LucideIcon,
   Play,
@@ -77,24 +75,6 @@ const EXAM_AND_DRILL_ROOMS: PracticeItem[] = [
     icon: FileText,
     meta: 'Topic Drills'
   },
-  {
-    id: 'sprint',
-    path: '/practice/sprint',
-    title: 'Daily Sprint Hub',
-    shortName: 'Daily Sprint',
-    description: 'Pomodoro focus timer, daily study tasks, and guided Bangla-supported IELTS sprints.',
-    icon: BookMarked,
-    meta: 'Pomodoro'
-  },
-  {
-    id: 'ai-tools',
-    path: '/practice/ai-tools',
-    title: 'AI Evaluation Studio',
-    shortName: 'AI Tools',
-    description: 'AI Band score evaluator, live voice partner, essay corrector & error analyzer.',
-    icon: Sparkles,
-    meta: 'AI Studio'
-  }
 ];
 
 interface ResumeSessionItem {
@@ -272,18 +252,18 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
 
   return (
     <div className="w-full space-y-7 animate-fade-in pb-16">
-      {/* Unified BandSprint Pine Exam Room Header */}
+      {/* Practice header */}
       <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
-              BandSprint Exam Room · {setup.examMode} Track
+              Practice · {setup.examMode} Track
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Timed practice built for test-day pacing
+              Mock tests when you're ready. Practice when you're learning.
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed">
-              Choose a full timed mock exam or drill a single skill under computer-delivered IELTS timing.
+              Every skill has two separate modes: a strict CD Exam Mock Test that mirrors test day, and untimed Practice with learning aids. Pick the one that fits today.
             </p>
           </div>
 
@@ -298,7 +278,21 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
               className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] font-bold text-sm transition inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-[#0E1F1E]" />
-              <span>Start Timed Exam</span>
+              <span>Start a Full Mock Test</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="practice-header-practice-skill"
+              onClick={() => {
+                audioManager.playUiClick('soft');
+                document
+                  .getElementById('practice-skills')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="min-h-[46px] px-5 py-2.5 rounded-xl bg-white hover:bg-[#EEF3F1] text-[#0F4C45] font-bold text-sm transition inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <span>Practice a Skill</span>
             </button>
 
             <button
@@ -350,6 +344,29 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
               {setup.scope === 'full' ? 'Full Mock Test' : `${setup.scope} Focus`}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Two modes explained where the choice is made (Phase B3) */}
+      <section
+        data-testid="practice-mode-explainer"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+        aria-label="The two practice modes"
+      >
+        <div className="rounded-2xl bg-[#0F4C45] text-white p-5 space-y-2">
+          <h2 className="font-display text-base font-bold">CD Exam Mock Test</h2>
+          <p className="text-xs sm:text-sm text-[#EEF3F1]/85 leading-relaxed">
+            Strict, like test day: timed, audio plays once, no transcript, captions, or
+            explanations until you finish.
+          </p>
+        </div>
+        <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 space-y-2">
+          <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
+            Practice
+          </h2>
+          <p className="text-xs sm:text-sm text-[#566664] dark:text-slate-400 leading-relaxed">
+            Learn with help: replay, transcript, captions, and explanations, untimed.
+          </p>
         </div>
       </section>
 
@@ -440,11 +457,11 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
         </section>
       )}
 
-      {/* Section 1: Four-Skill Practice Labs */}
-      <section className="space-y-3">
+      {/* Section 1: Four skills, two modes each */}
+      <section id="practice-skills" className="space-y-3 scroll-mt-24">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
-            Skill Practice Labs
+            Skills
           </h2>
           <button
             type="button"
@@ -454,7 +471,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
             }}
             className="text-xs font-semibold text-[#0F4C45] dark:text-[#4DB6A4] hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
-            <span>Open Speed Reading Pacer</span>
+            <span>Speed Reading</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -479,7 +496,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Listening
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  Timed exam mock or auto-saved practice papers.
+                  CD Exam Mock Test or untimed Practice with replay and captions.
                 </p>
               </div>
             </div>
@@ -533,7 +550,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Reading
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  Official CD exam room or auto-saved study practice.
+                  CD Exam Mock Test or untimed Practice with explanations.
                 </p>
               </div>
             </div>
@@ -587,7 +604,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Writing
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  60-minute Task 1 &amp; 2 exam room or untimed writing practice sandbox.
+                  60-minute Task 1 &amp; 2 CD Exam Mock Test or untimed Writing Practice.
                 </p>
               </div>
             </div>
@@ -677,17 +694,17 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
         </div>
       </section>
 
-      {/* Section 2: Full Exams, Libraries & AI Studio */}
+      {/* Section 2: Full mock tests and question bank */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
-            Full Mock Exams &amp; Evaluation Tools
+            Full Mock Tests &amp; Question Bank
           </h2>
           <span className="text-xs text-[#566664] dark:text-slate-400">
-            Timed sittings and automated scoring
+            Full sittings and topic drills
           </span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {EXAM_AND_DRILL_ROOMS.map(renderCard)}
         </div>
       </section>

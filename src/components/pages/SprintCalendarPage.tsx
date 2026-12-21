@@ -76,7 +76,7 @@ const DEFAULT_14_DAY_PLAN: DayPlan[] = [
     title: 'Writing Task 2 Academic Nominalization',
     skill: 'writing',
     targetMinutes: 60,
-    tasks: ['Study Band 9 nominalization structures in Transformer Studio', 'Draft 4-paragraph opinion essay', 'Check Lexical Resource criteria with Writing Coach'],
+    tasks: ['Study Band 9 nominalization structures in Sentence Transformer', 'Draft 4-paragraph opinion essay', 'Check Lexical Resource criteria with Writing Coach'],
     moduleRoute: 'writing'
   },
   {
@@ -84,7 +84,7 @@ const DEFAULT_14_DAY_PLAN: DayPlan[] = [
     title: 'Listening Map Labeling & Directional Prepositions',
     skill: 'listening',
     targetMinutes: 45,
-    tasks: ['Complete Campus Map Diagram Lab', 'Drill spatial prepositions ("adjacent to", "bearing north")', 'Dictation practice for letter sequences'],
+    tasks: ['Complete Campus Map Diagram practice', 'Drill spatial prepositions ("adjacent to", "bearing north")', 'Dictation practice for letter sequences'],
     moduleRoute: 'listening'
   },
   {

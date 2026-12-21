@@ -133,7 +133,7 @@ function buildAdaptiveDrillDeck(): SmartDrillItem[] {
     deck.push({ kind: 'vault', id: `vault_${m.id}`, mistake: m });
   });
 
-  // 2. Pull up to 2 weak or unmastered Spelling Lab words (prioritizing 1,200 IELTS Listening Words & core traps)
+  // 2. Pull up to 2 weak or unmastered Spelling words (prioritizing 1,200 IELTS Listening Words & core traps)
   const sp = loadSpellingProgress();
   const masteredSet = new Set(sp.masteredWords);
   const wrongSet = new Set(sp.wrongWords);

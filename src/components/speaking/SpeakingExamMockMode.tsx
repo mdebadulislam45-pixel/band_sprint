@@ -1704,7 +1704,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     onClick={onBack}
                     className="px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold cursor-pointer"
                   >
-                    Return to Practice Hub
+                    Return to Practice
                   </button>
                 )}
               </div>

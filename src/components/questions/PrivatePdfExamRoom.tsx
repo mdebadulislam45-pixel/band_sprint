@@ -158,7 +158,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
       }
 
       if (publishMode === 'private') {
-        setStatusStep('Building your Private Split-Screen CD-IELTS Exam Room...');
+        setStatusStep('Building your Private Split-Screen CD Exam Mock Test...');
         const exam = await convertPrivatePdfToExam({
           extractedText,
           fileName: sourceName,
@@ -264,7 +264,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
               <h3 className="text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
                 {publishMode === 'public'
                   ? 'Public IELTS / PDF Exam Importer'
-                  : 'Private "Practice Your Own PDF" Exam Room'}
+                  : 'Private "Practice Your Own PDF" Mock Test'}
               </h3>
               <p className="text-xs text-[#566664] dark:text-[#96B0AC] leading-relaxed">
                 {publishMode === 'public' ? (
@@ -861,7 +861,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                       className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition"
                     >
                       <Play className="w-3.5 h-3.5" />
-                      <span>Open Exam Room</span>
+                      <span>Open CD Exam Mock Test</span>
                     </button>
 
                     {confirmDeleteId === exam.id ? (

@@ -190,7 +190,7 @@ export function parseAIMockWritingResponse(params: {
       isValidAttempt: false,
       assessmentStatus: 'unavailable',
       overallBand: null,
-      proficiencyTitle: 'Speaking Transcript Requires Speaking Studio',
+      proficiencyTitle: 'Speaking Transcript Requires Speaking Practice',
       trScore: null,
       trComment: '',
       ccScore: null,
@@ -205,8 +205,8 @@ export function parseAIMockWritingResponse(params: {
       grammaticalErrors: [],
       betterAnswerBand8: '',
       verdict:
-        'Speaking transcripts cannot be scored through the Writing evaluator. Use the Speaking Lab for dedicated Speaking diagnostics.',
-      error: 'Use Speaking Lab for Speaking assessments.',
+        'Speaking transcripts cannot be scored through the Writing evaluator. Use the Speaking for dedicated Speaking diagnostics.',
+      error: 'Use Speaking for Speaking assessments.',
       canRetry: false
     };
   }
@@ -308,13 +308,21 @@ interface AIMockSuiteProps {
   externalPromptSelection?: ExternalPromptSelection | null;
   userApiKey?: string;
   onShowToast: (msg: string) => void;
+  // Reports the editor's actual prompt so surrounding pickers never
+  // highlight a different prompt than the one above the editor (Phase B5).
+  onPromptChange?: (info: {
+    promptId: string;
+    promptText: string;
+    taskNumber: 1 | 2;
+  }) => void;
 }
 
 export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
   initialPrompt,
   initialText = '',
   externalPromptSelection = null,
-  onShowToast
+  onShowToast,
+  onPromptChange
 }) => {
   const [testType, setTestType] = useState<'task2' | 'task1' | 'speaking'>('task2');
   const initialTask2Resolved = useRef<ResolvedWritingDraftResult>(
@@ -341,6 +349,17 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
     return initialTask2Resolved.current.draftText || '';
   });
   const hasUserEditedRef = useRef<boolean>(false);
+  const promptRef = useRef<string>('');
+  useEffect(() => {
+    promptRef.current = prompt;
+    if (testType !== 'speaking') {
+      onPromptChange?.({
+        promptId: testType === 'task1' ? selectedTask1PromptId : activePromptId,
+        promptText: prompt,
+        taskNumber: testType === 'task1' ? 1 : 2
+      });
+    }
+  }, [prompt, activePromptId, selectedTask1PromptId, testType, onPromptChange]);
   const [timeLeft, setTimeLeft] = useState(40 * 60); // 40 mins
   const [timerActive, setTimerActive] = useState(false);
   const [activeTab, setActiveTab] = useState<'editor' | 'heatmap' | 'evaluation'>('editor');
@@ -437,6 +456,14 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
       return;
     }
     lastAppliedNonceRef.current = externalPromptSelection.nonce;
+    // Phase B5 draft protection: a draft with real text keeps its prompt.
+    // Loading a different prompt must never silently rebind or orphan it.
+    if (essayText.trim() && externalPromptSelection.prompt !== promptRef.current) {
+      onShowToast(
+        'You have a saved draft for the current prompt. Finish or clear it before switching prompts — your draft is untouched.'
+      );
+      return;
+    }
     const nextMode = externalPromptSelection.taskNumber === 1 ? 'task1' : 'task2';
     setTestType(nextMode);
     setTimeLeft(nextMode === 'task1' ? 20 * 60 : 40 * 60);
@@ -453,7 +480,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
       promptId: externalPromptSelection.promptId,
       promptVerified: true
     });
-  }, [externalPromptSelection, essayText]);
+  }, [externalPromptSelection, essayText, onShowToast]);
 
   // Re-resolve draft/prompt if Firestore cloud sync hydrates drafts after mount before the user edits
   useEffect(() => {

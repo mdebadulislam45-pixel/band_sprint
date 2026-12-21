@@ -65,7 +65,7 @@ interface MessageItem {
 }
 
 const LIVE_PAGE_GUIDANCE: Record<string, string> = {
-  home: 'Welcome back! Start a 5-Minute Sprint Drill or test your ear in the Listening Lab.',
+  home: 'Welcome back! Start a 5-Minute Sprint Drill or test your ear in the Listening.',
   listening: 'Listening Tip: Read the question stem first and watch out for self-correction words like "actually" or "Wait, no".',
   reading: 'Reading Tip: Remember — "False" means the passage proves the opposite; "Not Given" means there is zero evidence.',
   writing: 'Writing Tip: Never include raw numbers in your Task 1 Overview paragraph — save exact figures for Body Paragraphs!',
@@ -157,7 +157,7 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
         strategyTip:
           'Always focus on the four Practice criteria: Task Achievement/Response, Coherence & Cohesion, Lexical Resource, and Grammatical Range & Accuracy.',
         academicCollocations: ['watershed moment', 'walk a tightrope', 'insurmountable barrier', 'bridging the chasm'],
-        suggestedNextAction: { label: 'Open C1 & C2 Idiom Lab', route: 'c1idioms' }
+        suggestedNextAction: { label: 'Open C1 & C2 Idioms', route: 'c1idioms' }
       }
     }
   ]);
@@ -593,7 +593,7 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
             </div>
           </button>
 
-          {/* Direct C1 & C2 Idiom & Vocabulary Deck Launcher Button */}
+          {/* Direct C1 & C2 Idiom & Vocabulary Launcher Button */}
           <button
             type="button"
             onClick={() => {
@@ -891,7 +891,7 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
                 </div>
               )}
 
-              {/* Direct Links to Full C1/C2 Idiom Lab & Vocabulary Deck */}
+              {/* Direct Links to Full C1/C2 Idioms & Vocabulary */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"

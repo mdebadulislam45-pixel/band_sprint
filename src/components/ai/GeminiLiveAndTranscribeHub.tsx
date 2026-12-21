@@ -332,7 +332,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
     {
       id: 'chat_welcome',
       role: 'model',
-      text: 'Welcome to the Multi-Model Gemini Academic Hub. Choose between Gemini 4 Argon (Deep Reasoning & Complex Essay Critique), Gemini 4 Hydrogen (Balanced Coaching), or Gemini 3.1 Flash-Lite (High-Speed Lexical Drills). How can I elevate your band score today?',
+      text: 'Welcome to the AI Coach. Choose between Gemini 4 Argon (Deep Reasoning & Complex Essay Critique), Gemini 4 Hydrogen (Balanced Coaching), or Gemini 3.1 Flash-Lite (High-Speed Lexical Drills). How can I elevate your band score today?',
       strategyTip: 'All multi-turn conversations are automatically synced to your candidate Cloud Firestore profile.',
       collocations: ['empirical substantiation', 'cognitive agility', 'lexical sophistication'],
       modelUsed: 'gemini-3.5-flash-lite'

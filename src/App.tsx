@@ -638,7 +638,7 @@ function AppContent() {
           />
         );
 
-      // Practice Hub & Subpages
+      // Practice & Subpages
       case '/practice':
         return <PracticePage onNavigate={navigate} onShowToast={showToast} />;
       case '/practice/listening':
@@ -710,7 +710,7 @@ function AppContent() {
       case '/practice/ai-tools':
         return <AIToolsPage onNavigate={navigate} onShowToast={showToast} />;
 
-      // Learn Hub & Subpages
+      // Learn & Subpages
       case '/learn':
         return <LearnPage onNavigate={navigate} onShowToast={showToast} />;
       case '/learn/daily-sprint':
@@ -781,7 +781,7 @@ function AppContent() {
       case '/learn/argument-matrix':
         return <ArgumentMatrix onTransferToMock={() => navigate('/practice/writing')} onShowToast={showToast} />;
 
-      // Progress Hub & Subpages
+      // Progress & Subpages
       case '/progress':
         return (
           <ProgressPage
@@ -818,7 +818,7 @@ function AppContent() {
       case '/progress/admin-analytics':
         return <AdminAnalyticsPage user={user} onNavigate={navigate} onShowToast={showToast} initialSection="telemetry" />;
 
-      // Profile Hub & Subpages
+      // Profile & Subpages
       case '/profile':
         return (
           <ProfilePage
@@ -920,9 +920,6 @@ function AppContent() {
           activeHub={hub}
           currentPath={currentPath}
           onNavigate={navigate}
-          mistakeCount={mistakeCount}
-          onOpenVault={() => setIsVaultOpen(true)}
-          onOpenBandModal={() => setIsBandModalOpen(true)}
           onSignOut={handleSignOut}
         />
       )}
@@ -933,8 +930,6 @@ function AppContent() {
         onClose={() => setIsMobileMenuOpen(false)}
         currentPage={currentPath}
         onNavigate={navigate}
-        mistakeCount={mistakeCount}
-        onOpenVault={() => setIsVaultOpen(true)}
         onOpenBandModal={() => setIsBandModalOpen(true)}
         user={user}
         examMode={examMode}
@@ -958,11 +953,9 @@ function AppContent() {
           canGoBack={canGoBack}
           isFullScreenSection={isFullScreenSection}
           onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenVault={() => setIsVaultOpen(true)}
           onOpenProfile={() => navigate('/profile')}
           onSignOut={handleSignOut}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-          mistakeCount={mistakeCount}
           user={user}
           examMode={examMode}
           onExamModeChange={setExamMode}

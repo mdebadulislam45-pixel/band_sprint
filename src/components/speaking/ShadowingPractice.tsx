@@ -91,7 +91,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
   // Studio View: Native Shadowing vs Dedicated Pronunciation & Minimal-Pair Drills
   const [studioMode, setStudioMode] = useState<'shadowing' | 'pronunciation'>('shadowing');
 
-  // Custom sentences injected from Spelling Lab / Band 9 Vault / user composer
+  // Custom sentences injected from Spelling / Band 9 Vault / user composer
   const [customItems, setCustomItems] = useState<ShadowingItem[]>([]);
   const [showCustomComposer, setShowCustomComposer] = useState<boolean>(false);
   const [customInputText, setCustomInputText] = useState<string>('');
@@ -161,7 +161,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
   const handleStopRecordingRef = useRef<() => void>(() => {});
   const handleStartRecordingRef = useRef<() => void>(() => {});
 
-  // Consume external handoff from Spelling Lab or Band 9 Vault
+  // Consume external handoff from Spelling or Band 9 Vault
   const consumeCustomPayload = useCallback(
     (payload: CustomShadowPayload | null) => {
       if (!payload || typeof payload.text !== 'string' || !payload.text.trim()) return;

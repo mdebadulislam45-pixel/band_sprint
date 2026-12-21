@@ -327,7 +327,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
         className={`${overlayClassName} h-dvh max-h-dvh min-h-0 bg-[#F7F9F8] dark:bg-[#0B1514] overflow-hidden`}
         data-testid="cdielts-exam-overlay"
       >
-        <Suspense fallback={<PageLoader label="Launching Computer-Delivered IELTS Exam Room…" />}>
+        <Suspense fallback={<PageLoader label="Launching CD Exam Mock Test…" />}>
           <CDIELTSExamMode
             key={`${activeExamSession.setId}-${activeExamSession.mode}-${activeExamSession.launchKey}`}
             candidateName={user?.name}
@@ -583,7 +583,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
             onClick={() => onNavigate('/practice')}
             className="text-xs font-semibold text-[#0F4C45] dark:text-[#4DB6A4] hover:underline cursor-pointer"
           >
-            Open Practice Hub →
+            Open Practice →
           </button>
         </div>
 

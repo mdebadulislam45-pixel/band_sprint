@@ -52,7 +52,7 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
     {
       id: 'listeningmap',
       name: 'Directional Map Simulator',
-      category: 'Listening Lab',
+      category: 'Listening',
       description: 'Audio compass with interactive North/South campus spatial coordinates',
       icon: Compass,
       route: 'listeningmap',
@@ -60,7 +60,7 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
     },
     {
       id: 'sentencetransformer',
-      name: 'Sentence Transformer Studio',
+      name: 'Sentence Sentence Transformer',
       category: 'Grammar C1/C2',
       description: 'Upgrade Band 6 simple sentences to Band 8+ inversions and cleft clauses',
       icon: Repeat,

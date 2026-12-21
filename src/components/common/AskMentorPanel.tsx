@@ -244,7 +244,7 @@ export const AskMentorContextualWidget: React.FC<AskMentorContextProps> = ({
                     IELTS Mentor
                   </span>
                   <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
-                    {module === 'listening' ? 'Listening Lab' : 'Reading Lab'}
+                    {module === 'listening' ? 'Listening' : 'Reading'}
                   </span>
                 </div>
               </div>

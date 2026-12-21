@@ -71,7 +71,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
   onFullLengthChange,
   onSelectPaper,
   onBack,
-  backLabel = 'Back to Lab',
+  backLabel = 'Back to Practice',
   onNavigate,
   compact = false,
 }) => {

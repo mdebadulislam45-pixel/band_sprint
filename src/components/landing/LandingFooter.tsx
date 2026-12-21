@@ -45,7 +45,7 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
             </li>
             <li>
               <a href="#library" className={`hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
-                Free Learning Library
+                Learn
               </a>
             </li>
             <li>
@@ -62,10 +62,10 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
             <li>
               <button
                 type="button"
-                onClick={() => onStartFree('/')}
+                onClick={() => onStartFree('/learn/diagnostic')}
                 className={`hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
               >
-                Create my free account
+                Start free diagnostic
               </button>
             </li>
             <li>

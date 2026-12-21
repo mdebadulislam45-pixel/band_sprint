@@ -43,7 +43,7 @@ interface SpeakingSettingsDrawerProps {
 }
 
 /**
- * Accessible Slide-Over Settings Drawer for IELTS Speaking Studio:
+ * Accessible Slide-Over Settings Drawer for IELTS Speaking:
  * - Full ARIA dialog semantics (role="dialog", aria-modal="true")
  * - Escape key listener & focus-trap management
  * - British Regional Accent Picker (London RP, Northern, Scottish, Welsh)

@@ -83,7 +83,7 @@ export const AutoCapturedVocabPanel: React.FC<AutoCapturedVocabPanelProps> = ({
             Bilingual Flashcards Built From Your Mistakes
           </h3>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            Converts missed words from Spelling Lab, Listening, Reading, and Writing evaluations into instant audio flashcards.
+            Converts missed words from Spelling, Listening, Reading, and Writing evaluations into instant audio flashcards.
           </p>
         </div>
 
@@ -104,7 +104,7 @@ export const AutoCapturedVocabPanel: React.FC<AutoCapturedVocabPanelProps> = ({
             No auto-captured words yet
           </div>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            Click &ldquo;Scan Mistake Vault&rdquo; or press &ldquo;Save to Vocab Deck&rdquo; inside Spelling Lab or Writing Lab.
+            Click &ldquo;Scan Mistake Vault&rdquo; or press &ldquo;Save to Vocab Deck&rdquo; inside Spelling or Writing.
           </p>
         </div>
       ) : (

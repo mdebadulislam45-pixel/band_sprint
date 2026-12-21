@@ -40,6 +40,8 @@ import { soundManager } from '../../utils/audioEffects';
 import { addMistake } from '../../utils/vaultStorage';
 import { evaluateSingleSpeakingTurn, checkSpeakingInputGate } from '../../services/SpeakingEvaluationService';
 import { speechRecognitionService } from '../../services/SpeechRecognitionService';
+import { SpeakingRecorder } from '../../utils/speakingRecorder';
+import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import { SpeakingAnswerRecord, AcousticTelemetry } from '../../types/speakingTypes';
 import { ExaminerHumanoidCanvas } from './ExaminerHumanoidCanvas';
 import { CandidateCameraBooth, CameraPresenceMetrics } from './CandidateCameraBooth';
@@ -767,6 +769,25 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const turnStartTimeRef = useRef<number>(Date.now());
+  // Recorded-audio evidence (Phase C5), memory-only. Typed, edited, or
+  // sample-clicked text is unscored practice and never carries evidence.
+  const turnRecorderRef = useRef<SpeakingRecorder | null>(null);
+  if (!turnRecorderRef.current) turnRecorderRef.current = new SpeakingRecorder();
+  const turnCaptureRef = useRef<{
+    blob: Blob | null;
+    durationSec: number;
+    transcript: string;
+  } | null>(null);
+  const turnSourceRef = useRef<'spoken' | 'typed' | null>(null);
+  const candidateInputRef = useRef<string>('');
+  const recordStartedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      speechRecognitionService.stopListening(true);
+      turnRecorderRef.current?.discard();
+    };
+  }, []);
   const visitedTopicIdsRef = useRef<Set<string>>(new Set([activeTopic.id]));
   const askedFollowUpsRef = useRef<Set<string>>(new Set());
 
@@ -1057,6 +1078,10 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
       speechRecognitionService.stopListening(true);
       setIsListeningMic(false);
     }
+    turnRecorderRef.current?.discard();
+    turnCaptureRef.current = null;
+    turnSourceRef.current = null;
+    candidateInputRef.current = '';
     setRemainingSeconds(300);
     setIsTimerRunning(true);
     setAllGrammarErrors([]);
@@ -1349,10 +1374,19 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
   };
 
   // Toggle Live Web Speech API + Web Audio Acoustic Telemetry Microphone
-  const handleToggleMic = () => {
+  const handleToggleMic = async () => {
     if (isListeningMic) {
       speechRecognitionService.stopListening(true);
       setIsListeningMic(false);
+      const blob = await turnRecorderRef.current!.stop();
+      turnCaptureRef.current = {
+        blob,
+        durationSec: Math.max(
+          1,
+          Math.round((Date.now() - recordStartedAtRef.current) / 1000)
+        ),
+        transcript: candidateInputRef.current.trim(),
+      };
       return;
     }
 
@@ -1360,6 +1394,14 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
     setIsAvatarSpeaking(false);
 
     const basePrefix = candidateInput ? candidateInput + ' ' : '';
+    // Existing text (typed, sample, or an earlier partial capture) was not
+    // part of this recording, so a mixed transcript can never earn a band.
+    const captureEligible = !candidateInput.trim();
+    if (!captureEligible && onShowToast) {
+      onShowToast(
+        'Existing text makes this turn unscored. Clear it and record the full answer for a Speaking band.'
+      );
+    }
     const started = speechRecognitionService.startListening({
       onStatusChange: (status) => {
         if (status === 'listening') {
@@ -1371,10 +1413,16 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
         }
       },
       onInterimResult: (transcript) => {
-        setCandidateInput((basePrefix + transcript).trim());
+        const text = (basePrefix + transcript).trim();
+        turnSourceRef.current = captureEligible ? 'spoken' : 'typed';
+        candidateInputRef.current = text;
+        setCandidateInput(text);
       },
       onFinalResult: (transcript) => {
-        setCandidateInput((basePrefix + transcript).trim());
+        const text = (basePrefix + transcript).trim();
+        turnSourceRef.current = captureEligible ? 'spoken' : 'typed';
+        candidateInputRef.current = text;
+        setCandidateInput(text);
       },
       onAcousticMetrics: (metrics) => {
         setLiveAcoustic(metrics);
@@ -1388,7 +1436,17 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
     });
 
     if (!started && onShowToast) {
-      onShowToast('Browser voice recognition unavailable in this frame. Type or click a sample spoken response below!');
+      onShowToast('Browser voice recognition unavailable in this frame. Typed or sample responses stay unscored.');
+      return;
+    }
+    // Real audio capture alongside recognition, for band evidence.
+    turnCaptureRef.current = null;
+    recordStartedAtRef.current = Date.now();
+    const recording = await turnRecorderRef.current!.start();
+    if (!recording && onShowToast) {
+      onShowToast(
+        'Microphone recording unavailable or blocked. A Speaking band needs recorded speech; typed notes stay unscored.'
+      );
     }
   };
 
@@ -1399,6 +1457,20 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
     if (isListeningMic) {
       speechRecognitionService.stopListening(true);
       setIsListeningMic(false);
+      const blob = await turnRecorderRef.current!.stop();
+      turnCaptureRef.current = {
+        blob,
+        durationSec: Math.max(
+          1,
+          Math.round((Date.now() - recordStartedAtRef.current) / 1000)
+        ),
+        transcript: candidateInputRef.current.trim(),
+      };
+    }
+    if (overrideText !== undefined) {
+      // Sample-clicked text was never spoken: unscored by construction.
+      turnSourceRef.current = 'typed';
+      turnCaptureRef.current = null;
     }
 
     stopSpeech();
@@ -1443,9 +1515,16 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
     setIsAnalyzingTurn(true);
     soundManager.playBeep(620, 0.04);
 
-    const elapsedSec = Math.max(8, Math.round((Date.now() - turnStartTimeRef.current) / 1000));
+    const capture = turnCaptureRef.current;
+    const captureMatches =
+      turnSourceRef.current === 'spoken' &&
+      Boolean(capture?.blob) &&
+      capture!.transcript === rawText;
+    // Real recorded duration when spoken; typed/sample text has no honest
+    // duration or WPM, so both report 0 rather than fabricated values.
+    const elapsedSec = captureMatches ? Math.max(1, capture!.durationSec) : 0;
     const words = gate.wordCount;
-    const wpm = Math.min(185, Math.max(85, Math.round((words / Math.max(6, elapsedSec)) * 60)));
+    const wpm = elapsedSec > 0 ? Math.round((words / elapsedSec) * 60) : 0;
 
     // 1. Run instant client-side Spoken Grammar Detector
     const instantLocalErrors = detectLiveSpokenGrammarErrors(rawText);
@@ -1484,7 +1563,10 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
     let partialIdx: number | null = null;
 
     try {
-      const evalResult = await evaluateSingleSpeakingTurn(record);
+      const audioEvidence = captureMatches
+        ? await audioBlobToEvidence(capture!.blob)
+        : null;
+      const evalResult = await evaluateSingleSpeakingTurn({ ...record, audioEvidence });
       if (evalResult.isValidAttempt !== false && evalResult.assessmentStatus !== 'unavailable' && evalResult.assessmentStatus !== 'insufficient_evidence') {
         estBand = typeof evalResult.overallBand === 'number' ? evalResult.overallBand : null;
         partialIdx =
@@ -2105,7 +2187,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
           {/* Quick-Test Spoken Answers */}
           <div className="space-y-1.5">
             <div className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-400 dark:text-slate-500">
-              Quick-Test Spoken Answer (Click to simulate & scan grammar):
+              Sample Answer (unscored grammar scan only — record your own speech for a band):
             </div>
             <div className="flex flex-col gap-1.5">
               {activeTopic.sampleResponses.slice(0, 2).map((sample, sIdx) => (
@@ -2382,7 +2464,14 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
               <input
                 type="text"
                 value={candidateInput}
-                onChange={(e) => setCandidateInput(e.target.value)}
+                onChange={(e) => {
+                  if (e.target.value.trim() !== candidateInputRef.current.trim()) {
+                    turnSourceRef.current = 'typed';
+                    turnCaptureRef.current = null;
+                  }
+                  candidateInputRef.current = e.target.value;
+                  setCandidateInput(e.target.value);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -2392,7 +2481,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
                 placeholder={
                   isListeningMic
                     ? 'Listening... speak naturally now'
-                    : 'Speak via mic or type your response...'
+                    : 'Speak via mic for a scored band, or type unscored practice notes...'
                 }
                 className="flex-1 min-w-0 w-full sm:w-auto px-3 sm:px-4 py-2.5 sm:py-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 min-h-[42px]"
               />
@@ -2454,7 +2543,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
                   }}
                   className="text-blue-600 dark:text-blue-400 font-bold hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  <span>Open Full Speaking Lab</span>
+                  <span>Open Full Speaking</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}

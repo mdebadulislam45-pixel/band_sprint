@@ -585,7 +585,7 @@ export const Band9EssayArchitect: React.FC = () => {
     setAiVerdict(null);
     setBarnabyAnalyzing(true, 'Grading Writing essay against IELTS Band Descriptors...');
     triggerBarnabyPerformanceReaction({
-      lab: 'Writing Lab',
+      lab: 'Writing',
       outcome: 'thinking',
       detailText: 'Reviewing Task Response, Cohesion, Lexis, and Grammar...'
     });
@@ -645,7 +645,7 @@ export const Band9EssayArchitect: React.FC = () => {
         }
         soundManager.playSuccess();
         triggerBarnabyPerformanceReaction({
-          lab: 'Writing Lab',
+          lab: 'Writing',
           outcome: 'summary',
           bandScore: parsed.scores.overall ?? undefined
         });

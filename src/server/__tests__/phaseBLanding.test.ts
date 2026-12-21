@@ -1,0 +1,53 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const read = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+
+describe('Phase B4 — landing one primary CTA, honest diagnostic claim', () => {
+  it('hero has one primary CTA wired to the real diagnostic, one secondary demo', () => {
+    const landing = read('src/components/landing/PreLoginLanding.tsx');
+    assert.match(landing, /data-testid="landing-primary-cta"/);
+    assert.match(landing, /handleStartFreeClick\('\/learn\/diagnostic'\)/);
+    assert.match(landing, /<span>Start free diagnostic<\/span>/);
+    assert.match(landing, /<span>Try the feedback demo<\/span>/);
+  });
+
+  it('competing CTAs are gone', () => {
+    const landing = read('src/components/landing/PreLoginLanding.tsx');
+    for (const label of [
+      'Create my free account',
+      'Build my study plan',
+      'Build my personal study plan',
+      'Open the free library',
+      'Lock in this plan',
+      'Start the diagnostic free',
+      'Take the free 10-minute diagnostic'
+    ]) {
+      assert.ok(!landing.includes(label), `landing still contains "${label}"`);
+    }
+    const footer = read('src/components/landing/LandingFooter.tsx');
+    assert.doesNotMatch(footer, /Create my free account/);
+    assert.match(footer, /Start free diagnostic/);
+    const header = read('src/components/landing/LandingHeader.tsx');
+    assert.match(header, /Start free diagnostic/);
+    assert.doesNotMatch(header, /<span>Start free<\/span>/);
+  });
+
+  it('diagnostic copy is honest about sequencing (account first)', () => {
+    const landing = read('src/components/landing/PreLoginLanding.tsx');
+    assert.match(
+      landing,
+      /Create a free account, then take a real 10-minute diagnostic/
+    );
+    // Pricing transparency and disclaimer preserved.
+    assert.match(landing, /Candidate Free/);
+    assert.match(landing, /Sprint Premium/);
+    assert.match(landing, /Sprint Master/);
+    assert.match(landing, /not affiliated with Cambridge, British Council, or IDP/);
+    assert.match(landing, /Free — no card needed/);
+  });
+});

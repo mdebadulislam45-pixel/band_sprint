@@ -442,7 +442,7 @@ export const BanglaIELTSGuide: React.FC<BanglaIELTSGuideProps> = ({
                     onClick={() => onNavigateToModule('listening')}
                     className="text-xs text-blue-700 font-bold hover:underline flex items-center gap-1"
                   >
-                    <span>Listening Lab & Map প্র্যাকটিস করুন</span>
+                    <span>Listening & Map প্র্যাকটিস করুন</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -465,7 +465,7 @@ export const BanglaIELTSGuide: React.FC<BanglaIELTSGuideProps> = ({
                     onClick={() => onNavigateToModule('reading')}
                     className="text-xs text-emerald-700 font-bold hover:underline flex items-center gap-1"
                   >
-                    <span>Reading Lab & CEFR স্ক্যানারে যান</span>
+                    <span>Reading & CEFR স্ক্যানারে যান</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -649,8 +649,8 @@ export const BanglaIELTSGuide: React.FC<BanglaIELTSGuideProps> = ({
                   <span className="text-xs font-bold text-slate-500">Listening & Reading মাস্টারি</span>
                 </div>
                 <ul className="text-xs text-slate-700 space-y-2">
-                  <li>• <strong>Listening Lab</strong> এ ম্যাপ ও ডিরেকশনাল ল্যাঙ্গুয়েজ নিখুঁত করুন।</li>
-                  <li>• <strong>Reading Lab</strong> এ প্রতিদিন ১টি করে একাডেমিক প্যাসেজ Skim ও Scan করুন।</li>
+                  <li>• <strong>Listening</strong> এ ম্যাপ ও ডিরেকশনাল ল্যাঙ্গুয়েজ নিখুঁত করুন।</li>
+                  <li>• <strong>Reading</strong> এ প্রতিদিন ১টি করে একাডেমিক প্যাসেজ Skim ও Scan করুন।</li>
                   <li>• যেকোনো ভুল হলে অবিলম্বে <strong>Mistake Vault</strong> এ জমা করে রিভিশন দিন।</li>
                 </ul>
               </div>

@@ -78,10 +78,10 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => onStartFree('/')}
+          onClick={() => onStartFree('/learn/diagnostic')}
           className={`min-h-[42px] px-5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
         >
-          <span>Start free</span>
+          <span>Start free diagnostic</span>
           <ArrowRight className="w-4 h-4 shrink-0" />
         </button>
       </div>
@@ -117,7 +117,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
           {[
             { label: 'Live Feedback Demo', href: '#practice' },
             { label: 'How It Works', href: '#how-it-works' },
-            { label: 'Free Learning Library', href: '#library' },
+            { label: 'Learn', href: '#library' },
             { label: 'BandSprint vs. Coaching', href: '#why-bandsprint' },
             { label: 'Plans & Access', href: '#pricing' },
             { label: 'FAQ', href: '#faq' }
@@ -143,10 +143,10 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onStartFree('/')}
+            onClick={() => onStartFree('/learn/diagnostic')}
             className={`min-h-[44px] w-full rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold flex items-center justify-center gap-1.5 ${focusRing}`}
           >
-            <span>Start free</span>
+            <span>Start free diagnostic</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

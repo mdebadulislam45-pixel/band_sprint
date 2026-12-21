@@ -57,6 +57,8 @@ import { InstantSpeakingFeedbackModal } from './speaking/InstantSpeakingFeedback
 import {
   evaluateSingleSpeakingTurn
 } from '../services/SpeakingEvaluationService';
+import { SpeakingRecorder } from '../utils/speakingRecorder';
+import { audioBlobToEvidence } from '../utils/speakingAudioEvidence';
 import {
   SpeakingAnswerRecord,
   InstantSpeakingFeedback,
@@ -156,6 +158,10 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   const [savedSpeakingMistakes, setSavedSpeakingMistakes] = useState<Record<string, boolean>>({});
 
   const updateSpeakingDraft = (qId: string, val: string) => {
+    // Manual typing/editing: typed notes are unscored and must never be
+    // paired with previously recorded audio for this question.
+    delete captureByQIdRef.current[qId];
+    lastTranscriptRef.current = val;
     setSpeakingDrafts(prev => ({ ...prev, [qId]: val }));
     setSpeakingTranscript(val);
   };
@@ -176,6 +182,16 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   const speakingTimerRef = useRef<NodeJS.Timeout | null>(null);
   const cueCardTimerRef = useRef<NodeJS.Timeout | null>(null);
   const activeRecordingQIdRef = useRef<string | null>(null);
+  // Recorded-audio evidence (Phase C5), memory-only per question. Blobs are
+  // never persisted into drafts/answers; restored drafts have no capture
+  // entry and are therefore typed/unscored by construction.
+  const recorderRef = useRef<SpeakingRecorder | null>(null);
+  if (!recorderRef.current) recorderRef.current = new SpeakingRecorder();
+  const captureByQIdRef = useRef<
+    Record<string, { blob: Blob | null; durationSec: number; transcript: string }>
+  >({});
+  const speakingSecondsRef = useRef(0);
+  const lastTranscriptRef = useRef('');
 
   // Mobile segmented view: 'material' (Audio/Passage) or 'questions'
   const [mobileTab, setMobileTab] = useState<'material' | 'questions'>('material');
@@ -436,6 +452,8 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     setEssayText('');
     setTask1Text('');
     setSpeakingAnswers([]);
+    recorderRef.current?.discard();
+    captureByQIdRef.current = {};
     testPersistenceService.clearProgress(MOCK_TEST_PERSISTENCE_KEY);
     soundManager.playBeep(650, 0.08);
     onShowToast(uniqueRes.statusMessage);
@@ -486,6 +504,12 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     return () => {
       audioManager.reset('mock_test_unmount');
       stopSpeech();
+      if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch {}
+        recognitionRef.current = null;
+      }
+      if (speakingTimerRef.current) clearInterval(speakingTimerRef.current);
+      recorderRef.current?.discard();
     };
   }, []);
 
@@ -547,6 +571,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
   const handleSubmitExam = (reason: 'timer' | 'manual' = 'manual') => {
     if (examState === 'review') return;
+    void stopSpeakingRecording();
     setIsTimerRunning(false);
     stopSpeech();
     setIsPlayingAudio(false);
@@ -643,16 +668,32 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   const results = calculateScores();
 
   // Speaking Recording Handlers
-  const startSpeakingRecording = (qId?: string) => {
+  const startSpeakingRecording = async (qId?: string) => {
+    // Re-entry guard: one capture at a time; starting another question
+    // while recording would leak the first recognition/recorder.
+    if (isSpeakingRecording) return;
     stopSpeech();
-    setIsSpeakingRecording(true);
-    if (qId) {
-      activeRecordingQIdRef.current = qId;
-      setActiveRecordingQId(qId);
-    }
+    // ID-check turns pass no qId and are never evaluated: clear any stale
+    // target so ID speech cannot land in a previous question's draft, and
+    // do not capture audio for them.
+    activeRecordingQIdRef.current = qId ?? null;
+    setActiveRecordingQId(qId ?? null);
     setSpeakingTranscript(qId && speakingDrafts[qId] ? speakingDrafts[qId] : '');
+    lastTranscriptRef.current = '';
     setSpeakingSeconds(0);
+    speakingSecondsRef.current = 0;
     soundManager.playBeep(520, 0.08);
+
+    if (qId) {
+      // Record real audio alongside recognition; timer starts after grant.
+      const recordingStarted = await recorderRef.current!.start();
+      if (!recordingStarted) {
+        onShowToast(
+          'Microphone recording unavailable or blocked. A Speaking band needs recorded speech; typed notes stay unscored.'
+        );
+      }
+    }
+    setIsSpeakingRecording(true);
 
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -669,6 +710,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
             full += event.results[i][0].transcript + ' ';
           }
           const text = full.trim();
+          lastTranscriptRef.current = text;
           setSpeakingTranscript(text);
           if (activeRecordingQIdRef.current) {
             const targetQId = activeRecordingQIdRef.current;
@@ -678,6 +720,10 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
         recognition.onerror = (e: any) => {
           console.warn('Speech recognition warning:', e);
+          if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+            void stopSpeakingRecording();
+            onShowToast('Microphone access blocked. Typed notes stay unscored; enable the microphone for a Speaking band.');
+          }
         };
 
         recognition.start();
@@ -689,11 +735,12 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
     if (speakingTimerRef.current) clearInterval(speakingTimerRef.current);
     speakingTimerRef.current = setInterval(() => {
-      setSpeakingSeconds(prev => prev + 1);
+      speakingSecondsRef.current += 1;
+      setSpeakingSeconds(speakingSecondsRef.current);
     }, 1000);
   };
 
-  const stopSpeakingRecording = () => {
+  const stopSpeakingRecording = async (): Promise<void> => {
     setIsSpeakingRecording(false);
     if (speakingTimerRef.current) clearInterval(speakingTimerRef.current);
     if (recognitionRef.current) {
@@ -701,6 +748,15 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
         recognitionRef.current.stop();
       } catch {}
       recognitionRef.current = null;
+    }
+    const targetQId = activeRecordingQIdRef.current;
+    const blob = await recorderRef.current!.stop();
+    if (targetQId) {
+      captureByQIdRef.current[targetQId] = {
+        blob,
+        durationSec: Math.max(1, speakingSecondsRef.current),
+        transcript: lastTranscriptRef.current.trim(),
+      };
     }
     soundManager.playBeep(440, 0.08);
   };
@@ -755,12 +811,17 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     topicName: string,
     bulletPoints: string[] = []
   ) => {
-    if (isSpeakingRecording) {
-      stopSpeakingRecording();
+    if (isSpeakingRecording && activeRecordingQIdRef.current === qId) {
+      await stopSpeakingRecording();
     }
 
     const transcriptToEvaluate = (speakingDrafts[qId] || speakingTranscript || '').trim();
-    const duration = Math.max(speakingSeconds, 1);
+    const capture = captureByQIdRef.current[qId];
+    const captureMatches =
+      Boolean(capture?.blob) && capture!.transcript === transcriptToEvaluate;
+    const duration = captureMatches
+      ? Math.max(capture!.durationSec, 1)
+      : Math.max(speakingSeconds, 1);
     const words = transcriptToEvaluate ? transcriptToEvaluate.split(/\s+/).filter(Boolean).length : 0;
     const wpm = duration > 0 && words > 0 ? Math.round((words / duration) * 60) : 0;
 
@@ -785,7 +846,13 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     soundManager.playBeep(580, 0.08);
 
     try {
-      const feedback = await evaluateSingleSpeakingTurn(record, bulletPoints);
+      const audioEvidence = captureMatches
+        ? await audioBlobToEvidence(capture!.blob)
+        : null;
+      const feedback = await evaluateSingleSpeakingTurn(
+        { ...record, audioEvidence },
+        bulletPoints
+      );
       record.instantFeedback = feedback;
       setSelectedSpeakingFeedback(feedback);
       setSpeakingAnswers(prev => [...prev.filter(a => a.questionId !== qId), record]);
@@ -2073,7 +2140,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                         </div>
 
                         <textarea
-                          placeholder="Speak into microphone or type your response here..."
+                          placeholder="Speak into the microphone for a scored band, or type unscored practice notes..."
                           defaultValue=""
                           rows={2}
                           className="w-full p-3 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-rose-500"
@@ -2159,7 +2226,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                         <textarea
                           value={speakingDrafts[qId] || ''}
                           onChange={(e) => updateSpeakingDraft(qId, e.target.value)}
-                          placeholder="Speak into your microphone or type your response here..."
+                          placeholder="Speak into your microphone for a scored band, or type unscored practice notes..."
                           rows={3}
                           className="w-full p-3.5 rounded-2xl border border-slate-300 font-serif text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500 leading-relaxed bg-white"
                         />
@@ -3546,7 +3613,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                   onClick={() => {
                     setExamState('active');
                     setCurrentSection('speaking');
-                    onShowToast('Switched to Speaking Station. Record or type your answer!');
+                    onShowToast('Switched to Speaking Station. Record your answer for a scored band; typed notes stay unscored.');
                   }}
                   className="px-6 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold text-xs shadow-md transition inline-flex items-center gap-2 cursor-pointer"
                 >
@@ -3571,8 +3638,12 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
           onRetakeTurn={() => {
             setShowSpeakingFeedbackModal(false);
             stopSpeech();
+            const retakeQId = selectedSpeakingFeedback.questionId;
+            delete captureByQIdRef.current[retakeQId];
+            setSpeakingDrafts(prev => ({ ...prev, [retakeQId]: '' }));
             setSpeakingTranscript('');
             setSpeakingSeconds(0);
+            speakingSecondsRef.current = 0;
           }}
           nextActionLabel="Continue Exam"
           onShowToast={onShowToast}

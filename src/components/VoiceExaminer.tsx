@@ -52,6 +52,8 @@ import {
 import { questionEngine } from '../services/QuestionEngine';
 import { audioManager } from '../services/AudioManager';
 import { evaluateSpeakingSession, analyzeSpeakingFluency, evaluateSingleSpeakingTurn } from '../services/SpeakingEvaluationService';
+import { SpeakingRecorder } from '../utils/speakingRecorder';
+import { audioBlobToEvidence } from '../utils/speakingAudioEvidence';
 import {
   SpeakingQuestionItem,
   SpeakingAnswerRecord,
@@ -287,6 +289,18 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
   const currentTranscriptRef = useRef<string>('');
   const currentAttemptIdRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
+  // Recorded-audio evidence (Phase C5), memory-only. pendingCapture is
+  // captured BY VALUE by advance handlers before the next turn starts
+  // recording, so the non-modal auto-advance can never clear it.
+  const recorderRef = useRef<SpeakingRecorder | null>(null);
+  if (!recorderRef.current) recorderRef.current = new SpeakingRecorder();
+  const transcriptSourceRef = useRef<'spoken' | 'typed' | null>(null);
+  const pendingCaptureRef = useRef<{
+    promise: Promise<Blob | null>;
+    source: 'spoken' | 'typed' | null;
+  } | null>(null);
+  const stageRef = useRef<SpeakingExamStage>('PRE_TEST');
+  stageRef.current = stage;
 
   // Sound check status & tokenized watchdogs
   const soundCheckTokenRef = useRef<number>(0);
@@ -522,6 +536,8 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
 
   const handleExitCustomPilot = useCallback(() => {
     stopSpeech();
+    recorderRef.current?.discard();
+    pendingCaptureRef.current = null;
     try {
       localStorage.removeItem(STORAGE_SESSION_KEY);
     } catch {
@@ -615,6 +631,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
             fullText += event.results[i][0].transcript + ' ';
           }
           const cleaned = fullText.trim();
+          transcriptSourceRef.current = 'spoken';
           currentTranscriptRef.current = cleaned;
           setCandidateTranscript(cleaned);
           lastSpeechTimeRef.current = Date.now();
@@ -641,7 +658,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
           if (e.error === 'not-allowed') {
             setMicPermission('denied');
             stopRecording();
-            onShowToast('Microphone access denied. You may type responses if microphone is unavailable.');
+            onShowToast('Microphone access denied. Typed responses stay unscored; a Speaking band needs recorded speech.');
           }
         };
 
@@ -668,6 +685,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
         clearTimeout(examinerTransitionTimeoutRef.current);
         examinerTransitionTimeoutRef.current = null;
       }
+      recorderRef.current?.discard();
       audioManager.reset('speaking_unmount');
     };
   }, [onShowToast]);
@@ -719,13 +737,27 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
   }, [isRecording, candidateTranscript, stage]);
 
   // Start candidate recording
-  const startRecording = useCallback(() => {
+  const startRecording = useCallback(async () => {
     currentTranscriptRef.current = '';
     setCandidateTranscript('');
     setSpeakingElapsedSec(0);
     previousTranscriptLengthRef.current = 0;
     lastSpeechTimeRef.current = Date.now();
     setSilenceCountdown(null);
+    transcriptSourceRef.current = null;
+
+    // Record real audio alongside recognition for scored turns. ID-check
+    // answers are never evaluated, so no audio is captured for them. The
+    // examiner prompt has already finished (post-prompt handover), so TTS
+    // cannot bleed into the evidence.
+    if (stageRef.current !== 'ID_CHECK') {
+      const recordingStarted = await recorderRef.current!.start();
+      if (!recordingStarted) {
+        onShowToast(
+          'Microphone recording unavailable or blocked. A Speaking band needs recorded speech; typed notes stay unscored.'
+        );
+      }
+    }
 
     isSessionRecordingRef.current = true;
     setIsRecording(true);
@@ -742,7 +774,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     speechTimerRef.current = setInterval(() => {
       setSpeakingElapsedSec((prev) => prev + 1);
     }, 1000);
-  }, []);
+  }, [onShowToast]);
 
   // Stop candidate recording & return flushed transcript
   const stopRecording = useCallback((): string => {
@@ -757,6 +789,10 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
         recognitionRef.current.stop();
       } catch {}
     }
+    pendingCaptureRef.current = {
+      promise: recorderRef.current!.stop(),
+      source: transcriptSourceRef.current,
+    };
     return (currentTranscriptRef.current || '').trim();
   }, []);
 
@@ -1055,8 +1091,15 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
   const handleTurnEvaluationAndTransition = async (
     record: SpeakingAnswerRecord,
     advanceExecution: () => void,
-    nextLabel: string
+    nextLabel: string,
+    capture?: { promise: Promise<Blob | null>; source: 'spoken' | 'typed' | null } | null
   ) => {
+    // Evidence is resolved from the capture taken by value at advance time;
+    // typed turns get none and return unassessed from the server gate.
+    const audioEvidencePromise =
+      capture?.source === 'spoken'
+        ? capture.promise.then((blob) => audioBlobToEvidence(blob))
+        : Promise.resolve(null);
     const attemptId = Date.now();
     currentAttemptIdRef.current = attemptId;
     soundManager.playBeep(580, 0.08);
@@ -1110,10 +1153,13 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     if (!autoInstantFeedback) {
       setCompletedAnswers((prev) => [...prev.filter((a) => a.questionId !== record.questionId), record]);
       advanceExecution();
-      evaluateSingleSpeakingTurn(
-        record,
-        record.part === 2 ? part2CueCard?.cueCardBulletPoints : []
-      )
+      audioEvidencePromise
+        .then((audioEvidence) =>
+          evaluateSingleSpeakingTurn(
+            { ...record, audioEvidence },
+            record.part === 2 ? part2CueCard?.cueCardBulletPoints : []
+          )
+        )
         .then((feedback) => {
           record.instantFeedback = feedback;
           setCompletedAnswers((prev) => [...prev.filter((a) => a.questionId !== record.questionId), { ...record }]);
@@ -1129,8 +1175,9 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     setIsLoadingTurnFeedback(true);
 
     try {
+      const audioEvidence = await audioEvidencePromise;
       const feedback = await evaluateSingleSpeakingTurn(
-        record,
+        { ...record, audioEvidence },
         record.part === 2 ? part2CueCard?.cueCardBulletPoints : []
       );
       if (currentAttemptIdRef.current !== attemptId) return; // Discard out-of-order evaluation
@@ -1238,7 +1285,8 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     handleTurnEvaluationAndTransition(
       record,
       executeAdvance,
-      !isLast ? 'Next Part 1 Question →' : 'Start Part 2 Preparation (1 min) →'
+      !isLast ? 'Next Part 1 Question →' : 'Start Part 2 Preparation (1 min) →',
+      pendingCaptureRef.current
     );
   };
 
@@ -1342,7 +1390,8 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     handleTurnEvaluationAndTransition(
       record,
       executeAdvance,
-      'Continue to Part 3 Abstract Discussion →'
+      'Continue to Part 3 Abstract Discussion →',
+      pendingCaptureRef.current
     );
   };
 
@@ -1412,7 +1461,8 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     handleTurnEvaluationAndTransition(
       record,
       executeAdvance,
-      !isLast ? 'Next Part 3 Question →' : 'View Complete Diagnostic Report →'
+      !isLast ? 'Next Part 3 Question →' : 'View Complete Diagnostic Report →',
+      pendingCaptureRef.current
     );
   };
 
@@ -1489,11 +1539,10 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
       // Record attempts into QuestionEngine for spaced review
       answersToEvaluate.forEach((ans) => {
         try {
-          const turnBand =
-            ans.instantFeedback?.overallBand ??
-            ans.instantFeedback?.partialThreeCriterionIndex ??
-            report.overallBand ??
-            report.partialThreeCriterionIndex;
+          // Only an audio-scored overall band earns spaced-review credit.
+          // The transcript-only partial index must not: typed turns are
+          // unscored practice, however fluent the text looks.
+          const turnBand = ans.instantFeedback?.overallBand ?? null;
           questionEngine.recordAttempt({
             questionId: ans.questionId,
             module: 'speaking',
@@ -3136,11 +3185,16 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
             </div>
             <textarea
               value={candidateTranscript}
-              onChange={(e) => setCandidateTranscript(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value.trim() !== currentTranscriptRef.current.trim()) {
+                  transcriptSourceRef.current = 'typed';
+                }
+                setCandidateTranscript(e.target.value);
+              }}
               placeholder={
                 isIdCheck
                   ? Practice_CANDIDATE_ID_PROTOCOL[idCheckStep]?.placeholder || 'Speak or type your response here...'
-                  : 'Speak naturally into your microphone. Your spoken words will appear here. You may also type or edit if microphone access is unavailable...'
+                  : 'Speak naturally into your microphone for a scored band. Typed or edited text stays unscored practice notes...'
               }
               rows={2}
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-slate-400"

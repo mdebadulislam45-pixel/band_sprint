@@ -472,7 +472,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
             </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            IELTS Question Bank &amp; Private Exam Room
+            IELTS Question Bank
           </h1>
           <p className="text-xs sm:text-sm text-white/80 max-w-2xl leading-relaxed">
             Practice shared <strong className="text-white">2-Pass Blind-Verified</strong> drills with zero repeats, generate fresh exam-standard passages &amp; Task 1 charts on demand, or convert your own personal study PDFs privately into a timed split-screen exam room.
@@ -683,7 +683,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4 text-[#F4A62A]" />
-                  <span>Open Fresh Drill Studio</span>
+                  <span>Open a fresh drill</span>
                 </button>
               </div>
             ) : (

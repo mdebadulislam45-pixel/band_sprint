@@ -187,7 +187,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
       userAnswer: err.observed,
       correctAnswer: err.corrected,
       explanation: err.explanation,
-      sourceContext: `Speaking Lab · Part ${feedback.part} (${feedback.topic})`
+      sourceContext: `Speaking · Part ${feedback.part} (${feedback.topic})`
     });
 
     setSavedErrors((prev) => ({ ...prev, [key]: true }));

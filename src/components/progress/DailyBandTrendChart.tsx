@@ -566,7 +566,7 @@ export const DailyBandTrendChart: React.FC<DailyBandTrendChartProps> = ({
               onClick={() => onNavigate('/practice/writing')}
               className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold transition cursor-pointer"
             >
-              Writing Lab
+              Writing
             </button>
           </div>
         </div>

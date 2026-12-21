@@ -319,7 +319,7 @@ export const BritishCouncilSpeakingResult: React.FC<BritishCouncilSpeakingResult
               className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Practice Lab</span>
+              <span>Practice</span>
             </button>
           )}
         </div>

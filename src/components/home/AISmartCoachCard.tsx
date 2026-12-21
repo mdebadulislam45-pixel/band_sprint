@@ -411,6 +411,15 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
         </form>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#566664] dark:text-slate-400">
+          <button
+            type="button"
+            data-testid="coach-open-ai-tools"
+            onClick={() => onNavigate('/practice/ai-tools')}
+            className="font-semibold text-[#0F4C45] dark:text-[#6EE7B7] hover:underline underline-offset-4 cursor-pointer transition"
+          >
+            Open AI evaluation tools →
+          </button>
+          <span aria-hidden="true">·</span>
           <span className="font-mono font-semibold">Quick asks:</span>
           {QUICK_PROMPTS.map((prompt) => (
             <button

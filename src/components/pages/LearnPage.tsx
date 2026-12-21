@@ -74,7 +74,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
     {
       id: 'daily-sprint',
       path: '/learn/daily-sprint',
-      title: 'Pomodoro & Daily Sprint Hub',
+      title: 'Pomodoro & Daily Sprint',
       shortName: 'Daily Sprint',
       description: 'Timed Pomodoro sprints across 5 daily targets (Vocab, Idioms, Phrases, 30–50 Spelling, Grammar) with Bangla meanings + Mastery Exam.',
       icon: Target,
@@ -83,7 +83,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
     {
       id: 'vocabulary',
       path: '/learn/vocabulary',
-      title: 'Vocabulary Deck',
+      title: 'Vocabulary',
       shortName: 'Vocabulary',
       description: 'High-yield B2–C2 academic word lists with Bangla meanings and spaced review.',
       icon: BookOpen,
@@ -101,7 +101,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
     {
       id: 'idioms',
       path: '/learn/idioms',
-      title: 'Idiom Lab (B1–C2)',
+      title: 'Idioms (B1–C2)',
       shortName: 'Idioms',
       description: 'Natural English idiomatic expressions calibrated for Speaking Parts 2 & 3.',
       icon: Lightbulb,
@@ -119,7 +119,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
     {
       id: 'grammar',
       path: '/learn/grammar',
-      title: 'Grammar Lab',
+      title: 'Grammar',
       shortName: 'Grammar',
       description: 'Complex clauses, passive voice, conditionals, and common error drills.',
       icon: PenTool,
@@ -128,7 +128,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
     {
       id: 'spelling',
       path: '/learn/spelling',
-      title: 'Spelling & Dictation Lab',
+      title: 'Spelling & Dictation',
       shortName: 'Spelling',
       description: 'British voice dictation across top examiner traps and the full academic word bank.',
       icon: Layers,
@@ -229,7 +229,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
       {/* Unified BandSprint Pine Header */}
       <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-2">
         <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
-          Free Learning Library · Bilingual EN / বাংলা
+          Learn · Bilingual EN / বাংলা
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
           Build the vocabulary, grammar, and habits behind Band 8+
@@ -281,7 +281,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
             </p>
           </div>
           <div className="text-xs font-bold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
-            <span>{diagnostic ? 'Review or Retake Diagnostic' : 'Take 10-Min Diagnostic'}</span>
+            <span>{diagnostic ? 'Review or Retake Diagnostic' : 'Take 10-Minute Diagnostic'}</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
           </div>
         </button>

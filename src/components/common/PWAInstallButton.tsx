@@ -37,7 +37,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
             ? 'w-full px-3 py-2.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer min-h-[42px]'
             : 'w-full p-2.5 rounded-xl bg-[#0F4C45]/10 dark:bg-[#1F8A70]/20 hover:bg-[#0F4C45] hover:text-white text-[#0F4C45] dark:text-[#EEF3F1] border border-[#0F4C45]/25 dark:border-[#1F8A70]/40 text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer min-h-[44px] group'
         }
-        title="Install BandSprint for offline Spelling Lab, Mistake Vault & full-screen mock tests"
+        title="Install BandSprint for offline Spelling, Mistake Vault & full-screen mock tests"
       >
         <div className="flex items-center gap-2 min-w-0">
           {isIOS ? (

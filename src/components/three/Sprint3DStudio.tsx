@@ -46,7 +46,7 @@ export const Sprint3DStudio: React.FC<Sprint3DStudioProps> = ({
     id: 'mic',
     title: 'Practice Acoustic Examination Desk',
     subtitle: 'IELTS Parts 1–3 interview environment with British RP voice assessment.',
-    actionLabel: 'Enter Speaking Studio'
+    actionLabel: 'Start Speaking Practice'
   });
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -401,7 +401,7 @@ export const Sprint3DStudio: React.FC<Sprint3DStudioProps> = ({
       hotspotId: 'mic',
       title: 'Practice Acoustic Desk Microphone',
       subtitle: 'Calibrated for IELTS Parts 1–3 fluency, lexical resource, and pronunciation assessment.',
-      actionLabel: 'Enter Speaking Studio'
+      actionLabel: 'Start Speaking Practice'
     };
     interactableMeshes.push(micBody);
     capsuleGroup.add(micBody);
@@ -453,7 +453,7 @@ export const Sprint3DStudio: React.FC<Sprint3DStudioProps> = ({
       hotspotId: 'orb',
       title: 'Practice AI Speaking Studio Core',
       subtitle: 'Real-time British RP voice examiner with instant grammar and fluency feedback.',
-      actionLabel: 'Enter Speaking Studio'
+      actionLabel: 'Start Speaking Practice'
     };
     interactableMeshes.push(coreSphere);
     coreGroup.add(coreSphere);
@@ -750,7 +750,7 @@ export const Sprint3DStudio: React.FC<Sprint3DStudioProps> = ({
               className="px-3.5 py-2 rounded-xl bg-slate-800/95 hover:bg-slate-700 text-white border border-white/15 text-xs font-bold flex items-center gap-1.5 shadow-lg transition cursor-pointer whitespace-nowrap"
             >
               <Headphones className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Listening Lab</span>
+              <span>Listening</span>
             </button>
           )}
         </div>

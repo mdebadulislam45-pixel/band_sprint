@@ -188,7 +188,7 @@ export const SkillMasteryMatrix: React.FC<SkillMasteryMatrixProps> = ({
                 }}
                 className="mt-3 pt-2 border-t border-stone-100 dark:border-slate-800/80 flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-400 group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors cursor-pointer"
               >
-                <span>Launch Lab</span>
+                <span>Launch Practice</span>
                 <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </button>
             </div>

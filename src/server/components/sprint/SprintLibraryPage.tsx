@@ -58,6 +58,7 @@ import { getPreferredVoiceGender, setPreferredVoiceGender } from '../../config/v
 import { speechRecognitionService } from '../../services/SpeechRecognitionService';
 import { checkSpeakingInputGate } from '../../services/SpeakingEvaluationService';
 import { grammarFeedbackEngine, SpeakingGrammarFeedbackResult } from '../../services/GrammarFeedbackEngine';
+import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import { ExaminerHumanoidCanvas } from '../speaking/ExaminerHumanoidCanvas';
 import { Icon3D } from '../common/Icon3D';
 import {
@@ -216,6 +217,18 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
   const [candidateMicRms, setCandidateMicRms] = useState<number>(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+  // Recorded-audio evidence per question (Phase C5), memory-only. A manual
+  // transcript edit deletes the entry, so typed text can never be paired
+  // with previously recorded audio.
+  const speakingBlobsRef = useRef<
+    Record<
+      string,
+      { blob: Blob; transcript: string; durationSec: number; eligible: boolean }
+    >
+  >({});
+  const speakingTranscriptsRef = useRef<Record<string, string>>({});
+  const recordStartedAtRef = useRef<number>(0);
+  const recorderStoppedRef = useRef<(() => void) | null>(null);
 
   // Reading state
   const [activePassageIdx, setActivePassageIdx] = useState(0);
@@ -352,7 +365,12 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
   useEffect(() => {
     if (speakingRecordTimer === null) return;
     if (speakingRecordTimer <= 0) {
+      speechRecognitionService.stopListening(true);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
       setIsRecordingSpeaking(false);
+      setActiveRecordingKey(null);
       soundManager.playBeep(440, 0.3);
       onShowToast('Speaking response recording saved.');
       setSpeakingRecordTimer(null);
@@ -469,7 +487,12 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
     if (isRecordingSpeaking && activeRecordingKey === questionKey) {
       speechRecognitionService.stopListening(true);
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        const stopped = new Promise<void>((resolve) => {
+          recorderStoppedRef.current = resolve;
+          setTimeout(resolve, 800);
+        });
         mediaRecorderRef.current.stop();
+        await stopped;
       }
       setIsRecordingSpeaking(false);
       setActiveRecordingKey(null);
@@ -488,11 +511,22 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
     setSpeakingRecordTimer(questionKey === 'p2_cue' ? 120 : 60);
     soundManager.playBeep(680, 0.06);
 
+    // Existing text was not part of this recording; a mixed transcript can
+    // never earn a band from the new audio alone.
+    const captureEligible = !(speakingTranscripts[questionKey] || '').trim();
+    if (!captureEligible) {
+      onShowToast(
+        'Existing text makes this answer unscored. Clear it and record the full answer for a Speaking band.'
+      );
+    }
+
     // 1. Start MediaRecorder to capture candidate's actual voice for playback
     if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         recordedChunksRef.current = [];
+        delete speakingBlobsRef.current[questionKey];
+        recordStartedAtRef.current = Date.now();
         const recorder = new MediaRecorder(stream);
         mediaRecorderRef.current = recorder;
         recorder.ondataavailable = (ev) => {
@@ -502,11 +536,24 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
         };
         recorder.onstop = () => {
           if (recordedChunksRef.current.length > 0) {
-            const blob = new Blob(recordedChunksRef.current, { type: 'audio/webm' });
+            const blob = new Blob(recordedChunksRef.current, {
+              type: recorder.mimeType || 'audio/webm',
+            });
             const url = URL.createObjectURL(blob);
             setSpeakingRecordedUrls((prev) => ({ ...prev, [questionKey]: url }));
+            speakingBlobsRef.current[questionKey] = {
+              blob,
+              transcript: (speakingTranscriptsRef.current[questionKey] || '').trim(),
+              durationSec: Math.max(
+                1,
+                Math.round((Date.now() - recordStartedAtRef.current) / 1000)
+              ),
+              eligible: captureEligible,
+            };
           }
           stream.getTracks().forEach((t) => t.stop());
+          recorderStoppedRef.current?.();
+          recorderStoppedRef.current = null;
         };
         recorder.start();
       } catch {
@@ -525,16 +572,20 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
         }
       },
       onInterimResult: (tr) => {
-        setSpeakingTranscripts((prev) => ({
-          ...prev,
-          [questionKey]: (existingText + tr).trim()
-        }));
+        const text = (existingText + tr).trim();
+        speakingTranscriptsRef.current = {
+          ...speakingTranscriptsRef.current,
+          [questionKey]: text,
+        };
+        setSpeakingTranscripts((prev) => ({ ...prev, [questionKey]: text }));
       },
       onFinalResult: (tr) => {
-        setSpeakingTranscripts((prev) => ({
-          ...prev,
-          [questionKey]: (existingText + tr).trim()
-        }));
+        const text = (existingText + tr).trim();
+        speakingTranscriptsRef.current = {
+          ...speakingTranscriptsRef.current,
+          [questionKey]: text,
+        };
+        setSpeakingTranscripts((prev) => ({ ...prev, [questionKey]: text }));
       },
       onAcousticMetrics: (metrics) => {
         setCandidateMicRms(metrics.volumeRms || 25);
@@ -545,7 +596,7 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
     });
 
     if (!started) {
-      onShowToast('Microphone recording active! You can also type or edit your spoken transcript directly below.');
+      onShowToast('Microphone recording active! Typed or edited text stays unscored; a Speaking band needs recorded speech.');
     }
   };
 
@@ -556,13 +607,16 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
     partNumber: 1 | 2 | 3,
     topicLabel: string
   ) => {
+    if (isRecordingSpeaking && activeRecordingKey === questionKey) {
+      await handleToggleSpeakingQuestionMic(questionKey);
+    }
     const transcript = (speakingTranscripts[questionKey] || '').trim();
     const gate = checkSpeakingInputGate(transcript);
     if (!gate.isValidAttempt) {
       soundManager.playBeep(380, 0.08);
       onShowToast(`${gate.feedbackTitle}: ${gate.feedbackEn}`);
       speakPracticeExaminerPrompt(
-        `I could only hear ${gate.wordCount} word${gate.wordCount === 1 ? '' : 's'}. Please record or type at least five words so I can evaluate your IELTS Speaking band score.`
+        `I could only hear ${gate.wordCount} word${gate.wordCount === 1 ? '' : 's'}. Please record at least five spoken words so I can evaluate your IELTS Speaking band score.`
       );
       return;
     }
@@ -570,11 +624,24 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
     setEvaluatingSpeakingKey(questionKey);
     soundManager.playBeep(620, 0.04);
     try {
+      const capture = speakingBlobsRef.current[questionKey];
+      const captureMatches =
+        Boolean(capture?.blob) && capture!.eligible && capture!.transcript === transcript;
+      const audioEvidence = captureMatches
+        ? await audioBlobToEvidence(capture!.blob)
+        : null;
+      const wordCount = transcript.split(/\s+/).filter(Boolean).length;
       const result = await grammarFeedbackEngine.analyzeSpeaking({
         transcript,
         question: questionPrompt,
         part: partNumber,
-        topic: topicLabel
+        topic: topicLabel,
+        audioEvidence,
+        durationSec: captureMatches ? capture!.durationSec : undefined,
+        wordsPerMinute:
+          captureMatches && capture!.durationSec > 0
+            ? Math.round((wordCount / capture!.durationSec) * 60)
+            : undefined
       });
       setSpeakingEvaluations((prev) => ({ ...prev, [questionKey]: result }));
       if (result.isValidAttempt === false || result.assessmentStatus === 'unavailable' || result.assessmentStatus === 'insufficient_evidence') {
@@ -2413,13 +2480,18 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
                                 <input
                                   type="text"
                                   value={speakingTranscripts[qKey] || ''}
-                                  onChange={(e) =>
+                                  onChange={(e) => {
+                                    delete speakingBlobsRef.current[qKey];
+                                    speakingTranscriptsRef.current = {
+                                      ...speakingTranscriptsRef.current,
+                                      [qKey]: e.target.value,
+                                    };
                                     setSpeakingTranscripts((prev) => ({
                                       ...prev,
                                       [qKey]: e.target.value
-                                    }))
-                                  }
-                                  placeholder="Speak with your microphone or type your response here (minimum 5 words for Band evaluation)..."
+                                    }));
+                                  }}
+                                  placeholder="Speak with your microphone for a scored band, or type unscored practice notes..."
                                   className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                                 />
                                 <button
@@ -2612,13 +2684,18 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
                       <textarea
                         rows={4}
                         value={speakingTranscripts['p2_cue'] || ''}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          delete speakingBlobsRef.current['p2_cue'];
+                          speakingTranscriptsRef.current = {
+                            ...speakingTranscriptsRef.current,
+                            p2_cue: e.target.value,
+                          };
                           setSpeakingTranscripts((prev) => ({
                             ...prev,
                             p2_cue: e.target.value
-                          }))
-                        }
-                        placeholder="Your live Part 2 spoken transcript appears here as you speak (or type your 2-minute response directly)..."
+                          }));
+                        }}
+                        placeholder="Your live Part 2 spoken transcript appears here as you speak (typed text stays unscored)..."
                         className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                       />
                       <div className="flex justify-end">
@@ -2790,13 +2867,18 @@ export const SprintLibraryPage: React.FC<SprintLibraryPageProps> = ({
                                 <input
                                   type="text"
                                   value={speakingTranscripts[qKey] || ''}
-                                  onChange={(e) =>
+                                  onChange={(e) => {
+                                    delete speakingBlobsRef.current[qKey];
+                                    speakingTranscriptsRef.current = {
+                                      ...speakingTranscriptsRef.current,
+                                      [qKey]: e.target.value,
+                                    };
                                     setSpeakingTranscripts((prev) => ({
                                       ...prev,
                                       [qKey]: e.target.value
-                                    }))
-                                  }
-                                  placeholder="Speak with your microphone or type your Part 3 analytical answer here..."
+                                    }));
+                                  }}
+                                  placeholder="Speak with your microphone for a scored band, or type unscored practice notes..."
                                   className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                                 />
                                 <button

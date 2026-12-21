@@ -23,6 +23,8 @@ import { soundManager } from '../utils/audioEffects';
 import { speakBritish, stopSpeech } from '../utils/britishVoice';
 import { PART_2_CUE_CARD_BANK } from '../data/speakingComprehensiveBank';
 import { evaluateSingleSpeakingTurn } from '../services/SpeakingEvaluationService';
+import { SpeakingRecorder } from '../utils/speakingRecorder';
+import { audioBlobToEvidence } from '../utils/speakingAudioEvidence';
 import { InstantSpeakingFeedbackModal } from './speaking/InstantSpeakingFeedbackModal';
 import { InstantSpeakingFeedback, SpeakingAnswerRecord } from '../types/speakingTypes';
 
@@ -57,6 +59,12 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
   const monologueTimerRef = useRef<NodeJS.Timeout | null>(null);
   const recognitionRef = useRef<any>(null);
   const isSessionRecordingRef = useRef<boolean>(false);
+  // Recorded-audio evidence (Phase C5): the Blob is kept in memory only and
+  // is invalidated by any manual transcript edit, so typed text can never
+  // be paired with stale audio.
+  const recorderRef = useRef<SpeakingRecorder | null>(null);
+  if (!recorderRef.current) recorderRef.current = new SpeakingRecorder();
+  const transcriptSourceRef = useRef<'spoken' | 'typed' | null>(null);
 
   // Combined topic bank: standard rich prompts + comprehensive cue cards
   const topics = [
@@ -131,6 +139,7 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
           for (let i = 0; i < event.results.length; i++) {
             fullText += event.results[i][0].transcript + ' ';
           }
+          transcriptSourceRef.current = 'spoken';
           setCandidateTranscript(fullText.trim());
         };
 
@@ -148,7 +157,7 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
           if (e.error === 'no-speech') return;
           if (e.error === 'not-allowed') {
             stopRecording();
-            onShowToast('Microphone access blocked. You can type or paste your speech below.');
+            onShowToast('Microphone access blocked. You can type below for unscored practice notes.');
           }
         };
 
@@ -166,6 +175,7 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
       }
       if (timerRef.current) clearInterval(timerRef.current);
       if (monologueTimerRef.current) clearInterval(monologueTimerRef.current);
+      recorderRef.current?.discard();
       stopSpeech();
     };
   }, [onShowToast]);
@@ -210,6 +220,8 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
 
   const handleNextTopic = () => {
     stopRecording();
+    recorderRef.current?.discard();
+    transcriptSourceRef.current = null;
     setIsSpeakingMode(false);
     setTopicIndex((prev) => (prev + 1) % topics.length);
     resetTimer();
@@ -242,10 +254,23 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
   };
 
   // Start Speaking Monologue Recording
-  const startRecording = useCallback(() => {
+  const startRecording = useCallback(async () => {
+    stopSpeech();
     setCandidateTranscript('');
+    setManualTextInput('');
     setSpeakingElapsedSec(0);
     setMonologueSeconds(120);
+    transcriptSourceRef.current = null;
+
+    // Record real audio alongside recognition; the monologue timer starts
+    // only after the microphone is granted so the permission prompt does
+    // not eat speaking time.
+    const recordingStarted = await recorderRef.current!.start();
+    if (!recordingStarted) {
+      onShowToast(
+        'Microphone recording unavailable or blocked. A Speaking band needs recorded speech; typed notes stay unscored.'
+      );
+    }
     isSessionRecordingRef.current = true;
     setIsRecording(true);
 
@@ -271,9 +296,9 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
         return prev - 1;
       });
     }, 1000);
-  }, []);
+  }, [onShowToast]);
 
-  const stopRecording = useCallback(() => {
+  const stopRecording = useCallback((): Promise<Blob | null> => {
     isSessionRecordingRef.current = false;
     setIsRecording(false);
     if (monologueTimerRef.current) clearInterval(monologueTimerRef.current);
@@ -283,11 +308,12 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
         recognitionRef.current.stop();
       } catch {}
     }
+    return recorderRef.current!.stop();
   }, []);
 
   // Submit Spoken Response for Genuine Feedback
   const handleSubmitForFeedback = async () => {
-    stopRecording();
+    const recordedBlob = await stopRecording();
     const transcriptToEvaluate = (candidateTranscript.trim() || manualTextInput.trim());
 
     if (!transcriptToEvaluate || transcriptToEvaluate.split(/\s+/).length < 5) {
@@ -322,7 +348,14 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
     };
 
     try {
-      const evaluation = await evaluateSingleSpeakingTurn(record, currentTopic.prompts);
+      const audioEvidence =
+        transcriptSourceRef.current === 'spoken'
+          ? await audioBlobToEvidence(recordedBlob)
+          : null;
+      const evaluation = await evaluateSingleSpeakingTurn(
+        { ...record, audioEvidence },
+        currentTopic.prompts
+      );
       setFeedback(evaluation);
       setShowFeedbackModal(true);
       if (evaluation.isValidAttempt === false || evaluation.assessmentStatus === 'unavailable' || evaluation.assessmentStatus === 'insufficient_evidence') {
@@ -538,11 +571,15 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
               value={isRecording ? candidateTranscript : (candidateTranscript || manualTextInput)}
               onChange={(e) => {
                 if (!isRecording) {
+                  // Manual edit: typed notes are unscored practice aids and
+                  // must never be paired with previously recorded audio.
+                  transcriptSourceRef.current = 'typed';
+                  recorderRef.current?.discard();
                   setManualTextInput(e.target.value);
                   setCandidateTranscript(e.target.value);
                 }
               }}
-              placeholder="Speak using the microphone above, or type your response here if in a quiet environment..."
+              placeholder="Speak using the microphone above for a scored band, or type unscored practice notes here..."
               rows={5}
               className="w-full p-4 rounded-2xl border border-slate-300 bg-slate-50/50 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 leading-relaxed font-serif"
             />
@@ -555,7 +592,7 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
                     Microphone listening... Speak continuously for 1 to 2 minutes.
                   </span>
                 ) : (
-                  <span>Click "Get Genuine Feedback" to analyze grammar, lexical diversity, and band scores.</span>
+                  <span>Recorded speech gets band feedback. Typed notes are unscored practice only — a Speaking band needs recorded audio.</span>
                 )}
               </div>
 

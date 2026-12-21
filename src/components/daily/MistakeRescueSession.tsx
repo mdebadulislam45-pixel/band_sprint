@@ -283,7 +283,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
                 onClick={() => onNavigate('/learn/spelling')}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold cursor-pointer"
               >
-                Open Spelling Lab
+                Open Spelling
               </button>
               <button
                 type="button"

@@ -83,7 +83,7 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
       soundManager.playSuccess();
       onShowToast('Correct! Great grammatical precision.');
       triggerBarnabyPerformanceReaction({
-        lab: 'Grammar Lab',
+        lab: 'Grammar',
         outcome: nextStreak >= 3 ? 'streak' : 'correct',
         streakCount: nextStreak
       });
@@ -93,7 +93,7 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
       soundManager.playBeep(400, 0.08);
       onShowToast('Incorrect option. Review the explanation below.');
       triggerBarnabyPerformanceReaction({
-        lab: 'Grammar Lab',
+        lab: 'Grammar',
         outcome: 'wrong',
         brokenStreak
       });

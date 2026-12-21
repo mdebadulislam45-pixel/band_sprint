@@ -1473,9 +1473,10 @@ class AudioService {
     const clean = cleanSpeechText(text);
     if (!clean) return null;
     const url = this.buildStreamUrl(clean, speakerId, genderOverride, this.state.playbackRate);
-    try {
-      fetch(url, { method: 'GET' }).catch(() => {});
-    } catch {}
+    // Fetch once through the telemetry path: the blob + voice label are
+    // cached, so playback reuses this exact response instead of firing a
+    // second TTS request.
+    void this.fetchAudioWithTelemetry(url).catch(() => {});
     return url;
   }
 
@@ -1485,7 +1486,7 @@ class AudioService {
     for (const item of items.slice(0, 4)) {
       if (item.text) {
         const url = this.buildStreamUrl(item.text, item.speakerId || 'speaker_04', item.gender);
-        fetch(url).catch(() => {});
+        void this.fetchAudioWithTelemetry(url).catch(() => {});
       }
     }
   }
@@ -2002,10 +2003,15 @@ class AudioService {
           isLoading: false,
           isPlaying: true,
           isPaused: false,
-          activeSynthesisProvider: 'cloud-neural',
-          activeVoiceId: speakerMeta?.geminiVoiceName
-            ? `gemini-neural-tts:${speakerMeta.geminiVoiceName}`
-            : resolvedSpeakerId
+          // From the telemetry of the response actually playing; when the
+          // voice is unconfirmed, do not present the requested voice as fact.
+          activeSynthesisProvider:
+            confirmedTelemetry.provider === 'browser-speech-synthesis'
+              ? 'browser-speech-synthesis'
+              : 'cloud-neural',
+          activeVoiceId: confirmedTelemetry.isConfirmed
+            ? confirmedTelemetry.actualVoice
+            : undefined
         });
         if (this.state.isAmbienceEnabled) {
           this.startRoomTone();
@@ -2954,7 +2960,11 @@ class AudioService {
       this.updateState({
         activeSynthesisProvider: 'browser-speech-synthesis',
         activeVoiceId: fallbackVoiceName,
-        activeVoiceLabel: 'Voice: Fallback (Browser Speech Synthesis)',
+        activeVoiceLabel: formatAudioVoiceLabel({
+          isConfirmed: true,
+          actualVoice: 'browser-speech-synthesis',
+          provider: 'browser-speech-synthesis'
+        }),
         voiceTelemetry: {
           actualVoice: fallbackVoiceName,
           provider: 'browser-speech-synthesis',

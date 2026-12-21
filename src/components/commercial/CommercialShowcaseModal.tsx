@@ -122,7 +122,7 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
               <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-sm">
                 <Headphones className="w-4 h-4 shrink-0" />
-                <span>Realistic 4-Section Listening Lab</span>
+                <span>Realistic 4-Section Listening</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 40-question timed exams with realistic multi-accent audio, live transcript toggles, and instant Practice raw-to-band conversion.

@@ -1,3 +1,8 @@
+import {
+  formatAudioVoiceLabel,
+  type AudioVoiceTelemetry,
+} from '../services/audioService';
+
 export interface DialogueTurn {
   index: number;
   speaker: string;
@@ -258,6 +263,9 @@ export class MultiSpeakerAudioPlayer {
   private currentRate = 0.95;
   private fetchAborts = new Set<AbortController>();
   private turnBlobCache = new Map<string, string>(); // streamUrl -> blob object URL
+  // Voice telemetry read from the exact response that produced each blob, so
+  // the displayed label describes the audio that actually plays (Prompt 11).
+  private turnTelemetryCache = new Map<string, AudioVoiceTelemetry>();
   private turnInflight = new Map<string, Promise<string | null>>();
 
   private unlocked = false;
@@ -367,6 +375,7 @@ export class MultiSpeakerAudioPlayer {
       });
     }
     this.turnBlobCache.clear();
+    this.turnTelemetryCache.clear();
     this.turnInflight.clear();
   }
 
@@ -388,10 +397,18 @@ export class MultiSpeakerAudioPlayer {
         if (!res.ok) return null;
         const ctype = (res.headers.get('content-type') || '').toLowerCase();
         if (!ctype.includes('audio') && !ctype.includes('octet-stream')) return null;
+        const actualVoice = res.headers.get('x-actual-voice') || undefined;
+        const telemetry: AudioVoiceTelemetry = {
+          actualVoice,
+          provider: res.headers.get('x-audio-provider') || undefined,
+          fallbackStatus: res.headers.get('x-fallback-status') || undefined,
+          isConfirmed: Boolean(actualVoice),
+        };
         const blob = await res.blob();
         if (blob.size < 256) return null;
         const blobUrl = URL.createObjectURL(blob);
         this.turnBlobCache.set(url, blobUrl);
+        this.turnTelemetryCache.set(url, telemetry);
         return blobUrl;
       })
       .catch((): null => null)
@@ -412,6 +429,8 @@ export class MultiSpeakerAudioPlayer {
     baseRate?: number;
     onTurnStart?: (turnIndex: number, turn: DialogueTurn) => void;
     onProviderChange?: (provider: 'studio' | 'browser' | 'loading') => void;
+    /** Plain-language voice disclosure for the audio actually playing. */
+    onVoiceLabel?: (label: string) => void;
     onError?: (message: string) => void;
     onComplete?: () => void;
   }): void {
@@ -449,6 +468,7 @@ export class MultiSpeakerAudioPlayer {
         myGen,
         onTurnStart: params.onTurnStart,
         onProviderChange: params.onProviderChange,
+        onVoiceLabel: params.onVoiceLabel,
         onError: params.onError,
         onComplete: params.onComplete,
       });
@@ -464,7 +484,8 @@ export class MultiSpeakerAudioPlayer {
       params.onTurnStart,
       params.onProviderChange,
       params.onError,
-      params.onComplete
+      params.onComplete,
+      params.onVoiceLabel
     );
   }
 
@@ -479,6 +500,7 @@ export class MultiSpeakerAudioPlayer {
     myGen: number;
     onTurnStart?: (turnIndex: number, turn: DialogueTurn) => void;
     onProviderChange?: (provider: 'studio' | 'browser' | 'loading') => void;
+    onVoiceLabel?: (label: string) => void;
     onError?: (message: string) => void;
     onComplete?: () => void;
   }): void {
@@ -539,6 +561,14 @@ export class MultiSpeakerAudioPlayer {
         if (prefetched) resolvedSrc = prefetched;
       }
 
+      // Honest label from the telemetry of the exact response being played.
+      // The first turn streams directly (autoplay gesture), so its voice is
+      // unconfirmed and gets the plain unconfirmed disclosure — never a
+      // requested persona name presented as fact.
+      opts.onVoiceLabel?.(
+        formatAudioVoiceLabel(this.turnTelemetryCache.get(streamUrl) ?? null)
+      );
+
       const audio = opts.audioEl;
       await new Promise<void>((resolveStep) => {
         let settled = false;
@@ -572,6 +602,13 @@ export class MultiSpeakerAudioPlayer {
             return;
           }
           fellBack = true;
+          opts.onVoiceLabel?.(
+            formatAudioVoiceLabel({
+              isConfirmed: true,
+              actualVoice: 'browser-speech-synthesis',
+              provider: 'browser-speech-synthesis',
+            })
+          );
           audio.onended = null;
           audio.onerror = null;
           audio.oncanplay = null;
@@ -751,7 +788,8 @@ export class MultiSpeakerAudioPlayer {
     onTurnStart?: (turnIndex: number, turn: DialogueTurn) => void,
     onProviderChange?: (provider: 'studio' | 'browser' | 'loading') => void,
     onError?: (message: string) => void,
-    onComplete?: () => void
+    onComplete?: () => void,
+    onVoiceLabel?: (label: string) => void
   ): void {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       onError?.('Audio playback is unavailable in this browser.');
@@ -760,6 +798,13 @@ export class MultiSpeakerAudioPlayer {
     }
 
     onProviderChange?.('browser');
+    onVoiceLabel?.(
+      formatAudioVoiceLabel({
+        isConfirmed: true,
+        actualVoice: 'browser-speech-synthesis',
+        provider: 'browser-speech-synthesis',
+      })
+    );
     const speakers = Array.from(new Set(turns.map((t) => t.speaker)));
 
     const speakStep = (idx: number) => {

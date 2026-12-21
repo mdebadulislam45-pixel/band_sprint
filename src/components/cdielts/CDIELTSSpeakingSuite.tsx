@@ -1360,7 +1360,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         }}
                         className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
                       >
-                        Switch to Auxiliary Speaking Labs
+                        Switch to Auxiliary Speakings
                       </button>
                     )}
                   </div>

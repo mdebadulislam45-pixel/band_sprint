@@ -379,8 +379,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const allModulesList = [
     { id: 'beginner', label: '1. Beginner 101' },
     { id: 'slides', label: '2. Slide Guide' },
-    { id: 'listening', label: '3. Listening Lab & Maps' },
-    { id: 'reading', label: '4. Reading Lab & CEFR' },
+    { id: 'listening', label: '3. Listening & Maps' },
+    { id: 'reading', label: '4. Reading & CEFR' },
     { id: 'task1', label: '5. Task 1 Visualizer' },
     { id: 'examiner', label: '6. Voice Examiner' },
     { id: 'scratchpad', label: '7. Part 2 Cue Scratchpad' },

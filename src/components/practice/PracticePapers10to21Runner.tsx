@@ -53,7 +53,6 @@ import {
   MultiSpeakerAudioPlayer,
   parseDialogueTurns,
   playExamSectionChime,
-  resolveTurnVoiceLabel,
 } from '../../utils/multiSpeakerAudio';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
@@ -332,11 +331,6 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
     [skill, activeTurns, activeSection.sectionNumber, activeSection.title, examIntroEnabled]
   );
 
-  const playableSpeakers = useMemo(
-    () => Array.from(new Set(playableTurns.map((t) => t.speaker))),
-    [playableTurns]
-  );
-
   // When exam intro/outro narrator turns are enabled, buildOfficialStyleTurns prepends 1 intro turn.
   const introTurnOffset = examIntroEnabled && playableTurns.length > activeTurns.length ? 1 : 0;
 
@@ -382,10 +376,12 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
       accent: accentCode,
       baseRate: chosenRate,
       onProviderChange: (p) => setAudioProvider(p),
+      // Label comes from the telemetry of the audio actually playing
+      // (Prompt 11), never from the requested voice persona.
+      onVoiceLabel: (label) => setActiveVoiceLabel(label),
       onTurnStart: (turnIdx, turn) => {
         setActiveTurnIdx(turnIdx);
         setActiveSpeaker(turn.speaker);
-        setActiveVoiceLabel(resolveTurnVoiceLabel(turn, playableSpeakers, accentCode));
       },
       onError: (msg) => {
         onShowToast?.(msg);
@@ -490,7 +486,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer ${palette.border} ${palette.panel}`}
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Back to Lab</span>
+                <span>Back to Practice</span>
               </button>
             )}
             <div className="min-w-0">
@@ -866,7 +862,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                       {audioProvider === 'loading'
                         ? 'Preparing practice audio…'
                         : isSpeaking
-                        ? `${activeSpeaker || 'Narrator'} · ${activeVoiceLabel || 'Studio Voice'} (${audioProvider === 'studio' ? 'Studio MP3' : 'Browser Voice'})`
+                        ? `${activeSpeaker || 'Narrator'} · ${activeVoiceLabel || 'Practice audio uses computer voices, not real exam recordings.'}`
                         : `${new Set(activeTurns.map((t) => t.speaker)).size} speakers + Narrator · ${activeTurns.length} turns`}
                     </span>
                     <span className={palette.muted}>

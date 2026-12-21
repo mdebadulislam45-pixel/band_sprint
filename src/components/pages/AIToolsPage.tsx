@@ -541,7 +541,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
       prev.map((item, idx) => (idx === index ? { ...item, saved: true } : item))
     );
     soundManager.playSuccess();
-    onShowToast(`Saved "${wordItem.word}" to your Vocabulary Deck!`);
+    onShowToast(`Saved "${wordItem.word}" to your Vocabulary!`);
   };
 
   // ================= 6. GRAMMAR & SENTENCE IMPROVER STATE =================
@@ -714,10 +714,10 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
       { id: 'live-translate', title: 'Live Speech Translator', cat: 'english', desc: 'Real-time speech-to-speech interpreter across বাংলা, English & study-abroad languages.', icon: Languages, variant: 'cyan' },
       { id: 'decision-scorer', title: 'Sort, Score & Decide', cat: 'coaching', desc: 'Calibrated yes/no rubric gates, category routing & Band scoring via BandSprint AI.', icon: Scale, variant: 'amber' },
       // Core Focused Suite & Exam Practice
-      { id: 'speaking-examiner', title: 'Speaking Studio', cat: 'exam', desc: 'Simulate authentic face-to-face IELTS interviews (Parts 1–3) with real-time fluency scoring and instant grammar feedback.', icon: Mic, variant: 'rose' },
+      { id: 'speaking-examiner', title: 'AI Speaking Examiner', cat: 'exam', desc: 'Simulate authentic face-to-face IELTS interviews (Parts 1–3) with real-time fluency scoring and instant grammar feedback.', icon: Mic, variant: 'rose' },
       { id: 'writing-coach', title: 'Writing Evaluator', cat: 'exam', desc: 'Task 1 & 2 evaluation with side-by-side Band 8.5 improvements & rewrite drills.', icon: PenTool, variant: 'purple' },
       { id: 'vocab-builder', title: 'Vocabulary Builder', cat: 'english', desc: 'Extracts C1 words & collocations from essays or reading with 1-click deck save.', icon: BookMarked, variant: 'indigo' },
-      { id: 'listening-shadowing', title: 'Listening Lab', cat: 'english', desc: 'Sentence-by-sentence British audio playback with syllable stress pacing.', icon: Headphones, variant: 'emerald' },
+      { id: 'listening-shadowing', title: 'Listening', cat: 'english', desc: 'Sentence-by-sentence British audio playback with syllable stress pacing.', icon: Headphones, variant: 'emerald' },
       { id: 'reading-explainer', title: 'Reading Passage Explainer', cat: 'exam', desc: 'Analyzes dense paragraph arguments, referencing words, and author stance.', icon: BookOpen, variant: 'emerald' },
       { id: 'question-explainer', title: 'Question Explainer', cat: 'exam', desc: 'Deconstructs True/False/Not Given & multiple choice traps with Practice heuristics.', icon: HelpCircle, variant: 'blue' },
       // English Improvement
@@ -814,7 +814,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
         {[
           {
             id: 'speaking-examiner' as const,
-            label: 'Speaking Studio',
+            label: 'AI Speaking Examiner',
             sub: 'Parts 1–3 Live Video',
             icon: Mic
           },
@@ -832,7 +832,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
           },
           {
             id: 'listening-shadowing' as const,
-            label: 'Listening Lab',
+            label: 'Listening',
             sub: 'British RP Shadowing',
             icon: Headphones
           }
@@ -2503,7 +2503,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                     { day: 'Day 1 (Mon)', task: 'Listening Section 1 & 2 + 15 Academic Vocabulary cards', dur: '45 mins', mod: 'listening' },
                     { day: 'Day 2 (Tue)', task: 'Writing Task 2 Problem-Solution Outline + Cohesion Drill', dur: '60 mins', mod: 'writing' },
                     { day: 'Day 3 (Wed)', task: 'Reading Passage 1 True/False/Not Given + Speed Pacer', dur: '50 mins', mod: 'reading' },
-                    { day: 'Day 4 (Thu)', task: 'Speaking Part 2 Monologue + Shadowing Lab recording', dur: '45 mins', mod: 'speaking' },
+                    { day: 'Day 4 (Thu)', task: 'Speaking Part 2 Monologue + Shadowing recording', dur: '45 mins', mod: 'speaking' },
                     { day: 'Day 5 (Fri)', task: 'Mistake Vault Review & C1 Idioms revision', dur: '40 mins', mod: 'vocab' },
                     { day: 'Day 6 (Sat)', task: 'Full Timed Mock Exam Simulation (Listening & Reading)', dur: '90 mins', mod: 'livemock' },
                     { day: 'Day 7 (Sun)', task: 'Weekly Diagnostic Review & Progress Milestone check', dur: '30 mins', mod: 'progress' }

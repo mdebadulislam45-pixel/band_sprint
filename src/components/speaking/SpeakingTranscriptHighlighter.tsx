@@ -85,7 +85,7 @@ interface HighlightToken {
 export const SpeakingTranscriptHighlighter: React.FC<SpeakingTranscriptHighlighterProps> = ({
   transcript,
   audioUrl,
-  contextLabel = 'Speaking Lab Recording',
+  contextLabel = 'Speaking Recording',
   onShowToast,
   compact = false
 }) => {

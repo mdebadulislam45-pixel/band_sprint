@@ -4,18 +4,12 @@ import {
   Home,
   Target,
   BookOpen,
-  Sparkles,
   BarChart3,
-  BookmarkCheck,
-  History,
   Sun,
   Moon,
   Briefcase,
   GraduationCap,
-  Flame,
   LogOut,
-  Compass,
-  SpellCheck,
   UserCircle2,
 } from 'lucide-react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
@@ -39,8 +33,6 @@ interface MobileSidebarDrawerProps {
   onClose: () => void;
   currentPage: string;
   onNavigate: (page: string) => void;
-  mistakeCount: number;
-  onOpenVault: () => void;
   onOpenBandModal: () => void;
   user: UserProfile | null;
   examMode?: 'Academic' | 'General Training';
@@ -53,8 +45,6 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
   onClose,
   currentPage,
   onNavigate,
-  mistakeCount,
-  onOpenVault,
   onOpenBandModal,
   user,
   examMode = 'Academic',
@@ -81,25 +71,19 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
     };
   }, [isOpen, onClose]);
 
+  // Five top-level destinations only (Phase B1) — same IA as desktop/bottom nav.
   const navItems: Array<{
     id: string;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     route: string;
     badge?: string;
-    isAction?: boolean;
   }> = [
-    { id: 'home', label: 'Home Dashboard', icon: Home, route: '/' },
-    { id: 'daily-sprint', label: 'Pomodoro Daily Sprint', icon: Flame, route: '/learn/daily-sprint', badge: 'বাংলা' },
-    { id: 'diagnostic', label: '10-Min Diagnostic', icon: Compass, route: '/learn/diagnostic', badge: 'START' },
-    { id: 'mock-tests', label: 'CD-IELTS Mock Room', icon: Target, route: '/practice/mock-tests' },
-    { id: 'practice', label: 'Practice Hub', icon: Sparkles, route: '/practice' },
-    { id: 'learn', label: 'Learn Library', icon: BookOpen, route: '/learn' },
-    { id: 'spelling', label: 'Spelling Lab', icon: SpellCheck, route: '/learn/spelling' },
-    { id: 'progress', label: 'Progress & Analytics', icon: BarChart3, route: '/progress' },
-    { id: 'history', label: 'Exam History', icon: History, route: '/progress/history' },
-    { id: 'saved', label: 'Mistake Vault', icon: BookmarkCheck, route: '/progress/saved', isAction: true },
-    { id: 'profile', label: 'Profile & Settings', icon: UserCircle2, route: '/profile' },
+    { id: 'home', label: 'Home', icon: Home, route: '/' },
+    { id: 'practice', label: 'Practice', icon: Target, route: '/practice' },
+    { id: 'learn', label: 'Learn', icon: BookOpen, route: '/learn' },
+    { id: 'progress', label: 'Progress', icon: BarChart3, route: '/progress' },
+    { id: 'profile', label: 'Profile', icon: UserCircle2, route: '/profile' },
   ];
 
   const sanitizedName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
@@ -279,11 +263,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                         data-testid={`mobile-drawer-nav-${item.id}`}
                         aria-current={isActive ? 'page' : undefined}
                         onClick={() => {
-                          if (item.isAction) {
-                            onOpenVault();
-                          } else {
-                            onNavigate(item.route);
-                          }
+                          onNavigate(item.route);
                           audioManager.playUiClick('tab');
                           onClose();
                         }}
@@ -350,11 +330,6 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                               }`}
                             >
                               {item.badge}
-                            </span>
-                          )}
-                          {item.id === 'saved' && mistakeCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#F4A62A]/20 text-[#9A5B00] dark:text-[#F4A62A] font-mono text-[10px] font-bold tabular-nums">
-                              {mistakeCount}
                             </span>
                           )}
                         </div>

@@ -185,7 +185,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     </div>
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>Spelling Lab & Flashcards</span>
+                      <span>Spelling & Flashcards</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />

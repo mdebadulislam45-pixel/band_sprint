@@ -505,13 +505,13 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
               onClick={() => onNavigate('speaking')}
               className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition cursor-pointer"
             >
-              Start Speaking Lab
+              Start Speaking
             </button>
             <button
               onClick={() => onNavigate('writing')}
               className="px-4 py-2 bg-slate-800 text-white text-xs font-bold rounded-xl hover:bg-slate-700 transition cursor-pointer"
             >
-              Start Writing Lab
+              Start Writing
             </button>
           </div>
         </div>
@@ -598,7 +598,7 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
                 <Headphones className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Listening Lab</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Listening</h3>
                 <span className="text-xs text-slate-500">
                   {stats.moduleEvaluatedCounts.listening} evaluated · {stats.moduleAttemptCounts.listening} attempted
                 </span>
@@ -628,7 +628,7 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
                 <BookOpen className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Reading Lab</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Reading</h3>
                 <span className="text-xs text-slate-500">
                   {stats.moduleEvaluatedCounts.reading} evaluated · {stats.moduleAttemptCounts.reading} attempted
                 </span>
@@ -658,7 +658,7 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
                 <PenTool className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Writing Lab</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Writing</h3>
                 <span className="text-xs text-slate-500">
                   {stats.moduleEvaluatedCounts.writing} evaluated · {stats.moduleAttemptCounts.writing} attempted
                 </span>
@@ -710,7 +710,7 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
                 <Mic className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Speaking Lab</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Speaking</h3>
                 <span className="text-xs text-slate-500">
                   {stats.moduleEvaluatedCounts.speaking} evaluated · {stats.moduleAttemptCounts.speaking} attempted
                 </span>

@@ -945,7 +945,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
           const nextStreak = readingStreakRef.current + 1;
           readingStreakRef.current = nextStreak;
           triggerBarnabyPerformanceReaction({
-            lab: 'Reading Lab',
+            lab: 'Reading',
             outcome: nextStreak >= 3 ? 'streak' : 'correct',
             streakCount: nextStreak
           });
@@ -963,7 +963,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
           }));
           setBarnabyAnalyzing(true, 'Analyzing Reading distractor trap...');
           triggerBarnabyPerformanceReaction({
-            lab: 'Reading Lab',
+            lab: 'Reading',
             outcome: brokenStreak >= 3 ? 'wrong' : 'thinking',
             brokenStreak,
             detailText:
@@ -1034,7 +1034,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
           recordHintRecoveryXp(qKey);
           triggerBarnabyCelebration('Reading Attempt 2 recovered');
           triggerBarnabyPerformanceReaction({
-            lab: 'Reading Lab',
+            lab: 'Reading',
             outcome: 'streak',
             streakCount: Math.max(3, nextStreak),
             detailText: 'Attempt 2 recovered! Great qualifier check.'
@@ -1053,7 +1053,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
           readingStreakRef.current = 0;
           soundManager.playBeep(340, 0.08);
           triggerBarnabyPerformanceReaction({
-            lab: 'Reading Lab',
+            lab: 'Reading',
             outcome: 'wrong',
             detailText: 'Tricky passage trap! Review the highlighted evidence.'
           });
@@ -1228,7 +1228,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
         ? Math.round((currentPassageScore.correct / currentPassageScore.total) * 100)
         : 0;
     triggerBarnabyPerformanceReaction({
-      lab: 'Reading Lab',
+      lab: 'Reading',
       outcome: 'summary',
       scorePct,
       bandScore: currentPassageScore.band,
@@ -1319,7 +1319,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
           onShowToast={onShowToast}
           onExit={() => {
             setActiveReadingPilotSet(null);
-            onShowToast('Exited Academic Reading AI Pilot and returned to Reading Lab.');
+            onShowToast('Exited Academic Reading AI Pilot and returned to Reading.');
           }}
         />
       </div>
@@ -1358,10 +1358,10 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#0F4C45]/10 border border-[#0F4C45]/20 text-[#0F4C45] dark:text-emerald-300 text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5 text-[#B45309]" /> CEFR B2–C2 Reading Vocabulary Lab
+              <Sparkles className="w-3.5 h-3.5 text-[#B45309]" /> CEFR B2–C2 Reading Vocabulary
             </div>
             <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] dark:text-white mt-1.5 font-serif tracking-tight">
-              Reading Lab & In-Situ CEFR Vocabulary Scanner
+              Reading & In-Situ CEFR Vocabulary Scanner
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               Select any text in the passage to highlight inline, add paragraph gist notes, and click underlined terms for CEFR B2–C2 bilingual analysis.

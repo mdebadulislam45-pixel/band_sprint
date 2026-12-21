@@ -47,7 +47,12 @@ export interface TtsAudioCacheEntry {
   fallbackStatus?: TtsFallbackStatus;
   failureCategory?: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout';
   vocalCalibrationVersion?: string;
+  /** When this entry was stored; bounds short-TTL degraded-fallback reuse. */
+  storedAt?: number;
 }
+
+/** Degraded dialogue audio: memory-only reuse window (never disk-canonical). */
+export const DEGRADED_DIALOGUE_CACHE_TTL_MS = 10 * 60 * 1000;
 
 export interface TtsRouterDeps {
   enforceTtsGuard: (req: express.Request, res: express.Response, charLength: number) => boolean;
@@ -345,7 +350,14 @@ export function createTtsRouter(deps: TtsRouterDeps) {
 
       if (audioMemoryCache.has(compositeHash)) {
         const cached = audioMemoryCache.get(compositeHash)!;
-        if (cached.vocalCalibrationVersion === studioMasteringVersion) {
+        const cachedDegraded =
+          cached.providerUsed === 'translate-tts-fallback' ||
+          cached.fallbackStatus === 'degraded-translate-fallback';
+        const degradedWithinTtl =
+          !cachedDegraded ||
+          (typeof cached.storedAt === 'number' &&
+            Date.now() - cached.storedAt < DEGRADED_DIALOGUE_CACHE_TTL_MS);
+        if (cached.vocalCalibrationVersion === studioMasteringVersion && degradedWithinTtl) {
           setAudioMemoryCache(compositeHash, cached);
           applyDialogueHeaders(
             'HIT-MEMORY',
@@ -497,6 +509,20 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         ? 'sibling-neural-fallback'
         : 'primary';
       const speakersUsed = Array.from(new Set(audioResults.map((r) => r.artifact.character.id)));
+
+      if (hasDegradedTurn) {
+        // Memory-only, short-TTL reuse so section replays do not regenerate
+        // degraded audio; never written to the canonical disk cache.
+        setAudioMemoryCache(compositeHash, {
+          buffer: finalMp3,
+          mimeType: 'audio/mpeg',
+          providerUsed: resolvedProvider,
+          fallbackStatus: resolvedFallbackStatus,
+          actualVoiceId: speakersUsed.join(','),
+          vocalCalibrationVersion: studioMasteringVersion,
+          storedAt: Date.now()
+        });
+      }
 
       if (!hasDegradedTurn) {
         setAudioMemoryCache(compositeHash, {

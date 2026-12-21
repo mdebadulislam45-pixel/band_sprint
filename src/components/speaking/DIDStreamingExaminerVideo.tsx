@@ -42,7 +42,7 @@ export const DIDStreamingExaminerVideo: React.FC<DIDStreamingExaminerVideoProps>
   mouthOpenness = 0,
   candidateVolumeRms = 0,
   examinerName,
-  activePartLabel = 'Practice Speaking Lab',
+  activePartLabel = 'Practice Speaking',
   compact = false,
   studioTheme = 'navy',
   errorMessage = null,

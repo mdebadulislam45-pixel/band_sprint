@@ -51,7 +51,7 @@ const IELTS_TRAPS: TrapItem[] = [
     bandImpact: 'Frequent Section 1–3 pitfall',
     remedy:
       'Stay alert past the initial answer for pivot signals like "actually", "originally we planned", or "hang on, that changed".',
-    drillTitle: 'Practice Listening Lab'
+    drillTitle: 'Practice Listening'
   },
   {
     id: 'writing_linker_trap',
@@ -64,7 +64,7 @@ const IELTS_TRAPS: TrapItem[] = [
     bandImpact: 'Caps Coherence & Cohesion near 6.5',
     remedy:
       'Use referencing ("this policy", "such measures") and cause-effect clauses ("thereby reducing...") for Band 7.5+ cohesion.',
-    drillTitle: 'Open Writing Lab'
+    drillTitle: 'Open Writing'
   },
   {
     id: 'speaking_pacing_trap',
@@ -77,7 +77,7 @@ const IELTS_TRAPS: TrapItem[] = [
     bandImpact: 'Limits Fluency & Lexical Range',
     remedy:
       'Divide your talk into 3 beats: past background context, the core event with concrete detail, and what it taught you.',
-    drillTitle: 'Open Speaking Lab'
+    drillTitle: 'Open Speaking'
   }
 ];
 

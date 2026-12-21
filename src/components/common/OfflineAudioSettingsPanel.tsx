@@ -93,7 +93,7 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
           </span>
         </div>
         <div className="p-3 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/20">
-          <span className="text-[#566664] dark:text-slate-400 block">Vocabulary Decks</span>
+          <span className="text-[#566664] dark:text-slate-400 block">Vocabularys</span>
           <span className="font-mono font-bold text-sm text-[#0E1F1E] dark:text-white">
             {status.cachedDecksCount} high-yield items
           </span>

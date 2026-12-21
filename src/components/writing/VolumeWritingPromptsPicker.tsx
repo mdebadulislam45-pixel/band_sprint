@@ -142,7 +142,7 @@ export const VolumeWritingPromptsPicker: React.FC<VolumeWritingPromptsPickerProp
             onClick={() => onOpenInExamRoom(activeCard)}
             className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
           >
-            <span>Open Vol {activeCard.volume} in Exam Room</span>
+            <span>Open Vol {activeCard.volume} as CD Exam Mock Test</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -283,7 +283,7 @@ export const VolumeWritingPromptsPicker: React.FC<VolumeWritingPromptsPickerProp
                         onOpenInExamRoom(item);
                       }}
                       className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                      title={`Open Vol ${item.volume} in Timed Exam Room`}
+                      title={`Open Vol ${item.volume} as CD Exam Mock Test`}
                     >
                       <BookOpen className="w-3 h-3" />
                       <span>Exam</span>

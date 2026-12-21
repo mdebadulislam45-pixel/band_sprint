@@ -346,9 +346,9 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
   useEffect(() => {
     const screenTitleMap: Record<BarnabyScreenId, string> = {
       home: 'Home Dashboard',
-      learn: 'Free Learning Library',
+      learn: 'Learn',
       progress: 'Progress & Analytics',
-      practice: 'Practice Hub',
+      practice: 'Practice',
     };
     publishBarnabyScreenContext({
       screen,

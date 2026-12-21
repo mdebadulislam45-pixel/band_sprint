@@ -948,7 +948,7 @@ const C1_C2_AS_CARDS: VocabCard[] = C1_IDIOMS_AND_PHRASES.map((entry) => ({
 }));
 
 // B2 ladder: the same card format, so all 200 new B2 idioms, words and
-// phrases appear in the Vocabulary Deck with the existing B2 filter.
+// phrases appear in the Vocabulary with the existing B2 filter.
 const B2_AS_CARDS: VocabCard[] = B2_IDIOMS_AND_WORDS.map((entry) => ({
   id: `b2_${entry.id}`,
   topic: entry.category || 'B2 Intermediate',

@@ -104,7 +104,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     },
     {
       id: 'cmd_listening',
-      title: 'Listening Lab',
+      title: 'Listening',
       sub: '40 Questions · Realistic British Audio · Auto-Check',
       icon: Headphones,
       action: () => {
@@ -115,7 +115,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     },
     {
       id: 'cmd_reading',
-      title: 'Reading Lab',
+      title: 'Reading',
       sub: 'True/False/Not Given, Headings & Speed Reader',
       icon: BookOpen,
       action: () => {
@@ -126,7 +126,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     },
     {
       id: 'cmd_speaking',
-      title: 'Speaking Studio & Cue Cards',
+      title: 'Speaking & Cue Cards',
       sub: 'Part 1, Part 2 Monologue & Part 3 Discussion',
       icon: Mic,
       action: () => {
@@ -160,7 +160,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     },
     {
       id: 'cmd_shadowing',
-      title: 'British Shadowing Lab',
+      title: 'British Shadowing',
       sub: 'Listen & repeat with waveform alignment',
       icon: Headphones,
       action: () => {

@@ -8,9 +8,6 @@ import {
   Sun,
   Moon,
   LogOut,
-  Flame,
-  BookmarkCheck,
-  SlidersHorizontal,
   ChevronRight,
   LucideIcon
 } from 'lucide-react';
@@ -25,9 +22,6 @@ interface DesktopSidebarProps {
   activeHub: MainDestination;
   currentPath?: string;
   onNavigate: (path: string) => void;
-  mistakeCount?: number;
-  onOpenVault?: () => void;
-  onOpenBandModal?: () => void;
   onSignOut?: () => void;
 }
 
@@ -83,9 +77,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   activeHub,
   currentPath = '/',
   onNavigate,
-  mistakeCount = 0,
-  onOpenVault,
-  onOpenBandModal,
   onSignOut
 }) => {
   const { resolvedTheme, toggleTheme } = useTheme();
@@ -103,12 +94,12 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       icon: Target,
       path: '/practice',
       subItems: [
-        { label: 'Listening Lab', path: '/practice/listening' },
-        { label: 'Reading Lab', path: '/practice/reading' },
-        { label: 'Speed Reading Lab', path: '/practice/speed-reading' },
-        { label: 'Writing Lab', path: '/practice/writing' },
-        { label: 'Speaking Lab', path: '/practice/speaking' },
-        { label: 'Mock Exam Room', path: '/practice/mock-tests', badge: 'CD' },
+        { label: 'Listening', path: '/practice/listening' },
+        { label: 'Reading', path: '/practice/reading' },
+        { label: 'Speed Reading', path: '/practice/speed-reading' },
+        { label: 'Writing', path: '/practice/writing' },
+        { label: 'Speaking', path: '/practice/speaking' },
+        { label: 'Full Mock Tests', path: '/practice/mock-tests' },
         { label: 'Question Bank', path: '/practice/question-bank' }
       ]
     },
@@ -118,13 +109,12 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       icon: BookOpen,
       path: '/learn',
       subItems: [
-        { label: 'Pomodoro Daily Sprint', path: '/learn/daily-sprint', badge: 'BANGLA' },
-        { label: 'Vocabulary Deck', path: '/learn/vocabulary' },
-        { label: 'Idiom Lab', path: '/learn/idioms' },
+        { label: 'Vocabulary', path: '/learn/vocabulary' },
+        { label: 'Idioms', path: '/learn/idioms' },
         { label: 'Phrases & Collocations', path: '/learn/phrases' },
-        { label: 'Spelling Lab', path: '/learn/spelling' },
-        { label: 'Grammar Lab', path: '/learn/grammar' },
-        { label: '10-Min Diagnostic', path: '/learn/diagnostic' }
+        { label: 'Spelling', path: '/learn/spelling' },
+        { label: 'Grammar', path: '/learn/grammar' },
+        { label: '10-Minute Diagnostic', path: '/learn/diagnostic' }
       ]
     },
     {
@@ -153,8 +143,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     }
   ];
 
-  const isDailySprintActive =
-    currentPath === '/learn/daily-sprint' || currentPath === '/practice/sprint';
+  const activeDestination = navItems.find((item) => item.id === activeHub);
 
   return (
     <aside
@@ -184,20 +173,19 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         </div>
       </div>
 
-      {/* 2. Steady Scrollable Navigation Zone with Framer Motion LayoutGroup */}
-      <div className="flex-1 overflow-y-auto overscroll-contain sidebar-scroll px-5 py-4 space-y-4">
+      {/* 2. Five destinations pinned always-visible; sub-items scroll below.
+          Expanding a hub can never push a destination out of view (Phase B1). */}
+      <div className="flex-1 flex flex-col min-h-0">
         <LayoutGroup id="desktop-sidebar-nav">
           <motion.nav
             layout
             transition={SIDEBAR_LAYOUT_SPRING}
-            className="space-y-1.5"
+            className="shrink-0 px-5 pt-4 space-y-1.5"
             aria-label="Main Destinations"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeHub === item.id;
-              const isExactHubRoot =
-                currentPath === item.path || (item.path === '/' && currentPath === '/home');
 
               return (
                 <motion.div
@@ -290,186 +278,79 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                     </div>
                   </motion.button>
 
-                  {/* Contextual Sub-Links when hub is active */}
-                  <AnimatePresence initial={false}>
-                    {isActive && item.subItems && item.subItems.length > 0 && (
-                      <motion.div
-                        key={`subnav-${item.id}`}
-                        layout
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{
-                          height: { type: 'spring', stiffness: 400, damping: 34 },
-                          opacity: { duration: 0.18 }
-                        }}
-                        data-testid={`desktop-subnav-${item.id}`}
-                        className="overflow-hidden"
-                      >
-                        <div className="pl-5 pr-1 py-1 space-y-0.5 border-l-2 border-[#0F4C45]/25 dark:border-[#1F8A70]/35 ml-4">
-                          {item.subItems.map((sub) => {
-                            const isSubActive =
-                              currentPath === sub.path && !isExactHubRoot;
-                            return (
-                              <motion.button
-                                key={sub.path}
-                                layout="position"
-                                transition={SIDEBAR_LAYOUT_SPRING}
-                                whileTap={{ scale: 0.98 }}
-                                type="button"
-                                onClick={() => {
-                                  audioManager.playUiClick('tab');
-                                  onNavigate(sub.path);
-                                }}
-                                onMouseEnter={() => prefetchRoute(sub.path)}
-                                className={`relative w-full px-2.5 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-2 transition cursor-pointer overflow-hidden ${
-                                  isSubActive
-                                    ? 'text-[#0F4C45] dark:text-[#FDE68A] font-bold'
-                                    : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white hover:bg-[#D3DDDA]/35 dark:hover:bg-white/5 font-medium'
-                                }`}
-                              >
-                                <AnimatePresence initial={false}>
-                                  {isSubActive && (
-                                    <motion.span
-                                      key="subnav-active-pill"
-                                      layoutId="desktop-subnav-active-pill"
-                                      variants={ACTIVE_PILL_VARIANTS}
-                                      initial="initial"
-                                      animate="animate"
-                                      exit="exit"
-                                      transition={SIDEBAR_LAYOUT_SPRING}
-                                      className="absolute inset-0 rounded-lg bg-[#0F4C45]/12 dark:bg-[#1F8A70]/25"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                </AnimatePresence>
-
-                                <span className="relative z-10 truncate">{sub.label}</span>
-                                {sub.badge && (
-                                  <span className="relative z-10 px-1.5 py-0.5 rounded bg-[#F4A62A]/20 text-[#9A5B00] dark:text-[#F4A62A] text-[9px] font-bold uppercase tracking-wider shrink-0">
-                                    {sub.badge}
-                                  </span>
-                                )}
-                              </motion.button>
-                            );
-                          })}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
                 </motion.div>
               );
             })}
           </motion.nav>
 
-          {/* Quick Actions: Daily Sprint Hub, Mistake Vault & Target Band */}
-          <motion.div
-            layout="position"
-            transition={SIDEBAR_LAYOUT_SPRING}
-            className="pt-3 border-t border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-1.5"
-          >
-            <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
-              Quick Access
-            </div>
-
-            {/* Pomodoro & Daily Sprint Hub Quick Button */}
-            <motion.button
-              layout="position"
-              transition={SIDEBAR_LAYOUT_SPRING}
-              whileTap={{ scale: 0.985 }}
-              type="button"
-              data-testid="sidebar-quick-daily-sprint"
-              onClick={() => {
-                audioManager.playUiClick('soft');
-                onNavigate('/learn/daily-sprint');
-              }}
-              className={`relative w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer min-h-[40px] overflow-hidden ${
-                isDailySprintActive
-                  ? 'text-[#0E1F1E] font-bold'
-                  : 'bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-[#EEF3F1] hover:border-[#0F4C45] font-semibold'
-              }`}
-            >
-              <AnimatePresence initial={false}>
-                {isDailySprintActive && (
-                  <motion.span
-                    key="quick-sprint-pill"
-                    variants={ACTIVE_PILL_VARIANTS}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="absolute inset-0 rounded-xl bg-[#F4A62A]"
-                    aria-hidden="true"
-                  />
-                )}
-              </AnimatePresence>
-              <div className="relative z-10 flex items-center gap-2 min-w-0">
-                <Flame
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    isDailySprintActive
-                      ? 'text-[#0E1F1E]'
-                      : 'text-[#D97706] dark:text-[#F4A62A]'
-                  }`}
-                />
-                <span className="truncate">Pomodoro Daily Sprint</span>
-              </div>
-              <span
-                className={`relative z-10 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
-                  isDailySprintActive
-                    ? 'bg-[#0E1F1E]/15 text-[#0E1F1E]'
-                    : 'bg-[#0F4C45]/12 dark:bg-[#1F8A70]/25 text-[#0F4C45] dark:text-[#FDE68A]'
-                }`}
-              >
-                বাংলা
-              </span>
-            </motion.button>
-
-            {/* Mistake Vault Button */}
-            <motion.button
-              layout="position"
-              transition={SIDEBAR_LAYOUT_SPRING}
-              whileTap={{ scale: 0.985 }}
-              type="button"
-              data-testid="sidebar-quick-mistake-vault"
-              onClick={() => {
-                audioManager.playUiClick('soft');
-                if (onOpenVault) {
-                  onOpenVault();
-                } else {
-                  onNavigate('/progress/saved');
-                }
-              }}
-              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-left text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer min-h-[40px]"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <BookmarkCheck className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#4DB6A4] shrink-0" />
-                <span className="truncate">Mistake Vault</span>
-              </div>
-              {mistakeCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-[#F4A62A]/20 text-[#9A5B00] dark:text-[#F4A62A] font-mono text-[10px] font-bold tabular-nums shrink-0">
-                  {mistakeCount}
-                </span>
+          {/* Active hub sub-items: own scroll region below the pinned
+              destinations, so they never hide a top-level destination. */}
+          <div className="flex-1 overflow-y-auto overscroll-contain sidebar-scroll px-5 py-4 space-y-4 min-h-0">
+            <AnimatePresence initial={false} mode="wait">
+              {activeDestination?.subItems && activeDestination.subItems.length > 0 && (
+                <motion.div
+                  key={`subnav-${activeDestination.id}`}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18 }}
+                  data-testid={`desktop-subnav-${activeDestination.id}`}
+                  className="space-y-0.5"
+                >
+                  <div className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
+                    {activeDestination.label}
+                  </div>
+                  <div className="pl-3 pr-1 py-1 space-y-0.5 border-l-2 border-[#0F4C45]/25 dark:border-[#1F8A70]/35 ml-3">
+                    {activeDestination.subItems.map((sub) => {
+                      const isSubActive =
+                        currentPath === sub.path && currentPath !== activeDestination.path;
+                      return (
+                        <motion.button
+                          key={sub.path}
+                          layout="position"
+                          transition={SIDEBAR_LAYOUT_SPRING}
+                          whileTap={{ scale: 0.98 }}
+                          type="button"
+                          onClick={() => {
+                            audioManager.playUiClick('tab');
+                            onNavigate(sub.path);
+                          }}
+                          onMouseEnter={() => prefetchRoute(sub.path)}
+                          onFocus={() => prefetchRoute(sub.path)}
+                          className={`relative w-full px-2.5 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-2 transition cursor-pointer overflow-hidden ${
+                            isSubActive
+                              ? 'text-[#0F4C45] dark:text-[#FDE68A] font-bold'
+                              : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white hover:bg-[#D3DDDA]/35 dark:hover:bg-white/5 font-medium'
+                          }`}
+                        >
+                          <AnimatePresence initial={false}>
+                            {isSubActive && (
+                              <motion.span
+                                key="subnav-active-pill"
+                                layoutId="desktop-subnav-active-pill"
+                                variants={ACTIVE_PILL_VARIANTS}
+                                initial="initial"
+                                animate="animate"
+                                exit="exit"
+                                transition={SIDEBAR_LAYOUT_SPRING}
+                                className="absolute inset-0 rounded-lg bg-[#0F4C45]/12 dark:bg-[#1F8A70]/25"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </AnimatePresence>
+                          <span className="relative z-10 truncate">{sub.label}</span>
+                          {sub.badge && (
+                            <span className="relative z-10 px-1.5 py-0.5 rounded bg-[#F4A62A]/20 text-[#9A5B00] dark:text-[#F4A62A] text-[9px] font-bold uppercase tracking-wider shrink-0">
+                              {sub.badge}
+                            </span>
+                          )}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
               )}
-            </motion.button>
-
-            {/* Target Band & Exam Date Button */}
-            {onOpenBandModal && (
-              <motion.button
-                layout="position"
-                transition={SIDEBAR_LAYOUT_SPRING}
-                whileTap={{ scale: 0.985 }}
-                type="button"
-                data-testid="sidebar-quick-band-target"
-                onClick={() => {
-                  audioManager.playUiClick('soft');
-                  onOpenBandModal();
-                }}
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white text-left text-xs font-semibold flex items-center gap-2 transition cursor-pointer min-h-[40px]"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0" />
-                <span className="truncate">Target Band &amp; Exam Date</span>
-              </motion.button>
-            )}
-          </motion.div>
+            </AnimatePresence>
 
           {/* Editorial Note inside scrollable body */}
           <motion.div
@@ -489,6 +370,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               “Precision in vocabulary and clarity of thought outscore memorized complexity every time.”
             </p>
           </motion.div>
+          </div>
         </LayoutGroup>
       </div>
 

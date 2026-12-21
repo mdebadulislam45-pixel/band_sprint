@@ -300,7 +300,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
           <ArrowLeft className="w-4 h-4" />
           <span>
             {!hasOpenedPack && !searchQuery.trim() && selectedLevel === 'All' && selectedType === 'All' && selectedSuitability === 'All'
-              ? 'Back to Hub'
+              ? 'Back to Learn'
               : 'All C1 & C2 Packs'}
           </span>
         </button>

@@ -63,7 +63,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
           <ul className="space-y-2 text-[#384543] dark:text-slate-300">
             <li className="flex items-start gap-2">
               <WifiOff className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" />
-              <span><strong>Offline Drills Ready:</strong> 683-word Spelling Lab, Mistake Vault, and Vocabulary Deck keep working even when your connection drops.</span>
+              <span><strong>Offline Drills Ready:</strong> 683-word Spelling drills, Mistake Vault, and Vocabulary keep working even when your connection drops.</span>
             </li>
             <li className="flex items-start gap-2">
               <Smartphone className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" />

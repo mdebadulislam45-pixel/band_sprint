@@ -206,7 +206,7 @@ export function computeLearningPathNodes(
     {
       id: 'grammar',
       stepNumber: 3,
-      title: 'Complex Grammar Lab',
+      title: 'Complex Grammar',
       shortTitle: 'Grammar',
       bandMilestone: '7.0',
       path: '/learn/grammar',
@@ -217,7 +217,7 @@ export function computeLearningPathNodes(
           ? `${sprint.masteredGrammarIds.length} Band 8+ grammar structures locked in.`
           : 'Master inversion, complex conditionals, and error-free subordinate clauses.',
       criterionFocus: 'Grammatical Range & Accuracy (GRA)',
-      actionLabel: 'Open Grammar Lab',
+      actionLabel: 'Open Grammar',
       canManualToggle: true,
       x: 356,
       y: 170,
@@ -236,7 +236,7 @@ export function computeLearningPathNodes(
           ? `${sprint.masteredSpellingIds.length} high-trap Listening spelling words verified.`
           : 'Eliminate easy mark losses from double consonants, plurals, and dictation traps.',
       criterionFocus: 'Listening Orthography & Accuracy',
-      actionLabel: 'Open Spelling Lab',
+      actionLabel: 'Open Spelling',
       canManualToggle: true,
       x: 502,
       y: 82,
@@ -255,7 +255,7 @@ export function computeLearningPathNodes(
           ? `${speakingSessions} Speaking sitting(s) logged with cadence & idiom drills.`
           : 'Train connected speech, natural idioms, and Part 2/3 stress-test stamina.',
       criterionFocus: 'Fluency, Coherence & Pronunciation',
-      actionLabel: 'Open Shadowing Lab',
+      actionLabel: 'Open Shadowing',
       canManualToggle: true,
       x: 648,
       y: 170,

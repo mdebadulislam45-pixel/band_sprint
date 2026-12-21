@@ -51,7 +51,7 @@ export const OfflineStatusIndicator: React.FC = () => {
       {!isOnline ? (
         <>
           <WifiOff className="w-4 h-4 shrink-0 text-[#F4A62A] animate-pulse" />
-          <span>Offline Study Mode: Spelling Lab, Mistake Vault &amp; Drills stay ready.</span>
+          <span>Offline Study Mode: Spelling, Mistake Vault &amp; Drills stay ready.</span>
         </>
       ) : (
         <>
