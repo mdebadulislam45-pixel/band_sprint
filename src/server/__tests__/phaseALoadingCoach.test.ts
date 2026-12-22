@@ -14,7 +14,7 @@ describe('Phase A4 — coach timeout, non-blocking loaders, headset test', () =>
     assert.match(card, /Coach is taking longer than usual/);
     const service = read('src/services/smartCoachService.ts');
     // Local fallback is cached so repeat visits do not re-wait on Analysing.
-    assert.match(service, /writeCachedSmartCoachBrief\(payload\.focusMode, fallback\)/);
+    assert.match(service, /writeCachedSmartCoachBrief\(payload\.focusMode, fallback, payload\.streakDays\)/);
   });
 
   it('no blank full-screen blocking Suspense fallbacks remain in App', () => {

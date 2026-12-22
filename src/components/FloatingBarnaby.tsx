@@ -1502,16 +1502,21 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       const current = livePosRef.current;
 
       const obstructedNow = isPositionObstructed(current, bSize, obstacles);
-      const nextTarget = obstructedNow
-        ? findNonObstructiveSpot({ current, viewportWidth: vw, viewportHeight: vh, obstacles }) ||
-          pickApproachTarget({ current, viewportWidth: vw, viewportHeight: vh, obstacles })
+      const roamPick = obstructedNow
+        ? null
         : pickNextRoamTarget({
             current,
             viewportWidth: vw,
             viewportHeight: vh,
             obstacles,
             minDistance: vw < 640 ? 64 : 110,
-          }).point;
+          });
+      const nextTarget = obstructedNow
+        ? findNonObstructiveSpot({ current, viewportWidth: vw, viewportHeight: vh, obstacles }) ||
+          pickApproachTarget({ current, viewportWidth: vw, viewportHeight: vh, obstacles })
+        : roamPick && roamPick.clear
+          ? roamPick.point
+          : null;
 
       if (nextTarget && distanceBetween(current, nextTarget) >= 10) {
         isEvadingRef.current = obstructedNow;
@@ -1700,15 +1705,17 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         const obstacles = collectScreenObstacles();
         const current = livePosRef.current;
         const bSize: BarnabySize = getBarnabyFootprint(window.innerWidth);
-        const target = pickNextRoamTarget({
+        const picked = pickNextRoamTarget({
           current,
           viewportWidth: vw,
           viewportHeight: vh,
           obstacles,
           minDistance: vw < 640 ? 85 : 135,
-        }).point;
+        });
+        const target = picked.point;
 
         if (
+          picked.clear &&
           distanceBetween(current, target) >= 18 &&
           !isPositionObstructed(target, bSize, obstacles)
         ) {
@@ -3102,7 +3109,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
             <BarnabyMicroBubble
               text={microBubbleText}
               visible={Boolean(
-                microBubbleText && !isBubbleCollapsed && !isDragging && !isQuickMenuOpen
+                microBubbleText && !isBubbleCollapsed && !isDragging && !isQuickMenuOpen &&
+                autonomousPhase !== 'walking_out' && autonomousPhase !== 'walking_back'
               )}
               performanceEmote={activePerformanceEmote}
               action={microBubbleAction}

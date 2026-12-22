@@ -79,13 +79,13 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
       {/* Retention Mini Telemetry Strip */}
       <div className="grid grid-cols-3 gap-2 text-center font-mono">
         <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
-          <span className="text-[9px] uppercase text-slate-400 block font-bold">Due Today</span>
+          <span className="text-[9px] uppercase text-slate-400 block font-bold">Vault cards due</span>
           <span className={`text-xs font-black ${counts.due > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
             {counts.due}
           </span>
         </div>
         <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
-          <span className="text-[9px] uppercase text-slate-400 block font-bold">Mastered</span>
+          <span className="text-[9px] uppercase text-slate-400 block font-bold">Vault mastered</span>
           <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
             {counts.mastered}/{counts.total}
           </span>
@@ -108,7 +108,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
               </span>
               <span className="text-[10px] text-amber-600 dark:text-amber-400 font-mono flex items-center gap-1">
                 <Clock className="w-2.5 h-2.5" />
-                Int: {sampleMistake.intervalDays || 0}d · EF {(sampleMistake.easeFactor || 2.5).toFixed(1)}
+                Next review in {sampleMistake.intervalDays || 0}d
               </span>
             </div>
             <div className="text-xs font-bold text-slate-900 dark:text-white truncate">

@@ -22,8 +22,8 @@ describe('Phase C3 — production security headers', () => {
     assert.match(server, /geolocation=\(\)/);
   });
 
-  it('CSP remains Report-Only by default (enforcing is a separate decision)', () => {
-    assert.match(server, /ENFORCE_CSP === 'true'/);
+  it('CSP is enforcing by default with ENFORCE_CSP=false opt-out', () => {
+    assert.match(server, /ENFORCE_CSP === 'false'/);
     assert.match(server, /'Content-Security-Policy-Report-Only'/);
     assert.match(server, /frame-ancestors 'self'/);
   });

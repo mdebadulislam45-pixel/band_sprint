@@ -194,7 +194,7 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
             }}
             className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition"
           >
-            <span>Start {weakest.label} Drill</span>
+            <span>{`Start ${weakest.label} Drill`}</span>
             <span className="font-mono text-[11px] text-[#F4A62A] tabular-nums">
               {weakest.nextDrill.durationLabel}
             </span>

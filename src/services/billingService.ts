@@ -92,7 +92,7 @@ export async function fetchPlans(): Promise<{ plans: Record<string, ClientPlan>;
         master: {
           id: 'master',
           name: 'Sprint Master & Intensive',
-          tagline: 'Guaranteed Band 8.0+ preparation with live mock exams',
+          tagline: 'Intensive preparation with live mock exams',
           priceMonthly: 300,
           priceYearly: 3000,
           currency: 'BDT',

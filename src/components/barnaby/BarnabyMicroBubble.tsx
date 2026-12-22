@@ -118,7 +118,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
     insets,
     dragOffset: { x: bubbleDragOffset.dx, y: bubbleDragOffset.dy },
     dismissRect,
-    minTop: 64,
+    minTop: 76,
     bottomClearance: viewport.width < 768 ? 84 : 12,
   });
   const screenPos = { x: placed.x, y: placed.y };
@@ -145,7 +145,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
         bottom: screenPos.y + size.height,
       };
       const protectedEls = document.querySelectorAll<HTMLElement>(
-        'button, a[href], input, select, textarea, [role="button"], [role="link"], [role="tab"], header, nav, [data-barnaby-protect]'
+        'button, a[href], input, select, textarea, [role="button"], [role="link"], [role="tab"], header, nav, h1, h2, h3, h4, main p, main li, [data-barnaby-protect]'
       );
       let blocked = false;
       protectedEls.forEach((el) => {

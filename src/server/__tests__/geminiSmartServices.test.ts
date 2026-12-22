@@ -110,8 +110,10 @@ test('all 4 smart Gemini UI panels render cleanly in SSR', () => {
   const html3 = renderToString(React.createElement(LiveTranslationPanel));
   const html4 = renderToString(React.createElement(DecisionScorerPanel));
 
-  assert.match(html1, /gemini-4-live/);
+  assert.match(html1, /Live voice/);
+  assert.doesNotMatch(html1, /gemini-4-live/);
   assert.match(html2, /Interactions API/);
-  assert.match(html3, /gemini-4-live-translate/);
+  assert.match(html3, /Live translation/);
+  assert.doesNotMatch(html3, /gemini-4-live-translate/);
   assert.match(html4, /BandSprint AI/);
 });

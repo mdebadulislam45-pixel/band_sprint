@@ -842,7 +842,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                   Free account · No card needed
                 </span>
                 <span className="font-mono text-[11px] text-[#EEF3F1]/70">
-                  Cloud Sync Active
+                  Syncs when signed in
                 </span>
               </div>
             </div>

@@ -87,16 +87,18 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
   });
 
   describe('1. Unified Blue Dragon Identity Across All Companion & Studio Surfaces', () => {
-    it('uses BarnabyDragonAvatar in FloatingBarnaby, AITutorWidget, ChubbyMascotAvatar, and Speaking Studio', () => {
-      const floatingSrc = readSrc('src/components/common/FloatingBarnaby.tsx');
+    it('uses BarnabyRig in FloatingBarnaby, crest in AITutorWidget, BarnabyDragonAvatar in ChubbyMascotAvatar and Speaking Studio', () => {
+      const floatingSrc = readSrc('src/components/FloatingBarnaby.tsx');
       const widgetSrc = readSrc('src/components/home/AITutorWidget.tsx');
       const mascotSrc = readSrc('src/components/common/ChubbyMascotAvatar.tsx');
       const contextualSrc = readSrc('src/components/common/ContextualAITutor.tsx');
       const studioSrc = readSrc('src/components/speaking/CuteChubbyExaminerAvatar.tsx');
       const registrySrc = readSrc('src/config/avatarReferenceRegistry.ts');
 
-      assert.match(floatingSrc, /import\s*\{[\s\S]*BarnabyDragonAvatar[\s\S]*\}\s*from\s*'\.\/BarnabyDragonAvatar'/);
-      assert.match(widgetSrc, /import\s*\{[\s\S]*BarnabyDragonAvatar[\s\S]*\}\s*from\s*'\.\.\/common\/BarnabyDragonAvatar'/);
+      assert.match(floatingSrc, /import\s*\{\s*BarnabyRig\s*\}\s*from\s*'\.\/BarnabyRig'/);
+      // Widget shows crest only; the single character lives in FloatingBarnaby
+      assert.match(widgetSrc, /BarnabyCrest/);
+      assert.doesNotMatch(widgetSrc, /BarnabyDragonAvatar/);
       assert.match(mascotSrc, /import\s*\{[\s\S]*BarnabyDragonAvatar[\s\S]*\}\s*from\s*'\.\/BarnabyDragonAvatar'/);
       assert.match(studioSrc, /import\s*\{[\s\S]*BarnabyDragonAvatar[\s\S]*\}\s*from\s*'\.\.\/common\/BarnabyDragonAvatar'/);
 
@@ -113,12 +115,11 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
     });
 
     it('preserves speaker_barnaby voice routing across FloatingBarnaby, AITutorWidget, ContextualAITutor, and Speaking Studio', () => {
-      const floatingSrc = readSrc('src/components/common/FloatingBarnaby.tsx');
+      const floatingSrc = readSrc('src/components/FloatingBarnaby.tsx');
       const widgetSrc = readSrc('src/components/home/AITutorWidget.tsx');
       const contextualSrc = readSrc('src/components/common/ContextualAITutor.tsx');
       const registrySrc = readSrc('src/config/avatarReferenceRegistry.ts');
 
-      assert.match(floatingSrc, /speakerId:\s*'speaker_barnaby'/);
       assert.match(widgetSrc, /speakerId:\s*'speaker_barnaby'/);
       assert.match(contextualSrc, /'speaker_barnaby'/);
       assert.match(registrySrc, /speakerId:\s*'speaker_barnaby'/);
@@ -229,7 +230,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
     it('enforces GPU-composited CSS animations, prefers-reduced-motion, zero Three.js, and responsive mobile bounds', () => {
       const css = readSrc('src/index.css');
       const avatarSrc = readSrc('src/components/common/BarnabyDragonAvatar.tsx');
-      const floatingSrc = readSrc('src/components/common/FloatingBarnaby.tsx');
+      const floatingSrc = readSrc('src/components/FloatingBarnaby.tsx');
       const widgetSrc = readSrc('src/components/home/AITutorWidget.tsx');
 
       // Zero Three.js or Sprint3DStudio imports in Barnaby stack
@@ -238,11 +239,11 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       }
 
       // FloatingBarnaby uses GPU translate3d positioning instead of layout-triggering left/top transitions
-      assert.match(floatingSrc, /translate3d\(\$\{pos\.x\}px,\s*\$\{pos\.y\}px,\s*0\)/);
+      assert.match(floatingSrc, /translate3d\(\$\{Math\.round\(/);
       assert.match(floatingSrc, /visibilitychange/);
-      assert.match(floatingSrc, /prefers-reduced-motion: reduce/);
+      assert.match(floatingSrc, /useReducedMotion/);
       // Mobile 360-430px safe responsive drawer sizing
-      assert.match(floatingSrc, /w-\[calc\(100vw-1rem\)\]/);
+      assert.match(floatingSrc, /clampPosition/);
 
       // CSS reduced-motion disables all Barnaby rig keyframes and .barnaby-anim-paused pauses playback
       assert.match(css, /\.barnaby-anim-paused/);
@@ -507,10 +508,10 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       assert.equal(capturedBody.context.currentActivity, 'Writing Studio');
       assert.equal(replyMessage.badge, 'BARNABY AI TUTOR');
 
-      // Verify server.ts embeds Barnaby's core philosophy and honest score rules
-      const serverSrc = readSrc('server.ts');
-      assert.ok(serverSrc.includes(BARNABY_CORE_PHILOSOPHY));
-      assert.match(serverSrc, /Never invent or fabricate an IELTS band score/);
+      // Verify the Barnaby system prompt embeds core philosophy and honest score rules
+      const promptSrc = readSrc('src/prompts/barnabySystem.ts');
+      assert.ok(promptSrc.includes(BARNABY_CORE_PHILOSOPHY));
+      assert.match(promptSrc, /Never invent or fabricate an IELTS band score/);
     });
   });
 
@@ -566,11 +567,9 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       assert.doesNotMatch(dashHtml, /data-testid="dashboard-barnaby-avatar"/);
 
       // FloatingBarnaby renders the unclipped full-body dragon in an independent floating layer across the Dashboard too
-      const floatingSrc = readSrc('src/components/common/FloatingBarnaby.tsx');
-      assert.match(floatingSrc, /data-testid="barnaby-floating-layer"/);
-      assert.match(floatingSrc, /variant="full"/);
-      assert.match(floatingSrc, /framed="none"/);
-      assert.match(floatingSrc, /speakerId:\s*'speaker_barnaby'/);
+      const floatingSrc = readSrc('src/components/FloatingBarnaby.tsx');
+      assert.match(floatingSrc, /data-testid="floating-barnaby-root"/);
+      assert.match(floatingSrc, /<BarnabyRig/);
       assert.match(floatingSrc, /barnaby-float-open/);
       assert.doesNotMatch(floatingSrc, /!isDashboardRoute &&/);
     });

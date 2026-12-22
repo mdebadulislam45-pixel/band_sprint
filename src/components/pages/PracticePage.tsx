@@ -424,7 +424,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
               Pick Up Where You Left Off
             </h2>
             <span className="text-xs text-[#566664] dark:text-slate-400">
-              Auto-saved drafts
+              Auto-saved drafts on this device
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

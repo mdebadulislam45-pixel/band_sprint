@@ -234,8 +234,10 @@ export const CSP_REPORT_ONLY_POLICY = [
 app.use((req, res, next) => {
   // Explicit production security headers (Phase C3). Set here as well as via
   // helmet defaults so they do not silently depend on helmet's defaults.
-  // CSP stays Report-Only below; flipping it to enforcing is a separate
-  // owner decision (ENFORCE_CSP env var), not changed here.
+  // CSP is enforcing by default (Phase E): every client-side external origin
+  // (Firebase/Google auth, Stripe, Unsplash images, Google Fonts, Translate)
+  // is allowlisted below; bKash/D-ID calls are server-side only.
+  // ENFORCE_CSP=false is the emergency opt-out back to Report-Only.
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -247,9 +249,9 @@ app.use((req, res, next) => {
     'Permissions-Policy',
     'camera=(self), microphone=(self), geolocation=(), usb=(), bluetooth=(), serial=()'
   );
-  const cspHeaderName = process.env.ENFORCE_CSP === 'true'
-    ? 'Content-Security-Policy'
-    : 'Content-Security-Policy-Report-Only';
+  const cspHeaderName = process.env.ENFORCE_CSP === 'false'
+    ? 'Content-Security-Policy-Report-Only'
+    : 'Content-Security-Policy';
   res.setHeader(cspHeaderName, CSP_REPORT_ONLY_POLICY);
 
   const origin = req.headers.origin;
@@ -6841,7 +6843,8 @@ app.post('/api/ai/smart-coach', async (req, res) => {
       `- Choose priorityAction.route and every microSteps[].route STRICTLY from this list: ${allowedRoutes.join(', ')}.`,
       `- Provide exactly 3 concrete microSteps (5–20 minutes each).`,
       `- Write banglaInsight in natural, encouraging Bengali (বাংলা) with 1 actionable exam tip (1–2 concise sentences).`,
-      `- Keep bandImpactNote concise (e.g. "Targets +0.5 band gain in Reading TFNG accuracy").`
+      `- Keep bandImpactNote concise (e.g. "Targets +0.5 band gain in Reading TFNG accuracy").`,
+      `- Quote the streak, bands and days exactly as given above; never compute ordinals (no "6th consecutive day"), tomorrow's streak, or any number not provided.`
     ].join('\n');
 
     const outcome = await generateContentWithFallback({

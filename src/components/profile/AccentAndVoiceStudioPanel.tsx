@@ -437,7 +437,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
             ) : (
               <>
                 Cache Daily Sprint drills and {ACCENT_METADATA[selectedAccent].label} studio audio in
-                IndexedDB for zero-signal mobile commuting.
+                on this device for zero-signal mobile commuting.
               </>
             )}
           </p>

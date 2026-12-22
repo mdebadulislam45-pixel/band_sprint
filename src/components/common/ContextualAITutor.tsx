@@ -293,7 +293,7 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
             const data = await res.json();
             if (data.transcript) {
               setInputMessage(data.transcript);
-              onShowToast('Audio transcribed via Gemini 3.5 Transcribe!');
+              onShowToast('Audio transcribed!');
             }
           }
         } catch {
@@ -942,9 +942,9 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
                   aria-label="Select Gemini Model Tier"
                   className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[10px] font-mono font-bold text-blue-700 dark:text-blue-300 focus:outline-none"
                 >
-                  <option value="gemini-4-hydrogen">gemini-4-hydrogen (Balanced)</option>
-                  <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Fast)</option>
-                  <option value="gemini-4-argon">gemini-4-argon (Deep)</option>
+                  <option value="gemini-4-hydrogen">Balanced</option>
+                  <option value="gemini-3.1-flash-lite">Fast</option>
+                  <option value="gemini-4-argon">Deep</option>
                 </select>
               </div>
 
@@ -1120,10 +1120,10 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
                   }`}
                   title={
                     isRecordingAudio
-                      ? 'Stop recording & transcribe via Gemini 3.5 Transcribe'
-                      : 'Record voice prompt (Gemini 3.5 Audio Transcribe)'
+                      ? 'Stop recording & transcribe'
+                      : 'Record voice prompt'
                   }
-                  aria-label="Record voice for Gemini 3.5 Audio Transcription"
+                  aria-label="Record voice for transcription"
                 >
                   {isRecordingAudio ? (
                     <Square className="w-3.5 h-3.5 fill-current" />
@@ -1142,7 +1142,7 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
                     isRecordingAudio
                       ? 'Recording voice... tap square to transcribe'
                       : isTranscribingAudio
-                      ? 'Transcribing with gemini-3.5-transcribe...'
+                      ? 'Transcribing...'
                       : `Ask ${selectedPersona === 'examiner_arthur' ? 'Examiner Arthur' : selectedPersona === 'writing_charlotte' ? 'Dr. Charlotte' : 'Barnaby'}...`
                   }
                   disabled={isLoading}

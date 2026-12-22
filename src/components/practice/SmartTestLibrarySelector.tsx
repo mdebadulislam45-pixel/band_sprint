@@ -317,7 +317,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
         >
           <div className="space-y-0.5 min-w-0">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#9A5B00] dark:text-[#F4A62A] font-bold">
-              In Progress · Auto-Saved
+              In Progress · Auto-saved on this device
             </div>
             <div className="font-display text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-white truncate">
               Practice IELTS {latestActiveDraft.volume} · {latestActiveDraft.edition} · Test {latestActiveDraft.testNumber} ({latestActiveDraft.fullLength ? 'Full 40-Q' : '12-Q Sprint'})

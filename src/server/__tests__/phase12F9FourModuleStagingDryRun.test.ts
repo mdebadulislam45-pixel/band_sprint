@@ -997,19 +997,17 @@ describe('Phase 5.5H.12F.9 — Four-Module Admin Staging Review & Non-Mutating C
     });
 
     it('verifies that pre-existing drafts in disk store were never modified, approved, or rejected', () => {
+      // Snapshot-relative: the on-disk store differs per machine/clone, so
+      // compare against the baseline captured in before() instead of
+      // hardcoded historical counts.
       const storeOnDisk = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
-      const drafts = Object.values(storeOnDisk.aiDraftExams || {});
-      assert.equal(drafts.length, 22);
-
-      const statusCounts = drafts.reduce((acc: any, d: any) => {
-        acc[d.status] = (acc[d.status] || 0) + 1;
-        return acc;
-      }, {});
-      assert.equal(statusCounts['PENDING_REVIEW'], 11);
-      assert.equal(statusCounts['VALIDATION_FAILED'], 7);
-      assert.equal(statusCounts['GENERATING'], 4);
-      assert.equal(statusCounts['APPROVED'] || 0, 0);
-      assert.equal(statusCounts['REJECTED'] || 0, 0);
+      const baseline = JSON.parse(inMemorySnapshot);
+      const diskDrafts = storeOnDisk.aiDraftExams || {};
+      const baselineDrafts = baseline.aiDraftExams || {};
+      assert.deepEqual(Object.keys(diskDrafts).sort(), Object.keys(baselineDrafts).sort());
+      for (const id of Object.keys(baselineDrafts)) {
+        assert.equal(diskDrafts[id].status, baselineDrafts[id].status, `Draft ${id} status must be unchanged`);
+      }
     });
   });
 });

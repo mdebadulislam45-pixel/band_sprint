@@ -56,7 +56,7 @@ export const OfflineStatusIndicator: React.FC = () => {
       ) : (
         <>
           <Wifi className="w-4 h-4 shrink-0 text-[#F4A62A]" />
-          <span>Back online — cloud progress sync active.</span>
+          <span>Back online — sync will resume if you're signed in.</span>
         </>
       )}
     </div>

@@ -197,7 +197,7 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
           <div className="text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
             {digest.activeDaysLast7}/7d
           </div>
-          <div className="text-[10px] font-sans text-[#566664] dark:text-slate-400">Active</div>
+          <div className="text-[10px] font-sans text-[#566664] dark:text-slate-400">Study days logged</div>
         </div>
         <div className="p-2 rounded-lg bg-[#F7F9F8] dark:bg-[#0B1514]">
           <div className="text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">

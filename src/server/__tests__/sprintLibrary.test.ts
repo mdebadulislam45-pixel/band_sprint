@@ -289,7 +289,7 @@ describe('Phase 6A: IELTS 11–21 Practice Library', () => {
     }
 
     // Case 4b: Also verify mockExams sprint-18 Section 4 script resolved through resolveSprintListeningPartAudio contains all 10 cues
-    const mockC18 = MOCK_EXAM_SETS.find((e) => e.id === 'sprint-18')!;
+    const mockC18 = MOCK_EXAM_SETS.find((e) => e.id === 'practice-18')!;
     const mockSec4 = getExamListeningSection(mockC18, 4);
     const resolvedMockSec4 = resolveSprintListeningPartAudio({
       audioScript: mockSec4.script,

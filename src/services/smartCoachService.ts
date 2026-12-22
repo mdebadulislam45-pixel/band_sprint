@@ -45,18 +45,37 @@ export interface SmartCoachRequestPayload {
   customQuestion?: string;
 }
 
-const SESSION_CACHE_PREFIX = 'bandsprint_ai_smart_coach_v1_';
+const SESSION_CACHE_PREFIX = 'bandsprint_ai_smart_coach_v2_';
 
-export function readCachedSmartCoachBrief(focusMode: SmartCoachFocusMode): SmartCoachBrief | null {
+interface CachedSmartCoachBrief {
+  /** Local calendar date the brief was generated (YYYY-MM-DD). */
+  date: string;
+  /** Streak the brief was generated against; a changed streak invalidates it. */
+  streakDays: number;
+  brief: SmartCoachBrief;
+}
+
+function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function readCachedSmartCoachBrief(
+  focusMode: SmartCoachFocusMode,
+  streakDays?: number
+): SmartCoachBrief | null {
   if (typeof sessionStorage === 'undefined') return null;
   try {
     const raw = sessionStorage.getItem(`${SESSION_CACHE_PREFIX}${focusMode}`);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as SmartCoachBrief;
-    if (!parsed || typeof parsed.headline !== 'string' || !Array.isArray(parsed.microSteps)) {
+    const parsed = JSON.parse(raw) as CachedSmartCoachBrief;
+    if (!parsed || parsed.date !== todayKey()) return null;
+    if (typeof streakDays === 'number' && parsed.streakDays !== streakDays) return null;
+    const brief = parsed.brief;
+    if (!brief || typeof brief.headline !== 'string' || !Array.isArray(brief.microSteps)) {
       return null;
     }
-    return parsed;
+    return brief;
   } catch {
     return null;
   }
@@ -64,11 +83,13 @@ export function readCachedSmartCoachBrief(focusMode: SmartCoachFocusMode): Smart
 
 export function writeCachedSmartCoachBrief(
   focusMode: SmartCoachFocusMode,
-  brief: SmartCoachBrief
+  brief: SmartCoachBrief,
+  streakDays = 0
 ): void {
   if (typeof sessionStorage === 'undefined') return;
   try {
-    sessionStorage.setItem(`${SESSION_CACHE_PREFIX}${focusMode}`, JSON.stringify(brief));
+    const entry: CachedSmartCoachBrief = { date: todayKey(), streakDays, brief };
+    sessionStorage.setItem(`${SESSION_CACHE_PREFIX}${focusMode}`, JSON.stringify(entry));
   } catch {
     // Ignore storage quota errors
   }
@@ -177,14 +198,14 @@ export async function requestSmartCoachBrief(
       // (Phase A4) so repeat visits do not sit on "Analysing..." again.
       const fallback = generateLocalSmartCoachBrief(payload);
       if (!payload.customQuestion?.trim()) {
-        writeCachedSmartCoachBrief(payload.focusMode, fallback);
+        writeCachedSmartCoachBrief(payload.focusMode, fallback, payload.streakDays);
       }
       return fallback;
     }
 
     const brief = data.brief as SmartCoachBrief;
     if (!payload.customQuestion?.trim()) {
-      writeCachedSmartCoachBrief(payload.focusMode, brief);
+      writeCachedSmartCoachBrief(payload.focusMode, brief, payload.streakDays);
     }
     return brief;
   } catch {
@@ -192,7 +213,7 @@ export async function requestSmartCoachBrief(
     // the next visit renders instantly instead of re-waiting (Phase A4).
     const fallback = generateLocalSmartCoachBrief(payload);
     if (!payload.customQuestion?.trim()) {
-      writeCachedSmartCoachBrief(payload.focusMode, fallback);
+      writeCachedSmartCoachBrief(payload.focusMode, fallback, payload.streakDays);
     }
     return fallback;
   } finally {

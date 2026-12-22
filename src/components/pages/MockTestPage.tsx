@@ -712,7 +712,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
                 Recent Mock Attempts
               </h2>
               <p className="text-xs text-[#566664] dark:text-[#96B0AC]">
-                Automatically backed up across your signed-in devices
+                Saved on this device; syncs across devices when you're signed in
               </p>
             </div>
           </div>

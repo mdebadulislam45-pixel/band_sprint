@@ -355,11 +355,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             </AnimatePresence>
 
           {/* Editorial Note inside scrollable body */}
-          <motion.div
-            layout="position"
-            transition={SIDEBAR_LAYOUT_SPRING}
-            className="rounded-xl bg-white dark:bg-[#0B1514] p-3 border border-[#134E41]/15 dark:border-[#1F8A70]/30"
-          >
+          <div className="hidden [@media(min-height:900px)]:block rounded-xl bg-white dark:bg-[#0B1514] p-3 border border-[#134E41]/15 dark:border-[#1F8A70]/30">
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 rounded-lg bg-[#0F4C45]/10 dark:bg-[#1F8A70]/20 flex items-center justify-center shrink-0">
                 <BookOpen className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
@@ -371,7 +367,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <p className="font-display text-[11px] font-medium text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed italic mt-1.5">
               “Precision in vocabulary and clarity of thought outscore memorized complexity every time.”
             </p>
-          </motion.div>
+          </div>
           </div>
         </LayoutGroup>
       </div>
@@ -433,6 +429,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           <span>•</span>
           <button
             type="button"
+            onMouseEnter={() => { void import('../commercial/TermsAndPrivacyModal'); }}
+            onFocus={() => { void import('../commercial/TermsAndPrivacyModal'); }}
             onClick={() => {
               audioManager.playUiClick('soft');
               window.dispatchEvent(new CustomEvent('open_legal_modal', { detail: { tab: 'terms' } }));
@@ -444,6 +442,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           <span>•</span>
           <button
             type="button"
+            onMouseEnter={() => { void import('../commercial/TermsAndPrivacyModal'); }}
+            onFocus={() => { void import('../commercial/TermsAndPrivacyModal'); }}
             onClick={() => {
               audioManager.playUiClick('soft');
               window.dispatchEvent(new CustomEvent('open_legal_modal', { detail: { tab: 'privacy' } }));

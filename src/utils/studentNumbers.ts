@@ -158,3 +158,22 @@ export function deriveReadiness(params: {
     emptyMessage: READINESS_EMPTY_MESSAGE
   };
 }
+
+/**
+ * The one daily-minutes target every page shows: the learner's stored choice
+ * (diagnostic first, then profile), never a per-page phase constant.
+ */
+export function deriveDailyMinutes(params: {
+  diagnosticDailyMinutes?: number | null;
+  profileDailyMinutes?: number | null;
+  surveyDailyMinutes?: number | null;
+}): number {
+  for (const v of [
+    params.diagnosticDailyMinutes,
+    params.profileDailyMinutes,
+    params.surveyDailyMinutes
+  ]) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return Math.round(v);
+  }
+  return 30;
+}

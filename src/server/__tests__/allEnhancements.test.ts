@@ -200,5 +200,5 @@ test('SSR smoke render succeeds for all new daily learning panels', () => {
 
   const warmupHtml = renderToStaticMarkup(React.createElement(WeakSpotWarmupPanel));
   assert.ok(warmupHtml.includes('Personal Weak-Spot Focus'));
-  assert.ok(warmupHtml.includes('Due Today (spaced repetition)'));
+  assert.ok(warmupHtml.includes('Drill reviews due (spelling/vocab)'));
 });

@@ -33,10 +33,10 @@ const PERSONAS = [
 ];
 
 const TIERS = [
-  { id: 'deep', label: 'Deep Reasoning · gemini-4-hydrogen (xhigh)' },
-  { id: 'interactive', label: 'Balanced Coach · gemini-4-hydrogen (high)' },
-  { id: 'general', label: 'Fast Dialogue · gemini-4-hydrogen (low)' },
-  { id: 'fast', label: 'Ultra-Fast · gemini-3.5-flash-lite' },
+  { id: 'deep', label: 'Deep Reasoning' },
+  { id: 'interactive', label: 'Balanced Coach' },
+  { id: 'general', label: 'Fast Dialogue' },
+  { id: 'fast', label: 'Ultra-Fast' },
 ];
 
 const STARTER_PROMPTS = [
@@ -357,7 +357,7 @@ export const GeminiChatbotPanel: React.FC<GeminiChatbotPanelProps> = ({ onShowTo
                   {msg.role === 'assistant' && msg.text && (
                     <div className="pt-1.5 border-t border-[#D3DDDA]/60 dark:border-[#1E3330] flex items-center justify-between gap-2 text-[10px] text-[#566664] dark:text-[#96B0AC]">
                       <span className="font-mono">
-                        {msg.modelUsed || 'gemini-4-hydrogen'}
+                        {'AI Coach'}
                         {msg.thinkingLevel ? ` · ${msg.thinkingLevel}` : ''}
                       </span>
                       <button

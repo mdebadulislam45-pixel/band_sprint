@@ -28,6 +28,7 @@ export interface ExamRunwayPlan {
   skillDrillRatioPct: number;
   weeklyFullMocks: number;
   dailyFocusMinutes: number;
+  suggestedLoadMinutes: number;
   strategyNote: string;
   trajectoryPoints: ExamRunwayPoint[];
 }
@@ -37,6 +38,8 @@ export function computeExamRunwayPlan(params: {
   currentBand: number | null;
   targetBand: number;
   streakDays: number;
+  /** Learner's own stored daily target (studentNumbers.deriveDailyMinutes). */
+  dailyMinutes?: number;
 }): ExamRunwayPlan {
   const target = Math.max(5.5, Math.min(9.0, params.targetBand || 7.5));
   const baseline = params.currentBand !== null ? params.currentBand : Math.max(5.5, target - 1.0);
@@ -47,7 +50,7 @@ export function computeExamRunwayPlan(params: {
   let mockRatioPct = 25;
   let skillDrillRatioPct = 75;
   let weeklyFullMocks = 1;
-  let dailyFocusMinutes = 45;
+  let suggestedLoadMinutes = 45;
   let strategyNote =
     'Prioritize targeted Mistake Vault repair, C1 collocations, and single-section accuracy before scaling mock volume.';
 
@@ -56,7 +59,7 @@ export function computeExamRunwayPlan(params: {
     mockRatioPct = 60;
     skillDrillRatioPct = 40;
     weeklyFullMocks = 2;
-    dailyFocusMinutes = 60;
+    suggestedLoadMinutes = 60;
     strategyNote =
       'Switch to strict CD-IELTS timed conditions, review your top 2 recurring Vault traps, and avoid cramming brand-new vocab lists.';
   } else if (daysUntil !== null && daysUntil <= 14) {
@@ -64,7 +67,7 @@ export function computeExamRunwayPlan(params: {
     mockRatioPct = 55;
     skillDrillRatioPct = 45;
     weeklyFullMocks = 3;
-    dailyFocusMinutes = 75;
+    suggestedLoadMinutes = 75;
     strategyNote =
       'Peak exam-stamina phase: run 3 full timed sittings per week and audit every Reading/Listening miss by distractor root cause.';
   } else if (daysUntil !== null && daysUntil <= 30) {
@@ -72,7 +75,7 @@ export function computeExamRunwayPlan(params: {
     mockRatioPct = 40;
     skillDrillRatioPct = 60;
     weeklyFullMocks = 2;
-    dailyFocusMinutes = 60;
+    suggestedLoadMinutes = 60;
     strategyNote =
       'Balance 2 timed mock sittings per week with high-frequency grammar, Writing Task 2 structure, and Part 2/3 speaking stress drills.';
   }
@@ -81,6 +84,9 @@ export function computeExamRunwayPlan(params: {
   const steps = 6;
   const gap = Math.max(0, target - baseline);
   const consistencyMultiplier = params.streakDays >= 7 ? 1.0 : params.streakDays >= 3 ? 0.92 : 0.84;
+  // Time actually available matters: 9 days cannot close the same share of
+  // the gap as 59. Full closure share needs roughly 45+ study days.
+  const timeFactor = Math.max(0.35, Math.min(1, horizonDays / 45));
 
   const trajectoryPoints: ExamRunwayPoint[] = [];
   for (let i = 0; i <= steps; i++) {
@@ -88,7 +94,7 @@ export function computeExamRunwayPlan(params: {
     const eased = 1 - Math.pow(1 - progressRatio, 1.45);
     const projected = Math.min(
       9.0,
-      Number((baseline + gap * eased * consistencyMultiplier).toFixed(2))
+      Number((baseline + gap * eased * consistencyMultiplier * timeFactor).toFixed(2))
     );
     const dayOffset = Math.round(horizonDays * progressRatio);
     const label =
@@ -106,7 +112,11 @@ export function computeExamRunwayPlan(params: {
     mockRatioPct,
     skillDrillRatioPct,
     weeklyFullMocks,
-    dailyFocusMinutes,
+    dailyFocusMinutes:
+      typeof params.dailyMinutes === 'number' && params.dailyMinutes > 0
+        ? Math.round(params.dailyMinutes)
+        : suggestedLoadMinutes,
+    suggestedLoadMinutes,
     strategyNote,
     trajectoryPoints
   };
@@ -117,6 +127,7 @@ interface ExamReadinessCurveCardProps {
   currentBand: number | null;
   targetBand: number;
   streakDays: number;
+  dailyMinutes?: number;
   onNavigate: (path: string) => void;
   onOpenBandModal: () => void;
 }
@@ -126,6 +137,7 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
   currentBand,
   targetBand,
   streakDays,
+  dailyMinutes,
   onNavigate,
   onOpenBandModal
 }) => {
@@ -135,9 +147,10 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
         examDate,
         currentBand,
         targetBand,
-        streakDays
+        streakDays,
+        dailyMinutes
       }),
-    [examDate, currentBand, targetBand, streakDays]
+    [examDate, currentBand, targetBand, streakDays, dailyMinutes]
   );
 
   const formattedExamDate = formatExamDateLabel(examDate ?? null);
@@ -250,11 +263,16 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
         </div>
         <div>
           <div className="text-[10px] font-mono uppercase text-[#566664] dark:text-slate-400">
-            Daily Target Load
+            Your Daily Target
           </div>
           <div className="font-mono text-sm font-bold text-[#0E1F1E] dark:text-white tabular-nums mt-0.5">
             {plan.dailyFocusMinutes} min/day
           </div>
+          {plan.suggestedLoadMinutes !== plan.dailyFocusMinutes && (
+            <div className="text-[10px] text-[#566664] dark:text-slate-400 mt-0.5">
+              Suggested this phase: {plan.suggestedLoadMinutes} min/day
+            </div>
+          )}
         </div>
         <div>
           <div className="text-[10px] font-mono uppercase text-[#566664] dark:text-slate-400">

@@ -130,10 +130,10 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
         try {
           if (typeof (firebaseSyncService as any).pushUserProgress === 'function') {
             await (firebaseSyncService as any).pushUserProgress(user);
-            cloudNote = 'Cloud sync checked and active.';
+            cloudNote = 'Server reachable. Signed-in progress syncs automatically; check your account status above.';
           } else {
             cloudNote = healthRes?.ok
-              ? 'Server connection healthy. Cloud sync listeners active.'
+              ? 'Server connection healthy.'
               : 'Local storage verified; cloud endpoint unreachable.';
           }
         } catch {

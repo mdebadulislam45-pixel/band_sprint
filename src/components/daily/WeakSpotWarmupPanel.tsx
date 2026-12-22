@@ -108,13 +108,15 @@ export const WeakSpotWarmupPanel: React.FC<WeakSpotWarmupPanelProps> = ({
     window.addEventListener('bandsprint_spelling_progress_saved', refresh);
     window.addEventListener('bandsprint_cloud_sync_updated', refresh);
     window.addEventListener('bandsprint_auto_captured_vocab_updated', refresh);
-    window.addEventListener('bandsprint_vault_updated', refresh);
+    window.addEventListener('vault_updated', refresh);
+    window.addEventListener('ielts_mistakes_updated', refresh);
     return () => {
       window.removeEventListener(SM2_UPDATED_EVENT, refresh);
       window.removeEventListener('bandsprint_spelling_progress_saved', refresh);
       window.removeEventListener('bandsprint_cloud_sync_updated', refresh);
       window.removeEventListener('bandsprint_auto_captured_vocab_updated', refresh);
-      window.removeEventListener('bandsprint_vault_updated', refresh);
+      window.removeEventListener('vault_updated', refresh);
+      window.removeEventListener('ielts_mistakes_updated', refresh);
     };
   }, []);
 
@@ -194,21 +196,21 @@ export const WeakSpotWarmupPanel: React.FC<WeakSpotWarmupPanelProps> = ({
       {/* Compact Tabular KPI Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <div className="p-3 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA]/80 dark:border-[#1F8A70]/25">
-          <div className="text-[11px] text-[#566664] dark:text-slate-400">Due Today (spaced repetition)</div>
+          <div className="text-[11px] text-[#566664] dark:text-slate-400">Drill reviews due (spelling/vocab)</div>
           <div className="font-mono text-lg font-bold text-[#0F4C45] dark:text-[#F4A62A] tabular-nums">
             {hydrated ? snap.sm2.dueNow : 0}
           </div>
         </div>
 
         <div className="p-3 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA]/80 dark:border-[#1F8A70]/25">
-          <div className="text-[11px] text-[#566664] dark:text-slate-400">Long-Term Mastered</div>
+          <div className="text-[11px] text-[#566664] dark:text-slate-400">Drill items long-term mastered</div>
           <div className="font-mono text-lg font-bold text-[#0E1F1E] dark:text-white tabular-nums">
             {hydrated ? snap.sm2.masteredLongTerm : 0}
           </div>
         </div>
 
         <div className="p-3 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA]/80 dark:border-[#1F8A70]/25">
-          <div className="text-[11px] text-[#566664] dark:text-slate-400">Weakest Skill</div>
+          <div className="text-[11px] text-[#566664] dark:text-slate-400">Most mistakes in</div>
           <div className="font-mono text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-white truncate pt-0.5">
             {hydrated && snap.weakestSkill
               ? `${snap.weakestSkill} (${snap.weakestSkillCount})`

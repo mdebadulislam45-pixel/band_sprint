@@ -108,6 +108,7 @@ Agent: "Certainly. Our daily rental rate is fifteen pounds per day."`;
   });
 
   test('3. Live Listening Pilot Generation with Gemini 3.8 & persistence isolation', async () => {
+    if (!process.env.GEMINI_API_KEY && !process.env.API_KEY) { console.log('SKIP: live generation requires GEMINI_API_KEY'); return; }
     const testUserId = `test_user_listening_${Date.now()}`;
     
     serverDb.saveUser({

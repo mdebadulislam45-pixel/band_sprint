@@ -1060,7 +1060,15 @@ function AppContent() {
       )}
 
       {isLegalOpen && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="status">
+              <span className="rounded-xl bg-white dark:bg-[#11201E] px-4 py-3 text-sm font-semibold text-[#0E1F1E] dark:text-white">
+                Loading…
+              </span>
+            </div>
+          }
+        >
           <TermsAndPrivacyModal
             isOpen={isLegalOpen}
             onClose={() => setIsLegalOpen(false)}

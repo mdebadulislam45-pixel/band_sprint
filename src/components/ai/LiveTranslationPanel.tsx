@@ -233,7 +233,7 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
                 Live Speech-to-Speech Translator
               </h2>
               <span className="px-2 py-0.5 rounded bg-[#0F4C45]/10 dark:bg-[#4DB6A4]/15 text-[#0F4C45] dark:text-[#4DB6A4] font-mono text-[11px] font-bold">
-                gemini-4-live-translate
+                Live translation
               </span>
             </div>
             <p className="text-xs text-[#566664] dark:text-[#96B0AC]">

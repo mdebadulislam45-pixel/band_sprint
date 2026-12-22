@@ -30,7 +30,7 @@ const DAILY_THEMES: Array<{
     strategyEn: 'Before audio plays, circle every number, date, or noun clue in the prompt.',
     strategyBn: 'অডিও শুরুর আগেই প্রশ্নের সংখ্যা, তারিখ বা noun সংকেতগুলো দাগিয়ে নিন।',
     tasks: [
-      { label: '5-Min SM-2 Weak-Spot Warm-Up', durationMin: 5, route: '/learn/daily-sprint', skillTag: 'SM-2' },
+      { label: '5-Min Weak-Spot Warm-Up', durationMin: 5, route: '/learn/daily-sprint', skillTag: 'Review' },
       { label: '60s Section 1 Speed Sprint + Sound-Alikes', durationMin: 15, route: '/learn/daily-sprint', skillTag: 'Listening' },
       { label: 'Transcript Trap Review (Self-Corrections)', durationMin: 15, route: '/practice/mock-tests', skillTag: 'Listening' },
     ],
@@ -94,10 +94,10 @@ export function generateGuidedRoadmap(
     const template = isFinalCheck
       ? {
           title: 'Final Exam Readiness & Light Confidence Drill',
-          strategyEn: 'Avoid cramming today. Do light SM-2 recall and rest your ear and mind.',
-          strategyBn: 'আজ অতিরিক্ত চাপ নেবেন না। হালকা SM-2 রিভিশন করে আত্মবিশ্বাসের সাথে প্রস্তুতি নিন।',
+          strategyEn: 'Avoid cramming today. Do light spaced-repetition recall and rest your ear and mind.',
+          strategyBn: 'আজ অতিরিক্ত চাপ নেবেন না। হালকা রিভিশন করে আত্মবিশ্বাসের সাথে প্রস্তুতি নিন।',
           tasks: [
-            { label: 'Review SM-2 Due Cards Only', durationMin: 10, route: '/learn/daily-sprint', skillTag: 'SM-2' },
+            { label: 'Review Due Cards Only', durationMin: 10, route: '/learn/daily-sprint', skillTag: 'Review' },
             { label: '10-Min Confidence Speaking Warm-Up', durationMin: 10, route: '/practice/ai-tools', skillTag: 'Speaking' },
             { label: 'Export Practice Report PDF & Check Checklist', durationMin: 5, route: '/progress', skillTag: 'Ready' },
           ],

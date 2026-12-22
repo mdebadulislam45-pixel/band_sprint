@@ -40,6 +40,16 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
     return 14;
   });
   const [activeDay, setActiveDay] = useState<number>(1);
+  const [userPickedTrack, setUserPickedTrack] = useState(false);
+
+  // Re-derive the default track when the exam countdown arrives/changes,
+  // unless the learner manually chose a track.
+  useEffect(() => {
+    if (userPickedTrack || !daysUntilExam || daysUntilExam <= 0) return;
+    setTrackDays(
+      daysUntilExam <= 10 ? 7 : daysUntilExam <= 21 ? 14 : daysUntilExam <= 45 ? 30 : 60
+    );
+  }, [daysUntilExam, userPickedTrack]);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -78,6 +88,9 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
           </div>
           <h3 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
             {trackDays}-Day Path to Band {targetBand.toFixed(1)}
+            {daysUntilExam !== null && daysUntilExam !== undefined && daysUntilExam > 0
+              ? ` · ${daysUntilExam} days to exam`
+              : ''}
           </h3>
         </div>
 
@@ -87,6 +100,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
               key={days}
               type="button"
               onClick={() => {
+                setUserPickedTrack(true);
                 setTrackDays(days);
                 setActiveDay(1);
               }}

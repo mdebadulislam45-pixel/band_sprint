@@ -1112,11 +1112,11 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
     it('17. enforces numeric mockExamsPerMonth limits for pro (10), trialing (10), and master (9999), and fails closed on expired, canceled, unknown, or malformed subscriptions', async () => {
       // Pro user: allowed up to 9 used, denied at 10 used
       for (let i = 0; i < 9; i++) {
-        serverDb.incrementDailyUsage(PRO_USER, 'mockExamsGenerated', '2026-11-09');
+        serverDb.incrementDailyUsage(PRO_USER, 'mockExamsGenerated', new Date().toISOString().slice(0, 10));
       }
-      assert.equal(checkUserEntitlement(PRO_USER, 'mockExamsPerMonth', { dateStr: '2026-11-09' }).hasAccess, true);
-      serverDb.incrementDailyUsage(PRO_USER, 'mockExamsGenerated', '2026-11-09');
-      const proAtLimit = checkUserEntitlement(PRO_USER, 'mockExamsPerMonth', { dateStr: '2026-11-09' });
+      assert.equal(checkUserEntitlement(PRO_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, true);
+      serverDb.incrementDailyUsage(PRO_USER, 'mockExamsGenerated', new Date().toISOString().slice(0, 10));
+      const proAtLimit = checkUserEntitlement(PRO_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) });
       assert.equal(proAtLimit.hasAccess, false);
       assert.match(proAtLimit.reason || '', /monthly limit of 10/i);
 
@@ -1134,30 +1134,30 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
 
       // Trialing user on pro plan: allowed up to 10/month, fails closed if trialEnd has passed
       for (let i = 0; i < 9; i++) {
-        serverDb.incrementDailyUsage(TRIAL_USER, 'mockExamsGenerated', '2026-11-09');
+        serverDb.incrementDailyUsage(TRIAL_USER, 'mockExamsGenerated', new Date().toISOString().slice(0, 10));
       }
-      assert.equal(checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: '2026-11-09' }).hasAccess, true);
-      serverDb.incrementDailyUsage(TRIAL_USER, 'mockExamsGenerated', '2026-11-09');
-      assert.equal(checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: '2026-11-09' }).hasAccess, false);
+      assert.equal(checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, true);
+      serverDb.incrementDailyUsage(TRIAL_USER, 'mockExamsGenerated', new Date().toISOString().slice(0, 10));
+      assert.equal(checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, false);
 
       // Expired trial timestamp check (fail closed)
       delete serverDb.data.dailyUsage[TRIAL_USER];
       const futureMs = Date.now() + 10 * 86400_000;
-      const expiredTrialCheck = checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: '2026-11-09', nowMs: futureMs });
+      const expiredTrialCheck = checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10), nowMs: futureMs });
       assert.equal(expiredTrialCheck.hasAccess, false);
       assert.match(expiredTrialCheck.reason || '', /expired/i);
 
       // Master user: allowed above 10 (e.g. 50 used), denied at 9999
       serverDb.data.dailyUsage[MASTER_USER] = {
-        '2026-11-09': {
+        [new Date().toISOString().slice(0, 10)]: {
           speakingEvaluations: 0,
           writingEvaluations: 0,
           mockExamsGenerated: 50
         }
       };
-      assert.equal(checkUserEntitlement(MASTER_USER, 'mockExamsPerMonth', { dateStr: '2026-11-09' }).hasAccess, true);
-      serverDb.data.dailyUsage[MASTER_USER]['2026-11-09'].mockExamsGenerated = 9999;
-      assert.equal(checkUserEntitlement(MASTER_USER, 'mockExamsPerMonth', { dateStr: '2026-11-09' }).hasAccess, false);
+      assert.equal(checkUserEntitlement(MASTER_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, true);
+      serverDb.data.dailyUsage[MASTER_USER][new Date().toISOString().slice(0, 10)].mockExamsGenerated = 9999;
+      assert.equal(checkUserEntitlement(MASTER_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, false);
 
       // Fail-closed checks for missing userId, canceled status, and unknown planId
       assert.equal(checkUserEntitlement('', 'mockExamsPerMonth').hasAccess, false);

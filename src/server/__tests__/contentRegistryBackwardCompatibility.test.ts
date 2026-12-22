@@ -261,8 +261,8 @@ describe('Phase 2: Central Content Registry & Backward-Compatible Adapters', () 
     const camTest = await contentRegistry.resolve('sprint-18-academic-test-1');
     assert.ok(camTest);
     assert.ok(
-      camTest.title.includes('Sprint Practice Set 18') && camTest.title.includes('Academic Test 1'),
-      `Title "${camTest.title}" must match Sprint Practice Set 18 Academic Test 1`
+      camTest.title.includes('Practice Set 18') && camTest.title.includes('Academic Test 1'),
+      `Title "${camTest.title}" must match Practice Set 18 Academic Test 1`
     );
 
     const camSpeaking = await contentRegistry.getSpeaking('sprint-18-academic-test-1');

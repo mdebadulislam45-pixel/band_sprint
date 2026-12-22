@@ -39,9 +39,14 @@ describe('Phase A5 — no internal/engineering labels on student screens', () =>
 
   it('student components contain no SM-2, model names, or Official-Style wording', () => {
     const banned = ['SM-2', 'gemini-decision', 'Official-Style', 'Attach Official Audio', 'Volumes 10–21'];
-    for (const file of allTsx(path.join(repoRoot, 'src/components'))) {
+    const dataTs = fs
+      .readdirSync(path.join(repoRoot, 'src/data'))
+      .filter((f) => f.endsWith('.ts'))
+      .map((f) => path.join(repoRoot, 'src/data', f));
+    for (const file of [...allTsx(path.join(repoRoot, 'src/components')), ...dataTs]) {
       const text = fs.readFileSync(file, 'utf8');
-      for (const term of banned) {
+      const terms = file.includes(`${path.sep}data${path.sep}`) ? ['SM-2'] : banned;
+      for (const term of terms) {
         assert.ok(!text.includes(term), `${term} still in ${path.relative(repoRoot, file)}`);
       }
     }

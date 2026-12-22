@@ -501,6 +501,7 @@ function runListeningIntegrityTests() {
     listeningBand: 8.5,
     readingBand: 8.0,
     writingBand: 7.5,
+    speakingBand: 7.5,
     wordCount: 420,
     submissionType: 'manual',
     correctCount: 72,
@@ -1485,7 +1486,7 @@ async function runPhase3ListeningPlaybackRegressionTests() {
     'PASS [8.9 / Gate 2.6, 2.7 & 2.8]: Mid-playlist error recovery resumes at exact interrupted line without replaying completed lines, and post-completion resume() is a strict no-op.'
   );
 
-  // Test 8.10: Verify v22 audio-clarity stream URL parameters (v=v22, speed=1, speakerId, gender, profile)
+  // Test 8.10: Verify v24 audio-clarity stream URL parameters (v=v24, speed=1, speakerId, gender, profile)
   const streamUrlMale = audioService.buildStreamUrl(
     'Good morning, University Accommodation Office. How can I help you today?',
     'speaker_04',
@@ -1500,11 +1501,11 @@ async function runPhase3ListeningPlaybackRegressionTests() {
     1.0,
     { examId: 'clarity_verify_01', deliveryProfile: 'curious_question' }
   );
-  assert.ok(streamUrlMale.includes('v=v22'), `Expected v=v22 in male stream URL, got ${streamUrlMale}`);
+  assert.ok(streamUrlMale.includes('v=v24'), `Expected v=v24 in male stream URL, got ${streamUrlMale}`);
   assert.ok(streamUrlMale.includes('speed=1'), `Expected speed=1 in male stream URL, got ${streamUrlMale}`);
   assert.ok(streamUrlMale.includes('speakerId=speaker_04') && streamUrlMale.includes('gender=male'), 'Expected speaker_04 and gender=male');
   assert.ok(streamUrlFemale.includes('speakerId=speaker_05') && streamUrlFemale.includes('gender=female'), 'Expected speaker_05 and gender=female');
-  console.log('PASS [8.10]: v22 audio-clarity stream URL parameters (v=v22, speed=1, speakerId, gender, profile) verified.');
+  console.log('PASS [8.10]: v24 audio-clarity stream URL parameters (v=v24, speed=1, speakerId, gender, profile) verified.');
 
   await runPhase4TurnTakingRealismTests();
 

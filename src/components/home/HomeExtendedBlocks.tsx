@@ -26,7 +26,7 @@ import {
   type StreakState
 } from '../../services/streakService';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
-import { deriveStreakDays } from '../../utils/studentNumbers';
+import { deriveStreakDays, deriveDailyMinutes, deriveWeeklyXp } from '../../utils/studentNumbers';
 import {
   computeDashboardScorePredictor,
   normalizeCompletedDiagnosticScores
@@ -96,7 +96,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
   }, []);
 
   const streakDays = deriveStreakDays(streakState.currentStreak, user?.progress?.streakDays);
-  const weeklyXp = getWeeklyXp(streakState);
+  const weeklyXp = deriveWeeklyXp(streakState);
   const weeklyXpPercent = Math.min(100, Math.round((weeklyXp / WEEKLY_XP_GOAL) * 100));
 
   // Determine current week days (Sat to Fri) and check real study activity
@@ -254,7 +254,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
   }, [examHistory, normalizedDiagnostic, predictor]);
 
   // Today's study minutes (atomically synced from Today's Study Tasks + Pomodoro Sprint + completed exams)
-  const dailyGoalMinutes = diagnostic?.dailyMinutes || user?.progress?.dailyMinutes || 30;
+  const dailyGoalMinutes = deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes });
   const todayMinutesStudied = useMemo(() => {
     const nowStr = new Date().toDateString();
     const todayRecs = examHistory.filter((rec) => new Date(rec.timestamp).toDateString() === nowStr);

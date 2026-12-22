@@ -28,7 +28,7 @@ import {
 } from '../utils/scorePredictor';
 import { computeDaysInactive } from '../utils/getBarnabyState';
 import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
-import { deriveStreakDays } from '../utils/studentNumbers';
+import { deriveStreakDays, deriveDailyMinutes } from '../utils/studentNumbers';
 import { getMistakes } from '../utils/vaultStorage';
 import { getTopWeakness, TOP_WEAKNESS_UPDATED_EVENT } from '../utils/userStorage';
 import {
@@ -150,7 +150,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   const intendedFormat =
     examMode || diagnostic?.examType || user?.progress?.intendedFormat || survey?.examTrack || 'Academic';
   const surveyWeakest = user?.progress?.weakestSkill || survey?.weakestSkill || null;
-  const dailyPaceMins = diagnostic?.dailyMinutes || user?.progress?.dailyMinutes || survey?.dailyMinutes || 30;
+  const dailyPaceMins = deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes, surveyDailyMinutes: survey?.dailyMinutes });
   const daysRemaining = examDateSnapshot.daysRemaining;
 
   const normalizedDiagnostic = useMemo(
@@ -317,16 +317,17 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       ===================================================================== */}
       <section
         data-testid="daily-command-center-hero"
+        data-barnaby-avoid="true"
         className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-5 sm:p-7"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           {/* Left: Greeting + Next Best Action */}
           <div className="space-y-3 max-w-2xl">
             <p className="text-xs font-medium text-[#EEF3F1]/80">
-              {intendedFormat} Track · Today’s plan
+              {`${intendedFormat} Track · Today’s plan`}
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Welcome back, {sanitizedFirstName}
+              {`Welcome back, ${sanitizedFirstName}`}
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/85 leading-relaxed max-w-xl">
               {primaryHeroAction.hint}
@@ -495,7 +496,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 }}
                 className="group flex flex-col items-center gap-1 shrink-0 cursor-pointer rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] focus-visible:ring-offset-2"
                 title="Tap to practise Daily IELTS Sprint"
-                aria-label="Open Daily Sprint"
+                aria-label="Daily Sprint shortcut"
               >
                 <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-[#1F8A70]/40 bg-[#0F4C45] shadow-xs group-hover:-translate-y-0.5 group-hover:scale-[1.03] group-hover:shadow-md transition-all duration-200 motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100">
                   <img

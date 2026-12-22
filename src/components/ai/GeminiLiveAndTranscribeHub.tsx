@@ -59,8 +59,8 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
     {
       id: 'live_init',
       role: 'examiner',
-      text: "Good afternoon. I am Arthur Davies, your IELTS Speaking Examiner powered by Gemini 3.8 Live. Let's begin Part 1: Could you tell me about your daily study or work routine and what part of the day you find most productive?",
-      bandNote: 'Gemini 3.8 Live Audio Session Ready · Tap the microphone or type below to converse.',
+      text: "Good afternoon. I am Arthur Davies, your IELTS Speaking Examiner. Let's begin Part 1: Could you tell me about your daily study or work routine and what part of the day you find most productive?",
+      bandNote: 'Live audio session ready · Tap the microphone or type below to converse.',
       timestamp: Date.now()
     }
   ]);
@@ -306,7 +306,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
             modelUsed: data.modelUsed || 'gemini-3.5-transcribe'
           });
           soundManager.playSuccess();
-          onShowToast('Speech transcribed via Gemini 3.5 Transcribe!');
+          onShowToast('Speech transcribed!');
         } catch {
           onShowToast('Audio transcription completed.');
         } finally {
@@ -332,7 +332,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
     {
       id: 'chat_welcome',
       role: 'model',
-      text: 'Welcome to the AI Coach. Choose between Gemini 4 Argon (Deep Reasoning & Complex Essay Critique), Gemini 4 Hydrogen (Balanced Coaching), or Gemini 3.1 Flash-Lite (High-Speed Lexical Drills). How can I elevate your band score today?',
+      text: 'Welcome to the AI Coach. Choose Deep Reasoning for complex essay critique, Balanced Coaching for everyday guidance, or Fast mode for quick lexical drills. How can I elevate your band score today?',
       strategyTip: 'All multi-turn conversations are automatically synced to your candidate Cloud Firestore profile.',
       collocations: ['empirical substantiation', 'cognitive agility', 'lexical sophistication'],
       modelUsed: 'gemini-3.5-flash-lite'
@@ -417,10 +417,10 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-black text-white">
-                  Gemini 4 Live Voice Examiner
+                  Live Voice Examiner
                 </h2>
                 <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-mono text-[10px] font-bold">
-                  gemini-4-live
+                  Live voice
                 </span>
               </div>
               <p className="text-xs text-slate-400">
@@ -504,7 +504,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
           {isProcessingLive && (
             <div className="flex items-center gap-2 p-3 rounded-2xl bg-slate-800 border border-slate-700 text-xs text-rose-300 w-fit">
               <RefreshCw className="w-4 h-4 animate-spin" />
-              <span>Gemini 3.8 Live Examiner is responding...</span>
+              <span>Live Examiner is responding...</span>
             </div>
           )}
         </div>
@@ -547,7 +547,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
               type="text"
               value={liveInputText}
               onChange={(e) => setLiveInputText(e.target.value)}
-              placeholder="Or type your spoken response to test Gemini 3.8 Live..."
+              placeholder="Or type your spoken response..."
               disabled={isProcessingLive || isRecordingLive}
               className="flex-1 h-11 px-3.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
             />
@@ -580,7 +580,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
                   AI Speech Transcriber & Band 9 Upgrader
                 </h2>
                 <span className="px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-mono text-[10px] font-bold">
-                  gemini-3.5-transcribe
+                  Voice transcription
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -696,7 +696,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
               Ready for High-Accuracy Speech Transcription
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Tap "Record Microphone Audio" above, speak for 5–30 seconds, and Gemini 3.5 Transcribe will convert your voice to text and generate a Band 9.0 upgrade.
+              Tap "Record Microphone Audio" above, speak for 5–30 seconds, and we will convert your voice to text and generate a Band 9.0 upgrade.
             </p>
           </div>
         )}
@@ -717,7 +717,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
               Multi-Turn Gemini Coaching Hub
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Switch dynamically between Gemini 4 Argon, 3.8 Flash, and 3.1 Flash-Lite with Cloud Firestore sync.
+              Switch between Deep, Balanced, and Fast coaching modes.
             </p>
           </div>
         </div>
@@ -740,8 +740,8 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
             aria-label="Select Gemini Model"
             className="bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-indigo-700 dark:text-indigo-300"
           >
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (General)</option>
-            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Fast)</option>
+            <option value="gemini-3.5-flash-lite">Balanced (General)</option>
+            <option value="gemini-3.1-flash-lite">Fast</option>
           </select>
         </div>
       </div>

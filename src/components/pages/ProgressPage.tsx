@@ -35,7 +35,8 @@ import { getStreakState } from '../../services/streakService';
 import {
   deriveReadiness,
   deriveSkillBands,
-  deriveStreakDays
+  deriveStreakDays,
+  deriveDailyMinutes
 } from '../../utils/studentNumbers';
 
 // Embedded Performance & Quick-Tool Widgets
@@ -403,6 +404,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               currentBand={overallBand}
               targetBand={targetBand}
               streakDays={streakDays}
+              dailyMinutes={deriveDailyMinutes({
+                diagnosticDailyMinutes: diagnostic?.dailyMinutes,
+                profileDailyMinutes: user?.progress?.dailyMinutes
+              })}
               onNavigate={onNavigate}
               onOpenBandModal={onOpenBandModal}
             />

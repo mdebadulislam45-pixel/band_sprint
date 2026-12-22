@@ -538,7 +538,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
 
               <div className="space-y-1">
                 <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#0F4C45] dark:text-[#4DB6A4]">
-                  Sprint Complete · Cloud Synced
+                  Sprint Complete · Saved
                 </span>
                 <h3 className="font-display text-2xl font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
                   {accuracyPct >= 80
@@ -548,7 +548,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                     : 'Traps Identified & Vaulted!'}
                 </h3>
                 <p className="text-xs sm:text-sm text-[#566664] dark:text-slate-400 max-w-md mx-auto">
-                  Every reviewed Mistake Vault card, Spelling word, and missed TFNG trap has been saved to your synced profile.
+                  Every reviewed Mistake Vault card, Spelling word, and missed TFNG trap has been saved on this device and syncs when you're signed in.
                 </p>
               </div>
 

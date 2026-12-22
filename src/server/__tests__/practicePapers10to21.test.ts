@@ -43,14 +43,14 @@ test('SSR smoke render succeeds for PracticePapers10to21Runner (Listening & Read
   const lHtml = renderToStaticMarkup(
     React.createElement(PracticePapers10to21Runner, { skill: 'listening' })
   );
-  assert.ok(lHtml.includes('Volumes 10–21'));
+  assert.ok(lHtml.includes('BandSprint Practice Library'));
   assert.ok(lHtml.includes('30:00'));
   assert.ok(lHtml.includes('Play Part Audio'));
 
   const rHtml = renderToStaticMarkup(
     React.createElement(PracticePapers10to21Runner, { skill: 'reading' })
   );
-  assert.ok(rHtml.includes('Volumes 10–21'));
+  assert.ok(rHtml.includes('BandSprint Practice Library'));
   assert.ok(rHtml.includes('60:00'));
   assert.ok(rHtml.includes('Check Full Paper'));
 });

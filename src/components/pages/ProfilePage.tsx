@@ -58,6 +58,12 @@ import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel'
 import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
 import { OfflineAudioSettingsPanel } from '../common/OfflineAudioSettingsPanel';
+import {
+  fetchPlans,
+  fetchSubscriptionStatus,
+  type ClientPlan,
+  type SubscriptionStatusResponse
+} from '../../services/billingService';
 
 interface ProfilePageProps {
   user?: UserProfile | null;
@@ -98,6 +104,34 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
   const [showContactModal, setShowContactModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
+  const [billingPlans, setBillingPlans] = useState<ClientPlan[]>([]);
+  const [billingStatus, setBillingStatus] = useState<SubscriptionStatusResponse | null>(null);
+  const [billingLoaded, setBillingLoaded] = useState(false);
+
+  React.useEffect(() => {
+    if (subpage !== 'subscription') return;
+    let cancelled = false;
+    (async () => {
+      const [plansRes, statusRes] = await Promise.all([
+        fetchPlans().catch((): null => null),
+        fetchSubscriptionStatus().catch((): null => null)
+      ]);
+      if (cancelled) return;
+      if (plansRes) {
+        const order = ['free', 'pro', 'master'];
+        setBillingPlans(
+          Object.values(plansRes.plans).sort(
+            (a, b) => order.indexOf(a.id) - order.indexOf(b.id)
+          )
+        );
+      }
+      setBillingStatus(statusRes);
+      setBillingLoaded(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [subpage]);
 
   const effectiveUser: UserProfile = user || {
     id: 'guest_candidate',
@@ -503,22 +537,96 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   <Crown className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">Sprint Premium Subscription & Billing</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Manage plan tier, bKash & Stripe payment methods, and promo code redemption</p>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">Subscription &amp; Plans</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Your current plan and what each tier includes</p>
                 </div>
               </div>
             </div>
 
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-500/20 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 uppercase">Current Active Tier</span>
-                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">Active</span>
-              </div>
-              <h3 className="text-lg font-black text-slate-900 dark:text-white">Sprint Master & Intensive Access</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Unlimited AI speaking evaluations, full mock exam diagnostic scorecards, Band 9 model answers & priority audio synthesis.
+            {!billingLoaded ? (
+              <p className="text-sm text-slate-500 dark:text-slate-400" role="status">
+                Loading your plan…
               </p>
-            </div>
+            ) : (
+              <>
+                <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-500/20 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 uppercase">Current Tier</span>
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                      {billingStatus?.subscription?.status
+                        ? billingStatus.subscription.status.charAt(0).toUpperCase() +
+                          billingStatus.subscription.status.slice(1)
+                        : 'Free'}
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                    {billingStatus?.plan
+                      ? `${billingStatus.plan.name} — ৳${billingStatus.plan.priceMonthly}/month`
+                      : 'Candidate Free — ৳0/month'}
+                  </h3>
+                  {billingStatus?.subscription?.currentPeriodEnd ? (
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      Current period ends{' '}
+                      {new Date(billingStatus.subscription.currentPeriodEnd).toLocaleDateString()}
+                      {billingStatus.subscription.cancelAtPeriodEnd
+                        ? ' · will not renew'
+                        : ''}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      {billingStatus
+                        ? 'No paid period on record.'
+                        : 'Sign in to see your verified plan status. Until then this shows the free tier.'}
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {billingPlans.map((plan) => {
+                    const isCurrent = billingStatus?.plan?.id === plan.id ||
+                      (!billingStatus && plan.id === 'free');
+                    return (
+                      <div
+                        key={plan.id}
+                        className={`p-5 rounded-2xl border space-y-3 ${
+                          isCurrent
+                            ? 'border-amber-500/60 bg-amber-500/5'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <h3 className="font-bold text-slate-900 dark:text-white">{plan.name}</h3>
+                          {isCurrent && (
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                              Current
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-2xl font-black text-slate-900 dark:text-white">
+                          ৳{plan.priceMonthly}
+                          <span className="text-xs font-semibold text-slate-500">/month</span>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{plan.tagline}</p>
+                        <ul className="space-y-1.5">
+                          {plan.features.slice(0, 5).map((feature) => (
+                            <li key={feature} className="text-xs text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>{feature}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Online payment is not switched on yet, so there is no checkout button here.
+                  To upgrade or ask about a plan, contact support from Help &amp; Support and we
+                  will arrange it with you directly.
+                </p>
+              </>
+            )}
           </div>
         )}
 

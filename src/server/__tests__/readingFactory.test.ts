@@ -90,6 +90,7 @@ describe('Phase 5.5H.9A — Academic Reading Pilot & Factory Validation Test Sui
   });
 
   test('3. Live Pilot Generation with Gemini 3.8 and persistence isolation', async () => {
+    if (!process.env.GEMINI_API_KEY && !process.env.API_KEY) { console.log('SKIP: live generation requires GEMINI_API_KEY'); return; }
     const testUserId = `test_user_reading_${Date.now()}`;
     
     // Create test user in DB to satisfy relationships

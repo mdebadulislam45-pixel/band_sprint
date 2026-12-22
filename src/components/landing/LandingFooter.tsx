@@ -26,7 +26,7 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
             <span className="font-display font-bold text-base text-[#0E1F1E]">BandSprint</span>
           </div>
           <p className="text-xs text-[#566664] leading-relaxed">
-            Sprint to Band 9. Original IELTS-style practice labs, 4-criteria Writing and Speaking feedback, and bilingual English/বাংলা explanations.
+            Sprint to Band 9. Original IELTS-style practice tools, 4-criteria Writing and Speaking feedback, and bilingual English/বাংলা explanations.
           </p>
         </div>
 

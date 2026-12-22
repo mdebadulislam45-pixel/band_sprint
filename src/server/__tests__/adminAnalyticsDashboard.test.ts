@@ -353,7 +353,7 @@ describe('Phase 5.5H.12E — Admin AI Factory Operational Analytics & Multi-Fact
         handleGetFactoryMetrics(req, res);
       });
       assert.equal(res.statusCode, 403);
-      assert.ok(res.body.error.includes('Valid administrator email required') || res.body.error.includes('Administrator privileges required'));
+      assert.ok(res.body.error.includes('Administrator email required') || res.body.error.includes('Administrator privileges required'));
     });
 
     it('12. returns HTTP 403 for candidate accounts with null, empty, or whitespace-only emails', () => {
@@ -1177,7 +1177,7 @@ describe('Phase 5.5H.12E — Admin AI Factory Operational Analytics & Multi-Fact
             handleGetAnalyticsStats(req, res);
           });
           assert.equal(res.statusCode, 403, `Expected 403 for email variant index ${idx}`);
-          assert.ok(res.body.error.includes('Valid administrator email required'));
+          assert.ok(res.body.error.includes('Administrator email required'));
           assert.equal('activeUsersList' in res.body, false);
         });
       });

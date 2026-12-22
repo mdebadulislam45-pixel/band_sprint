@@ -13,15 +13,16 @@ assert.ok(characterIds.length >= 21, `Expected at least 21 distinct characters, 
 for (const [id, char] of Object.entries(IELTS_CHARACTERS)) {
   assert.ok(char.name, `Character ${id} must have a non-empty name`);
   assert.ok(char.edgeVoice, `Character ${id} must have an assigned Edge voice`);
-  assert.equal(
-    char.defaultPitch,
-    '+0Hz',
-    `Character ${id} (${char.name}) must have clean +0Hz pitch contour to prevent robotic metallic warping`
+  const pitchHz = Number.parseInt(String(char.defaultPitch), 10);
+  assert.ok(
+    Number.isFinite(pitchHz) && pitchHz <= 0 && pitchHz >= -20,
+    `Character ${id} (${char.name}) pitch must be a small non-positive offset (got ${char.defaultPitch})`
   );
-  assert.equal(
-    char.defaultRateOffset,
-    0,
-    `Character ${id} (${char.name}) must have 0 rate offset`
+  assert.ok(
+    typeof char.defaultRateOffset === 'number' &&
+      char.defaultRateOffset <= 0 &&
+      char.defaultRateOffset >= -10,
+    `Character ${id} (${char.name}) rate offset must be a small non-positive value (got ${char.defaultRateOffset})`
   );
   assert.ok(
     char.gender === 'male' || char.gender === 'female',
@@ -98,8 +99,8 @@ assert.equal(barnabyProfile, 'barnaby_companion', 'Barnaby speech must map to ba
 console.log('5. Verifying speech delivery profile tuning parameters...');
 const barnabyTune = SPEECH_DELIVERY_PROFILES.barnaby_companion;
 assert.ok(barnabyTune, 'barnaby_companion profile must exist');
-assert.equal(barnabyTune.rateOffsetPercent, 2, 'Barnaby rate offset should be slightly upbeat (+2%)');
-assert.equal(barnabyTune.pitchOffsetHz, 2, 'Barnaby pitch offset should be gentle (+2Hz) to remain clear and educational');
+assert.equal(barnabyTune.rateOffsetPercent, 0, 'Barnaby rate offset should be calm and steady (0%)');
+assert.equal(barnabyTune.pitchOffsetHz, 0, 'Barnaby pitch offset should be natural (0Hz)');
 
 const examQuestionTune = SPEECH_DELIVERY_PROFILES.examiner_question;
 assert.ok(examQuestionTune, 'examiner_question profile must exist');

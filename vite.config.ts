@@ -27,7 +27,7 @@ export default defineConfig({
         name: 'BandSprint — IELTS Preparation',
         short_name: 'BandSprint',
         description:
-          'Smart IELTS preparation with Daily Sprint, Pomodoro focus mode, Bangla explanations, AI Speaking & Writing labs, and offline study packs.',
+          'Smart IELTS preparation with Daily Sprint, Pomodoro focus mode, Bangla explanations, AI Speaking & Writing practice, and offline study packs.',
         start_url: '/',
         scope: '/',
         display: 'standalone',

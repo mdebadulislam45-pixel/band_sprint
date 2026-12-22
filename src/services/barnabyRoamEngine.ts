@@ -1,4 +1,4 @@
-import { getBarnabyFootprint } from '../utils/barnabyPosition';
+import { BARNABY_MIN_TOP, getBarnabyFootprint } from '../utils/barnabyPosition';
 /**
  * Barnaby Roam Engine — Lightweight Spatial Intelligence, Obstacle Avoidance & Event Bus
  *
@@ -112,7 +112,7 @@ export function getSafeViewportBounds(
   const isMobile = safeW < 768;
 
   const edgePad = isMobile ? 10 : 14;
-  const headerClearance = isMobile ? 64 : 70;
+  const headerClearance = BARNABY_MIN_TOP;
   const bottomClearance = isMobile ? 84 : 18;
 
   const minX = edgePad;
@@ -355,6 +355,41 @@ export function isPositionObstructed(
 }
 
 /**
+ * Weighted obstruction along the straight transit path between two points.
+ * Destination-only avoidance let Barnaby cross cards/controls mid-flight;
+ * sampling the footprint along the segment closes that hole.
+ */
+export function scorePathObstruction(
+  from: BarnabyPoint,
+  to: BarnabyPoint,
+  size: BarnabySize,
+  obstacles: BarnabyRect[]
+): number {
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const steps = Math.max(1, Math.ceil(dist / 28));
+  let worst = 0;
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const pt = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    worst = Math.max(worst, scorePositionObstruction(pt, size, obstacles));
+  }
+  return worst;
+}
+
+export function isPathClear(
+  from: BarnabyPoint,
+  to: BarnabyPoint,
+  size: BarnabySize,
+  obstacles: BarnabyRect[]
+): boolean {
+  return (
+    !isPositionObstructed(to, size, obstacles) &&
+    scorePositionObstruction(to, size, obstacles) === 0 &&
+    scorePathObstruction(from, to, size, obstacles) === 0
+  );
+}
+
+/**
  * Generates diverse natural resting perches and open flight waypoints across the viewport.
  */
 export function generateCandidatePerches(
@@ -435,7 +470,7 @@ export function pickNextRoamTarget(params: {
   preferEdge?: boolean;
   minDistance?: number;
   rng?: () => number;
-}): { point: BarnabyPoint; kind: 'edge' | 'corner' | 'air' } {
+}): { point: BarnabyPoint; kind: 'edge' | 'corner' | 'air'; clear: boolean } {
   const {
     current,
     viewportWidth,
@@ -455,6 +490,7 @@ export function pickNextRoamTarget(params: {
     const dist = distanceBetween(current, cand);
     const obstructed = isPositionObstructed(cand, bounds.size, obstacles);
     const obstruction = scorePositionObstruction(cand, bounds.size, obstacles);
+    const pathObstruction = scorePathObstruction(current, cand, bounds.size, obstacles);
     const tooClosePenalty = dist < minDistance ? 80000 : 0;
     const edgeBonus = preferEdge && cand.kind !== 'air' ? -300 : 0;
     const varietyJitter = rng() * 650;
@@ -463,12 +499,19 @@ export function pickNextRoamTarget(params: {
       dist,
       obstructed,
       obstruction,
-      score: obstruction + tooClosePenalty + edgeBonus + varietyJitter
+      pathObstruction,
+      score: obstruction + pathObstruction + tooClosePenalty + edgeBonus + varietyJitter
     };
   });
 
-  // Strictly prioritize zero-obstruction candidates first; never dilute topPool with obstructed spots
-  const completelyClear = evaluated.filter((e) => !e.obstructed && e.obstruction === 0);
+  // Strictly prioritize candidates whose destination AND transit path are
+  // completely clear; never dilute topPool with obstructed spots.
+  const pathClear = evaluated.filter(
+    (e) => !e.obstructed && e.obstruction === 0 && e.pathObstruction === 0
+  );
+  const completelyClear = pathClear.length > 0
+    ? pathClear
+    : evaluated.filter((e) => !e.obstructed && e.obstruction === 0);
   const nonObstructed = completelyClear.length > 0
     ? completelyClear
     : evaluated.filter((e) => !e.obstructed);
@@ -491,7 +534,8 @@ export function pickNextRoamTarget(params: {
 
   return {
     point: { x: chosen.cand.x, y: chosen.cand.y },
-    kind: chosen.cand.kind
+    kind: chosen.cand.kind,
+    clear: !chosen.obstructed && chosen.obstruction === 0 && chosen.pathObstruction === 0
   };
 }
 

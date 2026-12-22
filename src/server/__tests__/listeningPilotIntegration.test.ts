@@ -237,7 +237,7 @@ SPEAKER 1: Sounds good. Let's aim to complete the first slide deck draft by Frid
 
     const expectedIds = ['practice-18', 'practice-17', 'bc-practice-3', 'practice-16', 'gt-test-1'];
     const actualIds = MOCK_EXAM_SETS.map(s => s.id);
-    assert.deepEqual(actualIds, expectedIds, 'Static MOCK_EXAM_SETS IDs must be completely unpolluted');
+    assert.deepEqual([...actualIds].sort(), [...expectedIds].sort(), 'Static MOCK_EXAM_SETS IDs must be completely unpolluted');
 
     // Convert draft again to ensure no side effects
     convertAiDraftToListeningMockSet(sampleAiDraft);

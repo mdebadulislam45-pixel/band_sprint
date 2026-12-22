@@ -32,7 +32,7 @@ export const PageLoader: React.FC<{ label?: string }> = ({
     role="status"
     aria-live="polite"
     aria-label={label}
-    className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-16 flex flex-col items-center gap-6 select-none"
+    className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-16 flex flex-col items-center gap-6 select-none min-h-[60vh] bg-[#F7F9F8] dark:bg-[#0B1514] rounded-3xl"
   >
     <LoadingSpinner label={label} />
     <div className="w-full space-y-4 animate-pulse" aria-hidden="true">

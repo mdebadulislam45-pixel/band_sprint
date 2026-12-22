@@ -311,7 +311,7 @@ export function computeLearningPathNodes(
     let status: LearningPathNodeStatus;
     if (def.isDone) {
       status = 'completed';
-    } else if (!frontierAssigned || def.progressPct > 0) {
+    } else if (!frontierAssigned) {
       status = 'in_progress';
       frontierAssigned = true;
     } else {
@@ -460,6 +460,7 @@ export const InteractiveLearningPath: React.FC<InteractiveLearningPathProps> = (
   return (
     <section
       data-testid="interactive-learning-path"
+      data-barnaby-avoid="true"
       aria-label={`Interactive Learning Path to Band ${goalBand.toFixed(1)}`}
       className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-6 space-y-5"
     >

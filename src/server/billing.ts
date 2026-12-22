@@ -74,7 +74,7 @@ export const SUBSCRIPTION_PLANS: Record<'free' | 'pro' | 'master', SubscriptionP
   master: {
     id: 'master',
     name: 'Sprint Master & Intensive',
-    tagline: 'Guaranteed Band 8.0+ preparation with live mock exams',
+    tagline: 'Intensive preparation with live mock exams',
     priceMonthly: 300,
     priceYearly: 3000,
     currency: 'BDT',

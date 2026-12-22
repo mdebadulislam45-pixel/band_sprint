@@ -22,10 +22,6 @@ const SURFACES: Array<{ name: string; file: string }> = [
     name: 'LiveAvatarSpeakingPartner',
     file: 'src/components/speaking/LiveAvatarSpeakingPartner.tsx',
   },
-  {
-    name: 'SprintLibraryPage',
-    file: 'src/server/components/sprint/SprintLibraryPage.tsx',
-  },
 ];
 
 for (const surface of SURFACES) {
@@ -64,10 +60,6 @@ test('typed edits invalidate recorded capture', () => {
     /delete captureByQIdRef\.current\[qId\]/
   );
   assert.match(
-    read('src/server/components/sprint/SprintLibraryPage.tsx'),
-    /delete speakingBlobsRef\.current\[qKey\]/
-  );
-  assert.match(
     read('src/components/speaking/LiveAvatarSpeakingPartner.tsx'),
     /Sample-clicked text was never spoken/
   );
@@ -76,10 +68,6 @@ test('typed edits invalidate recorded capture', () => {
   assert.match(
     read('src/components/speaking/LiveAvatarSpeakingPartner.tsx'),
     /captureEligible \? 'spoken' : 'typed'/
-  );
-  assert.match(
-    read('src/server/components/sprint/SprintLibraryPage.tsx'),
-    /capture!\.eligible/
   );
 });
 

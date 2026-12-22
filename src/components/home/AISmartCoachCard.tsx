@@ -62,7 +62,7 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
 }) => {
   const [focusMode, setFocusMode] = useState<SmartCoachFocusMode>('daily_plan');
   const [brief, setBrief] = useState<SmartCoachBrief | null>(() =>
-    readCachedSmartCoachBrief('daily_plan')
+    readCachedSmartCoachBrief('daily_plan', streakDays)
   );
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +80,7 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
     ) => {
       const cleanQuestion = options?.customQuestion?.trim() || '';
       if (!options?.forceRefresh && !cleanQuestion) {
-        const cached = readCachedSmartCoachBrief(mode);
+        const cached = readCachedSmartCoachBrief(mode, streakDays);
         if (cached) {
           requestIdRef.current += 1;
           abortRef.current?.abort();
@@ -169,7 +169,7 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
 
   useEffect(() => {
     isMountedRef.current = true;
-    if (!readCachedSmartCoachBrief('daily_plan')) {
+    if (!readCachedSmartCoachBrief('daily_plan', streakDays)) {
       void fetchCoaching('daily_plan');
     } else {
       setIsLoading(false);
