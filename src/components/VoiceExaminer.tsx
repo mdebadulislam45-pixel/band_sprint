@@ -52,7 +52,11 @@ import {
 import { questionEngine } from '../services/QuestionEngine';
 import { audioManager } from '../services/AudioManager';
 import { evaluateSpeakingSession, analyzeSpeakingFluency, evaluateSingleSpeakingTurn } from '../services/SpeakingEvaluationService';
-import { SpeakingRecorder } from '../utils/speakingRecorder';
+import {
+  SpeakingRecorder,
+  assessRecordedAudioBlob,
+  mapSpeechRecognitionError
+} from '../utils/speakingRecorder';
 import { audioBlobToEvidence } from '../utils/speakingAudioEvidence';
 import {
   SpeakingQuestionItem,
@@ -598,19 +602,28 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     evaluationReport
   ]);
 
-  // Check hardware mic permission on mount
+  // Read mic permission state on mount WITHOUT prompting: opening the
+  // page must not fire a permission dialog before the student chooses
+  // to start. getUserMedia runs when recording actually begins.
   useEffect(() => {
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      navigator.mediaDevices
-        .getUserMedia({ audio: true })
-        .then((stream) => {
-          setMicPermission('granted');
-          stream.getTracks().forEach((t) => t.stop());
+    let cancelled = false;
+    const permissions = (navigator as any)?.permissions;
+    if (permissions?.query) {
+      permissions
+        .query({ name: 'microphone' })
+        .then((status: any) => {
+          if (cancelled) return;
+          if (status?.state === 'granted') setMicPermission('granted');
+          else if (status?.state === 'denied') setMicPermission('denied');
+          else setMicPermission('prompt');
         })
         .catch(() => {
-          setMicPermission('prompt');
+          if (!cancelled) setMicPermission('prompt');
         });
     }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // 2. Speech Recognition Initialization
@@ -654,12 +667,21 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
         };
 
         recognition.onerror = (e: any) => {
-          if (e.error === 'no-speech') return;
-          if (e.error === 'not-allowed') {
+          const info = mapSpeechRecognitionError(e?.error, {
+            manuallyStopped: !isSessionRecordingRef.current
+          });
+          if (!info.message) return;
+          if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
             setMicPermission('denied');
-            stopRecording();
-            onShowToast('Microphone access denied. Typed responses stay unscored; a Speaking band needs recorded speech.');
           }
+          if (info.fatal) {
+            // Stop instead of auto-restarting into a denied-mic loop.
+            isSessionRecordingRef.current = false;
+            stopRecording();
+          }
+          onShowToast(
+            `${info.message} Typed responses stay unscored; a Speaking band needs recorded speech.`
+          );
         };
 
         recognitionRef.current = recognition;
@@ -752,9 +774,13 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     // cannot bleed into the evidence.
     if (stageRef.current !== 'ID_CHECK') {
       const recordingStarted = await recorderRef.current!.start();
-      if (!recordingStarted) {
+      if (recordingStarted) {
+        setMicPermission('granted');
+      } else {
+        const micError = recorderRef.current!.lastError;
+        if (micError?.kind === 'permission-denied') setMicPermission('denied');
         onShowToast(
-          'Microphone recording unavailable or blocked. A Speaking band needs recorded speech; typed notes stay unscored.'
+          `${micError?.message || 'Microphone recording unavailable or blocked.'} A Speaking band needs recorded speech; typed notes stay unscored.`
         );
       }
     }
@@ -1098,7 +1124,15 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     // typed turns get none and return unassessed from the server gate.
     const audioEvidencePromise =
       capture?.source === 'spoken'
-        ? capture.promise.then((blob) => audioBlobToEvidence(blob))
+        ? capture.promise.then((blob) => {
+            const assessment = assessRecordedAudioBlob(blob);
+            if (!assessment.usable) {
+              onShowToast(
+                `${assessment.message} This turn stays unscored without recorded speech.`
+              );
+            }
+            return audioBlobToEvidence(blob);
+          })
         : Promise.resolve(null);
     const attemptId = Date.now();
     currentAttemptIdRef.current = attemptId;
@@ -1910,7 +1944,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                         ? 'Microphone active & ready'
                         : micPermission === 'denied'
                         ? 'Permission blocked'
-                        : 'Web Audio API ready'}
+                        : 'Permission not checked yet'}
                     </div>
                   </div>
                 </div>
@@ -1924,7 +1958,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                       : 'bg-slate-100 text-slate-600'
                   }`}
                 >
-                  {micPermission === 'granted' ? '● Ready' : micPermission === 'denied' ? 'Blocked' : 'Calibrated'}
+                  {micPermission === 'granted' ? '● Ready' : micPermission === 'denied' ? 'Blocked' : 'Not checked'}
                 </span>
               </div>
             </div>

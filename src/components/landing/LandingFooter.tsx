@@ -32,24 +32,24 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
 
         <div className="space-y-2.5">
           <h3 className="text-xs font-semibold text-[#0E1F1E]">Platform</h3>
-          <ul className="space-y-2">
+          <ul>
             <li>
-              <a href="#practice" className={`hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
+              <a href="#practice" className={`inline-flex min-h-[44px] items-center hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
                 Live Feedback Demo
               </a>
             </li>
             <li>
-              <a href="#how-it-works" className={`hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
+              <a href="#how-it-works" className={`inline-flex min-h-[44px] items-center hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
                 How It Works
               </a>
             </li>
             <li>
-              <a href="#library" className={`hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
+              <a href="#library" className={`inline-flex min-h-[44px] items-center hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
                 Learn
               </a>
             </li>
             <li>
-              <a href="#pricing" className={`hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
+              <a href="#pricing" className={`inline-flex min-h-[44px] items-center hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
                 Plans &amp; Free Access
               </a>
             </li>
@@ -58,12 +58,12 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
 
         <div className="space-y-2.5">
           <h3 className="text-xs font-semibold text-[#0E1F1E]">Account</h3>
-          <ul className="space-y-2">
+          <ul>
             <li>
               <button
                 type="button"
                 onClick={() => onStartFree('/learn/diagnostic')}
-                className={`hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
+                className={`inline-flex min-h-[44px] items-center text-left hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
               >
                 Start free diagnostic
               </button>
@@ -72,13 +72,13 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
               <button
                 type="button"
                 onClick={() => onSignIn('/')}
-                className={`hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
+                className={`inline-flex min-h-[44px] items-center text-left hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
               >
                 Sign in with Google or Email
               </button>
             </li>
             <li>
-              <a href="#faq" className={`hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
+              <a href="#faq" className={`inline-flex min-h-[44px] items-center hover:text-[#0E1F1E] transition-colors ${focusRing}`}>
                 FAQ
               </a>
             </li>
@@ -87,12 +87,12 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
 
         <div className="space-y-2.5">
           <h3 className="text-xs font-semibold text-[#0E1F1E]">Legal &amp; Support</h3>
-          <ul className="space-y-2">
+          <ul>
             <li>
               <button
                 type="button"
                 onClick={() => onLegalClick('terms')}
-                className={`inline-flex items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>Terms of Service</span>
@@ -102,7 +102,7 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
               <button
                 type="button"
                 onClick={() => onLegalClick('privacy')}
-                className={`inline-flex items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Privacy Policy</span>
@@ -112,7 +112,7 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
               <button
                 type="button"
                 onClick={onContactClick}
-                className={`inline-flex items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
               >
                 <Mail className="w-3.5 h-3.5" />
                 <span>Contact Support</span>

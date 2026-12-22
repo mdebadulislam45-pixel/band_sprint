@@ -21,6 +21,12 @@ import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { evaluateSpeakingSession } from '../../services/SpeakingEvaluationService';
 import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import {
+  assessRecordedAudioBlob,
+  createSpeakingMediaRecorder,
+  mapSpeakingMicError,
+  mapSpeechRecognitionError
+} from '../../utils/speakingRecorder';
+import {
   DetailedGrammarError,
   SpeakingAnswerRecord,
   SpeakingEvaluationReport
@@ -139,6 +145,8 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
   const createdBlobUrlsRef = useRef<Set<string>>(new Set());
   const recognitionRef = useRef<any>(null);
   const acousticMonitorRef = useRef<SpeakingAcousticMonitor | null>(null);
+  const micStartingRef = useRef<boolean>(false);
+  const captureFailedRef = useRef<boolean>(false);
   const isMountedRef = useRef<boolean>(true);
   const prepExpiredRef = useRef<boolean>(false);
   const talkExpiredRef = useRef<boolean>(false);
@@ -200,20 +208,16 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
     let audioBlob: Blob | null = latestAudioRef.current.blob;
 
     if (recorder && recorder.state !== 'inactive') {
+      const chunks = recordedChunksRef.current;
+      const failed = captureFailedRef.current;
       await new Promise<void>((resolve) => {
-        const timeout = window.setTimeout(() => resolve(), 600);
-        const origOnStop = recorder.onstop;
-        recorder.onstop = (ev: Event) => {
-          window.clearTimeout(timeout);
-          if (origOnStop) {
-            try {
-              (origOnStop as (e: Event) => void).call(recorder, ev);
-            } catch {}
-          }
-          const blob = new Blob(recordedChunksRef.current, {
-            type: recorder.mimeType || 'audio/webm'
-          });
-          if (blob.size > 0) {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          const type = recorder.mimeType || chunks[0]?.type || '';
+          const blob = new Blob(chunks, type ? { type } : undefined);
+          if (!failed && blob.size > 0) {
             audioUrl = URL.createObjectURL(blob);
             createdBlobUrlsRef.current.add(audioUrl);
             audioBytes = blob.size;
@@ -222,13 +226,24 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
           }
           resolve();
         };
+        const timeout = window.setTimeout(finish, 600);
+        recorder.onstop = () => {
+          window.clearTimeout(timeout);
+          finish();
+        };
         try {
           recorder.stop();
         } catch {
           window.clearTimeout(timeout);
-          resolve();
+          finish();
         }
       });
+      const assessment = assessRecordedAudioBlob(audioBlob);
+      if (!assessment.usable) {
+        setMicError(
+          `${assessment.message} Typed answers are not permitted as speech in Exam Simulation.`
+        );
+      }
     }
 
     if (mediaStreamRef.current) {
@@ -301,6 +316,9 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
 
   // Start candidate microphone capture (voice-only — zero typed answers as speech)
   const startVoiceCapture = useCallback(async () => {
+    if (micStartingRef.current || mediaRecorderRef.current) return;
+    micStartingRef.current = true;
+    captureFailedRef.current = false;
     stopSpeech();
     setIsExaminerSpeaking(false);
     setMicError(null);
@@ -318,6 +336,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       typeof navigator.mediaDevices.getUserMedia !== 'function' ||
       typeof MediaRecorder === 'undefined'
     ) {
+      micStartingRef.current = false;
       setMicPermission('unsupported');
       setIsRecording(false);
       setMicError(
@@ -326,13 +345,14 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       return;
     }
 
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
       acousticMonitorRef.current = startSpeakingAcousticMonitor(stream);
       setMicPermission('granted');
 
-      const recorder = new MediaRecorder(stream);
+      const recorder = createSpeakingMediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (e) => {
@@ -342,8 +362,11 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       };
 
       recorder.onerror = () => {
+        captureFailedRef.current = true;
         setIsRecording(false);
-        setMicError('Audio recorder encountered an interruption. Please check your microphone.');
+        setMicError(
+          'Audio recording was interrupted. Check your microphone and record the answer again.'
+        );
       };
 
       if (typeof window !== 'undefined') {
@@ -366,6 +389,10 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                 setLiveTranscript(cleaned);
               }
             };
+            rec.onerror = (event: any) => {
+              const info = mapSpeechRecognitionError(event?.error);
+              if (info.message) setMicError(info.message);
+            };
             rec.start();
             recognitionRef.current = rec;
           } catch {}
@@ -375,14 +402,26 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       recorder.start(250);
       setIsRecording(true);
     } catch (err: any) {
-      setMicPermission('denied');
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+      recognitionRef.current = null;
+      acousticMonitorRef.current?.stop();
+      acousticMonitorRef.current = null;
+      mediaRecorderRef.current = null;
+      stream?.getTracks().forEach((t) => t.stop());
+      if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+      const mapped = mapSpeakingMicError(err, {
+        secureContext:
+          typeof window !== 'undefined' ? window.isSecureContext : undefined
+      });
+      setMicPermission(mapped.kind === 'permission-denied' ? 'denied' : 'unchecked');
       setIsRecording(false);
-      const errName = err?.name || 'MicrophoneError';
       setMicError(
-        errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
-          ? 'Microphone permission denied. Enable microphone access in your browser to answer aloud — typed answers are not permitted as speech in Exam Simulation.'
-          : 'No active microphone detected. Connect a microphone to continue spoken responses.'
+        `${mapped.message} Typed answers are not permitted as speech in Exam Simulation.`
       );
+    } finally {
+      micStartingRef.current = false;
     }
   }, []);
 
@@ -404,10 +443,14 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream.getTracks().forEach((t) => t.stop());
       setMicPermission('granted');
-    } catch {
-      setMicPermission('denied');
+    } catch (err) {
+      const mapped = mapSpeakingMicError(err, {
+        secureContext:
+          typeof window !== 'undefined' ? window.isSecureContext : undefined
+      });
+      setMicPermission(mapped.kind === 'permission-denied' ? 'denied' : 'unchecked');
       setMicError(
-        'Microphone access was denied. Please allow microphone permissions — typed answers cannot substitute for speech in this simulation.'
+        `${mapped.message} Typed answers cannot substitute for speech in this simulation.`
       );
     }
   };
@@ -503,7 +546,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     signal: AbortSignal.timeout(20_000),
                     body: JSON.stringify({
                       audioBase64,
-                      mimeType: bestAudioTurn.audioBlob?.type || 'audio/webm',
+                      mimeType: (bestAudioTurn.audioBlob?.type || '').split(';')[0],
                       transcript: bestAudioTurn.record.transcript || combinedTranscript,
                       prompt: bestAudioTurn.record.questionText
                     })

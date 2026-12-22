@@ -52,6 +52,12 @@ import { SpeakingResultsBreakdown } from '../speaking/SpeakingResultsBreakdown';
 import { buildEnrichedSpeakingResults } from '../../utils/speakingResultsFeedback';
 import { evaluateSpeakingSession } from '../../services/SpeakingEvaluationService';
 import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
+import {
+  assessRecordedAudioBlob,
+  createSpeakingMediaRecorder,
+  mapSpeakingMicError,
+  mapSpeechRecognitionError
+} from '../../utils/speakingRecorder';
 import { buildSpeakingAnswerRecord } from '../../utils/speakingModeContent';
 
 interface CDIELTSSpeakingSuiteProps {
@@ -589,6 +595,10 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
   // Audio recording & speech recognition refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const micStartingRef = useRef<boolean>(false);
+  const captureFailedRef = useRef<boolean>(false);
+  const stopRecordingPromiseRef = useRef<Promise<Blob | null> | null>(null);
   const recognitionRef = useRef<any>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordedBlobRef = useRef<Blob | null>(null);
@@ -616,6 +626,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     setCapturedAudioBytes(0);
     setCapturedAudioStage(null);
     setMicError(null);
+    recordedBlobRef.current = null;
   }, []);
 
   const part1Questions = activeSet.part1Questions;
@@ -684,11 +695,15 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
           recognitionRef.current.stop();
         } catch {}
       }
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.ondataavailable = null;
+        mediaRecorderRef.current.onstop = null;
         try {
           mediaRecorderRef.current.stop();
         } catch {}
       }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
     };
   }, []);
 
@@ -755,10 +770,17 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   };
 
   const handleStartRecording = async () => {
+    if (micStartingRef.current || mediaRecorderRef.current) return;
+    micStartingRef.current = true;
+    captureFailedRef.current = false;
+    stopRecordingPromiseRef.current = null;
     stopSpeech();
     setIsExaminerSpeaking(false);
     setMicError(null);
     recordedChunksRef.current = [];
+    // A new recording replaces the old evidence immediately: if this
+    // capture fails or is too short, no stale blob may be submitted.
+    recordedBlobRef.current = null;
     const activeCaptureStage = stage;
 
     if (audioUrl) {
@@ -776,40 +798,61 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       typeof navigator.mediaDevices.getUserMedia !== 'function' ||
       typeof MediaRecorder === 'undefined'
     ) {
+      micStartingRef.current = false;
       setIsRecording(false);
-      setMicError('Microphone recording is not supported in this browser. You may type your spoken response in the transcript box below.');
+      setMicError(
+        'Microphone recording is not supported in this browser. Typed text is unscored and cannot substitute for recorded speech.'
+      );
       onShowToast('Microphone recording unavailable in this browser.');
       return;
     }
 
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const recorder = createSpeakingMediaRecorder(stream);
       mediaRecorderRef.current = recorder;
+      const chunks = recordedChunksRef.current;
 
       recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) recordedChunksRef.current.push(e.data);
+        if (e.data && e.data.size > 0) chunks.push(e.data);
       };
 
       recorder.onerror = () => {
+        captureFailedRef.current = true;
         setIsRecording(false);
-        setMicError('Audio recorder encountered an error. Click Start Recording to retry.');
-        stream.getTracks().forEach((t) => t.stop());
+        setMicError(
+          'Audio recording was interrupted. Check your microphone and click Start Recording to retry.'
+        );
+        stream?.getTracks().forEach((t) => t.stop());
+        if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+        if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
       };
 
       recorder.onstop = () => {
-        const mimeType = recorder.mimeType || 'audio/webm';
-        const blob = new Blob(recordedChunksRef.current, { type: mimeType });
-        if (blob.size > 0) {
+        const type = recorder.mimeType || chunks[0]?.type || '';
+        const blob = new Blob(chunks, type ? { type } : undefined);
+        const assessment = assessRecordedAudioBlob(
+          captureFailedRef.current ? null : blob
+        );
+        if (assessment.usable) {
           recordedBlobRef.current = blob;
           const url = URL.createObjectURL(blob);
           setAudioUrl(url);
           setCapturedAudioBytes(blob.size);
           setCapturedAudioStage(activeCaptureStage);
         } else {
-          setMicError('No audio data was captured. Please check your microphone input and try recording again.');
+          recordedBlobRef.current = null;
+          if (!captureFailedRef.current) {
+            setMicError(
+              `${assessment.message} Typed text is unscored and cannot substitute for recorded speech.`
+            );
+          }
         }
-        stream.getTracks().forEach((t) => t.stop());
+        stream?.getTracks().forEach((t) => t.stop());
+        if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+        if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
       };
 
       // Start Web Speech API live transcription only after mic access succeeds
@@ -832,6 +875,10 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                 setSpokenTranscript((prev) => (prev + ' ' + finalChunk).trim());
               }
             };
+            rec.onerror = (event: any) => {
+              const info = mapSpeechRecognitionError(event?.error);
+              if (info.message) setMicError(info.message);
+            };
             rec.start();
             recognitionRef.current = rec;
           } catch {}
@@ -845,37 +892,89 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
         setSpeakSecondsLeft(120);
       }
     } catch (err: any) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+      recognitionRef.current = null;
+      mediaRecorderRef.current = null;
+      stream?.getTracks().forEach((t) => t.stop());
+      if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
       setIsRecording(false);
-      const errName = err?.name || 'MicrophoneError';
-      const msg =
-        errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
-          ? 'Microphone permission was denied. Allow microphone access in your browser settings and click Retry Recording, or type your response below.'
-          : errName === 'NotFoundError' || errName === 'DevicesNotFoundError'
-          ? 'No microphone device was detected. Connect a microphone and click Retry Recording, or type your response below.'
-          : `Unable to start microphone recording (${errName}). Click Retry Recording or type your response below.`;
-      setMicError(msg);
+      const mapped = mapSpeakingMicError(err, {
+        secureContext:
+          typeof window !== 'undefined' ? window.isSecureContext : undefined
+      });
+      setMicError(
+        `${mapped.message} Typed text is unscored and cannot substitute for recorded speech.`
+      );
       soundManager.playBeep(340, 0.12);
-      onShowToast('Microphone unavailable — check permissions or use the transcript input.');
+      onShowToast('Microphone unavailable — check permissions and retry recording.');
+    } finally {
+      micStartingRef.current = false;
     }
   };
 
-  const handleStopRecording = () => {
+  // Typed/edited transcript text was never spoken: it invalidates the
+  // recorded-audio evidence so it can never ride a recording to a band.
+  const handleManualTranscriptEdit = (value: string) => {
+    setSpokenTranscript(value);
+    if (recordedBlobRef.current) {
+      recordedBlobRef.current = null;
+      setMicError(
+        'Transcript edited by typing — this answer is now unscored. Record the full answer aloud for a Speaking band.'
+      );
+    }
+  };
+
+  const handleStopRecording = (): Promise<Blob | null> => {
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
       } catch {}
+      recognitionRef.current = null;
     }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch {}
-    }
+    const recorder = mediaRecorderRef.current;
     setIsRecording(false);
     soundManager.playBeep(440, 0.1);
+    if (!recorder || recorder.state === 'inactive') {
+      return Promise.resolve(recordedBlobRef.current);
+    }
+    if (stopRecordingPromiseRef.current) return stopRecordingPromiseRef.current;
+    // Await onstop (600 ms fallback) so callers completing the interview
+    // read the finalised blob, not a stale/null ref.
+    stopRecordingPromiseRef.current = new Promise<Blob | null>((resolve) => {
+      const origOnStop = recorder.onstop;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve(recordedBlobRef.current);
+      };
+      const timer = window.setTimeout(() => {
+        try {
+          origOnStop?.call(recorder, new Event('stop'));
+        } catch {}
+        finish();
+      }, 600);
+      recorder.onstop = (ev: Event) => {
+        window.clearTimeout(timer);
+        try {
+          origOnStop?.call(recorder, ev);
+        } catch {}
+        finish();
+      };
+      try {
+        recorder.stop();
+      } catch {
+        window.clearTimeout(timer);
+        finish();
+      }
+    });
+    return stopRecordingPromiseRef.current;
   };
 
   const handleCompleteInterview = async () => {
-    handleStopRecording();
+    await handleStopRecording();
     setIsPrepTimerRunning(false);
     stopSpeech();
     setIsExaminerSpeaking(false);
@@ -1769,12 +1868,12 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-semibold opacity-75">
-                      Spoken Response Transcript (auto-captured or manual fallback)
+                      Spoken Response Transcript (auto-captured; typed edits are unscored)
                     </label>
                     <textarea
                       aria-label="Part 1 Spoken Transcript"
                       value={spokenTranscript}
-                      onChange={(e) => setSpokenTranscript(e.target.value)}
+                      onChange={(e) => handleManualTranscriptEdit(e.target.value)}
                       placeholder="Speak naturally into your microphone for 20–30 seconds..."
                       rows={3}
                       className={`w-full p-3 border text-xs sm:text-sm leading-relaxed outline-none focus:border-[#0066CC] select-text ${
@@ -2110,7 +2209,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   </label>
                   <textarea
                     value={spokenTranscript}
-                    onChange={(e) => setSpokenTranscript(e.target.value)}
+                    onChange={(e) => handleManualTranscriptEdit(e.target.value)}
                     placeholder="Your spoken words appear here automatically while recording (or type/edit response notes)..."
                     rows={4}
                     className={`w-full p-3 border text-xs sm:text-sm leading-relaxed outline-none focus:border-[#0066CC] select-text ${
@@ -2267,7 +2366,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       aria-label="Part 3 Spoken Transcript"
                       data-testid="speaking-part3-transcript"
                       value={spokenTranscript}
-                      onChange={(e) => setSpokenTranscript(e.target.value)}
+                      onChange={(e) => handleManualTranscriptEdit(e.target.value)}
                       placeholder="Develop your argument with concrete examples and balanced perspectives..."
                       rows={3}
                       className={`w-full p-3 border text-xs sm:text-sm leading-relaxed outline-none focus:border-[#0066CC] select-text ${

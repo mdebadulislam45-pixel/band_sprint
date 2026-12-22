@@ -28,6 +28,12 @@ import { addMistake } from '../../utils/vaultStorage';
 import { AudioWaveformVisualizer } from '../audio/AudioWaveformVisualizer';
 import { SoundWaveIndicator } from '../audio/SoundWaveIndicator';
 import { PronunciationDrillStudio } from './PronunciationDrillStudio';
+import {
+  assessRecordedAudioBlob,
+  createSpeakingMediaRecorder,
+  mapSpeakingMicError,
+  mapSpeechRecognitionError
+} from '../../utils/speakingRecorder';
 import { SpeakingTranscriptHighlighter } from './SpeakingTranscriptHighlighter';
 import { RealtimePhonemePacePanel } from './RealtimePhonemePacePanel';
 import { analyzeRealtimeShadowing } from '../../utils/phonemeComparison';
@@ -613,28 +619,58 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
       startWordHighlightTimeline(sentenceTokens, playbackSpeed);
     }
 
-    try {
-      if (navigator.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Microphone failures are surfaced with the real reason (denied vs
+    // no device vs busy), never silently scored as a failed attempt.
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      recognitionErrorRef.current = 'microphone_recording_unsupported';
+      onShowToast(
+        'Microphone recording is not supported in this browser. Try Chrome, Edge or Safari to practise aloud.'
+      );
+    } else {
+      let stream: MediaStream | null = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaStreamRef.current = stream;
         audioChunksRef.current = [];
-        const recorder = new MediaRecorder(stream);
+        const chunks = audioChunksRef.current;
+        const recorder = createSpeakingMediaRecorder(stream);
         mediaRecorderRef.current = recorder;
         recorder.ondataavailable = (ev) => {
-          if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+          if (ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onerror = () => {
+          recognitionErrorRef.current = 'audio_recording_interrupted';
+          onShowToast(
+            'Audio recording was interrupted. Check your microphone and try again.'
+          );
+          stream?.getTracks().forEach((t) => t.stop());
+          if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
         };
         recorder.onstop = () => {
-          const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-          if (blob.size > 0) {
+          const type = recorder.mimeType || chunks[0]?.type || '';
+          const blob = new Blob(chunks, type ? { type } : undefined);
+          const assessment = assessRecordedAudioBlob(blob);
+          if (assessment.usable) {
             setRecordedAudioUrl(URL.createObjectURL(blob));
+          } else if (isRecordingRef.current === false) {
+            onShowToast(assessment.message);
           }
-          stream.getTracks().forEach((t) => t.stop());
-          mediaStreamRef.current = null;
+          stream?.getTracks().forEach((t) => t.stop());
+          if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+          if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
         };
-        recorder.start();
+        recorder.start(250);
+      } catch (err) {
+        stream?.getTracks().forEach((t) => t.stop());
+        if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+        mediaRecorderRef.current = null;
+        const mapped = mapSpeakingMicError(err, {
+          secureContext:
+            typeof window !== 'undefined' ? window.isSecureContext : undefined
+        });
+        recognitionErrorRef.current = mapped.kind;
+        onShowToast(mapped.message);
       }
-    } catch {
-      // Non-blocking: continue with speech recognition if MediaRecorder unavailable
     }
 
     if (practiceMode === 'simultaneous' && !isPlayingAudio) {
@@ -682,6 +718,8 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
 
         recognition.onerror = (e: any) => {
           recognitionErrorRef.current = e?.error || 'speech_recognition_error';
+          const info = mapSpeechRecognitionError(e?.error);
+          if (info.message) onShowToast(info.message);
         };
 
         recognition.onend = () => {};

@@ -4308,16 +4308,16 @@ app.post('/api/evaluate-pronunciation', async (req, res) => {
       });
     }
 
-    const allowedAudioMimes = new Set([
-      'audio/webm',
-      'audio/mp4',
-      'audio/mpeg',
-      'audio/ogg',
-      'audio/wav',
-      'audio/x-m4a'
-    ]);
-    const cleanMime = String(mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
-    const safeMimeType = allowedAudioMimes.has(cleanMime) ? cleanMime : 'audio/webm';
+    // Validate container magic bytes server-side; never trust the claimed
+    // mime (Safari records MP4/AAC, not WebM).
+    const audioEvidence = validateRecordedAudioEvidence({ audioBase64, mimeType });
+    if (!audioEvidence.valid) {
+      return res.status(400).json({
+        ok: false,
+        error: 'A valid microphone recording is required for acoustic pronunciation evaluation.'
+      });
+    }
+    const safeMimeType = audioEvidence.mimeType;
 
     const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
     if (!apiKey) {
@@ -4347,7 +4347,7 @@ app.post('/api/evaluate-pronunciation', async (req, res) => {
             {
               inlineData: {
                 mimeType: safeMimeType,
-                data: audioBase64.trim()
+                data: audioEvidence.cleanBase64
               }
             },
             {

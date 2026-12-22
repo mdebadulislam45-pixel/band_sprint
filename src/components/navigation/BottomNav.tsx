@@ -66,11 +66,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             type="button"
             data-testid={`bottom-nav-${item.id}`}
             aria-current={isActive ? 'page' : undefined}
-            aria-label={item.label}
+            aria-label={showMistakeBadge ? `${item.label}, ${mistakeCount} mistakes to review` : item.label}
             onClick={() => handleTabClick(item.path)}
             onMouseEnter={() => prefetchRoute(item.path)}
             onFocus={() => prefetchRoute(item.path)}
-            className="relative flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl min-w-0 min-h-[44px] transition-colors cursor-pointer"
+            className="relative flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl min-w-0 min-h-[44px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C45]"
           >
             {isActive && (
               <motion.div
@@ -89,7 +89,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             >
               <Icon className="w-5 h-5" />
               {showMistakeBadge && (
-                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#F4A62A]" />
+                <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#F4A62A]" />
               )}
             </div>
 

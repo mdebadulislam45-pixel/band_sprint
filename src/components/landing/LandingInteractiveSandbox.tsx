@@ -158,7 +158,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
           <button
             type="button"
             onClick={onPreviewExamRoom}
-            className={`font-semibold text-[#0F4C45] hover:underline underline-offset-4 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${focusRing}`}
+            className={`font-semibold text-[#0F4C45] hover:underline underline-offset-4 inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap cursor-pointer ${focusRing}`}
           >
             <span>Preview a full mock test</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -195,7 +195,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                               onChangeCustomParagraph(SAMPLE_BAND6_DRAFT);
                             }
                           }}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
+                          className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
                             writingDraftMode === mode.id
                               ? 'bg-white text-[#0E1F1E] shadow-2xs'
                               : 'text-[#566664] hover:text-[#0E1F1E]'
@@ -223,7 +223,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                         <button
                           type="button"
                           onClick={() => onChangeCustomParagraph(SAMPLE_BAND6_DRAFT)}
-                          className="inline-flex items-center gap-1 text-[#0F4C45] font-semibold hover:underline cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 px-1 text-[#0F4C45] font-semibold hover:underline cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Reset sample</span>
@@ -323,7 +323,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     <button
                       type="button"
                       onClick={onPlayListeningSample}
-                      className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
+                      className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
                         isPlayingSampleAudio
                           ? 'bg-rose-700 hover:bg-rose-800 text-white'
                           : 'bg-[#0F4C45] hover:bg-[#0B3833] text-white'
@@ -424,7 +424,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     <button
                       type="button"
                       onClick={onToggleReadingEvidence}
-                      className={`min-h-[36px] text-xs font-semibold px-3 py-1 rounded-lg border transition-colors cursor-pointer ${focusRing} ${
+                      className={`min-h-[44px] text-xs font-semibold px-3 py-1 rounded-lg border transition-colors cursor-pointer ${focusRing} ${
                         showReadingEvidence
                           ? 'bg-[#FEF6E8] border-[#F4A62A] text-[#0E1F1E]'
                           : 'bg-[#F7F9F8] border-[#D3DDDA] text-[#566664]'
@@ -512,7 +512,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                           onStopAudio();
                           onSelectSpeakingPartIndex(idx);
                         }}
-                        className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${focusRing} ${
+                        className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${focusRing} ${
                           selectedSpeakingPartIndex === idx
                             ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                             : 'bg-white text-[#566664] border-[#D3DDDA] hover:text-[#0E1F1E]'
@@ -536,7 +536,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                       <button
                         type="button"
                         onClick={onPlaySpeakingPrompt}
-                        className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
                           isPlayingSampleAudio
                             ? 'bg-rose-700 hover:bg-rose-800 text-white'
                             : 'bg-[#0F4C45] hover:bg-[#0B3833] text-white'

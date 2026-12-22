@@ -63,6 +63,11 @@ import {
   resolveBarnabyMoodMachine,
 } from '../utils/barnabyMoodMachine';
 import {
+  BARNABY_SKILL_LABELS,
+  buildBarnabyStudyPlan,
+  readBarnabyBaseline,
+} from '../utils/barnabyBaseline';
+import {
   DAILY_SPRINT_SAVED_EVENT,
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress,
@@ -170,6 +175,33 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
       loadDailySprintProgress(),
       getCompletedMissionsToday(getStreakState()).length
     )
+  );
+  // Baseline from existing local stores (read-only): one evaluated skill
+  // (e.g. Writing Band 4.5) is a real baseline, never "no baseline".
+  const [baseline, setBaseline] = useState(() => readBarnabyBaseline());
+  useEffect(() => {
+    const refresh = () => setBaseline(readBarnabyBaseline());
+    refresh();
+    window.addEventListener('storage', refresh);
+    window.addEventListener('user_progress_updated', refresh);
+    window.addEventListener('bandsprint_diagnostic_saved', refresh);
+    window.addEventListener('bandsprint_exam_date_updated', refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('user_progress_updated', refresh);
+      window.removeEventListener('bandsprint_diagnostic_saved', refresh);
+      window.removeEventListener('bandsprint_exam_date_updated', refresh);
+    };
+  }, [currentPath]);
+  const effectiveTopWeakness =
+    topWeakness ||
+    (baseline.weakestSkill ? BARNABY_SKILL_LABELS[baseline.weakestSkill] : null);
+  const effectiveExamDate = examDate ?? baseline.examDate;
+  const effectiveDaysRemaining = daysRemaining ?? baseline.daysUntilExam;
+  const effectiveTargetBand = baseline.targetBand ?? targetBand;
+  const studyPlan = useMemo(
+    () => buildBarnabyStudyPlan(baseline, { minutes: 30 }),
+    [baseline]
   );
   const celebrationTimerRef = useRef<number | null>(null);
   const drawerTimerRef = useRef<number | null>(null);
@@ -354,24 +386,26 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
       screen,
       screenTitle: screenContext?.screenTitle || screenTitleMap[screen],
       route: normalizedPath,
-      topWeakness: topWeakness ?? null,
+      topWeakness: effectiveTopWeakness,
       currentEstimate,
-      targetBand,
+      targetBand: effectiveTargetBand,
       examMode,
-      examDate,
-      daysRemaining,
+      examDate: effectiveExamDate,
+      daysRemaining: effectiveDaysRemaining,
+      skillBands: baseline.skillBands,
       mistakeCount,
       ...screenContext,
     });
   }, [
     screen,
     normalizedPath,
-    topWeakness,
+    effectiveTopWeakness,
     currentEstimate,
-    targetBand,
+    effectiveTargetBand,
     examMode,
-    examDate,
-    daysRemaining,
+    effectiveExamDate,
+    effectiveDaysRemaining,
+    baseline.skillBands,
     mistakeCount,
     screenContext,
   ]);
@@ -403,12 +437,12 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
         screen,
         userName,
         currentEstimate,
-        targetBand,
-        examDate,
-        daysRemaining,
+        targetBand: effectiveTargetBand,
+        examDate: effectiveExamDate,
+        daysRemaining: effectiveDaysRemaining,
         daysInactive,
         allDailyTasksCompleted,
-        topWeakness,
+        topWeakness: effectiveTopWeakness,
         isAnalyzing: isEffectiveAnalyzing,
         analyzingLabel: analyzingState.label,
         mistakeCount,
@@ -419,12 +453,12 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
       screen,
       userName,
       currentEstimate,
-      targetBand,
-      examDate,
-      daysRemaining,
+      effectiveTargetBand,
+      effectiveExamDate,
+      effectiveDaysRemaining,
       daysInactive,
       allDailyTasksCompleted,
-      topWeakness,
+      effectiveTopWeakness,
       isEffectiveAnalyzing,
       analyzingState.label,
       mistakeCount,
@@ -440,15 +474,20 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
     typeof bandDelta === 'number' &&
     bandDelta < 0;
 
+  const hasStoredBaseline = baseline.hasBaseline;
   const displayHeadline = isScoreDipRecovery
     ? 'Short dips are normal before a Band jump.'
-    : briefing.headline;
+    : hasStoredBaseline && briefing.situation === 'baseline_needed'
+      ? 'Your baseline is set — here is the next step.'
+      : briefing.headline;
 
   const displayMessage = isScoreDipRecovery
     ? `Your latest attempt dipped by ${Math.abs(bandDelta).toFixed(1)} band—almost every Band 8 candidate hits a brief plateau while upgrading strategy. Take one calm 5-minute ${
         topWeakness || 'Mistake Vault'
       } review instead of a full timed paper.`
-    : briefing.message;
+    : hasStoredBaseline && briefing.situation === 'baseline_needed'
+      ? `${baseline.summary} ${studyPlan.headline}.`
+      : briefing.message;
 
   const emotionalCue = isScoreDipRecovery
     ? ('repeated_mistakes' as const)
@@ -537,7 +576,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
     return null;
   }
 
-  const isUnassessed = currentEstimate === null;
+  const isUnassessed = currentEstimate === null && !baseline.hasBaseline;
 
   const openTutorDrawer = (tab: BarnabyDrawerTab = 'coach') => {
     soundManager.playBeep(560, 0.04);
@@ -641,9 +680,9 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
           onNavigate={onNavigate}
           userName={userName}
           currentEstimate={currentEstimate}
-          targetBand={targetBand}
+          targetBand={effectiveTargetBand}
           examMode={examMode}
-          topWeakness={topWeakness}
+          topWeakness={effectiveTopWeakness}
           screenContextOverride={screenContext}
           initialTab={drawerInitialTab}
         />
@@ -723,6 +762,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
                         : 'neutral'
                     }
                     isSpeaking={isDrawerOpen || isEffectiveAnalyzing}
+                    paused={Boolean(prefersReducedMotion)}
                     interactive
                     className="w-full h-full p-0.5"
                     testId="barnaby-inline-rig"
@@ -810,6 +850,20 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
                   <span>{microCelebrationNote}</span>
                 </div>
               )}
+
+              <p
+                data-testid="barnaby-study-plan"
+                className="text-[11px] font-medium text-[#0F4C45] dark:text-[#6EE7B7] leading-relaxed"
+              >
+                {studyPlan.headline}.{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigate(studyPlan.route)}
+                  className="font-bold underline underline-offset-2 cursor-pointer"
+                >
+                  Start plan
+                </button>
+              </p>
 
               {isUnassessed && !microCelebrationNote && (
                 <p
@@ -931,9 +985,9 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
         onNavigate={onNavigate}
         userName={userName}
         currentEstimate={currentEstimate}
-        targetBand={targetBand}
+        targetBand={effectiveTargetBand}
         examMode={examMode}
-        topWeakness={topWeakness}
+        topWeakness={effectiveTopWeakness}
         screenContextOverride={screenContext}
         initialTab={drawerInitialTab}
       />

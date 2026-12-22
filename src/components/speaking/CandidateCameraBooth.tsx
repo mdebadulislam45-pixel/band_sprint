@@ -19,7 +19,7 @@ export interface CameraPresenceMetrics {
   isCameraActive: boolean;
   cameraState?: CameraBoothState;
   eyeContactScore: number; // 0 to 100
-  postureStatus: 'Optimal Framing' | 'Adjust Center' | 'Camera Off';
+  postureStatus: 'Optimal Framing' | 'Adjust Center' | 'Camera Off' | 'Camera on';
   studioLighting: boolean;
 }
 
@@ -52,7 +52,7 @@ export const CandidateCameraBooth: React.FC<CandidateCameraBoothProps> = ({
   const [isMirrored, setIsMirrored] = useState<boolean>(true);
   const [studioFilter, setStudioFilter] = useState<boolean>(true);
   const [showHudGuides, setShowHudGuides] = useState<boolean>(true);
-  const [eyeContactScore, setEyeContactScore] = useState<number>(92);
+  const [eyeContactScore, setEyeContactScore] = useState<number>(0);
   const [framingStatus, setFramingStatus] = useState<'Optimal Framing' | 'Adjust Center'>('Optimal Framing');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -140,8 +140,8 @@ export const CandidateCameraBooth: React.FC<CandidateCameraBoothProps> = ({
         onMetricsUpdate({
           isCameraActive: true,
           cameraState: 'active',
-          eyeContactScore: 92,
-          postureStatus: 'Optimal Framing',
+          eyeContactScore: 0,
+          postureStatus: 'Camera on',
           studioLighting: studioFilter
         });
       }
@@ -410,7 +410,7 @@ export const CandidateCameraBooth: React.FC<CandidateCameraBoothProps> = ({
         <span className="min-w-0 flex items-center gap-1.5 break-words max-w-full">
           {isCameraOn ? (
             <>
-              <span className="text-emerald-400 font-semibold whitespace-nowrap">Eye Contact: {eyeContactScore}%</span>
+              <span className="text-emerald-400 font-semibold whitespace-nowrap">Eye Contact: {eyeContactScore > 0 ? `${eyeContactScore}%` : 'not measured'}</span>
               <span>·</span>
               <span className="whitespace-nowrap">{framingStatus}</span>
             </>

@@ -24,6 +24,7 @@ import {
 import { LandingHeader } from './LandingHeader';
 import { LandingInteractiveSandbox } from './LandingInteractiveSandbox';
 import { LandingFooter } from './LandingFooter';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 
 let loadedAudioService: typeof import('../../services/audioService')['audioService'] | null = null;
 async function getAudioService() {
@@ -315,6 +316,16 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 </a>
               </div>
 
+              {/* Secondary install action — deliberately quieter than the
+                  primary diagnostic CTA above (Phase B one-primary rule).
+                  Hides itself when already running as the installed app. */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <PWAInstallButton variant="landing" />
+                <span className="text-xs text-[#566664]">
+                  Optional — keep practising offline from your home screen.
+                </span>
+              </div>
+
               {/* Honest Free-Tier Clarity */}
               <div className="space-y-2 pt-1">
                 <p className="text-sm text-[#0E1F1E]">
@@ -373,7 +384,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                             soundManager.playBeep(520, 0.02);
                             setPlannerTrack(track);
                           }}
-                          className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
+                          className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
                             plannerTrack === track
                               ? 'bg-white text-[#0E1F1E] shadow-2xs'
                               : 'text-[#566664] hover:text-[#0E1F1E]'
@@ -401,7 +412,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                             setTargetBand(Math.min(9.0, next + 0.5));
                           }
                         }}
-                        className={`w-full min-h-[42px] px-3 rounded-xl border border-[#D3DDDA] bg-[#F7F9F8] text-sm font-mono font-semibold text-[#0E1F1E] tabular-nums cursor-pointer ${focusRing}`}
+                        className={`w-full min-h-[44px] px-3 rounded-xl border border-[#D3DDDA] bg-[#F7F9F8] text-sm font-mono font-semibold text-[#0E1F1E] tabular-nums cursor-pointer ${focusRing}`}
                       >
                         {[5.0, 5.5, 6.0, 6.5, 7.0, 7.5].map((b) => (
                           <option key={b} value={b}>
@@ -419,7 +430,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                         id="planner-target"
                         value={studyBlueprint.effectiveTarget}
                         onChange={(e) => setTargetBand(Number(e.target.value))}
-                        className={`w-full min-h-[42px] px-3 rounded-xl border border-[#D3DDDA] bg-[#F7F9F8] text-sm font-mono font-semibold text-[#0F4C45] tabular-nums cursor-pointer ${focusRing}`}
+                        className={`w-full min-h-[44px] px-3 rounded-xl border border-[#D3DDDA] bg-[#F7F9F8] text-sm font-mono font-semibold text-[#0F4C45] tabular-nums cursor-pointer ${focusRing}`}
                       >
                         {[6.5, 7.0, 7.5, 8.0, 8.5, 9.0]
                           .filter((b) => b > currentBand)
@@ -444,7 +455,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                             soundManager.playBeep(520, 0.02);
                             setDailyMinutes(mins);
                           }}
-                          className={`min-h-[38px] px-2 py-1.5 rounded-lg text-xs font-semibold font-mono tabular-nums transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
+                          className={`min-h-[44px] px-2 py-1.5 rounded-lg text-xs font-semibold font-mono tabular-nums transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
                             dailyMinutes === mins
                               ? 'bg-white text-[#0E1F1E] shadow-2xs'
                               : 'text-[#566664] hover:text-[#0E1F1E]'

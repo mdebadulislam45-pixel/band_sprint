@@ -40,7 +40,10 @@ import { soundManager } from '../../utils/audioEffects';
 import { addMistake } from '../../utils/vaultStorage';
 import { evaluateSingleSpeakingTurn, checkSpeakingInputGate } from '../../services/SpeakingEvaluationService';
 import { speechRecognitionService } from '../../services/SpeechRecognitionService';
-import { SpeakingRecorder } from '../../utils/speakingRecorder';
+import {
+  SpeakingRecorder,
+  assessRecordedAudioBlob
+} from '../../utils/speakingRecorder';
 import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import { SpeakingAnswerRecord, AcousticTelemetry } from '../../types/speakingTypes';
 import { ExaminerHumanoidCanvas } from './ExaminerHumanoidCanvas';
@@ -721,7 +724,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
   const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState<boolean>(false);
   const [cameraMetrics, setCameraMetrics] = useState<CameraPresenceMetrics>({
     isCameraActive: false,
-    eyeContactScore: 92,
+    eyeContactScore: 0,
     postureStatus: 'Camera Off',
     studioLighting: true
   });
@@ -1387,6 +1390,12 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
         ),
         transcript: candidateInputRef.current.trim(),
       };
+      const assessment = assessRecordedAudioBlob(blob);
+      if (!assessment.usable && onShowToast) {
+        onShowToast(
+          `${assessment.message} Typed notes stay unscored; a Speaking band needs recorded speech.`
+        );
+      }
       return;
     }
 
@@ -1432,6 +1441,11 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
         if (onShowToast) {
           onShowToast(err);
         }
+      },
+      onRecordingError: (err) => {
+        // Recognition/recorder may still be running; only warn that
+        // this turn has no recorded-audio evidence.
+        if (onShowToast) onShowToast(err);
       }
     });
 
@@ -1444,8 +1458,9 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
     recordStartedAtRef.current = Date.now();
     const recording = await turnRecorderRef.current!.start();
     if (!recording && onShowToast) {
+      const micError = turnRecorderRef.current!.lastError;
       onShowToast(
-        'Microphone recording unavailable or blocked. A Speaking band needs recorded speech; typed notes stay unscored.'
+        `${micError?.message || 'Microphone recording unavailable or blocked.'} A Speaking band needs recorded speech; typed notes stay unscored.`
       );
     }
   };
@@ -2527,7 +2542,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
                   <>
                     <span>·</span>
                     <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
-                      Eye Contact: {cameraMetrics.eyeContactScore}% ({cameraMetrics.postureStatus})
+                      Eye Contact: {cameraMetrics.eyeContactScore > 0 ? `${cameraMetrics.eyeContactScore}%` : 'not measured'} ({cameraMetrics.postureStatus})
                     </span>
                   </>
                 )}

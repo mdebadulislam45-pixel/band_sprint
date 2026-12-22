@@ -103,7 +103,7 @@ export const FullExamSpeakingSimPanel: React.FC<FullExamSpeakingSimPanelProps> =
         targetBand: user?.progress?.targetBand || 7.5,
         overallBand: null,
         summaryText:
-          'Completed continuous 3-part live IELTS Speaking simulation. For an official calibrated Band score across all four criteria, submit your spoken response inside the Speaking AI Evaluator.',
+          'Completed continuous 3-part live IELTS Speaking simulation. For an evidence-backed band estimate across all four criteria, submit a recorded spoken response for AI evaluation.',
         skills: [
           { label: 'Part 1: Introduction & Interview', band: null, note: 'Completed' },
           { label: 'Part 2: Cue Card Long Turn', band: null, note: SIM_CUE_CARD.topic },

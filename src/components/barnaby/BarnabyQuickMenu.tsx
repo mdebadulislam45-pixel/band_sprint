@@ -1,13 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Award, EyeOff, HelpCircle, Mic, Moon, Sparkles, Target } from 'lucide-react';
+import { Award, CalendarCheck2, EyeOff, HelpCircle, Mic, Moon, Sparkles, Target } from 'lucide-react';
 import type { BarnabyDrawerTab } from '../BarnabyTutorDrawer';
-import { computeSafeOverlayScreenPosition } from './barnabyFloatingConfig';
+import {
+  placeBubble,
+  readSafeAreaInsets,
+  readVisualViewport,
+  type BarnabyViewportLike,
+} from '../../utils/barnabyPosition';
 
 export interface BarnabyQuickMenuProps {
   menuRef: React.RefObject<HTMLDivElement | null>;
-  anchorPos: { x: number; y: number; size: number };
+  anchorPos: { x: number; y: number; size: number; width?: number; height?: number };
   dueMistakesCount: number;
   topWeakness?: string | null;
+  onHint?: () => void;
+  onStudyPlan?: () => void;
   onOpenDrawerTab: (tab: BarnabyDrawerTab) => void;
   onNavigateDrill: () => void;
   onOpenBadges: () => void;
@@ -20,36 +27,46 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
   anchorPos,
   dueMistakesCount,
   topWeakness,
+  onHint,
+  onStudyPlan,
   onOpenDrawerTab,
   onNavigateDrill,
   onOpenBadges,
   onEnableFocusMode,
   onMinimize,
 }) => {
-  const [viewport, setViewport] = useState(() =>
-    typeof window !== 'undefined'
-      ? { width: window.innerWidth, height: window.innerHeight }
-      : { width: 1200, height: 800 }
-  );
+  const [viewport, setViewport] = useState<BarnabyViewportLike>(() => readVisualViewport());
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onResize = () => {
-      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    const sync = () => setViewport(readVisualViewport());
+    sync();
+    window.addEventListener('resize', sync, { passive: true });
+    window.addEventListener('orientationchange', sync, { passive: true });
+    window.visualViewport?.addEventListener('resize', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
     };
-    window.addEventListener('resize', onResize, { passive: true });
-    return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const screenPos = computeSafeOverlayScreenPosition({
-    anchorX: anchorPos.x,
-    anchorY: anchorPos.y,
-    anchorSize: anchorPos.size,
-    overlayWidth: 232,
-    overlayHeight: 276,
-    viewportWidth: viewport.width,
-    viewportHeight: viewport.height,
+  const anchorWidth = anchorPos.width ?? anchorPos.size;
+  const anchorHeight = anchorPos.height ?? anchorPos.size;
+  const placed = placeBubble({
+    anchor: {
+      left: anchorPos.x,
+      top: anchorPos.y,
+      right: anchorPos.x + anchorWidth,
+      bottom: anchorPos.y + anchorHeight,
+    },
+    bubble: { width: 232, height: 316 },
+    viewport,
+    insets: readSafeAreaInsets(),
+    minTop: 64,
+    bottomClearance: viewport.width < 768 ? 84 : 12,
   });
+  const screenPos = { x: placed.x, y: placed.y };
 
   return (
   <div
@@ -59,16 +76,27 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
     data-testid="floating-barnaby-quick-menu"
     data-barnaby-overlay="true"
     style={{ transform: `translate3d(${screenPos.x}px, ${screenPos.y}px, 0)` }}
-    className="fixed left-0 top-0 z-40 w-[232px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-140px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#11201E] border border-[#134E41]/18 dark:border-[#1F8A70]/35 shadow-xl p-1.5 space-y-0.5"
+    className="fixed left-0 top-0 z-40 w-[232px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-140px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#11201E] border border-[#134E41]/18 dark:border-[#1F8A70]/35 shadow-xl p-1.5 space-y-0.5"
   >
     <button
       type="button"
       role="menuitem"
-      onClick={() => onOpenDrawerTab('coach')}
+      data-testid="floating-barnaby-hint-action"
+      onClick={() => (onHint ? onHint() : onOpenDrawerTab('coach'))}
       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
     >
       <HelpCircle className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#6EE7B7] shrink-0" />
-      <span className="truncate">Hint on this screen</span>
+      <span className="truncate">Hint — show me the answer</span>
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      data-testid="floating-barnaby-study-plan-action"
+      onClick={() => (onStudyPlan ? onStudyPlan() : onOpenDrawerTab('coach'))}
+      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
+    >
+      <CalendarCheck2 className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#6EE7B7] shrink-0" />
+      <span className="truncate">My study plan</span>
     </button>
     <button
       type="button"

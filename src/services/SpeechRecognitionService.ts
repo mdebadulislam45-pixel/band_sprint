@@ -10,12 +10,24 @@ import {
   audioBlobToEvidence,
   type SpeakingAudioEvidence
 } from '../utils/speakingAudioEvidence';
+import {
+  createSpeakingMediaRecorder,
+  mapSpeakingMicError,
+  mapSpeechRecognitionError
+} from '../utils/speakingRecorder';
 
 export interface SpeechRecognitionCallbacks {
   onInterimResult?: (transcript: string) => void;
   onFinalResult?: (transcript: string) => void;
   onSilenceTimeout?: () => void;
   onError?: (error: string) => void;
+  /**
+   * Recorded-audio capture failed while recognition may still run.
+   * Surfaces that keep listening on recognition alone should handle
+   * this separately so their mic state does not desync from the
+   * still-running recorder; defaults to onError when unhandled.
+   */
+  onRecordingError?: (error: string) => void;
   onStatusChange?: (status: 'listening' | 'paused' | 'stopped' | 'error') => void;
   onAcousticMetrics?: (metrics: AcousticTelemetry) => void;
 }
@@ -49,6 +61,13 @@ export class SpeechRecognitionService {
   private recordedChunks: Blob[] = [];
   private recordedBlob: Blob | null = null;
   private recordedBlobPromise: Promise<Blob | null> | null = null;
+  private recordedMimeType: string = '';
+  private captureFailed: boolean = false;
+  // Generation guard: a getUserMedia grant landing after stop/restart
+  // must be released, never overwrite the newer session's stream.
+  private sessionGeneration: number = 0;
+  private fatalRecognitionError: boolean = false;
+  private consecutiveRestarts: number = 0;
 
   constructor() {
     this.checkSupport();
@@ -67,6 +86,10 @@ export class SpeechRecognitionService {
 
   public setSilenceThreshold(ms: number): void {
     this.silenceThresholdMs = ms;
+  }
+
+  private notifyRecordingError(message: string): void {
+    (this.callbacks.onRecordingError ?? this.callbacks.onError)?.(message);
   }
 
   private resetSilenceTimer(): void {
@@ -88,8 +111,16 @@ export class SpeechRecognitionService {
    * Starts non-blocking Web Audio API microphone analysis for real-time RMS volume
    * and fundamental pitch variance (intonation expressiveness vs. monotone detection).
    */
-  private async startAcousticTelemetry(): Promise<void> {
+  private async startAcousticTelemetry(generation: number): Promise<void> {
     this.stopAcousticTelemetry();
+    // Clear the previous session's recording up front: if this session's
+    // microphone is denied, stale audio must never be offered as
+    // evidence for the new turn.
+    this.recordedChunks = [];
+    this.recordedBlob = null;
+    this.recordedBlobPromise = null;
+    this.recordedMimeType = '';
+    this.captureFailed = false;
     this.pitchSamples = [];
     this.volumeSamples = [];
     this.energyDropOffCount = 0;
@@ -98,6 +129,9 @@ export class SpeechRecognitionService {
     this.lastAcousticTelemetry = null;
 
     if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      this.notifyRecordingError(
+        'Microphone recording is unavailable in this browser, so this answer cannot be scored as Speaking. Try Chrome, Edge or Safari.'
+      );
       return;
     }
 
@@ -110,26 +144,37 @@ export class SpeechRecognitionService {
         }
       });
 
-      if (this.isManuallyStopped) {
+      if (this.isManuallyStopped || generation !== this.sessionGeneration) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
 
       this.mediaStream = stream;
-      this.recordedChunks = [];
-      this.recordedBlob = null;
-      this.recordedBlobPromise = null;
       try {
         if (typeof MediaRecorder !== 'undefined') {
-          const recorder = new MediaRecorder(stream);
+          const recorder = createSpeakingMediaRecorder(stream);
           this.mediaRecorder = recorder;
+          this.recordedMimeType = recorder.mimeType || '';
           recorder.ondataavailable = (e) => {
             if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
           };
+          recorder.onerror = () => {
+            this.captureFailed = true;
+            this.notifyRecordingError(
+              'Audio recording was interrupted. Check your microphone and record the answer again.'
+            );
+          };
           recorder.start(250);
+        } else {
+          this.captureFailed = true;
+          this.notifyRecordingError(
+            'Microphone recording is not supported in this browser, so this answer cannot be scored as Speaking.'
+          );
         }
-      } catch {
+      } catch (err) {
         this.mediaRecorder = null;
+        this.captureFailed = true;
+        this.notifyRecordingError(mapSpeakingMicError(err).message);
       }
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       const ctx: AudioContext = new AudioCtx();
@@ -237,39 +282,76 @@ export class SpeechRecognitionService {
           );
         }
       }, 120);
-    } catch {
-      // Gracefully continue with SpeechRecognition if raw audio stream is blocked
+    } catch (err) {
+      // Never silent: without the raw stream there is no recorded-audio
+      // evidence and the answer cannot earn a Speaking band, even if
+      // recognition itself keeps running.
+      if (generation === this.sessionGeneration && !this.isManuallyStopped) {
+        this.captureFailed = true;
+        this.notifyRecordingError(
+          `${mapSpeakingMicError(err, {
+            secureContext:
+              typeof window !== 'undefined' ? window.isSecureContext : undefined
+          }).message} Without recorded audio this answer cannot be scored as Speaking.`
+        );
+      }
     }
   }
 
   private stopAcousticTelemetry(): void {
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
       const recorder = this.mediaRecorder;
+      // Capture by value: a restart before onstop must not contaminate
+      // this Blob, and tracks stop only once the final chunk flushed
+      // (or the timeout fallback fires — onstop is not guaranteed).
+      const chunks = this.recordedChunks;
+      const stream = this.mediaStream;
+      const failedAtStop = this.captureFailed;
+      const mimeAtStop = this.recordedMimeType;
       this.recordedBlobPromise = new Promise<Blob | null>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          const type = recorder.mimeType || mimeAtStop || chunks[0]?.type || '';
+          const blob = new Blob(chunks, type ? { type } : undefined);
+          const result = !failedAtStop && blob.size > 0 ? blob : null;
+          // Only publish if no newer session has taken over.
+          if (this.recordedChunks === chunks) {
+            this.recordedBlob = result;
+          }
+          if (stream) {
+            stream.getTracks().forEach((track) => {
+              try {
+                track.stop();
+              } catch {}
+            });
+            if (this.mediaStream === stream) this.mediaStream = null;
+          }
+          resolve(result);
+        };
+        const timer = setTimeout(finish, 600);
         recorder.onstop = () => {
-          const blob = new Blob(this.recordedChunks, {
-            type: recorder.mimeType || 'audio/webm'
-          });
-          this.recordedBlob = blob.size > 0 ? blob : null;
-          resolve(this.recordedBlob);
+          clearTimeout(timer);
+          finish();
         };
         try {
           recorder.stop();
         } catch {
-          resolve(this.recordedBlob);
+          clearTimeout(timer);
+          finish();
         }
       });
       this.mediaRecorder = null;
-    }
-    if (this.acousticInterval !== null) {
-      clearInterval(this.acousticInterval);
-      this.acousticInterval = null;
-    }
-    if (this.mediaStream) {
+    } else if (this.mediaStream) {
       try {
         this.mediaStream.getTracks().forEach((track) => track.stop());
       } catch {}
       this.mediaStream = null;
+    }
+    if (this.acousticInterval !== null) {
+      clearInterval(this.acousticInterval);
+      this.acousticInterval = null;
     }
     if (this.audioContext) {
       try {
@@ -289,12 +371,16 @@ export class SpeechRecognitionService {
 
   /** Recorded-audio evidence for Speaking evaluation (Prompt 10). */
   public async getRecordedAudioEvidence(): Promise<SpeakingAudioEvidence | null> {
+    if (this.captureFailed) return null;
     let blob = this.recordedBlob;
     if (!blob && this.recordedBlobPromise) {
       blob = await this.recordedBlobPromise.catch((): null => null);
     }
-    if (!blob && this.recordedChunks.length > 0) {
-      blob = new Blob(this.recordedChunks, { type: 'audio/webm' });
+    if (!blob && !this.mediaRecorder && this.recordedChunks.length > 0) {
+      // Recorder already inactive but onstop never published a Blob.
+      // Use the real container type — never hardcode WebM (Safari MP4).
+      const type = this.recordedMimeType || this.recordedChunks[0]?.type || '';
+      blob = new Blob(this.recordedChunks, type ? { type } : undefined);
     }
     return audioBlobToEvidence(blob);
   }
@@ -308,13 +394,24 @@ export class SpeechRecognitionService {
 
   public startListening(callbacks: SpeechRecognitionCallbacks): boolean {
     if (!this.checkSupport()) {
-      callbacks.onError?.('Speech recognition is not supported in this browser. You can type answers in Practice Mode.');
+      callbacks.onError?.(
+        'Speech recognition is not supported in this browser. Try Chrome or Edge to answer aloud — typed text is not scored as Speaking.'
+      );
       return false;
     }
 
     this.stopListening(true);
     this.callbacks = callbacks;
     this.isManuallyStopped = false;
+    this.fatalRecognitionError = false;
+    this.consecutiveRestarts = 0;
+    const generation = ++this.sessionGeneration;
+    // No stale evidence may survive into this session (see above).
+    this.recordedChunks = [];
+    this.recordedBlob = null;
+    this.recordedBlobPromise = null;
+    this.recordedMimeType = '';
+    this.captureFailed = false;
     this.currentTranscript = '';
     this.interimTranscript = '';
     this.hasMeasuredAcousticSample = false;
@@ -350,6 +447,7 @@ export class SpeechRecognitionService {
           }
         }
 
+        this.consecutiveRestarts = 0;
         if (finalSegment) {
           this.currentTranscript += finalSegment;
           this.callbacks.onFinalResult?.(this.currentTranscript.trim());
@@ -363,26 +461,29 @@ export class SpeechRecognitionService {
       };
 
       recognition.onerror = (event: any) => {
-        if (event.error === 'no-speech') {
-          // Normal pause in speech - do not abort
-          return;
+        const info = mapSpeechRecognitionError(event.error, {
+          manuallyStopped: this.isManuallyStopped
+        });
+        if (info.fatal) {
+          // Denied/no-device must not auto-restart into an error loop.
+          this.fatalRecognitionError = true;
         }
-        if (event.error === 'aborted' && this.isManuallyStopped) {
-          return;
-        }
-
-        if (event.error === 'not-allowed') {
-          this.callbacks.onError?.('Microphone access was denied. Please allow microphone permissions in your browser.');
-        } else {
-          this.callbacks.onError?.(`Microphone notice: ${event.error}`);
-        }
+        if (!info.message) return;
+        this.callbacks.onError?.(info.message);
         this.callbacks.onStatusChange?.('error');
       };
 
       recognition.onend = () => {
         this.isListening = false;
-        // If not manually stopped, auto-restart to prevent browser timeout disconnects
-        if (!this.isManuallyStopped) {
+        // If not manually stopped, auto-restart to prevent browser timeout
+        // disconnects — but never after a fatal error (denied/no device)
+        // and never in an unbounded immediate-restart loop.
+        if (
+          !this.isManuallyStopped &&
+          !this.fatalRecognitionError &&
+          this.consecutiveRestarts < 10
+        ) {
+          this.consecutiveRestarts += 1;
           try {
             recognition.start();
             this.isListening = true;
@@ -391,13 +492,18 @@ export class SpeechRecognitionService {
             this.callbacks.onStatusChange?.('stopped');
           }
         } else {
+          if (!this.isManuallyStopped && this.consecutiveRestarts >= 10) {
+            this.callbacks.onError?.(
+              'Speech recognition keeps disconnecting. Check your microphone and connection, then try again.'
+            );
+          }
           this.callbacks.onStatusChange?.('stopped');
         }
       };
 
       this.recognition = recognition;
       recognition.start();
-      void this.startAcousticTelemetry();
+      void this.startAcousticTelemetry(generation);
       return true;
     } catch (err: any) {
       this.callbacks.onError?.(err?.message || 'Failed to start microphone speech engine.');
@@ -407,6 +513,7 @@ export class SpeechRecognitionService {
 
   public stopListening(preserveTranscript: boolean = false): string {
     this.isManuallyStopped = true;
+    this.sessionGeneration += 1;
     this.stopAcousticTelemetry();
     if (this.silenceTimer) {
       clearTimeout(this.silenceTimer);

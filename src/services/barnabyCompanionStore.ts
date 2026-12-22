@@ -486,7 +486,7 @@ export function getStudentContextSnapshot(currentPage = '/'): StudentContextSnap
   const scoredSkills = (Object.entries(skillBands) as Array<[IeltsSkillKey, number | null]>).filter(
     (entry): entry is [IeltsSkillKey, number] => entry[1] !== null
   );
-  if (scoredSkills.length >= 2) {
+  if (scoredSkills.length >= 1) {
     scoredSkills.sort((a, b) => a[1] - b[1]);
     weakestSkill = scoredSkills[0][0];
     weakestSkillSource = 'verified_history';
@@ -905,7 +905,7 @@ function smartOfflineReply(query: string, ctx: StudentContextSnapshot): Partial<
   if (q.includes('plan') || q.includes('minute') || q.includes('schedule') || q.includes('30-minute') || q.includes('30 minute')) {
     return {
       mood: 'curious',
-      text: `30-Minute Targeted Study Plan for Writing (Band 4.5 to Band ${ctx.targetBand.toFixed(1)}, ${ctx.daysUntilExam !== null ? `${ctx.daysUntilExam} days left` : 'Sprint track'}): 1. Prompt Analysis & Thesis Formulation (8 mins), 2. Body Paragraph 1 Task Response & Concrete Example (12 mins), 3. Body Paragraph 2 & Conclusion Summary (7 mins), 4. Article, Tense & Cohesion Self-Correction Check (3 mins). Total = 30 minutes, prioritizing your weakest area (Writing Task Response).`,
+      text: `30-Minute Targeted Study Plan for Writing (${ctx.skillBands.writing !== null ? `Band ${ctx.skillBands.writing.toFixed(1)}` : 'not assessed yet'} to Band ${ctx.targetBand.toFixed(1)}, ${ctx.daysUntilExam !== null ? `${ctx.daysUntilExam} days left` : 'Sprint track'}): 1. Prompt Analysis & Thesis Formulation (8 mins), 2. Body Paragraph 1 Task Response & Concrete Example (12 mins), 3. Body Paragraph 2 & Conclusion Summary (7 mins), 4. Article, Tense & Cohesion Self-Correction Check (3 mins). Total = 30 minutes, prioritizing your weakest area (Writing Task Response).`,
       bengaliTip: '৩০ মিনিটের এই পরিকল্পনাটি আপনার বর্তমান ব্যান্ড থেকে টার্গেটে পৌঁছানোর জন্য সবচেয়ে দুর্বল ক্ষেত্রে ফোকাস করে।',
       suggestedAction: { label: 'Open Writing Studio', route: '/practice/writing' }
     };

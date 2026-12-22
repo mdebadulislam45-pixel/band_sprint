@@ -17,6 +17,12 @@ import { audioService } from '../../services/audioService';
 import { soundManager } from '../../utils/audioEffects';
 import { addMistake } from '../../utils/vaultStorage';
 import { AudioWaveformVisualizer } from '../audio/AudioWaveformVisualizer';
+import {
+  assessRecordedAudioBlob,
+  createSpeakingMediaRecorder,
+  mapSpeakingMicError,
+  mapSpeechRecognitionError
+} from '../../utils/speakingRecorder';
 
 export type PronunciationDrillTrack =
   | 'minimal_pairs'
@@ -448,32 +454,61 @@ export const PronunciationDrillStudio: React.FC<PronunciationDrillStudioProps> =
     }
 
     soundManager.playBeep(520, 0.06);
-    setIsRecording(true);
 
-    // 1. Capture candidate audio via MediaRecorder for instant playback comparison
+    // 1. Capture candidate audio via MediaRecorder for instant playback comparison.
+    // Permission/device failures are surfaced, never a silent score of 0.
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      onShowToast(
+        'Microphone recording is not supported in this browser. Try Chrome, Edge or Safari to practise aloud.'
+      );
+      return;
+    }
+    let stream: MediaStream | null = null;
     try {
-      if (navigator.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        streamRef.current = stream;
-        audioChunksRef.current = [];
-        const recorder = new MediaRecorder(stream);
-        mediaRecorderRef.current = recorder;
-        recorder.ondataavailable = (ev) => {
-          if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
-        };
-        recorder.onstop = () => {
-          const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-          if (blob.size > 0) {
-            const url = URL.createObjectURL(blob);
-            setRecordedAudioUrl(url);
-          }
-          stream.getTracks().forEach((t) => t.stop());
-          streamRef.current = null;
-        };
-        recorder.start();
-      }
-    } catch {
-      // Mic recording fallback: still allow SpeechRecognition if available
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      audioChunksRef.current = [];
+      const chunks = audioChunksRef.current;
+      const recorder = createSpeakingMediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.onerror = () => {
+        onShowToast(
+          'Audio recording was interrupted. Check your microphone and try again.'
+        );
+        stream?.getTracks().forEach((t) => t.stop());
+        if (streamRef.current === stream) streamRef.current = null;
+      };
+      recorder.onstop = () => {
+        const type = recorder.mimeType || chunks[0]?.type || '';
+        const blob = new Blob(chunks, type ? { type } : undefined);
+        const assessment = assessRecordedAudioBlob(blob);
+        if (assessment.usable) {
+          const url = URL.createObjectURL(blob);
+          setRecordedAudioUrl(url);
+        } else {
+          onShowToast(assessment.message);
+        }
+        stream?.getTracks().forEach((t) => t.stop());
+        if (streamRef.current === stream) streamRef.current = null;
+        if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
+      };
+      recorder.start(250);
+      setIsRecording(true);
+    } catch (err) {
+      stream?.getTracks().forEach((t) => t.stop());
+      if (streamRef.current === stream) streamRef.current = null;
+      mediaRecorderRef.current = null;
+      setIsRecording(false);
+      onShowToast(
+        mapSpeakingMicError(err, {
+          secureContext:
+            typeof window !== 'undefined' ? window.isSecureContext : undefined
+        }).message
+      );
+      return;
     }
 
     // 2. Live Web Speech Recognition for phoneme/word accuracy scoring
@@ -495,7 +530,11 @@ export const PronunciationDrillStudio: React.FC<PronunciationDrillStudioProps> =
           }
           setSpokenTranscript((finalStr + ' ' + interim).trim());
         };
-        rec.onerror = () => {};
+        rec.onerror = (event: any) => {
+          const info = mapSpeechRecognitionError(event?.error);
+          if (info.message) onShowToast(info.message);
+          if (info.fatal) setIsRecording(false);
+        };
         rec.start();
       } catch {}
     }

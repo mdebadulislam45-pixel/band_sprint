@@ -153,7 +153,15 @@ export function validateRecordedAudioEvidence(input: {
 export async function audioBlobToEvidence(
   blob: Blob | null | undefined
 ): Promise<SpeakingAudioEvidence | null> {
-  if (!blob || blob.size < MIN_RECORDED_AUDIO_BYTES) return null;
+  // Empty/too-short and oversize recordings are rejected here, matching
+  // the server bounds, instead of being sent and refused opaquely.
+  if (
+    !blob ||
+    blob.size < MIN_RECORDED_AUDIO_BYTES ||
+    blob.size > MAX_RECORDED_AUDIO_BYTES
+  ) {
+    return null;
+  }
   try {
     const buffer = await blob.arrayBuffer();
     const bytes = new Uint8Array(buffer);
@@ -164,7 +172,10 @@ export async function audioBlobToEvidence(
     }
     return {
       audioBase64: btoa(binary),
-      mimeType: (blob.type || 'audio/webm').split(';')[0],
+      // Never invent a container: an unlabelled Safari MP4 blob claimed
+      // as WebM is a false statement about the evidence. Empty lets the
+      // server's magic-byte detection name the real format.
+      mimeType: (blob.type || '').split(';')[0].trim().toLowerCase(),
     };
   } catch {
     return null;

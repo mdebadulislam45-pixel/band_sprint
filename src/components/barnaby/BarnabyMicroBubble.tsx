@@ -1,6 +1,16 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, GripHorizontal, Volume2, VolumeX, X } from 'lucide-react';
-import { computeSafeOverlayScreenPosition } from './barnabyFloatingConfig';
+import {
+  BARNABY_DRAG_THRESHOLD_PX,
+  getBubbleMaxWidth,
+  isDragThresholdExceeded,
+  placeBubble,
+  readSafeAreaInsets,
+  readVisualViewport,
+  rectOverlapArea,
+  type BarnabyInsets,
+  type BarnabyViewportLike,
+} from '../../utils/barnabyPosition';
 
 export interface BarnabyMicroBubbleProps {
   text: string | null;
@@ -9,7 +19,7 @@ export interface BarnabyMicroBubbleProps {
   action: { label: string; route: string } | null;
   isSpeakingCue: boolean;
   voiceLabel?: string | null;
-  anchorPos: { x: number; y: number; size: number };
+  anchorPos: { x: number; y: number; size: number; width?: number; height?: number };
   bubbleDragOffset: { dx: number; dy: number };
   onBubbleDragChange: (dx: number, dy: number, persist: boolean) => void;
   onCollapse: () => void;
@@ -32,17 +42,18 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
   onToggleSpeakCue,
 }) => {
   const bubbleRef = useRef<HTMLDivElement | null>(null);
-  const [size, setSize] = useState({ width: 268, height: 90 });
-  const [viewport, setViewport] = useState(() =>
-    typeof window !== 'undefined'
-      ? { width: window.innerWidth, height: window.innerHeight }
-      : { width: 1200, height: 800 }
-  );
+  const [viewport, setViewport] = useState<BarnabyViewportLike>(() => readVisualViewport());
+  const [insets, setInsets] = useState<BarnabyInsets>(() => readSafeAreaInsets());
+  const [size, setSize] = useState(() => ({
+    width: getBubbleMaxWidth(viewport.width, insets),
+    height: 90,
+  }));
   const [isDraggingBubble, setIsDraggingBubble] = useState(false);
   const [isObstructing, setIsObstructing] = useState(false);
 
   const dragRef = useRef({
     active: false,
+    moved: false,
     pointerId: null as number | null,
     startX: 0,
     startY: 0,
@@ -52,11 +63,21 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onResize = () => {
-      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    const sync = () => {
+      setViewport(readVisualViewport());
+      setInsets(readSafeAreaInsets());
     };
-    window.addEventListener('resize', onResize, { passive: true });
-    return () => window.removeEventListener('resize', onResize);
+    sync();
+    window.addEventListener('resize', sync, { passive: true });
+    window.addEventListener('orientationchange', sync, { passive: true });
+    window.visualViewport?.addEventListener('resize', sync);
+    window.visualViewport?.addEventListener('scroll', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
+      window.visualViewport?.removeEventListener('scroll', sync);
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -70,37 +91,61 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
           : prev
       );
     }
-  }, [text, action, performanceEmote, voiceLabel, visible]);
+  }, [text, action, performanceEmote, voiceLabel, visible, viewport.width]);
 
-  const screenPos = computeSafeOverlayScreenPosition({
-    anchorX: anchorPos.x,
-    anchorY: anchorPos.y,
-    anchorSize: anchorPos.size,
-    overlayWidth: size.width,
-    overlayHeight: size.height,
-    viewportWidth: viewport.width,
-    viewportHeight: viewport.height,
-    dragDx: bubbleDragOffset.dx,
-    dragDy: bubbleDragOffset.dy,
+  const anchorWidth = anchorPos.width ?? anchorPos.size;
+  const anchorHeight = anchorPos.height ?? anchorPos.size;
+  const anchorRect = {
+    left: anchorPos.x,
+    top: anchorPos.y,
+    right: anchorPos.x + anchorWidth,
+    bottom: anchorPos.y + anchorHeight,
+  };
+  // Dismiss button sits at the character's top-right (-top-1 -right-1, 24px).
+  const dismissRect = {
+    left: anchorRect.right - 20,
+    top: anchorRect.top - 4,
+    right: anchorRect.right + 4,
+    bottom: anchorRect.top + 20,
+  };
+
+  // Flip/clamp placement: above/below/left/right, inside the visual viewport
+  // with safe-area insets, never covering Barnaby or his dismiss button.
+  const placed = placeBubble({
+    anchor: anchorRect,
+    bubble: size,
+    viewport,
+    insets,
+    dragOffset: { x: bubbleDragOffset.dx, y: bubbleDragOffset.dy },
+    dismissRect,
+    minTop: 64,
+    bottomClearance: viewport.width < 768 ? 84 : 12,
   });
+  const screenPos = { x: placed.x, y: placed.y };
 
-  // Phase A6: never cover a button, link, input, price or plan name.
-  // If the bubble would overlap interactive/protected content, it waits
-  // (hidden) until Barnaby moves to a clear spot.
+  // Never cover a button, link, input, nav, price or plan name.
+  // If the bubble would overlap interactive/protected content (or Barnaby's
+  // own dismiss), it waits (hidden) until Barnaby moves to a clear spot.
   useEffect(() => {
     if (!visible || !text || typeof document === 'undefined') {
       setIsObstructing(false);
       return;
     }
+    let rafId: number | null = null;
     const check = () => {
+      rafId = null;
+      if (placed.overlapsAnchor) {
+        setIsObstructing(true);
+        return;
+      }
       const bubbleRect = {
         left: screenPos.x,
         top: screenPos.y,
-        right: screenPos.x + size.width,
+        right: screenPos.x + Math.min(size.width, placed.maxWidth),
         bottom: screenPos.y + size.height,
       };
       const protectedEls = document.querySelectorAll<HTMLElement>(
-        'main button, main a[href], main input, main select, main textarea, main [role="button"], [data-barnaby-protect]'
+        'button, a[href], input, select, textarea, [role="button"], [role="link"], [role="tab"], header, nav, [data-barnaby-protect]'
       );
       let blocked = false;
       protectedEls.forEach((el) => {
@@ -108,35 +153,76 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
         if (el.closest('[data-barnaby-overlay="true"]')) return;
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) return;
-        const overlapX = Math.min(bubbleRect.right, r.right) - Math.max(bubbleRect.left, r.left);
-        const overlapY = Math.min(bubbleRect.bottom, r.bottom) - Math.max(bubbleRect.top, r.top);
-        if (overlapX > 8 && overlapY > 8) blocked = true;
+        // Skip full-screen wrappers; they are not controls to protect.
+        if (r.width > viewport.width * 0.92 && r.height > viewport.height * 0.6) return;
+        if (
+          rectOverlapArea(bubbleRect, {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+          }) > 0
+        ) {
+          blocked = true;
+        }
       });
       setIsObstructing(blocked);
     };
-    check();
-    window.addEventListener('scroll', check, { passive: true, capture: true });
-    window.addEventListener('resize', check, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', check, { capture: true } as EventListenerOptions);
-      window.removeEventListener('resize', check);
+    const schedule = () => {
+      if (rafId === null) rafId = window.requestAnimationFrame(check);
     };
-  }, [visible, text, screenPos.x, screenPos.y, size.width, size.height]);
+    check();
+    window.addEventListener('scroll', schedule, { passive: true, capture: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('orientationchange', schedule, { passive: true });
+    let observer: MutationObserver | null = null;
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      observer = new MutationObserver((mutations) => {
+        const relevant = mutations.some((m) => {
+          const el = m.target as HTMLElement | null;
+          return !el?.closest?.('[data-barnaby-overlay="true"]');
+        });
+        if (relevant) schedule();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', schedule, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('orientationchange', schedule);
+      observer?.disconnect();
+    };
+    // placed/screenPos derive from these inputs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    visible,
+    text,
+    screenPos.x,
+    screenPos.y,
+    size.width,
+    size.height,
+    placed.overlapsAnchor,
+    placed.maxWidth,
+    viewport.width,
+    viewport.height,
+  ]);
 
+  // Drag only from the header handle, only after the threshold so taps on
+  // the bubble/buttons still work; capture on press for 1:1 tracking.
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-no-drag="true"]')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-
     dragRef.current = {
       active: true,
+      moved: false,
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       originDx: bubbleDragOffset.dx,
       originDy: bubbleDragOffset.dy,
     };
-    setIsDraggingBubble(true);
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
     } catch {}
@@ -145,17 +231,31 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const ds = dragRef.current;
     if (!ds.active || ds.pointerId !== e.pointerId) return;
-    const nextDx = Math.round(ds.originDx + (e.clientX - ds.startX));
-    const nextDy = Math.round(ds.originDy + (e.clientY - ds.startY));
-    onBubbleDragChange(nextDx, nextDy, false);
+    if (
+      !ds.moved &&
+      !isDragThresholdExceeded(
+        { x: ds.startX, y: ds.startY },
+        { x: e.clientX, y: e.clientY },
+        BARNABY_DRAG_THRESHOLD_PX
+      )
+    ) {
+      return;
+    }
+    ds.moved = true;
+    setIsDraggingBubble(true);
+    onBubbleDragChange(
+      Math.round(ds.originDx + (e.clientX - ds.startX)),
+      Math.round(ds.originDy + (e.clientY - ds.startY)),
+      false
+    );
   };
 
   const handlePointerFinish = (e: React.PointerEvent<HTMLDivElement>) => {
     const ds = dragRef.current;
     if (!ds.active || ds.pointerId !== e.pointerId) return;
-    const nextDx = Math.round(ds.originDx + (e.clientX - ds.startX));
-    const nextDy = Math.round(ds.originDy + (e.clientY - ds.startY));
+    const wasMoved = ds.moved;
     ds.active = false;
+    ds.moved = false;
     ds.pointerId = null;
     setIsDraggingBubble(false);
     try {
@@ -163,38 +263,51 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
     } catch {}
-    onBubbleDragChange(nextDx, nextDy, true);
+    if (wasMoved) {
+      onBubbleDragChange(
+        Math.round(ds.originDx + (e.clientX - ds.startX)),
+        Math.round(ds.originDy + (e.clientY - ds.startY)),
+        true
+      );
+    }
   };
+
+  const showBubble = visible && text && !isObstructing;
 
   return (
     <div
       ref={bubbleRef}
       data-testid="floating-barnaby-micro-bubble"
       data-barnaby-overlay="true"
+      data-barnaby-bubble-placement={placed.placement}
       aria-live="polite"
+      aria-hidden={!showBubble}
       style={{
         transform: `translate3d(${screenPos.x}px, ${screenPos.y}px, 0)`,
-        touchAction: 'none',
+        maxWidth: placed.maxWidth,
       }}
       data-barnaby-bubble-obstructing={isObstructing ? 'true' : 'false'}
-      className={`fixed left-0 top-0 max-w-[min(248px,calc(100vw-24px))] z-30 transition-opacity duration-200 ease-out ${
-        visible && text && !isObstructing
-          ? 'opacity-100 pointer-events-auto'
-          : 'opacity-0 pointer-events-none'
+      className={`fixed left-0 top-0 max-w-[min(248px,calc(100vw-24px))] z-30 transition-opacity duration-200 ease-out pointer-events-none ${
+        showBubble ? 'opacity-100' : 'opacity-0'
       }`}
     >
       {text && (
         <div
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerFinish}
-          onPointerCancel={handlePointerFinish}
-          title="Drag to move message · Click × to collapse"
-          className={`bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-medium px-3 py-2.5 rounded-2xl shadow-lg border border-[#134E41]/18 dark:border-[#1F8A70]/35 max-w-full sm:max-w-[248px] flex flex-col gap-1.5 select-none ${
-            isDraggingBubble ? 'cursor-grabbing' : 'cursor-grab'
+          title="Drag the header to move message · Click × to collapse"
+          className={`bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-medium px-3 py-2.5 rounded-2xl shadow-lg border border-[#134E41]/18 dark:border-[#1F8A70]/35 max-w-full flex flex-col gap-1.5 ${
+            showBubble ? 'pointer-events-auto' : 'pointer-events-none'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 text-[10px] text-[#566664] dark:text-slate-400">
+          <div
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerFinish}
+            onPointerCancel={handlePointerFinish}
+            style={{ touchAction: 'none' }}
+            className={`flex items-center justify-between gap-2 text-[10px] text-[#566664] dark:text-slate-400 select-none ${
+              isDraggingBubble ? 'cursor-grabbing' : 'cursor-grab'
+            }`}
+          >
             <span className="inline-flex items-center gap-1 min-w-0 truncate">
               <GripHorizontal className="w-3 h-3 shrink-0 opacity-70" />
               <span className="font-semibold text-[#0F4C45] dark:text-[#F4A62A] truncate">
@@ -243,7 +356,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
           </div>
 
           <div className="min-w-0 space-y-1">
-            <span className="leading-snug break-words block">{text}</span>
+            <span className="leading-snug break-words block select-text">{text}</span>
             {voiceLabel && (
               <div
                 data-testid="barnaby-bubble-voice-label"

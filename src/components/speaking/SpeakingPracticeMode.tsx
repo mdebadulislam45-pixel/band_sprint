@@ -26,6 +26,12 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { getStoredSessionToken } from '../../services/authService';
 import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import {
+  assessRecordedAudioBlob,
+  createSpeakingMediaRecorder,
+  mapSpeakingMicError,
+  mapSpeechRecognitionError
+} from '../../utils/speakingRecorder';
+import {
   evaluateSingleSpeakingTurn,
   evaluateSpeakingSession
 } from '../../services/SpeakingEvaluationService';
@@ -189,6 +195,8 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   const createdBlobUrlsRef = useRef<Set<string>>(new Set());
   const recognitionRef = useRef<any>(null);
   const acousticMonitorRef = useRef<SpeakingAcousticMonitor | null>(null);
+  const micStartingRef = useRef<boolean>(false);
+  const captureFailedRef = useRef<boolean>(false);
   const { overlayClassName } = useFullScreenSection(true);
 
   const activeVolumeCue = useMemo(
@@ -408,14 +416,16 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
     let audioBlob: Blob | null = null;
 
     if (recorder && recorder.state !== 'inactive') {
+      const chunks = recordedChunksRef.current;
+      const failed = captureFailedRef.current;
       await new Promise<void>((resolve) => {
-        const timer = window.setTimeout(() => resolve(), 600);
-        recorder.onstop = () => {
-          window.clearTimeout(timer);
-          const blob = new Blob(recordedChunksRef.current, {
-            type: recorder.mimeType || 'audio/webm'
-          });
-          if (blob.size > 0) {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          const type = recorder.mimeType || chunks[0]?.type || '';
+          const blob = new Blob(chunks, type ? { type } : undefined);
+          if (!failed && blob.size > 0) {
             audioUrl = URL.createObjectURL(blob);
             createdBlobUrlsRef.current.add(audioUrl);
             audioBytes = blob.size;
@@ -423,11 +433,16 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
           }
           resolve();
         };
+        const timer = window.setTimeout(finish, 600);
+        recorder.onstop = () => {
+          window.clearTimeout(timer);
+          finish();
+        };
         try {
           recorder.stop();
         } catch {
           window.clearTimeout(timer);
-          resolve();
+          finish();
         }
       });
     }
@@ -487,6 +502,9 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   };
 
   const handleStartPracticeRecording = async () => {
+    if (micStartingRef.current || mediaRecorderRef.current) return;
+    micStartingRef.current = true;
+    captureFailedRef.current = false;
     stopSpeech();
     setIsExaminerSpeaking(false);
     setMicError(null);
@@ -502,21 +520,29 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
       typeof navigator.mediaDevices.getUserMedia !== 'function' ||
       typeof MediaRecorder === 'undefined'
     ) {
+      micStartingRef.current = false;
       setMicError(
-        'Microphone recording is unavailable in this browser. Speaking answers must be spoken aloud.'
+        'Microphone recording is unavailable in this browser. Speaking answers must be spoken aloud; typed notes stay unscored.'
       );
       return;
     }
 
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
       acousticMonitorRef.current = startSpeakingAcousticMonitor(stream);
-      const recorder = new MediaRecorder(stream);
+      const recorder = createSpeakingMediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) recordedChunksRef.current.push(e.data);
+      };
+      recorder.onerror = () => {
+        captureFailedRef.current = true;
+        setMicError(
+          'Audio recording was interrupted. Check your microphone and record the answer again.'
+        );
       };
 
       if (typeof window !== 'undefined') {
@@ -539,6 +565,10 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                 setLiveTranscript(cleaned);
               }
             };
+            rec.onerror = (event: any) => {
+              const info = mapSpeechRecognitionError(event?.error);
+              if (info.message) setMicError(info.message);
+            };
             rec.start();
             recognitionRef.current = rec;
           } catch {}
@@ -547,15 +577,37 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
       recorder.start(250);
       setIsRecording(true);
-    } catch {
+    } catch (err) {
+      // Release anything already acquired so the mic never stays live.
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+      recognitionRef.current = null;
+      acousticMonitorRef.current?.stop();
+      acousticMonitorRef.current = null;
+      mediaRecorderRef.current = null;
+      stream?.getTracks().forEach((t) => t.stop());
+      if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+      setIsRecording(false);
       setMicError(
-        'Microphone permission denied or no microphone detected. Enable your microphone to record spoken answers.'
+        mapSpeakingMicError(err, {
+          secureContext:
+            typeof window !== 'undefined' ? window.isSecureContext : undefined
+        }).message
       );
+    } finally {
+      micStartingRef.current = false;
     }
   };
 
   const handleStopAndSaveAnswer = async () => {
     const capture = await stopPracticeCapture();
+    const assessment = assessRecordedAudioBlob(capture.audioBlob);
+    if (!assessment.usable) {
+      setMicError(
+        `${assessment.message} Typed notes stay unscored; a Speaking band needs recorded speech.`
+      );
+    }
     const record = buildSpeakingAnswerRecord({
       questionId: currentQuestionInfo.key,
       part: currentQuestionInfo.part,
@@ -654,7 +706,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
               signal: AbortSignal.timeout(20_000),
               body: JSON.stringify({
                 audioBase64,
-                mimeType: currentAttempt.audioBlob?.type || 'audio/webm',
+                mimeType: (currentAttempt.audioBlob?.type || '').split(';')[0],
                 transcript: currentAttempt.transcript,
                 prompt: currentQuestionInfo.questionText
               })

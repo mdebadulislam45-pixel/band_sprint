@@ -154,12 +154,14 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     >
       {/* 1. Pinned Top Brand Header (never scrolls away) */}
       <div className="px-5 pt-5 pb-3 shrink-0 border-b border-[#D3DDDA]/60 dark:border-[#1F8A70]/25">
-        <div
+        <button
+          type="button"
+          aria-label="BandSprint home"
           onClick={() => {
             audioManager.playUiClick('soft');
             onNavigate('/');
           }}
-          className="flex items-center gap-3 cursor-pointer group rounded-xl p-1"
+          className="flex w-full min-h-[44px] items-center gap-3 cursor-pointer group rounded-xl p-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
         >
           <BandSprintMark size={36} />
           <div className="flex flex-col text-left leading-none">
@@ -170,7 +172,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               Reach your band.
             </span>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* 2. Five destinations pinned always-visible; sub-items scroll below.
@@ -317,7 +319,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                           }}
                           onMouseEnter={() => prefetchRoute(sub.path)}
                           onFocus={() => prefetchRoute(sub.path)}
-                          className={`relative w-full px-2.5 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-2 transition cursor-pointer overflow-hidden ${
+                          className={`relative w-full min-h-[44px] px-2.5 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-2 transition cursor-pointer overflow-hidden ${
                             isSubActive
                               ? 'text-[#0F4C45] dark:text-[#FDE68A] font-bold'
                               : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white hover:bg-[#D3DDDA]/35 dark:hover:bg-white/5 font-medium'
@@ -386,7 +388,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             toggleTheme();
             audioManager.playUiClick('toggle');
           }}
-          className="w-full p-2 rounded-xl text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white hover:bg-white dark:hover:bg-[#0B1514] text-left text-xs font-medium flex items-center justify-between transition cursor-pointer min-h-[40px]"
+          className="w-full p-2 rounded-xl text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white hover:bg-white dark:hover:bg-[#0B1514] text-left text-xs font-medium flex items-center justify-between transition cursor-pointer min-h-[44px]"
         >
           <div className="flex items-center gap-2">
             {resolvedTheme === 'dark' ? (
@@ -409,7 +411,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               audioManager.playUiClick('soft');
               onSignOut();
             }}
-            className="w-full p-2 rounded-xl text-[#566664] dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left text-xs font-semibold flex items-center gap-2 transition cursor-pointer min-h-[40px]"
+            className="w-full p-2 rounded-xl text-[#566664] dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left text-xs font-semibold flex items-center gap-2 transition cursor-pointer min-h-[44px]"
           >
             <LogOut className="w-4 h-4" />
             <span>Sign Out</span>
@@ -424,7 +426,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               audioManager.playUiClick('soft');
               onNavigate('/profile/help');
             }}
-            className="hover:text-[#0F4C45] dark:hover:text-[#1F8A70] transition cursor-pointer py-1 flex items-center"
+            className="hover:text-[#0F4C45] dark:hover:text-[#1F8A70] transition cursor-pointer min-h-[44px] px-1 flex items-center"
           >
             Support
           </button>
@@ -435,7 +437,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               audioManager.playUiClick('soft');
               window.dispatchEvent(new CustomEvent('open_legal_modal', { detail: { tab: 'terms' } }));
             }}
-            className="hover:text-[#0F4C45] dark:hover:text-[#1F8A70] transition cursor-pointer py-1 flex items-center"
+            className="hover:text-[#0F4C45] dark:hover:text-[#1F8A70] transition cursor-pointer min-h-[44px] px-1 flex items-center"
           >
             Terms
           </button>
@@ -446,7 +448,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               audioManager.playUiClick('soft');
               window.dispatchEvent(new CustomEvent('open_legal_modal', { detail: { tab: 'privacy' } }));
             }}
-            className="hover:text-[#0F4C45] dark:hover:text-[#1F8A70] transition cursor-pointer py-1 flex items-center"
+            className="hover:text-[#0F4C45] dark:hover:text-[#1F8A70] transition cursor-pointer min-h-[44px] px-1 flex items-center"
           >
             Privacy
           </button>

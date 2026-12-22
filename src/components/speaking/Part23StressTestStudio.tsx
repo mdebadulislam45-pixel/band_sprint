@@ -23,6 +23,7 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { askBarnabyCompanion } from '../../services/geminiService';
 import { soundManager } from '../../utils/audioEffects';
 import { recordActivity } from '../../services/streakService';
+import { mapSpeechRecognitionError } from '../../utils/speakingRecorder';
 
 interface CueCardTopic {
   id: string;
@@ -179,7 +180,9 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
     }
     const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
-      onShowToast('Live microphone transcription unavailable here—type your spoken response below.');
+      onShowToast(
+        'Live microphone transcription is unavailable in this browser. Try Chrome or Edge to answer aloud — typed text is unscored practice, not speech.'
+      );
       return;
     }
     stopSpeech();
@@ -198,7 +201,11 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
         setPart3Draft(combined.trim());
       }
     };
-    rec.onerror = () => setIsListeningMic(false);
+    rec.onerror = (event: any) => {
+      setIsListeningMic(false);
+      const info = mapSpeechRecognitionError(event?.error);
+      if (info.message) onShowToast(info.message);
+    };
     rec.onend = () => setIsListeningMic(false);
     recognitionRef.current = rec;
     setIsListeningMic(true);
@@ -206,6 +213,7 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
       rec.start();
     } catch {
       setIsListeningMic(false);
+      onShowToast('Microphone could not be started. Check your microphone and try again.');
     }
   };
 

@@ -19,7 +19,7 @@ import { audioManager } from '../../services/AudioManager';
 import { BandSprintMark } from '../common/BandSprintMark';
 import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { useTheme } from '../../context/ThemeContext';
-import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { usePWAInstallState } from '../common/pwaInstall';
 import { PWAInstallModal } from '../common/PWAInstallModal';
 
 export interface AppHeaderProps {
@@ -55,11 +55,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onExamModeChange
 }) => {
   const { resolvedTheme, toggleTheme } = useTheme();
-  const { isInstallable, isInstalled, promptInstall } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, promptInstall } = usePWAInstallState();
   const [showPwaModal, setShowPwaModal] = useState(false);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const accountButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -115,6 +116,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowAccountMenu(false);
+        accountButtonRef.current?.focus();
       }
     };
 
@@ -127,6 +129,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [showAccountMenu]);
+
+  // A route change (bottom nav, back, deep link) must not leave the
+  // account menu floating over the new page.
+  useEffect(() => {
+    setShowAccountMenu(false);
+  }, [currentPage]);
 
   const sanitizedName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
   const isDark = resolvedTheme === 'dark';
@@ -195,7 +203,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const currentTitle = getPageTitle(currentPage);
 
   return (
-    <header className="sticky top-0 z-40 w-full h-14 sm:h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2 sm:px-5 lg:px-7 flex items-center justify-between gap-1 sm:gap-2 overflow-hidden transition-colors select-none pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-0 z-40 w-full h-14 sm:h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2 sm:px-5 lg:px-7 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
       {/* ================= LEFT: BRANDING / HAMBURGER / BACK / BREADCRUMB ================= */}
       <div className="flex items-center gap-1 sm:gap-3 min-w-0 shrink">
         <button
@@ -206,7 +214,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               onOpenMobileMenu();
             }
           }}
-          className={`w-9 h-9 sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] items-center justify-center transition cursor-pointer shrink-0 ${
+          className={`min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] items-center justify-center transition cursor-pointer shrink-0 ${
             isFullScreenSection ? 'flex' : 'flex md:hidden'
           }`}
           aria-label="Open navigation menu"
@@ -222,7 +230,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               audioManager.playUiClick('soft');
               onBack();
             }}
-            className="h-9 px-2 sm:min-h-[44px] sm:px-3 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-2 sm:px-3 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
             title="Go back"
             aria-label="Go back"
           >
@@ -238,11 +246,15 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             audioManager.playUiClick('soft');
             onNavigate('/');
           }}
-          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-0 text-left focus-visible:outline-none whitespace-nowrap min-h-[36px] sm:min-h-[44px]"
+          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-0 text-left focus-visible:outline-none whitespace-nowrap min-h-[44px]"
           title="BandSprint Home"
         >
           <BandSprintMark size={32} />
-          <span className="font-display font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tracking-tight text-sm sm:text-base lg:text-lg whitespace-nowrap">
+          <span
+            className={`font-display font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tracking-tight text-sm sm:text-base lg:text-lg whitespace-nowrap ${
+              canGoBack ? 'hidden min-[430px]:inline' : ''
+            }`}
+          >
             BandSprint
           </span>
         </button>
@@ -273,7 +285,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             audioManager.playUiClick('soft');
             onOpenSearch();
           }}
-          className="w-9 h-9 sm:w-auto sm:min-w-[44px] sm:min-h-[44px] sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#566664] dark:text-slate-300 transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          className="min-w-[44px] min-h-[44px] sm:w-auto sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#566664] dark:text-slate-300 transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
           title="Search materials (⌘K)"
           aria-label="Search materials"
         >
@@ -287,7 +299,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             toggleTheme();
             audioManager.playUiClick('toggle');
           }}
-          className="w-9 h-9 sm:w-auto sm:min-w-[44px] sm:min-h-[44px] sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          className="min-w-[44px] min-h-[44px] sm:w-auto sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
           title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
@@ -327,7 +339,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               audioManager.playUiClick('soft');
               setShowPwaModal(true);
             }}
-            className="h-9 px-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs hidden lg:flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
+            className="min-h-[44px] px-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs hidden lg:flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
             title="Install BandSprint for Offline Study"
           >
             <Download className="w-3.5 h-3.5" />
@@ -346,9 +358,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 onOpenProfile();
               }
             }}
+            ref={accountButtonRef}
             aria-expanded={showAccountMenu}
             aria-haspopup="menu"
-            className={`relative h-9 px-1.5 sm:min-h-[44px] sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
+            aria-controls="account-menu"
+            className={`relative min-h-[44px] px-1.5 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
               user
                 ? 'bg-white dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/35 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1]'
                 : 'bg-[#0F4C45] text-white border-[#0F4C45]'
@@ -374,6 +388,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
           {showAccountMenu && user && (
             <div
+              id="account-menu"
               role="menu"
               className="absolute right-0 mt-2 w-60 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/40 shadow-lg py-2 z-50"
             >
@@ -397,7 +412,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     setShowAccountMenu(false);
                     onOpenProfile();
                   }}
-                  className="w-full px-4 py-2.5 text-left text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#0B1514] flex items-center gap-2.5 transition cursor-pointer"
+                  className="w-full min-h-[44px] px-4 py-2.5 text-left text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#0B1514] flex items-center gap-2.5 transition cursor-pointer"
                 >
                   <UserIcon className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
                   <span>Profile &amp; Settings</span>
@@ -409,7 +424,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     setShowAccountMenu(false);
                     onNavigate('/learn/diagnostic');
                   }}
-                  className="w-full px-4 py-2.5 text-left text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#0B1514] flex items-center gap-2.5 transition cursor-pointer"
+                  className="w-full min-h-[44px] px-4 py-2.5 text-left text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#0B1514] flex items-center gap-2.5 transition cursor-pointer"
                 >
                   <Target className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
                   <span>10-Minute Diagnostic</span>
@@ -425,7 +440,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                       setShowAccountMenu(false);
                       onSignOut();
                     }}
-                    className="w-full px-4 py-2.5 text-left text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2.5 transition cursor-pointer"
+                    className="w-full min-h-[44px] px-4 py-2.5 text-left text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2.5 transition cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
                     <span>Sign Out</span>
@@ -443,6 +458,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         onInstall={promptInstall}
         isInstallable={isInstallable}
         isInstalled={isInstalled}
+        isIOS={isIOS}
       />
     </header>
   );

@@ -3,6 +3,7 @@ import type {
   BarnabyFelineBehavior,
 } from '../../types/barnaby';
 import type { BarnabyBadgeCssClass } from '../../utils/barnabyBadgeAnimations';
+import { placeBubble, readSafeAreaInsets } from '../../utils/barnabyPosition';
 
 export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v3';
 export const SESSION_DISMISSED_STORAGE_KEY = 'bandsprint_barnaby_session_dismissed_v1';
@@ -292,7 +293,10 @@ export function readBubbleOffsetPreference(): { dx: number; dy: number } {
       Number.isFinite(parsed.dx) &&
       Number.isFinite(parsed.dy)
     ) {
-      return { dx: Math.round(parsed.dx), dy: Math.round(parsed.dy) };
+      return {
+        dx: Math.max(-480, Math.min(480, Math.round(parsed.dx))),
+        dy: Math.max(-480, Math.min(480, Math.round(parsed.dy))),
+      };
     }
     return { dx: 0, dy: 0 };
   } catch {
@@ -334,30 +338,22 @@ export function computeSafeOverlayScreenPosition(params: {
     dragDy = 0,
     minTop = 72,
   } = params;
-
-  const isMobile = viewportWidth < 768;
-  const edgeMargin = isMobile ? 10 : 12;
-  const bottomClearance = isMobile ? 76 : 12;
-  const gap = 10;
-
-  const maxX = Math.max(edgeMargin, viewportWidth - overlayWidth - edgeMargin);
-  const maxY = Math.max(minTop, viewportHeight - overlayHeight - bottomClearance);
-
-  const alignLeft = anchorX + anchorSize / 2 < viewportWidth / 2;
-  const baseX = alignLeft ? anchorX : anchorX + anchorSize - overlayWidth;
-
-  const fitsAbove = anchorY - overlayHeight - gap >= minTop;
-  const fitsBelow = anchorY + anchorSize + overlayHeight + gap <= viewportHeight - bottomClearance;
-  const baseY = fitsAbove
-    ? anchorY - overlayHeight - gap
-    : fitsBelow
-    ? anchorY + anchorSize + gap
-    : Math.max(minTop, anchorY - overlayHeight - gap);
-
-  const x = Math.round(Math.max(edgeMargin, Math.min(maxX, baseX + dragDx)));
-  const y = Math.round(Math.max(minTop, Math.min(maxY, baseY + dragDy)));
-
-  return { x, y };
+  const placed = placeBubble({
+    anchor: {
+      left: anchorX,
+      top: anchorY,
+      right: anchorX + anchorSize,
+      bottom: anchorY + anchorSize,
+    },
+    bubble: { width: overlayWidth, height: overlayHeight },
+    viewport: { width: viewportWidth, height: viewportHeight },
+    insets: readSafeAreaInsets(),
+    dragOffset: { x: dragDx, y: dragDy },
+    minTop,
+    preferredMaxWidth: overlayWidth,
+    bottomClearance: viewportWidth < 768 ? 76 : 12,
+  });
+  return { x: placed.x, y: placed.y };
 }
 
 export function computeSafePatrolBounds(dragDx: number, dragDy: number): {

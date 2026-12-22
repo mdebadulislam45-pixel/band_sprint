@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   X,
   Home,
@@ -53,23 +53,48 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
 }) => {
   const { resolvedTheme, toggleTheme } = useTheme();
 
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const openedAtPageRef = useRef<string | null>(null);
+
   useEffect(() => {
+    if (!isOpen) return;
+    openedAtPageRef.current = currentPage;
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Restore whatever scroll lock was there before (e.g. an open modal),
+    // instead of blindly clearing body overflow.
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
+      if (e.key === 'Escape') {
+        onCloseRef.current();
       }
     };
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    } else {
-      document.body.style.overflow = '';
-    }
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus();
     };
-  }, [isOpen, onClose]);
+    // currentPage is captured at open time only; route changes are handled
+    // by the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // Close if the route changes while open (bottom nav, back button, deep
+  // link) so the drawer never floats over a page it did not navigate to.
+  useEffect(() => {
+    if (
+      isOpen &&
+      openedAtPageRef.current !== null &&
+      currentPage !== openedAtPageRef.current
+    ) {
+      onCloseRef.current();
+    }
+  }, [isOpen, currentPage]);
 
   // Five top-level destinations only (Phase B1) — same IA as desktop/bottom nav.
   const navItems: Array<{
@@ -127,6 +152,8 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
             exit={{ x: '-100%' }}
             transition={{ duration: 0.26, ease: EASE_EDITORIAL }}
             data-testid="mobile-sidebar-drawer"
+            role="dialog"
+            aria-modal="true"
             className="relative w-80 max-w-[85vw] h-dvh bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] shadow-2xl flex flex-col justify-between overflow-hidden z-10 border-r border-[#D3DDDA] dark:border-[#1E3330] select-none"
             aria-label="Mobile Navigation Menu"
           >
@@ -139,7 +166,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                     onNavigate('/');
                     onClose();
                   }}
-                  className="flex items-center gap-2 cursor-pointer text-left"
+                  className="flex min-h-[44px] items-center gap-2 cursor-pointer text-left min-w-0"
                 >
                   <BandSprintLogo variant="symbol" size="sm" />
                   <div className="flex flex-col leading-none">
@@ -153,12 +180,13 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                 </button>
 
                 <button
+                  ref={closeButtonRef}
                   type="button"
                   onClick={() => {
                     audioManager.playUiClick('soft');
                     onClose();
                   }}
-                  className="w-8 h-8 rounded-lg bg-[#EEF3F1] hover:bg-[#E1ECE9] dark:bg-[#11201E] dark:hover:bg-[#182C29] text-[#546B68] dark:text-[#96B0AC] flex items-center justify-center transition cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] rounded-lg bg-[#EEF3F1] hover:bg-[#E1ECE9] dark:bg-[#11201E] dark:hover:bg-[#182C29] text-[#546B68] dark:text-[#96B0AC] flex items-center justify-center transition cursor-pointer"
                   aria-label="Close navigation menu"
                 >
                   <X className="w-4 h-4" />
@@ -173,7 +201,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                     onNavigate('/profile');
                     onClose();
                   }}
-                  className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
+                  className="flex min-h-[44px] items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
                 >
                   <div className="w-8 h-8 rounded-lg bg-[#0F4C45] text-white font-bold text-xs flex items-center justify-center shrink-0">
                     {sanitizedName.slice(0, 1).toUpperCase()}
@@ -201,7 +229,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                     onOpenBandModal();
                     onClose();
                   }}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[11px] font-bold text-[#0F4C45] dark:text-[#4DB6A4] hover:border-[#0F4C45] transition cursor-pointer shrink-0"
+                  className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[11px] font-bold text-[#0F4C45] dark:text-[#4DB6A4] hover:border-[#0F4C45] transition cursor-pointer shrink-0"
                   title="Edit Target Band & Exam Date"
                 >
                   Band {targetBand}
@@ -213,7 +241,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleModeSwitch('Academic')}
-                  className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer min-h-[36px] ${
+                  className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer min-h-[44px] ${
                     examMode === 'Academic'
                       ? 'bg-white dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#4DB6A4] shadow-xs'
                       : 'text-[#546B68] dark:text-[#96B0AC]'
@@ -225,7 +253,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleModeSwitch('General Training')}
-                  className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer min-h-[36px] ${
+                  className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer min-h-[44px] ${
                     examMode === 'General Training'
                       ? 'bg-white dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#4DB6A4] shadow-xs'
                       : 'text-[#546B68] dark:text-[#96B0AC]'
@@ -251,7 +279,8 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                     const isActive =
                       item.route === '/'
                         ? currentPage === '/' || currentPage === '/home'
-                        : currentPage === item.route;
+                        : currentPage === item.route ||
+                          currentPage.startsWith(`${item.route}/`);
 
                     return (
                       <motion.button
@@ -269,7 +298,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                         }}
                         onMouseEnter={() => prefetchRoute(item.route)}
                         onFocus={() => prefetchRoute(item.route)}
-                        className={`relative w-full px-3 py-2.5 rounded-xl text-left transition-colors flex items-center gap-3 min-h-[42px] cursor-pointer overflow-hidden ${
+                        className={`relative w-full px-3 py-2.5 rounded-xl text-left transition-colors flex items-center gap-3 min-h-[44px] cursor-pointer overflow-hidden ${
                           isActive
                             ? 'text-white font-semibold'
                             : 'text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#11201E] font-medium'
@@ -352,7 +381,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                   toggleTheme();
                   audioManager.playUiClick('toggle');
                 }}
-                className="w-full px-3 py-2.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] text-[#0E1F1E] dark:text-[#EEF3F1] text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer min-h-[40px]"
+                className="w-full px-3 py-2.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] text-[#0E1F1E] dark:text-[#EEF3F1] text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer min-h-[44px]"
               >
                 <div className="flex items-center gap-2">
                   {resolvedTheme === 'dark' ? (
@@ -375,7 +404,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                     onClose();
                     onSignOut();
                   }}
-                  className="w-full px-3 py-2.5 rounded-lg bg-[#FDF2F2] hover:bg-[#FCE4E4] dark:bg-rose-950/35 dark:hover:bg-rose-950/55 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer min-h-[40px]"
+                  className="w-full px-3 py-2.5 rounded-lg bg-[#FDF2F2] hover:bg-[#FCE4E4] dark:bg-rose-950/35 dark:hover:bg-rose-950/55 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer min-h-[44px]"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>

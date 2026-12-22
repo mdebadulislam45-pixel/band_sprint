@@ -1,3 +1,4 @@
+import { getBarnabyFootprint } from '../utils/barnabyPosition';
 /**
  * Barnaby Roam Engine — Lightweight Spatial Intelligence, Obstacle Avoidance & Event Bus
  *
@@ -93,13 +94,9 @@ export function dispatchBarnabyEvent(
  * Expressive enough to read as a living companion without obscuring interface controls.
  */
 export function getBarnabySize(viewportWidth: number): BarnabySize {
-  if (viewportWidth < 640) {
-    return { width: 76, height: 84 };
-  }
-  if (viewportWidth < 1024) {
-    return { width: 88, height: 96 };
-  }
-  return { width: 96, height: 106 };
+  // Single footprint model shared with rendering/clamping (character +
+  // utility strip) so roaming never parks him half off-screen.
+  return getBarnabyFootprint(viewportWidth);
 }
 
 /**

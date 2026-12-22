@@ -91,7 +91,7 @@ export const DIDStreamingExaminerVideo: React.FC<DIDStreamingExaminerVideoProps>
     }
 
     setStreamStatus('connecting');
-    onStreamStatusChange?.('connecting', 'Connecting D-ID WebRTC stream...');
+    onStreamStatusChange?.('connecting', 'Connecting live video examiner...');
 
     const success = await didStreamService.startStream(
       videoRef.current,
@@ -182,13 +182,13 @@ export const DIDStreamingExaminerVideo: React.FC<DIDStreamingExaminerVideoProps>
               {streamStatus !== 'connected' && (
                 <div className="flex flex-col items-center justify-center gap-3 p-6 text-center text-slate-300">
                   <div className="w-10 h-10 rounded-full border-2 border-blue-400 border-t-transparent animate-spin" />
-                  <div className="text-sm font-semibold text-white">Connecting D-ID WebRTC Stream...</div>
+                  <div className="text-sm font-semibold text-white">Connecting live video examiner...</div>
                   <button
                     type="button"
                     onClick={() => setVisualMode('cute_chubby')}
                     className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition cursor-pointer shadow-md"
                   >
-                    Switch to Cute Chubby Examiner
+                    Switch to illustrated examiner
                   </button>
                 </div>
               )}
@@ -218,7 +218,7 @@ export const DIDStreamingExaminerVideo: React.FC<DIDStreamingExaminerVideoProps>
               }`}
             >
               <Video className="w-3 h-3 text-indigo-300" />
-              <span>{visualMode === 'webrtc' ? 'D-ID Live Active' : 'Enable D-ID'}</span>
+              <span>{visualMode === 'webrtc' ? 'Live video on' : 'Live video examiner'}</span>
             </button>
           </div>
         )}

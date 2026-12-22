@@ -23,7 +23,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-8">
       <a
         href="#top"
-        className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg py-1 ${focusRing}`}
+        className={`inline-flex min-h-[44px] items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg py-1 ${focusRing}`}
         aria-label="BandSprint Home"
       >
         <BandSprintMark size={30} />
@@ -34,7 +34,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
 
       <nav
         aria-label="Primary Navigation"
-        className="hidden md:flex items-center gap-7 text-sm font-medium text-[#566664]"
+        className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#566664]"
       >
         <a
           href="#practice"
@@ -68,25 +68,25 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         </a>
       </nav>
 
-      <div className="hidden md:flex items-center gap-2.5 shrink-0">
+      <div className="hidden lg:flex items-center gap-2.5 shrink-0">
         <button
           type="button"
           onClick={() => onSignIn('/')}
-          className={`min-h-[42px] px-4 py-2 rounded-xl border border-[#D3DDDA] bg-white hover:bg-[#EEF3F1] text-[#0E1F1E] text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
+          className={`min-h-[44px] px-4 py-2 rounded-xl border border-[#D3DDDA] bg-white hover:bg-[#EEF3F1] text-[#0E1F1E] text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
         >
           Log in
         </button>
         <button
           type="button"
           onClick={() => onStartFree('/learn/diagnostic')}
-          className={`min-h-[42px] px-5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
+          className={`min-h-[44px] px-5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
         >
           <span>Start free diagnostic</span>
           <ArrowRight className="w-4 h-4 shrink-0" />
         </button>
       </div>
 
-      <div className="flex md:hidden items-center gap-2 shrink-0">
+      <div className="flex lg:hidden items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={() => onSignIn('/')}
@@ -111,7 +111,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
       <nav
         id="mobile-nav-drawer"
         aria-label="Mobile Navigation"
-        className="md:hidden border-t border-[#D3DDDA] bg-white px-4 pt-3 pb-5 space-y-3"
+        className="lg:hidden border-t border-[#D3DDDA] bg-white px-4 pt-3 pb-5 space-y-3"
       >
         <div className="grid grid-cols-1 gap-1">
           {[
@@ -133,7 +133,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
             </a>
           ))}
         </div>
-        <div className="pt-2 border-t border-[#D3DDDA] grid grid-cols-2 gap-2.5">
+        <div className="pt-2 border-t border-[#D3DDDA] grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => onSignIn('/')}

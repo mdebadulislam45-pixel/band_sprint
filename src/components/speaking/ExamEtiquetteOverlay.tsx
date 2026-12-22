@@ -132,7 +132,7 @@ export const ExamEtiquetteOverlay: React.FC<ExamEtiquetteOverlayProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 id="etiquette-title" className="text-base sm:text-lg font-black text-white tracking-tight">
-                  Official Exam Etiquette & Posture Guide
+                  Exam-day etiquette & posture guide
                 </h2>
                 <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-[10px] font-bold text-cyan-300">
                   Practice Video-Call Standards

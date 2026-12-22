@@ -197,13 +197,19 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
       if (!recognitionRef.current) {
         recognitionRef.current = new SpeechRecognitionService();
       }
-      setIsSpeakingRecording(true);
-      recognitionRef.current.startListening({
+      const started = recognitionRef.current.startListening({
         onInterimResult: (text: string) => {
           setSpokenTranscript(text);
         },
         onFinalResult: (text: string) => {
           setSpokenTranscript(text);
+        },
+        onError: (message: string) => {
+          setIsSpeakingRecording(false);
+          onShowToast(message);
+        },
+        onRecordingError: (message: string) => {
+          onShowToast(message);
         },
         onStatusChange: (status) => {
           if (status === 'stopped' || status === 'error') {
@@ -211,9 +217,10 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
           }
         }
       });
+      setIsSpeakingRecording(started);
     } catch {
       setIsSpeakingRecording(false);
-      onShowToast('Microphone initialising... Tap record when ready.');
+      onShowToast('Microphone could not be started. Check your microphone and browser permissions.');
     }
   };
 
@@ -253,11 +260,10 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
     if (hasComplex && wordCount >= 100) gra = 7.5;
     else if (hasComplex) gra = 7.0;
 
-    // Pronunciation
-    let pr = 7.0;
-    if (wordCount >= 120) pr = 7.5;
+    // Pronunciation cannot be assessed from a transcript — never invent it.
+    const pr: number | null = null;
 
-    const overall = Math.round(((fc + lr + gra + pr) / 4) * 2) / 2;
+    const overall = Math.round(((fc + lr + gra) / 3) * 2) / 2;
     return { fc, lr, gra, pr, overall };
   };
 
@@ -274,12 +280,12 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-                Speaking Part 2 · Official Long Turn Simulator
+                Speaking Part 2 · Long Turn Practice
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {stepMode === 'prep' && 'Step 1: 60-Second Note-Taking & Brainstorming'}
                 {stepMode === 'speaking' && 'Step 2: 2-Minute Continuous Speech Recording'}
-                {stepMode === 'evaluation' && 'Step 3: Practice Band 9 Diagnostic Feedback'}
+                {stepMode === 'evaluation' && 'Step 3: Rough transcript-based practice estimate (not an assessed band)'}
               </p>
             </div>
           </div>
@@ -535,7 +541,7 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
               </div>
 
               <div className="text-right">
-                <span className="text-xs font-bold text-amber-300 uppercase">Estimated Band</span>
+                <span className="text-xs font-bold text-amber-300 uppercase">Rough practice estimate*</span>
                 <div className="text-4xl font-mono font-black text-amber-300">
                   {criteria.overall.toFixed(1)}
                 </div>
@@ -564,8 +570,8 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
 
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1">
                 <div className="text-[11px] font-bold text-slate-500">Pronunciation</div>
-                <div className="text-xl font-mono font-black text-amber-600 dark:text-amber-400">Band {criteria.pr.toFixed(1)}</div>
-                <p className="text-[10px] text-slate-500">Intonation rhythm & phoneme stress.</p>
+                <div className="text-xl font-mono font-black text-amber-600 dark:text-amber-400">Not assessed</div>
+                <p className="text-[10px] text-slate-500">Pronunciation needs recorded-audio evaluation — a transcript cannot score it.</p>
               </div>
             </div>
 
