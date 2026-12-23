@@ -14,6 +14,7 @@ import {
   Crown
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
+import { ALL_FEATURES_FREE } from '../../config/accessPolicy';
 import {
   fetchPlans,
   startCheckout,
@@ -51,7 +52,8 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  // Everything is free for now: no plan sales UI while the flag is on.
+  if (ALL_FEATURES_FREE || !isOpen) return null;
 
   const handleSelectUpgrade = async (planId: 'pro' | 'master') => {
     soundManager.playBeep(650, 0.05);

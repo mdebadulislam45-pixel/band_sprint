@@ -4,11 +4,9 @@ import {
   BookOpen,
   Mic,
   PenTool,
-  Award,
   FileText,
   LucideIcon,
   Play,
-  Settings2,
   ArrowRight,
   Zap,
   RotateCcw
@@ -57,15 +55,6 @@ interface PracticePageProps {
 }
 
 const EXAM_AND_DRILL_ROOMS: PracticeItem[] = [
-  {
-    id: 'mock-tests',
-    path: '/practice/mock-tests',
-    title: 'Full Mock Tests',
-    shortName: 'Mock Tests',
-    description: '5 full-length timed CD-IELTS practice sets with 40 Listening & 40 Reading items.',
-    icon: Award,
-    meta: '5 Full Sets'
-  },
   {
     id: 'question-bank',
     path: '/practice/question-bank',
@@ -263,7 +252,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
               Mock tests when you're ready. Practice when you're learning.
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed">
-              Every skill has two separate modes: a strict CD Exam Mock Test that mirrors test day, and untimed Practice with learning aids. Pick the one that fits today.
+              Pick a skill below, or sit a full mock when you want a test-day run.
             </p>
           </div>
 
@@ -295,17 +284,6 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
               <span>Practice a Skill</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                audioManager.playUiClick('soft');
-                setIsSetupOpen(true);
-              }}
-              className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Settings2 className="w-4 h-4 text-[#F4A62A]" />
-              <span>Edit Setup</span>
-            </button>
           </div>
         </div>
 
@@ -409,7 +387,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
             audioManager.playUiClick('check');
             setIsQuickDrillOpen(true);
           }}
-          className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] dark:hover:bg-[#172C29] border border-[#D3DDDA] dark:border-[#1F8A70]/35 hover:border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center justify-center gap-2 transition-[transform,background-color,border-color] duration-150 active:scale-[0.985] cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] dark:hover:bg-[#172C29] border border-[#D3DDDA] dark:border-[#1F8A70]/35 hover:border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center justify-center gap-2 transition-[transform,background-color,border-color] duration-150 active:scale-[0.985] cursor-pointer whitespace-nowrap shrink-0"
         >
           <Zap className="w-4 h-4 text-[#F4A62A]" />
           <span>5-Min Smart Warm-Up (+25 XP)</span>
@@ -487,7 +465,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   <Headphones className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
-                  2 Separate Modes
+                  40 questions
                 </span>
               </div>
 
@@ -496,7 +474,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Listening
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  CD Exam Mock Test or untimed Practice with replay and captions.
+                  4 sections, 40 questions: form completion, maps, and multiple choice.
                 </p>
               </div>
             </div>
@@ -509,7 +487,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   audioManager.playUiClick('check');
                   onNavigate('/practice/listening/exam');
                 }}
-                className="w-full px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
               >
                 <span>CD Exam Mock Test</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -522,7 +500,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   audioManager.playUiClick('soft');
                   onNavigate('/practice/listening/practice');
                 }}
-                className="w-full px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
               >
                 <span>Practice</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -541,7 +519,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
-                  2 Separate Modes
+                  40 questions
                 </span>
               </div>
 
@@ -550,7 +528,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Reading
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  CD Exam Mock Test or untimed Practice with explanations.
+                  3 passages, 40 questions: True/False/Not Given, headings, and matching.
                 </p>
               </div>
             </div>
@@ -563,7 +541,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   audioManager.playUiClick('check');
                   onNavigate('/practice/reading/exam');
                 }}
-                className="w-full px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
               >
                 <span>CD Exam Mock Test</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -576,7 +554,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   audioManager.playUiClick('soft');
                   onNavigate('/practice/reading/practice');
                 }}
-                className="w-full px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
               >
                 <span>Practice</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -595,7 +573,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   <PenTool className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
-                  2 Separate Modes
+                  Task 1 &amp; 2
                 </span>
               </div>
 
@@ -604,7 +582,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Writing
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  60-minute Task 1 &amp; 2 CD Exam Mock Test or untimed Writing Practice.
+                  Task 1 and Task 2 essays with marking-criteria feedback.
                 </p>
               </div>
             </div>
@@ -617,7 +595,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   audioManager.playUiClick('check');
                   onNavigate('/practice/writing/exam');
                 }}
-                className="w-full px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
               >
                 <span>CD Exam Mock Test</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -630,7 +608,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   audioManager.playUiClick('soft');
                   onNavigate('/practice/writing/practice');
                 }}
-                className="w-full px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
               >
                 <span>Practice</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -649,7 +627,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   <Mic className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
-                  2 Separate Modes
+                  Parts 1–3
                 </span>
               </div>
 
@@ -658,7 +636,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   Speaking
                 </h3>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-                  Real Speaking is face-to-face with a human examiner. Choose Practice Simulation or untimed Practice.
+                  Parts 1–3 with a voice examiner. Real Speaking is face-to-face with a human examiner.
                 </p>
               </div>
             </div>
@@ -671,7 +649,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   audioManager.playUiClick('check');
                   onNavigate('/practice/speaking/exam');
                 }}
-                className="w-full px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition"
               >
                 <span>CD Exam Mock Test</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -684,7 +662,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   audioManager.playUiClick('soft');
                   onNavigate('/practice/speaking/practice');
                 }}
-                className="w-full px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
               >
                 <span>Practice</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -694,14 +672,14 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
         </div>
       </section>
 
-      {/* Section 2: Full mock tests and question bank */}
+      {/* Section 2: Question bank (full mock entry is the header CTA) */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
-            Full Mock Tests &amp; Question Bank
+            Question Bank
           </h2>
           <span className="text-xs text-[#566664] dark:text-slate-400">
-            Full sittings and topic drills
+            Topic drills by skill, question type, and topic
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

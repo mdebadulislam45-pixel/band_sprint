@@ -40,6 +40,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
     return 14;
   });
   const [activeDay, setActiveDay] = useState<number>(1);
+  const [showAllDays, setShowAllDays] = useState(false);
   const [userPickedTrack, setUserPickedTrack] = useState(false);
 
   // Re-derive the default track when the exam countdown arrives/changes,
@@ -84,7 +85,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
         <div className="space-y-0.5">
           <div className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[#0F4C45] dark:text-[#F4A62A] inline-flex items-center gap-1.5">
             <Compass className="w-3.5 h-3.5" />
-            <span>Guided Daily Roadmap · Zero Overwhelm</span>
+            <span>Your study roadmap</span>
           </div>
           <h3 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
             {trackDays}-Day Path to Band {targetBand.toFixed(1)}
@@ -103,8 +104,9 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
                 setUserPickedTrack(true);
                 setTrackDays(days);
                 setActiveDay(1);
+                setShowAllDays(false);
               }}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0 transition ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0 transition ${
                 trackDays === days
                   ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                   : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#566664] dark:text-slate-300 border-[#D3DDDA] dark:border-[#1F8A70]/30'
@@ -132,9 +134,16 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
         </div>
       </div>
 
-      {/* Scrollable Day Strip */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-        {plan.map((d) => {
+      {/* Day strip: current week by default, expand for the full track */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(showAllDays
+          ? plan
+          : plan.filter(
+              (d) =>
+                d.dayNumber >= Math.floor((dayPlan.dayNumber - 1) / 7) * 7 + 1 &&
+                d.dayNumber <= Math.floor((dayPlan.dayNumber - 1) / 7) * 7 + 7
+            )
+        ).map((d) => {
           const allDone = d.tasks.every((t) => completedSet.has(t.id));
           const active = d.dayNumber === dayPlan.dayNumber;
           return (
@@ -142,7 +151,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
               key={d.dayNumber}
               type="button"
               onClick={() => setActiveDay(d.dayNumber)}
-              className={`min-w-[54px] min-h-[38px] px-2.5 py-1 rounded-lg border font-mono text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition tabular-nums ${
+              className={`min-w-[54px] min-h-[44px] px-2.5 py-1 rounded-lg border font-mono text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition tabular-nums ${
                 active
                   ? 'bg-[#F4A62A] border-[#F4A62A] text-[#0E1F1E]'
                   : allDone
@@ -154,6 +163,18 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
             </button>
           );
         })}
+        {plan.length > 7 && (
+          <button
+            type="button"
+            onClick={() => setShowAllDays((v) => !v)}
+            aria-expanded={showAllDays}
+            className="min-h-[44px] px-3 py-1 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7] cursor-pointer whitespace-nowrap"
+          >
+            {showAllDays
+              ? 'Show current week'
+              : `Show all ${plan.length} days`}
+          </button>
+        )}
       </div>
 
       {/* Active Day Checklist */}
@@ -211,7 +232,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
                     <button
                       type="button"
                       onClick={() => onNavigate(task.route)}
-                      className="min-h-[34px] px-3 py-1 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/35 hover:border-[#0F4C45] text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                      className="min-h-[44px] px-3 py-1 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/35 hover:border-[#0F4C45] text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
                     >
                       <span>Open</span>
                       <ArrowRight className="w-3 h-3" />

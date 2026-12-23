@@ -43,10 +43,11 @@ describe('Phase B4 — landing one primary CTA, honest diagnostic claim', () => 
       landing,
       /Create a free account, then take a real 10-minute diagnostic/
     );
-    // Pricing transparency and disclaimer preserved.
-    assert.match(landing, /Candidate Free/);
-    assert.match(landing, /Sprint Premium/);
-    assert.match(landing, /Sprint Master/);
+    // Phase F: everything free for now — no tier sales on the landing.
+    assert.match(landing, /Everything is free right now/);
+    assert.doesNotMatch(landing, /Sprint Premium/);
+    assert.doesNotMatch(landing, /Sprint Master/);
+    assert.doesNotMatch(landing, /৳150|৳300/);
     assert.match(landing, /not affiliated with Cambridge, British Council, or IDP/);
     assert.match(landing, /Free — no card needed/);
   });

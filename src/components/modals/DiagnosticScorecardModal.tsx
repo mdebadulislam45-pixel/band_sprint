@@ -132,7 +132,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
       onShowToast?.('Complete at least one evaluated test to share your verified scorecard!');
       return;
     }
-    const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://bandsprint.app';
+    const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://band-sprint.onrender.com';
     const text = `🎯 I just completed my IELTS Diagnostic Assessment on BandSprint and scored a predicted Band ${scores.overall.toFixed(1)} (${getCefrLevel(scores.overall)})! Test your IELTS skills for free at ${appOrigin}`;
     if (navigator.share) {
       try {
@@ -333,7 +333,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
 
             <div className="flex items-center gap-1 font-mono text-[9px] text-slate-400">
               <QrCode className="w-3.5 h-3.5 text-slate-500" />
-              <span>{(typeof window !== 'undefined' ? window.location.origin : 'https://bandsprint.app')}/verify/{candidateId}</span>
+              <span>{(typeof window !== 'undefined' ? window.location.origin : 'https://band-sprint.onrender.com')}/verify/{candidateId}</span>
             </div>
           </div>
         </div>

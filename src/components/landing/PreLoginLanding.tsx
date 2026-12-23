@@ -723,125 +723,57 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
         </section>
 
         {/* =====================================================================
-            6. TRANSPARENT PLANS & INDEPENDENT NOTICE
+            6. FREE FOR NOW — EVERYTHING UNLOCKED
         ===================================================================== */}
         <section id="pricing" className="py-16 sm:py-24 border-t border-[#D3DDDA] bg-white">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-semibold text-[#0F4C45]">Transparent access</p>
               <h2 className="font-display text-2xl sm:text-4xl font-bold text-[#0E1F1E] tracking-tight">
-                Start free — upgrade only for high-volume AI evaluations
+                Everything is free right now
               </h2>
               <p className="text-sm sm:text-base text-[#566664] leading-relaxed">
-                Every account begins on Candidate Free with no card required.
+                No tiers, no card, no payment. Every account gets all features
+                unlocked. Paid plans may come later — if they do, pricing will
+                be announced here before anything is charged.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Plan 1: Candidate Free */}
-              <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#D3DDDA] flex flex-col justify-between gap-6">
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-xs font-medium text-[#566664]">For self-paced preparation</p>
-                    <h3 className="font-display text-xl font-bold text-[#0E1F1E] mt-1">Candidate Free</h3>
-                  </div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-3xl font-bold text-[#0E1F1E] tabular-nums">৳0</span>
-                    <span className="text-xs text-[#566664]">BDT · No card required</span>
-                  </div>
-                  <ul className="space-y-2.5 pt-3 border-t border-[#EEF3F1] text-sm text-[#0E1F1E]">
-                    {[
-                      '10-minute 4-skill diagnostic & personal study plan',
-                      '5 full original mock tests (Listening & Reading)',
-                      'Full Learn library (Vocabulary, Grammar, Idioms, বাংলা Guide)',
-                      '2 AI Speaking evaluations per day',
-                      '1 AI Writing evaluation per day'
-                    ].map((feat) => (
-                      <li key={feat} className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#0F4C45] shrink-0 mt-0.5" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
+            <div className="p-6 sm:p-8 rounded-2xl bg-[#0F4C45] text-white border border-[#0F4C45] flex flex-col lg:flex-row lg:items-center gap-8">
+              <div className="space-y-4 lg:max-w-md shrink-0">
+                <div>
+                  <p className="text-xs font-medium text-[#F4A62A]">Free — no card needed</p>
+                  <h3 className="font-display text-xl font-bold text-white mt-1">Candidate Free — everything included</h3>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-mono text-3xl font-bold text-white tabular-nums">৳0</span>
+                  <span className="text-xs text-[#EEF3F1]/80">BDT · all features unlocked</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleStartFreeClick('/learn/diagnostic')}
-                  className={`relative z-10 min-h-[48px] w-full rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors cursor-pointer ${focusRing}`}
+                  className={`relative z-10 min-h-[48px] w-full lg:w-auto lg:px-8 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] text-sm font-bold transition-colors cursor-pointer ${focusRing}`}
                 >
                   Start free diagnostic
                 </button>
               </div>
-
-              {/* Plan 2: Sprint Premium */}
-              <div className="p-6 sm:p-7 rounded-2xl bg-[#0F4C45] text-white border border-[#0F4C45] flex flex-col justify-between gap-6">
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-xs font-medium text-[#F4A62A]">For active daily practice</p>
-                    <h3 className="font-display text-xl font-bold text-white mt-1">Sprint Premium</h3>
-                  </div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-3xl font-bold text-white tabular-nums">৳150</span>
-                    <span className="text-xs text-[#EEF3F1]/80">BDT / month · or ৳1,500 / year</span>
-                  </div>
-                  <ul className="space-y-2.5 pt-3 border-t border-white/15 text-sm text-[#EEF3F1]">
-                    {[
-                      'Everything in Candidate Free',
-                      'Interactive 1-on-1 British Voice Examiner sessions',
-                      'Up to 100 Speaking & 50 Writing evaluations per day',
-                      'Task 1 & Task 2 deep rubric breakdowns',
-                      'Band 9 model essay & speaking reference library'
-                    ].map((feat) => (
-                      <li key={feat} className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#F4A62A] shrink-0 mt-0.5" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleStartFreeClick('/')}
-                  className={`min-h-[48px] w-full rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] text-sm font-bold transition-colors cursor-pointer ${focusRing}`}
-                >
-                  Start free, upgrade anytime
-                </button>
-              </div>
-
-              {/* Plan 3: Sprint Master */}
-              <div className="p-6 sm:p-7 rounded-2xl bg-white border border-[#D3DDDA] flex flex-col justify-between gap-6">
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-xs font-medium text-[#566664]">For intensive exam sprint</p>
-                    <h3 className="font-display text-xl font-bold text-[#0E1F1E] mt-1">Sprint Master</h3>
-                  </div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-3xl font-bold text-[#0E1F1E] tabular-nums">৳300</span>
-                    <span className="text-xs text-[#566664]">BDT / month · or ৳3,000 / year</span>
-                  </div>
-                  <ul className="space-y-2.5 pt-3 border-t border-[#EEF3F1] text-sm text-[#0E1F1E]">
-                    {[
-                      'Everything in Sprint Premium',
-                      'Unlimited daily Speaking & Writing AI evaluations',
-                      'Full timed exam simulations & diagnostic reports',
-                      'Spaced-repetition Mistake Vault insights',
-                      'Printable practice completion summaries'
-                    ].map((feat) => (
-                      <li key={feat} className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#0F4C45] shrink-0 mt-0.5" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleStartFreeClick('/')}
-                  className={`min-h-[48px] w-full rounded-xl bg-[#EEF3F1] hover:bg-[#D3DDDA] text-[#0E1F1E] text-sm font-semibold transition-colors cursor-pointer ${focusRing}`}
-                >
-                  Create free account first
-                </button>
-              </div>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5 text-sm text-[#EEF3F1]">
+                {[
+                  '10-minute 4-skill diagnostic & personal study plan',
+                  'Full original mock tests (Listening, Reading, Writing, Speaking)',
+                  'Full Learn library (Vocabulary, Grammar, Idioms, বাংলা Guide)',
+                  'AI Speaking evaluations with the British voice examiner',
+                  'AI Writing evaluations with deep rubric breakdowns',
+                  'Band 9 model essay & speaking reference library',
+                  'Spaced-repetition Mistake Vault insights',
+                  'Full timed exam simulations & diagnostic reports'
+                ].map((feat) => (
+                  <li key={feat} className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#F4A62A] shrink-0 mt-0.5" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             {/* Independent Non-Affiliation Disclaimer */}

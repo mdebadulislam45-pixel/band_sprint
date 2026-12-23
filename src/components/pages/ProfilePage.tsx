@@ -58,12 +58,6 @@ import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel'
 import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
 import { OfflineAudioSettingsPanel } from '../common/OfflineAudioSettingsPanel';
-import {
-  fetchPlans,
-  fetchSubscriptionStatus,
-  type ClientPlan,
-  type SubscriptionStatusResponse
-} from '../../services/billingService';
 
 interface ProfilePageProps {
   user?: UserProfile | null;
@@ -104,34 +98,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
   const [showContactModal, setShowContactModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
-  const [billingPlans, setBillingPlans] = useState<ClientPlan[]>([]);
-  const [billingStatus, setBillingStatus] = useState<SubscriptionStatusResponse | null>(null);
-  const [billingLoaded, setBillingLoaded] = useState(false);
-
-  React.useEffect(() => {
-    if (subpage !== 'subscription') return;
-    let cancelled = false;
-    (async () => {
-      const [plansRes, statusRes] = await Promise.all([
-        fetchPlans().catch((): null => null),
-        fetchSubscriptionStatus().catch((): null => null)
-      ]);
-      if (cancelled) return;
-      if (plansRes) {
-        const order = ['free', 'pro', 'master'];
-        setBillingPlans(
-          Object.values(plansRes.plans).sort(
-            (a, b) => order.indexOf(a.id) - order.indexOf(b.id)
-          )
-        );
-      }
-      setBillingStatus(statusRes);
-      setBillingLoaded(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [subpage]);
 
   const effectiveUser: UserProfile = user || {
     id: 'guest_candidate',
@@ -262,11 +228,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       {
         id: 'subscription',
         path: '/profile/subscription',
-        title: 'Subscription & Billing',
-        shortName: 'Subscription',
-        description: 'Manage Sprint Premium plan, redeem promo codes & view active entitlements.',
+        title: 'Free Access',
+        shortName: 'Free Access',
+        description: 'Everything is free right now — all features unlocked, nothing to pay.',
         icon: Crown,
-        badge: 'Sprint Premium',
+        badge: 'Everything free',
         color: 'bg-[#F59E0B]/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
       },
       {
@@ -310,23 +276,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           )}
         </section>
 
-        {/* BandSprint Achievements & Unlockable Badges */}
-        <BandSprintAchievementsPanel
-          user={effectiveUser}
-          mistakeCount={mistakeCount}
-          onShowToast={onShowToast}
-          onNavigate={onNavigate}
-        />
-
-        {/* Recurring Daily BandSprint Browser Notifications */}
-        <DailyReminderSettingsPanel
-          onShowToast={onShowToast}
-          onNavigate={onNavigate}
-          targetBand={safeTargetBand}
-        />
-
-        {/* Multi-Accent & Professional Studio Audio + Offline PWA Study Pack */}
-        <AccentAndVoiceStudioPanel onShowToast={onShowToast} />
+        {/* Achievements: collapsed by default so Profile opens clean */}
+        <details className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35">
+          <summary className="min-h-[52px] px-5 py-3.5 cursor-pointer font-display text-base font-bold text-[#0E1F1E] dark:text-white flex items-center justify-between gap-2">
+            <span>Achievements</span>
+            <span className="text-xs font-semibold text-[#566664] dark:text-slate-400">Tap to view badges</span>
+          </summary>
+          <div className="px-3 pb-3 sm:px-4 sm:pb-4">
+            <BandSprintAchievementsPanel
+              user={effectiveUser}
+              mistakeCount={mistakeCount}
+              onShowToast={onShowToast}
+              onNavigate={onNavigate}
+            />
+          </div>
+        </details>
 
         {/* Grid of Clean BandSprint Hub Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -452,20 +416,32 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </button>
             </div>
 
-            <DailyReminderSettingsPanel
-              onShowToast={onShowToast}
-              onNavigate={onNavigate}
-              targetBand={safeTargetBand}
-            />
+            <details className="rounded-2xl border border-slate-200 dark:border-slate-800" open>
+              <summary className="min-h-[48px] px-4 py-3 cursor-pointer text-sm font-bold text-slate-900 dark:text-white">Study reminders &amp; sound</summary>
+              <div className="px-3 pb-3 space-y-4">
+                <DailyReminderSettingsPanel
+                  onShowToast={onShowToast}
+                  onNavigate={onNavigate}
+                  targetBand={safeTargetBand}
+                />
+                <StreakSoundToggleCard onShowToast={onShowToast} />
+              </div>
+            </details>
 
-            {/* Streak Celebration Sound Effects Toggle */}
-            <StreakSoundToggleCard onShowToast={onShowToast} />
+            <details className="rounded-2xl border border-slate-200 dark:border-slate-800">
+              <summary className="min-h-[48px] px-4 py-3 cursor-pointer text-sm font-bold text-slate-900 dark:text-white">Voice, accent &amp; offline audio</summary>
+              <div className="px-3 pb-3 space-y-4">
+                <AccentAndVoiceStudioPanel onShowToast={onShowToast} />
+                <OfflineAudioSettingsPanel onShowToast={onShowToast} />
+              </div>
+            </details>
 
-            <DataBackupAndSyncCard onShowToast={onShowToast} />
-
-            <AccentAndVoiceStudioPanel onShowToast={onShowToast} />
-
-            <OfflineAudioSettingsPanel onShowToast={onShowToast} />
+            <details className="rounded-2xl border border-slate-200 dark:border-slate-800">
+              <summary className="min-h-[48px] px-4 py-3 cursor-pointer text-sm font-bold text-slate-900 dark:text-white">Data &amp; backup</summary>
+              <div className="px-3 pb-3">
+                <DataBackupAndSyncCard onShowToast={onShowToast} />
+              </div>
+            </details>
 
             {/* Barnaby Companion Visibility Setting */}
             <div className="pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3" data-testid="barnaby-visibility-settings">
@@ -530,103 +506,33 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         )}
 
         {subpage === 'subscription' && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 flex items-center justify-center font-bold">
-                  <Crown className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">Subscription &amp; Plans</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Your current plan and what each tier includes</p>
-                </div>
+          <div className="space-y-5">
+            <div className="flex items-center gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">Everything is free right now</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">All features unlocked for every candidate</p>
               </div>
             </div>
-
-            {!billingLoaded ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400" role="status">
-                Loading your plan…
+            <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                Everything is free right now — all features unlocked. Paid plans may come later; nothing to pay today.
               </p>
-            ) : (
-              <>
-                <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-500/20 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 uppercase">Current Tier</span>
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                      {billingStatus?.subscription?.status
-                        ? billingStatus.subscription.status.charAt(0).toUpperCase() +
-                          billingStatus.subscription.status.slice(1)
-                        : 'Free'}
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                    {billingStatus?.plan
-                      ? `${billingStatus.plan.name} — ৳${billingStatus.plan.priceMonthly}/month`
-                      : 'Candidate Free — ৳0/month'}
-                  </h3>
-                  {billingStatus?.subscription?.currentPeriodEnd ? (
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      Current period ends{' '}
-                      {new Date(billingStatus.subscription.currentPeriodEnd).toLocaleDateString()}
-                      {billingStatus.subscription.cancelAtPeriodEnd
-                        ? ' · will not renew'
-                        : ''}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      {billingStatus
-                        ? 'No paid period on record.'
-                        : 'Sign in to see your verified plan status. Until then this shows the free tier.'}
-                    </p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {billingPlans.map((plan) => {
-                    const isCurrent = billingStatus?.plan?.id === plan.id ||
-                      (!billingStatus && plan.id === 'free');
-                    return (
-                      <div
-                        key={plan.id}
-                        className={`p-5 rounded-2xl border space-y-3 ${
-                          isCurrent
-                            ? 'border-amber-500/60 bg-amber-500/5'
-                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <h3 className="font-bold text-slate-900 dark:text-white">{plan.name}</h3>
-                          {isCurrent && (
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                              Current
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-2xl font-black text-slate-900 dark:text-white">
-                          ৳{plan.priceMonthly}
-                          <span className="text-xs font-semibold text-slate-500">/month</span>
-                        </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{plan.tagline}</p>
-                        <ul className="space-y-1.5">
-                          {plan.features.slice(0, 5).map((feature) => (
-                            <li key={feature} className="text-xs text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                              <span>{feature}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Online payment is not switched on yet, so there is no checkout button here.
-                  To upgrade or ask about a plan, contact support from Help &amp; Support and we
-                  will arrange it with you directly.
-                </p>
-              </>
-            )}
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Mock tests, AI Speaking and Writing evaluations, voice examiner, model answers and every lab are open
+                to you with no card, no trial and no checkout. If paid plans are introduced later, we will tell you
+                clearly before anything changes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/practice')}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm transition cursor-pointer"
+            >
+              Start practising
+            </button>
           </div>
         )}
 

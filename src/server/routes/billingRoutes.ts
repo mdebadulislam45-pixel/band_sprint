@@ -8,6 +8,7 @@ import {
   processStripeWebhookEvent
 } from '../billing.ts';
 import { bkashService } from '../payments/bkashService.ts';
+import { ALL_FEATURES_FREE, FREE_FOR_NOW_MESSAGE } from '../../config/accessPolicy.ts';
 
 export interface BillingRouterDeps {
   extractAuthUser: (req: express.Request) => { user: ServerUser; session: ServerSession } | null;
@@ -23,7 +24,10 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
   router.get('/billing/plans', (_req, res) => {
     res.json({
       plans: SUBSCRIPTION_PLANS,
-      stripeConfigured: isStripeConfigured()
+      stripeConfigured: isStripeConfigured(),
+      // Phase F: everything is free right now; plans are listed for
+      // reference only and nothing is sold.
+      allFeaturesFree: ALL_FEATURES_FREE
     });
   });
 
@@ -35,6 +39,10 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
       const auth = extractAuthUser(req);
       if (!auth) {
         return res.status(401).json({ error: 'Authentication required to initiate subscription checkout.' });
+      }
+
+      if (ALL_FEATURES_FREE) {
+        return res.status(409).json({ error: FREE_FOR_NOW_MESSAGE, allFeaturesFree: true });
       }
 
       const { planId, billingInterval = 'monthly' } = req.body || {};
@@ -122,10 +130,13 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
       subscription,
       plan,
       entitlements: {
-        isPro: subscription.planId === 'pro' || subscription.planId === 'master',
-        isMaster: subscription.planId === 'master',
+        // Phase F: while everything is free, every authenticated user
+        // holds full (master-level) entitlements.
+        isPro: ALL_FEATURES_FREE || subscription.planId === 'pro' || subscription.planId === 'master',
+        isMaster: ALL_FEATURES_FREE || subscription.planId === 'master',
+        allFeaturesFree: ALL_FEATURES_FREE,
         status: subscription.status,
-        limits: plan.limits
+        limits: ALL_FEATURES_FREE ? SUBSCRIPTION_PLANS.master.limits : plan.limits
       }
     });
   });
@@ -187,6 +198,10 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
       return res.status(401).json({ error: 'Authentication required to start a trial.' });
     }
 
+    if (ALL_FEATURES_FREE) {
+      return res.status(409).json({ error: FREE_FOR_NOW_MESSAGE, allFeaturesFree: true });
+    }
+
     const result = serverDb.startUserTrial(auth.user.id);
     if (!result.success) {
       return res.status(400).json({ error: result.error });
@@ -235,6 +250,10 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
     const auth = extractAuthUser(req);
     if (!auth) {
       return res.status(401).json({ error: 'Authentication required to redeem promotional code.' });
+    }
+
+    if (ALL_FEATURES_FREE) {
+      return res.status(409).json({ error: FREE_FOR_NOW_MESSAGE, allFeaturesFree: true });
     }
 
     const now = Date.now();
@@ -290,6 +309,10 @@ export function createBillingRouter(deps: BillingRouterDeps): express.Router {
     const auth = extractAuthUser(req);
     if (!auth) {
       return res.status(401).json({ error: 'Authentication required to create a payment order.' });
+    }
+
+    if (ALL_FEATURES_FREE) {
+      return res.status(409).json({ error: FREE_FOR_NOW_MESSAGE, allFeaturesFree: true });
     }
 
     const { planId = 'pro', billingInterval = 'monthly', callbackUrl } = req.body || {};

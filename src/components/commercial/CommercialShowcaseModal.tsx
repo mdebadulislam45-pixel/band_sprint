@@ -80,10 +80,10 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
             </div>
             <div>
               <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
-                Free Tier — No Card Needed
+                Everything Free Right Now — No Card Needed
               </div>
               <div className="text-xs text-slate-600 dark:text-slate-300">
-                Free tier: 5 full mock tests, 2 AI Speaking evaluations and 1 AI Writing evaluation every day. Sprint Premium (৳150/month) and Sprint Master &amp; Intensive (৳300/month) unlock unlimited AI evaluations and more.
+                Everything is free right now: all features are unlocked for every account — full mock tests, AI Speaking and Writing evaluations and the full Learn library, with no payment taken. Paid plans may come later.
               </div>
             </div>
           </div>

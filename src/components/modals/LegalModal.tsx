@@ -178,34 +178,34 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           {activeTab === 'refund' && (
             <div className="space-y-3.5 animate-fade-in">
               <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-950 dark:text-amber-200 text-xs">
-                <strong>Customer Satisfaction Guarantee:</strong> Clear, candidate-first billing policies for all premium packages.
+                <strong>No payments are taken currently:</strong> Everything on BandSprint is free right now, so there is nothing to refund.
               </div>
 
               <div className="space-y-1.5">
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">1. Three-Day Free Trial Protection</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">1. Everything Is Free Right Now</h3>
                 <p>
-                  All candidates are entitled to a full 72-hour Free Trial upon account creation or voucher activation. You will never be charged without explicit checkout authorization.
+                  All features are unlocked for every account at no cost. No card is required, no checkout is offered, and no payment is taken currently. You will never be charged without explicit checkout authorization.
                 </p>
               </div>
 
               <div className="space-y-1.5">
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">2. 7-Day Refund Policy</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">2. Refunds While Everything Is Free</h3>
                 <p>
-                  If you purchase a paid plan (such as Sprint Premium at ৳150/month) and experience verifiable technical outages or service interruptions, you may request a 100% refund within 7 days of payment.
+                  Because no payments are taken currently, there are no charges to refund. If paid plans are introduced later, the refund policy for those plans will be published here before any payment is accepted.
                 </p>
               </div>
 
               <div className="space-y-1.5">
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">3. Payment Methods & Processing</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">3. If You Were Charged in Error</h3>
                 <p>
-                  Refunds for bKash, Nagad, and Card transactions are credited directly to the original funding source within 3–5 business days following verification by our billing desk.
+                  BandSprint does not currently charge anyone. If you ever see a charge you believe came from BandSprint, contact support in the app with the date and amount so it can be investigated.
                 </p>
               </div>
 
               <div className="space-y-1.5">
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">4. How to Request a Refund</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">4. How to Reach Us</h3>
                 <p>
-                  Send your Transaction ID (TrxID) and account email to <span className="font-mono font-bold text-blue-600 dark:text-blue-400">billing@bandsprint.app</span> with the subject line "Refund Request".
+                  Use the in-app Contact &amp; Candidate Support form. There is no billing mailbox, because no payments are taken currently.
                 </p>
               </div>
             </div>
@@ -220,20 +220,20 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   <span className="font-black text-slate-900 dark:text-white text-sm">BandSprint</span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Dedicated candidate support for test-takers across Bangladesh, South Asia, and global international study applicants.
+                  Dedicated candidate support for test-takers across Bangladesh, South Asia, and global international study applicants. BandSprint is live at band-sprint.onrender.com.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
                   <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <span className="font-mono text-[10px] uppercase text-slate-400 block mb-0.5">General Inquiries:</span>
-                    <a href="mailto:support@bandsprint.app" className="font-bold text-blue-600 dark:text-blue-400 hover:underline">
-                      support@bandsprint.app
-                    </a>
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      Use the in-app Contact &amp; Candidate Support form
+                    </span>
                   </div>
                   <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <span className="font-mono text-[10px] uppercase text-slate-400 block mb-0.5">Billing & Refunds:</span>
-                    <a href="mailto:billing@bandsprint.app" className="font-bold text-blue-600 dark:text-blue-400 hover:underline">
-                      billing@bandsprint.app
-                    </a>
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      No payments are taken currently — everything is free right now
+                    </span>
                   </div>
                 </div>
               </div>
@@ -249,13 +249,9 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   </div>
                 </div>
 
-                <a
-                  href="mailto:support@bandsprint.app?subject=BandSprint%20Candidate%20Support"
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <span>Email Support Desk</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+                <span className="px-4 py-2 rounded-xl bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5">
+                  <span>Open Contact &amp; Candidate Support in the app</span>
+                </span>
               </div>
             </div>
           )}

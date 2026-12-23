@@ -94,7 +94,7 @@ export const PAIN_POINT_META: Record<
   high_fees: {
     label: 'Expensive coaching fees (৳15,000–৳25,000+)',
     coachingProblem: 'Offline batches charge ৳15,000–৳25,000+ upfront for fixed 2-month lectures.',
-    bandSprintFix: 'Start completely free with 5 full mocks + daily AI feedback, and optional plans from ৳150/month.'
+    bandSprintFix: 'Everything is free right now: full mocks, AI feedback and all features unlocked at ৳0 — no card needed.'
   },
   slow_feedback: {
     label: 'Waiting days for essay or speaking feedback',

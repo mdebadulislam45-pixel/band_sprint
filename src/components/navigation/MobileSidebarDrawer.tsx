@@ -5,8 +5,6 @@ import {
   Target,
   BookOpen,
   BarChart3,
-  Sun,
-  Moon,
   Briefcase,
   GraduationCap,
   LogOut,
@@ -16,10 +14,8 @@ import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { UserProfile } from '../../types';
 import { audioManager } from '../../services/AudioManager';
 import { BandSprintLogo } from '../common/BandSprintLogo';
-import { PWAInstallButton } from '../common/PWAInstallButton';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
 import { StreakCounterBadge } from '../common/StreakCounterBadge';
-import { useTheme } from '../../context/ThemeContext';
 import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { prefetchRoute } from '../../router/useAppRouter';
 import {
@@ -51,8 +47,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
   onExamModeChange,
   onSignOut,
 }) => {
-  const { resolvedTheme, toggleTheme } = useTheme();
-
+  
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -371,31 +366,6 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
 
             {/* 3. Pinned Bottom Footer Controls */}
             <div className="p-4 pt-3 shrink-0 border-t border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1514] space-y-2">
-              {/* Install Offline PWA Button */}
-              <PWAInstallButton variant="drawer" />
-
-              {/* Theme Switcher */}
-              <button
-                type="button"
-                onClick={() => {
-                  toggleTheme();
-                  audioManager.playUiClick('toggle');
-                }}
-                className="w-full px-3 py-2.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] text-[#0E1F1E] dark:text-[#EEF3F1] text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2">
-                  {resolvedTheme === 'dark' ? (
-                    <Sun className="w-4 h-4 text-[#F4A62A]" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-[#0F4C45]" />
-                  )}
-                  <span>{resolvedTheme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
-                </div>
-                <span className="text-[10px] font-mono uppercase text-[#546B68] dark:text-[#96B0AC]">
-                  {resolvedTheme}
-                </span>
-              </button>
-
               {/* 1-Click Sign Out */}
               {onSignOut && (
                 <button

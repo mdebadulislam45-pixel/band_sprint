@@ -1,4 +1,5 @@
 import { getStoredSessionToken, ACTIVE_SUBSCRIPTION_KEY, ServerSubscriptionInfo } from './authService';
+import { ALL_FEATURES_FREE, FREE_FOR_NOW_MESSAGE } from '../config/accessPolicy';
 
 export interface PlanLimits {
   speakingEvaluationsPerDay: number;
@@ -26,6 +27,7 @@ export interface SubscriptionStatusResponse {
   entitlements: {
     isPro: boolean;
     isMaster: boolean;
+    allFeaturesFree?: boolean;
     status: string;
     limits: PlanLimits;
   };
@@ -34,7 +36,7 @@ export interface SubscriptionStatusResponse {
 /**
  * Fetch available subscription plans from server
  */
-export async function fetchPlans(): Promise<{ plans: Record<string, ClientPlan>; stripeConfigured: boolean }> {
+export async function fetchPlans(): Promise<{ plans: Record<string, ClientPlan>; stripeConfigured: boolean; allFeaturesFree?: boolean }> {
   try {
     const res = await fetch('/api/billing/plans');
     if (!res.ok) throw new Error('Failed to load plans');
@@ -113,7 +115,8 @@ export async function fetchPlans(): Promise<{ plans: Record<string, ClientPlan>;
           }
         }
       },
-      stripeConfigured: false
+      stripeConfigured: false,
+      allFeaturesFree: ALL_FEATURES_FREE
     };
   }
 }
@@ -125,6 +128,9 @@ export async function startCheckout(
   planId: 'pro' | 'master',
   billingInterval: 'monthly' | 'yearly' = 'monthly'
 ): Promise<{ success: boolean; checkoutUrl?: string; error?: string }> {
+  if (ALL_FEATURES_FREE) {
+    return { success: false, error: FREE_FOR_NOW_MESSAGE };
+  }
   const token = getStoredSessionToken();
   if (!token) {
     return {
@@ -237,12 +243,15 @@ export function getCachedSubscription(): ServerSubscriptionInfo | null {
 }
 
 export function isProOrMaster(): boolean {
+  // Phase F: everything is free right now — no feature is paywalled.
+  if (ALL_FEATURES_FREE) return true;
   const sub = getCachedSubscription();
   if (!sub) return false;
   return (sub.planId === 'pro' || sub.planId === 'master') && (sub.status === 'active' || sub.status === 'trialing');
 }
 
 export function isMasterTier(): boolean {
+  if (ALL_FEATURES_FREE) return true;
   const sub = getCachedSubscription();
   if (!sub) return false;
   return sub.planId === 'master' && (sub.status === 'active' || sub.status === 'trialing');
@@ -257,6 +266,9 @@ export async function startFreeTrial(): Promise<{
   message?: string;
   error?: string;
 }> {
+  if (ALL_FEATURES_FREE) {
+    return { success: false, error: FREE_FOR_NOW_MESSAGE };
+  }
   const token = getStoredSessionToken();
   if (!token) {
     return {
@@ -333,6 +345,9 @@ export async function redeemPromoCode(code: string): Promise<{
   message?: string;
   error?: string;
 }> {
+  if (ALL_FEATURES_FREE) {
+    return { success: false, error: FREE_FOR_NOW_MESSAGE };
+  }
   const token = getStoredSessionToken();
   if (!token) {
     return {
@@ -437,6 +452,9 @@ export async function createBkashOrder(
   message?: string;
   error?: string;
 }> {
+  if (ALL_FEATURES_FREE) {
+    return { success: false, error: FREE_FOR_NOW_MESSAGE };
+  }
   const token = getStoredSessionToken();
   if (!token) {
     return {

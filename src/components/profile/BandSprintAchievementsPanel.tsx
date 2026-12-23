@@ -162,7 +162,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
   onNavigate
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('unlocked');
   const [refreshTick, setRefreshTick] = useState(0);
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadAchievementsState().pinnedBadgeIds);
 

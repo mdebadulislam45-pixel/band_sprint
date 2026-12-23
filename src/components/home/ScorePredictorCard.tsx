@@ -43,7 +43,7 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
               <span>IELTS Score Predictor</span>
             </div>
             <h2 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-              Unlock your 4-skill estimated band &amp; weakest-skill drill
+              See your 4-skill estimated band &amp; weakest-skill drill
             </h2>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
               Complete the 10-minute diagnostic or a full mock test to see your estimated overall band, individual skill forecasts, and direct next-drill guidance.

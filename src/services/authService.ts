@@ -7,6 +7,7 @@ import {
   getActiveUser,
   getAllUsers,
   ACTIVE_USER_KEY,
+  clearOwnerlessStudentContext,
   createDefaultProgress,
   checkAndUpdateStreak
 } from '../utils/userStorage';
@@ -215,6 +216,10 @@ export function storeSessionToken(token: string): void {
  */
 export function clearSessionToken(): void {
   memorySessionToken = null;
+  // D-1: session expiry and logout both land here — drop the previous
+  // student's ownerless context so the next account on this device does
+  // not inherit it. Per-user scoped data is untouched.
+  clearOwnerlessStudentContext();
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(SESSION_TOKEN_KEY);
     localStorage.removeItem(ACTIVE_SUBSCRIPTION_KEY);
@@ -880,13 +885,8 @@ export function syncServerUserToClientProfile(serverUser: any, _subscription?: S
         }
   };
 
-  if (isAccountSwitch && typeof localStorage !== 'undefined') {
-    try {
-      localStorage.removeItem('bandsprint_onboarding_survey_v1');
-      localStorage.removeItem('bandsprint_exam_setup_v1');
-      localStorage.removeItem('bandsprint_diagnostic_result_v1');
-      localStorage.removeItem('ielts_voice_examiner_session_v1');
-    } catch {}
+  if (isAccountSwitch) {
+    clearOwnerlessStudentContext();
   }
 
   saveUser(userProfile);

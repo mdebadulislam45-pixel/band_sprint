@@ -1880,7 +1880,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
         // Never settle on interactive content, filter chips, search boxes, card headings, or card text
         if (
-          evasionStreakRef.current < 3 &&
+          evasionStreakRef.current < 6 &&
           isPositionObstructed(finalPt, bSize, landingObstacles)
         ) {
           const escapeSpot =
@@ -2039,6 +2039,10 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     // Immediate post-paint check plus async layout follow-up
     scheduleObstructionCheck(40);
     const settledTimer = window.setTimeout(runObstructionEvade, 280);
+    // Periodic guard: content can slide under a settled Barnaby (async cards,
+    // confetti, lazy panels) without scroll/click — re-check regularly so he
+    // never stays parked over text, stats or filters.
+    const periodicTimer = window.setInterval(runObstructionEvade, 2500);
 
     const onResize = () => scheduleObstructionCheck(60);
     const onScroll = () => scheduleObstructionCheck(140);
@@ -2068,6 +2072,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
     return () => {
       window.clearTimeout(settledTimer);
+      window.clearInterval(periodicTimer);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);

@@ -1033,12 +1033,12 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             wordCount: words,
             message:
               errData?.error ||
-              'Active subscription or daily allowance required for AI Speaking evaluation. No fallback score was generated.',
+              'AI Speaking evaluation could not run. Everything is free right now — please sign in and try again. No fallback score was generated.',
             authRequired: false,
             canRetry: false
           });
           setEvaluation(quotaEval);
-          onShowToast('AI Speaking evaluation allowance reached.');
+          onShowToast('AI Speaking evaluation could not run — please sign in and try again.');
           return;
         }
         const unavailableEval = buildCDIELTSUnavailableEvaluation({

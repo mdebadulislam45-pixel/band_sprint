@@ -386,7 +386,7 @@ function AppContent() {
     const handleOpenBandModal = () => setIsBandModalOpen(true);
     const handleOpenAiTutor = () => navigate('/practice/ai-tools');
     const handleOpenPremiumModal = () => {
-      showToast('Free tier: 5 full mocks, 2 AI Speaking + 1 AI Writing every day — no card needed.');
+      showToast('Everything is free right now — all features are unlocked, no payment needed.');
     };
 
     const handleOpenShowcase = () => setIsShowcaseOpen(true);

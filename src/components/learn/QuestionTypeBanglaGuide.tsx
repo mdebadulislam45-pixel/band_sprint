@@ -7,7 +7,8 @@ import {
   Lightbulb,
   Mic,
   PenTool,
-  Search
+  Search,
+  ChevronDown
 } from 'lucide-react';
 import {
   LEARN_SKILL_META,
@@ -103,7 +104,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter types (e.g. TFNG, Map, Outweigh)..."
             aria-label="Search IELTS question types"
-            className="w-full min-h-[42px] pl-10 pr-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] placeholder:text-[#566664]/75 focus:outline-none focus:border-[#0F4C45]"
+            className="w-full min-h-[44px] pl-10 pr-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] placeholder:text-[#566664]/75 focus:outline-none focus:border-[#0F4C45]"
           />
         </div>
       </div>
@@ -125,7 +126,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
                 audioManager.playUiClick('soft');
                 setSelectedModule(tab.id);
               }}
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border transition whitespace-nowrap ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border transition whitespace-nowrap ${
                 isActive
                   ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                   : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-slate-300 border-[#D3DDDA] dark:border-[#1F8A70]/25 hover:border-[#0F4C45]'
@@ -150,33 +151,33 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
           No question types match &ldquo;{searchQuery}&rdquo;. Try clearing your filter.
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
           {filteredItems.map((item) => {
             const Icon = MODULE_ICONS[item.module];
             const modLabel = LEARN_SKILL_META[item.module].label;
             return (
-              <article
+              <details
                 key={item.id}
                 data-testid={`qtype-card-${item.id}`}
-                className="rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 bg-[#F7F9F8] dark:bg-[#0B1514] p-4 sm:p-5 flex flex-col justify-between gap-4"
+                open={searchQuery.trim() !== ''}
+                className="group rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 bg-[#F7F9F8] dark:bg-[#0B1514]"
               >
+                <summary className="flex items-center gap-2.5 min-h-[44px] p-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                  <span className="w-8 h-8 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 flex items-center justify-center text-[#0F4C45] dark:text-[#6EE7B7] shrink-0">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
+                      {modLabel} · {item.partLabel}
+                    </span>
+                    <span className="block font-display text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-white leading-snug">
+                      {item.title}
+                    </span>
+                  </span>
+                  <ChevronDown className="w-4 h-4 shrink-0 text-[#566664] dark:text-slate-400 transition-transform group-open:rotate-180" />
+                </summary>
                 {/* Unchanged English Primary Content */}
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 flex items-center justify-center text-[#0F4C45] dark:text-[#6EE7B7] shrink-0 mt-0.5">
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">
-                          {modLabel} · {item.partLabel}
-                        </div>
-                        <h3 className="font-display text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-white leading-snug">
-                          {item.title}
-                        </h3>
-                      </div>
-                    </div>
-                  </div>
+                <div className="px-4 pb-4 sm:px-5 sm:pb-5 space-y-3">
 
                   <p className="text-xs sm:text-[13px] text-[#0E1F1E]/90 dark:text-slate-200 leading-relaxed">
                     {item.whatItAsksEn}
@@ -230,7 +231,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
                 </div>
 
                 {/* Practice Route Link (untimed practice / lab) */}
-                <div className="pt-2 border-t border-[#D3DDDA]/60 dark:border-[#1F8A70]/20 flex items-center justify-between">
+                <div className="mx-4 sm:mx-5 mb-4 pt-2 border-t border-[#D3DDDA]/60 dark:border-[#1F8A70]/20 flex items-center justify-between">
                   <span className="text-[11px] font-mono text-[#566664] dark:text-slate-400">
                     Untimed Practice Available
                   </span>
@@ -246,7 +247,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              </article>
+              </details>
             );
           })}
         </div>

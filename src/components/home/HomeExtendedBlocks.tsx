@@ -7,9 +7,7 @@ import {
   AlertCircle,
   Volume2,
   ArrowRight,
-  CheckCircle2,
-  ClipboardCheck,
-  Compass
+  CheckCircle2
 } from 'lucide-react';
 import { StreakCounterBadge } from '../common/StreakCounterBadge';
 import { UserProfile, VocabCard } from '../../types';
@@ -35,7 +33,6 @@ import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress
 } from '../../utils/dailySprintProgressStore';
-import { WeeklyReadinessDigestCard } from './WeeklyReadinessDigestCard';
 
 interface HomeExtendedBlocksProps {
   section?: 'all' | 'skills' | 'sidebar';
@@ -397,48 +394,12 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
           );
         })}
       </div>
-
-      {/* Full Mock Test Quick Strip */}
-      <div className="pt-4 border-t border-[#EEF3F1] dark:border-[#1F8A70]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] flex items-center justify-center text-[#0F4C45] dark:text-[#1F8A70] shrink-0">
-            <ClipboardCheck className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-sm font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
-              Full Computer-Delivered Mock Tests (5 Sets)
-            </div>
-            <p className="text-xs text-[#566664] dark:text-slate-400">
-              Timed 40-question Listening &amp; Reading sittings with full post-test review.
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            soundManager.playBeep(520, 0.04);
-            onNavigate('/practice/mock-tests');
-          }}
-          className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <span>Open Mock Room</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
     </section>
   );
 
   const renderSidebarSection = () => (
     <>
-      {/* 0. WEEKLY READINESS DIGEST (4-Skill Band Trajectory & Vault Resolution) */}
-      <WeeklyReadinessDigestCard
-        user={user}
-        diagnostic={diagnostic}
-        targetBand={targetBand}
-        onNavigate={onNavigate}
-      />
-
-      {/* 1. UNIFIED WEEKLY CONSISTENCY, STREAK & DAILY GOAL */}
+      {/* WEEKLY MOMENTUM: STREAK, TODAY'S GOAL & WEEKLY XP (single momentum widget) */}
       <section className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
@@ -514,50 +475,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         </div>
       </section>
 
-      {/* 2. DIAGNOSTIC & STUDY PLAN CARD */}
-      <section className="p-5 rounded-2xl bg-[#EEF3F1] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#0F4C45] dark:text-[#1F8A70]">
-          <Compass className="w-4 h-4 shrink-0" />
-          <span>{diagnostic ? 'Study Plan Active' : 'Diagnostic Baseline'}</span>
-        </div>
-        <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-          {normalizedDiagnostic
-            ? `Baseline ${normalizedDiagnostic.scores.overall.toFixed(1)} → Target ${normalizedDiagnostic.targetBand.toFixed(1)}`
-            : 'Map your 4-skill baseline'}
-        </h3>
-        <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-          {diagnostic && normalizedDiagnostic
-            ? `Your roadmap prioritises ${normalizedDiagnostic.weakest} at ${diagnostic.dailyMinutes} min/day.`
-            : 'Finish the 10-minute diagnostic to unlock a custom day-by-day study roadmap.'}
-        </p>
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              soundManager.playBeep(520, 0.04);
-              onNavigate(diagnostic ? '/learn/study-plan' : '/learn/diagnostic');
-            }}
-            className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <span>{diagnostic ? 'View Study Plan' : 'Start Diagnostic'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-          {diagnostic && (
-            <button
-              type="button"
-              onClick={() => {
-                soundManager.playBeep(500, 0.04);
-                onNavigate('/learn/diagnostic');
-              }}
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs hover:border-[#0F4C45] transition cursor-pointer"
-            >
-              Retake
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* 3. MISTAKE VAULT SUMMARY */}
+      {/* MISTAKE VAULT SUMMARY */}
       <section className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -588,7 +506,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         </button>
       </section>
 
-      {/* 4. WORD OF THE DAY (With British Audio & বাংলা) */}
+      {/* WORD OF THE DAY (With British Audio & বাংলা) */}
       <section className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
         <div className="flex items-center justify-between text-xs text-[#566664] dark:text-slate-400">
           <span className="font-semibold text-[#0F4C45] dark:text-[#1F8A70]">Word of the Day</span>

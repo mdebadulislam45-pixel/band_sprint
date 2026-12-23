@@ -125,11 +125,11 @@ describe('Phase E — privacy, subscription, dead code', () => {
     );
   });
 
-  it('subscription page shows real tiers and no fake checkout or guaranteed band', () => {
+  it('subscription page is free-for-now with no tier sales or guaranteed band', () => {
     const src = read('src/components/pages/ProfilePage.tsx');
-    assert.match(src, /fetchPlans/);
-    assert.match(src, /fetchSubscriptionStatus/);
-    assert.match(src, /Online payment is not switched on yet/);
+    assert.match(src, /Everything is free right now — all features unlocked/);
+    assert.doesNotMatch(src, /fetchPlans/);
+    assert.doesNotMatch(src, /৳150|৳300/);
     assert.doesNotMatch(src, /Sprint Master & Intensive Access/);
     assert.doesNotMatch(read('src/services/billingService.ts'), /Guaranteed Band/);
     assert.doesNotMatch(read('src/server/billing.ts'), /Guaranteed Band/);

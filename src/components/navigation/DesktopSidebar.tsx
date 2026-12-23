@@ -5,8 +5,6 @@ import {
   BookOpen,
   BarChart3,
   User,
-  Sun,
-  Moon,
   LogOut,
   ChevronRight,
   LucideIcon
@@ -14,8 +12,6 @@ import {
 import { AnimatePresence, LayoutGroup, motion, Transition, Variants } from 'framer-motion';
 import { audioManager } from '../../services/AudioManager';
 import { BandSprintMark } from '../common/BandSprintMark';
-import { PWAInstallButton } from '../common/PWAInstallButton';
-import { useTheme } from '../../context/ThemeContext';
 import { MainDestination, prefetchRoute } from '../../router/useAppRouter';
 
 interface DesktopSidebarProps {
@@ -79,8 +75,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onNavigate,
   onSignOut
 }) => {
-  const { resolvedTheme, toggleTheme } = useTheme();
-
+  
   const navItems: NavDestination[] = [
     {
       id: 'home',
@@ -374,31 +369,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
       {/* 3. Pinned Bottom Appearance & Account Controls (never scrolls away) */}
       <div className="px-5 py-3.5 shrink-0 border-t border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#EEF3F1] dark:bg-[#11201E] space-y-2">
-        {/* Install Offline PWA Button (auto-hides in standalone mode) */}
-        <PWAInstallButton variant="sidebar" />
-
-        {/* Quick Theme Switcher */}
-        <button
-          type="button"
-          onClick={() => {
-            toggleTheme();
-            audioManager.playUiClick('toggle');
-          }}
-          className="w-full p-2 rounded-xl text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white hover:bg-white dark:hover:bg-[#0B1514] text-left text-xs font-medium flex items-center justify-between transition cursor-pointer min-h-[44px]"
-        >
-          <div className="flex items-center gap-2">
-            {resolvedTheme === 'dark' ? (
-              <Sun className="w-4 h-4 text-amber-400" />
-            ) : (
-              <Moon className="w-4 h-4 text-[#566664]" />
-            )}
-            <span>{resolvedTheme === 'dark' ? 'Light Appearance' : 'Dark Appearance'}</span>
-          </div>
-          <span className="text-[10px] font-mono text-[#566664] capitalize">
-            {resolvedTheme}
-          </span>
-        </button>
-
         {/* 1-Click Sign Out */}
         {onSignOut && (
           <button

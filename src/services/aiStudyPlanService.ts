@@ -201,7 +201,7 @@ export function exportStudyPlanToICS(
     eventDate.setHours(19, 0, 0, 0);
     const endDate = new Date(eventDate.getTime() + task.estimatedMinutes * 60 * 1000);
 
-    const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://bandsprint.app';
+    const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://band-sprint.onrender.com';
     const taskList = task.tasks.map((t, idx) => `${idx + 1}. ${t.description}`).join('\\n');
     const description = `Phase: ${task.phase}\\nSkill: ${task.focusSkill}\\nDuration: ${task.estimatedMinutes} Mins\\n\\nChecklist:\\n${taskList}\\n\\nStrategy Tip: ${task.tipOfDay}\\n\\nLaunch in BandSprint: ${appOrigin}`;
 

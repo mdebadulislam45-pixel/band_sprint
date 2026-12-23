@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { serverDb } from './db.ts';
+import { ALL_FEATURES_FREE } from '../config/accessPolicy.ts';
 
 export interface SubscriptionPlan {
   id: 'free' | 'pro' | 'master';
@@ -292,6 +293,20 @@ export function checkUserEntitlement(
       planId: 'free',
       status: 'invalid',
       reason: 'Authentication required to verify subscription entitlement.'
+    };
+  }
+
+  // Phase F: everything is free for now (owner decision). Any
+  // authenticated user has access to every feature, including boolean
+  // features and the speaking/writing/mock quotas below. Authentication
+  // is still required (empty userId is denied above). Flip
+  // ALL_FEATURES_FREE in src/config/accessPolicy.ts to restore limits.
+  if (ALL_FEATURES_FREE) {
+    const existing = serverDb.getSubscription(userId);
+    return {
+      hasAccess: true,
+      planId: existing && existing.planId in SUBSCRIPTION_PLANS ? existing.planId : 'free',
+      status: 'active'
     };
   }
 

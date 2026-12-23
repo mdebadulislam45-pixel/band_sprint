@@ -31,7 +31,6 @@ import {
   getOfflinePackStatus,
   OfflinePackStatus,
 } from '../../services/offlinePackService';
-import { PWAInstallButton } from '../common/PWAInstallButton';
 import { ListeningAccentTrainer } from '../audio/ListeningAccentTrainer';
 
 interface AccentAndVoiceStudioPanelProps {
@@ -131,7 +130,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       setSelectedSpeakerId(saved.speakerId);
       setSelectedAccent(saved.accent);
       soundManager.playSuccess();
-      onShowToast(`Active studio examiner locked: ${saved.name} (${saved.accent}).`);
+      onShowToast(`Active studio examiner set: ${saved.name} (${saved.accent}).`);
     }
   };
 
@@ -352,7 +351,11 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
           </span>
         </div>
 
-        <div className={`grid grid-cols-1 ${compact ? 'md:grid-cols-2' : 'sm:grid-cols-2'} gap-3`}>
+        <details>
+          <summary className="min-h-[44px] py-2 cursor-pointer text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
+            Show all voices for this accent (selected voice stays pinned above)
+          </summary>
+        <div className={`grid grid-cols-1 ${compact ? 'md:grid-cols-2' : 'sm:grid-cols-2'} gap-3 pt-2`}>
           {voicesForAccent.map((voice) => {
             const isSelected = selectedSpeakerId === voice.speakerId;
             const isPlaying = playingSpeakerId === voice.speakerId;
@@ -415,9 +418,10 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
             );
           })}
         </div>
+        </details>
       </div>
 
-      {/* Offline-First Mobile PWA Pack Caching & Install Strip */}
+      {/* Offline study pack (install lives in the top bar only) */}
       <div
         data-testid="offline-pwa-pack-card"
         className="pt-4 border-t border-[#D3DDDA]/70 dark:border-[#1F8A70]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -477,7 +481,6 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
             </button>
           )}
 
-          <PWAInstallButton variant="drawer" />
         </div>
       </div>
 
@@ -488,7 +491,16 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         </div>
       )}
 
-      {!compact && <ListeningAccentTrainer onShowToast={onShowToast} />}
+      {!compact && (
+        <details className="rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/25">
+          <summary className="min-h-[48px] px-4 py-3 cursor-pointer text-sm font-bold text-[#0E1F1E] dark:text-white">
+            Accent trainer — practise hearing each accent
+          </summary>
+          <div className="px-3 pb-3">
+            <ListeningAccentTrainer onShowToast={onShowToast} />
+          </div>
+        </details>
+      )}
     </section>
   );
 };

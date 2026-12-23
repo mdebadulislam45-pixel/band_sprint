@@ -5,6 +5,52 @@ import { recordLabScoreAndCheckPersonalBest } from './barnabyPerformanceFlair';
 export const ACTIVE_USER_KEY = 'ielts_active_user_id_v1';
 export const USERS_DIR_KEY = 'ielts_users_directory_v1';
 
+/**
+ * D-1 shared-device containment: ownerless/global student-context keys.
+ *
+ * These keys hold one student's context (onboarding survey, exam setup,
+ * diagnostic result, voice-examiner session, top weakness) with no user
+ * id in the key name, so on a shared device the next account would
+ * otherwise inherit the previous student's context. They are cleared on
+ * logout, account switch and session expiry — matching the keys the App
+ * sign-out handler already removed, plus the top-weakness record.
+ *
+ * Deliberately NOT cleared here: per-user scoped keys
+ * (`<base>_<userId>`, see getUserScopedKey), the users directory, guest
+ * keys (claim/discard flow owns those), and ownerless *progress* stores
+ * (vocab/mistake/draft data) — deleting those on logout would destroy a
+ * returning student's own work, so full per-user scoping of those stores
+ * remains a separate migration.
+ */
+export const OWNERLESS_STUDENT_CONTEXT_KEYS = [
+  'bandsprint_onboarding_survey_v1',
+  'bandsprint_exam_setup_v1',
+  'bandsprint_diagnostic_result_v1',
+  'ielts_voice_examiner_session_v1',
+  'bandsprint_top_weakness_v1'
+] as const;
+
+/**
+ * Remove every ownerless student-context key. Accepts an injectable
+ * storage so the behaviour is unit-testable without a browser.
+ * Returns the keys that were cleared.
+ */
+export function clearOwnerlessStudentContext(
+  storage?: Pick<Storage, 'removeItem'> | null
+): string[] {
+  const target =
+    storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+  if (!target) return [];
+  const cleared: string[] = [];
+  for (const key of OWNERLESS_STUDENT_CONTEXT_KEYS) {
+    try {
+      target.removeItem(key);
+      cleared.push(key);
+    } catch {}
+  }
+  return cleared;
+}
+
 const getTodayString = () => new Date().toISOString().split('T')[0];
 
 export const createDefaultProgress = (targetBand: number = 7.5, name: string = 'Candidate'): UserProgress => ({
@@ -119,6 +165,10 @@ export function loginUser(
     };
   }
 
+  const previousActiveId = localStorage.getItem(ACTIVE_USER_KEY);
+  if (previousActiveId && previousActiveId !== found.id) {
+    clearOwnerlessStudentContext();
+  }
   localStorage.setItem(ACTIVE_USER_KEY, found.id);
   checkAndUpdateStreak(found);
   setTimeout(() => {
@@ -171,6 +221,10 @@ export function registerUser(
     }
   };
 
+  const previousActiveId = localStorage.getItem(ACTIVE_USER_KEY);
+  if (previousActiveId && previousActiveId !== newUser.id) {
+    clearOwnerlessStudentContext();
+  }
   saveUser(newUser);
   localStorage.setItem(ACTIVE_USER_KEY, newUser.id);
   setTimeout(() => {
@@ -185,6 +239,7 @@ export function registerUser(
 }
 
 export function logoutUser(): void {
+  clearOwnerlessStudentContext();
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(ACTIVE_USER_KEY);
     localStorage.removeItem('ielts_auth_session');
@@ -203,13 +258,8 @@ export function switchActiveUser(userId: string): UserProfile | null {
   const users = getAllUsers();
   const user = users.find(u => u.id === userId);
   if (user) {
-    if (previous && previous.id !== user.id && typeof localStorage !== 'undefined') {
-      try {
-        localStorage.removeItem('bandsprint_onboarding_survey_v1');
-        localStorage.removeItem('bandsprint_exam_setup_v1');
-        localStorage.removeItem('bandsprint_diagnostic_result_v1');
-        localStorage.removeItem('ielts_voice_examiner_session_v1');
-      } catch {}
+    if (previous && previous.id !== user.id) {
+      clearOwnerlessStudentContext();
     }
     localStorage.setItem(ACTIVE_USER_KEY, user.id);
     checkAndUpdateStreak(user);

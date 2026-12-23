@@ -35,6 +35,7 @@ import {
   ClientPlan,
   getCachedSubscription
 } from '../../services/billingService';
+import { ALL_FEATURES_FREE } from '../../config/accessPolicy';
 
 interface PremiumPricingModalProps {
   isOpen: boolean;
@@ -103,7 +104,8 @@ export const PremiumPricingModal: React.FC<PremiumPricingModalProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  // Everything is free for now: no pricing/checkout UI while the flag is on.
+  if (ALL_FEATURES_FREE || !isOpen) return null;
 
   const handleBkashCheckout = async () => {
     soundManager.playBeep(650, 0.05);

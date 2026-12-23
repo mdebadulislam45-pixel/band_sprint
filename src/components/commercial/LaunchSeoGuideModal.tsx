@@ -85,7 +85,7 @@ export const LaunchSeoGuideModal: React.FC<LaunchSeoGuideModalProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-sm text-blue-700 dark:text-blue-300">
                 <Globe2 className="w-4 h-4 shrink-0" />
-                <span>Step 1: Point Your Domain (e.g. bandsprint.app)</span>
+                <span>Step 1: Point Your Domain (live now at band-sprint.onrender.com)</span>
               </div>
               <span className="px-2 py-0.5 rounded-full bg-blue-200/70 dark:bg-blue-900 text-blue-800 dark:text-blue-200 text-[10px] font-mono font-bold">
                 2 Mins
@@ -142,10 +142,10 @@ export const LaunchSeoGuideModal: React.FC<LaunchSeoGuideModalProps> = ({
               Open <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 underline font-bold">Google Search Console</a> and add your domain. Then submit your automated sitemap URL:
             </p>
             <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-slate-800 flex items-center justify-between font-mono text-[11px]">
-              <span className="text-indigo-600 dark:text-indigo-400 font-bold">https://bandsprint.app/sitemap.xml</span>
+              <span className="text-indigo-600 dark:text-indigo-400 font-bold">https://band-sprint.onrender.com/sitemap.xml</span>
               <button
                 type="button"
-                onClick={() => handleCopy('https://bandsprint.app/sitemap.xml', 'Sitemap URL')}
+                onClick={() => handleCopy('https://band-sprint.onrender.com/sitemap.xml', 'Sitemap URL')}
                 className="p-1.5 text-slate-400 hover:text-indigo-600 transition"
                 title="Copy Sitemap"
               >

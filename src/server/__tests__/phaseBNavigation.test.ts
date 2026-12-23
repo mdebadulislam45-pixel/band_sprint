@@ -50,7 +50,9 @@ describe('Phase B1 — five destinations, no nav duplication', () => {
     const practice = read('src/components/pages/PracticePage.tsx');
     assert.doesNotMatch(practice, /Daily Sprint Hub/);
     assert.doesNotMatch(practice, /AI Evaluation Studio/);
-    assert.match(practice, /title: 'Full Mock Tests'/);
+    // Phase F: one Full Mock CTA in the header, no duplicate card.
+    assert.match(practice, /Start a Full Mock Test/);
+    assert.doesNotMatch(practice, /title: 'Full Mock Tests'/);
     assert.match(practice, /title: 'Question Bank'/);
   });
 

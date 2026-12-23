@@ -9,7 +9,8 @@ import {
   Mic,
   PenTool,
   Search,
-  Sparkles
+  Sparkles,
+  ChevronDown
 } from 'lucide-react';
 import {
   IELTS_BILINGUAL_TIPS,
@@ -227,43 +228,45 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
           No tips match "{searchQuery}". Clear the search box or switch module tabs.
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
           {filteredTips.map((item) => {
             const modMeta = TIPS_MODULE_META[item.module];
             return (
-              <article
+              <details
                 key={item.id}
-                className="p-4 sm:p-5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-[#D3DDDA] dark:border-[#1E3330] flex flex-col justify-between gap-3.5"
+                open={searchQuery.trim() !== ''}
+                className="group rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-[#D3DDDA] dark:border-[#1E3330]"
               >
-                <div className="space-y-3">
-                  {/* Metadata Line (plain typography with middot, no pill sandwiches) */}
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                    <span className="font-bold text-[#0F4C45] dark:text-[#7CD4C4]">
-                      {showEn ? modMeta.labelEn : modMeta.labelBn} ·{' '}
-                      {showEn && showBn
-                        ? `${item.categoryEn} / ${item.categoryBn}`
-                        : showEn
-                          ? item.categoryEn
-                          : item.categoryBn}
+                <summary className="flex items-center gap-3 min-h-[44px] p-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                      <span className="font-bold text-[#0F4C45] dark:text-[#7CD4C4]">
+                        {showEn ? modMeta.labelEn : modMeta.labelBn} ·{' '}
+                        {showEn && showBn
+                          ? `${item.categoryEn} / ${item.categoryBn}`
+                          : showEn
+                            ? item.categoryEn
+                            : item.categoryBn}
+                      </span>
+                      <span className="font-bold text-[#9A5B00] dark:text-[#F4A62A] tabular-nums whitespace-nowrap shrink-0">
+                        {item.bandImpact}
+                      </span>
                     </span>
-                    <span className="font-bold text-[#9A5B00] dark:text-[#F4A62A] tabular-nums whitespace-nowrap shrink-0">
-                      {item.bandImpact}
-                    </span>
-                  </div>
-
-                  {/* Title */}
-                  <div className="space-y-1">
                     {showEn && (
-                      <h3 className="text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1] leading-snug">
+                      <span className="block text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1] leading-snug">
                         {item.titleEn}
-                      </h3>
+                      </span>
                     )}
                     {showBn && (
-                      <p className="text-xs sm:text-sm font-bold text-[#0F4C45] dark:text-[#4DB6A4] leading-snug">
+                      <span className="block text-xs sm:text-sm font-bold text-[#0F4C45] dark:text-[#4DB6A4] leading-snug">
                         {item.titleBn}
-                      </p>
+                      </span>
                     )}
-                  </div>
+                  </span>
+                  <ChevronDown className="w-4 h-4 shrink-0 text-[#566664] dark:text-[#96B0AC] transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="px-4 pb-4 sm:px-5 sm:pb-5 space-y-3.5">
+                <div className="space-y-3">
 
                   {/* Core Tip */}
                   <div className="space-y-2 text-xs leading-relaxed">
@@ -318,7 +321,8 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
                     )}
                   </div>
                 </div>
-              </article>
+                </div>
+              </details>
             );
           })}
         </div>

@@ -106,7 +106,7 @@ export const TermsAndPrivacyModal: React.FC<TermsAndPrivacyModalProps> = ({
               <div className="space-y-1">
                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">1. Acceptance of Terms</h3>
                 <p>
-                  By accessing or practicing on <strong>BandSprint™</strong> (bandsprint.app), you agree to be bound by these Terms of Service. If you do not agree to all terms, please discontinue use of the platform.
+                  By accessing or practicing on <strong>BandSprint™</strong> (band-sprint.onrender.com), you agree to be bound by these Terms of Service. If you do not agree to all terms, please discontinue use of the platform.
                 </p>
               </div>
 
@@ -132,9 +132,9 @@ export const TermsAndPrivacyModal: React.FC<TermsAndPrivacyModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <h3 className="font-bold text-sm text-slate-900 dark:text-white">5. Free Tier Access</h3>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">5. Free Access — Everything Free Right Now</h3>
                 <p>
-                  The free tier includes 5 full mock tests, 2 AI Speaking evaluations and 1 AI Writing evaluation every day, with no card required. Sprint Premium (৳150/month) and Sprint Master &amp; Intensive (৳300/month) unlock unlimited AI evaluations and more. Any future change to the free tier will provide at least 30 days prior notice to registered students.
+                  Everything on BandSprint is free right now: all features are unlocked for every account, with no card required and no payment taken. Paid plans may be introduced later; if that happens, pricing will be announced in the app before anything is charged, and any change will provide at least 30 days prior notice to registered students.
                 </p>
               </div>
             </>

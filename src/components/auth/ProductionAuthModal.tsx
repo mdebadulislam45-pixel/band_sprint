@@ -783,7 +783,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                       {
                         icon: Wallet,
                         title: 'Free to Start vs. ৳15,000–৳25,000 Batch Fees',
-                        desc: '5 full mocks, 10-min diagnostic, and daily AI Speaking + Writing checks at ৳0.'
+                        desc: 'Everything free right now: full mocks, 10-min diagnostic, and AI Speaking + Writing checks at ৳0 — all features unlocked.'
                       },
                       {
                         icon: PenTool,
@@ -919,8 +919,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                       ? authMode === 'signin'
                         ? 'Continue your study plan, mock tests, and daily band tracker.'
                         : surveyData
-                        ? `Unlock your Band ${surveyData.targetBand.toFixed(1)} roadmap, 5 full mocks, and daily AI feedback — free.`
-                        : 'Start free with your 10-minute diagnostic, 5 full mocks, and daily AI Speaking & Writing feedback.'
+                        ? `Unlock your Band ${surveyData.targetBand.toFixed(1)} roadmap, full mocks, and AI feedback — everything free right now.`
+                        : 'Start free with your 10-minute diagnostic, full mocks, and AI Speaking & Writing feedback — everything free right now.'
                       : `Signed in as ${authenticatedUser?.email || 'Candidate'}. Optionally link your mobile number.`}
                   </p>
                 </div>

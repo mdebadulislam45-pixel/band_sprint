@@ -218,7 +218,7 @@ describe('SP-1 Security Containment & Authentication Hygiene', () => {
       assert.equal(serverDb.getDailyUsage(proUserId).writingEvaluations, beforeUsage);
     });
 
-    it('enforces existing checkUserEntitlement writingEvaluationsPerDay limit with HTTP 403', async () => {
+    it('Phase F everything-free: exhausted former writing quota no longer returns HTTP 403', async () => {
       // Exhaust free-tier daily quota (limit is 1/day)
       serverDb.incrementDailyUsage(freeUserId, 'writingEvaluations');
 
@@ -235,14 +235,9 @@ describe('SP-1 Security Containment & Authentication Hygiene', () => {
         })
       });
 
-      assert.equal(res.status, 403);
+      assert.notEqual(res.status, 403, 'Everything free: no entitlement 403 for writing evaluation');
       const body = await res.json();
-      assert.equal(body.isValidAttempt, false);
-      assert.equal(body.assessmentStatus, 'unavailable');
-      assert.equal(body.upgradeRequired, true);
-      assert.equal(body.overallBand, null);
-      assert.equal(body.taScore, null);
-      assert.match(String(body.error || ''), /limit|upgrade|subscription/i);
+      assert.notEqual(body.upgradeRequired, true);
     });
   });
 

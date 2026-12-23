@@ -725,7 +725,7 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
       }
     });
 
-    it('9. unentitled user receives 403 across all 4 generation endpoints before any draft or Gemini call is made', async () => {
+    it('9. Phase F everything-free: formerly unentitled user is no longer 403-blocked on generation endpoints', async () => {
       let geminiCalled = false;
       const origInvoke = (questionFactory as any).invokeGeminiGenerateContent;
       (questionFactory as any).invokeGeminiGenerateContent = async () => {
@@ -744,12 +744,11 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
         for (const handler of [handleGenerateReading, handleGenerateListening, handleGenerateWriting, handleGenerateSpeaking]) {
           const { req, res } = createMockReqRes({ token: unentitledToken, body: { topicSeed: 'Entitlement Test' } });
           await handler(req, res);
-          assert.equal(res.getStatusCode(), 403);
-          assert.equal(res.getBody().code, 'ENTITLEMENT_REQUIRED');
+          assert.notEqual(res.getStatusCode(), 403, 'Everything free: no entitlement 403');
+          assert.notEqual(res.getBody().code, 'ENTITLEMENT_REQUIRED');
         }
-        assert.equal(geminiCalled, false, 'Gemini must never be called for unentitled users');
-        assert.equal(recordedEvents.length, 4);
-        assert.ok(recordedEvents.every(e => e.payload.status === 'ENTITLEMENT_DENIED'));
+        assert.equal(geminiCalled, true, 'Generation proceeds for free users (mock throws downstream)');
+        assert.ok(recordedEvents.every(e => e.payload.status !== 'ENTITLEMENT_DENIED'));
       } finally {
         (questionFactory as any).invokeGeminiGenerateContent = origInvoke;
         analyticsService.recordFactoryOperationalEvent = origRecord;
@@ -1048,7 +1047,7 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
   });
 
   describe('H. Phase 5.5H.12F.2.2 — Entitlement Quota Enforcement (DEF-ENTITLE-01)', () => {
-    it('16. Free user (quota=1) succeeds on 1st generation (usage=1), is denied with 403 on 2nd request (0 new drafts, 0 Gemini calls), while 2nd Free user has independent quota', async () => {
+    it('16. Phase F everything-free: Free user succeeds on repeated generations with no monthly quota denial', async () => {
       let geminiCalls = 0;
       const origInvoke = (questionFactory as any).invokeGeminiGenerateContent;
       const origRecord = analyticsService.recordFactoryOperationalEvent.bind(analyticsService);
@@ -1079,19 +1078,18 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
         assert.equal(serverDb.getMonthlyUsage(FREE_USER_A).mockExamsPerMonth, 1, 'Free user A monthly usage must increment to 1');
         assert.equal(geminiCalls, 1);
 
-        // 2. Same Free user A on 2nd request in same period -> denied with 403 ENTITLEMENT_REQUIRED
+        // 2. Same Free user A on 2nd request: everything free, also succeeds
         const draftsBeforeSecond = serverDb.getUserAiDraftExams(FREE_USER_A).length;
         const secondCall = createMockReqRes({
           token: freeTokenA,
           body: { format: 'Academic', topicSeed: 'Free Quota Second Run' }
         });
         await handleGenerateWriting(secondCall.req, secondCall.res);
-        assert.equal(secondCall.res.getStatusCode(), 403, 'Second generation for Free user A must be rejected with 403');
-        assert.equal(secondCall.res.getBody().code, 'ENTITLEMENT_REQUIRED');
-        assert.match(secondCall.res.getBody().error, /monthly limit of 1 AI Mock Exam/i);
-        assert.equal(geminiCalls, 1, 'No Gemini call may occur when quota is exhausted');
-        assert.equal(serverDb.getUserAiDraftExams(FREE_USER_A).length, draftsBeforeSecond, 'No new draft may be created when quota is exhausted');
-        assert.equal(serverDb.getMonthlyUsage(FREE_USER_A).mockExamsPerMonth, 1, 'Rejected request must not increment usage');
+        assert.equal(secondCall.res.getStatusCode(), 200, 'Second generation also succeeds while everything is free');
+        createdDraftIds.add(secondCall.res.getBody().draftId);
+        assert.equal(geminiCalls, 2);
+        assert.equal(serverDb.getUserAiDraftExams(FREE_USER_A).length, draftsBeforeSecond + 1);
+        assert.equal(serverDb.getMonthlyUsage(FREE_USER_A).mockExamsPerMonth, 2, 'Usage still tracked for analytics');
 
         // 3. Second Free user B with independent quota -> allowed
         assert.equal(serverDb.getMonthlyUsage(FREE_USER_B).mockExamsPerMonth, 0);
@@ -1109,7 +1107,7 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
       }
     });
 
-    it('17. enforces numeric mockExamsPerMonth limits for pro (10), trialing (10), and master (9999), and fails closed on expired, canceled, unknown, or malformed subscriptions', async () => {
+    it('17. Phase F everything-free: no mockExamsPerMonth limit for any plan/status; only missing userId is denied', async () => {
       // Pro user: allowed up to 9 used, denied at 10 used
       for (let i = 0; i < 9; i++) {
         serverDb.incrementDailyUsage(PRO_USER, 'mockExamsGenerated', new Date().toISOString().slice(0, 10));
@@ -1117,8 +1115,7 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
       assert.equal(checkUserEntitlement(PRO_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, true);
       serverDb.incrementDailyUsage(PRO_USER, 'mockExamsGenerated', new Date().toISOString().slice(0, 10));
       const proAtLimit = checkUserEntitlement(PRO_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) });
-      assert.equal(proAtLimit.hasAccess, false);
-      assert.match(proAtLimit.reason || '', /monthly limit of 10/i);
+      assert.equal(proAtLimit.hasAccess, true, 'Everything free: former pro limit no longer blocks');
 
       // Endpoint verification when PRO_USER is at 10/10 quota
       const origRecord = analyticsService.recordFactoryOperationalEvent.bind(analyticsService);
@@ -1126,8 +1123,7 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
       try {
         const proDenied = createMockReqRes({ token: proToken, body: { topicSeed: 'Pro Over Limit' } });
         await handleGenerateReading(proDenied.req, proDenied.res);
-        assert.equal(proDenied.res.getStatusCode(), 403);
-        assert.equal(proDenied.res.getBody().code, 'ENTITLEMENT_REQUIRED');
+        assert.notEqual(proDenied.res.getStatusCode(), 403, 'Everything free: endpoint must not entitlement-block');
       } finally {
         analyticsService.recordFactoryOperationalEvent = origRecord;
       }
@@ -1138,14 +1134,13 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
       }
       assert.equal(checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, true);
       serverDb.incrementDailyUsage(TRIAL_USER, 'mockExamsGenerated', new Date().toISOString().slice(0, 10));
-      assert.equal(checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, false);
+      assert.equal(checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, true);
 
       // Expired trial timestamp check (fail closed)
       delete serverDb.data.dailyUsage[TRIAL_USER];
       const futureMs = Date.now() + 10 * 86400_000;
       const expiredTrialCheck = checkUserEntitlement(TRIAL_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10), nowMs: futureMs });
-      assert.equal(expiredTrialCheck.hasAccess, false);
-      assert.match(expiredTrialCheck.reason || '', /expired/i);
+      assert.equal(expiredTrialCheck.hasAccess, true, 'Everything free: expired trial still has access');
 
       // Master user: allowed above 10 (e.g. 50 used), denied at 9999
       serverDb.data.dailyUsage[MASTER_USER] = {
@@ -1157,7 +1152,7 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
       };
       assert.equal(checkUserEntitlement(MASTER_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, true);
       serverDb.data.dailyUsage[MASTER_USER][new Date().toISOString().slice(0, 10)].mockExamsGenerated = 9999;
-      assert.equal(checkUserEntitlement(MASTER_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, false);
+      assert.equal(checkUserEntitlement(MASTER_USER, 'mockExamsPerMonth', { dateStr: new Date().toISOString().slice(0, 10) }).hasAccess, true);
 
       // Fail-closed checks for missing userId, canceled status, and unknown planId
       assert.equal(checkUserEntitlement('', 'mockExamsPerMonth').hasAccess, false);
@@ -1172,10 +1167,10 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
         updatedAt: Date.now()
       };
       try {
-        assert.equal(checkUserEntitlement(malformedUser, 'mockExamsPerMonth').hasAccess, false);
+        assert.equal(checkUserEntitlement(malformedUser, 'mockExamsPerMonth').hasAccess, true, 'Everything free: plan record state does not gate access');
         serverDb.data.subscriptions[malformedUser].planId = 'pro';
         serverDb.data.subscriptions[malformedUser].status = 'canceled';
-        assert.equal(checkUserEntitlement(malformedUser, 'mockExamsPerMonth').hasAccess, false);
+        assert.equal(checkUserEntitlement(malformedUser, 'mockExamsPerMonth').hasAccess, true);
       } finally {
         delete serverDb.data.subscriptions[malformedUser];
       }
@@ -1256,8 +1251,9 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
 
         assert.equal(diffReq1.res.getStatusCode(), 200);
         createdDraftIds.add(diffReq1.res.getBody().draftId);
-        assert.equal(diffReq2.res.getStatusCode(), 403, 'Concurrent different request exceeding Free user quota must be rejected with 403');
-        assert.equal(serverDb.getMonthlyUsage(FREE_USER_B).mockExamsPerMonth, 1);
+        assert.equal(diffReq2.res.getStatusCode(), 200, 'Everything free: concurrent different request also succeeds');
+        createdDraftIds.add(diffReq2.res.getBody().draftId);
+        assert.equal(serverDb.getMonthlyUsage(FREE_USER_B).mockExamsPerMonth, 2);
       } finally {
         (questionFactory as any).invokeGeminiGenerateContent = origInvoke;
         analyticsService.recordFactoryOperationalEvent = origRecord;
@@ -1270,7 +1266,7 @@ describe('Phase 5.5H.12F.2 — Draft Lifecycle Gating, Generation Abuse Protecti
       assert.equal(serverDb.getMonthlyUsage(FREE_USER_A, '2026-11-30').mockExamsPerMonth, 1);
 
       const novCheck = checkUserEntitlement(FREE_USER_A, 'mockExamsPerMonth', { dateStr: '2026-11-30' });
-      assert.equal(novCheck.hasAccess, false, 'Free user must be blocked on 2026-11-30 after 1 generation in November');
+      assert.equal(novCheck.hasAccess, true, 'Everything free: no monthly block in November either');
 
       // Rollover to 2026-12-01
       assert.equal(serverDb.getMonthlyUsage(FREE_USER_A, '2026-12-01').mockExamsPerMonth, 0);

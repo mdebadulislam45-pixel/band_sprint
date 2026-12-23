@@ -20,13 +20,10 @@ import {
 import { audioManager } from '../../services/AudioManager';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { IELTS_SPELLING_TRAPS } from '../../data/ieltsSpellingData';
-import { InteractiveLearningPath } from '../learn/InteractiveLearningPath';
 import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
 import { BilingualTipsAndTricksPanel } from '../learn/BilingualTipsAndTricksPanel';
-import { getCurrentUser, getTopWeakness } from '../../utils/userStorage';
-import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
+import { getCurrentUser } from '../../utils/userStorage';
 import { buildMistakeRescueQueue } from '../../utils/mistakeRescueQueue';
-import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 
 interface LearnItem {
   id: string;
@@ -46,18 +43,9 @@ interface LearnPageProps {
 const LEARN_CARD_ELEVATION_CLASS =
   'rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shadow-2xs transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 hover:shadow-[0_14px_28px_-10px_rgba(15,76,69,0.16)] dark:hover:shadow-[0_16px_32px_-12px_rgba(0,0,0,0.5)] motion-reduce:hover:translate-y-0 active:scale-[0.99]';
 
-export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast }) => {
+export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
   const diagnostic = loadDiagnosticResult();
   const user = getCurrentUser();
-  const agg = aggregateExamHistory(user?.progress?.examHistory || []);
-  const currentEstimate =
-    agg.overall.latest ??
-    validateOptionalHalfBand(diagnostic?.scores?.overall, 1.0) ??
-    validateOptionalHalfBand(user?.progress?.currentBandEstimate, 1.0);
-  const targetBand = diagnostic?.targetBand || user?.progress?.targetBand || 7.5;
-  const topWeakness = getTopWeakness() || diagnostic?.weakest || user?.progress?.weakestSkill || null;
-  const examMode = diagnostic?.examType || user?.progress?.intendedFormat || 'Academic';
-  const userName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
   const rescueSummary = (() => {
     try {
       return buildMistakeRescueQueue();
@@ -112,7 +100,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
       path: '/learn/collocations',
       title: 'Academic Collocations',
       shortName: 'Collocations',
-      description: 'Natural verb-noun and adjective-noun pairings to lift Lexical Resource scores.',
+      description: 'Natural verb-noun and adjective-noun pairings to lift your vocabulary score.',
       icon: Sparkles,
       meta: 'Word Pairs'
     },
@@ -123,7 +111,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
       shortName: 'Grammar',
       description: 'Complex clauses, passive voice, conditionals, and common error drills.',
       icon: PenTool,
-      meta: 'GRA Rules'
+      meta: 'Grammar rules'
     },
     {
       id: 'spelling',
@@ -160,7 +148,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
       path: '/learn/band-descriptors',
       title: 'Band Descriptors',
       shortName: 'Descriptors',
-      description: 'Clear breakdown of TR/TA, CC, LR, GRA, Fluency, and Pronunciation criteria.',
+      description: 'Clear breakdown of Task Response, Coherence, Vocabulary, Grammar, Fluency, and Pronunciation criteria.',
       icon: FileText,
       meta: 'Rubrics'
     },
@@ -239,15 +227,36 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
         </p>
       </section>
 
-      {/* Interactive Evolving Band 8.0 Learning Path Map (Framer Motion) */}
-      <InteractiveLearningPath
-        diagnostic={diagnostic}
-        user={user}
-        currentEstimate={currentEstimate}
-        targetBand={targetBand}
-        onNavigate={onNavigate}
-        onShowToast={onShowToast}
-      />
+      {/* Labs first: language foundations */}
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
+            Vocabulary, Grammar &amp; Spelling
+          </h2>
+          <span className="text-xs text-[#566664] dark:text-slate-400">
+            {lexicalItems.length} core language labs
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {lexicalItems.map(renderCard)}
+        </div>
+      </section>
+
+
+      {/* Labs: speaking, marking criteria & guides */}
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
+            Model Answers, Speaking &amp; Guides
+          </h2>
+          <span className="text-xs text-[#566664] dark:text-slate-400">
+            Examiner criteria and bilingual orientation
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {strategyItems.map(renderCard)}
+        </div>
+      </section>
 
       {/* Featured Start Strip: Diagnostic + Study Plan + 5-Min Mistake Rescue */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -355,35 +364,6 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate, onShowToast })
       {/* Bilingual IELTS Tips & Tricks Library (English & বাংলা) */}
       <BilingualTipsAndTricksPanel defaultLangMode="sync" />
 
-      {/* Group 1: Language & Lexical Foundations */}
-      <section className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
-            Vocabulary, Grammar &amp; Spelling
-          </h2>
-          <span className="text-xs text-[#566664] dark:text-slate-400">
-            6 core language labs
-          </span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {lexicalItems.map(renderCard)}
-        </div>
-      </section>
-
-      {/* Group 2: Speaking, Rubrics & Guides */}
-      <section className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
-            Model Answers, Speaking &amp; Guides
-          </h2>
-          <span className="text-xs text-[#566664] dark:text-slate-400">
-            Examiner criteria and bilingual orientation
-          </span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {strategyItems.map(renderCard)}
-        </div>
-      </section>
     </div>
   );
 };

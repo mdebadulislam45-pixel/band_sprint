@@ -4,11 +4,9 @@ import {
   Calendar,
   ArrowRight,
   RotateCcw,
-  ClipboardCheck,
   Award,
   Zap,
-  Flame,
-  Clock
+  Flame
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import { audioManager } from '../services/AudioManager';
@@ -16,41 +14,22 @@ import { sanitizeCandidateName } from '../utils/nameSanitizer';
 import { loadDiagnosticResult } from '../services/diagnosticResultStore';
 import { useExamDate } from '../services/examDateStore';
 import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
-import { AIWeaknessDetector } from './home/AIWeaknessDetector';
 import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
-import { QuickSmartDrillModal } from './daily/QuickSmartDrillModal';
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
 import {
   computeDashboardScorePredictor,
   normalizeCompletedDiagnosticScores
 } from '../utils/scorePredictor';
-import { computeDaysInactive } from '../utils/getBarnabyState';
-import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
-import { deriveStreakDays, deriveDailyMinutes } from '../utils/studentNumbers';
+import { deriveDailyMinutes } from '../utils/studentNumbers';
 import { getMistakes } from '../utils/vaultStorage';
-import { getTopWeakness, TOP_WEAKNESS_UPDATED_EVENT } from '../utils/userStorage';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
-  getTodayDateKey,
   loadDailySprintProgress
 } from '../utils/dailySprintProgressStore';
-import {
-  computeSmartSprintBrief,
-  getRotatedDailySprintPools
-} from '../utils/smartSprintEngine';
-import {
-  ADAPTIVE_DIFFICULTY_UPDATED_EVENT,
-  computeSmartSprintIntelligence,
-  DifficultyModePreference,
-  loadDifficultyPreference
-} from '../utils/adaptiveLearningPath';
-import { SprintVelocityCard } from './home/SprintVelocityCard';
-import { DailySprintProgressRingCard } from './home/DailySprintProgressRingCard';
-import { AISmartCoachCard } from './home/AISmartCoachCard';
+import { computeSmartSprintBrief } from '../utils/smartSprintEngine';
 import { ScorePredictorCard } from './home/ScorePredictorCard';
-import { SmartSprintIntelligenceOverlay } from './daily/SmartSprintIntelligenceOverlay';
 
 interface HomeDashboardProps {
   user?: UserProfile | null;
@@ -70,16 +49,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   const sanitizedFirstName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
   const [diagnostic, setDiagnostic] = useState(() => loadDiagnosticResult());
   const [survey, setSurvey] = useState(() => loadOnboardingSurvey());
-  const [streakState, setStreakState] = useState(() => getStreakState());
-  const [completedTaskIds, setCompletedTaskIds] = useState<string[]>(() => getCompletedMissionsToday());
-  const [storedTopWeakness, setStoredTopWeakness] = useState<string | null>(() => getTopWeakness());
   const [sprintProgress, setSprintProgress] = useState(() => loadDailySprintProgress());
-  const [difficultyPref, setDifficultyPref] = useState<DifficultyModePreference>(() =>
-    loadDifficultyPreference()
-  );
   const [vaultVersion, setVaultVersion] = useState<number>(0);
-  const [isSmartDrillOpen, setIsSmartDrillOpen] = useState(false);
-  const [isIntelligenceOverlayOpen, setIsIntelligenceOverlayOpen] = useState(false);
   const [isVaultQuizOpen, setIsVaultQuizOpen] = useState(false);
 
   const smartBrief = useMemo(
@@ -87,35 +58,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     [sprintProgress, user, vaultVersion]
   );
 
-  const sprintIntelligence = useMemo(
-    () =>
-      computeSmartSprintIntelligence(sprintProgress, {
-        user,
-        streakState,
-        difficultyPreference: difficultyPref
-      }),
-    [difficultyPref, sprintProgress, streakState, user, vaultVersion]
-  );
-
-  const adaptivePools = useMemo(
-    () =>
-      getRotatedDailySprintPools(sprintProgress.quotaTier, getTodayDateKey(), 0, {
-        difficultyTier: sprintIntelligence.activeDifficulty,
-        reviewSchedule: sprintProgress.reviewSchedule
-      }),
-    [sprintIntelligence.activeDifficulty, sprintProgress.quotaTier, sprintProgress.reviewSchedule, vaultVersion]
-  );
 
   useEffect(() => {
     const refresh = () => {
       setDiagnostic(loadDiagnosticResult());
       setSurvey(loadOnboardingSurvey());
-      const nextStreak = getStreakState();
-      setStreakState(nextStreak);
-      setCompletedTaskIds(getCompletedMissionsToday(nextStreak));
-      setStoredTopWeakness(getTopWeakness());
       setSprintProgress(loadDailySprintProgress());
-      setDifficultyPref(loadDifficultyPreference());
       setVaultVersion((v) => v + 1);
     };
     window.addEventListener('bandsprint_cloud_sync_updated', refresh);
@@ -126,9 +74,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     window.addEventListener('user_progress_updated', refresh);
     window.addEventListener('user_auth_updated', refresh);
     window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, refresh);
-    window.addEventListener(TOP_WEAKNESS_UPDATED_EVENT, refresh);
     window.addEventListener('vault_updated', refresh);
-    window.addEventListener(ADAPTIVE_DIFFICULTY_UPDATED_EVENT, refresh);
     return () => {
       window.removeEventListener('bandsprint_cloud_sync_updated', refresh);
       window.removeEventListener('bandsprint_diagnostic_saved', refresh);
@@ -138,10 +84,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       window.removeEventListener('user_progress_updated', refresh);
       window.removeEventListener('user_auth_updated', refresh);
       window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, refresh);
-      window.removeEventListener(TOP_WEAKNESS_UPDATED_EVENT, refresh);
-      window.removeEventListener('vault_updated', refresh);
-      window.removeEventListener(ADAPTIVE_DIFFICULTY_UPDATED_EVENT, refresh);
-    };
+        window.removeEventListener('vault_updated', refresh);
+      };
   }, []);
 
   const examDateSnapshot = useExamDate(user);
@@ -210,69 +154,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     return WEAK_SKILL_META[key]?.label || null;
   }, [scorePredictor, diagnostic, surveyWeakest]);
 
-  const topWeakness = useMemo(() => {
-    if (storedTopWeakness) {
-      return storedTopWeakness;
-    }
-    try {
-      const unresolved = getMistakes().filter((m) => !m.mastered);
-      if (unresolved.length > 0) {
-        const counts = new Map<string, number>();
-        for (const item of unresolved) {
-          const label = (item.questionType || item.module || '').trim();
-          if (!label) continue;
-          counts.set(label, (counts.get(label) || 0) + 1);
-        }
-        let bestLabel: string | null = null;
-        let bestCount = 0;
-        counts.forEach((count, label) => {
-          if (count > bestCount) {
-            bestCount = count;
-            bestLabel = label;
-          }
-        });
-        if (bestLabel) return bestLabel;
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return weakestLabel;
-  }, [storedTopWeakness, weakestLabel, completedTaskIds.length]);
-
-  const daysInactive = useMemo(() => {
-    const history = user?.progress?.examHistory || [];
-    const latestExamTs = history.reduce<number | null>(
-      (maxTs, item) =>
-        typeof item.timestamp === 'number' && (maxTs === null || item.timestamp > maxTs)
-          ? item.timestamp
-          : maxTs,
-      null
-    );
-    return computeDaysInactive(streakState.lastActiveDate, latestExamTs);
-  }, [streakState.lastActiveDate, user?.progress?.examHistory]);
-
-  const allDailyTasksCompleted = completedTaskIds.length >= 3;
-  const { unresolvedMistakeCount, topMistakeTopics } = useMemo(() => {
-    try {
-      const unresolved = getMistakes().filter((m) => !m.mastered);
-      const topicCounts = new Map<string, number>();
-      for (const item of unresolved) {
-        const label = (item.questionType || item.module || '').trim();
-        if (!label) continue;
-        topicCounts.set(label, (topicCounts.get(label) || 0) + 1);
-      }
-      const sortedTopics = Array.from(topicCounts.entries())
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 4)
-        .map(([label]) => label);
-      return {
-        unresolvedMistakeCount: unresolved.length,
-        topMistakeTopics: sortedTopics
-      };
-    } catch {
-      return { unresolvedMistakeCount: 0, topMistakeTopics: [] };
-    }
-  }, [completedTaskIds.length, vaultVersion]);
 
   // Primary action decision: Diagnostic first (contextualized to survey goals), or Priority Weak Skill / Resume / Study Plan
   const primaryHeroAction = useMemo(() => {
@@ -350,29 +231,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 <span>{primaryHeroAction.label}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  audioManager.playUiClick('soft');
-                  setIsSmartDrillOpen(true);
-                }}
-                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/20 border border-[#F4A62A]/45 text-white font-semibold text-sm transition flex items-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                <Zap className="w-4 h-4 text-[#F4A62A] shrink-0" />
-                <span>5-Min Smart Drill</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  audioManager.playUiClick('soft');
-                  onNavigate('/practice/mock-tests');
-                }}
-                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-sm transition flex items-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                <ClipboardCheck className="w-4 h-4 text-[#F4A62A] shrink-0" />
-                <span>5 Full Mock Tests</span>
-              </button>
             </div>
           </div>
 
@@ -571,35 +429,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             </div>
           </section>
 
-          <DailySprintProgressRingCard
-            onNavigate={onNavigate}
-            onShowToast={onShowToast}
-            weakestSkillLabel={weakestLabel}
-            unresolvedMistakes={unresolvedMistakeCount}
-          />
-
-          <AISmartCoachCard
-            candidateName={sanitizedFirstName}
-            examTrack={intendedFormat}
-            currentBand={currentBandEstimate ? currentBandEstimate.value : null}
-            targetBand={targetBand}
-            daysRemaining={daysRemaining}
-            weakestSkill={topWeakness}
-            unresolvedMistakes={unresolvedMistakeCount}
-            topMistakeTopics={topMistakeTopics}
-            todayCompletedTasks={completedTaskIds.length}
-            todayTotalTasks={4}
-            streakDays={deriveStreakDays(streakState.currentStreak, user?.progress?.streakDays)}
-            onNavigate={onNavigate}
-          />
-
-          <SprintVelocityCard
-            intelligence={sprintIntelligence}
-            adaptivePath={adaptivePools.adaptivePath}
-            onOpenIntelligenceOverlay={() => setIsIntelligenceOverlayOpen(true)}
-            onNavigate={onNavigate}
-          />
-
           <HomeExtendedBlocks
             section="skills"
             user={user}
@@ -610,7 +439,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
           />
         </FadeInSection>
 
-        {/* Right 4 Columns: Weekly Momentum + Study Plan + Mistake Vault + Word of Day */}
+        {/* Right 4 Columns: Weekly Momentum + Mistake Vault + Word of Day */}
         <FadeInSection immediate delay={0.14} y={10} className="lg:col-span-4 space-y-6">
           <HomeExtendedBlocks
             section="sidebar"
@@ -622,35 +451,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
           />
         </FadeInSection>
       </div>
-
-      {/* =====================================================================
-          3. TARGETED EXAM TRAP GUIDE (Prioritized to Weakest Skill)
-      ===================================================================== */}
-      <section>
-        <AIWeaknessDetector
-          onNavigate={onNavigate}
-          onShowToast={onShowToast}
-          weakestSkill={scorePredictor.weakestSkill?.skill ?? diagnostic?.weakest}
-        />
-      </section>
-
-      <QuickSmartDrillModal
-        isOpen={isSmartDrillOpen}
-        onClose={() => setIsSmartDrillOpen(false)}
-        onShowToast={onShowToast}
-      />
-
-      <SmartSprintIntelligenceOverlay
-        isOpen={isIntelligenceOverlayOpen}
-        onClose={() => setIsIntelligenceOverlayOpen(false)}
-        intelligence={sprintIntelligence}
-        adaptivePath={adaptivePools.adaptivePath}
-        topVocabItems={adaptivePools.vocabulary}
-        topGrammarRules={adaptivePools.grammar}
-        onDifficultyApplied={(pref) => setDifficultyPref(pref)}
-        onNavigate={onNavigate}
-        onShowToast={onShowToast}
-      />
 
       <VaultFlashQuizModal
         isOpen={isVaultQuizOpen}

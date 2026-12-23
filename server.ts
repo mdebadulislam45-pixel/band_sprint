@@ -300,6 +300,10 @@ app.use((req, res, next) => {
 
 // AI Studio Internal Control Plane Status & Health Probes (must return JSON)
 app.all(['/__aistudio_internal_control_plane*', '/dev/status', '/status', '/healthz'], (_req, res) => {
+  // Instant liveness probe: no DB, no auth, no body parsing (registered
+  // before the JSON parsers) so Render health checks answer even while
+  // the rest of the app is still warming up.
+  res.setHeader('Cache-Control', 'no-store');
   res.status(200).json({
     status: 'ok',
     ready: true,
@@ -3419,7 +3423,7 @@ const handleEvaluateSpeakingTurn = async (req: express.Request, res: express.Res
     const entitlement = checkUserEntitlement(auth.user.id, 'speakingEvaluationsPerDay');
     if (!entitlement.hasAccess) {
       return res.status(403).json({
-        error: entitlement.reason || 'Active subscription required for unlimited AI speaking evaluations.',
+        error: entitlement.reason || 'Sign in required for AI speaking evaluations. Everything is free right now — no payment needed.',
         upgradeRequired: true
       });
     }
@@ -3875,7 +3879,7 @@ const handleEvaluateWriting = async (req: express.Request, res: express.Response
     const entitlement = checkUserEntitlement(auth.user.id, 'writingEvaluationsPerDay');
     if (!entitlement.hasAccess) {
       return res.status(403).json({
-        error: entitlement.reason || 'Active subscription required for unlimited AI writing evaluations.',
+        error: entitlement.reason || 'Sign in required for AI writing evaluations. Everything is free right now — no payment needed.',
         upgradeRequired: true
       });
     }
@@ -5468,7 +5472,7 @@ function enforceFactoryGenerationGates(
     }
     res.status(403).json({
       success: false,
-      error: entitlement.reason || 'Active subscription or generation entitlement required to generate practice exams.',
+      error: entitlement.reason || 'Sign in required to generate practice exams. Everything is free right now — no payment needed.',
       code: 'ENTITLEMENT_REQUIRED'
     });
     return null;
@@ -6329,7 +6333,7 @@ app.post('/api/writing/deep-evaluate', async (req, res) => {
         ccScore: null,
         lrScore: null,
         graScore: null,
-        error: entitlement.reason || 'Active subscription required for additional AI writing evaluations today.'
+        error: entitlement.reason || 'Sign in required for AI writing evaluations. Everything is free right now — no payment needed.'
       });
     }
 
@@ -7305,10 +7309,24 @@ async function startServer() {
       const distPath = distDir;
       app.use(express.static(distPath, {
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith('.html')) {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (
+            normalized.endsWith('.html') ||
+            normalized.endsWith('/sw.js') ||
+            normalized.endsWith('/manifest.webmanifest')
+          ) {
+            // App shell + service worker + manifest must always revalidate
+            // so a new deploy is picked up immediately.
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
+          } else if (normalized.includes('/assets/')) {
+            // Vite emits content-hashed filenames under /assets, so they
+            // can be cached forever; a changed file gets a new URL. This
+            // is what makes repeat visits survive a cold start.
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
           }
         }
       }));

@@ -8,6 +8,7 @@ import {
   validateCurrentServerSession
 } from '../services/authService';
 import { fetchSubscriptionStatus } from '../services/billingService';
+import { ALL_FEATURES_FREE } from '../config/accessPolicy';
 
 export type PlanLevel = 'free' | 'pro' | 'master';
 
@@ -139,20 +140,29 @@ export function useAuthGuard(options: UseAuthGuardOptions = {}): UseAuthGuardRes
   }, [user]);
 
   const planId: PlanLevel = useMemo(() => {
-    if (!subscription || subscription.status !== 'active') {
+    if (!subscription || (subscription.status !== 'active' && subscription.status !== 'trialing')) {
       return 'free';
     }
     return subscription.planId || 'free';
   }, [subscription]);
 
   const isPro = useMemo(() => {
-    // Subscription option removed: all registered candidates have full access to all features
-    return true;
-  }, []);
+    // Phase F: everything is free right now (ALL_FEATURES_FREE). When the
+    // flag is flipped off, plan checks below apply again.
+    if (ALL_FEATURES_FREE) return true;
+    return (
+      (planId === 'pro' || planId === 'master') &&
+      (subscription?.status === 'active' || subscription?.status === 'trialing')
+    );
+  }, [planId, subscription]);
 
   const isMaster = useMemo(() => {
-    return true;
-  }, []);
+    if (ALL_FEATURES_FREE) return true;
+    return (
+      planId === 'master' &&
+      (subscription?.status === 'active' || subscription?.status === 'trialing')
+    );
+  }, [planId, subscription]);
 
   // Determine requirement for the current route or explicit option
   const effectiveRequirement = useMemo((): RouteGuardRequirement => {

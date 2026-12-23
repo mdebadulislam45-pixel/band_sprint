@@ -210,7 +210,7 @@ const COACHING_VS_BANDSPRINT = [
   {
     feature: 'Cost & Commitment',
     coaching: '৳15,000–৳25,000+ upfront for 2 months',
-    bandsprint: 'Free to start (5 mocks + daily AI); optional ৳150/mo',
+    bandsprint: 'Everything free right now — all features unlocked, ৳0',
     painKey: 'high_fees' as CoachingPainPoint
   },
   {
@@ -1162,7 +1162,7 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
                   <div className="p-3.5 rounded-xl bg-[#FDF6E7] border border-[#F4A62A]/40 flex items-start gap-2.5 text-xs text-[#6B4200]">
                     <ShieldCheck className="w-4 h-4 text-[#C27D0E] shrink-0 mt-0.5" />
                     <p className="leading-relaxed">
-                      <strong>Free Candidate Account included (৳0):</strong> 5 full mocks, 10-min 4-skill diagnostic, 2 daily AI Speaking + 1 AI Writing evaluation, and বাংলা trap explanations — save ৳15,000+ vs. offline coaching batches.
+                      <strong>Everything is free right now (৳0):</strong> full mocks, 10-min 4-skill diagnostic, AI Speaking + Writing evaluations, and বাংলা trap explanations — all features unlocked, save ৳15,000+ vs. offline coaching batches.
                     </p>
                   </div>
 

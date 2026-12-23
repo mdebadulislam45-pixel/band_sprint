@@ -16,6 +16,7 @@ import {
   cancelSubscription,
   SubscriptionStatusResponse
 } from '../../services/billingService';
+import { ALL_FEATURES_FREE } from '../../config/accessPolicy';
 
 interface BillingManagementCardProps {
   onOpenUpgradeModal: () => void;
@@ -60,7 +61,10 @@ export const BillingManagementCard: React.FC<BillingManagementCardProps> = ({
   };
 
   if (isLoading) {
-    return (
+    // Everything is free for now: no billing management UI while the flag is on.
+  if (ALL_FEATURES_FREE) return null;
+
+  return (
       <div className="bg-white rounded-3xl border border-slate-200 p-6 flex items-center justify-center gap-2 text-slate-400 text-xs">
         <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
         <span>Loading subscription status...</span>

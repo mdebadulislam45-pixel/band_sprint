@@ -70,9 +70,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({ onAuthSuccess, onShowToast }
 
       if (billingStatus === 'success') {
         soundManager.playSuccess();
-        onShowToast(`🎉 Congratulations! Your BandSprint ${plan ? plan.toUpperCase() : 'Pro'} subscription is now active!`);
+        onShowToast('Everything is free right now — all features are unlocked, no payment needed.');
       } else if (billingStatus === 'cancelled') {
-        onShowToast('Checkout cancelled.');
+        onShowToast('No payment was taken — everything is free right now.');
       }
 
       if (sessionToken) {

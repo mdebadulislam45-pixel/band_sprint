@@ -124,7 +124,7 @@ export const COACHING_COMPARISON_ROWS = [
   {
     factor: 'Course Fee & Risk',
     coaching: '৳15,000–৳25,000+ paid upfront for a fixed 2-month batch.',
-    bandsprint: 'Free Candidate Account (৳0) with 5 full mocks & daily AI feedback. Optional plans from ৳150/month.'
+    bandsprint: 'Everything is free right now (৳0): all features unlocked, full mocks and AI feedback included, no card needed.'
   },
   {
     factor: 'Writing Essay Checking',
@@ -150,9 +150,9 @@ export const COACHING_COMPARISON_ROWS = [
 
 export const FAQ_ITEMS = [
   {
-    question: 'What is included in the free BandSprint account?',
+    question: 'Is BandSprint really free?',
     answer:
-      'Candidate Free (৳0 BDT) includes the 10-minute 4-skill diagnostic test, a personalised daily study plan, 5 full original mock tests, the full Learn library (Vocabulary with বাংলা meanings, Grammar, Idioms & Phrases, Collocations, Spelling, Bangla IELTS Guide, Beginner 101), 2 AI Speaking evaluations per day, and 1 AI Writing evaluation per day.'
+      'Yes — everything is free right now. Every account gets all features unlocked at ৳0 with no card: the 10-minute 4-skill diagnostic, a personalised daily study plan, full original mock tests, the full Learn library (Vocabulary with বাংলা meanings, Grammar, Idioms & Phrases, Collocations, Spelling, Bangla IELTS Guide, Beginner 101), and AI Speaking and Writing evaluations. Paid plans may come later; if they do, pricing will be announced in the app before anything is charged.'
   },
   {
     question: 'Does BandSprint support both Academic and General Training formats?',

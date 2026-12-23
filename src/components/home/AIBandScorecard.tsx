@@ -159,7 +159,7 @@ export const AIBandScorecard: React.FC<AIBandScorecardProps> = ({
       code: 'PR',
       title: 'Pronunciation & Intonation',
       descriptor: 'Clear phonological features; uses syllable stress and sentence intonation effectively with minor slips.',
-      band8Tip: 'Master weak forms (schwa), elision, and expressive sentence stress for natural contrastive emphasis.'
+      band8Tip: 'Use weak forms (schwa), elision, and expressive sentence stress for natural contrastive emphasis.'
     }
   ];
 
@@ -175,12 +175,12 @@ export const AIBandScorecard: React.FC<AIBandScorecardProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-semibold text-blue-700 dark:text-blue-400">Practice Band Descriptors</span>
+              <span className="font-semibold text-blue-700 dark:text-blue-400">How examiners mark you</span>
               <span aria-hidden="true">·</span>
-              <span>Diagnostic Estimate</span>
+              <span>Practice estimate</span>
             </div>
             <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white tracking-tight mt-0.5">
-              AI Band Scorecard & Criteria Guide
+              Band scorecard & marking criteria
             </h2>
           </div>
         </div>
@@ -379,9 +379,6 @@ export const AIBandScorecard: React.FC<AIBandScorecardProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                      {crit.code}
-                    </span>
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
                       {crit.title}
                     </span>

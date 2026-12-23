@@ -45,7 +45,7 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
       setIsSubmitting(false);
       setIsSubmitted(true);
       soundManager.playSuccess();
-      onShowToast('Thank you! Your inquiry has been logged with BandSprint Support.');
+      onShowToast('Saved on this device. In-app support is not connected yet, so this message has not been sent.');
 
       // Persist feedback submission to local logs
       try {
@@ -118,10 +118,10 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-              Inquiry Dispatched Successfully!
+              Message Saved on This Device
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
-              Our Practice pedagogical team typically reviews student queries within 24 hours. A copy has been dispatched to <strong>{email}</strong>.
+              Honest note: in-app support is not connected to a mailbox yet, so your message was saved on this device only and has not been sent to the BandSprint team. Everything on BandSprint is free right now, so no billing question needs a payment reference.
             </p>
             <div className="pt-2">
               <button
@@ -212,9 +212,9 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
               <span className="flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-blue-500" />
-                <span>support@bandsprint.app</span>
+                <span>In-app support — not connected to a mailbox yet</span>
               </span>
-              <span>Dhaka • London • Toronto</span>
+              <span>band-sprint.onrender.com</span>
             </div>
 
             {/* Submit Button */}

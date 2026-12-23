@@ -62,7 +62,7 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
       id: 'sentencetransformer',
       name: 'Sentence Sentence Transformer',
       category: 'Grammar C1/C2',
-      description: 'Upgrade Band 6 simple sentences to Band 8+ inversions and cleft clauses',
+      description: 'Turn Band 6 simple sentences into Band 8+ inversions and cleft clauses',
       icon: Repeat,
       route: 'sentencetransformer',
       variant: 'emerald'
