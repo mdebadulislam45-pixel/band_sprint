@@ -273,9 +273,9 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
 
       packs.push({
         id: '__ALL__',
-        title: 'All 1,200 Listening Words',
+        title: `All ${LISTENING_1200_TRAPS_COUNT.toLocaleString()} Listening Words`,
         description:
-          'Complete 37-topic official IELTS Listening spelling deck with British dictation and Bangla clues.',
+          `Complete ${LISTENING_1200_CATEGORIES.length}-topic IELTS Listening spelling deck with British dictation and Bangla clues.`,
         iconKey: 'all',
         primaryCountLabel: `${listeningItems.length} words`,
         secondaryCountLabel: `${listeningItems.length} UK audio`,
@@ -834,7 +834,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
               Train accurate British spelling under dictation
             </h1>
             <p className="text-sm text-[#EEF3F1]/80 leading-relaxed">
-              Listening Section 1–4 answers are marked wrong for a single missing letter. Pick a Topic Pack below to drill all {LISTENING_1200_TRAPS_COUNT.toLocaleString()} official IELTS Listening Words across 37 exam categories, the {CORE_SPELLING_TRAPS_COUNT} highest-risk traps, or all {IELTS_SPELLING_TRAPS.length.toLocaleString()} BandSprint entries.
+              Listening Section 1–4 answers are marked wrong for a single missing letter. Pick a Topic Pack below to drill all {LISTENING_1200_TRAPS_COUNT.toLocaleString()} IELTS Listening words across {LISTENING_1200_CATEGORIES.length} categories, the {CORE_SPELLING_TRAPS_COUNT} highest-risk traps, or all {IELTS_SPELLING_TRAPS.length.toLocaleString()} BandSprint entries.
             </p>
           </div>
 
@@ -859,7 +859,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                     : 'text-[#EEF3F1]/80 hover:text-white'
                 }`}
               >
-                1,200 Listening ({LISTENING_1200_TRAPS_COUNT})
+                Listening Words ({LISTENING_1200_TRAPS_COUNT.toLocaleString()})
               </button>
               <button
                 type="button"
@@ -1025,10 +1025,10 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
-                aria-label="Filter by 1,200 IELTS Listening category"
+                aria-label="Filter by IELTS Listening category"
                 className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45] cursor-pointer"
               >
-                <option value="All">All 37 Listening Categories ({LISTENING_1200_TRAPS_COUNT})</option>
+                <option value="All">All {LISTENING_1200_CATEGORIES.length} Listening Categories ({LISTENING_1200_TRAPS_COUNT.toLocaleString()})</option>
                 {LISTENING_1200_CATEGORIES.map((topicName) => (
                   <option key={topicName} value={topicName}>
                     {topicName}
@@ -1172,7 +1172,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                 <>
                   <span className="text-[#D3DDDA] dark:text-slate-700">|</span>
                   <span className="font-mono font-semibold text-[#1F8A70] dark:text-emerald-300">
-                    1200 PDF · {currentWord.listeningCategory}
+                    Listening deck · {currentWord.listeningCategory}
                   </span>
                 </>
               )}

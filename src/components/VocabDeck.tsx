@@ -34,9 +34,13 @@ import { speakWithWebSpeech, stopSpeech } from '../utils/britishVoice';
 import { audioService, AudioPlaybackState } from '../services/audioService';
 import {
   loadVocabProgress,
+  localTodayKey,
   saveVocabProgress,
   VOCAB_PROGRESS_SYNCED_EVENT
 } from '../utils/vocabProgressStore';
+import { getStreakState } from '../services/streakService';
+import { deriveActivitySummary } from '../utils/studentNumbers';
+import { getCurrentUser } from '../utils/userStorage';
 import { LexicalAudioToolbar } from './vocab/LexicalAudioToolbar';
 import { AudioPlaybackWaveform } from './audio/AudioPlaybackWaveform';
 import { VocabCardView } from './vocab/VocabCardView';
@@ -1304,9 +1308,20 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
   const wordCount = cards.filter((c) => c.category === 'word').length;
   const phraseCount = cards.filter((c) => c.category === 'phrase').length;
   const idiomCount = cards.filter((c) => c.category === 'idiom').length;
+  // No per-card due dates exist, so this is honestly "not mastered yet",
+  // not "review due". Today's progress counts words first mastered today.
   const reviewDueCount = cards.filter((c) => !c.mastered).length;
   const todayTarget = 18;
-  const todayCompleted = Math.min(todayTarget, cards.filter((c) => c.mastered).length % 18 || 7);
+  const masteredAtById = loadVocabProgress().masteredAtById;
+  const todayKey = localTodayKey();
+  const todayCompleted = Math.min(
+    todayTarget,
+    cards.filter((c) => c.mastered && masteredAtById[c.id] === todayKey).length
+  );
+  const vocabStreakDays = deriveActivitySummary({
+    streakState: getStreakState(),
+    examHistory: getCurrentUser()?.progress?.examHistory
+  }).streakDays;
 
   return (
     <div className="w-full max-w-full space-y-6 animate-fadeIn pb-12 overflow-x-hidden">
@@ -1317,6 +1332,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         reviewDueCount={reviewDueCount}
         masteredCount={masteredCount}
         totalCards={cards.length}
+        streakDays={vocabStreakDays}
         weakAreaNote="Academic Collocations & Linking Fillers"
         onStartSprint={() => setActiveTab('sprint')}
         onStartReview={() => setActiveTab('review')}

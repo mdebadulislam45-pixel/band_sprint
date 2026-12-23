@@ -25,7 +25,7 @@ import {
   WEEKLY_XP_GOAL,
   type StreakState
 } from '../../services/streakService';
-import { deriveStreakDays, deriveWeeklyXp } from '../../utils/studentNumbers';
+import { deriveActivitySummary } from '../../utils/studentNumbers';
 import { getCurrentUser } from '../../utils/userStorage';
 import {
   loadPracticePaperDrafts,
@@ -190,13 +190,13 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
     };
   }, [onNavigate]);
 
-  const weeklyXp = deriveWeeklyXp(streakState);
+  const activity = deriveActivitySummary({
+    streakState,
+    examHistory: getCurrentUser()?.progress?.examHistory
+  });
+  const weeklyXp = activity.weeklyXp;
   const weeklyPct = Math.min(100, Math.round((weeklyXp / WEEKLY_XP_GOAL) * 100));
-  // One streak number everywhere (Phase A1): same derivation as Dashboard/Progress.
-  const streakDays = deriveStreakDays(
-    streakState.currentStreak,
-    getCurrentUser()?.progress?.streakDays
-  );
+  const streakDays = activity.streakDays;
   const freezesAvailable = streakState.streakFreezesAvailable || 0;
 
   const renderCard = (item: PracticeItem) => {

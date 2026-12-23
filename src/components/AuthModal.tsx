@@ -38,6 +38,8 @@ import {
   describeExamHistoryDisplay
 } from '../utils/userStorage';
 import { getExamDateSnapshot } from '../services/examDateStore';
+import { getStreakState } from '../services/streakService';
+import { deriveActivitySummary, plural } from '../utils/studentNumbers';
 import { soundManager } from '../utils/audioEffects';
 import { handleGoogleSignInAction } from '../utils/googleAuth';
 import { GoogleSignInModal } from './auth/GoogleSignInModal';
@@ -445,7 +447,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {activeUser && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold font-mono">
                     <Flame className="w-3 h-3 text-amber-400" />
-                    {activeUser.progress.streakDays || 1} Day Streak
+                    {plural(deriveActivitySummary({ streakState: getStreakState(), examHistory: activeUser.progress.examHistory }).streakDays, 'day')} study streak
                   </span>
                 )}
               </div>

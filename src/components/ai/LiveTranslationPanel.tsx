@@ -290,7 +290,7 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
 
         <label className="space-y-1">
           <span className="block text-[11px] font-bold uppercase tracking-wider text-[#566664] dark:text-[#96B0AC]">
-            Translated Voice Output
+            Translated voice ({VOICE_MODES.length - 1} voices + Mirror mode)
           </span>
           <select
             value={voiceMode}

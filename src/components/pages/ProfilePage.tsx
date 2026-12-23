@@ -112,7 +112,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       targetCountry: 'Canada / UK / Australia',
       intendedFormat: 'Academic',
       examHistory: [],
-      streakDays: 1,
+      streakDays: 0,
       lastActiveDate: new Date().toISOString().split('T')[0],
       wordsWrittenTotal: 0
     }

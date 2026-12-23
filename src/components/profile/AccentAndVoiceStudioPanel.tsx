@@ -283,7 +283,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
-            1. Select Official IELTS Accent ({IELTS_ACCENTS.length} Regions) or Deep Elder / Grandpa Voices
+            1. Select IELTS Accent ({IELTS_ACCENTS.length} accents) or Elder Voices (included in the {PROFESSIONAL_STUDIO_VOICES.length} total)
           </div>
 
           <button
@@ -301,8 +301,8 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
             }`}
           >
             {voiceFilter === 'elder'
-              ? `Showing Deep Grandpa Voices (${elderVoices.length})`
-              : `Deep Grandpa & Elder Voices (${elderVoices.length})`}
+              ? `Showing Elder Voices (${elderVoices.length} of ${PROFESSIONAL_STUDIO_VOICES.length})`
+              : `Elder Voices (${elderVoices.length} of ${PROFESSIONAL_STUDIO_VOICES.length} total)`}
           </button>
         </div>
 
@@ -347,7 +347,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
               : `2. Studio Examiner & Lecturer Voices (${ACCENT_METADATA[selectedAccent].label})`}
           </div>
           <span className="text-[11px] text-[#566664] dark:text-slate-400">
-            24kHz broadcast mastered · {PROFESSIONAL_STUDIO_VOICES.length} total voices
+            24kHz broadcast mastered · {PROFESSIONAL_STUDIO_VOICES.length} total voices (incl. {elderVoices.length} elder)
           </span>
         </div>
 

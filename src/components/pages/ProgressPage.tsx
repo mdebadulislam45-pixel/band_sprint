@@ -19,7 +19,7 @@ import { getStreakState } from '../../services/streakService';
 import {
   deriveReadiness,
   deriveSkillBands,
-  deriveStreakDays,
+  deriveActivitySummary,
   deriveDailyMinutes
 } from '../../utils/studentNumbers';
 
@@ -86,18 +86,21 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   }, []);
 
   const examMode = user?.progress?.intendedFormat || 'Academic';
-  const targetBand = user?.progress?.targetBand || 7.5;
-  // One derivation for every student number (Phase A1) — same as Dashboard/Practice.
-  const streakDays = deriveStreakDays(getStreakState().currentStreak, user?.progress?.streakDays);
   const examHistory = user?.progress?.examHistory || [];
+  // One derivation for every student number — same as Dashboard/Practice.
+  const streakDays = deriveActivitySummary({
+    streakState: getStreakState(),
+    examHistory
+  }).streakDays;
   const agg = aggregateExamHistory(examHistory);
 
   const normDiagnostic = normalizeCompletedDiagnosticScores(diagnostic);
   const derivedBands = deriveSkillBands({
     examHistory,
     diagnostic,
-    targetBand
+    profileTargetBand: user?.progress?.targetBand
   });
+  const targetBand = derivedBands.targetBand;
   const overallBand = derivedBands.overallBand;
   const overallSourceLabel =
     agg.overall.latest !== null &&

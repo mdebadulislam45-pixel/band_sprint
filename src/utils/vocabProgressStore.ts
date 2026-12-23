@@ -6,7 +6,23 @@ export interface VocabProgressState {
   masteredVocabIds: string[];
   savedVocabIds: string[];
   c1MasteredIds: string[];
+  /** Local YYYY-MM-DD each word was first mastered (today's progress). */
+  masteredAtById: Record<string, string>;
   updatedAt: number;
+}
+
+export function localTodayKey(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function sanitizeMasteredAt(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) out[k.slice(0, 64)] = v;
+    if (Object.keys(out).length >= 2000) break;
+  }
+  return out;
 }
 
 function sanitizeIdArray(raw: unknown, maxLen: number): string[] {
@@ -29,6 +45,7 @@ export function sanitizeVocabProgress(raw: unknown): VocabProgressState {
       masteredVocabIds: [],
       savedVocabIds: ['vc_w1', 'vc_w2', 'vc_w3', 'vc_w4', 'vc_w5'],
       c1MasteredIds: [],
+      masteredAtById: {},
       updatedAt: 0
     };
   }
@@ -45,6 +62,7 @@ export function sanitizeVocabProgress(raw: unknown): VocabProgressState {
     masteredVocabIds,
     savedVocabIds: savedVocabIds.length > 0 ? savedVocabIds : ['vc_w1', 'vc_w2', 'vc_w3', 'vc_w4', 'vc_w5'],
     c1MasteredIds,
+    masteredAtById: sanitizeMasteredAt(obj.masteredAtById),
     updatedAt
   };
 }
@@ -94,6 +112,7 @@ function hydrateFromLegacyKeys(): VocabProgressState {
     masteredVocabIds,
     savedVocabIds,
     c1MasteredIds,
+    masteredAtById: {},
     updatedAt: Date.now()
   };
 }
@@ -116,7 +135,16 @@ export function saveVocabProgress(
   options?: { skipCloud?: boolean }
 ): VocabProgressState {
   const current = loadVocabProgress();
+  const nextMasteredIds =
+    nextState.masteredVocabIds !== undefined ? nextState.masteredVocabIds : current.masteredVocabIds;
+  const masteredAtById = { ...current.masteredAtById, ...(nextState.masteredAtById || {}) };
+  for (const id of nextMasteredIds) {
+    if (!current.masteredVocabIds.includes(id) && !masteredAtById[id]) {
+      masteredAtById[id] = localTodayKey();
+    }
+  }
   const merged = sanitizeVocabProgress({
+    masteredAtById,
     masteredVocabIds:
       nextState.masteredVocabIds !== undefined ? nextState.masteredVocabIds : current.masteredVocabIds,
     savedVocabIds: nextState.savedVocabIds !== undefined ? nextState.savedVocabIds : current.savedVocabIds,
@@ -169,6 +197,7 @@ export function mergeVocabProgress(localRaw: unknown, remoteRaw: unknown): Vocab
     masteredVocabIds: Array.from(new Set([...remote.masteredVocabIds, ...local.masteredVocabIds])),
     savedVocabIds: Array.from(new Set([...remote.savedVocabIds, ...local.savedVocabIds])),
     c1MasteredIds: Array.from(new Set([...remote.c1MasteredIds, ...local.c1MasteredIds])),
+    masteredAtById: { ...remote.masteredAtById, ...local.masteredAtById },
     updatedAt: Math.max(local.updatedAt, remote.updatedAt)
   });
 }

@@ -197,7 +197,7 @@ describe('Dashboard Score Predictor & Post-Diagnostic Integrity', () => {
     assert.equal(pred.weakestSkill?.nextDrill.route, '/practice/speaking/practice');
   });
 
-  it('3. Normalizes completed diagnostic even when diagnostic writing score was saved as 0.0', () => {
+  it('3. A diagnostic skill saved as 0.0 is unevidenced, never clamped to a band (Wave 2)', () => {
     const legacyZeroWritingDiag = makeDiagnostic({
       scores: {
         listening: 5.5,
@@ -211,8 +211,8 @@ describe('Dashboard Score Predictor & Post-Diagnostic Integrity', () => {
 
     const normalized = normalizeCompletedDiagnosticScores(legacyZeroWritingDiag);
     assert.ok(normalized);
-    assert.equal(normalized.scores.writing, 1.0);
-    assert.ok(normalized.scores.overall >= 1.0);
+    assert.equal(normalized.scores.writing, null);
+    assert.equal(normalized.scores.overall, null);
 
     const pred = computeDashboardScorePredictor({
       diagnostic: legacyZeroWritingDiag,
@@ -220,14 +220,13 @@ describe('Dashboard Score Predictor & Post-Diagnostic Integrity', () => {
       targetBand: 7.5
     });
 
-    assert.equal(pred.status, 'ready');
-    assert.ok(pred.overallEstimate !== null && pred.overallEstimate >= 1.0);
+    assert.equal(pred.overallEstimate, null);
     for (const entry of pred.orderedSkills) {
       assert.equal(typeof entry.estimatedBand, 'number');
       assert.ok(entry.estimatedBand >= 1.0);
+      assert.notEqual(entry.skill, 'writing');
     }
-    assert.equal(pred.orderedSkills[0].skill, 'writing');
-    assert.equal(pred.orderedSkills[0].nextDrill.route, '/practice/writing');
+    assert.equal(pred.orderedSkills[0].skill, 'speaking');
   });
 
   it('4. Works cleanly after a Full Mock Test even when no 10-min diagnostic was taken', () => {
@@ -253,14 +252,14 @@ describe('Dashboard Score Predictor & Post-Diagnostic Integrity', () => {
     assert.equal(pred.orderedSkills[0].nextDrill.route, '/practice/listening/practice');
   });
 
-  it('5. Dashboard never renders "Not assessed" once a diagnostic has been completed (including edge case 0.0 writing)', () => {
+  it('5. Dashboard never renders "Not assessed" once a complete diagnostic exists', () => {
     const diag = makeDiagnostic({
       scores: {
         listening: 6.5,
         reading: 6.0,
-        writing: 0.0,
+        writing: 5.0,
         speaking: 5.5,
-        overall: 4.5
+        overall: 5.5
       },
       weakest: 'writing'
     });

@@ -11,6 +11,7 @@ import { soundManager } from '../utils/audioEffects';
 import { aggregateExamHistory } from '../utils/historyAggregation';
 import { getStreakState, localDateKey } from './streakService';
 import { loadDailySprintProgress } from '../utils/dailySprintProgressStore';
+import { deriveActivitySummary } from '../utils/studentNumbers';
 
 const QUESTION_ATTEMPTS_STORAGE_KEY = 'ielts_sprint_question_attempts_v2';
 
@@ -49,6 +50,10 @@ export interface AchievementBadge {
   currentValue: number;
   progressPercent: number;
   isUnlocked: boolean;
+  /** True when current stored evidence backs the value (band > 0, count > 0). */
+  hasEvidence: boolean;
+  /** Stored unlock with no current evidence: kept, but not counted as unlocked. */
+  previouslyRecorded: boolean;
   unlockedAt?: number;
   xpReward: number;
   unit: string;
@@ -382,10 +387,23 @@ export function evaluateAchievements(
   }
 
   const dailyVocabCount = dailySprint.masteredVocabIds.length;
-  const effectiveVocabCount = Math.max(
-    vocabMasteredCount + dailyVocabCount,
-    Math.min(totalSavedVocab, completedModules.length * 25)
-  );
+  // Mastered only, union across stores — saved-but-unmastered cards and
+  // completed-module credits are not mastered words.
+  const masteredIdSet = new Set<string>(dailySprint.masteredVocabIds);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const savedVocab =
+        localStorage.getItem('ielts_vocab_cards_v5') || localStorage.getItem('ielts_vocab_cards_v4');
+      const cards = savedVocab ? JSON.parse(savedVocab) : null;
+      if (Array.isArray(cards)) {
+        for (const c of cards) {
+          if (c?.mastered && typeof c.id === 'string') masteredIdSet.add(c.id);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+  const effectiveVocabCount = Math.max(masteredIdSet.size, vocabMasteredCount, dailyVocabCount);
+  void totalSavedVocab; void completedModules;
 
   // Listening highest score (strictly from validated evaluated history)
   const highestListeningBand = historyAgg.skills.listening.best ?? 0;
@@ -410,12 +428,11 @@ export function evaluateAchievements(
     history.reduce((acc, h) => acc + (h.correctCount || 0), 0);
   const overallAccuracy = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
 
-  // Real streak consistency (combine profile streak + atomic streakService)
-  const effectiveStreakDays = Math.max(
-    user?.progress?.streakDays || 0,
-    streakState.currentStreak || 0,
-    streakState.longestStreak || 0
-  );
+  // Study streak from recorded activity only. The profile streakDays field
+  // is a legacy login counter and is never badge evidence; longestStreak
+  // from the activity store is evidence of a past run.
+  const activityStreak = deriveActivitySummary({ streakState, examHistory: history }).streakDays;
+  const effectiveStreakDays = Math.max(activityStreak, streakState.longestStreak || 0);
 
   // Daily target completions from streakService + Daily Sprint Hub
   const fullMissionDaysCount = Object.values(streakState.completedMissionsByDate).filter(
@@ -455,7 +472,7 @@ export function evaluateAchievements(
     (sum, m) => sum + (typeof m === 'number' && Number.isFinite(m) ? m : 0),
     0
   );
-  const totalFocusMinutes = Math.max(loggedStreakMinutes, dailySprint.pomodoroFocusMinutesLogged);
+  const totalFocusMinutes = loggedStreakMinutes + Math.max(0, dailySprint.pomodoroFocusMinutesLogged || 0);
 
   // Words written
   const wordsWritten = user?.progress?.wordsWrittenTotal || 0;
@@ -485,7 +502,7 @@ export function evaluateAchievements(
       tier: 'silver',
       iconName: 'Sunrise',
       milestoneGoal: 1,
-      currentValue: earnedEarlyBirdNow || Boolean(unlockedMap.early_bird) ? 1 : 0,
+      currentValue: earnedEarlyBirdNow ? 1 : 0,
       unit: 'morning',
       xpReward: 250,
       howToEarn: 'Finish any Daily Sprint task or timed practice before 9:00 AM.',
@@ -611,7 +628,7 @@ export function evaluateAchievements(
     {
       id: 'trap_dodger',
       title: 'Trap Conqueror',
-      subtitle: '15 Traps Mastered',
+      subtitle: '15 Traps Saved for Review',
       description: 'Overcome distractors and review 15 difficult questions in your Mistake Vault.',
       category: 'mastery',
       tier: 'silver',
@@ -620,7 +637,7 @@ export function evaluateAchievements(
       currentValue: Math.max(0, mistakeCount),
       unit: 'items',
       xpReward: 350,
-      howToEarn: 'Save and review 15 tricky examiner traps inside your Mistake Vault.'
+      howToEarn: 'Save 15 tricky examiner traps inside your Mistake Vault for spaced review.'
     },
     {
       id: 'mock_graduate',
@@ -751,7 +768,7 @@ export function evaluateAchievements(
       currentValue: highestSpeakingBand,
       unit: 'Band',
       xpReward: 800,
-      howToEarn: 'Complete a full Speaking Part 1, 2, and 3 simulation scoring Band 8.0 or higher.'
+      howToEarn: 'Score Band 8.0 or higher on an evaluated Speaking session (lab, simulation or mock).'
     },
     {
       id: 'essay_architect',
@@ -793,7 +810,11 @@ export function evaluateAchievements(
         : def.currentValue >= def.milestoneGoal;
 
     const previouslyUnlocked = Boolean(unlockedMap[def.id]);
-    const isUnlocked = conditionMet || previouslyUnlocked;
+    // Evidence-gated: a stored unlock alone never counts as unlocked.
+    // The stored record is preserved (previouslyRecorded) and counts
+    // again automatically if the evidence reappears on this device.
+    const isUnlocked = conditionMet;
+    const previouslyRecorded = previouslyUnlocked && !conditionMet;
 
     if (conditionMet && !previouslyUnlocked) {
       newlyUnlockedIds.push(def.id);
@@ -816,17 +837,19 @@ export function evaluateAchievements(
       currentValue: def.currentValue,
       progressPercent: isUnlocked ? 100 : progressPercent,
       isUnlocked,
-      unlockedAt: unlockedMap[def.id] || (isUnlocked ? now : undefined),
+      hasEvidence: def.currentValue > 0,
+      previouslyRecorded,
+      unlockedAt: isUnlocked ? unlockedMap[def.id] || now : undefined,
       xpReward: def.xpReward,
       unit: def.unit,
       howToEarn: def.howToEarn
     };
   });
 
-  if (newlyUnlockedIds.length > 0) {
-    saveUnlockedBatch(newlyUnlockedIds);
-  }
-
+  // No write-on-read: evaluating badges must not mutate stored state.
+  // Unlocks are derived from evidence on every read; the stored map is
+  // only a historical record (see previouslyRecorded).
+  void newlyUnlockedIds;
   return evaluated;
 }
 
@@ -853,15 +876,11 @@ export function getGamificationStats(
     .filter((b) => b.isUnlocked)
     .reduce((sum, b) => sum + b.xpReward, 0);
 
-  const attemptsCount = loadStoredQuestionAttempts().length;
-  const examsCount = user?.progress?.examHistory?.length || 0;
   const streakState = getStreakState();
-  const streakDays = Math.max(user?.progress?.streakDays || 0, streakState.currentStreak || 0);
-
-  earnedXp += attemptsCount * 15;
-  earnedXp += examsCount * 250;
-  earnedXp += streakDays * 50;
+  // One XP source: badge rewards + activity XP actually recorded.
+  // (Attempts/exams/streak multipliers double-counted the same work.)
   earnedXp += streakState.totalXp || 0;
+  void user;
 
   const levels = [
     { level: 1, minXp: 0, maxXp: 400, title: 'Novice Aspirant' },

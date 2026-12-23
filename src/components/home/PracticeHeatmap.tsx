@@ -16,6 +16,7 @@ import { UserProfile, ExamHistoryRecord } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { describeExamHistoryDisplay } from '../../utils/userStorage';
 import { StreakCounterBadge } from '../common/StreakCounterBadge';
+import { getStreakState } from '../../services/streakService';
 
 interface PracticeHeatmapProps {
   user?: UserProfile | null;
@@ -103,11 +104,23 @@ export const PracticeHeatmap: React.FC<PracticeHeatmapProps> = ({
       const mockTestsCount = examsThisDay.length;
       const activities: string[] = [];
 
-      // Add real exam attempts using shared display descriptor
+      // Same activity record as streak/XP/dots: streak-store minutes,
+      // XP and missions count as activity on their recorded date.
+      const streakState = getStreakState();
+      const loggedMinutes = Math.max(0, streakState.minutesByDate[dateStr] || 0);
+      const loggedXp = Math.max(0, streakState.xpByDate[dateStr] || 0);
+      const missionsDone = streakState.completedMissionsByDate[dateStr]?.length || 0;
+      minutes += loggedMinutes;
+      drillsCount += missionsDone;
+      if (loggedXp > 0 || missionsDone > 0 || loggedMinutes > 0) {
+        activities.push(
+          `Study activity${loggedXp > 0 ? ` · ${loggedXp} XP` : ''}${missionsDone > 0 ? ` · ${missionsDone} mission${missionsDone === 1 ? '' : 's'}` : ''}`
+        );
+      }
+      // Exam attempts: activity evidence, but minutes are not invented.
       if (mockTestsCount > 0) {
         examsThisDay.forEach((e, idx) => {
           const desc = describeExamHistoryDisplay(e, idx + 1);
-          minutes += desc.isFullMock ? 45 : 20;
           const label =
             desc.badgeScore !== '—' && desc.badgeScore !== 'INC' && desc.badgeScore !== 'DIAG' && desc.badgeScore !== '3-S'
               ? `${desc.title} (Band ${desc.badgeScore})`
@@ -129,13 +142,13 @@ export const PracticeHeatmap: React.FC<PracticeHeatmapProps> = ({
 
       // Intensity rating from 0 to 4 (GitHub contribution level)
       let intensity: 0 | 1 | 2 | 3 | 4 = 0;
-      if (minutes >= 50 || mockTestsCount >= 1) {
+      if (minutes >= 50 || mockTestsCount >= 1 || loggedXp >= 50) {
         intensity = 4;
       } else if (minutes >= 35) {
         intensity = 3;
       } else if (minutes >= 20) {
         intensity = 2;
-      } else if (minutes > 0) {
+      } else if (minutes > 0 || loggedXp > 0 || missionsDone > 0) {
         intensity = 1;
       }
 

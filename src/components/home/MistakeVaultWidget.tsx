@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Lightbulb, ArrowRight, ShieldCheck, Brain, Sparkles, Clock } from 'lucide-react';
 import { getMistakes, seedHighYieldMistakes } from '../../utils/vaultStorage';
-import { deriveDueMistakes, deriveVaultCounts } from '../../utils/studentNumbers';
+import { deriveDueMistakes, deriveNextReviewLabel, deriveVaultCounts, plural } from '../../utils/studentNumbers';
 import { MistakeItem } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 
@@ -23,7 +23,8 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
   const counts = deriveVaultCounts(allMistakes);
   const dueList = deriveDueMistakes(allMistakes);
   const retentionRate =
-    counts.total > 0 ? Math.round((counts.mastered / counts.total) * 100) : 100;
+    counts.total > 0 ? Math.round((counts.mastered / counts.total) * 100) : null;
+  const nextReviewLabel = deriveNextReviewLabel(allMistakes);
 
   useEffect(() => {
     loadMistakes();
@@ -93,7 +94,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
         <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
           <span className="text-[9px] uppercase text-slate-400 block font-bold">Retention</span>
           <span className="text-xs font-black text-blue-600 dark:text-blue-400">
-            {retentionRate}%
+            {retentionRate === null ? '—' : `${retentionRate}%`}
           </span>
         </div>
       </div>
@@ -108,7 +109,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
               </span>
               <span className="text-[10px] text-amber-600 dark:text-amber-400 font-mono flex items-center gap-1">
                 <Clock className="w-2.5 h-2.5" />
-                Next review in {sampleMistake.intervalDays || 0}d
+                {nextReviewLabel}
               </span>
             </div>
             <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
@@ -126,7 +127,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
             }}
             className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-2 shadow-xs"
           >
-            <span>Start 5-Min Recall ({counts.due || count} Cards)</span>
+            <span>{counts.due > 0 ? `Start Recall (${plural(counts.due, 'card')} due)` : `Review ${plural(count, 'card')} early`}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

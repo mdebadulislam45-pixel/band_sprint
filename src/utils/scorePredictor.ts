@@ -29,7 +29,10 @@ export interface NormalizedDiagnosticBaseline {
   createdAt: number;
   targetBand: number;
   weakest: DiagnosticSkill;
-  scores: Record<DiagnosticSkill, number> & { overall: number };
+  /** Null per skill = no valid evidence for that skill; never clamped into a band. */
+  scores: Record<DiagnosticSkill, number | null> & { overall: number | null };
+  /** Skills with a valid diagnostic score. */
+  evidencedSkills: DiagnosticSkill[];
 }
 
 export interface ScorePredictorResult {
@@ -88,18 +91,11 @@ const RECOMMENDED_DRILLS: Record<DiagnosticSkill, SkillDrillRecommendation> = {
   }
 };
 
-function clampDiagnosticBand(raw: unknown, minBand: number = 1.0): number {
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-    return minBand;
-  }
-  const clamped = Math.max(minBand, Math.min(9.0, raw));
-  return roundOfficialIELTSBand(clamped);
-}
-
 /**
- * Normalizes a completed DiagnosticResult at read time so that every skill
- * and the overall baseline always resolve to valid IELTS half-bands (>= 1.0)
- * and never degrade to null / "Not assessed".
+ * Normalizes a stored diagnostic at read time. A skill only counts when its
+ * stored score is a valid half-band; missing/invalid scores stay null
+ * ("Not assessed") instead of being clamped into an invented band, and an
+ * overall exists only when all four skills are evidenced.
  */
 export function normalizeCompletedDiagnosticScores(
   diagnostic: DiagnosticResult | null | undefined
@@ -107,37 +103,39 @@ export function normalizeCompletedDiagnosticScores(
   if (!diagnostic || typeof diagnostic !== 'object' || !diagnostic.scores) {
     return null;
   }
-
-  const listening =
-    validateOptionalHalfBand(diagnostic.scores.listening, 0.5) ??
-    clampDiagnosticBand(diagnostic.scores.listening, 1.0);
-  const reading =
-    validateOptionalHalfBand(diagnostic.scores.reading, 0.5) ??
-    clampDiagnosticBand(diagnostic.scores.reading, 1.0);
-  const writing =
-    validateOptionalHalfBand(diagnostic.scores.writing, 1.0) ??
-    clampDiagnosticBand(diagnostic.scores.writing, 1.0);
-  const speaking =
-    validateOptionalHalfBand(diagnostic.scores.speaking, 1.0) ??
-    clampDiagnosticBand(diagnostic.scores.speaking, 1.0);
-
-  const computedOverall = roundOfficialIELTSBand((listening + reading + writing + speaking) / 4);
-  const overall = Math.max(1.0, computedOverall);
-
+  const scores: Record<DiagnosticSkill, number | null> = {
+    listening: validateOptionalHalfBand(diagnostic.scores.listening, 0.5),
+    reading: validateOptionalHalfBand(diagnostic.scores.reading, 0.5),
+    writing: validateOptionalHalfBand(diagnostic.scores.writing, 1.0),
+    speaking: validateOptionalHalfBand(diagnostic.scores.speaking, 1.0)
+  };
+  const evidencedSkills = (Object.keys(scores) as DiagnosticSkill[]).filter(
+    (k) => scores[k] !== null
+  );
+  if (evidencedSkills.length === 0) return null;
+  const overall =
+    evidencedSkills.length === 4
+      ? Math.max(
+          1.0,
+          roundOfficialIELTSBand(
+            ((scores.listening as number) +
+              (scores.reading as number) +
+              (scores.writing as number) +
+              (scores.speaking as number)) /
+              4
+          )
+        )
+      : null;
   const validWeakest: DiagnosticSkill =
-    diagnostic.weakest && diagnostic.weakest in SKILL_DISPLAY_LABEL
+    diagnostic.weakest && diagnostic.weakest in SKILL_DISPLAY_LABEL && scores[diagnostic.weakest] !== null
       ? diagnostic.weakest
-      : (['listening', 'reading', 'writing', 'speaking'] as DiagnosticSkill[]).sort(
-          (a, b) =>
-            ({ listening, reading, writing, speaking }[a] -
-            { listening, reading, writing, speaking }[b])
+      : [...evidencedSkills].sort(
+          (a, b) => (scores[a] as number) - (scores[b] as number)
         )[0];
-
   const validTarget =
     typeof diagnostic.targetBand === 'number' && Number.isFinite(diagnostic.targetBand)
       ? Math.max(4.0, Math.min(9.0, roundOfficialIELTSBand(diagnostic.targetBand)))
       : 7.5;
-
   return {
     createdAt:
       typeof diagnostic.createdAt === 'number' && Number.isFinite(diagnostic.createdAt)
@@ -145,13 +143,8 @@ export function normalizeCompletedDiagnosticScores(
         : 0,
     targetBand: validTarget,
     weakest: validWeakest,
-    scores: {
-      listening,
-      reading,
-      writing,
-      speaking,
-      overall
-    }
+    scores: { ...scores, overall },
+    evidencedSkills
   };
 }
 
@@ -180,7 +173,7 @@ export function computeDashboardScorePredictor(params: {
   targetBand?: number;
   mistakes?: readonly MistakeItem[] | null;
 }): ScorePredictorResult {
-  const { examHistory = [], diagnostic = null, targetBand = 7.5, mistakes = [] } = params;
+  const { examHistory = [], diagnostic = null, targetBand, mistakes = [] } = params;
   const agg = aggregateExamHistory(examHistory);
   const normDiag = normalizeCompletedDiagnosticScores(diagnostic);
   const safeTarget =
@@ -230,6 +223,10 @@ export function computeDashboardScorePredictor(params: {
     let estimatedBand: number;
     let sourceLabel: string;
 
+    if (!useHistory && (!normDiag || normDiag.scores[skill] === null)) {
+      // No evaluated record and no valid diagnostic score: not assessed.
+      continue;
+    }
     if (useHistory && hist.latest !== null) {
       estimatedBand = hist.latest;
       if (hasFullMock && histTs <= fullMockTs) {
@@ -240,13 +237,18 @@ export function computeDashboardScorePredictor(params: {
       } else {
         sourceLabel = 'Evaluated Practice';
       }
-    } else if (normDiag) {
-      estimatedBand = normDiag.scores[skill];
-      sourceLabel = '10-Min Diagnostic';
+    } else if (normDiag && normDiag.scores[skill] !== null) {
+      estimatedBand = normDiag.scores[skill] as number;
+      // Provenance must survive: Speaking diagnostic is self-rated sliders,
+      // Writing is a local heuristic — neither is an evaluated score.
+      sourceLabel =
+        skill === 'speaking'
+          ? 'Diagnostic · self-rated'
+          : skill === 'writing'
+            ? 'Diagnostic · heuristic estimate'
+            : '10-Min Diagnostic';
     } else {
-      // Unreachable given (!hasDiagnostic && !hasFullMock) guard, keep safe fallback
-      estimatedBand = 5.0;
-      sourceLabel = 'Full Mock Test';
+      continue;
     }
 
     bandMap[skill] = estimatedBand;
@@ -293,13 +295,16 @@ export function computeDashboardScorePredictor(params: {
     isWeakest: idx === 0
   }));
 
-  let overallEstimate: number;
+  let overallEstimate: number | null;
   if (hasFullMock && !anyPostFullMockSkillUpdate && (!hasDiagnostic || fullMockTs >= diagTs) && agg.overall.latest !== null) {
     overallEstimate = agg.overall.latest;
-  } else {
+  } else if (entries.length === 4) {
     overallEstimate = roundOfficialIELTSBand(
       (bandMap.listening + bandMap.reading + bandMap.writing + bandMap.speaking) / 4
     );
+  } else {
+    // Fewer than four evidenced skills: no overall band is inferred.
+    overallEstimate = null;
   }
 
   let basisLabel = 'Based on 10-Min Diagnostic';
@@ -320,7 +325,7 @@ export function computeDashboardScorePredictor(params: {
     basisLabel,
     overallEstimate,
     targetBand: safeTarget,
-    gapToTarget: Number((safeTarget - overallEstimate).toFixed(1)),
+    gapToTarget: overallEstimate === null ? null : Number((safeTarget - overallEstimate).toFixed(1)),
     disclaimer: SCORE_PREDICTOR_DISCLAIMER,
     orderedSkills,
     weakestSkill: orderedSkills[0] ?? null

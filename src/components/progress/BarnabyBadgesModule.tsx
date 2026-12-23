@@ -49,8 +49,8 @@ const BADGE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
 
 function formatMilestoneProgress(badge: EvaluatedBarnabyAnimationBadge): string {
   if (badge.unit === 'Band') {
-    const cur = badge.currentValue > 0 ? badge.currentValue.toFixed(1) : '0.0';
-    return `Band ${cur} / ${badge.milestoneGoal.toFixed(1)}`;
+    if (!badge.hasEvidence) return 'No evaluated score yet';
+    return `Band ${badge.currentValue.toFixed(1)} / ${badge.milestoneGoal.toFixed(1)}`;
   }
   return `${badge.currentValue} / ${badge.milestoneGoal} ${badge.unit}`;
 }
@@ -155,7 +155,7 @@ export const BarnabyBadgesModule: React.FC<BarnabyBadgesModuleProps> = ({
           <div className="space-y-3 max-w-xl">
             <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Barnaby Animation Rewards · {unlockedCount} of {badges.length} Unlocked</span>
+              <span>Barnaby Animation Rewards · {unlockedCount} of {badges.length} animation badges unlocked (subset of your 21 milestone badges in Profile)</span>
             </div>
 
             <div className="space-y-1">

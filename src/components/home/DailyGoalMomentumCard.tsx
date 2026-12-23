@@ -15,6 +15,7 @@ import { soundManager } from '../../utils/audioEffects';
 
 interface DailyGoalMomentumCardProps {
   streakDays?: number;
+  dailyGoalMinutes?: number;
   examDate?: string;
   onNavigate: (module: string) => void;
   onShowToast?: (msg: string) => void;
@@ -29,27 +30,28 @@ interface ChecklistItem {
 }
 
 export const DailyGoalMomentumCard: React.FC<DailyGoalMomentumCardProps> = ({
-  streakDays = 5,
-  examDate = 'Nov 15, 2025',
+  streakDays = 0,
+  dailyGoalMinutes = 60,
+  examDate,
   onNavigate,
   onShowToast
 }) => {
   const [studiedMins, setStudiedMins] = useState<number>(() => {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('ielts_daily_studied_mins');
-      if (stored) return parseInt(stored, 10) || 30;
+      if (stored) return parseInt(stored, 10) || 0;
     }
-    return 30;
+    return 0;
   });
 
-  const dailyGoalMins = 45;
+  const dailyGoalMins = dailyGoalMinutes;
   const progressPercent = Math.min(100, Math.round((studiedMins / dailyGoalMins) * 100));
 
   const [checklist, setChecklist] = useState<ChecklistItem[]>([
-    { id: '1', title: '1 Practice Listening Section', mins: 12, module: 'listening', completed: true },
-    { id: '2', title: '5 C1 Academic Collocations', mins: 8, module: 'practice', completed: true },
-    { id: '3', title: '1 AI Speaking Part 2 Run', mins: 10, module: 'speaking', completed: studiedMins >= 30 },
-    { id: '4', title: 'Task 2 Body Paragraph Review', mins: 15, module: 'writing', completed: studiedMins >= 45 }
+    { id: '1', title: '1 Practice Listening Section', mins: 12, module: 'listening', completed: false },
+    { id: '2', title: '5 C1 Academic Collocations', mins: 8, module: 'practice', completed: false },
+    { id: '3', title: '1 AI Speaking Part 2 Run', mins: 10, module: 'speaking', completed: false },
+    { id: '4', title: 'Task 2 Body Paragraph Review', mins: 15, module: 'writing', completed: false }
   ]);
 
   const toggleCheck = (id: string) => {

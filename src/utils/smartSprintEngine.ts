@@ -26,6 +26,7 @@ import { loadDiagnosticResult, DiagnosticSkill } from '../services/diagnosticRes
 import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
 import { getMistakes } from './vaultStorage';
 import { aggregateExamHistory } from './historyAggregation';
+import { deriveDailyMinutes } from './studentNumbers';
 import {
   DailySprintProgressState,
   getTodayDateKey,
@@ -444,8 +445,11 @@ export function computeSmartSprintBrief(
     isReviewItemDueToday(sprintState.reviewSchedule[id])
   ).length;
 
-  const dailyGoalMinutes =
-    diagnostic?.dailyMinutes || user?.progress?.dailyMinutes || survey?.dailyMinutes || 30;
+  const dailyGoalMinutes = deriveDailyMinutes({
+    diagnosticDailyMinutes: diagnostic?.dailyMinutes,
+    profileDailyMinutes: user?.progress?.dailyMinutes,
+    surveyDailyMinutes: survey?.dailyMinutes
+  });
 
   // Smart Pomodoro Preset recommendation
   let recommendedPreset: SmartSprintBrief['recommendedPreset'] = '25_5';

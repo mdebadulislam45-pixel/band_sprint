@@ -59,7 +59,7 @@ export const createDefaultProgress = (targetBand: number = 7.5, name: string = '
   targetCountry: 'United Kingdom / Canada / Australia',
   intendedFormat: 'Academic',
   examHistory: [],
-  streakDays: 1,
+  streakDays: 0,
   lastActiveDate: getTodayString(),
   wordsWrittenTotal: 0,
 });
@@ -105,18 +105,11 @@ export function isUserLoggedIn(): boolean {
   return getActiveUser() !== null;
 }
 
-export function checkAndUpdateStreak(user: UserProfile): void {
-  const today = getTodayString();
-  if (user.progress.lastActiveDate === today) return;
-
-  const yesterday = new Date(Date.now() - 24 * 3600 * 1000).toISOString().split('T')[0];
-  if (user.progress.lastActiveDate === yesterday) {
-    user.progress.streakDays = (user.progress.streakDays || 1) + 1;
-  } else {
-    user.progress.streakDays = 1;
-  }
-  user.progress.lastActiveDate = today;
-  saveUser(user);
+export function checkAndUpdateStreak(_user: UserProfile): void {
+  // Login is not study. The profile streakDays field is a legacy login
+  // counter kept for stored-data compatibility; study streaks derive only
+  // from recorded activity (studentNumbers.deriveActivitySummary), so
+  // signing in must never increment it.
 }
 
 export function saveUser(user: UserProfile): void {

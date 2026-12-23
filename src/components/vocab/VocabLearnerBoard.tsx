@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { getActiveUser, getAllUsers } from '../../utils/userStorage';
 import { soundManager } from '../../utils/audioEffects';
+import { getStreakState } from '../../services/streakService';
+import { deriveActivitySummary } from '../../utils/studentNumbers';
 
 export const VOCAB_LEARNER_BOARD_STORAGE_KEY = 'ielts_vocab_learner_board_v1';
 export const VOCAB_ACTIVE_LEARNER_ID_KEY = 'ielts_vocab_active_learner_id_v1';
@@ -56,6 +58,10 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
   onShowToast
 }) => {
   const activePlatformUser = getActiveUser();
+  const realStreakDays = deriveActivitySummary({
+    streakState: getStreakState(),
+    examHistory: activePlatformUser?.progress?.examHistory
+  }).streakDays;
 
   const [activeLearnerId, setActiveLearnerId] = useState<string>(() => {
     try {
@@ -83,7 +89,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
       masteredCount,
       c1c2MasteredCount,
       targetBand: activePlatformUser?.progress?.targetBand || 8.0,
-      streakDays: activePlatformUser?.progress?.streakDays || 1,
+      streakDays: realStreakDays,
       updatedAt: Date.now(),
       isCurrentUser: true
     };
@@ -110,6 +116,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
                 ...l,
                 masteredCount,
                 c1c2MasteredCount,
+                streakDays: realStreakDays,
                 updatedAt: Date.now(),
                 isCurrentUser: true
               }
@@ -122,7 +129,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
           masteredCount,
           c1c2MasteredCount,
           targetBand: activePlatformUser?.progress?.targetBand || 8.0,
-          streakDays: activePlatformUser?.progress?.streakDays || 3,
+          streakDays: realStreakDays,
           updatedAt: Date.now(),
           isCurrentUser: true
         };
@@ -170,7 +177,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
         masteredCount,
         c1c2MasteredCount,
         targetBand: 8.0,
-        streakDays: 3,
+        streakDays: realStreakDays,
         updatedAt: Date.now(),
         isCurrentUser: true
       }
@@ -217,10 +224,10 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
     const newEntry: VocabLearnerEntry = {
       id: newId,
       name: trimmed,
-      masteredCount,
-      c1c2MasteredCount,
+      masteredCount: 0,
+      c1c2MasteredCount: 0,
       targetBand: newLearnerTargetBand,
-      streakDays: 1,
+      streakDays: 0,
       updatedAt: Date.now(),
       isCurrentUser: true
     };
@@ -293,14 +300,20 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
                 Learner Board
               </span>
               <span aria-hidden="true">·</span>
-              <span>Top 5 Vocabulary Masters</span>
-              <span aria-hidden="true">·</span>
-              <span className="text-emerald-700 font-semibold">
-                Your Rank: #{activeLearnerRank} ({activeLearner.masteredCount} mastered)
-              </span>
+              <span>Local board · {learners.length} {learners.length === 1 ? 'learner' : 'learners'}</span>
+              {learners.length >= 2 && activeLearner.masteredCount > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-emerald-700 font-semibold">
+                    Your Rank: #{activeLearnerRank} ({activeLearner.masteredCount} mastered)
+                  </span>
+                </>
+              )}
             </div>
             <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight mt-0.5">
-              Top 5 Learners by Mastered Vocabulary Cards
+              {learners.length >= 2
+                ? 'Learners by Mastered Vocabulary Cards'
+                : 'Your Vocabulary Progress (add a learner to compare)'}
             </h2>
           </div>
         </div>

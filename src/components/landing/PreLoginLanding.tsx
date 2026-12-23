@@ -616,7 +616,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     B1–C2 Lexicon · English &amp; বাংলা
                   </p>
                   <h3 className="font-display text-xl sm:text-2xl font-bold">
-                    Vocabularys, Idioms &amp; Spelling
+                    Vocabulary, Idioms &amp; Spelling
                   </h3>
                   <p className="text-sm text-[#EEF3F1]/85 leading-relaxed max-w-xl">
                     Over 1,000 academic words, B2–C2 speaking idioms with clear Writing usage warnings, and British pronunciation audio — paired with natural বাংলা meanings so you remember nuance, not just translations.

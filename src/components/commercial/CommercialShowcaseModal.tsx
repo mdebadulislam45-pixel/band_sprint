@@ -147,7 +147,7 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
                 <span>C1/C2 Lexical Vault with Bangla</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                1,000+ academic words, high-scoring idioms, and collocations with precise Bengali explanations for swift comprehension and retention.
+                Academic words, high-scoring idioms, and collocations with precise Bengali explanations for swift comprehension and retention.
               </p>
             </div>
           </div>

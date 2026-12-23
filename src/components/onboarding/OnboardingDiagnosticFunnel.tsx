@@ -158,7 +158,7 @@ export const OnboardingDiagnosticFunnel: React.FC<OnboardingDiagnosticFunnelProp
             : timeline === '1-3months'
             ? 'Within 90 Days'
             : 'Within 6 Months',
-        streakDays: Math.max(1, existing.progress?.streakDays || 1),
+        streakDays: existing.progress?.streakDays || 0,
         lastActiveDate: new Date().toISOString().split('T')[0]
       }
     };

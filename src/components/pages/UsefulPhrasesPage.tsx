@@ -18,6 +18,7 @@ import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
 import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from '../vocab/LexicalTopicPackGrid';
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
+import { plural } from '../../utils/studentNumbers';
 
 interface UsefulPhrasesPageProps {
   onBack: () => void;
@@ -38,9 +39,37 @@ interface PhraseItem {
   warning?: string;
 }
 
-export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, onShowToast }) => {
-  // Combine rich phrases and 200 items filtered by phrase
-  const combinedPhrases: PhraseItem[] = React.useMemo(() => {
+export const USEFUL_PHRASE_CATEGORIES = [
+  'All',
+  'Everyday',
+  'Speaking',
+  'IELTS Part 1',
+  'IELTS Part 2',
+  'IELTS Part 3',
+  'Opinion',
+  'Agreement',
+  'Disagreement',
+  'Examples',
+  'Comparison'
+] as const;
+
+/** Each phrase belongs to exactly one pack, so pack counts partition the total. */
+export function normalizePhraseCategory(raw: string): string {
+  const map: Record<string, string> = {
+    Fillers: 'Speaking',
+    Clarification: 'Speaking',
+    Comparing: 'Comparison',
+    'Giving Examples': 'Examples',
+    Opinions: 'Opinion',
+    'Part 1': 'IELTS Part 1',
+    'Part 2': 'IELTS Part 2',
+    'Part 3': 'IELTS Part 3',
+    'Agreement/Disagreement': 'Agreement'
+  };
+  return map[raw] ?? (USEFUL_PHRASE_CATEGORIES.includes(raw as never) ? raw : 'Speaking');
+}
+
+export function buildCombinedUsefulPhrases(): PhraseItem[] {
     const list: PhraseItem[] = [];
     const seen = new Set<string>();
 
@@ -52,7 +81,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           id: p.id,
           phrase: p.phrase,
           meaning_bn: p.banglaMeaning,
-          category: p.category,
+          category: normalizePhraseCategory(p.category),
           example: p.exampleSentence,
           explanation: p.explanation || 'Band 8+ conversational and academic discourse device.',
           situation: p.situation || 'IELTS Speaking Part 3 and Academic Writing Task 2 discussion.',
@@ -94,7 +123,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
     }
 
     return list;
-  }, []);
+}
+
+export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, onShowToast }) => {
+  const combinedPhrases = React.useMemo(buildCombinedUsefulPhrases, []);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [hasOpenedPack, setHasOpenedPack] = useState<boolean>(false);
@@ -105,24 +137,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
   const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const categories = [
-    'All',
-    'Everyday',
-    'Speaking',
-    'IELTS Part 1',
-    'IELTS Part 2',
-    'IELTS Part 3',
-    'Opinion',
-    'Agreement',
-    'Disagreement',
-    'Examples',
-    'Comparison'
-  ];
+  const categories: string[] = [...USEFUL_PHRASE_CATEGORIES];
 
   const categoryMatch = (phraseCat: string, selectedCat: string) =>
-    selectedCat === 'All' ||
-    phraseCat.toLowerCase().includes(selectedCat.toLowerCase()) ||
-    selectedCat.toLowerCase().includes(phraseCat.toLowerCase());
+    selectedCat === 'All' || phraseCat === selectedCat;
 
   const packs: LexicalTopicPack[] = useMemo(() => {
     const q = packSearchQuery.trim().toLowerCase();
@@ -141,7 +159,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           title: cat === 'All' ? 'All Useful Phrases' : cat,
           description: meta.description,
           iconKey: meta.iconKey,
-          primaryCountLabel: `${items.length} phrases`,
+          primaryCountLabel: plural(items.length, 'phrase'),
           secondaryCountLabel: `${items.length} UK audio`,
           _count: items.length
         };
@@ -212,7 +230,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
         <div className="text-right">
           <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">USEFUL PHRASES</div>
           <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">
-            {isPackBrowserView ? `${combinedPhrases.length} Phrases · ${packs.length} Packs` : `${filteredPhrases.length} Items`}
+            {isPackBrowserView ? `${plural(combinedPhrases.length, 'phrase')} · ${plural(packs.length, 'pack')}` : `${filteredPhrases.length} Items`}
           </div>
         </div>
       </div>

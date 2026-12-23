@@ -17,6 +17,8 @@ import { BandSprintLogo } from '../common/BandSprintLogo';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
 import { StreakCounterBadge } from '../common/StreakCounterBadge';
 import { sanitizeCandidateName } from '../../utils/nameSanitizer';
+import { getStreakState } from '../../services/streakService';
+import { deriveActivitySummary } from '../../utils/studentNumbers';
 import { prefetchRoute } from '../../router/useAppRouter';
 import {
   ACTIVE_ACCENT_BAR_VARIANTS,
@@ -108,7 +110,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
 
   const sanitizedName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
   const targetBand = user?.progress?.targetBand || 7.5;
-  const streakDays = user?.progress?.streakDays || 1;
+  const streakDays = deriveActivitySummary({ streakState: getStreakState(), examHistory: user?.progress?.examHistory }).streakDays;
 
   const handleModeSwitch = (mode: 'Academic' | 'General Training') => {
     if (mode === examMode) return;

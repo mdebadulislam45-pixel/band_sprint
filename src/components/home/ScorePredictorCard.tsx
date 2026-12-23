@@ -91,9 +91,9 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
   }
 
   const weakest = predictor.weakestSkill;
-  const overall = predictor.overallEstimate ?? 0;
-  const gap = predictor.gapToTarget ?? 0;
-  const onTarget = gap <= 0;
+  const overall = predictor.overallEstimate;
+  const gap = predictor.gapToTarget;
+  const onTarget = gap !== null && gap <= 0;
 
   return (
     <section
@@ -135,14 +135,18 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
               data-testid="score-predictor-overall"
               className="font-mono text-3xl sm:text-4xl font-bold text-[#0F4C45] dark:text-[#6EE7B7] tabular-nums leading-none"
             >
-              {overall.toFixed(1)}
+              {overall !== null ? overall.toFixed(1) : '—'}
             </span>
             <span className="text-xs font-mono text-[#566664] dark:text-slate-400 tabular-nums">
               / {predictor.targetBand.toFixed(1)} goal
             </span>
           </div>
           <div className="text-[11px] font-mono font-semibold tabular-nums text-[#9B6314] dark:text-[#F4A62A]">
-            {onTarget ? 'At target band' : `${gap.toFixed(1)} band below target`}
+            {overall === null
+              ? 'Assess all 4 skills for an overall estimate'
+              : onTarget
+                ? 'At target band'
+                : `${(gap ?? 0).toFixed(1)} band below target`}
           </div>
         </div>
       </div>

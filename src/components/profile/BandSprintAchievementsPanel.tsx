@@ -534,7 +534,9 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
                     <>
                       <div className="flex items-center justify-between text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
                         <span>
-                          {badge.currentValue} / {badge.milestoneGoal} {badge.unit}
+                          {badge.unit === 'Band' && !badge.hasEvidence
+                            ? 'No evaluated score yet'
+                            : `${badge.currentValue} / ${badge.milestoneGoal} ${badge.unit}`}
                         </span>
                         <span className="font-semibold text-[#0E1F1E] dark:text-slate-200">
                           {badge.progressPercent}%
@@ -547,7 +549,9 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
                         />
                       </div>
                       <p className="text-[11px] text-[#6B7B79] dark:text-slate-400 leading-snug">
-                        {badge.howToEarn}
+                        {badge.previouslyRecorded
+                          ? 'Previously recorded — evidence not on this device. It counts again automatically when the evidence is here.'
+                          : badge.howToEarn}
                       </p>
                     </>
                   )}

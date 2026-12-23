@@ -49,7 +49,7 @@ interface MistakeVaultProps {
   onClose?: () => void;
 }
 
-type VaultTabFilter = 'unresolved' | 'sm2_due' | 'listening' | 'reading' | 'writing_speaking' | 'mastered';
+type VaultTabFilter = 'unresolved' | 'sm2_due' | 'listening' | 'reading' | 'writing_speaking' | 'vocab' | 'mastered';
 
 export const MistakeVault: React.FC<MistakeVaultProps> = ({
   onShowToast,
@@ -155,6 +155,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
   const writingSpeakingCount = (mistakes || []).filter(
     (m) => !m.mastered && (m.module === 'writing' || m.module === 'speaking')
   ).length;
+  const vocabCount = (mistakes || []).filter((m) => !m.mastered && m.module === 'vocab').length;
   const masteredCount = (mistakes || []).filter((m) => m.mastered).length;
 
   const rootCauseSummary = useMemo(
@@ -172,6 +173,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
     else if (tabFilter === 'reading') matchesTab = !m.mastered && m.module === 'reading';
     else if (tabFilter === 'writing_speaking')
       matchesTab = !m.mastered && (m.module === 'writing' || m.module === 'speaking');
+    else if (tabFilter === 'vocab') matchesTab = !m.mastered && m.module === 'vocab';
 
     if (!matchesTab) return false;
     if (rootCauseFilter !== 'all') {
@@ -613,6 +615,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
           { id: 'listening', label: `Listening (${listeningTrapsCount})`, icon: Zap },
           { id: 'reading', label: `Reading (${readingTrapsCount})`, icon: BookOpen },
           { id: 'writing_speaking', label: `Writing & Speaking (${writingSpeakingCount})`, icon: PenTool },
+          { id: 'vocab', label: `Vocabulary (${vocabCount})`, icon: BookOpen },
           { id: 'mastered', label: `Mastered (${masteredCount})`, icon: CheckCircle2 }
         ].map((tab) => {
           const Icon = tab.icon;

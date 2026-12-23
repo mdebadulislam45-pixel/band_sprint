@@ -49,7 +49,9 @@ interface PrintablePracticeReportModalProps {
   onShowToast?: (msg: string) => void;
 }
 
-const TOTAL_SPELLING_WORDS = 683;
+// Denominator is the full spelling bank; loaded lazily with the modal chunk.
+import { IELTS_SPELLING_TRAPS } from '../../data/ieltsSpellingData';
+const TOTAL_SPELLING_WORDS = IELTS_SPELLING_TRAPS.length;
 
 function formatBandDisplay(score: number | null | undefined, allowZero: boolean = false): string {
   const valid = validateOptionalHalfBand(score, allowZero ? 0.0 : 0.5);
@@ -162,7 +164,7 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
     );
   }
   priorities.push(
-    `Master 15–20 words/day in the 683-Word Listening Spelling (currently ${spelling.masteredWords.length}/${TOTAL_SPELLING_WORDS} mastered).`
+    `Master 15–20 words/day in Listening Spelling (currently ${spelling.masteredWords.length}/${TOTAL_SPELLING_WORDS.toLocaleString()} mastered).`
   );
   priorities.push(
     `Complete 1 timed full or single-skill CD-IELTS mock simulation this week and review the Side-by-Side Band 8.5+ Writing Diff.`
@@ -413,7 +415,7 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
             </div>
           </div>
 
-          {/* Study Health: Mistake Vault & 683-Word Spelling */}
+          {/* Study Health: Mistake Vault & Spelling */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="p-3.5 rounded-xl bg-[#F7F9F8] border border-[#D3DDDA] space-y-1">
               <div className="text-[10px] font-mono uppercase text-[#566664] flex items-center gap-1">

@@ -292,7 +292,7 @@ export const LiveVoiceConversationPanel: React.FC<LiveVoiceConversationPanelProp
       <div className="px-5 py-3 border-b border-[#D3DDDA] dark:border-[#1E3330] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white dark:bg-[#11201E]">
         <label className="space-y-1">
           <span className="block text-[11px] font-bold uppercase tracking-wider text-[#566664] dark:text-[#96B0AC]">
-            Examiner Voice
+            Gemini Live examiner voice ({VOICE_OPTIONS.length})
           </span>
           <select
             value={voice}

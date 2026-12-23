@@ -10,6 +10,9 @@ import {
   getTodayDateKey
 } from './dailySprintProgressStore';
 import { getStreakState, localDateKey, StreakState } from '../services/streakService';
+import { deriveDailyMinutes } from './studentNumbers';
+import { loadDiagnosticResult } from '../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
 
 export type AdaptiveDifficultyTier = 'recovery' | 'balanced' | 'stretch';
 export type DifficultyModePreference = 'auto' | AdaptiveDifficultyTier;
@@ -580,7 +583,14 @@ export function computeSmartSprintIntelligence(
   const vaultProfile = buildVaultFrequencyProfile(options?.mistakes, sprintState.reviewSchedule);
   const unresolvedVaultCount = vaultProfile.clusters.reduce((acc, c) => acc + c.unresolvedCount, 0);
 
-  const dailyGoalMinutes = Math.max(15, options?.user?.progress?.dailyMinutes || 30);
+  const dailyGoalMinutes = Math.max(
+    15,
+    deriveDailyMinutes({
+      diagnosticDailyMinutes: loadDiagnosticResult()?.dailyMinutes,
+      profileDailyMinutes: options?.user?.progress?.dailyMinutes,
+      surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes
+    })
+  );
   const totalTargetsToday = sprintState.quotaTier === 'standard' ? 86 : 44;
   const completedTargetsToday =
     sprintState.masteredVocabIds.length +

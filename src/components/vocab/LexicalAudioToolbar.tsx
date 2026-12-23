@@ -143,7 +143,7 @@ export const LexicalAudioToolbar: React.FC<LexicalAudioToolbarProps> = ({
           <>
             <Volume2 className="w-3.5 h-3.5 shrink-0" />
             <span>
-              Pronounce Page ({Math.min(items.length, 20)} {nounLabel})
+              Pronounce Page ({Math.min(items.length, 20)} {Math.min(items.length, 20) === 1 ? nounLabel.replace(/s$/, '') : nounLabel})
             </span>
           </>
         )}

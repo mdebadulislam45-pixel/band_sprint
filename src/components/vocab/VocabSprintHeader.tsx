@@ -21,6 +21,7 @@ interface VocabSprintHeaderProps {
   reviewDueCount: number;
   masteredCount: number;
   totalCards: number;
+  streakDays?: number;
   weakAreaNote?: string;
   onStartSprint: () => void;
   onStartReview: () => void;
@@ -34,6 +35,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
   reviewDueCount = 0,
   masteredCount = 0,
   totalCards = 100,
+  streakDays = 0,
   weakAreaNote = 'Academic Collocations need practice',
   onStartSprint,
   onStartReview,
@@ -116,7 +118,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
                 className="min-h-[42px] w-full px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 transition active:scale-95 flex items-center justify-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
-                <span>Review Due ({reviewDueCount})</span>
+                <span>Review not-mastered ({reviewDueCount.toLocaleString()})</span>
               </button>
             )}
           </div>
@@ -147,7 +149,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
           <div className="space-y-0.5">
             <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Review Queue</div>
             <div className="text-sm font-black text-amber-300 font-mono">
-              {reviewDueCount} items ready
+              {reviewDueCount.toLocaleString()} not mastered yet
             </div>
           </div>
 
@@ -155,7 +157,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
             <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Daily Streak</div>
             <div className="text-sm font-black text-white flex items-center justify-center sm:justify-start gap-1 font-mono">
               <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span>3 Days Active</span>
+              <span>{streakDays} {streakDays === 1 ? 'day' : 'days'} active</span>
             </div>
           </div>
         </div>

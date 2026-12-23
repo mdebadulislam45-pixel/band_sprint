@@ -22,7 +22,7 @@ import {
   Archive
 } from 'lucide-react';
 import { questionEngine, QuestionAttempt, IELTSModuleType } from '../../services/QuestionEngine';
-import { addMistake } from '../../utils/vaultStorage';
+import { addMistake, getMistakes } from '../../utils/vaultStorage';
 import { soundManager } from '../../utils/audioEffects';
 
 interface QuestionHistoryPageProps {
@@ -75,6 +75,7 @@ export const QuestionHistoryPage: React.FC<QuestionHistoryPageProps> = ({
   const totalCorrect = attempts.filter((a) => a.isCorrect).length;
   const accuracy = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
   const incorrectCount = totalAttempted - totalCorrect;
+  const vaultUnresolvedCount = getMistakes().filter((m) => !m.mastered).length;
 
   const handleAddToMistakes = (attempt: QuestionAttempt) => {
     addMistake({
@@ -175,9 +176,9 @@ export const QuestionHistoryPage: React.FC<QuestionHistoryPageProps> = ({
         </div>
 
         <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-1">
-          <span className="text-[11px] font-bold text-rose-600 uppercase tracking-wider">Mistakes Logged</span>
+          <span className="text-[11px] font-bold text-rose-600 uppercase tracking-wider">Incorrect Attempts</span>
           <div className="text-2xl font-black text-rose-700 font-mono">{incorrectCount}</div>
-          <span className="text-[11px] text-slate-400">Scheduled for spaced review</span>
+          <span className="text-[11px] text-slate-400">{vaultUnresolvedCount} unresolved in Mistake Vault (separate list)</span>
         </div>
 
         <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-1">

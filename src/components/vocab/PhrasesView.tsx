@@ -20,6 +20,7 @@ import { VocabVisualBanner } from './VocabVisualCue';
 import { AudioPlaybackWaveform } from '../audio/AudioPlaybackWaveform';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from './LexicalTopicPackGrid';
 import { LexicalAudioToolbar } from './LexicalAudioToolbar';
+import { plural } from '../../utils/studentNumbers';
 
 interface PhrasesViewProps {
   phrases: VocabCard[];
@@ -228,7 +229,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
         title: obj.id === 'All' ? 'All Discourse Phrases' : obj.id,
         description: obj.description,
         iconKey: obj.iconKey,
-        primaryCountLabel: `${items.length} phrases`,
+        primaryCountLabel: plural(items.length, 'phrase'),
         secondaryCountLabel: `${items.length} UK audio`,
         tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
         _count: items.length
@@ -326,7 +327,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
             nounLabel="phrases"
           />
           <div className="text-xs font-semibold text-[#566664] dark:text-[#96B0AC]">
-            Pack: <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{selectedObjective === 'All' ? 'All Discourse Phrases' : selectedObjective}</span> · {filtered.length} phrases
+            Pack: <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">{selectedObjective === 'All' ? 'All Discourse Phrases' : selectedObjective}</span> · {plural(filtered.length, 'phrase')}
           </div>
         </div>
       </div>

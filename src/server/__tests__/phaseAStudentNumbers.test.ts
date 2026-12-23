@@ -39,8 +39,8 @@ function mistake(partial: Partial<MistakeItem>): MistakeItem {
 }
 
 describe('Phase A1 — one source of truth for student numbers', () => {
-  it('streak is the larger of local and profile on every page (5 vs 0 audit case)', () => {
-    assert.equal(deriveStreakDays(0, 5), 5);
+  it('streak is study activity only; profile login streak never counts (Wave 2)', () => {
+    assert.equal(deriveStreakDays(0, 5), 0);
     assert.equal(deriveStreakDays(5, 0), 5);
     assert.equal(deriveStreakDays(3, 3), 3);
     assert.equal(deriveStreakDays(null, undefined), 0);

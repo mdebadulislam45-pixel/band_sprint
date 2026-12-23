@@ -104,7 +104,7 @@ export function handleGoogleSignInAction(candidateInfo?: Partial<GoogleAuthProfi
       ...createDefaultProgress(targetBand, name),
       targetCountry: 'United Kingdom / Canada / Australia',
       intendedFormat: 'Academic',
-      streakDays: 1,
+      streakDays: 0,
       lastActiveDate: new Date().toISOString().split('T')[0],
       wordsWrittenTotal: 0
     }

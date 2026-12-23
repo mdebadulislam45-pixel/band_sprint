@@ -50,6 +50,8 @@ export interface BarnabyAnimationBadgeSpec {
 
 export interface EvaluatedBarnabyAnimationBadge extends BarnabyAnimationBadgeSpec {
   isUnlocked: boolean;
+  hasEvidence: boolean;
+  previouslyRecorded: boolean;
   unlockedAt?: number;
   currentValue: number;
   milestoneGoal: number;
@@ -196,11 +198,12 @@ export function evaluateBarnabyAnimationBadges(
 ): EvaluatedBarnabyAnimationBadge[] {
   const evaluatedAchievements = evaluateAchievements(user, mistakeCount);
   const byId = new Map(evaluatedAchievements.map((b) => [b.id, b]));
-  const persisted = loadAchievementsState().unlockedAtById;
 
   return BARNABY_ANIMATION_BADGES.map((spec) => {
     const ach = byId.get(spec.milestoneId);
-    const isUnlocked = Boolean(ach?.isUnlocked || persisted[spec.milestoneId]);
+    // Evidence-gated, same as the full badge list: a stored unlock with
+    // no current evidence does not count here either.
+    const isUnlocked = Boolean(ach?.isUnlocked);
     const currentValue = ach?.currentValue ?? 0;
     const milestoneGoal = ach?.milestoneGoal ?? 1;
     const progressPercent = isUnlocked
@@ -211,7 +214,9 @@ export function evaluateBarnabyAnimationBadges(
     return {
       ...spec,
       isUnlocked,
-      unlockedAt: ach?.unlockedAt ?? persisted[spec.milestoneId],
+      hasEvidence: Boolean(ach?.hasEvidence),
+      previouslyRecorded: Boolean(ach?.previouslyRecorded),
+      unlockedAt: ach?.unlockedAt,
       currentValue,
       milestoneGoal,
       progressPercent,

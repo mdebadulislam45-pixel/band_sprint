@@ -18,6 +18,9 @@ import {
 export interface ExamRunwayPoint {
   label: string;
   projectedBand: number;
+  /** Honest uncertainty band around the scenario line. */
+  projectedLow: number;
+  projectedHigh: number;
   targetBand: number;
 }
 
@@ -42,7 +45,8 @@ export function computeExamRunwayPlan(params: {
   dailyMinutes?: number;
 }): ExamRunwayPlan {
   const target = Math.max(5.5, Math.min(9.0, params.targetBand || 7.5));
-  const baseline = params.currentBand !== null ? params.currentBand : Math.max(5.5, target - 1.0);
+  // No baseline, no trajectory: never invent a starting band.
+  const baseline = params.currentBand;
 
   const daysUntil = calculateDaysUntilExam(params.examDate ?? null);
 
@@ -82,28 +86,37 @@ export function computeExamRunwayPlan(params: {
 
   const horizonDays = daysUntil !== null ? Math.max(7, Math.min(60, daysUntil)) : 30;
   const steps = 6;
-  const gap = Math.max(0, target - baseline);
-  const consistencyMultiplier = params.streakDays >= 7 ? 1.0 : params.streakDays >= 3 ? 0.92 : 0.84;
-  // Time actually available matters: 9 days cannot close the same share of
-  // the gap as 59. Full closure share needs roughly 45+ study days.
-  const timeFactor = Math.max(0.35, Math.min(1, horizonDays / 45));
-
   const trajectoryPoints: ExamRunwayPoint[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const progressRatio = i / steps;
-    const eased = 1 - Math.pow(1 - progressRatio, 1.45);
-    const projected = Math.min(
-      9.0,
-      Number((baseline + gap * eased * consistencyMultiplier * timeFactor).toFixed(2))
-    );
-    const dayOffset = Math.round(horizonDays * progressRatio);
-    const label =
-      i === 0 ? 'Today' : i === steps ? (daysUntil !== null ? 'Exam Day' : `Day ${horizonDays}`) : `D+${dayOffset}`;
-    trajectoryPoints.push({
-      label,
-      projectedBand: projected,
-      targetBand: target
-    });
+  if (baseline !== null) {
+    const gap = Math.max(0, target - baseline);
+    // Scenario, not a promise: gain is capped by a defensible rate
+    // (<=0.5 band per 30 days at full adherence, scaled by daily minutes
+    // and recent consistency) instead of closing 100% of the gap by
+    // construction. The endpoint can therefore fall short of target.
+    const dailyMinutes =
+      typeof params.dailyMinutes === 'number' && params.dailyMinutes > 0
+        ? params.dailyMinutes
+        : suggestedLoadMinutes;
+    const adherence =
+      Math.min(1, dailyMinutes / 60) *
+      (params.streakDays >= 7 ? 1.0 : params.streakDays >= 3 ? 0.85 : 0.7);
+    const maxGain = Math.min(gap, (0.5 / 30) * horizonDays * adherence);
+    for (let i = 0; i <= steps; i++) {
+      const progressRatio = i / steps;
+      const eased = 1 - Math.pow(1 - progressRatio, 1.45);
+      const projected = Math.min(9.0, Number((baseline + maxGain * eased).toFixed(2)));
+      const spread = 0.25 * progressRatio;
+      const dayOffset = Math.round(horizonDays * progressRatio);
+      const label =
+        i === 0 ? 'Today' : i === steps ? (daysUntil !== null ? 'Exam Day' : `Day ${horizonDays}`) : `D+${dayOffset}`;
+      trajectoryPoints.push({
+        label,
+        projectedBand: projected,
+        projectedLow: Number(Math.max(baseline, projected - spread).toFixed(2)),
+        projectedHigh: Number(Math.min(9.0, projected + spread).toFixed(2)),
+        targetBand: target
+      });
+    }
   }
 
   return {
@@ -165,7 +178,7 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#566664] dark:text-slate-400">
           <span className="font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1">
             <Compass className="w-3.5 h-3.5 text-[#F4A62A]" />
-            <span>Exam readiness forecast</span>
+            <span>Exam readiness scenario</span>
           </span>
         </div>
         <h3 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
@@ -210,7 +223,7 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#566664] dark:text-slate-400">
             <span className="font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1">
               <Compass className="w-3.5 h-3.5 text-[#F4A62A]" />
-              <span>Exam readiness forecast</span>
+              <span>Exam readiness scenario</span>
             </span>
             <span aria-hidden="true">·</span>
             <span className="font-semibold text-[#0E1F1E] dark:text-white">{plan.phaseName}</span>
@@ -229,7 +242,7 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
             Forecast basis: current Band {currentBand.toFixed(1)} → target Band{' '}
             {targetBand.toFixed(1)}
             {plan.daysUntilExam !== null ? ` over ${plan.daysUntilExam} days` : ' over 30 days'}.
-            Estimate only — not a guaranteed result.
+            Scenario at a capped gain rate (≤0.5 band per 30 days at full adherence) — not a prediction or a guaranteed result.
           </p>
         </div>
 
@@ -270,7 +283,7 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
           </div>
           {plan.suggestedLoadMinutes !== plan.dailyFocusMinutes && (
             <div className="text-[10px] text-[#566664] dark:text-slate-400 mt-0.5">
-              Suggested this phase: {plan.suggestedLoadMinutes} min/day
+              {plan.phaseName} phase suggestion: {plan.suggestedLoadMinutes} min/day (your target stays {plan.dailyFocusMinutes})
             </div>
           )}
         </div>
@@ -279,7 +292,7 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
             Exam-Day Forecast
           </div>
           <div className="font-mono text-sm font-bold text-[#9A630B] dark:text-[#F4A62A] tabular-nums mt-0.5">
-            Band {plan.trajectoryPoints[plan.trajectoryPoints.length - 1]?.projectedBand.toFixed(1)}
+            Band {plan.trajectoryPoints[plan.trajectoryPoints.length - 1]?.projectedLow.toFixed(1)}–{plan.trajectoryPoints[plan.trajectoryPoints.length - 1]?.projectedHigh.toFixed(1)}
           </div>
         </div>
       </div>

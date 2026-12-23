@@ -333,7 +333,7 @@ describe('SP-1 Security Containment & Authentication Hygiene', () => {
       assert.equal(capturedHeaders?.Authorization, 'Bearer tok_analytics_123');
       assert.equal(result.usedFallback, false);
       assert.equal(result.unauthorized, false);
-      assert.deepEqual(result.events, serverEvents);
+      assert.deepEqual(result.events.map((e) => e.id).sort(), ['local_1', 'srv_evt_1']);
     });
 
     it('skips unauthenticated network calls when token is missing and preserves local fallback', async () => {

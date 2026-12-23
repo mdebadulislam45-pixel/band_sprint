@@ -24,7 +24,7 @@ import {
   type StreakState
 } from '../../services/streakService';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
-import { deriveStreakDays, deriveDailyMinutes, deriveWeeklyXp } from '../../utils/studentNumbers';
+import { deriveActivitySummary, deriveDailyMinutes } from '../../utils/studentNumbers';
 import {
   computeDashboardScorePredictor,
   normalizeCompletedDiagnosticScores
@@ -92,40 +92,22 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     };
   }, []);
 
-  const streakDays = deriveStreakDays(streakState.currentStreak, user?.progress?.streakDays);
-  const weeklyXp = deriveWeeklyXp(streakState);
+  // One activity record: streak, weekly XP and weekly dots share the
+  // same last-7-days window and the same evidenced active dates.
+  const activity = useMemo(
+    () => deriveActivitySummary({ streakState, examHistory }),
+    [streakState, examHistory]
+  );
+  const streakDays = activity.streakDays;
+  const weeklyXp = activity.weeklyXp;
   const weeklyXpPercent = Math.min(100, Math.round((weeklyXp / WEEKLY_XP_GOAL) * 100));
-
-  // Determine current week days (Sat to Fri) and check real study activity
-  const weekDays = useMemo(() => {
-    const days = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-    const now = new Date();
-    const currentDayOfWeek = now.getDay();
-    const diffToSat = (currentDayOfWeek + 1) % 7;
-    const sat = new Date(now);
-    sat.setDate(now.getDate() - diffToSat);
-    sat.setHours(0, 0, 0, 0);
-
-    return days.map((dayName, idx) => {
-      const targetDate = new Date(sat);
-      targetDate.setDate(sat.getDate() + idx);
-      targetDate.setHours(0, 0, 0, 0);
-      const dateKey = localDateKey(targetDate);
-
-      const studiedInHistory = examHistory.some((rec) => {
-        const recDate = new Date(rec.timestamp);
-        return recDate.toDateString() === targetDate.toDateString();
-      });
-      const studiedInStreak = Boolean(streakState.xpByDate?.[dateKey] && streakState.xpByDate[dateKey] > 0);
-      const isToday = targetDate.toDateString() === now.toDateString();
-
-      return {
-        dayName,
-        studied: studiedInHistory || studiedInStreak,
-        isToday
-      };
-    });
-  }, [examHistory, streakState]);
+  const weekDays = activity.last7Days.map((d) => ({
+    dayName: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][
+      new Date(`${d.dateKey}T12:00:00`).getDay()
+    ],
+    studied: d.active,
+    isToday: d.dateKey === localDateKey()
+  }));
 
   const normalizedDiagnostic = useMemo(
     () => normalizeCompletedDiagnosticScores(diagnostic),
@@ -252,13 +234,8 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
 
   // Today's study minutes (atomically synced from Today's Study Tasks + Pomodoro Sprint + completed exams)
   const dailyGoalMinutes = deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes });
-  const todayMinutesStudied = useMemo(() => {
-    const nowStr = new Date().toDateString();
-    const todayRecs = examHistory.filter((rec) => new Date(rec.timestamp).toDateString() === nowStr);
-    const fromHistory = todayRecs.length * 15;
-    const fromTasksAndActivities = getTodayMinutes(streakState);
-    return fromHistory + fromTasksAndActivities + pomodoroMinutesToday;
-  }, [examHistory, pomodoroMinutesToday, streakState]);
+  // Explicitly logged minutes only: no invented 15 min per exam record.
+  const todayMinutesStudied = activity.todayMinutes + pomodoroMinutesToday;
 
   const goalPercent = Math.min(100, Math.round((todayMinutesStudied / dailyGoalMinutes) * 100));
 

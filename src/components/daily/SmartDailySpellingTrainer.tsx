@@ -486,7 +486,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
               }`}
             >
-              1,200 Listening PDF ({listening1200Count})
+              Listening Words ({listening1200Count.toLocaleString()})
             </button>
           </div>
 
@@ -498,7 +498,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                 setCurrentIdx(0);
                 onListening1200CategoryChange(e.target.value);
               }}
-              aria-label="Filter 1,200 IELTS Listening category"
+              aria-label="Filter IELTS Listening category"
               className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer"
             >
               <option value="All">All 37 Listening Topics</option>

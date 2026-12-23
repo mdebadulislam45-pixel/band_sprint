@@ -37,6 +37,8 @@ import {
 import { describeExamHistoryDisplay } from '../../utils/userStorage';
 import { getStoredSessionToken } from '../../services/authService';
 import { exportAnalyticsReportPdf } from '../../utils/pdfExport';
+import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { deriveSkillBands } from '../../utils/studentNumbers';
 
 export interface AnalyticsEventItem {
   id: string;
@@ -103,7 +105,17 @@ export async function fetchCandidateAnalyticsEvents(params: {
     }
     const data = await res.json();
     if (data && Array.isArray(data.events) && data.events.length > 0) {
-      return { events: data.events, usedFallback: false, unauthorized: false };
+      // Merge, never replace wholesale: server events plus local-history
+      // fallback events, deduped by id, so cards on this page agree.
+      const seen = new Set<string>();
+      const merged: CandidateAnalyticsEventLike[] = [];
+      for (const ev of [...data.events, ...fallbackEvents]) {
+        const key = String((ev as { id?: unknown })?.id ?? JSON.stringify(ev));
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(ev as CandidateAnalyticsEventLike);
+      }
+      return { events: merged, usedFallback: false, unauthorized: false };
     }
     return { events: fallbackEvents, usedFallback: true, unauthorized: false };
   } catch {
@@ -172,6 +184,18 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
   const historyAgg = useMemo(
     () => aggregateExamHistory(examHistory, { dateRange }),
     [examHistory, dateRange]
+  );
+
+  // Same SSOT as Home/Progress: diagnostic baseline is shown as a labelled
+  // estimate, never merged into evaluated stats below.
+  const derivedBands = useMemo(
+    () =>
+      deriveSkillBands({
+        examHistory,
+        diagnostic: loadDiagnosticResult(),
+        profileTargetBand: user?.progress?.targetBand
+      }),
+    [examHistory, user?.progress?.targetBand]
   );
 
   const paginatedHistory = useMemo(
@@ -409,6 +433,15 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
         </div>
       </div>
 
+      {derivedBands.overallBand !== null && derivedBands.evaluated.overallLatest === null && (
+        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-xl px-4 py-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+          Diagnostic baseline <strong>Band {derivedBands.overallBand.toFixed(1)}</strong> (estimate
+          {derivedBands.basisLabel ? ` · ${derivedBands.basisLabel}` : ''}) — the same estimate Home
+          shows. No evaluated sessions yet, so the evaluated stats below are empty until you complete
+          a scored practice or mock.
+        </div>
+      )}
+
       {/* 2. Top-Level Metric Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         {/* Latest Evaluated Band */}
@@ -438,7 +471,9 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
               ? `${comparableTrend.latestModule} · ${comparableTrend.latestDate}${
                   showTrendDelta ? ' (same-skill trend)' : ' · Need 2+ same-skill scores for trend'
                 }`
-              : 'Not assessed'}
+              : derivedBands.overallBand !== null
+                ? 'No evaluated score yet — diagnostic estimate above'
+                : 'Not assessed'}
           </span>
         </div>
 

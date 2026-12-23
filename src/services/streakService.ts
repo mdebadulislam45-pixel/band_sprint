@@ -134,7 +134,8 @@ function broadcastSyncEvents(detail?: StreakUpdateEventDetail): void {
 }
 
 function pruneOldDates(state: StreakState, today: string): void {
-  const cutoffKey = shiftDateKey(today, -30);
+  // Keep ~13 months: this record is badge/streak evidence, not scratch data.
+  const cutoffKey = shiftDateKey(today, -400);
   for (const key of Object.keys(state.xpByDate)) {
     if (key < cutoffKey) delete state.xpByDate[key];
   }
@@ -227,10 +228,8 @@ export function getWeeklyXp(state: StreakState = getStreakState()): number {
 /** Study minutes logged today from completed daily tasks, blitz sprints, diagnostics, and mocks. */
 export function getTodayMinutes(state: StreakState = getStreakState()): number {
   const today = localDateKey();
-  const explicitMinutes = state.minutesByDate?.[today] || 0;
-  if (explicitMinutes > 0) return explicitMinutes;
-  const xpToday = state.xpByDate?.[today] || 0;
-  return xpToday > 0 ? Math.round(xpToday / 5) * 3 : 0;
+  // Explicitly logged minutes only — never fabricate minutes from XP.
+  return Math.max(0, Math.round(state.minutesByDate?.[today] || 0));
 }
 
 /** Completed daily mission IDs for today (local date key). */

@@ -14,7 +14,7 @@
  */
 import type { ExamHistoryRecord, MistakeItem } from '../types';
 import type { DiagnosticResult, DiagnosticSkill } from '../services/diagnosticResultStore';
-import { getWeeklyXp, type StreakState } from '../services/streakService';
+import { getWeeklyXp, localDateKey, type StreakState } from '../services/streakService';
 import { aggregateExamHistory } from './historyAggregation';
 import {
   computeDashboardScorePredictor,
@@ -31,14 +31,114 @@ function safeCount(value: unknown): number {
 }
 
 /**
- * One streak number everywhere: the local streak store and the synced profile
- * can each hold part of the truth, so every page shows the larger of the two.
+ * One streak number everywhere, derived only from recorded study activity.
+ * The synced profile streak is a legacy login counter (it incremented on
+ * consecutive-day sign-ins with no study required), so it is never evidence
+ * of a study streak and is deliberately ignored here. The stored value is
+ * left untouched; only the display derivation changed.
  */
 export function deriveStreakDays(
   localCurrentStreak: number | null | undefined,
-  profileStreakDays: number | null | undefined
+  _profileStreakDays?: number | null | undefined
 ): number {
-  return Math.max(safeCount(localCurrentStreak), safeCount(profileStreakDays));
+  return safeCount(localCurrentStreak);
+}
+
+export interface DerivedActivitySummary {
+  /** Consecutive active days ending today (or yesterday if today is pending). */
+  streakDays: number;
+  activeToday: boolean;
+  /** Explicitly logged study minutes today — never fabricated from XP. */
+  todayMinutes: number;
+  weeklyXp: number;
+  /** Last 7 local dates, oldest first, with whether study was recorded. */
+  last7Days: Array<{ dateKey: string; active: boolean; xp: number; minutes: number }>;
+  activeDaysLast30: number;
+  activeDateKeys: string[];
+}
+
+function shiftKey(baseKey: string, deltaDays: number): string {
+  const d = new Date(`${baseKey}T12:00:00`);
+  d.setDate(d.getDate() + deltaDays);
+  return localDateKey(d);
+}
+
+/**
+ * The one activity record every counter reads: streak-store XP/minutes/
+ * missions plus evaluated exam history dates. Streak, weekly XP, today's
+ * minutes, weekly dots and heatmap must all derive from this set so they
+ * can never contradict each other (7-day streak beside 0 XP / empty dots).
+ */
+export function deriveActivitySummary(params: {
+  streakState: StreakState;
+  examHistory?: readonly ExamHistoryRecord[] | null;
+  todayKey?: string;
+}): DerivedActivitySummary {
+  const { streakState } = params;
+  const today = params.todayKey ?? localDateKey();
+  const active = new Set<string>();
+  const addDates = (rec: Record<string, unknown> | undefined, positive: (v: unknown) => boolean) => {
+    if (!rec) return;
+    for (const [key, value] of Object.entries(rec)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(key) && positive(value)) active.add(key);
+    }
+  };
+  addDates(streakState.xpByDate, (v) => typeof v === 'number' && v > 0);
+  addDates(streakState.minutesByDate, (v) => typeof v === 'number' && v > 0);
+  addDates(streakState.completedMissionsByDate, (v) => Array.isArray(v) && v.length > 0);
+  for (const rec of params.examHistory ?? []) {
+    const ts = (rec as { timestamp?: unknown })?.timestamp;
+    if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+      active.add(localDateKey(new Date(ts)));
+    }
+  }
+  // A freeze/rescue can keep lastActiveDate current without XP; only count
+  // it when it extends an otherwise evidenced run ending yesterday/today.
+  let streakDays = 0;
+  let cursor = active.has(today) ? today : shiftKey(today, -1);
+  while (active.has(cursor)) {
+    streakDays += 1;
+    cursor = shiftKey(cursor, -1);
+  }
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const dateKey = shiftKey(today, i - 6);
+    return {
+      dateKey,
+      active: active.has(dateKey),
+      xp: Math.max(0, streakState.xpByDate[dateKey] || 0),
+      minutes: Math.max(0, streakState.minutesByDate[dateKey] || 0)
+    };
+  });
+  const cutoff30 = shiftKey(today, -29);
+  return {
+    streakDays,
+    activeToday: active.has(today),
+    todayMinutes: Math.max(0, Math.round(streakState.minutesByDate[today] || 0)),
+    weeklyXp: last7Days.reduce((sum, d) => sum + d.xp, 0),
+    last7Days,
+    activeDaysLast30: [...active].filter((k) => k >= cutoff30 && k <= today).length,
+    activeDateKeys: [...active].sort()
+  };
+}
+
+/** "1 card" / "2 cards" — one plural rule for every count label. */
+export function plural(count: number, singular: string, pluralForm?: string): string {
+  return `${count} ${count === 1 ? singular : pluralForm ?? `${singular}s`}`;
+}
+
+/** Honest next-review label derived from nextReviewAt, never the stale interval. */
+export function deriveNextReviewLabel(
+  mistakes: readonly MistakeItem[] | null | undefined,
+  now: number = Date.now()
+): string | null {
+  const list = Array.isArray(mistakes) ? mistakes.filter((m) => m && !m.mastered) : [];
+  if (list.length === 0) return null;
+  const due = deriveDueMistakes(list, now);
+  if (due.length > 0) return `${plural(due.length, 'card')} due now`;
+  const nextAt = Math.min(...list.map((m) => m.nextReviewAt ?? Number.POSITIVE_INFINITY));
+  if (!Number.isFinite(nextAt)) return 'Due now';
+  const days = Math.ceil((nextAt - now) / 86_400_000);
+  return days <= 1 ? 'Next review tomorrow' : `Next review in ${days} days`;
 }
 
 export function deriveWeeklyXp(streakState: StreakState): number {
@@ -55,20 +155,32 @@ export interface DerivedSkillBands {
   /** True when a diagnostic or a completed full mock exists. */
   hasBaseline: boolean;
   completedFullMockCount: number;
+  /** Evaluated-history-only view (Analytics/Badges semantics), same derivation. */
+  evaluated: {
+    overallLatest: number | null;
+    perSkillBest: Record<DiagnosticSkill, number | null>;
+    evaluatedSkillCount: number;
+  };
+  /** Resolved once: diagnostic -> profile -> survey -> 7.5. */
+  targetBand: number;
 }
 
 export function deriveSkillBands(params: {
   examHistory?: readonly ExamHistoryRecord[] | null;
   diagnostic?: DiagnosticResult | null;
   targetBand?: number;
+  profileTargetBand?: number;
+  surveyTargetBand?: number;
   mistakes?: readonly MistakeItem[] | null;
 }): DerivedSkillBands {
   const examHistory = params.examHistory ?? [];
   const diagnostic = params.diagnostic ?? null;
+  const resolvedTarget =
+    params.targetBand ?? diagnostic?.targetBand ?? params.profileTargetBand ?? params.surveyTargetBand;
   const predictor = computeDashboardScorePredictor({
     examHistory,
     diagnostic,
-    targetBand: params.targetBand,
+    targetBand: resolvedTarget,
     mistakes: params.mistakes ?? []
   });
   const agg = aggregateExamHistory(examHistory);
@@ -93,7 +205,18 @@ export function deriveSkillBands(params: {
     overallBand,
     basisLabel: predictor.basisLabel,
     hasBaseline: predictor.hasDiagnostic || predictor.hasFullMock,
-    completedFullMockCount: predictor.completedFullMockCount
+    completedFullMockCount: predictor.completedFullMockCount,
+    evaluated: {
+      overallLatest: agg.overall.latest,
+      perSkillBest: {
+        listening: agg.skills.listening.best,
+        reading: agg.skills.reading.best,
+        writing: agg.skills.writing.best,
+        speaking: agg.skills.speaking.best
+      },
+      evaluatedSkillCount: agg.evaluatedAnySkillCount
+    },
+    targetBand: predictor.targetBand
   };
 }
 
