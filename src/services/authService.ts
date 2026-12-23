@@ -8,6 +8,7 @@ import {
   getAllUsers,
   ACTIVE_USER_KEY,
   clearOwnerlessStudentContext,
+  restoreOwnerScopedStudentData,
   createDefaultProgress,
   checkAndUpdateStreak
 } from '../utils/userStorage';
@@ -907,6 +908,16 @@ export function syncServerUserToClientProfile(serverUser: any, _subscription?: S
   saveUser(userProfile);
   if (typeof localStorage !== 'undefined') {
     localStorage.setItem(ACTIVE_USER_KEY, userProfile.id);
+    // D-1: restore this account's stashed ownerless data (also under a
+    // pre-migration local id for the same email, if that is where the
+    // stash was written during the switch above).
+    restoreOwnerScopedStudentData([
+      userProfile.id,
+      matchedSaved?.id,
+      isAccountSwitch && active?.email?.toLowerCase() === serverEmail
+        ? active.id
+        : null
+    ]);
     // Remove any legacy unverified mock session object so session restoration relies on verified state
     localStorage.removeItem(LEGACY_AUTH_SESSION_KEY);
   }

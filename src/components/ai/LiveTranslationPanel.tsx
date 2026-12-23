@@ -14,6 +14,7 @@ import {
   type GaplessPcmPlayer,
   type MicPcmController,
 } from '../../utils/livePcmAudio';
+import { getStoredSessionToken } from '../../services/authService';
 
 interface TranslationTurn {
   id: string;
@@ -135,6 +136,12 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
       });
       const ws = new WebSocket(`${protocol}//${window.location.host}/ws/live-translate?${qs.toString()}`);
       wsRef.current = ws;
+      // Server requires auth before opening the Gemini session: send the
+      // stored session token as the first frame (never in the URL).
+      ws.onopen = () => {
+        const token = getStoredSessionToken();
+        if (token) ws.send(JSON.stringify({ type: 'auth', token }));
+      };
 
       ws.onmessage = (event) => {
         let msg: any;

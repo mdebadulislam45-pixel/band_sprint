@@ -897,9 +897,200 @@ function sendWsJson(ws: WebSocket, payload: Record<string, any>) {
   }
 }
 
-export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
-  const liveVoiceWss = new WebSocketServer({ noServer: true });
-  const liveTranslateWss = new WebSocketServer({ noServer: true });
+// ---------------------------------------------------------------------------
+// Gemini Live WebSocket security gate (Wave 3B)
+//
+// These sockets proxy paid Gemini Live sessions, so they must never be
+// reachable anonymously:
+//  * Origin allowlist at upgrade (same rules as the HTTP CORS middleware:
+//    ALLOWED_ORIGINS, same-origin / APP_URL, dev origins outside production).
+//    Browsers always send Origin on a WebSocket handshake; a missing Origin
+//    is rejected.
+//  * Authentication before any upstream Gemini session is opened. A valid
+//    session cookie (`bandsprint_session`, set by Google/Firebase login) or
+//    Authorization: Bearer header authenticates at upgrade. Otherwise the
+//    client must send {"type":"auth","token":"<session token>"} as its FIRST
+//    message within WS_AUTH_TIMEOUT_MS (email/phone login does not set the
+//    cookie, so the panels send the stored session token this way — never in
+//    the URL, where it would land in logs). Anything else first, a bad token,
+//    or a timeout closes the socket with 4401 and no Gemini session starts.
+//  * Per-IP upgrade rate limit + per-IP / per-user concurrency caps, a small
+//    maxPayload (mic frames are ~11KB base64), and a max session duration.
+// ---------------------------------------------------------------------------
+
+export const WS_MAX_PAYLOAD_BYTES = 64 * 1024;
+export const WS_AUTH_TIMEOUT_MS = 5_000;
+export const WS_MAX_SESSION_MS = 30 * 60_000;
+export const WS_UNAUTHENTICATED_CLOSE_CODE = 4401;
+
+const WS_DEV_ORIGINS = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+];
+
+export interface LiveWsDeps {
+  /** Resolve a session token to a user, or null. Reuse the HTTP auth check. */
+  authenticateToken?: (token: string) => { userId: string } | null;
+  allowedOrigins?: string[];
+  appUrl?: string;
+  isProduction?: boolean;
+}
+
+export function isAllowedWsOrigin(opts: {
+  origin?: string | null;
+  host?: string | null;
+  forwardedHost?: string | null;
+  forwardedProto?: string | null;
+  allowedOrigins?: string[];
+  appUrl?: string;
+  isProduction?: boolean;
+}): boolean {
+  const origin = typeof opts.origin === 'string' ? opts.origin.trim() : '';
+  if (!origin) return false;
+  if ((opts.allowedOrigins || []).includes(origin)) return true;
+  const appUrl = opts.appUrl ? opts.appUrl.replace(/\/$/, '') : null;
+  if (appUrl && origin === appUrl) return true;
+  const host = (opts.forwardedHost || '').split(',')[0]?.trim() || opts.host || '';
+  if (host && /^[a-zA-Z0-9.\-:]+$/.test(host)) {
+    const proto = opts.forwardedProto === 'https' ? 'https' : 'http';
+    if (origin === `${proto}://${host}`) return true;
+    // Behind a TLS-terminating proxy the forwarded proto may be absent on the
+    // upgrade request; same host over https is still same-origin.
+    if (origin === `https://${host}`) return true;
+  }
+  if (!opts.isProduction && WS_DEV_ORIGINS.includes(origin)) return true;
+  return false;
+}
+
+/** Session token from Authorization: Bearer or the bandsprint_session cookie. Never from the URL. */
+export function extractWsHandshakeToken(headers: {
+  authorization?: string | string[];
+  cookie?: string | string[];
+}): string | null {
+  const authHeader = Array.isArray(headers.authorization) ? headers.authorization[0] : headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (token) return token;
+  }
+  const cookieHeader = Array.isArray(headers.cookie) ? headers.cookie.join('; ') : headers.cookie;
+  if (cookieHeader) {
+    for (const part of cookieHeader.split(';')) {
+      const eqIdx = part.indexOf('=');
+      if (eqIdx === -1) continue;
+      if (part.slice(0, eqIdx).trim() === 'bandsprint_session') {
+        try {
+          const value = decodeURIComponent(part.slice(eqIdx + 1).trim());
+          if (value) return value;
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Parse a first-message auth frame; returns the token or null if not a valid auth frame. */
+export function parseWsAuthMessage(raw: string): string | null {
+  if (raw.length > 4096) return null;
+  let msg: any;
+  try {
+    msg = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!msg || msg.type !== 'auth') return null;
+  const token = typeof msg.token === 'string' ? msg.token : typeof msg.sessionToken === 'string' ? msg.sessionToken : '';
+  const trimmed = token.trim();
+  return trimmed && trimmed.length <= 512 ? trimmed : null;
+}
+
+export interface LiveWsGateOptions {
+  maxUpgradesPerIpPerMinute?: number;
+  maxConcurrentPerIp?: number;
+  maxConcurrentPerUser?: number;
+}
+
+/** In-memory per-IP rate + per-IP/per-user concurrency gate (single instance). */
+export class LiveWsGate {
+  private upgradeAttempts = new Map<string, number[]>();
+  private concurrentByIp = new Map<string, number>();
+  private concurrentByUser = new Map<string, number>();
+  private readonly maxUpgradesPerIpPerMinute: number;
+  private readonly maxConcurrentPerIp: number;
+  private readonly maxConcurrentPerUser: number;
+
+  constructor(opts: LiveWsGateOptions = {}) {
+    this.maxUpgradesPerIpPerMinute = opts.maxUpgradesPerIpPerMinute ?? 20;
+    this.maxConcurrentPerIp = opts.maxConcurrentPerIp ?? 3;
+    this.maxConcurrentPerUser = opts.maxConcurrentPerUser ?? 2;
+  }
+
+  /** Record an upgrade attempt; false when rate or IP concurrency cap is hit. Caller must releaseIp on close if true. */
+  tryAcquireIp(ip: string, now: number = Date.now()): boolean {
+    const recent = (this.upgradeAttempts.get(ip) || []).filter((t) => now - t < 60_000);
+    if (recent.length >= this.maxUpgradesPerIpPerMinute) {
+      this.upgradeAttempts.set(ip, recent);
+      return false;
+    }
+    if ((this.concurrentByIp.get(ip) || 0) >= this.maxConcurrentPerIp) {
+      this.upgradeAttempts.set(ip, recent);
+      return false;
+    }
+    recent.push(now);
+    this.upgradeAttempts.set(ip, recent);
+    this.concurrentByIp.set(ip, (this.concurrentByIp.get(ip) || 0) + 1);
+    if (this.upgradeAttempts.size > 1000) {
+      for (const [key, stamps] of this.upgradeAttempts.entries()) {
+        if (stamps.every((t) => now - t >= 60_000)) this.upgradeAttempts.delete(key);
+      }
+    }
+    return true;
+  }
+
+  releaseIp(ip: string): void {
+    const next = (this.concurrentByIp.get(ip) || 0) - 1;
+    if (next <= 0) this.concurrentByIp.delete(ip);
+    else this.concurrentByIp.set(ip, next);
+  }
+
+  tryAcquireUser(userId: string): boolean {
+    if ((this.concurrentByUser.get(userId) || 0) >= this.maxConcurrentPerUser) return false;
+    this.concurrentByUser.set(userId, (this.concurrentByUser.get(userId) || 0) + 1);
+    return true;
+  }
+
+  releaseUser(userId: string): void {
+    const next = (this.concurrentByUser.get(userId) || 0) - 1;
+    if (next <= 0) this.concurrentByUser.delete(userId);
+    else this.concurrentByUser.set(userId, next);
+  }
+}
+
+function rejectWsUpgrade(socket: Duplex, status: number, reason: string): void {
+  try {
+    socket.write(
+      `HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: 0\r\n\r\n`
+    );
+  } catch {
+    // Socket already gone.
+  }
+  socket.destroy();
+}
+
+interface LiveWsAuthContext {
+  ip: string;
+  /** Set when the handshake itself authenticated; null means first-message auth is required. */
+  userId: string | null;
+}
+
+export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsDeps = {}) {
+  const liveVoiceWss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
+  const liveTranslateWss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
+  const gate = new LiveWsGate();
+  const authenticateToken = deps.authenticateToken;
 
   httpServer.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     let pathname = '/';
@@ -911,24 +1102,117 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
       return;
     }
 
-    if (pathname === '/ws/live-voice') {
-      liveVoiceWss.handleUpgrade(request, socket, head, (ws) => {
-        liveVoiceWss.emit('connection', ws, request);
-      });
+    if (pathname !== '/ws/live-voice' && pathname !== '/ws/live-translate') {
+      socket.destroy();
       return;
     }
 
-    if (pathname === '/ws/live-translate') {
-      liveTranslateWss.handleUpgrade(request, socket, head, (ws) => {
-        liveTranslateWss.emit('connection', ws, request);
-      });
+    // Fail closed: without an auth verifier these paid proxies stay shut.
+    if (!authenticateToken) {
+      rejectWsUpgrade(socket, 503, 'Service Unavailable');
       return;
     }
 
-    socket.destroy();
+    const originAllowed = isAllowedWsOrigin({
+      origin: request.headers.origin,
+      host: request.headers.host,
+      forwardedHost: request.headers['x-forwarded-host'] as string | undefined,
+      forwardedProto: (request.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim(),
+      allowedOrigins: deps.allowedOrigins,
+      appUrl: deps.appUrl,
+      isProduction: deps.isProduction ?? process.env.NODE_ENV === 'production',
+    });
+    if (!originAllowed) {
+      rejectWsUpgrade(socket, 403, 'Forbidden');
+      return;
+    }
+
+    const forwardedFor = (request.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim();
+    const ip = forwardedFor || (socket as any).remoteAddress || 'unknown';
+    if (!gate.tryAcquireIp(ip)) {
+      rejectWsUpgrade(socket, 429, 'Too Many Requests');
+      return;
+    }
+
+    const handshakeToken = extractWsHandshakeToken(request.headers);
+    const handshakeAuth = handshakeToken ? authenticateToken(handshakeToken) : null;
+    const context: LiveWsAuthContext = { ip, userId: handshakeAuth?.userId || null };
+    (request as any).__liveWsAuth = context;
+
+    const wss = pathname === '/ws/live-voice' ? liveVoiceWss : liveTranslateWss;
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      wss.emit('connection', ws, request);
+    });
   });
 
-  liveVoiceWss.on('connection', (clientWs, request) => {
+  const gateConnection = (
+    clientWs: WebSocket,
+    request: IncomingMessage,
+    startSession: (ws: WebSocket, req: IncomingMessage) => void
+  ) => {
+    const context: LiveWsAuthContext = (request as any).__liveWsAuth || { ip: 'unknown', userId: null };
+    let userId: string | null = null;
+    let released = false;
+    let sessionTimer: NodeJS.Timeout | null = null;
+
+    const releaseAll = () => {
+      if (released) return;
+      released = true;
+      if (sessionTimer) clearTimeout(sessionTimer);
+      gate.releaseIp(context.ip);
+      if (userId) gate.releaseUser(userId);
+    };
+    clientWs.on('close', releaseAll);
+
+    const begin = (authedUserId: string) => {
+      if (!gate.tryAcquireUser(authedUserId)) {
+        sendWsJson(clientWs, { type: 'error', message: 'Too many live sessions. Close another live session and try again.' });
+        clientWs.close(4429, 'Too many live sessions');
+        return;
+      }
+      userId = authedUserId;
+      sessionTimer = setTimeout(() => {
+        if (clientWs.readyState === clientWs.OPEN) {
+          sendWsJson(clientWs, { type: 'error', message: 'Live session time limit reached. Start a new session to continue.' });
+          clientWs.close(1000, 'Live session time limit reached');
+        }
+      }, WS_MAX_SESSION_MS);
+      sessionTimer.unref?.();
+      startSession(clientWs, request);
+    };
+
+    if (context.userId) {
+      begin(context.userId);
+      return;
+    }
+
+    // First-message auth: no Gemini session, no audio forwarding, until a
+    // valid session token arrives as the very first frame.
+    const authTimer = setTimeout(() => {
+      clientWs.off('message', onFirstMessage);
+      if (clientWs.readyState === clientWs.OPEN) {
+        sendWsJson(clientWs, { type: 'error', message: 'Authentication required. Please sign in and try again.' });
+        clientWs.close(WS_UNAUTHENTICATED_CLOSE_CODE, 'Authentication required');
+      }
+    }, WS_AUTH_TIMEOUT_MS);
+    authTimer.unref?.();
+
+    const onFirstMessage = (raw: Buffer) => {
+      clearTimeout(authTimer);
+      clientWs.off('message', onFirstMessage);
+      const token = parseWsAuthMessage(raw.toString());
+      const auth = token && authenticateToken ? authenticateToken(token) : null;
+      if (!auth) {
+        sendWsJson(clientWs, { type: 'error', message: 'Authentication required. Please sign in and try again.' });
+        clientWs.close(WS_UNAUTHENTICATED_CLOSE_CODE, 'Authentication required');
+        return;
+      }
+      begin(auth.userId);
+    };
+    clientWs.on('message', onFirstMessage);
+  };
+
+  const startLiveVoiceSession = (clientWs: WebSocket, request: IncomingMessage) => {
     const parsedUrl = new URL(request.url || '/ws/live-voice', `http://${request.headers.host || 'localhost'}`);
     const sessionSpec = buildLiveVoiceSessionConfig({
       voice: parsedUrl.searchParams.get('voice') || undefined,
@@ -1017,12 +1301,12 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
       sessionPromise
         .then((session) => {
           if (closed) return;
-          if (typeof msg?.audio === 'string' && msg.audio.length > 0) {
+          if (typeof msg?.audio === 'string' && msg.audio.length > 0 && msg.audio.length <= 48_000) {
             session.sendRealtimeInput({
               audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
             });
           } else if (typeof msg?.text === 'string' && msg.text.trim().length > 0) {
-            session.sendRealtimeInput({ text: msg.text.trim() });
+            session.sendRealtimeInput({ text: msg.text.trim().slice(0, 4000) });
           }
         })
         .catch((err) => {
@@ -1044,9 +1328,9 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
           console.warn('[LiveVoiceWS] Session cleanup error:', err?.message || err);
         });
     });
-  });
+  };
 
-  liveTranslateWss.on('connection', (clientWs, request) => {
+  const startLiveTranslateSession = (clientWs: WebSocket, request: IncomingMessage) => {
     const parsedUrl = new URL(request.url || '/ws/live-translate', `http://${request.headers.host || 'localhost'}`);
     const sessionSpec = buildLiveTranslateSessionConfig({
       targetLang: parsedUrl.searchParams.get('targetLang') || undefined,
@@ -1129,7 +1413,7 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
         .then((session) => {
           if (closed) return;
           // gemini-4-live-translate only supports 16kHz PCM audio input (no text/video/tools)
-          if (typeof msg?.audio === 'string' && msg.audio.length > 0) {
+          if (typeof msg?.audio === 'string' && msg.audio.length > 0 && msg.audio.length <= 48_000) {
             session.sendRealtimeInput({
               audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
             });
@@ -1154,5 +1438,13 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer) {
           console.warn('[LiveTranslateWS] Session cleanup error:', err?.message || err);
         });
     });
+  };
+
+  liveVoiceWss.on('connection', (clientWs, request) => {
+    gateConnection(clientWs, request, startLiveVoiceSession);
+  });
+
+  liveTranslateWss.on('connection', (clientWs, request) => {
+    gateConnection(clientWs, request, startLiveTranslateSession);
   });
 }

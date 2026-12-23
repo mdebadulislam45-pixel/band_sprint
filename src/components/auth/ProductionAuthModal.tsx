@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { BandSprintMark } from '../common/BandSprintMark';
-import { getCurrentUser, createDefaultProgress, getAllUsers, saveUser, registerUser, ACTIVE_USER_KEY } from '../../utils/userStorage';
+import { getCurrentUser, createDefaultProgress, getAllUsers, saveUser, registerUser, ACTIVE_USER_KEY, hasLocalCredential, verifyLocalPassword, clearOwnerlessStudentContext, restoreOwnerScopedStudentData } from '../../utils/userStorage';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import {
   loginCandidateWithServer,
@@ -219,7 +219,15 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
         .catch(() => {});
     }
     if (typeof localStorage !== 'undefined') {
+      // D-1: switching accounts without signing out must not hand the
+      // previous student's ownerless drafts/history/badges/streak/vocab
+      // to this account; stash theirs, restore this account's own.
+      const previousActiveId = localStorage.getItem(ACTIVE_USER_KEY);
+      if (previousActiveId && previousActiveId !== personalizedUser.id) {
+        clearOwnerlessStudentContext();
+      }
       localStorage.setItem(ACTIVE_USER_KEY, personalizedUser.id);
+      restoreOwnerScopedStudentData(personalizedUser.id);
     }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('user_auth_updated', { detail: personalizedUser }));
@@ -452,6 +460,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                 setIsLoading(false);
                 return;
               }
+              // Local fallback: registerUser stores only a salted
+              // verifier, never the typed password.
               const localRes = registerUser(
                 fullName.trim(),
                 cleanEmail,
@@ -507,7 +517,15 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
             const localMatch = localUsers.find(
               (u) => u.email.toLowerCase() === cleanEmail
             );
-            if (localMatch && (!localMatch.password || localMatch.password === password)) {
+            // Local fallback sign-in: an account with a credential
+            // marker must match its password verifier. Marker-less
+            // profiles (provider/passwordless) keep the existing flow;
+            // the form already required a typed password to get here.
+            if (
+              localMatch &&
+              (!hasLocalCredential(localMatch) ||
+                verifyLocalPassword(localMatch, password))
+            ) {
               setAuthenticatedUser(localMatch);
               setIsLoading(false);
               finalizeAndClose(localMatch, `Welcome back, ${localMatch.name}!`);

@@ -513,6 +513,11 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
         (r) => r.audioBytes > 0 && r.audioBlob && r.audioBlob.size > 1000
       );
 
+      // Only an AI-verified overall (incl. verified Pronunciation) may be
+      // persisted as a band; otherwise persist null/unassessed.
+      let persistedOverallBand: number | null = null;
+      let persistedPronunciationObservable = false;
+
       if (wordCount >= 5) {
         try {
           const token = getStoredSessionToken();
@@ -608,9 +613,13 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
 
           setAiOverride(nextOverride);
 
+          // Pronunciation band ONLY from the verified AI audio assessment.
+          // The local mic level / clarity estimate must never become a band,
+          // so there is deliberately no fallback to the local report: when
+          // the AI check fails, Pronunciation stays unassessed (null).
           const finalPr =
             recordedTurnsWithAudio.length > 0
-              ? nextOverride.pronunciationBand ?? localReport.pronunciationBand
+              ? nextOverride.pronunciationBand ?? null
               : null;
 
           if (
@@ -618,6 +627,18 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
             typeof nextOverride.lexicalBand === 'number' &&
             typeof nextOverride.grammarBand === 'number'
           ) {
+            persistedPronunciationObservable = finalPr !== null;
+            persistedOverallBand =
+              finalPr !== null
+                ? Math.round(
+                    ((nextOverride.fluencyBand +
+                      nextOverride.lexicalBand +
+                      nextOverride.grammarBand +
+                      finalPr) /
+                      4) *
+                      2
+                  ) / 2
+                : null;
             setEvaluationReport((prev) =>
               prev
                 ? {
@@ -651,14 +672,16 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
           .recordTestSubmission(
             'speaking',
             `cd-mock-speaking-${activeSet.id}`,
-            localReport.overallBand,
+            persistedOverallBand,
             records.length,
             records.length,
             totalDuration,
             {
-              assessmentStatus: localReport.assessmentStatus,
-              isPartialAssessment: localReport.isPartialAssessment,
-              pronunciationObservable: localReport.pronunciationObservable
+              assessmentStatus: persistedPronunciationObservable
+                ? 'evaluated'
+                : localReport.assessmentStatus,
+              isPartialAssessment: !persistedPronunciationObservable,
+              pronunciationObservable: persistedPronunciationObservable
             }
           )
           .catch(() => {});

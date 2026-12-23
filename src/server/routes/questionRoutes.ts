@@ -16,6 +16,46 @@ export interface QuestionRouterDeps {
   parseGeminiJsonSafe: (rawText: string) => any;
 }
 
+/** Same ADMIN_EMAILS allowlist the HTTP admin guard uses. */
+export function isAdminEmail(email: string | undefined | null, adminEmailsEnv: string | undefined): boolean {
+  const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!normalized) return false;
+  return (adminEmailsEnv || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(normalized);
+}
+
+/**
+ * Who may publish under a given public-exam id: anyone authenticated for a
+ * new id, but overwriting an existing exam is owner-or-admin only. Legacy
+ * exams with no recorded owner are admin-only to overwrite.
+ */
+export function canPublishPublicExam(opts: {
+  existing: { createdBy?: string } | null;
+  publisherId: string;
+  isAdmin: boolean;
+}): boolean {
+  if (!opts.existing) return true;
+  if (opts.isAdmin) return true;
+  return Boolean(opts.existing.createdBy) && opts.existing.createdBy === opts.publisherId;
+}
+
+/**
+ * Honest verification status for a client-published exam. Publishing is not
+ * blind verification: only an admin publish may carry 'blind-verified';
+ * community submissions are labelled unverified (and unrated) until reviewed.
+ */
+export function resolvePublishedVerification(isAdmin: boolean): {
+  verificationStatus: 'blind-verified' | 'community-unverified';
+  qualityScoreCap: number;
+} {
+  return isAdmin
+    ? { verificationStatus: 'blind-verified', qualityScoreCap: 100 }
+    : { verificationStatus: 'community-unverified', qualityScoreCap: 0 };
+}
+
 export function createQuestionRouter(deps: QuestionRouterDeps) {
   const router = express.Router();
   const {
@@ -616,6 +656,14 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
       if (!auth) {
         return res.status(401).json({ error: 'Authentication required to publish public exam sets.' });
       }
+      if (
+        !checkRateLimit(`publish_public_exam_${auth.user.id}`, evaluationRateLimitMap, 10, 60_000) ||
+        !checkRateLimit(`publish_public_exam_hourly_${auth.user.id}`, evaluationRateLimitMap, 30, 60 * 60_000)
+      ) {
+        return res.status(429).json({
+          error: 'You have published several exam sets recently. Please wait a minute and try again.'
+        });
+      }
       const raw = req.body?.exam || req.body || {};
       const title = String(raw.title || '').trim().slice(0, 220);
       const prompt = String(raw.prompt || 'Complete the imported IELTS exam questions below.').trim().slice(0, 3000);
@@ -632,6 +680,15 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           .replace(/[^a-zA-Z0-9_-]/g, '_')
           .slice(0, 120);
       const nowIso = new Date().toISOString();
+      const publisherId = String(auth.user.id).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+      const isAdmin = isAdminEmail(auth.user.email, process.env.ADMIN_EMAILS);
+      const existing = serverDb.getPublicPdfExam(safeId);
+      if (!canPublishPublicExam({ existing, publisherId, isAdmin })) {
+        return res.status(403).json({
+          error: 'This exam set belongs to another contributor and cannot be overwritten.'
+        });
+      }
+      const verification = resolvePublishedVerification(isAdmin);
 
       const sanitizedQuestions = Array.isArray(raw.questions)
         ? raw.questions.slice(0, 20).map((q: any, idx: number) => ({
@@ -653,9 +710,10 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
 
       const saved = serverDb.savePublicPdfExam({
         id: safeId,
-        createdBy: String(auth.user.id || raw.createdBy || 'public_contributor')
-          .replace(/[^a-zA-Z0-9_-]/g, '_')
-          .slice(0, 120),
+        // Owner is always the authenticated publisher (preserved on an
+        // admin overwrite of someone else's exam); client-supplied
+        // createdBy is never trusted.
+        createdBy: existing?.createdBy || publisherId,
         module: safeModule,
         examTrack: safeTrack,
         questionType: String(raw.questionType || 'Imported Exam Set').trim().slice(0, 120),
@@ -671,13 +729,27 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
         questions: sanitizedQuestions,
         sourceType: 'public-pdf-import',
         suggestedMinutes: Math.max(1, Math.min(180, Math.round(Number(raw.suggestedMinutes) || 20))),
-        qualityScore: Math.max(0, Math.min(100, Math.round(Number(raw.qualityScore) || 90))),
-        verificationStatus: 'blind-verified',
-        verificationNotes: String(raw.verificationNotes || 'Extracted & verified for public practice').slice(0, 1000),
-        reportCount: 0,
-        createdAt: String(raw.createdAt || nowIso).slice(0, 64),
+        // Publishing is not verification: non-admin submissions are
+        // community-unverified and unrated, whatever the client claims.
+        qualityScore: Math.max(
+          0,
+          Math.min(verification.qualityScoreCap, Math.round(Number(raw.qualityScore) || 0))
+        ),
+        verificationStatus: verification.verificationStatus,
+        verificationNotes: isAdmin
+          ? String(raw.verificationNotes || 'Reviewed and published by an administrator').slice(0, 1000)
+          : 'Community-submitted exam set. Not blind-verified; treat answer keys with care.',
+        // Republishing must not reset the report count or rewrite history.
+        reportCount: Math.max(0, Math.round(Number(existing?.reportCount) || 0)),
+        createdAt: existing?.createdAt ? String(existing.createdAt).slice(0, 64) : nowIso,
         updatedAt: nowIso
       });
+
+      if (!saved) {
+        return res.status(429).json({
+          error: 'The public exam library is full right now. Please try again later.'
+        });
+      }
 
       return res.json({ ok: true, exam: saved });
     } catch (err: any) {

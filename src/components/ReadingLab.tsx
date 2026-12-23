@@ -1036,7 +1036,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
           triggerBarnabyPerformanceReaction({
             lab: 'Reading',
             outcome: 'streak',
-            streakCount: Math.max(3, nextStreak),
+            streakCount: nextStreak,
             detailText: 'Attempt 2 recovered! Great qualifier check.'
           });
           setHintLoopByQuestion((prev) => ({

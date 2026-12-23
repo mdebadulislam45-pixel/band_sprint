@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   User,
   Settings,
-  Crown,
   HelpCircle,
   Volume2,
   VolumeX,
@@ -101,15 +100,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [showContactModal, setShowContactModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
 
+  const isGuest = !user;
   const effectiveUser: UserProfile = user || {
     id: 'guest_candidate',
-    name: 'Candidate',
-    email: 'guest@bandsprint.app',
+    name: 'Guest',
+    email: '',
     createdAt: Date.now(),
     progress: {
-      completedModules: ['beginner'],
-      targetBand: 7.5,
-      targetCountry: 'Canada / UK / Australia',
+      completedModules: [],
+      targetBand: 0,
+      targetCountry: '',
       intendedFormat: 'Academic',
       examHistory: [],
       streakDays: 0,
@@ -118,11 +118,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
   };
 
-  const safeName = effectiveUser.name;
-  const safeEmail = effectiveUser.email;
-  const safeTargetBand = effectiveUser.progress.targetBand || 7.5;
+  const safeName = effectiveUser.name || 'Guest';
+  const safeEmail = effectiveUser.email || 'Not signed in';
+  // 0 = no target set / not assessed; never invent a target band.
+  const safeTargetBand = effectiveUser.progress.targetBand || 0;
+  const safeTargetBandLabel =
+    safeTargetBand > 0 ? `Band ${safeTargetBand.toFixed(1)}` : 'Not assessed';
   const safeFormat = effectiveUser.progress.intendedFormat || 'Academic';
-  const safeCountry = effectiveUser.progress.targetCountry || 'Canada / UK / Australia';
+  const safeCountry = effectiveUser.progress.targetCountry || '';
   const safeExamDate = effectiveUser.progress.examDate || '';
 
   const [editName, setEditName] = useState(safeName);
@@ -214,7 +217,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         shortName: 'Profile',
         description: 'Target Band, exam date countdown, format track & personal details.',
         icon: User,
-        badge: `Band ${safeTargetBand.toFixed(1)}`,
+        badge: safeTargetBandLabel,
         color: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
       },
       {
@@ -233,7 +236,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         title: 'Free Access',
         shortName: 'Free Access',
         description: 'Everything is free right now — all features unlocked, nothing to pay.',
-        icon: Crown,
+        icon: CheckCircle2,
         badge: 'Everything free',
         color: 'bg-[#F59E0B]/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
       },
@@ -255,13 +258,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         <section className="p-5 sm:p-7 rounded-2xl bg-[#0F4C45] text-white border border-[#0B3833] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
-              Candidate Account · {safeFormat} Track
+              {isGuest ? 'Guest — not signed in' : 'Candidate Account'} · {safeFormat} Track
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
               {safeName}
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed">
-              {safeEmail} · Target Band {safeTargetBand.toFixed(1)}
+              {safeEmail} · {safeTargetBand > 0 ? `Target Band ${safeTargetBand.toFixed(1)}` : 'Not assessed — no target set'}
             </p>
             <PinnedBadgesStrip user={effectiveUser} mistakeCount={mistakeCount} />
           </div>
@@ -346,7 +349,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     );
   }
 
-  // Subpage: Details / Settings / Subscription / Help
+  // Subpage: Details / Settings / Free Access / Help
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-20 select-none">
       {/* Subpage Header Card */}
@@ -388,7 +391,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
                 <div className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 uppercase">Target Band Score</div>
-                <div className="text-sm font-bold text-blue-600 dark:text-blue-400 font-mono">Band {safeTargetBand.toFixed(1)}</div>
+                <div className="text-sm font-bold text-blue-600 dark:text-blue-400 font-mono">{safeTargetBandLabel}</div>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-1">

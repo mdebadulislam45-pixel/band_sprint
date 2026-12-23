@@ -7350,7 +7350,19 @@ async function startServer() {
   const server = app.listen(PORT, HOST, () => {
     console.log(`[BandSprint] Server listening on http://${HOST}:${PORT} (mode: ${isProduction ? 'production' : 'development'})`);
   });
-  attachGeminiLiveWebSockets(server);
+  attachGeminiLiveWebSockets(server, {
+    // Reuse the exact HTTP session verification (Bearer token / session
+    // cookie) so live-voice/live-translate are never anonymous paid proxies.
+    authenticateToken: (token: string) => {
+      const auth = extractAuthUser({
+        headers: { authorization: `Bearer ${token}` }
+      } as express.Request);
+      return auth ? { userId: auth.user.id } : null;
+    },
+    allowedOrigins: ALLOWED_ORIGINS,
+    appUrl: process.env.APP_URL,
+    isProduction
+  });
 
   let bindRetries = 0;
   server.on('error', (err: any) => {

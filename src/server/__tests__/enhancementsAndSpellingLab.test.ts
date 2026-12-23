@@ -129,7 +129,7 @@ test('SSR smoke render succeeds for all new interactive panels', () => {
   installMockLocalStorage();
   const noop = () => {};
   const backupHtml = renderToStaticMarkup(React.createElement(DataBackupAndSyncCard, { onShowToast: noop }));
-  assert.ok(backupHtml.includes('Export JSON Backup'));
+  assert.ok(backupHtml.includes('Export Account JSON Backup'));
   assert.ok(backupHtml.includes('Export CSV Summary'));
 
   const rubricHtml = renderToStaticMarkup(React.createElement(LiveRubricOverlayPanel, { onShowToast: noop }));

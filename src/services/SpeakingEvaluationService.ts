@@ -423,70 +423,25 @@ export function evaluateSpeakingSession(
 
   const grammarBand = roundToHalfBand(rawGrammar);
 
-  // 4. Pronunciation & Intelligibility Scoring — NEVER fabricate from hardcoded 80/75/68 defaults
-  const answersWithMeasuredAudio = answers.filter(
-    (a) =>
-      (typeof a.clarityScore === 'number' && a.clarityScore > 0) ||
-      (a.acousticMetrics?.isMeasured !== false &&
-        typeof a.acousticMetrics?.expressivenessScore === 'number' &&
-        a.acousticMetrics.expressivenessScore > 0)
+  // 4. Pronunciation — NEVER derived from microphone volume.
+  // clarityScore is a mic level / clarity estimate (volume stability) and
+  // expressivenessScore is a spectral-centroid proxy; neither measures
+  // intelligibility or pronunciation. Only a verified AI audio assessment
+  // may award a Pronunciation band, so this local evaluator always leaves
+  // Pronunciation unassessed and overallBand null (partial 3-criterion index).
+  const micLevelSamples = answers
+    .map((a) => a.clarityScore)
+    .filter((v): v is number => typeof v === 'number' && v > 0);
+  const hasMicLevelEstimate = micLevelSamples.length > 0;
+  const measuredAvgMicLevel = hasMicLevelEstimate
+    ? micLevelSamples.reduce((acc, v) => acc + v, 0) / micLevelSamples.length
+    : 0;
+
+  const pronunciationBand: number | null = null;
+  const overallBand: number | null = null;
+  const partialThreeCriterionIndex: number | null = roundOfficialIELTSBand(
+    (fluencyBand + lexicalBand + grammarBand) / 3
   );
-  const hasRealAcousticMetrics = answersWithMeasuredAudio.length > 0;
-
-  let pronunciationBand: number | null = null;
-  let overallBand: number | null = null;
-  let partialThreeCriterionIndex: number | null = null;
-  let measuredAvgClarity = 0;
-
-  if (hasRealAcousticMetrics) {
-    const claritySamples = answersWithMeasuredAudio
-      .map((a) => a.clarityScore)
-      .filter((v): v is number => typeof v === 'number' && v > 0);
-    const exprSamples = answersWithMeasuredAudio
-      .map((a) => a.acousticMetrics?.expressivenessScore)
-      .filter((v): v is number => typeof v === 'number' && v > 0);
-
-    const avgClarity =
-      claritySamples.length > 0
-        ? claritySamples.reduce((acc, v) => acc + v, 0) / claritySamples.length
-        : 0;
-    measuredAvgClarity = avgClarity;
-    const avgExpressiveness =
-      exprSamples.length > 0
-        ? exprSamples.reduce((acc, v) => acc + v, 0) / exprSamples.length
-        : 0;
-    const totalEnergyDrops = answersWithMeasuredAudio.reduce(
-      (acc, a) => acc + (a.acousticMetrics?.energyDropOffs || 0),
-      0
-    );
-
-    let rawPronunciation = 5.0;
-    if (avgClarity >= 90) rawPronunciation += 1.5;
-    else if (avgClarity >= 82) rawPronunciation += 1.0;
-    else if (avgClarity >= 72) rawPronunciation += 0.5;
-    else if (avgClarity > 0 && avgClarity < 65) rawPronunciation -= 0.5;
-
-    if (avgExpressiveness >= 82) rawPronunciation += 0.5;
-    else if (avgExpressiveness > 0 && avgExpressiveness < 48) rawPronunciation -= 0.5;
-
-    if (totalEnergyDrops > 5) rawPronunciation -= 0.5;
-
-    pronunciationBand = roundToHalfBand(rawPronunciation);
-    const bandCalculation = calculateIELTSOverallBand(
-      fluencyBand,
-      grammarBand,
-      lexicalBand,
-      pronunciationBand
-    );
-    overallBand = bandCalculation.overallBand;
-    partialThreeCriterionIndex = null;
-  } else {
-    // Transcript-only session: Pronunciation is NOT acoustically observable;
-    // overallBand MUST remain null so partial results are never treated as a complete 4-criterion IELTS Speaking band.
-    pronunciationBand = null;
-    overallBand = null;
-    partialThreeCriterionIndex = roundOfficialIELTSBand((fluencyBand + grammarBand + lexicalBand) / 3);
-  }
 
   const sampleQuotes = answers
     .map((a) => (a.transcript || '').trim())
@@ -544,31 +499,20 @@ export function evaluateSpeakingSession(
     evidenceQuotes: sampleQuotes
   };
 
-  const pronunciationFeedback: CriterionFeedback = hasRealAcousticMetrics
-    ? {
-        band: pronunciationBand,
-        criterionName: 'Pronunciation',
-        strengths: [
-          `Measured speech intelligibility index: ${Math.round(measuredAvgClarity)}%.`
-        ],
-        improvements: [
-          'Emphasize primary syllable stress on multisyllabic academic words.',
-          'Maintain vocal projection through the final words of each sentence.'
-        ],
-        evidenceQuotes: sampleQuotes
-      }
-    : {
-        band: null,
-        criterionName: 'Pronunciation',
-        strengths: [
-          'Unassessed: acoustic audio telemetry was not available for this turn (transcript-only).'
-        ],
-        improvements: [
-          'Acoustic audio evaluation is required to measure pronunciation, stress, and intonation directly.',
-          'The partial index reflects the 3 observable criteria (Fluency, Lexical Resource, Grammar) only and is not a complete IELTS Speaking band.'
-        ],
-        evidenceQuotes: []
-      };
+  const pronunciationFeedback: CriterionFeedback = {
+    band: null,
+    criterionName: 'Pronunciation',
+    strengths: [
+      hasMicLevelEstimate
+        ? `Mic level / clarity estimate: ${Math.round(measuredAvgMicLevel)}% (microphone volume stability only — not intelligibility and not a Pronunciation band).`
+        : 'Unassessed: no microphone level estimate was available for this session.'
+    ],
+    improvements: [
+      'Pronunciation is unassessed here: it can only be scored from a verified AI audio assessment, never from microphone volume.',
+      'The partial index reflects the 3 observable criteria (Fluency, Lexical Resource, Grammar) only and is not a complete IELTS Speaking band.'
+    ],
+    evidenceQuotes: []
+  };
 
   const summaryScoreText =
     overallBand !== null
@@ -577,11 +521,11 @@ export function evaluateSpeakingSession(
 
   return {
     isValidAttempt: true,
-    assessmentStatus: hasRealAcousticMetrics ? 'evaluated' : 'partial_transcript_only',
-    evidenceMode: hasRealAcousticMetrics ? 'audio_and_transcript' : 'transcript_only',
-    pronunciationObservable: hasRealAcousticMetrics,
-    isPartialAssessment: !hasRealAcousticMetrics,
-    unassessedCriteria: hasRealAcousticMetrics ? [] : ['Pronunciation'],
+    assessmentStatus: 'partial_transcript_only',
+    evidenceMode: 'transcript_only',
+    pronunciationObservable: false,
+    isPartialAssessment: true,
+    unassessedCriteria: ['Pronunciation'],
     wordCount: analytics.totalWordsSpoken,
     overallBand,
     partialThreeCriterionIndex,
@@ -827,10 +771,10 @@ export async function evaluateSingleSpeakingTurn(
       }
       if (response.status === 403) {
         return buildUnavailableTurnFeedback(
-          'Evaluation Limit Reached',
-          errData?.error || 'Active subscription or daily allowance required for AI speaking evaluation.',
-          'AI স্পিকিং মূল্যায়নের দৈনিক সীমা পূর্ণ হয়েছে।',
-          { canRetry: false, authRequired: false }
+          'AI Assessment Unavailable',
+          'AI speaking evaluation could not be completed for this attempt. Everything is free right now, so this is not a payment or subscription issue — please retry. No score was fabricated.',
+          'AI স্পিকিং মূল্যায়ন এই মুহূর্তে সম্পন্ন করা যায়নি। সবকিছু এখন ফ্রি, তাই এটি পেমেন্ট বা সাবস্ক্রিপশনের সমস্যা নয় — অনুগ্রহ করে আবার চেষ্টা করুন। কোনো স্কোর তৈরি করা হয়নি।',
+          { canRetry: true, authRequired: false }
         );
       }
       if (response.status === 422) {
@@ -876,6 +820,9 @@ export async function evaluateSingleSpeakingTurn(
         ? data.criteria.pr
         : (typeof data.estimatedBands.pronunciation === 'number' ? data.estimatedBands.pronunciation : null);
       const pronunciationObservable = Boolean(data.pronunciationObservable) && pr !== null;
+      // Never surface/persist a Pronunciation band that was not verified
+      // from audio (e.g. a mic-volume estimate dressed up as a band).
+      const verifiedPr = pronunciationObservable ? pr : null;
       const overallBand = pronunciationObservable && typeof data.overallBand === 'number'
         ? data.overallBand
         : (pronunciationObservable && typeof data.estimatedBands.overall === 'number' ? data.estimatedBands.overall : null);
@@ -904,16 +851,16 @@ export async function evaluateSingleSpeakingTurn(
         overallBand,
         partialThreeCriterionIndex,
         estimatedBand: overallBand,
-        criteria: { fc, lr, gra, pr },
+        criteria: { fc, lr, gra, pr: verifiedPr },
         estimatedBands: {
           fluency: fc,
           lexical: lr,
           grammar: gra,
-          pronunciation: pr,
+          pronunciation: verifiedPr,
           overall: overallBand
         },
         pronunciation: {
-          clarityBand: pr,
+          clarityBand: verifiedPr,
           cadenceWpm: data.pronunciation?.cadenceWpm ?? wordsPerMinute,
           trickyWords: Array.isArray(data.pronunciation?.trickyWords) ? data.pronunciation.trickyWords : [],
           connectedSpeechTips: Array.isArray(data.pronunciation?.connectedSpeechTips) ? data.pronunciation.connectedSpeechTips : [],

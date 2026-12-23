@@ -2,6 +2,7 @@ import {
   doc,
   setDoc,
   getDoc,
+  getDocFromServer,
   getDocs,
   collection,
   query,
@@ -36,7 +37,9 @@ import {
   createDefaultProgress,
   ACTIVE_USER_KEY,
   checkAndUpdateStreak,
-  getAllUsers
+  getAllUsers,
+  clearOwnerlessStudentContext,
+  restoreOwnerScopedStudentData
 } from '../utils/userStorage';
 import {
   bridgeFirebaseSessionWithServer,
@@ -579,6 +582,38 @@ class FirebaseSyncService {
   }
 
   /**
+   * Real cloud-sync check for the backup card: reads this account's
+   * profile document from the server (not cache). Reports signed-out /
+   * unreachable honestly instead of claiming a sync that never happened.
+   */
+  public async checkCloudSync(): Promise<{
+    status: 'ok' | 'signed-out' | 'unreachable';
+    detail: string;
+  }> {
+    const fbUser = this.currentUser;
+    if (!fbUser) {
+      return {
+        status: 'signed-out',
+        detail: 'Not signed in to cloud sync on this device; records are local only.'
+      };
+    }
+    try {
+      const snap = await getDocFromServer(doc(db, 'users', fbUser.uid));
+      return snap.exists()
+        ? { status: 'ok', detail: 'Cloud profile reachable for the signed-in account.' }
+        : {
+            status: 'unreachable',
+            detail: 'Signed in, but no cloud profile was found yet; sync has not completed.'
+          };
+    } catch {
+      return {
+        status: 'unreachable',
+        detail: 'Cloud sync could not be reached; local records remain on this device.'
+      };
+    }
+  }
+
+  /**
    * Sign out of both Firebase and Express server session
    */
   public async signOut(): Promise<void> {
@@ -668,7 +703,7 @@ class FirebaseSyncService {
 
     const resolvedStreak = Math.min(
       36500,
-      Math.max(remoteData?.streakDays || 1, baseUser?.progress?.streakDays || 1)
+      Math.max(remoteData?.streakDays || 0, baseUser?.progress?.streakDays || 0)
     );
 
     const profileData = {
@@ -727,18 +762,18 @@ class FirebaseSyncService {
       progress: {
         ...baseProgress,
         targetBand: profileData.targetBand,
-        streakDays: Math.max(profileData.streakDays, baseProgress.streakDays || 1),
+        streakDays: Math.max(profileData.streakDays || 0, baseProgress.streakDays || 0),
         examDate: profileData.testDate || baseProgress.examDate,
         examHistory: baseProgress.examHistory || []
       }
     };
 
     if (isAccountSwitch && typeof localStorage !== 'undefined') {
+      // D-1: stash the previous student's ownerless drafts/history/
+      // badges/streak/vocab under their id so this account neither sees
+      // nor cloud-syncs them; restored if that account returns.
       try {
-        localStorage.removeItem('bandsprint_onboarding_survey_v1');
-        localStorage.removeItem('bandsprint_exam_setup_v1');
-        localStorage.removeItem('bandsprint_diagnostic_result_v1');
-        localStorage.removeItem('ielts_voice_examiner_session_v1');
+        clearOwnerlessStudentContext(undefined, localUser?.id);
       } catch (err) {
         console.warn('[FirebaseSync] Failed clearing previous candidate storage:', err);
       }
@@ -747,6 +782,11 @@ class FirebaseSyncService {
     saveUser(mergedProfile);
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(ACTIVE_USER_KEY, mergedProfile.id);
+      restoreOwnerScopedStudentData([
+        mergedProfile.id,
+        existingByEmail?.id,
+        localMatchesUser ? localUser?.id : null
+      ]);
       localStorage.removeItem('ielts_auth_session');
     }
     checkAndUpdateStreak(mergedProfile);

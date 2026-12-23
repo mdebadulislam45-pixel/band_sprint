@@ -283,7 +283,7 @@ service cloud.firestore {
         && (!('sourceType' in data) || data.sourceType in ['ai-factory', 'public-pdf-import', 'cambridge-style'])
         && (!('suggestedMinutes' in data) || (data.suggestedMinutes is number && data.suggestedMinutes >= 1 && data.suggestedMinutes <= 180))
         && data.qualityScore is number && data.qualityScore >= 0 && data.qualityScore <= 100
-        && data.verificationStatus == 'blind-verified'
+        && data.verificationStatus in ['blind-verified', 'community-unverified']
         && (!('verificationNotes' in data) || (data.verificationNotes is string && data.verificationNotes.size() <= 1000))
         && data.reportCount is number && data.reportCount >= 0 && data.reportCount <= 10000
         && data.createdAt is string && data.createdAt.size() <= 64
@@ -360,15 +360,31 @@ service cloud.firestore {
       }
     }
 
-    // 5. Shared Blind-Verified IELTS Practice Question Sets & Public PDF Exams (Zero PII)
+    // 5. Shared IELTS Practice Question Sets & Public PDF Exams (Zero PII)
+    // Publishing is not verification: only an admin may create a
+    // 'blind-verified' (rated) set. Community submissions must be labelled
+    // 'community-unverified' with qualityScore 0 (unrated) and stay out of
+    // the public blind-verified list until an admin reviews them.
     match /verifiedQuestions/{questionSetId} {
-      allow get: if isSignedIn() && isValidId(questionSetId) && existing().verificationStatus == 'blind-verified';
+      allow get: if isSignedIn() && isValidId(questionSetId)
+        && (
+          existing().verificationStatus == 'blind-verified'
+          || existing().createdBy == request.auth.uid
+          || isAdmin()
+        );
       allow list: if isSignedIn() && resource.data.verificationStatus == 'blind-verified';
       allow create: if isSignedIn()
         && isValidId(questionSetId)
         && isValidVerifiedQuestion(incoming(), questionSetId)
         && incoming().createdBy == request.auth.uid
-        && incoming().reportCount == 0;
+        && incoming().reportCount == 0
+        && (
+          isAdmin()
+          || (
+            incoming().verificationStatus == 'community-unverified'
+            && incoming().qualityScore == 0
+          )
+        );
       allow update: if isSignedIn()
         && isValidId(questionSetId)
         && isValidVerifiedQuestion(incoming(), questionSetId)

@@ -144,3 +144,72 @@ CREATE TABLE IF NOT EXISTS public.sprint_kv_store (
   payload JSONB NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ===========================================================================
+-- Row Level Security: deny-by-default for every table (Wave 3B)
+--
+-- These tables hold password hashes (public.users.password_hash /
+-- password_salt) and live session tokens (public.sessions.token). Without
+-- RLS, anyone holding the public anon key could read/write them through
+-- PostgREST. The BandSprint server only ever connects with the
+-- service_role key (src/server/supabaseSync.ts), which bypasses RLS, and no
+-- browser client queries these tables directly — so anon/authenticated get
+-- no access at all.
+--
+-- OWNER / CONSOLE STEP: this file is code-side only. Nothing here touches a
+-- live database until the owner applies it in the Supabase SQL editor (or a
+-- migration) against the real project, then re-checks that the server's
+-- service_role sync still works and that an anon-key SELECT on
+-- public.users / public.sessions is denied. If a future browser feature
+-- needs direct table access, add narrow per-user policies for that table
+-- instead of removing these.
+-- ===========================================================================
+
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.daily_usage ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.promo_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.promo_redemptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payment_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.processed_webhook_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ai_draft_exams ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.analytics_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.question_problem_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sprint_kv_store ENABLE ROW LEVEL SECURITY;
+
+-- Explicit restrictive deny policies (RLS with no permissive policy already
+-- denies; a RESTRICTIVE false policy also ANDs against any permissive policy
+-- added later by accident). To grant a future browser feature access to a
+-- table, drop that table's deny policy and add narrow per-user policies.
+DO $$
+DECLARE
+  t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'users', 'sessions', 'subscriptions', 'daily_usage', 'promo_codes',
+    'promo_redemptions', 'payment_orders', 'processed_webhook_events',
+    'ai_draft_exams', 'analytics_events', 'question_problem_reports',
+    'sprint_kv_store'
+  ]
+  LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+       AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+      EXECUTE format('DROP POLICY IF EXISTS deny_anon_authenticated ON public.%I', t);
+      EXECUTE format(
+        'CREATE POLICY deny_anon_authenticated ON public.%I '
+        'AS RESTRICTIVE FOR ALL TO anon, authenticated '
+        'USING (false) WITH CHECK (false)',
+        t
+      );
+    END IF;
+    -- Belt and braces: strip table privileges from the public API roles
+    -- when they exist (they do on Supabase; plain Postgres may not have them).
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+      EXECUTE format('REVOKE ALL ON public.%I FROM anon', t);
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+      EXECUTE format('REVOKE ALL ON public.%I FROM authenticated', t);
+    END IF;
+  END LOOP;
+END $$;

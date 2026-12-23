@@ -197,6 +197,44 @@ export const SERVER_PLAN_PRICES: Record<'pro' | 'master', { monthly: number; yea
 
 export const MAX_RETAINED_FAILED_DRAFTS_PER_USER = 20;
 
+export const MAX_PUBLIC_EXAMS_TOTAL = 500;
+export const MAX_PUBLIC_EXAMS_PER_USER = 25;
+
+/**
+ * Decide which stored public exams (if any) must be evicted to save
+ * `incoming`. Only the incoming publisher's own oldest exams may be
+ * evicted (per-user cap). Returns null when saving a brand-new exam would
+ * exceed the global cap — the save must be refused rather than evicting
+ * another user's exam. Replacing an existing id never needs eviction for
+ * the global cap.
+ */
+export function selectPublicExamEvictions(
+  existingExams: any[],
+  incoming: { id: string; createdBy?: string },
+  caps: { maxTotal?: number; maxPerUser?: number } = {}
+): string[] | null {
+  const maxTotal = caps.maxTotal ?? MAX_PUBLIC_EXAMS_TOTAL;
+  const maxPerUser = caps.maxPerUser ?? MAX_PUBLIC_EXAMS_PER_USER;
+  const others = existingExams.filter((e: any) => e?.id && e.id !== incoming.id);
+  const isReplacement = others.length !== existingExams.length;
+
+  const ownOldestFirst = others
+    .filter((e: any) => e.createdBy && e.createdBy === incoming.createdBy)
+    .sort((a: any, b: any) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+
+  const evictions: string[] = [];
+  // Per-user cap: incoming counts as one of the publisher's exams.
+  while (ownOldestFirst.length - evictions.length + 1 > maxPerUser && ownOldestFirst.length > evictions.length) {
+    evictions.push(ownOldestFirst[evictions.length].id);
+  }
+  // Global cap: only own evictions above may make room.
+  const projectedTotal = others.length - evictions.length + 1;
+  if (!isReplacement && projectedTotal > maxTotal) {
+    return null;
+  }
+  return evictions;
+}
+
 const CONFIGURED_DATA_DIR = (process.env.DATA_DIR || process.env.RENDER_DISK_PATH || '').trim();
 const DATA_DIR = CONFIGURED_DATA_DIR
   ? path.resolve(CONFIGURED_DATA_DIR)
@@ -1053,20 +1091,28 @@ class DatabaseStore {
     return next;
   }
 
-  public savePublicPdfExam(exam: any): any {
+  public getPublicPdfExam(id: string): any | null {
+    return this.data.publicPdfExams?.[id] || null;
+  }
+
+  /**
+   * Save a public exam without ever evicting another user's exam to make
+   * room. Per-user cap evicts only the publisher's own oldest exams; when
+   * the global cap is reached and the incoming exam is new, returns null
+   * (caller surfaces a retryable error) instead of deleting someone else's.
+   */
+  public savePublicPdfExam(exam: any): any | null {
     if (!this.data.publicPdfExams) {
       this.data.publicPdfExams = {};
     }
-    this.data.publicPdfExams[exam.id] = exam;
-    const keys = Object.keys(this.data.publicPdfExams);
-    if (keys.length > 100) {
-      const sorted = Object.values(this.data.publicPdfExams).sort((a: any, b: any) =>
-        String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
-      );
-      for (let i = 0; i < sorted.length - 100; i++) {
-        if (sorted[i]?.id) delete this.data.publicPdfExams[sorted[i].id];
-      }
+    const evictions = selectPublicExamEvictions(Object.values(this.data.publicPdfExams), exam);
+    if (evictions === null) {
+      return null;
     }
+    for (const evictId of evictions) {
+      delete this.data.publicPdfExams[evictId];
+    }
+    this.data.publicPdfExams[exam.id] = exam;
     this.scheduleSave();
     return exam;
   }

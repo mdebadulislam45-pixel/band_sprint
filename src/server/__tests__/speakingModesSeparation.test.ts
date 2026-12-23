@@ -215,10 +215,13 @@ test('Speaking results compute 4 criteria + overall band with audio, quote exact
       'Pronunciation'
     ]
   );
-  for (const c of enriched.criteria) {
+  // Wave 3 honesty: mic-volume clarity never becomes a Pronunciation/overall
+  // band without AI-verified pronunciation assessment.
+  for (const c of enriched.criteria.slice(0, 3)) {
     assert.equal(typeof c.band, 'number', `Expected numeric band for ${c.name} when audio recorded`);
   }
-  assert.equal(typeof enriched.overallBand, 'number', 'Expected overall band when all 4 criteria assessed with audio');
+  assert.equal(enriched.criteria[3].band, null, 'Pronunciation unassessed without AI-verified audio assessment');
+  assert.equal(enriched.overallBand, null, 'No overall band while Pronunciation is unassessed');
 
   // Verify exact verbatim mark-loss quotes exist inside student's transcript
   assert.ok(enriched.allMarkLossMoments.length >= 3, 'Expected filler, repeat, lexical, and grammar moments');

@@ -326,11 +326,11 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 </span>
               </div>
 
-              {/* Honest Free-Tier Clarity */}
+              {/* Honest Free-Access Clarity */}
               <div className="space-y-2 pt-1">
                 <p className="text-sm text-[#0E1F1E]">
-                  <span className="font-semibold text-[#0F4C45]">Free — no card needed:</span>{' '}
-                  5 full mock tests, 10-minute diagnostic, 2 AI Speaking + 1 AI Writing evaluation every day.
+                  <span className="font-semibold text-[#0F4C45]">Everything is free right now — no card needed:</span>{' '}
+                  full mock tests, the 10-minute diagnostic, and AI Speaking and Writing evaluations are all unlocked for every account.
                 </p>
               </div>
 

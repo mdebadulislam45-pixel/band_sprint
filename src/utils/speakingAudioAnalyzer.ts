@@ -2,6 +2,12 @@ import { AcousticTelemetry } from '../types/speakingTypes';
 
 export interface LiveAcousticSnapshot {
   acousticMetrics?: AcousticTelemetry;
+  /**
+   * Mic level / clarity estimate (0-100) derived from microphone volume
+   * stability only. It is NOT intelligibility, NOT pronunciation quality,
+   * and must never be converted into or persisted as an IELTS band.
+   * Field name kept for stored-record compatibility.
+   */
   clarityScore?: number;
   pauseCount: number | null;
   longPauseCount: number | null;
@@ -147,13 +153,15 @@ export function startSpeakingAcousticMonitor(stream: MediaStream): SpeakingAcous
         pitchVarianceHz = Math.round(Math.sqrt(variance));
       }
 
-      // Dynamic pitch & volume modulation reflects vocal expressiveness
+      // Spectral-centroid variation proxy only — not a pronunciation measure.
       const expressivenessScore =
         pitchVarianceHz !== null
           ? Math.max(25, Math.min(96, Math.round(45 + pitchVarianceHz / 9)))
           : null;
 
-      // Normalized acoustic steadiness & signal clarity derived purely from live vocal frames
+      // Mic level / clarity estimate: volume steadiness from live vocal frames only.
+      // Louder/steadier mic input raises it; it says nothing about how
+      // intelligible or well-pronounced the speech was.
       const volumeStability = Math.max(50, Math.min(96, Math.round(58 + avgVolume * 0.65 - energyDropOffs * 1.4)));
 
       return {

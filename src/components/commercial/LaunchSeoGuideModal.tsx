@@ -153,7 +153,7 @@ export const LaunchSeoGuideModal: React.FC<LaunchSeoGuideModalProps> = ({
               </button>
             </div>
             <div className="text-[11px] text-slate-500">
-              ✓ Googlebot will crawl and index all 10 core pages (Speaking, Listening, Reading, Writing, Vocab) within 24 to 48 hours.
+              Google may then crawl and index the core pages (Speaking, Listening, Reading, Writing, Vocab); timing is not guaranteed.
             </div>
           </div>
 
@@ -185,7 +185,7 @@ export const LaunchSeoGuideModal: React.FC<LaunchSeoGuideModalProps> = ({
               </div>
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span><strong>Free Tier</strong> (5 full mocks, 2 AI Speaking + 1 AI Writing/day, no card)</span>
+                <span><strong>Everything is free right now</strong> (all features unlocked, no card, nothing to pay)</span>
               </div>
             </div>
           </div>
@@ -194,7 +194,7 @@ export const LaunchSeoGuideModal: React.FC<LaunchSeoGuideModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1.5 text-amber-900 dark:text-amber-200">
             <div className="font-bold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
               <Share2 className="w-4 h-4" />
-              <span>How to Rank #1 for "BandSprint" Quickly</span>
+              <span>Ways to Improve Visibility for "BandSprint"</span>
             </div>
             <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
               <li>Share your domain in Bangladeshi IELTS preparation Facebook groups (e.g. "IELTS Preparation Bangladesh", "GRE & IELTS Bangladesh").</li>

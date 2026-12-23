@@ -344,10 +344,13 @@ export function applyStreakFreeze(): { applied: boolean; state: StreakState } {
   if (freezes <= 0) return { applied: false, state };
 
   const rescue = getStreakRescueStatus(state, today);
+  // No invented floor: a freeze protects/restores a real streak, it never
+  // creates a 1-day streak out of 0.
   const restoredCount =
     rescue.status === 'rescue_available'
       ? Math.max(state.currentStreak, rescue.brokenStreakToRescue)
-      : Math.max(1, state.currentStreak);
+      : state.currentStreak;
+  if (restoredCount <= 0) return { applied: false, state };
 
   const next: StreakState = {
     ...state,

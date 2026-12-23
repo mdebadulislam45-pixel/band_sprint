@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   AlertCircle,
 } from 'lucide-react';
-import { exportAllUserData, getCurrentUser } from '../../utils/userStorage';
+import { exportAllUserData, getCurrentUser, BACKUP_SCOPE_LABEL } from '../../utils/userStorage';
 import { getMistakes } from '../../utils/vaultStorage';
 import { loadSpellingProgress } from '../../utils/spellingProgressStore';
 import { loadVocabProgress } from '../../utils/vocabProgressStore';
@@ -111,8 +111,8 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
       const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
       if (!isOnline) {
         setSyncState('offline');
-        setSyncSummary('You are currently offline. Local study records are safely stored in your browser.');
-        onShowToast('Offline mode detected — local records verified.');
+        setSyncSummary('You are currently offline, so cloud sync cannot be checked. Local study records remain in this browser.');
+        onShowToast('Offline — cloud sync cannot be checked right now.');
         return;
       }
 
@@ -125,32 +125,33 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
       const spelling = loadSpellingProgress();
       const vocab = loadVocabProgress();
 
-      let cloudNote = 'Local browser vault verified.';
-      if (user?.id) {
-        try {
-          if (typeof (firebaseSyncService as any).pushUserProgress === 'function') {
-            await (firebaseSyncService as any).pushUserProgress(user);
-            cloudNote = 'Server reachable. Signed-in progress syncs automatically; check your account status above.';
-          } else {
-            cloudNote = healthRes?.ok
-              ? 'Server connection healthy.'
-              : 'Local storage verified; cloud endpoint unreachable.';
-          }
-        } catch {
-          cloudNote = 'Local records verified; cloud sync will retry automatically when signed in.';
-        }
-      } else {
-        cloudNote = healthRes?.ok
-          ? 'Server healthy. Sign in to enable multi-device cloud backup.'
-          : 'Local storage verified.';
-      }
+      // Real check only: ask Firebase sync to read this account's cloud
+      // profile from the server. No fake push, no success claim unless
+      // the cloud actually answered for the signed-in account.
+      const cloud = user?.id
+        ? await firebaseSyncService.checkCloudSync()
+        : {
+            status: 'signed-out' as const,
+            detail: 'Not signed in; records are local only.'
+          };
+      const serverNote = healthRes?.ok
+        ? 'App server reachable.'
+        : 'App server not reachable from here.';
 
-      setSyncState(healthRes?.ok ? 'ok' : 'offline');
+      setSyncState(cloud.status === 'ok' ? 'ok' : 'offline');
       setSyncSummary(
-        `${cloudNote} (${mistakes.length} vault items, ${spelling.masteredWords.length} mastered spellings, ${vocab.masteredVocabIds.length} vocab words.)`
+        `${cloud.detail} ${serverNote} Local records on this device: ${mistakes.length} vault items, ${spelling.masteredWords.length} mastered spellings, ${vocab.masteredVocabIds.length} vocab words.`
       );
-      soundManager.playSuccess();
-      onShowToast('Sync check complete — your progress is intact.');
+      if (cloud.status === 'ok') {
+        soundManager.playSuccess();
+        onShowToast('Cloud sync verified for your signed-in account.');
+      } else {
+        onShowToast(
+          cloud.status === 'signed-out'
+            ? 'Cloud sync is not active — local records only.'
+            : 'Cloud sync unavailable right now — local records remain on this device.'
+        );
+      }
     } catch {
       setSyncState('offline');
       setSyncSummary('Could not reach remote sync service. Local data remains safe.');
@@ -173,7 +174,7 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
         localStorage.setItem(LAST_BACKUP_KEY, ts);
       } catch {}
       soundManager.playSuccess();
-      onShowToast('Downloaded full JSON backup.');
+      onShowToast('Downloaded account JSON backup (profile and progress; no passwords).');
     } catch {
       onShowToast('Could not generate JSON backup right now.');
     }
@@ -215,7 +216,7 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
             Verify Sync Health or Export Your Study Records
           </h3>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            Keep a local JSON restore file or spreadsheet-ready CSV summary of mock tests, mistakes, spelling, and vocabulary progress.
+            {BACKUP_SCOPE_LABEL} The CSV is a spreadsheet-ready summary of mock tests, mistakes, spelling, and vocabulary progress.
           </p>
         </div>
 
@@ -265,7 +266,7 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
           >
             <Download className="w-3.5 h-3.5 text-[#F4A62A]" />
-            <span>Export JSON Backup</span>
+            <span>Export Account JSON Backup</span>
           </button>
 
           <button

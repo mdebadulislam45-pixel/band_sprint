@@ -6,49 +6,401 @@ export const ACTIVE_USER_KEY = 'ielts_active_user_id_v1';
 export const USERS_DIR_KEY = 'ielts_users_directory_v1';
 
 /**
- * D-1 shared-device containment: ownerless/global student-context keys.
+ * D-1 shared-device containment: ownerless/global student-data keys.
  *
- * These keys hold one student's context (onboarding survey, exam setup,
- * diagnostic result, voice-examiner session, top weakness) with no user
- * id in the key name, so on a shared device the next account would
- * otherwise inherit the previous student's context. They are cleared on
- * logout, account switch and session expiry — matching the keys the App
- * sign-out handler already removed, plus the top-weakness record.
+ * These keys hold one student's data with no user id in the key name, so
+ * on a shared device the next account would otherwise inherit (and cloud
+ * sync would upload) the previous student's drafts, history, badges,
+ * streak and vocab. On logout / account switch / session expiry the
+ * values are moved to an owner-scoped stash (`<key>__owner_<userId>`)
+ * and restored when that same account signs back in — containment
+ * without destroying a returning student's work. Context keys are
+ * stashed the same way. If the owner is unknown the values are
+ * quarantined under `__owner_unknown` rather than left live.
  *
- * Deliberately NOT cleared here: per-user scoped keys
- * (`<base>_<userId>`, see getUserScopedKey), the users directory, guest
- * keys (claim/discard flow owns those), and ownerless *progress* stores
- * (vocab/mistake/draft data) — deleting those on logout would destroy a
- * returning student's own work, so full per-user scoping of those stores
- * remains a separate migration.
+ * Deliberately NOT touched: per-user scoped keys (`<base>_<userId>`, see
+ * getUserScopedKey — mistake vault, spelling, sprint, CD session), the
+ * users directory, guest keys (claim/discard flow owns those), device
+ * preferences (theme/voice/Barnaby position) and content caches.
  */
-export const OWNERLESS_STUDENT_CONTEXT_KEYS = [
+const OWNERLESS_CONTEXT_KEYS = [
   'bandsprint_onboarding_survey_v1',
+  'bandsprint_onboarding_draft_v1',
   'bandsprint_exam_setup_v1',
   'bandsprint_diagnostic_result_v1',
   'ielts_voice_examiner_session_v1',
   'bandsprint_top_weakness_v1'
 ] as const;
 
+export const OWNERLESS_STUDENT_PROGRESS_KEYS = [
+  // Streak / activity
+  'bandsprint_streak_v1',
+  'ielts_sprint_calendar_days',
+  'ielts_daily_studied_mins',
+  'ielts_daily_sprint_round_v1',
+  'ielts_practice_heatmap_v2',
+  // Badges / achievements / personal bests
+  'ielts_sprint_unlocked_badges_v2',
+  'bandsprint_pinned_badges_v1',
+  'bandsprint_achievements_updated_at_v1',
+  'bandsprint_barnaby_milestones_v1',
+  'bandsprint_lab_personal_bests_v1',
+  'bandsprint_barnaby_performance_flair_v1',
+  'bandsprint_barnaby_flair_v1',
+  'bandsprint_barnaby_badge_anim_v1',
+  // Vocab
+  'bandsprint_vocab_progress_v1',
+  'ielts_saved_vocab_ids',
+  'ielts_vocab_cards_v4',
+  'ielts_vocab_cards_v5',
+  'ielts_vocab_srs_state_v1',
+  'c1_idioms_mastered_ids_v1',
+  'bandsprint_auto_captured_vocab_v1',
+  'ielts_vocab_learner_board_v1',
+  'ielts_vocab_active_learner_id_v1',
+  // Drafts / in-progress sessions
+  'bandsprint_active_lab_drafts_v1',
+  'cdielts_writing_draft',
+  'cdielts_session_data',
+  'bandsprint_practice_10_21_drafts_v1',
+  'bandsprint_listening_practice_drafts_v1',
+  'bandsprint_reading_practice_drafts_v1',
+  'bandsprint_speaking_practice_drafts_v1',
+  'ielts_reading_sticky_notes_v1',
+  'bandsprint_shadow_custom_sentence',
+  'ielts_cd_listening_exam_v2',
+  'cdielts_listening_audio_state_v1',
+  'ielts_sprint_live_mock_active_session',
+  'ielts_speaking_unfinished_session_v1',
+  'ielts_speaking_exam_session_v4',
+  'bandsprint_pending_cd_launch',
+  'bandsprint_daily_mastery_exam_v1',
+  'ielts_reading_lab_timers_v1',
+  // History / attempts / scheduling state
+  'ielts_speaking_session_history_v1',
+  'ielts_qb_submissions_v1',
+  'bandsprint_practice_10_21_attempts_v1',
+  'bandsprint_byob_attempts_v1',
+  'bandsprint_type_wise_stats_v1',
+  'ielts_sprint_question_attempts_v2',
+  'ielts_seen_question_ids_v1',
+  'ielts_question_history_timestamps_v1',
+  'ielts_speaking_recent_seen_ids_v2',
+  'ielts_sprint_zero_rep_registry_v2',
+  'bandsprint_sm2_scheduler_v1',
+  'bandsprint_mistake_rescue_v1',
+  'bandsprint_smart_last_selection_v1',
+  'ielts_sprint_feedback_queue',
+  // Plans / progress / custom tests
+  'bandsprint_learning_path_completed_v1',
+  'bandsprint_guided_roadmap_v1',
+  'ielts_sprint_custom_ai_study_plan_v2',
+  'ielts_sprint_study_plan_config_v2',
+  'bandsprint_adaptive_preferences_v1',
+  'bandsprint_adaptive_difficulty_v1',
+  'ielts_sprint_practice_custom_tests_v1'
+] as const;
+
 /**
- * Remove every ownerless student-context key. Accepts an injectable
- * storage so the behaviour is unit-testable without a browser.
- * Returns the keys that were cleared.
+ * Every ownerless student-data key cleared/stashed on logout or switch
+ * (context + progress). Kept under the original export name.
+ */
+export const OWNERLESS_STUDENT_CONTEXT_KEYS = [
+  ...OWNERLESS_CONTEXT_KEYS,
+  ...OWNERLESS_STUDENT_PROGRESS_KEYS
+] as const;
+
+/** Ownerless key prefixes whose suffix is a module/mode, not a user id. */
+export const OWNERLESS_STUDENT_KEY_PREFIXES = [
+  'bandsprint_last_lab_set_v1_',
+  'ielts_candidate_active_ai_draft_v1_',
+  'ielts_test_backup_'
+] as const;
+
+const OWNER_STASH_SUFFIX = '__owner_';
+
+type ContainmentStorage = Pick<Storage, 'removeItem'> &
+  Partial<Pick<Storage, 'getItem' | 'setItem' | 'key' | 'length'>>;
+
+function containmentTarget(
+  storage?: ContainmentStorage | null
+): ContainmentStorage | null {
+  return storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+}
+
+function ownerlessLiveKeys(target: ContainmentStorage): string[] {
+  const keys: string[] = [...OWNERLESS_STUDENT_CONTEXT_KEYS];
+  try {
+    if (typeof target.key === 'function' && typeof target.length === 'number') {
+      for (let i = 0; i < target.length; i++) {
+        const k = target.key(i);
+        if (
+          k &&
+          !k.includes(OWNER_STASH_SUFFIX) &&
+          OWNERLESS_STUDENT_KEY_PREFIXES.some((p) => k.startsWith(p))
+        ) {
+          keys.push(k);
+        }
+      }
+    }
+  } catch {}
+  return keys;
+}
+
+/**
+ * Move every ownerless student-data key into the outgoing owner's stash
+ * and remove the live keys, so the next account on this device starts
+ * clean and cannot sync the previous student's data. The owner defaults
+ * to the still-active user id. Accepts an injectable storage so the
+ * behaviour is unit-testable without a browser. Returns the live keys
+ * that were cleared.
  */
 export function clearOwnerlessStudentContext(
-  storage?: Pick<Storage, 'removeItem'> | null
+  storage?: ContainmentStorage | null,
+  ownerId?: string | null
 ): string[] {
-  const target =
-    storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+  const target = containmentTarget(storage);
   if (!target) return [];
-  const cleared: string[] = [];
-  for (const key of OWNERLESS_STUDENT_CONTEXT_KEYS) {
+  let owner = ownerId || null;
+  if (!owner && typeof target.getItem === 'function') {
     try {
+      owner = target.getItem(ACTIVE_USER_KEY);
+    } catch {}
+  }
+  // Smart-coach answers are cached per focus mode in sessionStorage with
+  // no owner; they are a cache, so drop rather than stash them.
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const stale: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('bandsprint_ai_smart_coach_v2_')) stale.push(k);
+      }
+      stale.forEach((k) => sessionStorage.removeItem(k));
+    }
+  } catch {}
+  const stashOwner = owner || 'unknown';
+  const cleared: string[] = [];
+  for (const key of ownerlessLiveKeys(target)) {
+    try {
+      if (typeof target.getItem === 'function' && typeof target.setItem === 'function') {
+        const value = target.getItem(key);
+        if (value !== null) {
+          target.setItem(`${key}${OWNER_STASH_SUFFIX}${stashOwner}`, value);
+        }
+      }
       target.removeItem(key);
       cleared.push(key);
     } catch {}
   }
   return cleared;
+}
+
+/**
+ * Restore a returning account's stashed ownerless student data to the
+ * live keys. A live key that already holds data (e.g. guest work done
+ * while signed out) is never overwritten; that stash stays quarantined.
+ * Accepts alternate ids for the same person (local id migrated to a
+ * server/Firebase id). Returns the keys restored.
+ */
+export function restoreOwnerScopedStudentData(
+  userId: string | Array<string | null | undefined>,
+  storage?: ContainmentStorage | null
+): string[] {
+  const target = containmentTarget(storage);
+  if (!target || typeof target.getItem !== 'function' || typeof target.setItem !== 'function') {
+    return [];
+  }
+  const owners = (Array.isArray(userId) ? userId : [userId]).filter(
+    (id): id is string => Boolean(id)
+  );
+  if (owners.length === 0) return [];
+  const restored: string[] = [];
+  const bases: string[] = [...OWNERLESS_STUDENT_CONTEXT_KEYS];
+  try {
+    if (typeof target.key === 'function' && typeof target.length === 'number') {
+      for (let i = 0; i < target.length; i++) {
+        const k = target.key(i);
+        if (!k) continue;
+        for (const owner of owners) {
+          const suffix = `${OWNER_STASH_SUFFIX}${owner}`;
+          if (k.endsWith(suffix)) {
+            const base = k.slice(0, -suffix.length);
+            if (!bases.includes(base)) bases.push(base);
+          }
+        }
+      }
+    }
+  } catch {}
+  for (const base of bases) {
+    try {
+      if (target.getItem(base) !== null) continue;
+      for (const owner of owners) {
+        const stashKey = `${base}${OWNER_STASH_SUFFIX}${owner}`;
+        const value = target.getItem(stashKey);
+        if (value !== null) {
+          target.setItem(base, value);
+          target.removeItem(stashKey);
+          restored.push(base);
+          break;
+        }
+      }
+    } catch {}
+  }
+  return restored;
+}
+
+/**
+ * Local-account credential marker. Plaintext passwords are NEVER stored
+ * or exported: a local account that was given a password carries only a
+ * salted, iterated SHA-256 verifier so local sign-in can require and
+ * check the password. Firebase/Google/server accounts have no marker —
+ * their password is verified by that provider, never here.
+ */
+export interface LocalCredential {
+  kind: 'local-password-v1';
+  salt: string;
+  verifier: string;
+  iterations: number;
+}
+
+export type StoredUserProfile = UserProfile & {
+  localCredential?: LocalCredential;
+};
+
+const LOCAL_CREDENTIAL_ITERATIONS = 4096;
+
+// Minimal synchronous SHA-256 (login/register are synchronous APIs, so
+// WebCrypto's async digest cannot be used without breaking callers).
+const SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+  0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+  0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+  0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+  0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+];
+
+function sha256Hex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const bitLen = bytes.length * 8;
+  const paddedLen = (((bytes.length + 9 + 63) >> 6) << 6);
+  const msg = new Uint8Array(paddedLen);
+  msg.set(bytes);
+  msg[bytes.length] = 0x80;
+  const view = new DataView(msg.buffer);
+  view.setUint32(paddedLen - 4, bitLen >>> 0);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000));
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+  const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+  for (let block = 0; block < paddedLen; block += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(block + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + s1 + ch + SHA256_K[i] + w[i]) | 0;
+      const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (s0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0;
+      d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0;
+    h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + h) | 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((x) => (x >>> 0).toString(16).padStart(8, '0'))
+    .join('');
+}
+
+function randomSalt(): string {
+  try {
+    const buf = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(buf);
+    return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`;
+  }
+}
+
+export function createLocalCredential(password: string): LocalCredential {
+  const salt = randomSalt();
+  let verifier = sha256Hex(`${salt}:${password}`);
+  for (let i = 1; i < LOCAL_CREDENTIAL_ITERATIONS; i++) {
+    verifier = sha256Hex(`${salt}:${verifier}`);
+  }
+  return { kind: 'local-password-v1', salt, verifier, iterations: LOCAL_CREDENTIAL_ITERATIONS };
+}
+
+export function hasLocalCredential(
+  user: UserProfile | null | undefined
+): boolean {
+  const cred = (user as StoredUserProfile | null | undefined)?.localCredential;
+  return Boolean(
+    cred &&
+      cred.kind === 'local-password-v1' &&
+      typeof cred.salt === 'string' &&
+      typeof cred.verifier === 'string'
+  );
+}
+
+export function verifyLocalPassword(
+  user: UserProfile | null | undefined,
+  password: string | undefined
+): boolean {
+  if (!hasLocalCredential(user) || !password) return false;
+  const cred = (user as StoredUserProfile).localCredential!;
+  const iterations = Math.min(
+    Math.max(Math.floor(cred.iterations) || 1, 1),
+    100000
+  );
+  let verifier = sha256Hex(`${cred.salt}:${password}`);
+  for (let i = 1; i < iterations; i++) {
+    verifier = sha256Hex(`${cred.salt}:${verifier}`);
+  }
+  if (verifier.length !== cred.verifier.length) return false;
+  let diff = 0;
+  for (let i = 0; i < verifier.length; i++) {
+    diff |= verifier.charCodeAt(i) ^ cred.verifier.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Return a copy of a profile safe to persist/export: any plaintext
+ * password is converted to a verifier (so the same password keeps
+ * working locally) and then removed; server hash/salt fields and, for
+ * export, the verifier itself are stripped. Progress is untouched.
+ */
+export function sanitizeUserForStorage(
+  user: UserProfile,
+  options?: { stripCredential?: boolean }
+): StoredUserProfile {
+  const clean = { ...(user as StoredUserProfile) } as StoredUserProfile &
+    Record<string, unknown>;
+  const plaintext = typeof clean.password === 'string' ? clean.password : '';
+  delete clean.password;
+  delete clean.passwordHash;
+  delete clean.passwordSalt;
+  if (options?.stripCredential) {
+    delete clean.localCredential;
+  } else if (plaintext && !hasLocalCredential(clean)) {
+    clean.localCredential = createLocalCredential(plaintext);
+  }
+  return clean;
 }
 
 const getTodayString = () => new Date().toISOString().split('T')[0];
@@ -70,7 +422,29 @@ export function getAllUsers(): UserProfile[] {
     if (!raw) {
       return [];
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    // Migrate-clear legacy plaintext passwords on read: convert each to a
+    // salted verifier (same password keeps working), strip the plaintext,
+    // and write the cleaned directory back once. Progress is preserved.
+    let migrated = false;
+    const users = parsed.map((u: UserProfile) => {
+      if (
+        u &&
+        typeof u === 'object' &&
+        ('password' in u || 'passwordHash' in u || 'passwordSalt' in u)
+      ) {
+        migrated = true;
+        return sanitizeUserForStorage(u);
+      }
+      return u;
+    });
+    if (migrated) {
+      try {
+        localStorage.setItem(USERS_DIR_KEY, JSON.stringify(users));
+      } catch {}
+    }
+    return users;
   } catch {
     return [];
   }
@@ -114,13 +488,22 @@ export function checkAndUpdateStreak(_user: UserProfile): void {
 
 export function saveUser(user: UserProfile): void {
   try {
+    // Never persist a plaintext password, whatever the caller passed in.
+    // A caller that rebuilt the profile without the credential marker
+    // (server/Firebase sync) keeps the existing marker for that account.
+    const incoming = sanitizeUserForStorage(user);
     const users = getAllUsers();
-    const idx = users.findIndex(u => u.id === user.id);
+    const idx = users.findIndex(u => u.id === incoming.id);
     if (idx >= 0) {
-      users[idx] = user;
+      const existing = users[idx] as StoredUserProfile;
+      if (!incoming.localCredential && existing.localCredential) {
+        incoming.localCredential = existing.localCredential;
+      }
+      users[idx] = incoming;
     } else {
-      users.push(user);
+      users.push(incoming);
     }
+    user = incoming;
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(USERS_DIR_KEY, JSON.stringify(users));
       if (localStorage.getItem(ACTIVE_USER_KEY) === user.id && typeof window !== 'undefined') {
@@ -151,11 +534,23 @@ export function loginUser(
     };
   }
 
-  if (found.password && password && found.password !== password) {
-    return {
-      success: false,
-      message: 'Incorrect password. Please verify and try again.'
-    };
+  // A local account with a credential marker requires its password —
+  // missing or wrong password never signs in. Accounts without a marker
+  // (Firebase/Google/server, or passwordless local profiles) keep their
+  // existing flow; their password, if any, is verified by the provider.
+  if (hasLocalCredential(found)) {
+    if (!password) {
+      return {
+        success: false,
+        message: 'Please enter your password to sign in to this local account.'
+      };
+    }
+    if (!verifyLocalPassword(found, password)) {
+      return {
+        success: false,
+        message: 'Incorrect password. Please verify and try again.'
+      };
+    }
   }
 
   const previousActiveId = localStorage.getItem(ACTIVE_USER_KEY);
@@ -163,6 +558,7 @@ export function loginUser(
     clearOwnerlessStudentContext();
   }
   localStorage.setItem(ACTIVE_USER_KEY, found.id);
+  restoreOwnerScopedStudentData(found.id);
   checkAndUpdateStreak(found);
   setTimeout(() => {
     window.dispatchEvent(new CustomEvent('user_auth_updated', { detail: found }));
@@ -200,11 +596,12 @@ export function registerUser(
     };
   }
 
-  const newUser: UserProfile = {
+  const newUser: StoredUserProfile = {
     id: `usr_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
     name: name.trim(),
     email: cleanEmail,
-    password: password || undefined,
+    // Only a salted verifier is stored — never the typed password.
+    localCredential: password ? createLocalCredential(password) : undefined,
     createdAt: Date.now(),
     progress: {
       ...createDefaultProgress(targetBand, name),
@@ -255,6 +652,7 @@ export function switchActiveUser(userId: string): UserProfile | null {
       clearOwnerlessStudentContext();
     }
     localStorage.setItem(ACTIVE_USER_KEY, user.id);
+    restoreOwnerScopedStudentData(user.id);
     checkAndUpdateStreak(user);
     setTimeout(() => {
       window.dispatchEvent(new CustomEvent('user_auth_updated', { detail: user }));
@@ -280,7 +678,10 @@ export function updateCurrentUserProfile(
 
   if (updates.name !== undefined) current.name = updates.name.trim();
   if (updates.email !== undefined) current.email = updates.email.trim();
-  if (updates.password !== undefined && updates.password.trim()) current.password = updates.password;
+  if (updates.password !== undefined && updates.password.trim()) {
+    (current as StoredUserProfile).localCredential = createLocalCredential(updates.password);
+    delete current.password;
+  }
 
   if (updates.targetBand !== undefined) current.progress.targetBand = updates.targetBand;
   if (updates.intendedFormat !== undefined) current.progress.intendedFormat = updates.intendedFormat;
@@ -931,13 +1332,23 @@ export function recordExamAttempt(
   }
 }
 
+export const BACKUP_SCOPE_LABEL =
+  'Account backup: active account profile and progress only. ' +
+  'Excludes passwords and credential verifiers, other accounts on this device, ' +
+  'and device-only stores (drafts, vocab, badges, streak, mistake vault).';
+
 export function exportAllUserData(): string {
   const currentUser = getActiveUser();
-  const allUsers = getAllUsers();
+  // Only the active account is exported — never other accounts that happen
+  // to share this device — and never any credential material.
+  const users = currentUser
+    ? [sanitizeUserForStorage(currentUser, { stripCredential: true })]
+    : [];
   return JSON.stringify({
     exportedAt: new Date().toISOString(),
+    scope: BACKUP_SCOPE_LABEL,
     activeUserId: currentUser?.id || null,
-    users: allUsers
+    users
   }, null, 2);
 }
 
@@ -945,7 +1356,21 @@ export function importUserData(jsonStr: string): boolean {
   try {
     const data = JSON.parse(jsonStr);
     if (data.users && Array.isArray(data.users)) {
-      localStorage.setItem(USERS_DIR_KEY, JSON.stringify(data.users));
+      // Imported backups never write credential material to storage: a
+      // legacy plaintext password becomes a verifier, an exported
+      // verifier is dropped rather than trusted.
+      const cleaned = data.users
+        .filter((u: UserProfile) => u && typeof u === 'object' && u.id)
+        .map((u: UserProfile) => {
+          const hadPlaintext = typeof u.password === 'string' && u.password;
+          const sanitized = sanitizeUserForStorage(u, {
+            stripCredential: !hadPlaintext
+          });
+          return sanitized;
+        });
+      if (cleaned.length === 0) return false;
+      data.users = cleaned;
+      localStorage.setItem(USERS_DIR_KEY, JSON.stringify(cleaned));
       if (data.activeUserId) {
         localStorage.setItem(ACTIVE_USER_KEY, data.activeUserId);
       } else if (data.users[0]) {

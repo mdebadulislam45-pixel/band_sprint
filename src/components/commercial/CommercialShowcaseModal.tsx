@@ -10,9 +10,6 @@ import {
   PenTool,
   Globe2,
   ShieldCheck,
-  Star,
-  Users,
-  Compass,
   ArrowRight
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
@@ -59,20 +56,20 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
         <div className="space-y-2 pr-8">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-wider">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Official Commercial Overview</span>
+            <span>BandSprint Overview</span>
           </div>
           <h2
             id="commercial-showcase-title"
             className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 dark:text-white tracking-tight"
           >
-            BandSprint™ — The Premier AI-Powered IELTS Platform
+            BandSprint — AI-Powered IELTS Practice
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            Engineered for ambitious candidates targeting <strong>Band 7.5 to 9.0</strong> in both Academic and General Training modules. Combines authentic Practice syllabus standards with cutting-edge British voice examiners and instant scoring.
+            Engineered for ambitious candidates targeting <strong>Band 7.5 to 9.0</strong> in both Academic and General Training modules. Combines IELTS-style practice with British voice examiners and rubric-based feedback. BandSprint is an independent practice tool, not an official IELTS test.
           </p>
         </div>
 
-        {/* Free Tier Notice */}
+        {/* Free Access Notice */}
         <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-blue-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-md">
@@ -104,7 +101,7 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
         {/* 4 Core Pillars */}
         <div className="space-y-3">
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            Why BandSprint Leads Practice Preparation
+            What You Can Practise
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Pillar 1 */}
@@ -114,7 +111,7 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
                 <span>AI Practice Voice Examiner</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Experience authentic speaking interviews with British RP pronunciation, structured Part 1-3 prompts, and real-time fluency & vocabulary diagnostics.
+                Practise speaking interviews with British RP pronunciation, structured Part 1-3 prompts, and real-time fluency & vocabulary diagnostics.
               </p>
             </div>
 
@@ -133,7 +130,7 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
               <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400 font-bold text-sm">
                 <PenTool className="w-4 h-4 shrink-0" />
-                <span>Band 9 Writing Diagnostic</span>
+                <span>Writing Diagnostic</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 In-depth automated assessment scored against IELTS descriptors: Task Achievement, Coherence & Cohesion, Lexical Resource, and GRA.
@@ -157,16 +154,16 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
         <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-2">
           <div className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>Strict Practice Standard Alignment</span>
+            <span>Practice Format</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 dark:text-slate-400">
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-              <span>Practice Set 1–19 Syllabus</span>
+              <span>IELTS-Style Practice Format</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-              <span>Coach & IDP Format</span>
+              <span>Four-Skill Practice</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
@@ -179,37 +176,14 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
           </div>
         </div>
 
-        {/* Student Testimonials */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              Candidate Success Stories
-            </span>
-            <div className="flex items-center gap-1 text-amber-500 text-xs font-bold">
-              <Star className="w-3.5 h-3.5 fill-amber-500" />
-              <span>4.9 / 5.0 (1,240+ Candidate Reviews)</span>
-            </div>
+        {/* Reviews: none published yet — never invent ratings or stories */}
+        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 space-y-1">
+          <div className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Candidate Reviews
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 text-xs space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800 dark:text-slate-200">Tanvir H. (Dhaka)</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-mono font-bold text-[10px]">Band 8.0</span>
-              </div>
-              <p className="text-slate-500 dark:text-slate-400 text-[11px] italic">
-                "The AI Speaking examiner cured my hesitation. Practiced 40+ mock interviews and got an 8.0 in Speaking on my first attempt!"
-              </p>
-            </div>
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 text-xs space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800 dark:text-slate-200">Sumaiya K. (Chittagong)</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-mono font-bold text-[10px]">Band 8.5</span>
-              </div>
-              <p className="text-slate-500 dark:text-slate-400 text-[11px] italic">
-                "Having the C1/C2 idioms explained in Bangla alongside Practice example sentences made all the difference in Writing Task 2."
-              </p>
-            </div>
-          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            No candidate reviews or ratings are published yet, so none are shown here. Judge BandSprint by trying the free practice yourself.
+          </p>
         </div>
 
         {/* Footer Actions */}

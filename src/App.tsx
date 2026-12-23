@@ -294,7 +294,7 @@ function AppContent() {
                   progress: {
                     ...res.user.progress,
                     examHistory: cachedUser.progress.examHistory,
-                    streakDays: Math.max(res.user.progress?.streakDays || 1, cachedUser.progress.streakDays || 1)
+                    streakDays: Math.max(res.user.progress?.streakDays || 0, cachedUser.progress.streakDays || 0)
                   }
                 }
               : res.user;

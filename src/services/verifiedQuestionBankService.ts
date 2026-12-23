@@ -71,7 +71,7 @@ export interface VerifiedQuestionSet {
   sourceType?: 'ai-factory' | 'public-pdf-import' | 'cambridge-style';
   suggestedMinutes?: number;
   qualityScore: number;
-  verificationStatus: 'blind-verified';
+  verificationStatus: 'blind-verified' | 'community-unverified';
   verificationNotes?: string;
   reportCount: number;
   createdAt: string;
@@ -270,8 +270,8 @@ export async function saveVerifiedQuestionToFirestore(
     targetBand: Math.max(4.0, Math.min(9.0, Number(drill.targetBand) || 7.5)),
     title: String(drill.title || 'Verified IELTS Drill').slice(0, 220),
     prompt: String(drill.prompt || 'Complete the drill below.').slice(0, 3000),
-    qualityScore: Math.max(0, Math.min(100, Math.round(Number(drill.qualityScore) || 88))),
-    verificationStatus: 'blind-verified',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
     reportCount: 0,
     createdAt: String(drill.createdAt || nowIso).slice(0, 64),
     updatedAt: String(drill.updatedAt || nowIso).slice(0, 64)
@@ -611,7 +611,8 @@ export async function publishPublicPdfExam(
   const payload: Omit<VerifiedQuestionSet, 'createdBy' | '_isCloudSynced'> = {
     ...draft,
     sourceType: 'public-pdf-import',
-    verificationStatus: 'blind-verified',
+    verificationStatus: 'community-unverified',
+    qualityScore: 0,
     updatedAt: new Date().toISOString()
   };
 
