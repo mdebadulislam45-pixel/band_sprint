@@ -830,6 +830,18 @@ export function evaluateAchievements(
   return evaluated;
 }
 
+/** Single source for badge counts: collapsed row, banner strip and expanded
+ * panel must all derive unlocked/total from the same evaluated badge list. */
+export function getAchievementCounts(badges: AchievementBadge[]): {
+  unlockedCount: number;
+  totalCount: number;
+} {
+  return {
+    unlockedCount: badges.filter((b) => b.isUnlocked).length,
+    totalCount: badges.length
+  };
+}
+
 /**
  * Calculates current XP, level, and next-tier progress
  */
@@ -878,8 +890,7 @@ export function getGamificationStats(
     levelTitle: currentLevel.title,
     xpForNextLevel: Math.max(0, currentLevel.maxXp - earnedXp),
     levelProgressPercent,
-    unlockedCount: badges.filter((b) => b.isUnlocked).length,
-    totalCount: badges.length
+    ...getAchievementCounts(badges)
   };
 }
 

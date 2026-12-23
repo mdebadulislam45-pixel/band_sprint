@@ -141,7 +141,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                 </h3>
               </div>
               <p className="text-xs text-[#566664] dark:text-slate-400">
-                Live studio-mastered neural voices across all 6 official IELTS accents. Audition and lock your examiner voice.
+                Live studio-mastered neural voices across all {IELTS_ACCENTS.length} official IELTS accents. Audition and lock your examiner voice.
               </p>
             </div>
 

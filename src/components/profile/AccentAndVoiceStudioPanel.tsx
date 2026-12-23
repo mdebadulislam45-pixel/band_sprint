@@ -279,11 +279,11 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         </div>
       </div>
 
-      {/* 6 Official IELTS Accent Selector + Deep Elder / Grandpa Voices Toggle */}
+      {/* Official IELTS Accent Selector + Deep Elder / Grandpa Voices Toggle */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
-            1. Select Official IELTS Accent (6 Regions) or Deep Elder / Grandpa Voices
+            1. Select Official IELTS Accent ({IELTS_ACCENTS.length} Regions) or Deep Elder / Grandpa Voices
           </div>
 
           <button

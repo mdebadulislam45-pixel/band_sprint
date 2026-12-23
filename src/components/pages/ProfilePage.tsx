@@ -51,9 +51,11 @@ import { getBarnabyVisibility, setBarnabyVisibility } from '../../utils/barnabyS
 import type { BarnabyVisibilitySetting } from '../../types/barnaby';
 import { BarnabyCrest } from '../common/BarnabyCrest';
 import {
+  AchievementsCountSummary,
   BandSprintAchievementsPanel,
   PinnedBadgesStrip
 } from '../profile/BandSprintAchievementsPanel';
+import { IELTS_ACCENTS, PROFESSIONAL_STUDIO_VOICES } from '../../config/voiceConfig';
 import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel';
 import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
@@ -280,7 +282,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         <details className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35">
           <summary className="min-h-[52px] px-5 py-3.5 cursor-pointer font-display text-base font-bold text-[#0E1F1E] dark:text-white flex items-center justify-between gap-2">
             <span>Achievements</span>
-            <span className="text-xs font-semibold text-[#566664] dark:text-slate-400">Tap to view badges</span>
+            <span className="text-xs font-semibold text-[#566664] dark:text-slate-400">
+              <AchievementsCountSummary user={effectiveUser} mistakeCount={mistakeCount} />
+              {' · Tap to view badges'}
+            </span>
           </summary>
           <div className="px-3 pb-3 sm:px-4 sm:pb-4">
             <BandSprintAchievementsPanel
@@ -403,7 +408,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white">Examiner Accent, Studio Audio &amp; Companion Settings</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Choose from all 6 IELTS accents, 17 studio neural voices, offline audio packs, and Barnaby visibility</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Choose from all {IELTS_ACCENTS.length} IELTS accents, {PROFESSIONAL_STUDIO_VOICES.length} studio neural voices, offline audio packs, and Barnaby visibility</p>
                 </div>
               </div>
               <button

@@ -30,6 +30,7 @@ import {
   TIER_CONFIGS,
   evaluateAchievements,
   fireAchievementConfetti,
+  getAchievementCounts,
   getGamificationStats,
   loadAchievementsState,
   togglePinnedBadge
@@ -85,10 +86,13 @@ function formatShortDate(ts?: number): string {
   }
 }
 
-export const PinnedBadgesStrip: React.FC<{
-  user?: UserProfile | null;
-  mistakeCount?: number;
-}> = ({ user, mistakeCount = 0 }) => {
+
+/** Shared evaluated-badge state so the collapsed Profile row, the banner
+ * pinned strip and the expanded panel always show identical counts. */
+function useEvaluatedAchievementBadges(
+  user?: UserProfile | null,
+  mistakeCount = 0
+): AchievementBadge[] {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -107,8 +111,34 @@ export const PinnedBadgesStrip: React.FC<{
     };
   }, []);
 
+  return useMemo(
+    () => evaluateAchievements(user, mistakeCount),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user, mistakeCount, tick]
+  );
+}
+
+/** Collapsed-row count, derived from the same badge list as banner/panel. */
+export const AchievementsCountSummary: React.FC<{
+  user?: UserProfile | null;
+  mistakeCount?: number;
+}> = ({ user, mistakeCount = 0 }) => {
+  const badges = useEvaluatedAchievementBadges(user, mistakeCount);
+  const { unlockedCount, totalCount } = getAchievementCounts(badges);
+  return (
+    <span className="tabular-nums">
+      {unlockedCount} of {totalCount} unlocked
+    </span>
+  );
+};
+
+export const PinnedBadgesStrip: React.FC<{
+  user?: UserProfile | null;
+  mistakeCount?: number;
+}> = ({ user, mistakeCount = 0 }) => {
+  const badges = useEvaluatedAchievementBadges(user, mistakeCount);
+
   const { displayed, unlockedCount, totalCount } = useMemo(() => {
-    const badges = evaluateAchievements(user, mistakeCount);
     const persisted = loadAchievementsState();
     const unlocked = badges.filter((b) => b.isUnlocked);
     const pinned = persisted.pinnedBadgeIds
@@ -117,11 +147,9 @@ export const PinnedBadgesStrip: React.FC<{
     const fallback = unlocked.slice(0, 3);
     return {
       displayed: pinned.length > 0 ? pinned : fallback,
-      unlockedCount: unlocked.length,
-      totalCount: badges.length
+      ...getAchievementCounts(badges)
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, mistakeCount, tick]);
+  }, [badges]);
 
   if (displayed.length === 0) {
     return (
@@ -165,6 +193,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('unlocked');
   const [refreshTick, setRefreshTick] = useState(0);
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadAchievementsState().pinnedBadgeIds);
+  const badges = useEvaluatedAchievementBadges(user, mistakeCount);
 
   useEffect(() => {
     const sync = () => {
@@ -185,12 +214,12 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
     };
   }, []);
 
-  const { badges, stats } = useMemo(() => {
-    const evaluated = evaluateAchievements(user, mistakeCount);
-    const gamification = getGamificationStats(evaluated, user);
-    return { badges: evaluated, stats: gamification };
+  const stats = useMemo(
+    () => getGamificationStats(badges, user),
+    // refreshTick: re-derive XP after achievement/streak events
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, mistakeCount, refreshTick]);
+    [badges, user, refreshTick]
+  );
 
   const filteredBadges = useMemo(() => {
     return badges
