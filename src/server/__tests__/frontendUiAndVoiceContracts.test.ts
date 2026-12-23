@@ -370,7 +370,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.doesNotMatch(pausedHtml, /data-mouth-state="speaking-active"/);
   });
 
-  it('defaults floating Barnaby to free-roaming transparent companion, avoids obstacles across 375px/900px/1200px viewports, and moves directly on drag without minimizing', async () => {
+  it('defaults floating Barnaby to docked badge (Wave 4.1, no roaming), avoids obstacles across 375px/900px/1200px viewports, and moves directly on drag without minimizing', async () => {
     const {
       MINIMIZED_STORAGE_KEY,
       readMinimizedPreference,
@@ -386,9 +386,9 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
       getBarnabySize,
     } = await import('../../services/barnabyRoamEngine.ts');
 
-    // Free-roaming default (never trapped in a minimized dock on first load), while respecting explicit opt-in
+    // Wave 4.1: docked badge by default; full Barnaby only after explicit expand ('false')
     localStorage.removeItem(MINIMIZED_STORAGE_KEY);
-    assert.equal(readMinimizedPreference(), false);
+    assert.equal(readMinimizedPreference(), true);
     localStorage.setItem(MINIMIZED_STORAGE_KEY, 'true');
     assert.equal(readMinimizedPreference(), true);
     localStorage.setItem(MINIMIZED_STORAGE_KEY, 'false');
@@ -475,7 +475,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.match(floatSrc, /bg-transparent border-0 shadow-none backdrop-blur-none/);
     assert.doesNotMatch(floatSrc, /onLongPress:\s*\(\)\s*=>\s*toggleMinimized\(true\)/);
     assert.match(floatSrc, /collectScreenObstacles/);
-    assert.match(floatSrc, /findNonObstructiveSpot/);
+    assert.match(floatSrc, /pickSafeParkSpot/); // Wave 4.1 teleport-to-clear, no roaming
     assert.match(dockedSrc, /useBarnabyDragPhysics/);
     assert.match(dockedSrc, /DOCKED_POS_STORAGE_KEY/);
     assert.match(bubbleSrc, /floating-barnaby-bubble-collapse/);

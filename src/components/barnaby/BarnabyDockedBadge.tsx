@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { nextBlinkDelayMs, shouldBlink } from '../../utils/barnabyPosition';
 import { BarnabyRig } from '../BarnabyRig';
 import { useBarnabyDragPhysics } from '../../hooks/useBarnabyDragPhysics';
@@ -14,6 +15,7 @@ export interface BarnabyDockedBadgeProps {
   visibility: BarnabyVisibilitySetting;
   hasPerformanceFlair: boolean;
   onActivate: () => void;
+  onHide?: () => void;
 }
 
 export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
@@ -25,6 +27,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
   visibility,
   hasPerformanceFlair,
   onActivate,
+  onHide,
 }) => {
   const resetRef = React.useRef<() => void>(() => {});
   const { dragOffset, dockSide, isDragging, resetToSafeCorner, handlers } =
@@ -203,6 +206,23 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
           </span>
         )}
       </button>
+      {onHide && (
+        <button
+          type="button"
+          data-no-drag="true"
+          data-testid="floating-barnaby-docked-dismiss"
+          aria-label="Hide Barnaby for this session"
+          title="Hide Barnaby for this session"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onHide();
+          }}
+          className="absolute -top-1.5 -right-1.5 z-30 flex h-5 w-5 items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
     </div>
   );
 };

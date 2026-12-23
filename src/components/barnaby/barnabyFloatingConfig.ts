@@ -5,7 +5,7 @@ import type {
 import type { BarnabyBadgeCssClass } from '../../utils/barnabyBadgeAnimations';
 import { placeBubble, readSafeAreaInsets } from '../../utils/barnabyPosition';
 
-export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v3';
+export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v4';
 export const SESSION_DISMISSED_STORAGE_KEY = 'bandsprint_barnaby_session_dismissed_v1';
 export const BUBBLE_COLLAPSED_STORAGE_KEY = 'bandsprint_barnaby_bubble_collapsed_v1';
 export const BUBBLE_POS_STORAGE_KEY = 'barnaby_bubble_pos_v1';
@@ -239,12 +239,14 @@ export function isGlobalExamRunning(): boolean {
 }
 
 export function readMinimizedPreference(): boolean {
-  if (typeof localStorage === 'undefined') return false;
+  // Wave 4.1: docked badge is the default. Full Barnaby only appears after
+  // the learner explicitly expands him (stored 'false'); roaming over
+  // content is gone, so nobody starts with a character covering the page.
+  if (typeof localStorage === 'undefined') return true;
   try {
-    const saved = localStorage.getItem(MINIMIZED_STORAGE_KEY);
-    return saved === 'true';
+    return localStorage.getItem(MINIMIZED_STORAGE_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
