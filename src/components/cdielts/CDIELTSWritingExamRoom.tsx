@@ -25,8 +25,7 @@ import {
   Contrast,
   Type,
   Loader2,
-  Settings,
-  Sparkles
+  Settings
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import {
@@ -67,9 +66,9 @@ import {
   getCDIELTSFontSizeClass
 } from './CDIELTSThemeContainer';
 import { WritingBandDiffStudio } from '../writing/WritingBandDiffStudio';
-import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
-import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
+import { loadLastLabSetId } from '../../utils/practiceLabDrafts';
 import { resolveWritingDefaultFormat } from '../../utils/trackDefaultSet';
+import { isSampleOrModelText } from '../../utils/examIntegrity';
 import {
   auditAndFixSentenceAllErrors,
   normalizeLineByLineCorrections,
@@ -1040,10 +1039,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   initialSetId,
   customPilotSet,
   pilotDraftId,
-  onExitPilot,
-  onOpenAiPilots,
-  onOpenAuxiliaryLabs,
-  embeddedInFullExam = false
+  onExitPilot
+  // onOpenAiPilots / onOpenAuxiliaryLabs / embeddedInFullExam props are
+  // accepted for caller compatibility but intentionally not wired inside
+  // the strict exam room: practice labs are reached by exiting the exam.
 }) => {
   const activeUser = getCurrentUser();
   const candidateName = activeUser?.name || 'Ebadul Islam';
@@ -1234,8 +1233,6 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   const [showSubmitConfirmModal, setShowSubmitConfirmModal] = useState<boolean>(false);
   const [showOptionsMenu, setShowOptionsMenu] = useState<boolean>(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
-  const [showPracticeGuideModal, setShowPracticeGuideModal] = useState<boolean>(false);
-  const [guideTaskTab, setGuideTaskTab] = useState<1 | 2>(1);
   const optionsMenuRef = useRef<HTMLDivElement | null>(null);
   const [evaluatingTask, setEvaluatingTask] = useState<1 | 2>(initialTask);
 
@@ -1531,16 +1528,15 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     };
   }, [customPilotSet, initialText, initialPrompt, allStandardSets, examFormat, task1Text, task2Text]);
 
-  // Format Switcher
+  // Academic/GT format and paper are locked once this CD Exam Mock
+  // attempt starts. Changing them requires exiting and starting a new
+  // attempt (abandoning records no strict attempt); a mid-exam switch
+  // must never reset the clock or carry text into a different paper.
   const handleSwitchFormat = (newFormat: WritingExamFormat) => {
     if (newFormat === examFormat) return;
-    saveDraftToStorage();
-    if (!task1Text.trim()) setTask1Override(null);
-    if (!task2Text.trim()) setTask2Override(null);
-    setExamFormat(newFormat);
-    setSelectedSetIdx(0);
-    soundManager.playBeep(520, 0.03);
-    onShowToast(`Switched to IELTS ${newFormat} Writing Examination.`);
+    onShowToast(
+      'Format is locked for this CD Exam Mock attempt. Exit and start a new attempt to change Academic/General Training.'
+    );
   };
 
   // Also save immediately when switching tasks
@@ -1622,11 +1618,33 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   const [isRunningGeminiEval, setIsRunningGeminiEval] = useState(false);
   const [geminiEvalError, setGeminiEvalError] = useState<string | null>(null);
 
+  // Sample/model text must never be AI-scored or recorded as the
+  // candidate's own work, however it reached the editor (legacy loaded
+  // draft, transfer, paste). There is no sample-load path in this room.
+  const knownSampleTexts = useMemo(
+    () =>
+      allStandardSets.flatMap((set) => [
+        set.task1SampleCandidateDraft,
+        set.task2SampleCandidateDraft
+      ]),
+    [allStandardSets]
+  );
+  const blockSampleTextScoring = (essayText: string): boolean => {
+    if (!isSampleOrModelText(essayText, knownSampleTexts)) return false;
+    setGeminiEvalError(
+      'Sample/model text detected: it cannot be scored or recorded as your own work. Write your own response to receive a band estimate.'
+    );
+    onShowToast('Sample/model text cannot be scored as your own work.');
+    soundManager.playBeep(340, 0.09);
+    return true;
+  };
+
   const requestDeepWritingEvaluation = async (
     taskNum: 1 | 2,
     essayText: string,
     fallbackPrecheck: WritingDiagnosticResult
   ) => {
+    if (blockSampleTextScoring(essayText)) return;
     const trimmed = essayText.trim();
     const gate = checkWritingWordThreshold(trimmed, taskNum === 1 ? 'task1' : 'task2');
     if (!gate.isValidAttempt) {
@@ -1790,12 +1808,16 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
   // Run Live AI 4-Criteria Evaluation strictly on chosen candidate task text (no fabricated local scores)
   const executeEvaluation = async (taskToScore: 1 | 2 = activeTask) => {
+    const textToEvaluate = taskToScore === 1 ? task1Text : task2Text;
+    if (blockSampleTextScoring(textToEvaluate)) {
+      setShowSubmitConfirmModal(false);
+      return;
+    }
     saveDraftToStorage();
     setShowSubmitConfirmModal(false);
     setIsTimerRunning(false);
     setGeminiEvalError(null);
 
-    const textToEvaluate = taskToScore === 1 ? task1Text : task2Text;
     const precheck = buildWritingStructuralPrecheck(textToEvaluate, taskToScore, targetBand, currentSet);
     setDiagnosticResult(precheck);
     setVaultSynced(false);
@@ -1858,17 +1880,6 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     soundManager.playSuccess();
     onShowToast(`Restored Task ${undoBuffer.task} response (${undoBuffer.wordCount} words).`);
     setUndoBuffer(null);
-  };
-
-  // Optional Tutorial Mode loader for candidates who want to inspect a sample response
-  const handleLoadTutorialSample = () => {
-    if (activeTask === 1) {
-      setTask1Text(currentSet.task1SampleCandidateDraft);
-    } else {
-      setTask2Text(currentSet.task2SampleCandidateDraft);
-    }
-    soundManager.playBeep(540, 0.04);
-    onShowToast(`Tutorial Walkthrough Mode: Loaded Task ${activeTask} sample essay.`);
   };
 
   // Sync identified writing mistakes to Mistake Vault
@@ -2086,7 +2097,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     : 'border-white/25 hover:bg-white/10'
                 }`}
                 aria-expanded={showOptionsMenu}
-                title="Display Options & Practice Resources"
+                title="Display & Exam Options"
               >
                 <Settings className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Options</span>
@@ -2145,63 +2156,45 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     </select>
                   </div>
 
-                  {/* Practice Resources */}
+                  {/* Strict CD Exam Mock: no model/sample/practice helps,
+                      no mid-exam paper or format switch. Those belong to
+                      labelled Practice; changing paper means exiting and
+                      starting a new attempt (records no strict attempt). */}
                   <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
-                    <div className="font-semibold text-[#475569]">Practice Resources</div>
+                    <div className="font-semibold text-[#475569]">Exam Options</div>
 
                     {!customPilotSet && (
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleSwitchFormat('Academic')}
-                          className={`py-1.5 rounded border text-xs font-medium cursor-pointer ${
-                            examFormat === 'Academic'
-                              ? 'bg-[#1E293B] text-white border-[#1E293B]'
-                              : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
-                          }`}
-                        >
-                          Academic
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSwitchFormat('General Training')}
-                          className={`py-1.5 rounded border text-xs font-medium cursor-pointer ${
-                            examFormat === 'General Training'
-                              ? 'bg-[#1E293B] text-white border-[#1E293B]'
-                              : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
-                          }`}
-                        >
-                          General Training
-                        </button>
+                      <div className="space-y-1.5" data-testid="writing-paper-locked">
+                        <div className="text-[11px] font-semibold text-[#475569]">
+                          Exam Paper &amp; Format (Locked)
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-[#475569]">
+                          {baseSet.title} · {examFormat}. Locked for this CD Exam Mock attempt —
+                          exit and start a new attempt to change paper or Academic/General
+                          Training. Abandoning records no strict attempt.
+                        </p>
+                        <div className="grid grid-cols-2 gap-1.5" aria-label="Locked writing format">
+                          {(['Academic', 'General Training'] as WritingExamFormat[]).map((f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              disabled={f !== examFormat}
+                              aria-disabled={f !== examFormat}
+                              onClick={() => handleSwitchFormat(f)}
+                              className={`py-1.5 rounded border text-xs font-medium ${
+                                examFormat === f
+                                  ? 'bg-[#1E293B] text-white border-[#1E293B] cursor-default'
+                                  : 'bg-white text-[#94A3B8] border-[#E2E8F0] cursor-not-allowed'
+                              }`}
+                            >
+                              {f}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     )}
 
                     <div className="grid grid-cols-1 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setGuideTaskTab(activeTask);
-                          setShowOptionsMenu(false);
-                          setShowPracticeGuideModal(true);
-                        }}
-                        className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center gap-2 cursor-pointer"
-                      >
-                        <BookOpen className="w-3.5 h-3.5 text-[#0F4C45]" />
-                        <span>Model Response &amp; Structure Guide</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowOptionsMenu(false);
-                          handleLoadTutorialSample();
-                        }}
-                        className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center gap-2 cursor-pointer"
-                      >
-                        <FileText className="w-3.5 h-3.5 text-[#0066CC]" />
-                        <span>Load Sample Draft (Part {activeTask})</span>
-                      </button>
-
                       <button
                         type="button"
                         onClick={() => {
@@ -2213,70 +2206,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                         <span>Clear Part {activeTask} Sheet</span>
                         <span className="text-[11px] opacity-65 tabular-nums">{currentWordCount}w</span>
                       </button>
-
-                      {onOpenAiPilots && !embeddedInFullExam && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowOptionsMenu(false);
-                            onOpenAiPilots();
-                          }}
-                          className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
-                        >
-                          AI Pilot Practice Sets
-                        </button>
-                      )}
-
-                      {onOpenAuxiliaryLabs && !embeddedInFullExam && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowOptionsMenu(false);
-                            onOpenAuxiliaryLabs();
-                          }}
-                          className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
-                        >
-                          Task 1 Visualizer &amp; Idea Labs
-                        </button>
-                      )}
                     </div>
-
-                    {!customPilotSet && (
-                      <div className="pt-1 space-y-1.5">
-                        <div className="font-semibold text-[#475569]">Practice Test Set</div>
-                        <div id="writing-practice-set-select" data-testid="writing-practice-set-select">
-                          <MockSetCardsPicker
-                            variant="exam"
-                            columns={1}
-                            testIdPrefix="writing-set-card"
-                            selectedId={baseSet.id}
-                            items={activeSets.map((s) => ({
-                              id: s.id,
-                              title: s.title,
-                              format: s.format || examFormat,
-                              questionCount: 2,
-                              draftSummary: 'Task 1 & 2'
-                            }))}
-                            onSelect={(nextId) => {
-                              const idx = activeSets.findIndex((s) => s.id === nextId);
-                              if (idx < 0) return;
-                              setSelectedSetIdx(idx);
-                              const nextSet = activeSets[idx] || activeSets[0];
-                              saveLastLabSetId('writing_exam', nextSet.id);
-                              setTask1Override(null);
-                              setTask2Override(null);
-                              setTask1Text('');
-                              setTask2Text('');
-                              clearWritingTaskFromBothStores(1);
-                              clearWritingTaskFromBothStores(2);
-                              setTimeRemainingSec(60 * 60);
-                              setShowOptionsMenu(false);
-                              onShowToast(`Loaded ${nextSet.title}`);
-                            }}
-                          />
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
               )}
@@ -2891,125 +2821,6 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 className="px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer"
               >
                 Close Help
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ================= PRACTICE MODE: MODEL RESPONSE & STRUCTURE GUIDE MODAL ================= */}
-      {showPracticeGuideModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111827] p-6 border border-[#CBD5E1] rounded-xl max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-4 shadow-2xl font-sans select-text">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-              <div className="flex items-center gap-2 font-bold text-sm text-[#0F172A]">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <span>Writing Practice Guide &amp; Sample Response ({examFormat})</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPracticeGuideModal(false)}
-                className="p-1 hover:bg-slate-100 rounded cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900">
-              <strong>Practice Resource:</strong> Structure blueprints and sample essays are tucked inside Options for self-study. In the real IELTS on Computer exam, only the prompt and blank text box are visible.
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {([1, 2] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setGuideTaskTab(t)}
-                  className={`px-3 py-1 rounded border text-xs font-semibold cursor-pointer ${
-                    guideTaskTab === t
-                      ? 'bg-[#1E293B] text-white border-[#1E293B]'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                  }`}
-                >
-                  Part {t} Guide
-                </button>
-              ))}
-            </div>
-
-            {guideTaskTab === 1 ? (
-              examFormat === 'General Training' ? (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm space-y-2 leading-relaxed">
-                  <div className="font-bold text-slate-900">
-                    General Training Part 1 · {currentSet.task1LetterType || 'Letter'} Tone &amp; Checklist
-                  </div>
-                  <p>
-                    {currentSet.task1LetterType === 'Formal' && (
-                      <>Open with <em>Dear Sir or Madam,</em> and close with <em>Yours faithfully,</em> followed by your full name. Maintain an objective, polite tone.</>
-                    )}
-                    {currentSet.task1LetterType === 'Semi-Formal' && (
-                      <>Open with <em>Dear Mr/Ms [Surname],</em> and close with <em>Yours sincerely,</em> followed by your full name. Keep the tone professional yet personal.</>
-                    )}
-                    {currentSet.task1LetterType === 'Informal' && (
-                      <>Open with <em>Dear [First Name],</em> and close with <em>Best wishes,</em> or <em>Warm regards,</em> followed by your first name.</>
-                    )}
-                    {!currentSet.task1LetterType && (
-                      <>Match your salutation and sign-off to your relationship with the recipient and cover every bullet point fully.</>
-                    )}
-                  </p>
-                  <p><strong>Word Target:</strong> Aim for 165–190 words (minimum 150 words).</p>
-                </div>
-              ) : (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm space-y-2 leading-relaxed">
-                  <div className="font-bold text-slate-900">Academic Part 1 · High-Band Structure</div>
-                  <p><strong>1. Introduction:</strong> Paraphrase what the chart/table/diagram shows, including time periods and units.</p>
-                  <p><strong>2. Overview (Essential for Band 7+):</strong> Summarise 2–3 main trends or highest/lowest figures without specific numbers.</p>
-                  <p><strong>3. Body Paragraphs 1 &amp; 2:</strong> Group key data logically and make explicit comparisons with exact figures.</p>
-                </div>
-              )
-            ) : (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm space-y-2 leading-relaxed">
-                <div className="font-bold text-slate-900">Part 2 Essay · Band 7–8+ Blueprint</div>
-                <p><strong>1. Introduction (40–50w):</strong> Paraphrase the prompt and state a clear, consistent thesis addressing every question part.</p>
-                <p><strong>2. Body Paragraph 1 &amp; 2 (160–180w):</strong> One clear central idea per paragraph supported by explanation and concrete examples.</p>
-                <p><strong>3. Conclusion (35–45w):</strong> Reiterate your position cleanly without adding brand-new arguments.</p>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold uppercase text-slate-700">
-                Sample Reference Draft (Part {guideTaskTab})
-              </div>
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg whitespace-pre-wrap text-xs sm:text-sm leading-relaxed text-slate-800 max-h-60 overflow-y-auto">
-                {guideTaskTab === 1
-                  ? currentSet.task1SampleCandidateDraft || 'No sample draft available for this set.'
-                  : currentSet.task2SampleCandidateDraft || 'No sample draft available for this set.'}
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (guideTaskTab === 1) {
-                    setActiveTask(1);
-                    setTask1Text(currentSet.task1SampleCandidateDraft);
-                  } else {
-                    setActiveTask(2);
-                    setTask2Text(currentSet.task2SampleCandidateDraft);
-                  }
-                  setShowPracticeGuideModal(false);
-                  onShowToast(`Loaded Part ${guideTaskTab} sample draft into the editor for practice review.`);
-                }}
-                className="px-3.5 py-2 border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#1E293B] font-semibold text-xs rounded cursor-pointer"
-              >
-                Load Sample into Editor
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPracticeGuideModal(false)}
-                className="px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer"
-              >
-                Close Guide
               </button>
             </div>
           </div>

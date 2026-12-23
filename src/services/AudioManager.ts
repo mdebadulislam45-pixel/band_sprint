@@ -20,7 +20,9 @@
  *    - Audio lock preventing concurrent playback collisions
  */
 
-import { IELTSQuestion } from './QuestionEngine';
+// Type-only: a value import here dragged QuestionEngine + the question
+// bank data into the entry chunk via App/AppHeader (Wave 1 speed).
+import type { IELTSQuestion } from './QuestionEngine';
 import { audioService, DialogueLine, AudioPlaybackState, isInterruptedPlaybackError } from './audioService';
 import { getGlobalPreferredMaleVoice } from '../config/voiceConfig';
 import { soundManager } from '../utils/audioEffects';

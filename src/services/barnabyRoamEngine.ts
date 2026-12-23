@@ -189,12 +189,38 @@ function hasDirectVisibleText(el: HTMLElement): boolean {
  * Samples visible interactive/blocking elements in the DOM to create avoidance zones.
  * Covers buttons, filter chips, search boxes, inputs, badges, card headings, card text, and dialogs.
  */
+// Wave 1 speed: obstacle scans are the Barnaby hot path (periodic timer +
+// scroll/click/input/MutationObserver, up to ~560 getBoundingClientRect
+// plus a getComputedStyle per candidate). Cache the last scan briefly so
+// bursts of triggers in the same moment share one scan, and never scan
+// while the tab is hidden — nobody can see Barnaby cover anything then,
+// and the last known obstacles are the safest answer for park decisions.
+const OBSTACLE_CACHE_TTL_MS = 300;
+let obstacleCache: { at: number; key: string; obstacles: BarnabyRect[] } | null = null;
+
 export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
   const targetDoc = doc || (typeof document !== 'undefined' ? document : undefined);
   if (!targetDoc || typeof targetDoc.querySelectorAll !== 'function') return [];
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+
+  const isRealDocument = !doc && typeof document !== 'undefined' && targetDoc === document;
+  if (isRealDocument && document.hidden) {
+    return obstacleCache?.obstacles ?? [];
+  }
+  const scrollX = typeof window !== 'undefined' ? window.scrollX || 0 : 0;
+  const scrollY = typeof window !== 'undefined' ? window.scrollY || 0 : 0;
+  const cacheKey = `${vw}x${vh}@${scrollX},${scrollY}`;
+  if (
+    isRealDocument &&
+    obstacleCache &&
+    obstacleCache.key === cacheKey &&
+    Date.now() - obstacleCache.at < OBSTACLE_CACHE_TTL_MS
+  ) {
+    return obstacleCache.obstacles;
+  }
+
   const obstacles: BarnabyRect[] = [];
 
   const pushRect = (rect: DOMRect, pad: number, priority: BarnabyRect['priority']) => {
@@ -211,6 +237,18 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
     });
   };
 
+  // Cheap rect bounds check BEFORE getComputedStyle: most candidates on a
+  // long page are off-screen, and computed-style reads were the expensive
+  // part of every scan. Semantics unchanged — off-screen/tiny elements
+  // were already discarded by pushRect.
+  const candidateRect = (el: HTMLElement): DOMRect | null => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 6 || rect.height < 6) return null;
+    if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= vw || rect.top >= vh) return null;
+    if (!isElementVisible(el)) return null;
+    return rect;
+  };
+
   // 1. Critical obstacles: open modals, dialogs, popovers, active inputs
   const criticalSelector =
     '[role="dialog"], [aria-modal="true"], [data-barnaby-avoid="critical"], input:focus, textarea:focus, select:focus, [contenteditable="true"]:focus';
@@ -219,8 +257,8 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
     for (let i = 0; i < criticalNodes.length && obstacles.length < 48; i++) {
       const el = criticalNodes[i] as HTMLElement;
       if (el.closest('[data-barnaby-overlay="true"]')) continue;
-      if (!isElementVisible(el)) continue;
-      const rect = el.getBoundingClientRect();
+      const rect = candidateRect(el);
+      if (!rect) continue;
       pushRect(rect, 18, 'critical');
     }
   } catch {
@@ -235,8 +273,8 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
     for (let i = 0; i < highNodes.length && obstacles.length < 240; i++) {
       const el = highNodes[i] as HTMLElement;
       if (el.closest('[data-barnaby-overlay="true"]')) continue;
-      if (!isElementVisible(el)) continue;
-      const rect = el.getBoundingClientRect();
+      const rect = candidateRect(el);
+      if (!rect) continue;
       const tag = el.tagName;
       const isFormControl =
         tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON';
@@ -256,9 +294,9 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
     for (let i = 0; i < textNodes.length && obstacles.length < 380; i += step) {
       const el = textNodes[i] as HTMLElement;
       if (el.closest('[data-barnaby-overlay="true"]')) continue;
-      if (!isElementVisible(el)) continue;
       if (!el.textContent || el.textContent.trim().length === 0) continue;
-      const rect = el.getBoundingClientRect();
+      const rect = candidateRect(el);
+      if (!rect) continue;
       if (rect.width > vw * 0.85 && rect.height > vh * 0.45) continue;
       pushRect(rect, 8, 'high');
     }
@@ -271,8 +309,8 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
       if (el.closest('[data-barnaby-overlay="true"]')) continue;
       if (el.childElementCount > 2) continue;
       if (!hasDirectVisibleText(el)) continue;
-      if (!isElementVisible(el)) continue;
-      const rect = el.getBoundingClientRect();
+      const rect = candidateRect(el);
+      if (!rect) continue;
       if (rect.width > vw * 0.82 || rect.height > vh * 0.35) continue;
       pushRect(rect, 8, 'high');
     }
@@ -289,8 +327,8 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
     for (let i = 0; i < cardNodes.length && obstacles.length < 560; i += step) {
       const el = cardNodes[i] as HTMLElement;
       if (el.closest('[data-barnaby-overlay="true"]')) continue;
-      if (!isElementVisible(el)) continue;
-      const rect = el.getBoundingClientRect();
+      const rect = candidateRect(el);
+      if (!rect) continue;
       if (rect.width > vw * 0.78 || rect.height > vh * 0.68) continue;
       if (rect.width >= 60 && rect.height >= 44) {
         pushRect(rect, 8, 'normal');
@@ -300,6 +338,9 @@ export function collectScreenObstacles(doc?: Document): BarnabyRect[] {
     // Ignore
   }
 
+  if (isRealDocument) {
+    obstacleCache = { at: Date.now(), key: cacheKey, obstacles };
+  }
   return obstacles;
 }
 

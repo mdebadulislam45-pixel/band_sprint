@@ -1974,7 +1974,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       return;
     }
 
+    // Wave 1 speed: coalesce obstruction scans. Scroll/click/input/
+    // mutation bursts used to each schedule a full DOM scan; now scans
+    // run at most every ~700ms, never while the tab is hidden, and the
+    // periodic guard is 6s instead of 2.5s. Covering-avoidance behaviour
+    // is unchanged — the same scan/evade runs, just not redundantly.
+    let lastObstructionScanAt = 0;
     const runObstructionEvade = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       if (
         isDragging ||
         autonomousPhase === 'walking_out' ||
@@ -1982,6 +1989,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       ) {
         return;
       }
+      lastObstructionScanAt = Date.now();
       // A manual drop gets a short grace period, then Barnaby still steps
       // off interactive controls instead of settling on them indefinitely.
       if (hasManualDropHoldRef.current && Date.now() - manualDropAtRef.current < 1500) {
@@ -2030,10 +2038,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       if (avoidanceTimerRef.current !== null) {
         window.clearTimeout(avoidanceTimerRef.current);
       }
+      const sinceLastScan = Date.now() - lastObstructionScanAt;
+      const effectiveDelay = Math.max(delayMs, 700 - sinceLastScan, 0);
       avoidanceTimerRef.current = window.setTimeout(() => {
         avoidanceTimerRef.current = null;
         runObstructionEvade();
-      }, delayMs);
+      }, effectiveDelay);
     };
 
     // Immediate post-paint check plus async layout follow-up
@@ -2042,7 +2052,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     // Periodic guard: content can slide under a settled Barnaby (async cards,
     // confetti, lazy panels) without scroll/click — re-check regularly so he
     // never stays parked over text, stats or filters.
-    const periodicTimer = window.setInterval(runObstructionEvade, 2500);
+    const periodicTimer = window.setInterval(runObstructionEvade, 6000);
 
     const onResize = () => scheduleObstructionCheck(60);
     const onScroll = () => scheduleObstructionCheck(140);

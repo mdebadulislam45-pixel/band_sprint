@@ -59,6 +59,10 @@ import {
 import { createTtsRouter } from './src/server/routes/ttsRoutes.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { logger } from './src/server/utils/logger.ts';
+import {
+  createStaticCompressionMiddleware,
+  cacheControlForStaticPath
+} from './src/server/compression.ts';
 let msEdgeTtsModulePromise: Promise<typeof import('msedge-tts')> | null = null;
 function loadMsEdgeTts() {
   if (!msEdgeTtsModulePromise) {
@@ -7305,28 +7309,22 @@ async function startServer() {
         }
       });
     } else {
-      // Serve production static assets from dist or build
+      // Serve production static assets from dist or build.
+      // Wave 1 speed: gzip/brotli via node:zlib (no new dependency) for
+      // compressible static files, in-memory cached; everything else
+      // (media, API, ranges) falls through to express.static untouched.
       const distPath = distDir;
+      app.use(createStaticCompressionMiddleware(distPath));
       app.use(express.static(distPath, {
         setHeaders: (res, filePath) => {
-          const normalized = filePath.replace(/\\/g, '/');
-          if (
-            normalized.endsWith('.html') ||
-            normalized.endsWith('/sw.js') ||
-            normalized.endsWith('/manifest.webmanifest')
-          ) {
-            // App shell + service worker + manifest must always revalidate
-            // so a new deploy is picked up immediately.
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          // Shared with the compression middleware (see compression.ts):
+          // shell/sw/manifest revalidate; only hashed or versioned
+          // /assets names are immutable (unhashed Barnaby art is not).
+          const cacheControl = cacheControlForStaticPath(filePath);
+          res.setHeader('Cache-Control', cacheControl);
+          if (cacheControl.startsWith('no-cache')) {
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
-          } else if (normalized.includes('/assets/')) {
-            // Vite emits content-hashed filenames under /assets, so they
-            // can be cached forever; a changed file gets a new URL. This
-            // is what makes repeat visits survive a cold start.
-            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-          } else {
-            res.setHeader('Cache-Control', 'public, max-age=86400');
           }
         }
       }));

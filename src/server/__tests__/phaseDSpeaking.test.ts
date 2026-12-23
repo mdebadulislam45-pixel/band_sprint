@@ -373,10 +373,15 @@ describe('Phase D — wiring contracts (source)', () => {
     assert.match(src, /audioBlobToEvidence\(recordedBlobRef\.current\)/);
   });
 
-  it('CD suite typed edits invalidate recorded evidence', () => {
+  it('CD suite has no typed-transcript edit path in strict exam', () => {
+    // Wave 1 strict-exam fix: stronger than "typed edits are unscored" —
+    // the live transcript is never rendered/editable mid-exam, so typed
+    // text cannot reach scoring at all. Recorded-audio evidence flow
+    // is unchanged.
     const src = read('src/components/cdielts/CDIELTSSpeakingSuite.tsx');
-    assert.match(src, /handleManualTranscriptEdit/);
-    assert.match(src, /typed edits are unscored/);
+    assert.doesNotMatch(src, /handleManualTranscriptEdit/);
+    assert.doesNotMatch(src, /value=\{spokenTranscript\}/);
+    assert.match(src, /No Live Transcript in CD Exam Mock/);
     assert.doesNotMatch(src, /manual fallback/);
     assert.doesNotMatch(src, /type your (spoken )?response below/);
   });

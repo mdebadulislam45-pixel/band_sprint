@@ -14,26 +14,14 @@ import {
   browserLocalPersistence
 } from 'firebase/auth';
 import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  firebaseConfig,
+  resolvedFirebaseAuthDomain as resolvedAuthDomain,
+  FIREBASE_GOOGLE_OAUTH_SCOPES,
+  FIREBASE_GOOGLE_OAUTH_CONFIG
+} from './firebaseConfig';
 
-// Use explicit VITE_FIREBASE_AUTH_DOMAIN if configured; otherwise use the provisioned Firebase authDomain
-const envAuthDomain =
-  typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_FIREBASE_AUTH_DOMAIN
-    ? String((import.meta as any).env.VITE_FIREBASE_AUTH_DOMAIN).trim()
-    : '';
-
-const resolvedAuthDomain = envAuthDomain || firebaseConfig.authDomain;
-const resolvedOAuthClientId = String((firebaseConfig as { oAuthClientId?: string }).oAuthClientId || '').trim();
-
-export const FIREBASE_GOOGLE_OAUTH_SCOPES = ['openid', 'email', 'profile'] as const;
-
-export const FIREBASE_GOOGLE_OAUTH_CONFIG = {
-  projectId: firebaseConfig.projectId,
-  authDomain: resolvedAuthDomain,
-  oAuthClientId: resolvedOAuthClientId,
-  redirectUrl: `https://${resolvedAuthDomain}/__/auth/handler`,
-  scopes: [...FIREBASE_GOOGLE_OAUTH_SCOPES]
-} as const;
+export { FIREBASE_GOOGLE_OAUTH_SCOPES, FIREBASE_GOOGLE_OAUTH_CONFIG };
 
 const resolvedConfig = {
   ...firebaseConfig,

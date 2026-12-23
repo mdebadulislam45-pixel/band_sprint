@@ -55,6 +55,11 @@ import {
 import { SpeakingResultsBreakdown } from './SpeakingResultsBreakdown';
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
+import {
+  canRepeatSpeakingQuestion,
+  shouldShowLiveSpeakingTranscript,
+  shouldShowSpeakingQuestionText
+} from '../../utils/examIntegrity';
 
 interface SpeakingExamMockModeProps {
   onShowToast?: (msg: string) => void;
@@ -113,7 +118,17 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
 
   // Institutional Human Examiner Role voice status (no cartoon avatar, no pick-your-examiner screen)
   const [isExaminerSpeaking, setIsExaminerSpeaking] = useState<boolean>(false);
-  const [activeExaminerUtterance, setActiveExaminerUtterance] = useState<string>('');
+  const [, setActiveExaminerUtterance] = useState<string>(''); // speech state only; captions are never rendered in strict exam
+  // Strict exam: the examiner repeats a Part 1/3 question at most once
+  // per question (real-interview behaviour), never unlimited replay.
+  const [questionRepeatsUsed, setQuestionRepeatsUsed] = useState<Record<string, number>>({});
+  const currentQuestionKey =
+    stage === 'part1' ? `part1-${part1Index}` : stage === 'part3' ? `part3-${part3Index}` : '';
+  const repeatsUsedForCurrent = questionRepeatsUsed[currentQuestionKey] || 0;
+  const canRepeatCurrentQuestion = canRepeatSpeakingQuestion(repeatsUsedForCurrent);
+  // This room is always the strict CD Exam Mock; live transcript/captions
+  // and Part 1/3 question text belong to labelled untimed Practice.
+  const showLiveTranscript = shouldShowLiveSpeakingTranscript('cd_exam');
 
   // Hardware & strictly voice-only capture state (zero typed answers as speech)
   const [micPermission, setMicPermission] = useState<'unchecked' | 'granted' | 'denied' | 'unsupported'>('unchecked');
@@ -719,6 +734,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
     part3ExpiredRef.current = false;
     setPart1Index(0);
     setPart3Index(0);
+    setQuestionRepeatsUsed({});
     setPart1SecondsLeft(SPEAKING_PART1_DURATION_SEC);
     setPrepSecondsLeft(SPEAKING_PART2_PREP_SEC);
     setTalkSecondsLeft(SPEAKING_PART2_TALK_SEC);
@@ -1295,31 +1311,44 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     </div>
                   </div>
 
-                  {/* Replay Audio Question (allowed when not prep/speaking) */}
+                  {/* Examiner repeat: at most once per question, as in the real interview */}
                   {(stage === 'part1' || stage === 'part3') && (
                     <button
                       type="button"
-                      disabled={isExaminerSpeaking}
+                      data-testid="speaking-question-repeat-btn"
+                      disabled={isExaminerSpeaking || !canRepeatCurrentQuestion}
                       onClick={() => {
+                        if (!canRepeatSpeakingQuestion(repeatsUsedForCurrent)) return;
                         const q =
                           stage === 'part1'
                             ? activeSet.part1Questions[part1Index]
                             : activeSet.part3Questions[part3Index];
-                        if (q) speakExaminerLine(q.question);
+                        if (!q) return;
+                        setQuestionRepeatsUsed((prev) => ({
+                          ...prev,
+                          [currentQuestionKey]: (prev[currentQuestionKey] || 0) + 1
+                        }));
+                        speakExaminerLine(q.question);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-50 border border-white/20 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-50 border border-white/20 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
-                      <span>Hear Question Again</span>
+                      <span>
+                        {canRepeatCurrentQuestion
+                          ? 'Ask Examiner to Repeat (once)'
+                          : 'Question Already Repeated Once'}
+                      </span>
                     </button>
                   )}
                 </div>
 
-                {activeExaminerUtterance && (
-                  <p className="text-xs text-[#EEF3F1]/80 bg-black/20 rounded-xl px-3.5 py-2.5 border border-white/10 leading-relaxed">
-                    &ldquo;{activeExaminerUtterance}&rdquo;
-                  </p>
-                )}
+                {/* No captions in strict CD Exam Mock: examiner questions are spoken only.
+                    (examiner utterance kept for speech state, never rendered.) */}
+                <p className="text-xs text-[#EEF3F1]/80">
+                  {stage === 'part2_prep' || stage === 'part2_speak'
+                    ? 'Part 2 task card is shown below, as on test day.'
+                    : 'Listen to the examiner’s question — it is spoken only, with no captions, as on test day.'}
+                </p>
               </section>
 
               {/* -------- PART 1 -------- */}
@@ -1345,9 +1374,14 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     </div>
                   </div>
 
-                  <p className="text-base sm:text-lg font-semibold leading-relaxed text-[#0E1F1E] dark:text-white">
-                    &ldquo;{activeSet.part1Questions[part1Index]?.question}&rdquo;
-                  </p>
+                  {!shouldShowSpeakingQuestionText(1) && (
+                    <p className="text-base sm:text-lg font-semibold leading-relaxed text-[#0E1F1E] dark:text-white">
+                      Listen to the examiner’s question and answer aloud.
+                      {activeSet.part1Questions[part1Index]?.topic
+                        ? ` Topic: ${activeSet.part1Questions[part1Index].topic}.`
+                        : ''}
+                    </p>
+                  )}
 
                   {/* Voice-Only Mic Panel (NO typed answers as speech, NO retake button) */}
                   <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
@@ -1387,13 +1421,13 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     )}
 
                     <div
-                      data-testid="speaking-readonly-transcript"
+                      data-testid="speaking-live-capture-status"
                       className="p-3 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/20 min-h-[72px] text-xs sm:text-sm text-[#0E1F1E] dark:text-slate-200"
                     >
                       <div className="text-[10px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400 mb-1">
-                        Live Voice Capture (Read-Only · Typed Speech Disabled)
+                        Recording Status (No Live Transcript in CD Exam Mock · Typed Speech Disabled)
                       </div>
-                      {liveTranscript ? (
+                      {showLiveTranscript && liveTranscript ? (
                         <p className="leading-relaxed">{liveTranscript}</p>
                       ) : (
                         <p className="italic text-[#566664] dark:text-slate-400">
@@ -1589,13 +1623,13 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     )}
 
                     <div
-                      data-testid="speaking-readonly-transcript"
+                      data-testid="speaking-live-capture-status"
                       className="p-3 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/20 min-h-[84px] text-xs sm:text-sm"
                     >
                       <div className="text-[10px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400 mb-1">
-                        Live Voice Capture (Read-Only · Examiner Auto-Stops at 02:00)
+                        Recording Status (No Live Transcript in CD Exam Mock · Examiner Auto-Stops at 02:00)
                       </div>
-                      {liveTranscript ? (
+                      {showLiveTranscript && liveTranscript ? (
                         <p className="leading-relaxed">{liveTranscript}</p>
                       ) : (
                         <p className="italic text-[#566664] dark:text-slate-400">
@@ -1644,9 +1678,14 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     </div>
                   </div>
 
-                  <p className="text-base sm:text-lg font-semibold leading-relaxed text-[#0E1F1E] dark:text-white">
-                    &ldquo;{activeSet.part3Questions[part3Index]?.question}&rdquo;
-                  </p>
+                  {!shouldShowSpeakingQuestionText(3) && (
+                    <p className="text-base sm:text-lg font-semibold leading-relaxed text-[#0E1F1E] dark:text-white">
+                      Listen to the examiner’s discussion question and answer aloud.
+                      {activeSet.part3Questions[part3Index]?.topic
+                        ? ` Topic: ${activeSet.part3Questions[part3Index].topic}.`
+                        : ''}
+                    </p>
+                  )}
 
                   <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1682,13 +1721,13 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     )}
 
                     <div
-                      data-testid="speaking-readonly-transcript"
+                      data-testid="speaking-live-capture-status"
                       className="p-3 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/20 min-h-[72px] text-xs sm:text-sm"
                     >
                       <div className="text-[10px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400 mb-1">
-                        Live Voice Capture (Read-Only · Typed Speech Disabled)
+                        Recording Status (No Live Transcript in CD Exam Mock · Typed Speech Disabled)
                       </div>
-                      {liveTranscript ? (
+                      {showLiveTranscript && liveTranscript ? (
                         <p className="leading-relaxed">{liveTranscript}</p>
                       ) : (
                         <p className="italic text-[#566664] dark:text-slate-400">

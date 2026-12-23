@@ -18,10 +18,7 @@ import {
   UserCheck,
   ShieldCheck,
   Settings,
-  HelpCircle,
-  BookOpen,
-  Eye,
-  EyeOff
+  HelpCircle
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
@@ -59,6 +56,11 @@ import {
   mapSpeechRecognitionError
 } from '../../utils/speakingRecorder';
 import { buildSpeakingAnswerRecord } from '../../utils/speakingModeContent';
+import {
+  canRepeatSpeakingQuestion,
+  shouldShowLiveSpeakingTranscript,
+  shouldShowSpeakingQuestionText
+} from '../../utils/examIntegrity';
 
 interface CDIELTSSpeakingSuiteProps {
   onExit: () => void;
@@ -574,10 +576,6 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   const [selectedTopicSetIdx, setSelectedTopicSetIdx] = useState<number>(0);
   const [showOptionsMenu, setShowOptionsMenu] = useState<boolean>(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
-  const [showPracticeGuideModal, setShowPracticeGuideModal] = useState<boolean>(false);
-  const [practiceGuideTab, setPracticeGuideTab] = useState<'part1' | 'part2' | 'part3'>('part1');
-  const [showLiveMetrics, setShowLiveMetrics] = useState<boolean>(false);
-  const [hidePromptText, setHidePromptText] = useState<boolean>(false);
   const [isTimeHidden, setIsTimeHidden] = useState<boolean>(false);
   const [elapsedSessionSec, setElapsedSessionSec] = useState<number>(0);
   const optionsMenuRef = useRef<HTMLDivElement | null>(null);
@@ -592,6 +590,26 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   const [part1QuestionIdx, setPart1QuestionIdx] = useState<number>(0);
   // Part 3 index
   const [part3QuestionIdx, setPart3QuestionIdx] = useState<number>(0);
+
+  // Strict CD Exam Mock rules (same as SpeakingExamMockMode): Part 1/3
+  // questions are spoken only with no toggle to reveal text, the
+  // examiner repeats a question at most once, and no live own-transcript
+  // or live metrics are shown mid-exam. Those helps belong to labelled
+  // untimed Practice. Part 2 cue card stays visible, as on test day.
+  const [questionRepeatsUsed, setQuestionRepeatsUsed] = useState<Record<string, number>>({});
+  const currentQuestionKey =
+    stage === 'part1' ? `part1-${part1QuestionIdx}` : stage === 'part3' ? `part3-${part3QuestionIdx}` : '';
+  const repeatsUsedForCurrent = questionRepeatsUsed[currentQuestionKey] || 0;
+  const canRepeatCurrentQuestion = canRepeatSpeakingQuestion(repeatsUsedForCurrent);
+  const showLiveTranscript = shouldShowLiveSpeakingTranscript('cd_exam');
+  const handleRepeatQuestion = (questionText: string) => {
+    if (!canRepeatSpeakingQuestion(repeatsUsedForCurrent)) return;
+    setQuestionRepeatsUsed((prev) => ({
+      ...prev,
+      [currentQuestionKey]: (prev[currentQuestionKey] || 0) + 1
+    }));
+    speakPrompt(questionText);
+  };
 
   // Audio recording & speech recognition refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -916,15 +934,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
   // Typed/edited transcript text was never spoken: it invalidates the
   // recorded-audio evidence so it can never ride a recording to a band.
-  const handleManualTranscriptEdit = (value: string) => {
-    setSpokenTranscript(value);
-    if (recordedBlobRef.current) {
-      recordedBlobRef.current = null;
-      setMicError(
-        'Transcript edited by typing — this answer is now unscored. Record the full answer aloud for a Speaking band.'
-      );
-    }
-  };
+  // No typed-transcript edit path in strict exam: spokenTranscript state
+  // is captured from speech recognition only and never rendered/editable
+  // mid-exam (status box only). Scoring/audio-evidence flow unchanged.
 
   const handleStopRecording = (): Promise<Blob | null> => {
     if (recognitionRef.current) {
@@ -1109,20 +1121,6 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     }
   };
 
-  // Real-Time Live Speech Analytics
-  const wordsArray = (spokenTranscript || '').trim().split(/\s+/).filter(Boolean);
-  const wordCount = wordsArray.length;
-  const elapsedMinutes = Math.max(0.08, (120 - speakSecondsLeft) / 60);
-  const currentWpm = isRecording ? Math.round(wordCount / elapsedMinutes) : 0;
-  
-  // Filler words detector
-  const fillerRegex = /\b(um|uh|like|you know|actually|basically|sort of|kind of)\b/gi;
-  const detectedFillers = (spokenTranscript.match(fillerRegex) || []).length;
-
-  // High-level academic lexis detector
-  const academicLexisRegex = /\b(paramount|crucial|profound|consequently|sustainable|infrastructure|substantial|mitigate|pivotal|perspective|inevitable|significantly|predominantly|comprehensive)\b/gi;
-  const detectedAcademicWords = Array.from(new Set((spokenTranscript.match(academicLexisRegex) || []).map(w => w.toLowerCase())));
-
   const theme = getCDIELTSThemeClasses(colorScheme);
   const fontSizeClass = getCDIELTSFontSizeClass(zoomLevel);
   const isStandard = colorScheme === 'standard';
@@ -1164,6 +1162,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     setSelectedTopicSetIdx(idx);
     setPart1QuestionIdx(0);
     setPart3QuestionIdx(0);
+    setQuestionRepeatsUsed({});
     setPrepSecondsLeft(60);
     setSpeakSecondsLeft(120);
     setCandidateNotes('');
@@ -1303,7 +1302,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   : 'border-white/25 hover:bg-white/10'
               }`}
               aria-expanded={showOptionsMenu}
-              title="Display Options & Practice Resources"
+              title="Display & Exam Options"
             >
               <Settings className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Options</span>
@@ -1312,7 +1311,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             {showOptionsMenu && (
               <div className="absolute right-0 mt-1.5 w-72 bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans">
                 <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-                  <span className="font-bold text-xs text-[#0F172A]">Display &amp; Practice Options</span>
+                  <span className="font-bold text-xs text-[#0F172A]">Display &amp; Exam Options</span>
                   <button
                     type="button"
                     onClick={() => setShowOptionsMenu(false)}
@@ -1400,55 +1399,17 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   </div>
                 </div>
 
-                {/* Practice Resources */}
+                {/* Strict CD Exam Mock: no sample answers, live metrics,
+                    or question-text toggle mid-exam. Those helps belong
+                    to labelled untimed Practice. */}
                 <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
-                  <div className="font-semibold text-[#475569]">Practice Resources</div>
+                  <div className="font-semibold text-[#475569]">Exam Options</div>
+                  <p className="text-[11px] leading-relaxed text-[#475569]">
+                    Part 1 &amp; 3 questions are spoken only, the examiner repeats a question at
+                    most once, and no live transcript or metrics are shown — as on test day.
+                  </p>
                   <div className="grid grid-cols-1 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowOptionsMenu(false);
-                        setPracticeGuideTab(
-                          stage === 'part3' ? 'part3' : stage === 'part2_prep' || stage === 'part2_speak' ? 'part2' : 'part1'
-                        );
-                        setShowPracticeGuideModal(true);
-                      }}
-                      className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center gap-2 cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5 text-[#0066CC]" />
-                      <span>Band 8 Sample Answers &amp; Vocabulary</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowLiveMetrics((v) => !v);
-                      }}
-                      className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
-                    >
-                      <span>Live Speech Metrics (WPM / Fillers)</span>
-                      <span className={`font-bold ${showLiveMetrics ? 'text-[#0066CC]' : 'text-slate-400'}`}>
-                        {showLiveMetrics ? 'ON' : 'OFF'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHidePromptText((v) => !v);
-                      }}
-                      className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        {hidePromptText ? <EyeOff className="w-3.5 h-3.5 text-[#0066CC]" /> : <Eye className="w-3.5 h-3.5 text-slate-500" />}
-                        <span>Audio-Only Questions (Part 1 &amp; 3)</span>
-                      </span>
-                      <span className={`font-bold ${hidePromptText ? 'text-[#0066CC]' : 'text-slate-400'}`}>
-                        {hidePromptText ? 'ON' : 'OFF'}
-                      </span>
-                    </button>
-
-                    {onOpenPracticeLabs && (
+                    {onOpenPracticeLabs && (stage === 'intro' || stage === 'result') && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1464,23 +1425,30 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     )}
                   </div>
 
-                  {/* Speaking Topic Set Selector */}
+                  {/* Speaking Topic Set: locked once the interview starts */}
                   <div className="pt-1 space-y-1">
                     <label className="block font-semibold text-[#475569]" htmlFor="speaking-topic-set-select">
-                      Practice Speaking Set
+                      Speaking Topic Set
                     </label>
-                    <select
-                      id="speaking-topic-set-select"
-                      value={selectedTopicSetIdx}
-                      onChange={(e) => handleSwitchTopicSet(parseInt(e.target.value, 10))}
-                      className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
-                    >
-                      {SPEAKING_TEST_SETS.map((s, idx) => (
-                        <option key={s.id} value={idx}>
-                          {s.title}
-                        </option>
-                      ))}
-                    </select>
+                    {stage === 'intro' || stage === 'result' ? (
+                      <select
+                        id="speaking-topic-set-select"
+                        value={selectedTopicSetIdx}
+                        onChange={(e) => handleSwitchTopicSet(parseInt(e.target.value, 10))}
+                        className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                      >
+                        {SPEAKING_TEST_SETS.map((s, idx) => (
+                          <option key={s.id} value={idx}>
+                            {s.title}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-[11px] leading-relaxed text-[#475569]" data-testid="speaking-topic-set-locked">
+                        {activeSet.title} — locked for this CD Exam Mock attempt. Exit and start a
+                        new attempt to change set; abandoning records no strict attempt.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1703,7 +1671,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
               <div className="pt-1 flex items-center justify-between flex-wrap gap-3">
                 <span className="text-xs opacity-70">
-                  Tip: Sample Band 8 answers &amp; vocabulary are available inside <strong>Options</strong>.
+                  Strict CD Exam Mock: spoken-only Part 1 &amp; 3 questions, one examiner repeat per question, no live transcript.
                 </span>
                 <button
                   type="button"
@@ -1711,6 +1679,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     setElapsedSessionSec(0);
                     setPart1QuestionIdx(0);
                     setPart3QuestionIdx(0);
+                    setQuestionRepeatsUsed({});
                     setStage('part1');
                     soundManager.playSuccess();
                     speakPrompt(part1Questions[0]);
@@ -1764,7 +1733,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() => speakPrompt(part1Questions[part1QuestionIdx])}
+                    data-testid="speaking-question-repeat-btn"
+                    disabled={isExaminerSpeaking || !canRepeatCurrentQuestion}
+                    onClick={() => handleRepeatQuestion(part1Questions[part1QuestionIdx])}
                     className={`px-2.5 py-1 rounded border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard
                         ? 'bg-white border-[#CBD5E1] hover:bg-[#F1F5F9] text-[#1E293B]'
@@ -1772,7 +1743,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     }`}
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>Repeat Question</span>
+                    <span>{canRepeatCurrentQuestion ? 'Ask Examiner to Repeat (once)' : 'Question Already Repeated Once'}</span>
                   </button>
                 </div>
               </div>
@@ -1791,12 +1762,11 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       Part 1 · Question {part1QuestionIdx + 1} of {part1Questions.length}
                     </div>
                     <h2 className="text-base sm:text-lg font-bold mt-1 leading-snug">
-                      {hidePromptText ? (
+                      {!shouldShowSpeakingQuestionText(1) && (
                         <span className="italic font-normal opacity-75">
-                          Audio-only mode active — click &ldquo;Repeat Question&rdquo; to hear the examiner again.
+                          Listen to the examiner’s question and answer aloud — spoken only, no
+                          captions, as on test day.
                         </span>
-                      ) : (
-                        `"${part1Questions[part1QuestionIdx]}"`
                       )}
                     </h2>
                   </div>
@@ -1866,40 +1836,18 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     <audio data-testid="speaking-part1-audio" src={audioUrl} controls className="w-full h-8" />
                   )}
 
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold opacity-75">
-                      Spoken Response Transcript (auto-captured; typed edits are unscored)
-                    </label>
-                    <textarea
-                      aria-label="Part 1 Spoken Transcript"
-                      value={spokenTranscript}
-                      onChange={(e) => handleManualTranscriptEdit(e.target.value)}
-                      placeholder="Speak naturally into your microphone for 20–30 seconds..."
-                      rows={3}
-                      className={`w-full p-3 border text-xs sm:text-sm leading-relaxed outline-none focus:border-[#0066CC] select-text ${
-                        isStandard
-                          ? 'bg-white text-[#111827] border-[#CBD5E1]'
-                          : `${theme.inputBg} ${theme.border}`
-                      }`}
-                    />
-                  </div>
-
-                  {showLiveMetrics && (
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-current/10 text-xs">
-                      <div className="p-2 border border-current/15 bg-white/60">
-                        <div className="text-[10px] uppercase opacity-70">Words</div>
-                        <div className="font-bold tabular-nums">{wordCount}</div>
-                      </div>
-                      <div className="p-2 border border-current/15 bg-white/60">
-                        <div className="text-[10px] uppercase opacity-70">Fillers</div>
-                        <div className="font-bold tabular-nums">{detectedFillers}</div>
-                      </div>
-                      <div className="p-2 border border-current/15 bg-white/60">
-                        <div className="text-[10px] uppercase opacity-70">C1 Lexis</div>
-                        <div className="font-bold tabular-nums">{detectedAcademicWords.length}</div>
-                      </div>
+                  <div className="space-y-1" data-testid="speaking-live-capture-status">
+                    <div className="block text-[11px] font-semibold opacity-75">
+                      Recording Status (No Live Transcript in CD Exam Mock · Typed Speech Disabled)
                     </div>
-                  )}
+                    <p className="text-xs italic opacity-70">
+                      {showLiveTranscript
+                        ? spokenTranscript
+                        : isRecording
+                        ? 'Recording your spoken answer — no live transcript is shown in the exam, as on test day.'
+                        : 'Your spoken answer is captured by microphone only.'}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2184,41 +2132,20 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   {audioUrl && capturedAudioStage === 'part2_speak' && (
                     <audio data-testid="speaking-part2-audio" src={audioUrl} controls className="w-full h-8" />
                   )}
+                </div>
 
-                  {showLiveMetrics && (
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-current/10 text-xs">
-                      <div className="p-2 border border-current/15 bg-white/60">
-                        <div className="text-[10px] uppercase opacity-70">Speech Rate</div>
-                        <div className="font-bold tabular-nums">{currentWpm > 0 ? `${currentWpm} WPM` : '—'}</div>
-                      </div>
-                      <div className="p-2 border border-current/15 bg-white/60">
-                        <div className="text-[10px] uppercase opacity-70">Fillers</div>
-                        <div className="font-bold tabular-nums">{detectedFillers}</div>
-                      </div>
-                      <div className="p-2 border border-current/15 bg-white/60">
-                        <div className="text-[10px] uppercase opacity-70">C1 Lexis</div>
-                        <div className="font-bold tabular-nums">{detectedAcademicWords.length}</div>
-                      </div>
+                <div className="space-y-1" data-testid="speaking-live-capture-status">
+                    <div className="block text-[11px] font-semibold opacity-75">
+                      Recording Status (No Live Transcript in CD Exam Mock · Typed Speech Disabled)
                     </div>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold opacity-75">
-                    Captured Speech Transcript
-                  </label>
-                  <textarea
-                    value={spokenTranscript}
-                    onChange={(e) => handleManualTranscriptEdit(e.target.value)}
-                    placeholder="Your spoken words appear here automatically while recording (or type/edit response notes)..."
-                    rows={4}
-                    className={`w-full p-3 border text-xs sm:text-sm leading-relaxed outline-none focus:border-[#0066CC] select-text ${
-                      isStandard
-                        ? 'bg-white text-[#111827] border-[#CBD5E1]'
-                        : `${theme.inputBg} ${theme.border}`
-                    }`}
-                  />
-                </div>
+                    <p className="text-xs italic opacity-70">
+                      {showLiveTranscript
+                        ? spokenTranscript
+                        : isRecording
+                        ? 'Recording your spoken answer — no live transcript is shown in the exam, as on test day.'
+                        : 'Your spoken answer is captured by microphone only.'}
+                    </p>
+                  </div>
               </div>
             </div>
           )}
@@ -2259,7 +2186,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() => speakPrompt(part3Questions[part3QuestionIdx])}
+                    data-testid="speaking-question-repeat-btn"
+                    disabled={isExaminerSpeaking || !canRepeatCurrentQuestion}
+                    onClick={() => handleRepeatQuestion(part3Questions[part3QuestionIdx])}
                     className={`px-2.5 py-1 rounded border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard
                         ? 'bg-white border-[#CBD5E1] hover:bg-[#F1F5F9] text-[#1E293B]'
@@ -2267,7 +2196,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     }`}
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>Repeat Question</span>
+                    <span>{canRepeatCurrentQuestion ? 'Ask Examiner to Repeat (once)' : 'Question Already Repeated Once'}</span>
                   </button>
                 </div>
               </div>
@@ -2285,12 +2214,11 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     Part 3 · Discussion Question {part3QuestionIdx + 1} of {part3Questions.length}
                   </div>
                   <h2 className="text-base sm:text-lg font-bold mt-1 leading-snug">
-                    {hidePromptText ? (
+                    {!shouldShowSpeakingQuestionText(3) && (
                       <span className="italic font-normal opacity-75">
-                        Audio-only mode active — click &ldquo;Repeat Question&rdquo; to hear the examiner again.
+                        Listen to the examiner’s discussion question and answer aloud — spoken
+                        only, no captions, as on test day.
                       </span>
-                    ) : (
-                      `"${part3Questions[part3QuestionIdx]}"`
                     )}
                   </h2>
                 </div>
@@ -2358,23 +2286,17 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     <audio data-testid="speaking-part3-audio" src={audioUrl} controls className="w-full h-8" />
                   )}
 
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold opacity-75">
-                      Part 3 Spoken Transcript
-                    </label>
-                    <textarea
-                      aria-label="Part 3 Spoken Transcript"
-                      data-testid="speaking-part3-transcript"
-                      value={spokenTranscript}
-                      onChange={(e) => handleManualTranscriptEdit(e.target.value)}
-                      placeholder="Develop your argument with concrete examples and balanced perspectives..."
-                      rows={3}
-                      className={`w-full p-3 border text-xs sm:text-sm leading-relaxed outline-none focus:border-[#0066CC] select-text ${
-                        isStandard
-                          ? 'bg-white text-[#111827] border-[#CBD5E1]'
-                          : `${theme.inputBg} ${theme.border}`
-                      }`}
-                    />
+                  <div className="space-y-1" data-testid="speaking-live-capture-status">
+                    <div className="block text-[11px] font-semibold opacity-75">
+                      Recording Status (No Live Transcript in CD Exam Mock · Typed Speech Disabled)
+                    </div>
+                    <p className="text-xs italic opacity-70">
+                      {showLiveTranscript
+                        ? spokenTranscript
+                        : isRecording
+                        ? 'Recording your spoken answer — no live transcript is shown in the exam, as on test day.'
+                        : 'Your spoken answer is captured by microphone only.'}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -2930,7 +2852,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                 <strong>Part 3 (4–5 minutes):</strong> Two-way abstract discussion linked to your Part 2 topic. Develop ideas with reasons, comparisons, and examples.
               </p>
               <p>
-                <strong>Practice Mode Aids:</strong> Open <strong>Options</strong> at any time for Band 8 sample answers, high-band vocabulary, Audio-Only question mode, or live WPM/filler tracking.
+                <strong>Strict CD Exam Mock:</strong> Part 1 &amp; 3 questions are spoken only (the examiner repeats a question at most once), no live transcript or metrics are shown, and sample answers belong to labelled untimed Practice — as on test day.
               </p>
             </div>
             <div className="pt-2 flex justify-end">
@@ -2940,125 +2862,6 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                 className="px-4 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold rounded cursor-pointer"
               >
                 Close Instructions
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ================= PRACTICE GUIDE: BAND 8 SAMPLE ANSWERS & VOCABULARY MODAL ================= */}
-      {showPracticeGuideModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111827] border border-[#CBD5E1] rounded-lg max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4 shadow-2xl font-sans">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-              <div>
-                <h2 className="text-base font-bold text-[#0F172A]">
-                  Speaking Practice Guide · Band 8 Sample Responses
-                </h2>
-                <p className="text-xs text-[#64748B] mt-0.5">{activeSet.title}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  stopSpeech();
-                  setShowPracticeGuideModal(false);
-                }}
-                className="p-1 hover:bg-slate-100 rounded cursor-pointer"
-                aria-label="Close practice guide"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-3 bg-slate-50 border border-[#CBD5E1] rounded text-xs text-[#334155]">
-              <strong>Practice Resource:</strong> Sample answers and vocabulary lists are tucked inside Options so the active exam screen stays authentic to real Video-Call Speaking tests.
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {(
-                [
-                  { id: 'part1', label: 'Part 1 Model' },
-                  { id: 'part2', label: 'Part 2 Cue Card Model' },
-                  { id: 'part3', label: 'Part 3 Model' }
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setPracticeGuideTab(tab.id)}
-                  className={`px-3 py-1.5 rounded border text-xs font-semibold cursor-pointer ${
-                    practiceGuideTab === tab.id
-                      ? 'bg-[#1E293B] text-white border-[#1E293B]'
-                      : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-3 text-xs sm:text-sm">
-              <div className="p-4 bg-[#F8FAFC] border border-[#CBD5E1] rounded leading-relaxed text-[#0F172A]">
-                {practiceGuideTab === 'part1'
-                  ? activeSet.practiceGuide.part1Model
-                  : practiceGuideTab === 'part2'
-                  ? activeSet.practiceGuide.part2Model
-                  : activeSet.practiceGuide.part3Model}
-              </div>
-
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const text =
-                      practiceGuideTab === 'part1'
-                        ? activeSet.practiceGuide.part1Model
-                        : practiceGuideTab === 'part2'
-                        ? activeSet.practiceGuide.part2Model
-                        : activeSet.practiceGuide.part3Model;
-                    speakPrompt(text.replace(/"/g, ''));
-                  }}
-                  className="px-3 py-1.5 rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer text-[#1E293B]"
-                >
-                  <Volume2 className="w-3.5 h-3.5 text-[#0066CC]" />
-                  <span>Listen to Model Answer</span>
-                </button>
-                <span className="text-[11px] text-[#64748B]">
-                  Spoken by {examinerDisplayName}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white border border-[#CBD5E1] rounded space-y-2">
-                <div className="text-xs font-bold uppercase text-[#475569]">
-                  High-Band Collocations &amp; Discourse Vocabulary
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeSet.practiceGuide.keyVocabulary.map((phrase) => (
-                    <span
-                      key={phrase}
-                      className="px-2.5 py-1 rounded border border-[#CBD5E1] bg-[#F8FAFC] text-xs text-[#0F172A] font-medium"
-                    >
-                      {phrase}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded text-xs text-amber-950">
-                <strong>Examiner Tip:</strong> {activeSet.practiceGuide.examinerTip}
-              </div>
-            </div>
-
-            <div className="pt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  stopSpeech();
-                  setShowPracticeGuideModal(false);
-                }}
-                className="px-4 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold rounded cursor-pointer"
-              >
-                Close Practice Guide
               </button>
             </div>
           </div>

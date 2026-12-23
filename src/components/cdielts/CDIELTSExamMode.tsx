@@ -96,6 +96,15 @@ import { deriveActiveReadingHeading, extractActiveReadingPassage } from '../../u
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { CDIELTSListeningSheet } from './CDIELTSListeningSheet';
 import { CDIELTSReadingSheet } from './CDIELTSReadingSheet';
+import {
+  canAccessPracticeHelp,
+  createSkillTimeLedger,
+  isSampleOrModelText,
+  resolveExamRoomMode,
+  switchSkillTime,
+  type ExamRoomMode,
+  type SkillTimeLedger
+} from '../../utils/examIntegrity';
 
 interface NoteItem {
   id: string;
@@ -105,6 +114,13 @@ interface NoteItem {
 }
 
 interface CDIELTSExamModeProps {
+  /**
+   * Explicit room mode. 'cd_exam' (default, fail-closed) is the strict
+   * CD Exam Mock Test: no transcript/answer key/model essay/strategy
+   * guide mid-exam and the paper is locked once the attempt starts.
+   * 'practice' is the labelled untimed mode where those helps belong.
+   */
+  mode?: ExamRoomMode;
   onExit: () => void;
   onShowToast: (msg: string) => void;
   candidateName?: string;
@@ -124,6 +140,7 @@ export type ZoomLevel = '100%' | '125%' | '150%';
 export type ListeningAudioPhase = 'pre_read' | 'playing' | 'section_check' | 'end_of_test_buffer' | 'completed';
 
 export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
+  mode: modeProp,
   onExit,
   onShowToast,
   candidateName: propCandidateName,
@@ -137,6 +154,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   onOpenSecondaryMode,
   onOpenAiPilots
 }) => {
+  const examMode = resolveExamRoomMode(modeProp);
+  const isStrictExam = examMode === 'cd_exam';
   const activeUser = getCurrentUser();
   const candidateName = propCandidateName || activeUser?.name || 'Candidate Student';
   const candidateId = propCandidateId || (activeUser?.id ? activeUser.id.slice(-6).toUpperCase() : '482910');
@@ -224,6 +243,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   const [isAudioNetworkStalled, setIsAudioNetworkStalled] = useState<boolean>(false);
   const endTimeRef = useRef<number>(Date.now() + initialTimerSec * 1000);
   const hasSubmittedRef = useRef<boolean>(false);
+  // Per-skill remaining-time ledger: switching module tabs must never
+  // reset a skill's clock while its answers are retained.
+  const skillTimeLedgerRef = useRef<SkillTimeLedger | null>(null);
 
   // Audio Playback & Live Stream State
   const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false);
@@ -292,6 +314,15 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
   // Post-Test Diagnostic Report State
   const [submittedResults, setSubmittedResults] = useState<any | null>(null);
+
+  // Practice helps (transcript / answer key / model essay / Barnaby guide)
+  // are unreachable mid-exam in strict CD Exam Mock; they belong to
+  // labelled Practice or post-submit review only.
+  const practiceHelpAllowed = canAccessPracticeHelp(examMode, Boolean(submittedResults));
+  const openPracticeModal = (modal: 'transcript' | 'reading_guide' | 'writing_model') => {
+    if (!practiceHelpAllowed) return;
+    setActivePracticeModal(modal);
+  };
 
   // Hydrate Listening Audio State from IndexedDB on mount (prevents audio track restart on refresh)
   useEffect(() => {
@@ -744,35 +775,58 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     }
   }, [onShowToast]);
 
+  // Bank the current skill's remaining time and restore the target
+  // skill's banked time (never a fresh clock with answers retained).
+  const bankAndRestoreSkillTime = useCallback(
+    (fromSkill: 'listening' | 'reading' | 'writing', toSkill: 'listening' | 'reading' | 'writing', toCapSec?: number) => {
+      if (!skillTimeLedgerRef.current) {
+        skillTimeLedgerRef.current = createSkillTimeLedger({
+          listening: getCDIELTSSkillDurationSec('listening', currentExamAudioDurations),
+          reading: getCDIELTSSkillDurationSec('reading'),
+          writing: getCDIELTSSkillDurationSec('writing')
+        });
+      }
+      const liveRemaining = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+      const { ledger, remainingSec } = switchSkillTime(
+        skillTimeLedgerRef.current,
+        fromSkill,
+        liveRemaining,
+        toSkill,
+        toCapSec
+      );
+      skillTimeLedgerRef.current = ledger;
+      setTimeRemainingSec(remainingSec);
+      endTimeRef.current = Date.now() + remainingSec * 1000;
+      return remainingSec;
+    },
+    [currentExamAudioDurations]
+  );
+
   // Module Progression Handlers
   const handleProceedToReading = useCallback(() => {
     stopSpeech();
     audioService.stop();
     setIsAudioPlaying(false);
+    bankAndRestoreSkillTime('listening', 'reading', getCDIELTSSkillDurationSec('reading'));
     setActiveSkill('reading');
     setActiveQuestionIdx(0);
     setViewedReadingPart(1);
     setMobilePane('left');
-    const readingDur = getCDIELTSSkillDurationSec('reading');
-    setTimeRemainingSec(readingDur);
-    endTimeRef.current = Date.now() + readingDur * 1000;
     soundManager.playSuccess();
     onShowToast('Listening complete! Commencing 60-minute Academic Reading module.');
-  }, [onShowToast]);
+  }, [onShowToast, bankAndRestoreSkillTime]);
 
   const handleProceedToWriting = useCallback(() => {
     stopSpeech();
     audioService.stop();
     setIsAudioPlaying(false);
+    bankAndRestoreSkillTime('reading', 'writing', getCDIELTSSkillDurationSec('writing'));
     setActiveSkill('writing');
     setActiveWritingTask(1);
     setMobilePane('left');
-    const writingDur = getCDIELTSSkillDurationSec('writing');
-    setTimeRemainingSec(writingDur);
-    endTimeRef.current = Date.now() + writingDur * 1000;
     soundManager.playSuccess();
     onShowToast('Reading complete! Commencing 60-minute Academic Writing module.');
-  }, [onShowToast]);
+  }, [onShowToast, bankAndRestoreSkillTime]);
 
   // Mobile Pane Switcher — on small screens both panes stay visible (stacked split),
   // so these buttons are "jump to" shortcuts that scroll to the chosen pane.
@@ -794,12 +848,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       setIsAudioPlaying(false);
       setListeningAudioError(null);
     }
-    setActiveSkill(skill);
-    setActiveQuestionIdx(0);
-    if (skill === 'reading') {
-      setViewedReadingPart(1);
-    }
-    setMobilePane('left');
+    // Restore the target skill's banked remaining time; a tab switch
+    // never grants a fresh clock while answers are retained.
     if (skill === 'listening') {
       const synced = calculateSynchronizedListeningRemainingSec({
         section: listeningSection,
@@ -808,16 +858,19 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         audioPlaybackSec,
         sectionAudioDurations: currentExamAudioDurations
       });
-      setTimeRemainingSec(synced);
-      endTimeRef.current = Date.now() + synced * 1000;
+      bankAndRestoreSkillTime(activeSkill, skill, synced);
     } else {
-      const dur = getCDIELTSSkillDurationSec(skill);
-      setTimeRemainingSec(dur);
-      endTimeRef.current = Date.now() + dur * 1000;
+      bankAndRestoreSkillTime(activeSkill, skill, getCDIELTSSkillDurationSec(skill));
     }
+    setActiveSkill(skill);
+    setActiveQuestionIdx(0);
+    if (skill === 'reading') {
+      setViewedReadingPart(1);
+    }
+    setMobilePane('left');
     soundManager.playBeep(600, 0.03);
     onShowToast(`Active Module: IELTS ${skill.toUpperCase()}`);
-  }, [activeSkill, listeningSection, listeningPhase, phaseCountdownSec, audioPlaybackSec, onShowToast, currentExamAudioDurations]);
+  }, [activeSkill, listeningSection, listeningPhase, phaseCountdownSec, audioPlaybackSec, onShowToast, currentExamAudioDurations, bankAndRestoreSkillTime]);
 
   // Cleanup audio when switching or unmounting
   useEffect(() => {
@@ -1411,9 +1464,24 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       currentSet.task1Prompt ||
       'Summarise the main features of the statistical chart and make comparisons where relevant. Write at least 150 words.';
 
+    // Sample/model text must never be scored or recorded as the
+    // candidate's own work, however it reached the editor.
+    const task1IsSampleText = isSampleOrModelText(task1Essay, [
+      currentSet.task1Model,
+      currentSet.modelEssay
+    ]);
+    const task2IsSampleText = isSampleOrModelText(task2Essay, [
+      currentSet.modelEssay,
+      currentSet.task1Model
+    ]);
+    if (task1IsSampleText || task2IsSampleText) {
+      onShowToast(
+        'Sample/model text was detected in the Writing editor and excluded from scoring — it is not recorded as your work.'
+      );
+    }
     const writingEvaluation = evaluateCDIELTSWritingSuite(
-      task1Essay,
-      task2Essay,
+      task1IsSampleText ? '' : task1Essay,
+      task2IsSampleText ? '' : task2Essay,
       resolvedTask1Prompt,
       currentSet.writingPrompt,
       {
@@ -1449,6 +1517,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       task1BulletPoints,
       task1ModelCandidate: currentSet.task1Model,
       task2ModelCandidate: currentSet.modelEssay,
+      sampleTextExcluded: { task1: task1IsSampleText, task2: task2IsSampleText },
       writingEvaluation,
       examType: 'partial_lrw' as const,
       completedSkills: {
@@ -1567,6 +1636,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         onRetake={() => {
           hasSubmittedRef.current = false;
           clearListeningAudioState();
+          skillTimeLedgerRef.current = null;
+          setTask1Essay('');
+          setTask2Essay('');
           setSubmittedResults(null);
           const retakeDur = getCDIELTSSkillDurationSec(activeSkill, currentExamAudioDurations);
           setTimeRemainingSec(retakeDur);
@@ -1947,9 +2019,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       </select>
                     </div>
 
-                    {/* Practice Aids */}
+                    {/* Practice aids exist only in labelled Practice mode.
+                        In strict CD Exam Mock this section holds exam-safe
+                        controls only (sound check, notes). */}
                     <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
-                      <div className="font-semibold text-[#475569]">Practice Resources</div>
+                      <div className="font-semibold text-[#475569]">
+                        {practiceHelpAllowed ? 'Practice Resources (Practice mode)' : 'Exam Options'}
+                      </div>
                       <div className="grid grid-cols-1 gap-1.5">
                         {activeSkill === 'listening' ? (
                           <>
@@ -1968,11 +2044,12 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                               </span>
                             </button>
 
+                            {practiceHelpAllowed && (
                             <button
                               type="button"
                               onClick={() => {
                                 setShowListeningOptionsMenu(false);
-                                setActivePracticeModal('transcript');
+                                openPracticeModal('transcript');
                               }}
                               className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
                             >
@@ -1981,13 +2058,15 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                                 <span>Audio Transcript (Part {viewedListeningPart})</span>
                               </span>
                             </button>
+                            )}
                           </>
                         ) : activeSkill === 'reading' ? (
+                          practiceHelpAllowed ? (
                           <button
                             type="button"
                             onClick={() => {
                               setShowListeningOptionsMenu(false);
-                              setActivePracticeModal('reading_guide');
+                              openPracticeModal('reading_guide');
                             }}
                             className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
                           >
@@ -1996,12 +2075,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                               <span>Passage Guide &amp; Study Key (Part {viewedReadingPart})</span>
                             </span>
                           </button>
-                        ) : (
+                          ) : null
+                        ) : practiceHelpAllowed ? (
                           <button
                             type="button"
                             onClick={() => {
                               setShowListeningOptionsMenu(false);
-                              setActivePracticeModal('writing_model');
+                              openPracticeModal('writing_model');
                             }}
                             className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
                           >
@@ -2010,7 +2090,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                               <span>Model Response &amp; Guide (Part {activeWritingTask})</span>
                             </span>
                           </button>
-                        )}
+                        ) : null}
 
                         <button
                           type="button"
@@ -2026,7 +2106,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                           </span>
                         </button>
 
-                        {onOpenSecondaryMode && secondaryModeLabel && (
+                        {practiceHelpAllowed && onOpenSecondaryMode && secondaryModeLabel && (
                           <button
                             type="button"
                             onClick={() => {
@@ -2039,7 +2119,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                           </button>
                         )}
 
-                        {onOpenAiPilots && (
+                        {practiceHelpAllowed && onOpenAiPilots && (
                           <button
                             type="button"
                             onClick={() => {
@@ -2053,10 +2133,21 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         )}
                       </div>
 
-                      {!customPilotSet && (
+                      {!customPilotSet && isStrictExam && (
+                        <div className="pt-1 space-y-1.5" data-testid="exam-paper-locked">
+                          <div className="block font-semibold text-[#475569]">Exam Paper (Locked)</div>
+                          <p className="text-[11px] leading-relaxed text-[#475569]">
+                            {currentSet.title} · {currentSet.format || 'Academic'}. The paper and
+                            format are locked for this CD Exam Mock attempt. To change paper, exit
+                            and start a new attempt — abandoning records no strict attempt.
+                          </p>
+                        </div>
+                      )}
+
+                      {!customPilotSet && !isStrictExam && (
                         <div className="pt-1 space-y-1.5">
                           <div className="block font-semibold text-[#475569]">
-                            Practice Test Set
+                            Practice Test Set (Practice mode)
                           </div>
                           <div data-testid="exam-practice-set-select">
                             <MockSetCardsPicker
@@ -2072,7 +2163,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                               }))}
                               onSelect={(nextId) => {
                                 const idx = MOCK_EXAM_SETS.findIndex((s) => s.id === nextId);
-                                if (idx < 0) return;
+                                if (idx < 0 || isStrictExam) return;
+                                // Practice paper switch starts clean: answers,
+                                // essays and flags never carry into a fresh clock.
+                                setUserAnswers({});
+                                setTask1Essay('');
+                                setTask2Essay('');
+                                setFlaggedQuestions(new Set());
+                                skillTimeLedgerRef.current = null;
                                 activePlaybackTokenRef.current += 1;
                                 setListeningAudioError(null);
                                 setSelectedSetIdx(idx);
@@ -2133,8 +2231,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           </div>
         </header>
 
-      {/* Barnaby guide panel — target-band help for the section in progress */}
-      {showBarnabyGuide && (
+      {/* Barnaby guide panel — Practice/post-submit only, never inside strict CD Exam Mock */}
+      {practiceHelpAllowed && showBarnabyGuide && (
         <div className="fixed top-0 right-0 bottom-0 w-full max-w-[340px] z-50 bg-white text-slate-900 shadow-2xl border-l-4 border-amber-400 overflow-y-auto font-sans">
           <div className="sticky top-0 bg-[#0F4C45] text-white px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -3351,8 +3449,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       )}
 
       {/* 10-Minute & 5-Minute Warning Flash Alert Modal */}
-      {/* Practice Mode Resource Modal (Transcripts, Reading Guides & Model Essays) */}
-      {activePracticeModal && (
+      {/* Practice Mode Resource Modal (Transcripts, Reading Guides & Model Essays) —
+          unreachable mid-exam in strict CD Exam Mock */}
+      {practiceHelpAllowed && activePracticeModal && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-white text-slate-900 p-6 border-2 border-slate-900 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-4 shadow-2xl font-sans">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3 font-mono">

@@ -83,11 +83,53 @@ export default defineConfig({
         skipWaiting: true,
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2,webmanifest}'],
+        // Wave 1 speed: precache only the app shell + the five hub page
+        // chunks. Everything else (labs, study-data chunks, heavy vendor
+        // chunks, images) is runtime-cached on first use below, instead of
+        // downloading ~9.6 MiB / 153 entries in the background on first load
+        // and re-precaching changed chunks on every deploy.
+        // (favicon/icons/manifest come from includeAssets above)
+        globPatterns: [
+          'index.html',
+          'assets/index-*.{js,css}',
+          'assets/react-vendor-*.js',
+          'assets/icons-vendor-*.js',
+          'assets/motion-vendor-*.js',
+          'assets/HomeDashboard-*.js',
+          'assets/PracticePage-*.js',
+          'assets/LearnPage-*.js',
+          'assets/ProgressPage-*.js',
+          'assets/ProfilePage-*.js'
+        ],
         globIgnores: ['assets/barnaby/**', 'assets/barnaby-3d/**', 'assets/examiners/**', 'sw.js', 'workbox-*.js'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
+          {
+            // Hashed build assets (labs, data chunks, vendor chunks):
+            // cache on first use. Filenames are content-hashed, so a cached
+            // entry can never go stale for its URL.
+            urlPattern: /\/assets\/[^/]+\.(?:js|css|woff2?)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hashed-build-assets',
+              expiration: { maxEntries: 220, maxAgeSeconds: 60 * 60 * 24 * 60 },
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
+          {
+            // Other images (og, landing art, etc.) on first use. Barnaby /
+            // examiner art has its own rule below and matches first there
+            // only if listed earlier, so keep this generic rule after it in
+            // effect by excluding those paths in the pattern.
+            urlPattern: /\/(?!assets\/(?:barnaby|barnaby-3d|examiners)\/)[^?]+\.(?:png|jpe?g|webp|svg|ico)$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'site-images',
+              expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
           {
             urlPattern: /\/assets\/(barnaby|barnaby-3d|examiners)\/.*/i,
             handler: 'CacheFirst',
@@ -226,55 +268,28 @@ export default defineConfig({
     rollupOptions: {
       maxParallelFileOps: 4,
       output: {
+        // Wave 1 speed: NO catch-all `vendor` chunk, NO study-data manual
+        // chunks, and NO manual chunks for lazy-only libraries. The old
+        // config made the entry statically import a 508 KB vendor chunk,
+        // the 628 KB jsPDF chunk (Rollup/Vite parks the shared
+        // __vitePreload helper inside a manual chunk, so naming a
+        // lazy-only library chunk traps the helper there and the entry
+        // then imports that whole chunk just for the helper — verified
+        // in dist output) and 446 KB of vocab/idiom/practice data.
+        // Only the shell's own libraries are named; firebase/pdf/three/
+        // charts/genai and all study data split naturally per lazy route.
         manualChunks: (id) => {
-          if (id.includes('node_modules')) {
-            if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) {
-              return 'react-vendor';
-            }
-            if (id.includes('three')) {
-              return 'three-vendor';
-            }
-            if (id.includes('firebase')) {
-              return 'firebase-vendor';
-            }
-            if (id.includes('pdfjs-dist')) {
-              return 'pdf-vendor';
-            }
-            if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('canvg')) {
-              return 'pdf-export-vendor';
-            }
-            if (id.includes('@google/genai')) {
-              return 'genai-vendor';
-            }
-            if (id.includes('recharts') || id.includes('d3-')) {
-              return 'charts-vendor';
-            }
-            if (id.includes('lucide-react')) {
-              return 'icons-vendor';
-            }
-            if (id.includes('framer-motion') || id.includes('/motion/')) {
-              return 'motion-vendor';
-            }
-            return 'vendor';
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) {
+            return 'react-vendor';
           }
-          if (id.includes('masterVocabDatabase')) {
-            return 'vocab-master';
+          if (id.includes('lucide-react')) {
+            return 'icons-vendor';
           }
-          if (id.includes('vocabularyData')) {
-            return 'vocab-general';
+          if (id.includes('framer-motion') || id.includes('/motion/')) {
+            return 'motion-vendor';
           }
-          if (id.includes('/data/mockData/') || id.includes('/data/mockExams')) {
-            return 'mock-exams-data';
-          }
-          if (id.includes('practicePapers10to21') || id.includes('volumePrompts10to21')) {
-            return 'practice-10-21-data';
-          }
-          if (id.includes('comprehensiveQuestionBank') || id.includes('expandedModuleQuestionBank') || id.includes('extraComprehensiveQuestions')) {
-            return 'question-bank-data';
-          }
-          if (id.includes('band7to9PhrasesAndIdioms') || id.includes('c1IdiomsAndPhrasesData') || id.includes('collocationsData')) {
-            return 'idioms-phrases-data';
-          }
+          return undefined;
         }
       }
     }

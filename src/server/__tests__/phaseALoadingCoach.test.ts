@@ -20,7 +20,25 @@ describe('Phase A4 — coach timeout, non-blocking loaders, headset test', () =>
   it('no blank full-screen blocking Suspense fallbacks remain in App', () => {
     const app = read('src/App.tsx');
     assert.doesNotMatch(app, /fixed inset-0 z-50 bg-\[#F7F9F8\]/);
-    assert.match(app, /requestIdleCallback/);
+    // Wave 1 speed superseded the Phase A idle-preload of all five hubs:
+    // it competed with the open page. Hover/focus prefetch (with the
+    // saveData/2G guard in prefetchRoute) is the warming mechanism now.
+    assert.doesNotMatch(app, /requestIdleCallback/);
+    const router = read('src/router/useAppRouter.ts');
+    assert.match(router, /export function prefetchRoute/);
+    assert.match(router, /saveData/);
+    const bottomNav = read('src/components/navigation/BottomNav.tsx');
+    assert.match(bottomNav, /onMouseEnter=\{\(\) => prefetchRoute/);
+    assert.match(bottomNav, /onFocus=\{\(\) => prefetchRoute/);
+  });
+
+  it('PageLoader never sits on a silent skeleton forever', () => {
+    const loader = read('src/components/common/LoadingStates.tsx');
+    assert.match(loader, /PAGE_LOADER_SLOW_MS = 13_000/);
+    assert.match(loader, /taking longer than usual/);
+    assert.match(loader, /Check your connection/);
+    assert.match(loader, /window\.location\.reload\(\)/);
+    assert.match(loader, />\s*Retry\s*</);
   });
 
   it('headset test plays a local tone with visible confirmation and hint', () => {

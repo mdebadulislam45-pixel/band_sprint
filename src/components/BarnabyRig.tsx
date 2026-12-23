@@ -27,6 +27,7 @@ import {
 } from '../utils/barnabyPerformanceFlair';
 import type { BarnabyGazeRefValue } from './Barnaby3DCanvas';
 import { BARNABY_AUDIO_RMS_EVENT } from '../utils/barnabyAudioEvents';
+import { BARNABY_POSE_WEBP_SRC } from './barnabyPoseImages';
 
 export type BarnabySpritePose = BarnabyCanonicalPose | 'floating';
 export type BarnabyLocomotion = 'walk' | 'stand' | 'hover';
@@ -60,7 +61,13 @@ type BarnabyPoseKey =
   | 'walk'
   | 'sleep';
 
-const BARNABY_POSE_SRC: Record<BarnabyPoseKey, string> = {
+// Wave 1 speed: poses are 512px WebP (alpha preserved) inlined as
+// base64 data URIs in ./barnabyPoseImages, so they ride the lazy
+// Barnaby chunk. All eight together are ~288 KB raw, vs 7.54 MB for
+// the 1024px PNGs, which stay in public/ as the no-WebP fallback.
+const BARNABY_POSE_SRC: Record<BarnabyPoseKey, string> = BARNABY_POSE_WEBP_SRC;
+
+const BARNABY_POSE_FALLBACK_SRC: Record<BarnabyPoseKey, string> = {
   stand: '/assets/barnaby-3d/stand.png',
   idle: '/assets/barnaby-3d/idle.png',
   think: '/assets/barnaby-3d/think.png',
@@ -71,14 +78,19 @@ const BARNABY_POSE_SRC: Record<BarnabyPoseKey, string> = {
   sleep: '/assets/barnaby-3d/sleep.png',
 };
 
+// Only the two poses Barnaby starts in are preloaded (~72 KB total).
+// Every other pose loads on demand the first time it becomes active
+// (and is then held by the browser/SW runtime cache).
+const BARNABY_PRELOAD_POSES: readonly BarnabyPoseKey[] = ['stand', 'idle'];
+
 let didPreloadBarnabyPoses = false;
 function preloadBarnabyPosesOnce(): void {
   if (didPreloadBarnabyPoses || typeof window === 'undefined') return;
   didPreloadBarnabyPoses = true;
-  (Object.values(BARNABY_POSE_SRC) as string[]).forEach((src) => {
+  BARNABY_PRELOAD_POSES.forEach((pose) => {
     const img = new window.Image();
     img.decoding = 'async';
-    img.src = src;
+    img.src = BARNABY_POSE_SRC[pose];
   });
 }
 
@@ -246,6 +258,7 @@ const POSE_ANATOMY_SPEC: Record<BarnabyPoseKey, PoseAnatomySpec> = {
 
 const BarnabyLayeredPose: React.FC<{
   pose: BarnabyPoseKey;
+  src: string;
   isSleepingState: boolean;
   isHappyTail: boolean;
   isHoverPose: boolean;
@@ -255,6 +268,7 @@ const BarnabyLayeredPose: React.FC<{
   onImageError: () => void;
 }> = ({
   pose,
+  src,
   isSleepingState,
   isHappyTail,
   isHoverPose,
@@ -263,7 +277,6 @@ const BarnabyLayeredPose: React.FC<{
   blinkOverlay,
   onImageError,
 }) => {
-  const src = BARNABY_POSE_SRC[pose];
   const spec = POSE_ANATOMY_SPEC[pose];
 
   const breatheClass = isSleepingState
@@ -820,6 +833,18 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   testId = 'barnaby-vector-rig',
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [usePngFallback, setUsePngFallback] = useState(false);
+  const poseSrc = useCallback(
+    (pose: BarnabyPoseKey) =>
+      usePngFallback ? BARNABY_POSE_FALLBACK_SRC[pose] : BARNABY_POSE_SRC[pose],
+    [usePngFallback]
+  );
+  // WebP failed (old browser / missing file): retry once with the PNG
+  // before giving up to the vector fallback.
+  const handlePoseImageError = useCallback(() => {
+    if (!usePngFallback) setUsePngFallback(true);
+    else setImgFailed(true);
+  }, [usePngFallback]);
   const [savedFlair, setSavedFlair] = useState<BarnabyFlairId>(() => loadSelectedBarnabyFlair());
   const [livePerformanceFlair, setLivePerformanceFlair] = useState<boolean>(() =>
     Boolean(loadActiveBarnabyPerformanceFlair())
@@ -1222,7 +1247,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
             <BarnabyCatFallbackSvg isSleeping={isSleepingState} />
           ) : (
             <img
-              src={BARNABY_POSE_SRC[activePose]}
+              src={poseSrc(activePose)}
               alt={
                 isSleepingState
                   ? "Barnaby, BandSprint's AI IELTS companion (resting in Focus Mode)"
@@ -1230,7 +1255,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
               }
               referrerPolicy="no-referrer"
               draggable={false}
-              onError={() => setImgFailed(true)}
+              onError={handlePoseImageError}
               className="w-full h-full object-contain pointer-events-none select-none barnaby-silhouette-contrast"
             />
           )}
@@ -1312,7 +1337,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
                   {outgoingPose && (
                     <img
                       key={`out-${outgoingPose}`}
-                      src={BARNABY_POSE_SRC[outgoingPose]}
+                      src={poseSrc(outgoingPose)}
                       alt=""
                       aria-hidden="true"
                       referrerPolicy="no-referrer"
@@ -1326,6 +1351,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
                   {/* Active anatomical layered pose (continuous gentle breath/bob + ear + tail + synced blink motion) */}
                   <BarnabyLayeredPose
                     pose={visualPose}
+                    src={poseSrc(visualPose)}
                     isSleepingState={isSleepingVisual}
                     isHappyTail={isCelebratingState || isProudState || isEncouragingState}
                     isHoverPose={visualPose === 'hover'}
@@ -1388,7 +1414,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
                         </span>
                       ) : null
                     }
-                    onImageError={() => setImgFailed(true)}
+                    onImageError={handlePoseImageError}
                   />
                 </>
               )}

@@ -1,5 +1,5 @@
 import { UserProfile } from '../types';
-import { auth, FIREBASE_GOOGLE_OAUTH_CONFIG } from '../lib/firebase';
+import { FIREBASE_GOOGLE_OAUTH_CONFIG } from '../lib/firebaseConfig';
 import firebaseAppletConfig from '../../firebase-applet-config.json';
 import { openDB } from 'idb';
 import {
@@ -714,13 +714,28 @@ export async function loginCandidateWithServer(credentials: {
 export async function validateCurrentServerSession(): Promise<AuthResult> {
   const token = getStoredSessionToken();
 
-  // Wait for Firebase Auth IndexedDB persistence to finish hydrating before checking currentUser
-  try {
-    await auth.authStateReady();
-  } catch {}
+  // Wave 1 speed: only download/initialise the Firebase SDK when there is
+  // a local hint that a session might exist (server token or a cached
+  // active user). A fresh signed-out landing must not pay for the
+  // ~571 KB firebase-vendor chunk. Signed-in behaviour is unchanged:
+  // every real sign-in flow stores a token and/or the active user locally.
+  const cachedActiveUser = getActiveUser();
+  const hasLocalSessionHint = Boolean(
+    token ||
+      (cachedActiveUser && cachedActiveUser.id && cachedActiveUser.id !== 'default_candidate') ||
+      (typeof localStorage !== 'undefined' && localStorage.getItem(ACTIVE_USER_KEY))
+  );
+  let auth: Awaited<typeof import('../lib/firebase')>['auth'] | null = null;
+  if (hasLocalSessionHint) {
+    try {
+      auth = (await import('../lib/firebase')).auth;
+      // Wait for Firebase Auth IndexedDB persistence to finish hydrating before checking currentUser
+      await auth.authStateReady();
+    } catch {}
+  }
 
   // If token is missing, attempt auto-refresh from Firebase Auth current user if available
-  if (!token && auth.currentUser) {
+  if (!token && auth?.currentUser) {
     try {
       const freshIdToken = await auth.currentUser.getIdToken(true);
       if (freshIdToken) {
@@ -760,7 +775,7 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
 
     if (!res.ok || !data?.authenticated || !data?.user) {
       // If server session expired or server restarted, attempt token refresh via Firebase Auth if available
-      if (auth.currentUser) {
+      if (auth?.currentUser) {
         try {
           const freshIdToken = await auth.currentUser.getIdToken(true);
           if (freshIdToken) {

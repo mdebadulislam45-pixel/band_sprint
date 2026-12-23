@@ -8,7 +8,6 @@ import {
   storeSessionToken,
   logoutCandidate
 } from './services/authService';
-import { firebaseSyncService } from './services/firebaseSyncService';
 
 // Router & Common UI
 import { useAppRouter } from './router/useAppRouter';
@@ -196,6 +195,9 @@ function AppContent() {
     isSigningOutRef.current = true;
     try {
       try {
+        // Wave 1 speed: firebaseSyncService (Firebase SDK + study-data
+        // chains) is loaded on demand, not in the signed-out entry chunk.
+        const { firebaseSyncService } = await import('./services/firebaseSyncService');
         await firebaseSyncService.signOut();
       } catch (err) {
         console.warn('[Auth] Firebase sign-out warning:', err);
@@ -436,27 +438,11 @@ function AppContent() {
     };
   }, [syncUserData, navigate, showToast]);
 
-  // Phase A4: warm the main hub chunks during idle time after sign-in so
-  // navigation renders instantly instead of waiting behind a loader.
-  useEffect(() => {
-    if (!isLoggedIn || typeof window === 'undefined') return;
-    const preload = () => {
-      void import('./components/HomeDashboard').catch(() => {});
-      void import('./components/pages/PracticePage').catch(() => {});
-      void import('./components/pages/LearnPage').catch(() => {});
-      void import('./components/pages/ProgressPage').catch(() => {});
-      void import('./components/pages/ProfilePage').catch(() => {});
-    };
-    const ric = (window as any).requestIdleCallback as
-      | ((cb: () => void, opts?: { timeout: number }) => number)
-      | undefined;
-    if (ric) {
-      const id = ric(preload, { timeout: 4000 });
-      return () => (window as any).cancelIdleCallback?.(id);
-    }
-    const t = window.setTimeout(preload, 1500);
-    return () => window.clearTimeout(t);
-  }, [isLoggedIn]);
+  // Wave 1 speed: hub chunks are NOT idle-preloaded after sign-in.
+  // Preloading all five hubs (incl. Progress charts) competed with the
+  // page the student actually opened. Hover/focus prefetch on the nav
+  // (prefetchRoute in router/useAppRouter, with saveData/2G guard) warms
+  // the one hub they are about to open instead.
 
   // Keyboard shortcuts
   useEffect(() => {

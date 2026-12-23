@@ -133,9 +133,15 @@ describe('Phase F — cold start / cache headers', () => {
     const server = read('server.ts');
     assert.match(server, /'\/healthz'/);
     assert.match(server, /res\.setHeader\('Cache-Control', 'no-store'\);\s*\n\s*res\.status\(200\)\.json/);
-    assert.match(server, /normalized\.includes\('\/assets\/'\)/);
-    assert.match(server, /public, max-age=31536000, immutable/);
-    assert.match(server, /endsWith\('\/sw\.js'\)/);
+    // Wave 1: the cache policy moved to src/server/compression.ts, shared
+    // by express.static and the compression middleware; immutable now
+    // requires a hashed/versioned name (unhashed Barnaby art excluded).
+    assert.match(server, /cacheControlForStaticPath/);
+    assert.match(server, /createStaticCompressionMiddleware/);
+    const compression = read('src/server/compression.ts');
+    assert.match(compression, /normalized\.includes\('\/assets\/'\)/);
+    assert.match(compression, /public, max-age=31536000, immutable/);
+    assert.match(compression, /endsWith\('\/sw\.js'\)/);
   });
 });
 

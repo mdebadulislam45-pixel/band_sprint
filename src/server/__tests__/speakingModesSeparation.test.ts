@@ -126,7 +126,10 @@ test('Mode A (SpeakingExamMockMode) enforces Practice Simulation rules, human-ex
   assert.ok(src.includes('SPEAKING_PART2_TALK_SEC'));
   assert.ok(src.includes('part2TalkExpireActionRef.current()'), 'Examiner must automatically stop 2-minute talk');
   assert.ok(src.includes('Time is up (2:00) — stopped by the examiner.'));
-  assert.ok(src.includes('Live Voice Capture (Read-Only · Typed Speech Disabled)'));
+  // Wave 1 strict-exam fix: no live own-transcript/captions mid-exam
+  // (that help belongs to labelled untimed Practice).
+  assert.ok(src.includes('No Live Transcript in CD Exam Mock'));
+  assert.ok(!src.includes('Live Voice Capture (Read-Only'));
 
   // Strict bans: no examiner picker, no cartoon avatar, no typed answers as speech, no retake on scored path, no tips
   assert.ok(!src.includes('ExaminerHumanoidCanvas'), 'Must not render humanoid/cartoon examiner canvas');
