@@ -14,9 +14,7 @@ import { handleGoogleSignInAction } from '../../utils/googleAuth';
 import { GoogleSignInModal } from './GoogleSignInModal';
 
 import {
-  storeSessionToken,
   validateCurrentServerSession,
-  getStoredSessionToken
 } from '../../services/authService';
 import { fetchSubscriptionStatus } from '../../services/billingService';
 
@@ -40,7 +38,6 @@ const ONBOARDING_COMPLETED_KEY = 'ielts_sprint_onboarding_completed_v1';
 export const AuthGate: React.FC<AuthGateProps> = ({ onAuthSuccess, onShowToast }) => {
   const [route, setRoute] = useState<AuthRoute>('splash');
   const [pendingUser, setPendingUser] = useState<UserProfile | null>(null);
-  const [hasCheckedInitial, setHasCheckedInitial] = useState(false);
   const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
 
   // Initial routing decision according to user status & URL callback parameters
@@ -50,6 +47,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({ onAuthSuccess, onShowToast }
     // Check for OAuth / Billing callback URL query parameters
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
+      // Wave 10-3: ?sessionToken= is never accepted (token planting); the
+      // OAuth callback sets the HttpOnly cookie and returns ?authSuccess=.
       const sessionToken = urlParams.get('sessionToken');
       const authSuccess = urlParams.get('authSuccess');
       const authError = urlParams.get('authError');
@@ -75,8 +74,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ onAuthSuccess, onShowToast }
         onShowToast('No payment was taken — everything is free right now.');
       }
 
-      if (sessionToken) {
-        storeSessionToken(sessionToken);
+      if (authSuccess) {
         validateCurrentServerSession().then((res) => {
           if (res.success && res.user) {
             soundManager.playSuccess();
@@ -98,45 +96,25 @@ export const AuthGate: React.FC<AuthGateProps> = ({ onAuthSuccess, onShowToast }
 
     const existingUser = getCurrentUser();
 
-    // Verify session with server if token exists
-    if (getStoredSessionToken()) {
-      validateCurrentServerSession().then((res) => {
-        if (res.success && res.user) {
-          const isPersonalized = localStorage.getItem(`ielts_personalized_${res.user.id}`);
-          if (!isPersonalized) {
-            setPendingUser(res.user);
-            setRoute('personalize');
-          } else {
-            onAuthSuccess(res.user);
-          }
-        } else if (existingUser) {
-          onAuthSuccess(existingUser);
-        } else {
-          setRoute(isFirstVisit ? 'onboarding' : 'welcome');
-        }
-      });
-      return;
-    }
-
-    // Show splash briefly for 750ms to guarantee a smooth, elegant entrance
-    const splashTimer = setTimeout(() => {
-      if (existingUser) {
-        const isPersonalized = localStorage.getItem(`ielts_personalized_${existingUser.id}`);
+    // Verify session with server (HttpOnly cookie and/or in-memory token).
+    // A fresh signed-out visit resolves quickly to onboarding/welcome.
+    validateCurrentServerSession().then((res) => {
+      if (res.success && res.user) {
+        const isPersonalized = localStorage.getItem(`ielts_personalized_${res.user.id}`);
         if (!isPersonalized) {
-          setPendingUser(existingUser);
+          setPendingUser(res.user);
           setRoute('personalize');
         } else {
-          onAuthSuccess(existingUser);
+          onAuthSuccess(res.user);
         }
-      } else if (isFirstVisit) {
-        setRoute('onboarding');
+      } else if (existingUser) {
+        onAuthSuccess(existingUser);
       } else {
-        setRoute('welcome');
+        setRoute(isFirstVisit ? 'onboarding' : 'welcome');
       }
-      setHasCheckedInitial(true);
-    }, 750);
+    });
+    return;
 
-    return () => clearTimeout(splashTimer);
   }, [onAuthSuccess, onShowToast]);
 
   const handleOnboardingComplete = () => {

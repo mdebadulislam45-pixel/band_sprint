@@ -1,187 +1,141 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-        xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9
-        http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
-
-  <!-- Home Dashboard -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://band-sprint.onrender.com/</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>daily</changefreq>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>1.00</priority>
   </url>
-
-  <!-- Practice Hub -->
   <url>
     <loc>https://band-sprint.onrender.com/practice</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-
-  <!-- Practice Labs -->
-  <url>
-    <loc>https://band-sprint.onrender.com/practice/listening</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
+  </url>
+  <url>
+    <loc>https://band-sprint.onrender.com/practice/listening</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/practice/reading</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/practice/writing</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/practice/speaking</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/practice/mock-tests</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/practice/question-bank</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/practice/ai-tools</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.80</priority>
   </url>
-
-  <!-- Learn Hub -->
   <url>
     <loc>https://band-sprint.onrender.com/learn</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/diagnostic</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/study-plan</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/vocabulary</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/phrases</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/idioms</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/collocations</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/grammar</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/spelling</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/shadowing</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/model-answers</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/band-descriptors</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/bangla-guide</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
     <loc>https://band-sprint.onrender.com/learn/beginner-101</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
-
-  <!-- Progress Hub -->
-  <url>
-    <loc>https://band-sprint.onrender.com/progress</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.80</priority>
-  </url>
-  <url>
-    <loc>https://band-sprint.onrender.com/progress/analytics</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.75</priority>
-  </url>
-  <url>
-    <loc>https://band-sprint.onrender.com/progress/history</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.75</priority>
-  </url>
-  <url>
-    <loc>https://band-sprint.onrender.com/progress/calendar</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.75</priority>
-  </url>
-
-  <!-- Profile Hub -->
-  <url>
-    <loc>https://band-sprint.onrender.com/profile</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.70</priority>
-  </url>
-
 </urlset>

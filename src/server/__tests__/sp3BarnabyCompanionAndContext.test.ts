@@ -238,8 +238,9 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
         assert.doesNotMatch(src, /from\s+['"]three['"]|Sprint3DStudio/i);
       }
 
-      // FloatingBarnaby uses GPU translate3d positioning instead of layout-triggering left/top transitions
-      assert.match(floatingSrc, /translate3d\(\$\{Math\.round\(/);
+      // FloatingBarnaby is pure-CSS corner anchored (right/bottom safe-area), no drag transform
+      assert.match(floatingSrc, /env\(safe-area-inset-right/);
+      assert.match(floatingSrc, /drag snap-back/);
       assert.match(floatingSrc, /visibilitychange/);
       assert.match(floatingSrc, /useReducedMotion/);
       // Mobile 360-430px safe responsive drawer sizing
@@ -481,7 +482,8 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
     });
 
     it('preserves SP-1 Bearer token and sends enriched honest context to /api/tutor/chat', async () => {
-      localStorage.setItem('ielts_session_token_v2', 'sp3_test_bearer_token');
+      const { storeSessionToken } = await import('../../services/authService.ts');
+      storeSessionToken('sp3_test_bearer_token');
       let capturedAuth = '';
       let capturedBody: any = null;
 

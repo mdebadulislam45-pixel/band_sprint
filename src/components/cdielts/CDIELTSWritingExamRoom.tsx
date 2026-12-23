@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useExamDialogFocusTrap } from '../../hooks/useExamDialogFocusTrap';
 import {
   Clock,
   AlertTriangle,
@@ -68,7 +69,7 @@ import {
 import { WritingBandDiffStudio } from '../writing/WritingBandDiffStudio';
 import { loadLastLabSetId } from '../../utils/practiceLabDrafts';
 import { resolveWritingDefaultFormat } from '../../utils/trackDefaultSet';
-import { isSampleOrModelText } from '../../utils/examIntegrity';
+import { isSampleOrModelText, remainingSecFromDeadline, resolveExamDeadline } from '../../utils/examIntegrity';
 import {
   auditAndFixSentenceAllErrors,
   normalizeLineByLineCorrections,
@@ -1255,18 +1256,33 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     };
   }, [showOptionsMenu]);
 
-  // 60:00 Countdown Timer (3600 seconds) with 10m and 5m alerts
-  const [timeRemainingSec, setTimeRemainingSec] = useState<number>(() => {
-    const restored = savedDraft?.timeRemainingSec;
-    if (typeof restored === 'number' && Number.isFinite(restored) && restored >= 0 && restored <= 60 * 60) {
-      return Math.floor(restored);
-    }
-    return 60 * 60;
+  // 60:00 absolute deadline: refresh/exit/backgrounding never pauses
+  // the clock. Legacy drafts without deadlineAt migrate once from
+  // their saved remaining time; after that the deadline is absolute.
+  const initialWritingDeadline = resolveExamDeadline({
+    deadlineAt: savedDraft?.deadlineAt ?? null,
+    remainingSec:
+      typeof savedDraft?.timeRemainingSec === 'number' &&
+      savedDraft.timeRemainingSec >= 0 &&
+      savedDraft.timeRemainingSec <= 60 * 60
+        ? savedDraft.timeRemainingSec
+        : null,
+    savedAt: savedDraft?.deadlineAt ? savedDraft?.updatedAt ?? null : null,
+    durationSec: 60 * 60,
+    now: Date.now(),
   });
-  const [isTimerRunning, setIsTimerRunning] = useState<boolean>(() => {
-    const restored = savedDraft?.timeRemainingSec;
-    return !(typeof restored === 'number' && restored <= 0);
-  });
+  const writingDeadlineRef = useRef<number>(initialWritingDeadline.deadlineAt);
+  const [isTimeExpired, setIsTimeExpired] = useState<boolean>(
+    initialWritingDeadline.expired && Boolean(savedDraft?.deadlineAt)
+  );
+  const [timeRemainingSec, setTimeRemainingSec] = useState<number>(
+    initialWritingDeadline.remainingSec
+  );
+  const [isTimerRunning, setIsTimerRunning] = useState<boolean>(
+    !initialWritingDeadline.expired
+  );
+  const executeEvaluationRef = useRef<(task: 1 | 2) => void>(() => {});
+  const expiryHandledRef = useRef(false);
   const [isTimeHidden, setIsTimeHidden] = useState<boolean>(false);
   const [hasShown10mAlert, setHasShown10mAlert] = useState<boolean>(false);
   const [hasShown5mAlert, setHasShown5mAlert] = useState<boolean>(false);
@@ -1280,6 +1296,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
   // Diagnostic Evaluation Modal State
   const [diagnosticResult, setDiagnosticResult] = useState<WritingDiagnosticResult | null>(null);
+  useExamDialogFocusTrap(Boolean(showHelpModal || diagnosticResult || showClearConfirmModal || showSubmitConfirmModal));
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const [rationaleLang, setRationaleLang] = useState<'en' | 'bn'>('en');
   const [diagnosticTab, setDiagnosticTab] = useState<'interactive_review' | 'band8_diff'>('band8_diff');
@@ -1385,6 +1402,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         task1PromptVerified: task1Verified,
         task2PromptVerified: task2Verified,
         timeRemainingSec,
+        deadlineAt: writingDeadlineRef.current,
         updatedAt: nowMs
       });
 
@@ -1546,34 +1564,41 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     soundManager.playBeep(560, 0.03);
   };
 
-  // 60:00 Countdown Timer with 10m and 5m Coach Alerts (stops automatically upon submission)
+  // Deadline countdown with 10m/5m alerts. Expiry locks the editor
+  // and auto-evaluates — never a "please submit" dead end.
   useEffect(() => {
-    if (!isTimerRunning || diagnosticResult) return;
-    const timer = setInterval(() => {
-      setTimeRemainingSec((prev) => {
-        if (prev <= 1) {
+    if (diagnosticResult) return;
+    const tick = () => {
+      const remaining = remainingSecFromDeadline(writingDeadlineRef.current, Date.now());
+      setTimeRemainingSec(remaining);
+      if (remaining <= 0) {
+        if (!expiryHandledRef.current) {
+          expiryHandledRef.current = true;
+          setIsTimeExpired(true);
           setIsTimerRunning(false);
           soundManager.playBeep(440, 0.4);
-          setTimerAlertBanner('TIME EXPIRED: 60:00 Academic Writing duration has concluded. Evaluating your response...');
-          return 0;
+          setTimerAlertBanner('TIME EXPIRED: 60:00 Writing duration has concluded. Answers locked — evaluating your response...');
+          executeEvaluationRef.current(activeTask);
         }
-        const next = prev - 1;
-        if (next === 600 && !hasShown10mAlert) {
-          setHasShown10mAlert(true);
-          setIsTimeHidden(false);
-          soundManager.playBeep(520, 0.2);
-          setTimerAlertBanner('10-MINUTE ALERT: You have 10 minutes remaining. Ensure Task 2 (worth 2/3 of your Writing score) is well-developed.');
-        } else if (next === 300 && !hasShown5mAlert) {
-          setHasShown5mAlert(true);
-          setIsTimeHidden(false);
-          soundManager.playBeep(580, 0.25);
-          setTimerAlertBanner('5-MINUTE ALERT: 5 minutes remaining. Proofread for subject-verb agreement and mechanical linkers.');
-        }
-        return next;
-      });
-    }, 1000);
+        return;
+      }
+      if (remaining <= 600 && !hasShown10mAlert) {
+        setHasShown10mAlert(true);
+        setIsTimeHidden(false);
+        soundManager.playBeep(520, 0.2);
+        setTimerAlertBanner('10-MINUTE ALERT: You have 10 minutes remaining. Ensure Task 2 (worth 2/3 of your Writing score) is well-developed.');
+      } else if (remaining <= 300 && !hasShown5mAlert) {
+        setHasShown5mAlert(true);
+        setIsTimeHidden(false);
+        soundManager.playBeep(580, 0.25);
+        setTimerAlertBanner('5-MINUTE ALERT: 5 minutes remaining. Proofread for subject-verb agreement and mechanical linkers.');
+      }
+    };
+    tick();
+    if (!isTimerRunning && !isTimeExpired) return;
+    const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
-  }, [isTimerRunning, diagnosticResult, hasShown10mAlert, hasShown5mAlert]);
+  }, [isTimerRunning, isTimeExpired, diagnosticResult, hasShown10mAlert, hasShown5mAlert, activeTask]);
 
   // Splitter Dragging Handlers
   const handleSplitterMouseDown = useCallback((e: React.MouseEvent) => {
@@ -1753,7 +1778,13 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           setTopWeakness(syncedLowest, 'writing');
         }
         recordExamAttempt({
+          // Per-task id: evaluating Task 1 then Task 2 in one sitting must
+          // record both; re-evaluating the same task stays idempotent.
+          id: `writing_${writingDeadlineRef.current}_task${taskNum}`,
           examType: 'writing_only',
+          // Single-task diagnostic: labelled as such everywhere downstream
+          // and never promoted to a full Writing band or synced as one.
+          writingTasksCompleted: 1,
           writingBand: mapped.overallBand,
           readingBand: null,
           listeningBand: null,
@@ -1767,7 +1798,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         });
         soundManager.playSuccess();
         onShowToast(
-          `Live AI Examiner evaluated Band ${formatNullableBand(mapped.overallBand)} across all 4 IELTS criteria.`
+          `Task ${taskNum} diagnostic band ${formatNullableBand(mapped.overallBand)} across the 4 criteria. A full Writing band needs both tasks.`
         );
       } else if (mapped.assessmentStatus === 'insufficient_evidence') {
         setGeminiEvalError(mapped.error || mapped.feedbackEn || null);
@@ -1834,6 +1865,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     }
 
     await requestDeepWritingEvaluation(taskToScore, textToEvaluate, precheck);
+  };
+
+  executeEvaluationRef.current = (task) => {
+    void executeEvaluation(task);
   };
 
   // Re-run Live Server-Side Gemini Deep Evaluation on candidate's exact essay
@@ -2006,7 +2041,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                   setDiagnosticResult(null);
                   onExitPilot();
                 }}
-                className="px-2.5 py-0.5 bg-white/10 hover:bg-white/20 text-white border border-white/25 rounded text-[11px] font-medium cursor-pointer shrink-0 whitespace-nowrap"
+                className="min-h-11 px-2.5 py-0.5 bg-white/10 hover:bg-white/20 text-white border border-white/25 rounded text-[11px] font-medium cursor-pointer shrink-0 whitespace-nowrap"
               >
                 Exit Pilot
               </button>
@@ -2023,7 +2058,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 saveDraftToStorage();
                 onExit();
               }}
-              className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
+              className={`min-h-11 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
                 !isHighContrast
                   ? 'border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155]'
                   : 'border-white/25 bg-white/10 hover:bg-white/20 text-current'
@@ -2060,7 +2095,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               <button
                 type="button"
                 onClick={() => setIsTimeHidden(!isTimeHidden)}
-                className="text-[11px] font-medium underline opacity-75 hover:opacity-100 cursor-pointer ml-1"
+                className="min-h-11 text-[11px] font-medium underline opacity-75 hover:opacity-100 cursor-pointer ml-1"
                 title={isTimeHidden ? 'Show countdown timer' : 'Hide countdown timer'}
                 aria-label={isTimeHidden ? 'Show countdown timer' : 'Hide countdown timer'}
               >
@@ -2074,7 +2109,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
             <button
               type="button"
               onClick={() => setShowHelpModal(true)}
-              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+              className={`min-h-11 hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
                 !isHighContrast
                   ? 'border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155]'
                   : 'border-white/25 hover:bg-white/10'
@@ -2089,7 +2124,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               <button
                 type="button"
                 onClick={() => setShowOptionsMenu((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+                className={`min-h-11 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
                   showOptionsMenu
                     ? 'bg-[#1E293B] text-white border-[#1E293B]'
                     : !isHighContrast
@@ -2110,7 +2145,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowOptionsMenu(false)}
-                      className="p-0.5 hover:bg-slate-100 rounded cursor-pointer"
+                      className="min-h-11 p-0.5 hover:bg-slate-100 rounded cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -2125,7 +2160,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                           key={z}
                           type="button"
                           onClick={() => handleSetZoomLevel(z)}
-                          className={`py-1.5 rounded border text-xs font-medium cursor-pointer ${
+                          className={`min-h-11 py-1.5 rounded border text-xs font-medium cursor-pointer ${
                             zoomLevel === z
                               ? 'bg-[#0066CC] text-white border-[#0066CC]'
                               : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
@@ -2147,7 +2182,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                       aria-label="CD-IELTS Display Contrast"
                       value={colorScheme}
                       onChange={(e) => handleSetColorScheme(e.target.value as CDIELTSColorScheme)}
-                      className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                      className="min-h-11 w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
                     >
                       <option value="standard">Black on white (Standard)</option>
                       <option value="black-on-yellow">Black on yellow</option>
@@ -2201,7 +2236,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                           setShowOptionsMenu(false);
                           handleRequestClear();
                         }}
-                        className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
+                        className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
                       >
                         <span>Clear Part {activeTask} Sheet</span>
                         <span className="text-[11px] opacity-65 tabular-nums">{currentWordCount}w</span>
@@ -2216,7 +2251,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               type="button"
               data-testid="writing-finish-btn"
               onClick={handleFinishAndEvaluate}
-              className="px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
+              className="min-h-11 px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
             >
               Finish Test
             </button>
@@ -2259,7 +2294,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           <button
             type="button"
             onClick={() => setTimerAlertBanner(null)}
-            className="px-2.5 py-0.5 rounded bg-slate-950 text-white text-[11px] font-bold cursor-pointer"
+            className="min-h-11 px-2.5 py-0.5 rounded bg-slate-950 text-white text-[11px] font-bold cursor-pointer"
           >
             Acknowledge
           </button>
@@ -2277,7 +2312,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         <button
           type="button"
           onClick={() => setMobilePane('prompt')}
-          className={`flex-1 min-h-[42px] py-2 font-bold border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`min-h-11 flex-1 min-h-[42px] py-2 font-bold border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
             mobilePane === 'prompt'
               ? 'border-[#0066CC] text-[#0066CC] bg-[#EBF3FE]'
               : 'border-transparent opacity-70'
@@ -2288,7 +2323,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         <button
           type="button"
           onClick={() => setMobilePane('editor')}
-          className={`flex-1 min-h-[42px] py-2 font-bold border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`min-h-11 flex-1 min-h-[42px] py-2 font-bold border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
             mobilePane === 'editor'
               ? 'border-[#0066CC] text-[#0066CC] bg-[#EBF3FE]'
               : 'border-transparent opacity-70'
@@ -2663,8 +2698,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           <div className="max-w-[760px] w-full mx-auto flex-1 flex flex-col min-h-[360px] space-y-2.5">
             <textarea
               data-testid="writing-editor-textarea"
+              disabled={isTimeExpired}
               value={currentText}
               onChange={(e) => {
+                if (isTimeExpired) return;
                 const val = e.target.value;
                 if (activeTask === 1) setTask1Text(val);
                 else setTask2Text(val);
@@ -2693,7 +2730,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                   <button
                     type="button"
                     onClick={handleUndoClear}
-                    className="px-2.5 py-0.5 rounded border border-amber-500 bg-amber-50 text-amber-900 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
+                    className="min-h-11 px-2.5 py-0.5 rounded border border-amber-500 bg-amber-50 text-amber-900 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>Undo Clear ({undoBuffer.wordCount} words)</span>
@@ -2780,7 +2817,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               onClick={() => handleSwitchTask(2)}
               aria-label="Next part"
               title="Part 2"
-              className={`w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+              className={`min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                 !isHighContrast
                   ? 'bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]'
                   : cdTheme.accentBtn
@@ -2794,7 +2831,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
       {/* ================= HELP MODAL ================= */}
       {showHelpModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Writing exam help" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="bg-white text-[#111827] p-6 border border-[#CBD5E1] rounded-xl max-w-lg w-full space-y-4 shadow-2xl font-sans">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
               <h2 className="text-base font-bold text-[#0F172A]">
@@ -2803,7 +2840,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="p-1 hover:bg-slate-100 rounded cursor-pointer"
+                className="min-h-11 p-1 hover:bg-slate-100 rounded cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2818,7 +2855,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer"
+                className="min-h-11 px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer"
               >
                 Close Help
               </button>
@@ -2829,7 +2866,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
       {/* ================= 3. 4-CRITERIA EXAMINER DIAGNOSTIC SCORECARD MODAL ================= */}
       {diagnosticResult && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in select-text">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Writing diagnostic result" tabIndex={-1} className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in select-text">
           {diagnosticResult.assessmentStatus === 'insufficient_evidence' ? (
             <div className="w-full max-w-xl bg-white dark:bg-slate-900 border-2 border-rose-500/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col">
               <div className="p-6 bg-gradient-to-r from-rose-950 via-slate-900 to-slate-950 text-white border-b border-rose-500/30 flex items-center justify-between gap-4">
@@ -2848,7 +2885,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 </div>
                 <button
                   onClick={() => setDiagnosticResult(null)}
-                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white cursor-pointer"
+                  className="min-h-11 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white cursor-pointer"
                   title="Close"
                 >
                   <X className="w-5 h-5" />
@@ -2874,7 +2911,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 <div className="flex items-center justify-end gap-3 pt-1">
                   <button
                     onClick={() => setDiagnosticResult(null)}
-                    className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md transition flex items-center gap-2 cursor-pointer"
+                    className="min-h-11 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md transition flex items-center gap-2 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>Return &amp; Continue Writing</span>
@@ -2955,7 +2992,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                   </div>
                   <button
                     onClick={() => setDiagnosticResult(null)}
-                    className="ml-2 p-2 rounded-xl bg-slate-700/70 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                    className="min-h-11 ml-2 p-2 rounded-xl bg-slate-700/70 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
                     title="Return to Essay Editor"
                   >
                     <X className="w-5 h-5" />
@@ -3001,7 +3038,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                       <button
                         type="button"
                         onClick={handleRunGeminiDeepEvaluation}
-                        className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5 shrink-0"
+                        className="min-h-11 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5 shrink-0"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>
@@ -3268,7 +3305,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 <div className="flex items-center gap-1 p-1 bg-[#EEF3F1] dark:bg-[#0B1514] rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/25">
                   <button
                     onClick={() => setDiagnosticTab('band8_diff')}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                    className={`min-h-11 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
                       diagnosticTab === 'band8_diff'
                         ? 'bg-[#0F4C45] text-white'
                         : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
@@ -3279,7 +3316,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                   </button>
                   <button
                     onClick={() => setDiagnosticTab('interactive_review')}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                    className={`min-h-11 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
                       diagnosticTab === 'interactive_review'
                         ? 'bg-[#0F4C45] text-white'
                         : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
@@ -3295,7 +3332,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                   {diagnosticResult.annotations.some((a) => a.category !== 'clean') && (
                     <button
                       onClick={handleApplyAllFixes}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      className="min-h-11 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>
@@ -3308,7 +3345,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                   <button
                     onClick={handleSyncToMistakeVault}
                     disabled={vaultSynced}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                    className={`min-h-11 px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                       vaultSynced
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
                         : 'bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 text-white shadow-xs'
@@ -3359,7 +3396,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                             <span
                               key={ann.id}
                               onClick={() => setSelectedAnnotationId(ann.id)}
-                              className="inline leading-loose text-slate-700 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 rounded px-1 py-0.5 cursor-pointer transition"
+                              className="min-h-11 inline leading-loose text-slate-700 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 rounded px-1 py-0.5 cursor-pointer transition"
                             >
                               {ann.sentence}{' '}
                             </span>
@@ -3380,7 +3417,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                               setSelectedAnnotationId(ann.id);
                               soundManager.playBeep(580, 0.02);
                             }}
-                            className={`inline leading-loose rounded-md px-1.5 py-0.5 cursor-pointer transition font-medium ${highlightStyles} ${
+                            className={`min-h-11 inline leading-loose rounded-md px-1.5 py-0.5 cursor-pointer transition font-medium ${highlightStyles} ${
                               isSelected ? 'ring-2 ring-slate-900 dark:ring-white font-bold' : ''
                             }`}
                           >
@@ -3421,7 +3458,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs shrink-0">
                             <button
                               onClick={() => setRationaleLang('en')}
-                              className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                              className={`min-h-11 px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
                                 rationaleLang === 'en'
                                   ? 'bg-slate-900 dark:bg-blue-600 text-white'
                                   : 'text-slate-600 dark:text-slate-400'
@@ -3431,7 +3468,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                             </button>
                             <button
                               onClick={() => setRationaleLang('bn')}
-                              className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                              className={`min-h-11 px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
                                 rationaleLang === 'bn'
                                   ? 'bg-emerald-700 text-white'
                                   : 'text-slate-600 dark:text-slate-400'
@@ -3461,7 +3498,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                             </div>
                             <button
                               onClick={() => handleApplySingleFix(activeAnnotation)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                              className="min-h-11 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition cursor-pointer flex items-center gap-1 shadow-2xs"
                             >
                               <Check className="w-3 h-3" />
                               <span>Apply Fix to Essay</span>
@@ -3520,7 +3557,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               <button
                 onClick={handleSyncToMistakeVault}
                 disabled={vaultSynced}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                className={`min-h-11 px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                   vaultSynced
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
                     : 'bg-slate-900 dark:bg-slate-800 hover:bg-slate-700 text-white'
@@ -3537,7 +3574,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setDiagnosticResult(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="min-h-11 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Continue Editing Essay
                 </button>
@@ -3546,7 +3583,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     setDiagnosticResult(null);
                     onExit();
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md cursor-pointer"
+                  className="min-h-11 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md cursor-pointer"
                 >
                   Save &amp; Return to Dashboard
                 </button>
@@ -3559,7 +3596,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
       {/* ================= 4. CLEAR CONFIRMATION MODAL (UNDO-PROTECTED) ================= */}
       {showClearConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Clear draft confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
@@ -3580,13 +3617,13 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setShowClearConfirmModal(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="min-h-11 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Keep Writing
               </button>
               <button
                 onClick={handleConfirmClear}
-                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
+                className="min-h-11 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
               >
                 <span>Yes, Clear Text</span>
               </button>
@@ -3597,7 +3634,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
       {/* ================= 5. EXAM SUBMISSION REVIEW MODAL ================= */}
       {showSubmitConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Submit writing confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col">
             {/* Header */}
             <div className="p-5 bg-[#0F4C45] text-white border-b border-[#0B3833] flex items-center justify-between">
@@ -3616,7 +3653,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               </div>
               <button
                 onClick={() => setShowSubmitConfirmModal(false)}
-                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white cursor-pointer"
+                className="min-h-11 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3646,7 +3683,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 {/* Task 1 Card */}
                 <div
                   onClick={() => setEvaluatingTask(1)}
-                  className={`p-4 rounded-2xl border transition-all cursor-pointer ${
+                  className={`min-h-11 p-4 rounded-2xl border transition-all cursor-pointer ${
                     evaluatingTask === 1
                       ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 ring-2 ring-blue-600/20'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/40'
@@ -3658,7 +3695,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                         type="radio"
                         checked={evaluatingTask === 1}
                         onChange={() => setEvaluatingTask(1)}
-                        className="cursor-pointer text-blue-600"
+                        className="min-h-11 cursor-pointer text-blue-600"
                       />
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                         Task 1 ({examFormat === 'Academic' ? 'Report' : 'Letter'})
@@ -3685,7 +3722,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 {/* Task 2 Card */}
                 <div
                   onClick={() => setEvaluatingTask(2)}
-                  className={`p-4 rounded-2xl border transition-all cursor-pointer ${
+                  className={`min-h-11 p-4 rounded-2xl border transition-all cursor-pointer ${
                     evaluatingTask === 2
                       ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 ring-2 ring-blue-600/20'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/40'
@@ -3697,7 +3734,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                         type="radio"
                         checked={evaluatingTask === 2}
                         onChange={() => setEvaluatingTask(2)}
-                        className="cursor-pointer text-blue-600"
+                        className="min-h-11 cursor-pointer text-blue-600"
                       />
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                         Task 2 (Discursive Essay)
@@ -3737,13 +3774,13 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               <div className="flex items-center justify-between gap-3 pt-2">
                 <button
                   onClick={() => setShowSubmitConfirmModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="min-h-11 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Return to Writing
                 </button>
                 <button
                   onClick={() => executeEvaluation(evaluatingTask)}
-                  className="px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-2 active:scale-95"
+                  className="min-h-11 px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-2 active:scale-95"
                 >
                   <span>Confirm &amp; Evaluate Task {evaluatingTask}</span>
                   <ArrowRight className="w-4 h-4 text-[#F4A62A]" />

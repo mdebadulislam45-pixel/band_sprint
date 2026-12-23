@@ -1,7 +1,6 @@
 import { UserProfile } from '../types';
 import { FIREBASE_GOOGLE_OAUTH_CONFIG } from '../lib/firebaseConfig';
 import firebaseAppletConfig from '../../firebase-applet-config.json';
-import { openDB } from 'idb';
 import {
   saveUser,
   getActiveUser,
@@ -150,71 +149,54 @@ export function normalizeBangladeshPhoneClient(rawInput: string): ClientPhoneNor
   };
 }
 
-const DB_NAME = 'bandsprint_auth_db_v1';
-const STORE_NAME = 'auth_store';
-const DB_VERSION = 1;
-
-async function getAuthDB() {
-  try {
-    return await openDB(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
-      },
-    });
-  } catch (err) {
-    return null;
-  }
-}
-
+// Wave 10-3 session hardening: the session token lives in memory only.
+// The HttpOnly SameSite=Lax cookie + GET /api/auth/session is the durable
+// credential; persisting the token in localStorage/IndexedDB negated the
+// HttpOnly protection (any XSS could read it). Legacy persisted copies are
+// purged on load. The in-memory copy still lets same-session fetches and
+// WebSocket first-frame auth attach a Bearer token where they already do.
 let memorySessionToken: string | null = null;
 
+function purgeLegacyPersistedSessionToken(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {}
+  try {
+    if (typeof indexedDB !== 'undefined') {
+      const req = indexedDB.open('bandsprint_auth_db_v1');
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          if (db.objectStoreNames.contains('auth_store')) {
+            db.transaction('auth_store', 'readwrite')
+              .objectStore('auth_store')
+              .delete('sessionToken');
+          }
+          db.close();
+        } catch {}
+      };
+    }
+  } catch {}
+}
+
 if (typeof window !== 'undefined') {
-  getAuthDB().then(async (db) => {
-    if (db) {
-      try {
-        memorySessionToken = await db.get(STORE_NAME, 'sessionToken') || null;
-      } catch {}
-    }
-    if (!memorySessionToken && typeof localStorage !== 'undefined') {
-      memorySessionToken = localStorage.getItem(SESSION_TOKEN_KEY);
-      if (memorySessionToken && db) {
-        await db.put(STORE_NAME, memorySessionToken, 'sessionToken').catch(() => {});
-      }
-    }
-  }).catch(() => {});
+  purgeLegacyPersistedSessionToken();
 }
 
-/**
- * Retrieve current stored session token (IndexedDB with localStorage/memory fallback)
- */
+/** Current in-memory session token (never read from web storage). */
 export function getStoredSessionToken(): string | null {
-  if (memorySessionToken) return memorySessionToken;
-  if (typeof localStorage !== 'undefined') {
-    return localStorage.getItem(SESSION_TOKEN_KEY);
-  }
-  return null;
+  return memorySessionToken;
 }
 
-/**
- * Store session token in IndexedDB and browser storage
- */
+/** Keep the token for this page session only; the cookie persists login. */
 export function storeSessionToken(token: string): void {
   memorySessionToken = token;
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(SESSION_TOKEN_KEY, token);
-  }
-  getAuthDB().then((db) => {
-    if (db) {
-      db.put(STORE_NAME, token, 'sessionToken').catch(() => {});
-    }
-  }).catch(() => {});
+  purgeLegacyPersistedSessionToken();
 }
 
-/**
- * Clear session token and legacy auth markers from IndexedDB and storage
- */
+/** Clear the in-memory token and legacy auth markers. */
 export function clearSessionToken(): void {
   memorySessionToken = null;
   // D-1: session expiry and logout both land here — drop the previous
@@ -226,12 +208,7 @@ export function clearSessionToken(): void {
     localStorage.removeItem(ACTIVE_SUBSCRIPTION_KEY);
     localStorage.removeItem(LEGACY_AUTH_SESSION_KEY);
   }
-  getAuthDB().then((db) => {
-    if (db) {
-      db.delete(STORE_NAME, 'sessionToken').catch(() => {});
-      db.delete(STORE_NAME, 'subscription').catch(() => {});
-    }
-  }).catch(() => {});
+  purgeLegacyPersistedSessionToken();
 }
 
 /**
@@ -757,13 +734,31 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
     }
   }
 
-  // Fallback to local active user if no token
+  // No in-memory token (e.g. after a page reload): the HttpOnly cookie is
+  // the credential, so ask the session endpoint before falling back local.
   if (!token) {
+    try {
+      const res = await fetch('/api/auth/session', {
+        credentials: 'same-origin',
+        signal: AbortSignal.timeout(10_000)
+      });
+      const data = res.ok ? await res.json().catch((): null => null) : null;
+      if (data?.authenticated && data?.user) {
+        const clientUser = syncServerUserToClientProfile(data.user, data.subscription);
+        try {
+          if (typeof localStorage !== 'undefined' && clientUser) {
+            saveUser(clientUser);
+            localStorage.setItem(ACTIVE_USER_KEY, clientUser.id);
+          }
+        } catch {}
+        return { success: true, user: clientUser, subscription: data.subscription };
+      }
+    } catch {}
     const existing = getActiveUser();
     if (existing && existing.id && existing.id !== 'default_candidate') {
       return { success: true, user: existing };
     }
-    return { success: false, error: 'No active session token' };
+    return { success: false, error: 'No active session' };
   }
 
   try {
@@ -838,14 +833,13 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
  */
 export async function logoutCandidate(): Promise<void> {
   const token = getStoredSessionToken();
-  if (token) {
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` }
-      });
-    } catch {}
-  }
+  try {
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined
+    });
+  } catch {}
 
   clearSessionToken();
   if (typeof localStorage !== 'undefined') {

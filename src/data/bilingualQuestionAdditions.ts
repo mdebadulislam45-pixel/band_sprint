@@ -44,7 +44,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Listening',
     topic: 'Education',
     subType: 'Section 3 · Research Methodology Tutorial',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Bilingual Reading Comprehension Study Design',
     banglaHint: 'Section 3-এ দুই শিক্ষার্থী ও টিউটরের একাডেমিক আলোচনায় সিদ্ধান্ত পরিবর্তন, নমুনার সংখ্যা ও গবেষণা পদ্ধতির ত্রুটি চিহ্নিত করতে হবে।',
     prompt:
@@ -136,7 +136,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Reading',
     topic: 'Urbanization',
     subType: 'Matching Headings / Summary Completion',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Sponge Cities: Reimagining Urban Flood Defence',
     banglaHint: 'প্যাসেজের প্রতিটি অনুচ্ছেদের মূল ভাব (Main Idea) এবং নির্দিষ্ট বৈজ্ঞানিক শব্দের সমার্থক শব্দ খুঁজে শূন্যস্থান পূরণ করুন।',
     prompt:
@@ -228,7 +228,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Writing Task 1',
     topic: 'Environment',
     subType: 'Process Diagram (Linear Manufacturing)',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Industrial Recycling of Glass Bottles',
     banglaHint: 'Process Diagram লেখার সময় Present Simple Passive Voice (is sorted, are crushed) এবং ধাপ যুক্ত করার Sequencers (Subsequently, Once sorted) ব্যবহার করুন।',
     prompt:
@@ -292,7 +292,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Education',
     subType: 'Discuss Both Views & Give Opinion',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'University Tuition: Free State Funding vs Student Fees',
     banglaHint: 'Discuss Both Views প্রশ্নে দুটি আলাদা Body Paragraph-এ উভয় পক্ষের যুক্তি বিশ্লেষণ করে Introduction ও Conclusion-এ নিজের স্পষ্ট অবস্থান জানাতে হবে।',
     prompt:
@@ -352,7 +352,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Society & Culture',
     subType: 'Two-Part Direct Question',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Declining Youth Interest in Traditional Heritage & History',
     banglaHint: 'Two-part প্রশ্নের দুটি আলাদা অংশই (কেন হচ্ছে এবং কী করা যায়) দুটি আলাদা Body Paragraph-এ সমানভাবে উত্তর দিতে হবে।',
     prompt:
@@ -386,7 +386,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Speaking Part 1',
     topic: 'Society & Culture',
     subType: 'Part 1 · Daily Routine & Mornings',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Morning Routines & Productivity',
     banglaHint: 'Part 1-এ ২-৩টি স্বাভাবিক ও প্রাসঙ্গিক বাক্যে উত্তর দিন—একটি মূল উত্তর, একটি কারণ এবং একটি সংক্ষিপ্ত উদাহরণ (PEEL-lite)।',
     prompt:
@@ -444,7 +444,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Speaking Part 1',
     topic: 'Urbanization',
     subType: 'Part 1 · Public Parks & Green Spaces',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Neighbourhood Parks & Outdoor Spaces',
     banglaHint: 'নিজের এলাকা সম্পর্কে বলার সময় সংক্ষিপ্ত চিত্রকল্প (sensory details—যেমন trees, jogging track) দিলে Fluency ও Vocabulary উভয়ই উজ্জ্বল হয়।',
     prompt:
@@ -509,7 +509,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Speaking Part 2',
     topic: 'Environment',
     subType: 'Part 2 Cue Card · Place Near Water',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'A Place Near Water You Enjoy Visiting',
     banglaHint: 'জায়গা বিষয়ক Cue Card-এ ইন্দ্রিয়গ্রাহ্য বর্ণনা (দৃশ্য, শব্দ, বাতাস) ও ব্যক্তিগত অনুভূতি যোগ করলে ২ মিনিট বলা সহজ হয়।',
     prompt: 'Describe a natural place near water (a river, lake, or coastline) that you enjoy visiting.',
@@ -579,7 +579,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Speaking Part 3',
     topic: 'Technology',
     subType: 'Part 3 · Abstract Analytical Discussion',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'AI Automation, Creativity & Future Careers',
     banglaHint: 'Part 3-এ ব্যক্তিগত গল্প না বলে সমাজ ও অর্থনীতির বৃহত্তর প্রেক্ষাপটে OREC (Opinion–Reason–Example–Contrast) কাঠামোয় উত্তর দিন।',
     prompt:
@@ -635,7 +635,7 @@ export const BILINGUAL_QUESTION_BANK_ADDITIONS: QuestionBankItem[] = [
     module: 'Speaking Part 3',
     topic: 'Health',
     subType: 'Part 3 · Society, Stress & Wellness',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Preventive Healthcare & Modern Work Stress',
     banglaHint: 'স্বাস্থ্য ও জীবনধারা সংক্রান্ত Part 3 প্রশ্নে ব্যক্তি ও রাষ্ট্রের যৌথ দায়িত্ব স্পষ্টভাবে আলাদা করে দেখান।',
     prompt:

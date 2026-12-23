@@ -333,7 +333,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
       id: 'chat_welcome',
       role: 'model',
       text: 'Welcome to the AI Coach. Choose Deep Reasoning for complex essay critique, Balanced Coaching for everyday guidance, or Fast mode for quick lexical drills. How can I elevate your band score today?',
-      strategyTip: 'All multi-turn conversations are automatically synced to your candidate Cloud Firestore profile.',
+      strategyTip: 'AI Coach needs sign-in (free). Conversations sync to your account only while you are signed in.',
       collocations: ['empirical substantiation', 'cognitive agility', 'lexical sophistication'],
       modelUsed: 'gemini-3.5-flash-lite'
     }

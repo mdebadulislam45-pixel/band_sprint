@@ -370,7 +370,8 @@ describe('Phase D — wiring contracts (source)', () => {
   it('CD suite awaits recorder stop before reading evidence', () => {
     const src = read('src/components/cdielts/CDIELTSSpeakingSuite.tsx');
     assert.match(src, /await handleStopRecording\(\)/);
-    assert.match(src, /audioBlobToEvidence\(recordedBlobRef\.current\)/);
+    assert.match(src, /audioBlobToEvidence\(lockedTurnBlobsRef\.current\['part2_speak-0'\]/);
+    assert.match(src, /validateSpeakingTurnEvidence\(part2Turn\)\.matched/);
   });
 
   it('CD suite has no typed-transcript edit path in strict exam', () => {

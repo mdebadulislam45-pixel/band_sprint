@@ -295,13 +295,15 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       };
 
       const dlgAuth = extractAuthUser(req);
-      if (process.env.REQUIRE_TTS_AUTH === 'true' && !dlgAuth) {
-        return res.status(401).json({ error: 'Authentication required for dialogue synthesis.' });
+      if (!dlgAuth) {
+        return res.status(401).json({
+          error: 'Please sign in to listen to generated audio. It is free for signed-in accounts.',
+          authRequired: true
+        });
       }
-      const dlgIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'anon';
-      const dlgKey = dlgAuth ? `tts_dlg_user_${dlgAuth.user.id}` : `tts_dlg_ip_${dlgIp}`;
-      if (!checkRateLimit(dlgKey, ttsRateLimitMap, dlgAuth ? 30 : 8, 60_000)) {
-        return res.status(429).json({ error: 'Too many dialogue audio requests. Please pause briefly.' });
+      if (!checkRateLimit(`tts_dlg_user_${dlgAuth.user.id}`, ttsRateLimitMap, 30, 60_000)) {
+        res.setHeader('Retry-After', '60');
+        return res.status(429).json({ error: 'Too many dialogue audio requests. Please pause briefly.', retryAfter: 60 });
       }
       if (Array.isArray(dialogue) && dialogue.length > ttsMaxDialogueTurns) {
         return res.status(400).json({ error: `Dialogue exceeds maximum of ${ttsMaxDialogueTurns} turns.` });

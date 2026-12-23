@@ -104,7 +104,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
         </button>
 
         <div className="text-right">
-          <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">BAND 9 MODEL ANSWERS</div>
+          <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">MODEL ANSWERS</div>
           <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">Color-Coded Examiner Analysis</div>
         </div>
       </div>
@@ -113,7 +113,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
       <div className="bg-[#0F4C45] dark:bg-[#0D3833] text-white p-6 sm:p-7 rounded-2xl border border-[#1F8A70]/35 shadow-sm">
         <div className="flex flex-wrap items-center gap-2 mb-2 text-xs font-mono">
           <span className="text-[#F4A62A] font-bold uppercase tracking-wider">
-            BAND 9 WRITING SAMPLES
+            WRITING SAMPLES
           </span>
           <span className="text-white/50">·</span>
           <span className="text-white/80">
@@ -121,10 +121,10 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
           </span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-          IELTS Band 9.0 Model Answer Bank
+          Model Answer Bank
         </h1>
         <p className="text-xs sm:text-sm text-white/80 mt-1.5 max-w-2xl leading-relaxed">
-          Study high-scoring sample essays with color-coded annotations for Lexical Resource, Grammar, Cohesion, and Task Response, paired with British voice read-aloud.
+          Study sample essays with color-coded annotations for Lexical Resource, Grammar, Cohesion, and Task Response. Samples below the task word minimum are labelled shortened; Task 1 prompts need their chart/diagram, which is not reproduced here.
         </p>
       </div>
 
@@ -208,9 +208,20 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-mono font-bold text-[10px]">
-                  BAND 9.0 BENCHMARK
-                </span>
+                {activeAnswer.isShortened ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 font-mono font-bold text-[10px]">
+                    SHORTENED SAMPLE — {activeAnswer.wordCount}/{activeAnswer.minWords} WORDS, NOT A FULL BAND 9 ANSWER
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-mono font-bold text-[10px]">
+                    FULL-LENGTH SAMPLE
+                  </span>
+                )}
+                {activeAnswer.needsChart && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-800 font-mono font-bold text-[10px]">
+                    NEEDS CHART — VISUAL NOT SHOWN
+                  </span>
+                )}
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono text-[10px]">
                   {activeAnswer.taskType} · {activeAnswer.subType}
                 </span>
@@ -428,7 +439,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
             <div className="space-y-3 text-xs">
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-1">
                 <div className="text-[11px] font-mono font-bold text-emerald-900 uppercase">
-                  Overall Band 9.0 Assessment
+                  Examiner-style commentary (sample, not an official score)
                 </div>
                 <p className="text-emerald-950 font-medium leading-relaxed">
                   {activeAnswer.examinerCommentary.overall}

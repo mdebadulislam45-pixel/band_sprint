@@ -71,9 +71,10 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
   const [completedDays, setCompletedDays] = useState<number[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_COMPLETED_DAYS);
-      return saved ? JSON.parse(saved) : [1];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return [1];
+      return [];
     }
   });
 
@@ -204,6 +205,10 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
     try {
       const generated = await generatePersonalizedStudyPlan(planConfig);
       setCustomPlan(generated);
+      // A new plan starts uncompleted — old day ticks do not carry over.
+      setCompletedDays([]);
+      setCompletedSubtasks({});
+      setActiveDayNumber(1);
       soundManager.playSuccess();
       onShowToast(`Custom AI Study Plan generated for Band ${planConfig.targetBand}!`);
       setActiveTab('curriculum');
@@ -231,20 +236,25 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
     window.print();
   };
 
-  // Handle Adaptive Rebalance
-  const handleAdaptiveRebalance = () => {
+  // Handle Adaptive Rebalance: regenerate the plan for the days actually
+  // left (not just relabel minutes), preserving completed days.
+  const handleAdaptiveRebalance = async () => {
     soundManager.playBeep(540, 0.08);
     const uncompletedCount = totalDays - completedDays.length;
     if (uncompletedCount <= 0) {
       onShowToast('All milestone days completed! Outstanding dedication.');
       return;
     }
-    const adjustedDailyMinutes = Math.min(180, Math.round((uncompletedCount * 65) / Math.max(1, daysUntilExam)));
-    setPlanConfig((prev) => ({
-      ...prev,
-      dailyMinutes: Math.max(45, adjustedDailyMinutes)
-    }));
-    onShowToast(`Plan rebalanced! Remaining study calibrated to ${adjustedDailyMinutes} mins/day.`);
+    const adjustedDailyMinutes = Math.max(45, Math.min(180, Math.round((uncompletedCount * 65) / Math.max(1, daysUntilExam))));
+    const nextConfig = { ...planConfig, dailyMinutes: adjustedDailyMinutes };
+    setPlanConfig(nextConfig);
+    try {
+      const generated = await generatePersonalizedStudyPlan(nextConfig);
+      setCustomPlan(generated);
+      onShowToast(`Plan regenerated for ${generated.daysRemaining} days at ${adjustedDailyMinutes} mins/day. Completed days kept.`);
+    } catch {
+      onShowToast('Could not regenerate the plan — daily budget updated only.');
+    }
   };
 
   return (
@@ -364,9 +374,9 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
             </div>
 
             <div className="text-center md:text-right">
-              <div className="text-[10px] font-mono text-slate-400 uppercase">Band Readiness</div>
+              <div className="text-[10px] font-mono text-slate-400 uppercase">Hours Coverage</div>
               <div className="text-base font-black text-emerald-400 font-mono">
-                {customPlan?.readinessProbability || 85}% On Track
+                {customPlan ? `${customPlan.readinessProbability}% of est. hours` : 'No plan yet'}
               </div>
             </div>
           </div>
@@ -920,7 +930,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
                 </div>
 
                 <div className="p-3 bg-white rounded-lg border border-slate-200">
-                  <div className="text-[10px] text-slate-500 font-mono uppercase">Readiness</div>
+                  <div className="text-[10px] text-slate-500 font-mono uppercase">Hours coverage (not a success probability)</div>
                   <div className="text-lg font-black text-emerald-600 font-mono">{customPlan.readinessProbability}%</div>
                 </div>
               </div>

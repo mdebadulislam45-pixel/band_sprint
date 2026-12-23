@@ -117,3 +117,198 @@ export function shouldShowSpeakingQuestionText(part: 1 | 2 | 3): boolean {
 export function shouldShowLiveSpeakingTranscript(mode: ExamRoomMode): boolean {
   return mode === 'practice';
 }
+
+/* ------------------------------------------------------------------ */
+/* Absolute deadlines: refresh / exit / backgrounding never pause the */
+/* clock. The persisted value is deadlineAt (epoch ms); remaining     */
+/* seconds are always derived from it, never stored as the truth.     */
+/* ------------------------------------------------------------------ */
+
+export interface ExamDeadlineResolution {
+  deadlineAt: number;
+  remainingSec: number;
+  expired: boolean;
+  /** True when a fresh deadline was minted (new attempt). */
+  minted: boolean;
+}
+
+export function remainingSecFromDeadline(deadlineAt: number, now: number): number {
+  if (!Number.isFinite(deadlineAt) || !Number.isFinite(now)) return 0;
+  return Math.max(0, Math.ceil((deadlineAt - now) / 1000));
+}
+
+/**
+ * Resolve the absolute deadline for an exam room.
+ * - A persisted deadlineAt wins (clamped so a corrupt/future value can
+ *   never grant more than the full duration from now).
+ * - Legacy saves with only remainingSec + savedAt migrate to
+ *   savedAt + remaining, so time away still counts.
+ * - Otherwise mint now + duration (new attempt).
+ */
+export function resolveExamDeadline(params: {
+  deadlineAt?: number | null;
+  remainingSec?: number | null;
+  savedAt?: number | null;
+  durationSec: number;
+  now: number;
+}): ExamDeadlineResolution {
+  const { durationSec, now } = params;
+  const duration = Math.max(0, Math.floor(durationSec));
+  let deadlineAt: number | null = null;
+  let minted = false;
+  if (typeof params.deadlineAt === 'number' && Number.isFinite(params.deadlineAt) && params.deadlineAt > 0) {
+    deadlineAt = Math.min(params.deadlineAt, now + duration * 1000);
+  } else if (
+    typeof params.remainingSec === 'number' &&
+    Number.isFinite(params.remainingSec) &&
+    params.remainingSec > 0 &&
+    typeof params.savedAt === 'number' &&
+    Number.isFinite(params.savedAt) &&
+    params.savedAt > 0
+  ) {
+    deadlineAt = Math.min(
+      params.savedAt + Math.min(params.remainingSec, duration) * 1000,
+      now + duration * 1000
+    );
+  } else if (
+    typeof params.remainingSec === 'number' &&
+    Number.isFinite(params.remainingSec) &&
+    params.remainingSec === 0 &&
+    typeof params.savedAt === 'number' &&
+    params.savedAt > 0
+  ) {
+    // A saved zero is an expired attempt, not a fresh clock.
+    deadlineAt = params.savedAt;
+  }
+  if (deadlineAt === null) {
+    deadlineAt = now + duration * 1000;
+    minted = true;
+  }
+  const remainingSec = remainingSecFromDeadline(deadlineAt, now);
+  return { deadlineAt, remainingSec, expired: remainingSec <= 0, minted };
+}
+
+/* ------------------------------------------------------------------ */
+/* Standalone single-skill scope: a standalone CD submit scores and   */
+/* records ONLY that skill — never the untouched other skills.        */
+/* ------------------------------------------------------------------ */
+
+export type CdSkill = 'listening' | 'reading' | 'writing';
+
+export function resolveScoredSkills(
+  standaloneSkill: boolean,
+  activeSkill: CdSkill
+): CdSkill[] {
+  return standaloneSkill ? [activeSkill] : ['listening', 'reading', 'writing'];
+}
+
+export function examTypeForScoredSkills(
+  skills: readonly CdSkill[]
+): 'partial_lrw' | 'listening_only' | 'reading_only' | 'writing_only' {
+  if (skills.length === 1) {
+    return skills[0] === 'listening'
+      ? 'listening_only'
+      : skills[0] === 'reading'
+        ? 'reading_only'
+        : 'writing_only';
+  }
+  return 'partial_lrw';
+}
+
+export function completedSkillsForScoredSkills(skills: readonly CdSkill[]): {
+  listening: boolean;
+  reading: boolean;
+  writing: boolean;
+  speaking: boolean;
+} {
+  return {
+    listening: skills.includes('listening'),
+    reading: skills.includes('reading'),
+    writing: skills.includes('writing'),
+    speaking: false,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* CD Speaking Suite: one locked capture per question, per-part wall  */
+/* timers, per-turn evidence that must match its own capture, and     */
+/* finish only at Part 3 end / Part 3 expiry.                         */
+/* ------------------------------------------------------------------ */
+
+export const SPEAKING_PART_WALL_SEC = {
+  part1: 300,
+  part2_prep: 60,
+  part2_speak: 120,
+  part3: 300,
+} as const;
+
+export type SpeakingCaptureStage = keyof typeof SPEAKING_PART_WALL_SEC;
+
+export function speakingTurnKey(stage: string, questionIdx: number): string {
+  return stage === 'part2_speak' ? 'part2_speak-0' : `${stage}-${questionIdx}`;
+}
+
+/** A question whose capture already locked can never be re-recorded. */
+export function canStartSpeakingCapture(
+  lockedTurnKeys: ReadonlySet<string> | readonly string[],
+  turnKey: string
+): boolean {
+  const locked = lockedTurnKeys instanceof Set ? lockedTurnKeys : new Set(lockedTurnKeys);
+  return !locked.has(turnKey);
+}
+
+/** Finish is reachable only on the last Part 3 question or Part 3 expiry. */
+export function canFinishSpeakingInterview(params: {
+  stage: string;
+  part3QuestionIdx: number;
+  part3QuestionCount: number;
+  part3Expired?: boolean;
+}): boolean {
+  if (params.stage !== 'part3') return false;
+  if (params.part3Expired) return true;
+  return params.part3QuestionIdx >= Math.max(0, params.part3QuestionCount - 1);
+}
+
+export interface SpeakingTurnEvidence {
+  turnKey: string;
+  blobBytes: number;
+  transcript: string;
+  durationSec: number;
+  captureWindowSec: number;
+}
+
+/**
+ * Per-turn evidence match: the blob, transcript and duration submitted
+ * for a turn must all come from that turn's single capture. A blob
+ * with no transcript, a transcript with no blob, or a duration longer
+ * than the capture window means evidence was mixed across turns.
+ */
+export function validateSpeakingTurnEvidence(turn: SpeakingTurnEvidence): {
+  matched: boolean;
+  reason: string | null;
+} {
+  const words = turn.transcript.trim() ? turn.transcript.trim().split(/\s+/).length : 0;
+  if (turn.blobBytes <= 0 && words === 0) {
+    return { matched: false, reason: 'no capture evidence for this turn' };
+  }
+  if (turn.blobBytes > 0 && words === 0) {
+    return { matched: false, reason: 'audio blob without its own transcript' };
+  }
+  if (turn.blobBytes <= 0 && words > 0) {
+    return { matched: false, reason: 'transcript without its own audio blob' };
+  }
+  if (!(turn.durationSec > 0)) {
+    return { matched: false, reason: 'missing capture duration' };
+  }
+  if (turn.durationSec > turn.captureWindowSec + 2) {
+    return { matched: false, reason: 'duration exceeds the capture window' };
+  }
+  return { matched: true, reason: null };
+}
+
+/** Mute is exact: volume 0 stays 0, never "unset means full volume". */
+export function resolveEffectiveVolume(volume: number, muted: boolean): number {
+  if (muted) return 0;
+  if (!Number.isFinite(volume)) return 1;
+  return Math.max(0, Math.min(1, volume));
+}

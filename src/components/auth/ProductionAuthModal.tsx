@@ -1367,7 +1367,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                 <div className="pt-4 border-t border-[#EEF3F1] flex items-center justify-between text-[11px] text-[#566664]">
                   <span className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-[#0F4C45]" />
-                    <span>Encrypted · Cloud synced</span>
+                    <span>Secure sign-in · syncs when signed in</span>
                   </span>
                   <div className="flex items-center gap-2">
                     <a

@@ -110,9 +110,10 @@ describe('Phase E — Barnaby roaming path avoidance', () => {
     assert.ok(getSafeViewportBounds(390, 700).minY >= BARNABY_MIN_TOP);
   });
 
-  it('bubble hides while walking and protects card text', () => {
+  it('bubble obstruction is interactive controls only, never body text', () => {
     assert.match(read('src/components/FloatingBarnaby.tsx'), /autonomousPhase !== 'walking_out'/);
-    assert.match(read('src/components/barnaby/BarnabyMicroBubble.tsx'), /main p/);
+    assert.doesNotMatch(read('src/components/barnaby/BarnabyMicroBubble.tsx'), /main p/);
+    assert.match(read('src/components/barnaby/barnabyGuard.ts'), /BUBBLE_OBSTRUCTION_SELECTOR/);
   });
 });
 

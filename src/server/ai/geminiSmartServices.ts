@@ -550,9 +550,16 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
    */
   app.post('/api/ai/interactions-chat', async (req, res) => {
     const auth = deps.extractAuthUser?.(req) || null;
-    const ownerKey = auth ? `user_${auth.user.id}` : `ip_${req.ip || 'anon'}`;
-    if (!rateLimitFn(`smart_chat_${ownerKey}`, smartChatRateMap, auth ? 30 : 12, 60_000)) {
-      return res.status(429).json({ error: 'Too many AI chat requests. Please pause briefly and try again.' });
+    if (!auth) {
+      return res.status(401).json({
+        error: 'Please sign in to use AI chat. It is free for signed-in accounts.',
+        authRequired: true
+      });
+    }
+    const ownerKey = `user_${auth.user.id}`;
+    if (!rateLimitFn(`smart_chat_${ownerKey}`, smartChatRateMap, 30, 60_000)) {
+      res.setHeader('Retry-After', '60');
+      return res.status(429).json({ error: 'Too many AI chat requests. Please pause briefly and try again.', retryAfter: 60 });
     }
 
     const {
@@ -770,9 +777,16 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
    */
   app.post('/api/ai/decisions/evaluate', async (req, res) => {
     const auth = deps.extractAuthUser?.(req) || null;
-    const ownerKey = auth ? `user_${auth.user.id}` : `ip_${req.ip || 'anon'}`;
-    if (!rateLimitFn(`smart_decisions_${ownerKey}`, decisionsRateMap, auth ? 30 : 12, 60_000)) {
-      return res.status(429).json({ error: 'Too many rubric evaluation requests. Please pause briefly and try again.' });
+    if (!auth) {
+      return res.status(401).json({
+        error: 'Please sign in to use AI rubric checks. They are free for signed-in accounts.',
+        authRequired: true
+      });
+    }
+    const ownerKey = `user_${auth.user.id}`;
+    if (!rateLimitFn(`smart_decisions_${ownerKey}`, decisionsRateMap, 30, 60_000)) {
+      res.setHeader('Retry-After', '60');
+      return res.status(429).json({ error: 'Too many rubric evaluation requests. Please pause briefly and try again.', retryAfter: 60 });
     }
 
     const { preset = 'writing_rubric_check', input, customQuestions } = req.body || {};

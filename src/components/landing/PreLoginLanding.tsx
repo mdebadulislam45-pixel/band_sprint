@@ -619,7 +619,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     Vocabulary, Idioms &amp; Spelling
                   </h3>
                   <p className="text-sm text-[#EEF3F1]/85 leading-relaxed max-w-xl">
-                    Over 1,000 academic words, B2–C2 speaking idioms with clear Writing usage warnings, and British pronunciation audio — paired with natural বাংলা meanings so you remember nuance, not just translations.
+                    Unique academic words and phrases (no duplicate filler), B2–C2 speaking idioms with clear Writing usage warnings, and British pronunciation audio — paired with natural বাংলা meanings so you remember nuance, not just translations.
                   </p>
                 </div>
                 <div className="pt-3 border-t border-white/15 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#EEF3F1]/90 font-medium">

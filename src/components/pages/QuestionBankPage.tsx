@@ -381,7 +381,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
       submissionType,
       textAnswer: typedAnswer.trim() || undefined,
       photoUrl: uploadedPhotoUrl || undefined,
-      wordCount: wordCount > 0 ? wordCount : 250,
+      wordCount, // 0 for photo-only submissions — words in a photo are not counted, never invented
       submittedAt: new Date().toLocaleDateString('en-GB', {
         day: 'numeric',
         month: 'short',
@@ -464,11 +464,11 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span className="text-[#F4A62A] font-bold uppercase tracking-wider">
-              IELTS-STYLE 15–21 BLUEPRINT QUALITY
+              ORIGINAL IELTS-STYLE PRACTICE
             </span>
             <span className="text-white/40">·</span>
             <span className="text-white/80">
-              {totalBankCount} Verified &amp; Curated Items · {completedCount} Completed
+              {totalBankCount} Practice Items · {completedCount} Completed
             </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
@@ -501,7 +501,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
           }`}
         >
           <BookOpen className="w-4 h-4" />
-          <span>Verified Bank ({totalBankCount})</span>
+          <span>Practice Bank ({totalBankCount})</span>
         </button>
 
         <button
@@ -790,7 +790,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                           {qItem.module}
                         </span>
                         <span className="text-[#B45309] dark:text-[#F4A62A] font-semibold">
-                          {qItem.frequency}
+                          {qItem.frequency}{qItem.needsChart ? ' · Needs chart' : ''}{qItem.modelShortened ? ' · Shortened model' : ''}
                         </span>
                       </div>
 
@@ -1094,6 +1094,12 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                     </div>
                   </div>
 
+                  {(activeQuestion.needsChart || activeQuestion.modelShortened) && (
+                    <div className="text-xs font-semibold text-amber-200">
+                      {activeQuestion.needsChart ? 'Needs chart: this Task 1 prompt references a chart/diagram that is not included, so it is for prompt study only and is not scored as a complete task. ' : ''}
+                      {activeQuestion.modelShortened ? `Shortened model: ${activeQuestion.modelWordCount} words, below the task minimum — study the structure, not a full Band 9 claim.` : ''}
+                    </div>
+                  )}
                   <div className="text-xs sm:text-sm text-[#EEF3F1]/90 font-serif leading-relaxed whitespace-pre-line">
                     {activeQuestion.modelAnswer}
                   </div>
@@ -1407,7 +1413,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                   {sub.textAnswer && (
                     <div className="space-y-1">
                       <div className="text-[10px] font-mono text-[#566664] uppercase font-bold">
-                        Typed Response ({sub.wordCount} words)
+                        {sub.wordCount > 0 ? `Typed Response (${sub.wordCount} words)` : 'Photo response (word count not counted)'}
                       </div>
                       <p className="text-xs text-[#0E1F1E] dark:text-[#EEF3F1] bg-[#F7F9F8] dark:bg-[#0B1716] p-3.5 rounded-xl border border-[#D3DDDA]/60 dark:border-[#1E3330] leading-relaxed font-serif whitespace-pre-line">
                         {sub.textAnswer}

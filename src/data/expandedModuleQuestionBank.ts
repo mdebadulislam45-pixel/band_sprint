@@ -20,7 +20,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Listening',
     topic: 'Urbanization',
     subType: 'Section 1 · Municipal Library Membership Form',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Westbrook Civic Library & Archive Registration',
     prompt:
       'READ OR LISTEN TO THE SECTION 1 CONVERSATION & ANSWER QUESTIONS 1–4:\n\nLibrarian (Claire): "Good afternoon, Westbrook Civic Library. Are you applying for a full borrowing card or a reading-room archive pass today?"\nApplicant (Tariq): "A full borrowing card, please, plus access to the evening study booths."\nLibrarian: "Certainly. Could I take your surname and current residential street?"\nApplicant: "My surname is Chowdhury — C-H-O-W-D-H-U-R-Y. I moved last week from 14 Elm Close to 82 Sycamore Avenue."\nLibrarian: "Thank you. Notice there is a refundable deposit of £18 for non-residents, though students pay only £12 once we verify a university ID. Do you have your student card?"\nApplicant: "Yes, right here — I am doing my master’s in urban planning. When does the quiet archive room close on Thursdays?"\nLibrarian: "On Mondays through Wednesdays we shut at 7:00 p.m., but Thursdays have late opening until 9:30 p.m."\n\nQUESTIONS:\n1. What is the applicant’s current street address?\n2. How much refundable deposit must the applicant pay?\n3. What subject is the applicant studying for his master’s degree?\n4. What time does the archive room close on Thursdays?',
@@ -66,7 +66,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Listening',
     topic: 'Health',
     subType: 'Section 3 · Academic Research Tutorial',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Circadian Rhythm & Shift-Worker Nutrition Study',
     prompt:
       'READ OR LISTEN TO THE SECTION 3 DISCUSSION & ANSWER QUESTIONS 1–4:\n\nTutor (Dr. Eleanor Vance): "Daniel and Mei, let’s review your draft methodology for the hospital night-shift nutrition study. Your sample of 90 nurses looks solid, though I noticed you planned to rely solely on self-reported food diaries."\nMei: "Yes, we thought paper logs would be less intrusive during busy shifts. However, Daniel pointed out that fatigued nurses often under-report late-night snacks by up to 30%."\nDaniel: "So we’re adding wrist-worn actigraphy monitors to track sleep duration alongside timestamped meal photos uploaded through a secure app."\nDr. Vance: "Smart revision. What about your control group? You originally wanted daytime office administrators."\nMei: "We scrapped that idea because their physical workload differs too sharply. Instead, our control group will consist of daytime ward nurses from the same cardiology department."\n\nQUESTIONS:\n1. How many nurses are included in the research sample?\n2. Why did the students decide not to rely solely on paper food diaries?\n3. What device will track the participants’ sleep duration?\n4. Who will form the revised control group?',
@@ -139,7 +139,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Reading',
     topic: 'Environment',
     subType: 'True / False / Not Given + Short Answer',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Biochar & Terra Preta: Ancient Amazonian Carbon Sinks',
     prompt:
       'READ THE PASSAGE & ANSWER QUESTIONS 1–4:\n\n[A] Conventional tropical soils across the Amazon basin are notoriously acidic and nutrient-poor because torrential rainfall rapidly leaches essential minerals below root depth. Yet scattered along ancient river bluffs lie distinct patches of jet-black earth known as Terra Preta de Índio, engineered by pre-Columbian indigenous societies between 450 BCE and 950 CE. Remarkably, even after centuries of tropical downpours, these dark soils retain up to three times more nitrogen and phosphorus than adjacent rainforest clay.\n\n[B] The secret behind Terra Preta’s extraordinary fertility is biochar—a porous charcoal produced by smouldering agricultural waste and wood in low-oxygen pits, a process called pyrolysis. Under an electron microscope, biochar resembles a microscopic honeycomb whose vast internal surface area traps moisture, binds soluble minerals, and provides shelter for beneficial mycorrhizal fungi. Crucially, unlike raw compost that decomposes within a few seasons and releases carbon dioxide back into the atmosphere, biochar locks carbon into recalcitrant aromatic rings that persist in soil for over a millennium.\n\nQUESTIONS:\n1. TRUE / FALSE / NOT GIVEN: Standard Amazonian rainforest soils naturally contain high concentrations of phosphorus.\n2. TRUE / FALSE / NOT GIVEN: Biochar is created by burning wood rapidly in open high-oxygen fires.\n3. TRUE / FALSE / NOT GIVEN: Pre-Columbian societies traded Terra Preta soil with Andean civilizations.\n4. SHORT ANSWER: What kind of fungi thrive inside the microscopic honeycomb pores of biochar?',
@@ -185,7 +185,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Reading',
     topic: 'Education',
     subType: 'True / False / Not Given',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'The Testing Effect & Retrieval Practice in Cognitive Science',
     prompt:
       'READ THE PASSAGE & ANSWER QUESTIONS 1–4:\n\n[A] When university students prepare for high-stakes examinations, survey data shows that over 80% rely primarily on rereading highlighted textbook chapters. Rereading induces a seductive cognitive illusion termed "fluency bias": because familiar phrasing feels effortless to process on a second pass, learners mistakenly equate recognition with durable mastery.\n\n[B] Decades of cognitive psychology experiments led by Henry Roediger and Jeffrey Karpicke reveal that active retrieval—forcing the brain to reconstruct information from memory via low-stakes quizzes or blank-sheet recall—yields dramatically superior long-term retention. Although students who repeatedly reread passages slightly outperformed quizzed peers on an immediate five-minute test, the retrieval group retained 50% more material one week later. Importantly, the testing effect operates even when initial recall fails, provided learners receive prompt corrective feedback afterward.\n\nQUESTIONS:\n1. TRUE / FALSE / NOT GIVEN: Fluency bias makes students underestimate how much material they actually understand.\n2. TRUE / FALSE / NOT GIVEN: On an immediate five-minute test, students who reread passages scored slightly higher than those who used retrieval practice.\n3. TRUE / FALSE / NOT GIVEN: Failing to recall an answer during a practice quiz completely eliminates the memory benefit of retrieval.\n4. TRUE / FALSE / NOT GIVEN: Roediger and Karpicke conducted their retrieval experiments exclusively on medical students.',
@@ -258,7 +258,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Writing Task 1',
     topic: 'Environment',
     subType: 'Process Diagram',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Closed-Loop Lithium-Ion Battery Recycling Process',
     prompt:
       'The diagram illustrates the closed-loop industrial process used to recycle spent electric vehicle lithium-ion batteries into cathode materials for new battery cells. Summarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nKEY STAGES:\n1. Collection & Safety Discharge (residual voltage drained to 0V)\n2. Mechanical Dismantling & Shredding (casings, copper, and aluminium foil separated magnetically)\n3. Thermal Sieving into "Black Mass" (concentrated lithium, cobalt, nickel, and manganese powder)\n4. Hydrometallurgical Acid Leaching & Precipitation (pure metal salts extracted with 95% recovery)\n5. Cathode Precursor Synthesis & Re-entry into New EV Battery Assembly',
@@ -306,7 +306,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Writing Task 1',
     topic: 'Economy & Work',
     subType: 'Line Graph (Multi-Series)',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Remote vs Hybrid vs On-Site Work Arrangements (2018–2026)',
     prompt:
       'The line graph compares the percentage of full-time knowledge workers in four OECD economies working fully on-site, in hybrid schedules, or fully remotely between 2018 and 2026.\n\nDATA SUMMARY:\n- Fully On-Site: 84% (2018) → plunges to 22% (2020) → stabilizes at 34% (2026)\n- Hybrid (2–3 days office): 11% (2018) → 26% (2020) → surges to become dominant at 48% (2026)\n- Fully Remote: 5% (2018) → peaks sharply at 52% (2020) → moderates steadily to 18% (2026)',
@@ -381,7 +381,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Urbanization',
     subType: 'Advantages & Disadvantages',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Congestion Pricing & Car-Free City Centres',
     prompt:
       'Many major cities are introducing daily congestion charges and banning private petrol vehicles from central districts. Do the advantages of these policies outweigh the disadvantages?',
@@ -429,7 +429,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Health',
     subType: 'Problem & Solution',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Ultra-Processed Diets & Rising Adolescent Metabolic Illness',
     prompt:
       'Across both wealthy and developing nations, adolescents are consuming increasing quantities of ultra-processed foods, leading to rising rates of obesity and metabolic disorders. What are the principal drivers of this trend, and what measures can effectively reverse it?',
@@ -475,7 +475,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Technology',
     subType: 'Agree / Disagree',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Open-Source Scientific Publishing vs Subscription Journals',
     prompt:
       'All scientific research funded by public taxes should be published free of charge for anyone in the world to read, rather than locked behind expensive journal paywalls. To what extent do you agree or disagree?',
@@ -502,7 +502,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Speaking Part 1',
     topic: 'Urbanization',
     subType: 'Part 1 Interview · Public Parks & Quiet Spaces',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Public Parks, Walks & Urban Quiet Spaces',
     prompt:
       'EXAMINER QUESTIONS:\n1. Are there many public parks or green spaces near where you live?\n2. Do you prefer visiting a park early in the morning or later in the evening?\n3. How have public parks in your city changed over the past ten years?\n4. Do you think cities should spend more money on building parks than on shopping malls?',
@@ -547,7 +547,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Speaking Part 1',
     topic: 'Society & Culture',
     subType: 'Part 1 Interview · Neighbourhood & Community',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Neighbours, Local Shops & Community Spirit',
     prompt:
       'EXAMINER QUESTIONS:\n1. Do you know most of the neighbours in your street or apartment building?\n2. How do neighbours usually help one another in your area?\n3. Do you prefer buying everyday groceries from a local corner shop or a large supermarket?\n4. What makes a neighbourhood feel genuinely welcoming?',
@@ -617,7 +617,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Speaking Part 2',
     topic: 'Society & Culture',
     subType: 'Cue Card · Person',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'An Older Person Whose Stories or Wisdom You Deeply Admire',
     prompt: 'Describe an older person whose life experience, stories, or wisdom you deeply admire.',
     cueCardBulletPoints: [
@@ -672,7 +672,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Speaking Part 2',
     topic: 'Environment',
     subType: 'Cue Card · Place',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'A Natural Place Where You Felt Completely Restored',
     prompt: 'Describe a natural place you visited where you felt completely calm and refreshed.',
     cueCardBulletPoints: [
@@ -757,7 +757,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Speaking Part 3',
     topic: 'Society & Culture',
     subType: 'Part 3 · Intergenerational Knowledge & Ageing Societies',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Intergenerational Wisdom & Ageing Populations',
     prompt:
       'EXAMINER FOLLOW-UP QUESTIONS:\n1. Why do younger generations sometimes dismiss advice from older family members?\n2. How can modern societies make better use of the skills and experience of retired citizens?\n3. Will rising life expectancy fundamentally change the traditional age of retirement?',
@@ -802,7 +802,7 @@ export const EXPANDED_MODULE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Speaking Part 3',
     topic: 'Environment',
     subType: 'Part 3 · Eco-Tourism & Conservation Trade-Offs',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Balancing Nature Tourism with Ecological Preservation',
     prompt:
       'EXAMINER FOLLOW-UP QUESTIONS:\n1. Can tourism ever genuinely help protect fragile natural habitats, or does it inevitably harm them?\n2. Should governments cap daily visitor numbers at famous national parks?\n3. Who bears greater responsibility for environmental conservation—governments, corporations, or individual travellers?',

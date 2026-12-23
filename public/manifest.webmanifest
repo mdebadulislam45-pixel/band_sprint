@@ -2,7 +2,7 @@
   "id": "/",
   "name": "BandSprint — IELTS Preparation",
   "short_name": "BandSprint",
-  "description": "Smart IELTS preparation with Daily Sprint, Pomodoro focus mode, Bangla explanations, AI Speaking & Writing practice, and offline study packs.",
+  "description": "IELTS practice with Daily Sprint, Bangla explanations and AI Speaking & Writing feedback. Pages and audio you have already opened can work offline; AI feedback and new audio need a connection and sign-in.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

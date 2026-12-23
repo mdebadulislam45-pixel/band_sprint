@@ -12,9 +12,10 @@ describe('Wave 4.1 Barnaby docked, never roams', () => {
   const config = read('src/components/barnaby/barnabyFloatingConfig.ts');
   const badge = read('src/components/barnaby/BarnabyDockedBadge.tsx');
 
-  it('defaults to docked badge; expand is explicit stored opt-in', () => {
+  it('defaults to docked badge; expand is per-session only, never persisted', () => {
     assert.match(config, /bandsprint_barnaby_float_minimized_v4/);
-    assert.match(config, /getItem\(MINIMIZED_STORAGE_KEY\) !== 'false'/);
+    assert.match(config, /sessionStorage\.getItem\(EXPANDED_SESSION_KEY\) !== 'true'/);
+    assert.doesNotMatch(floating, /localStorage\.setItem\(MINIMIZED_STORAGE_KEY/);
     // Expand starts from safe corner on tap only
     assert.match(floating, /resetToCornerRef\.current\(\);\s*\n\s*toggleMinimized\(false\)/);
   });
@@ -24,9 +25,9 @@ describe('Wave 4.1 Barnaby docked, never roams', () => {
     assert.doesNotMatch(floating, /stepRoam/);
     assert.doesNotMatch(floating, /setAutonomousPhase\('walking_out'\)/);
     assert.doesNotMatch(floating, /setAutonomousPhase\('walking_back'\)/);
-    // Obstruction/route moves teleport to a clear spot or dock
-    assert.match(floating, /Teleport to the clear spot/);
-    assert.match(floating, /pickSafeParkSpot/);
+    // No teleport parking: corner-anchored, auto-docks instead
+    assert.doesNotMatch(floating, /pickSafeParkSpot/);
+    assert.match(floating, /auto-docks on route change/);
   });
 
   it('route tip shows on page entry above the dock, route-scoped, exam-safe', () => {

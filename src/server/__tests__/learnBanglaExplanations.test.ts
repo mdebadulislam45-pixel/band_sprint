@@ -167,7 +167,7 @@ describe('Learn Section — Toggleable Bangla Explanations Across All 4 Skills',
     const modelsOn = ReactDOMServer.renderToStaticMarkup(
       React.createElement(ModelAnswersPage, { onBack: () => {}, onShowToast: () => {} })
     );
-    assert.match(modelsOn, /IELTS Band 9\.0 Model Answer Bank/);
+    assert.match(modelsOn, /Model Answer Bank/);
     assert.match(modelsOn, /model-answer-bangla-layer/);
 
     // Now toggle OFF and verify all subpages hide their Bangla layer while retaining full English
@@ -194,7 +194,7 @@ describe('Learn Section — Toggleable Bangla Explanations Across All 4 Skills',
     const modelsOff = ReactDOMServer.renderToStaticMarkup(
       React.createElement(ModelAnswersPage, { onBack: () => {}, onShowToast: () => {} })
     );
-    assert.match(modelsOff, /IELTS Band 9\.0 Model Answer Bank/);
+    assert.match(modelsOff, /Model Answer Bank/);
     assert.ok(!modelsOff.includes('model-answer-bangla-layer'));
   });
 });

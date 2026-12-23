@@ -1007,9 +1007,8 @@ class AudioService {
       if (this.sharedAudio.muted) {
         this.sharedAudio.muted = false;
       }
-      if (this.sharedAudio.volume <= 0 && this.state.volume > 0) {
-        this.sharedAudio.volume = Math.max(0.05, Math.min(1, this.state.volume));
-      }
+      // Respect mute exactly: volume 0 is a choice, not "unset".
+      this.sharedAudio.volume = Math.max(0, Math.min(1, this.state.volume));
       return this.sharedAudio;
     }
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
@@ -1018,7 +1017,7 @@ class AudioService {
     el.muted = false;
     el.defaultPlaybackRate = 1.0;
     el.playbackRate = 1.0;
-    el.volume = this.state.volume > 0 ? Math.max(0.05, Math.min(1, this.state.volume)) : 1.0;
+    el.volume = Math.max(0, Math.min(1, this.state.volume));
     (el as any).playsInline = true;
     el.setAttribute('playsinline', 'true');
     el.setAttribute('webkit-playsinline', 'true');
@@ -2060,7 +2059,7 @@ class AudioService {
         // Keep client HTMLAudioElement playbackRate at 1.0 to prevent double rate compounding and phase artifacts.
         audio.muted = false;
         audio.defaultPlaybackRate = 1.0;
-        audio.volume = this.state.volume > 0 ? Math.max(0.05, Math.min(1, this.state.volume)) : 1.0;
+        audio.volume = Math.max(0, Math.min(1, this.state.volume));
         audio.src = audioSrc;
         audio.playbackRate = 1.0;
         const playPromise = audio.play();
@@ -2344,7 +2343,7 @@ class AudioService {
         // Keep client HTMLAudioElement playbackRate at 1.0 to avoid compounding speed twice.
         audio.muted = false;
         audio.defaultPlaybackRate = 1.0;
-        audio.volume = this.state.volume > 0 ? Math.max(0.05, Math.min(1, this.state.volume)) : 1.0;
+        audio.volume = Math.max(0, Math.min(1, this.state.volume));
         audio.src = audioSrc;
         audio.playbackRate = 1.0;
         const p = audio.play();
@@ -3015,7 +3014,7 @@ class AudioService {
         }
         utt.rate = safeBrowserRate;
         utt.pitch = targetBrowserPitchPref;
-        utt.volume = this.state.volume > 0 ? Math.max(0.05, Math.min(1, this.state.volume)) : 1.0;
+        utt.volume = Math.max(0, Math.min(1, this.state.volume));
 
         let done = false;
         let hasUtteranceStarted = false;

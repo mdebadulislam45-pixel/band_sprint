@@ -216,7 +216,7 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
             Verify Sync Health or Export Your Study Records
           </h3>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            {BACKUP_SCOPE_LABEL} The CSV is a spreadsheet-ready summary of mock tests, mistakes, spelling, and vocabulary progress.
+            {BACKUP_SCOPE_LABEL} The CSV is a spreadsheet-ready summary of mock tests, mistakes, spelling, and vocabulary progress. Attempt history is always saved on this device first; when you are signed in, each skill result also syncs to your cloud account. Signed out or offline, records stay local only.
           </p>
         </div>
 

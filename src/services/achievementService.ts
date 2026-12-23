@@ -714,16 +714,16 @@ export function evaluateAchievements(
     {
       id: 'vocab_1000',
       title: 'Lexical Legend',
-      subtitle: '1,000 Vocabulary Words',
-      description: 'The pinnacle of Lexical Resource: 1,000 advanced words and idioms mastered.',
+      subtitle: '750 Vocabulary Words',
+      description: 'The pinnacle of Lexical Resource: 750 advanced words and idioms mastered.',
       category: 'vocabulary',
       tier: 'diamond',
       iconName: 'Gem',
-      milestoneGoal: 1000,
+      milestoneGoal: 750,
       currentValue: effectiveVocabCount,
       unit: 'words',
       xpReward: 1500,
-      howToEarn: 'Reach 1,000 mastered vocabulary cards across all IELTS categories.'
+      howToEarn: 'Reach 750 mastered vocabulary cards across all IELTS categories.'
     },
 
     // Skill-Specific Milestones

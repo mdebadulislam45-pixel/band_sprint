@@ -682,7 +682,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                 : 'Practice Session Completed'}
             </div>
             <p className="text-xs text-white/80">
-              Review the English + বাংলা explanations below and save any missed traps to your Mistake Vault.
+              Practice help: review the English + বাংলা explanations below and save any missed traps to your Mistake Vault. Explanations and model answers appear in Practice only — never inside a CD Exam Mock Test.
             </p>
           </div>
 
@@ -851,7 +851,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                       className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
                     >
                       <Award className="w-4 h-4 text-[#F4A62A]" />
-                      <span>{showModelAnswer ? 'Hide Band 8.5+ Model' : 'Reveal Band 8.5+ Model Answer'}</span>
+                      <span>{showModelAnswer ? 'Hide practice model answer' : 'Reveal practice model answer (Practice help)'}</span>
                     </button>
 
                     {showModelAnswer && (
@@ -869,7 +869,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                   {showModelAnswer && (
                     <div className="p-4 rounded-xl bg-[#0E1F1E] text-[#EEF3F1] space-y-3 border border-[#1F8A70]/35">
                       <div className="text-[11px] font-mono uppercase font-bold text-[#F4A62A]">
-                        Band 8.5–9.0 Exemplar Response
+                        Practice help — Band 8.5–9.0 exemplar response (not shown in CD Exam Mock)
                       </div>
                       <div className="text-xs sm:text-sm leading-relaxed font-serif whitespace-pre-line">
                         {drill.modelAnswer}
@@ -990,7 +990,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                     />
                   )}
 
-                  {/* Post-Grading Evidence + Bilingual Trap Explanation */}
+                  {/* Practice help: post-grading evidence + bilingual trap explanation (Practice only) */}
                   {isSubmitted && (
                     <div className="pt-2.5 border-t border-[#D3DDDA]/70 dark:border-[#1E3330] space-y-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1044,7 +1044,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
               className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition shadow-sm"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Check Answers &amp; Reveal Evidence</span>
+              <span>Check answers &amp; reveal practice explanations</span>
             </button>
           )}
         </div>

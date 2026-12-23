@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useExamDialogFocusTrap } from '../../hooks/useExamDialogFocusTrap';
 import {
   Mic,
   Volume2,
@@ -57,9 +58,16 @@ import {
 } from '../../utils/speakingRecorder';
 import { buildSpeakingAnswerRecord } from '../../utils/speakingModeContent';
 import {
+  SPEAKING_PART_WALL_SEC,
+  canFinishSpeakingInterview,
   canRepeatSpeakingQuestion,
+  canStartSpeakingCapture,
+  remainingSecFromDeadline,
   shouldShowLiveSpeakingTranscript,
-  shouldShowSpeakingQuestionText
+  shouldShowSpeakingQuestionText,
+  speakingTurnKey,
+  validateSpeakingTurnEvidence,
+  type SpeakingTurnEvidence
 } from '../../utils/examIntegrity';
 
 interface CDIELTSSpeakingSuiteProps {
@@ -576,6 +584,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   const [selectedTopicSetIdx, setSelectedTopicSetIdx] = useState<number>(0);
   const [showOptionsMenu, setShowOptionsMenu] = useState<boolean>(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
+  useExamDialogFocusTrap(Boolean(showHelpModal || showExitConfirmModal));
   const [isTimeHidden, setIsTimeHidden] = useState<boolean>(false);
   const [elapsedSessionSec, setElapsedSessionSec] = useState<number>(0);
   const optionsMenuRef = useRef<HTMLDivElement | null>(null);
@@ -624,6 +633,35 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   const [capturedAudioBytes, setCapturedAudioBytes] = useState<number>(0);
   const [capturedAudioStage, setCapturedAudioStage] = useState<SpeakingStage | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
+  // One locked capture per question: blob/transcript/duration are
+  // recorded together per turn and can never be re-recorded or mixed.
+  const [lockedTurns, setLockedTurns] = useState<Record<string, SpeakingTurnEvidence>>({});
+  const lockedTurnBlobsRef = useRef<Record<string, Blob>>({});
+  const lockedTurnsRef = useRef<Record<string, SpeakingTurnEvidence>>({});
+  const captureRef = useRef<{
+    turnKey: string;
+    stage: SpeakingStage;
+    startedAt: number;
+    transcriptStart: number;
+  } | null>(null);
+  const spokenTranscriptRef = useRef('');
+  spokenTranscriptRef.current = spokenTranscript;
+  const partDeadlineRef = useRef<number | null>(null);
+  const prepDeadlineRef = useRef<number | null>(null);
+  const speakDeadlineRef = useRef<number | null>(null);
+  const [partSecondsLeft, setPartSecondsLeft] = useState<number>(0);
+  const [part3Expired, setPart3Expired] = useState<boolean>(false);
+  const currentTurnKey = speakingTurnKey(
+    stage,
+    stage === 'part1' ? part1QuestionIdx : part3QuestionIdx
+  );
+  const currentTurnLocked = Boolean(lockedTurns[currentTurnKey]);
+  const canFinish = canFinishSpeakingInterview({
+    stage,
+    part3QuestionIdx,
+    part3QuestionCount: activeSet.part3Questions.length,
+    part3Expired,
+  });
 
   const formatClock = (totalSeconds: number): string => {
     const safe = Math.max(0, Math.floor(totalSeconds));
@@ -725,46 +763,89 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     };
   }, []);
 
-  // Part 2 60-Second Prep Timer (stable 1s interval without per-tick teardown)
+  // Per-part wall timers are absolute deadlines: backgrounding or a
+  // slow tick never grants extra time. Part 1 = 5m, Part 3 = 5m;
+  // expiry advances (Part 1) or unlocks+auto-finishes (Part 3).
+  const stageRef = useRef(stage);
+  stageRef.current = stage;
+  const handleCompleteInterviewRef = useRef<() => void>(() => {});
+  const handleStopRecordingRef = useRef<() => Promise<Blob | null>>(() =>
+    Promise.resolve(null)
+  );
+  useEffect(() => {
+    if (stage === 'part1') {
+      partDeadlineRef.current = Date.now() + SPEAKING_PART_WALL_SEC.part1 * 1000;
+      setPartSecondsLeft(SPEAKING_PART_WALL_SEC.part1);
+    } else if (stage === 'part3') {
+      partDeadlineRef.current = Date.now() + SPEAKING_PART_WALL_SEC.part3 * 1000;
+      setPartSecondsLeft(SPEAKING_PART_WALL_SEC.part3);
+      setPart3Expired(false);
+    } else {
+      partDeadlineRef.current = null;
+    }
+  }, [stage]);
+
+  useEffect(() => {
+    if (stage !== 'part1' && stage !== 'part3') return;
+    const tick = () => {
+      if (!partDeadlineRef.current) return;
+      const remaining = remainingSecFromDeadline(partDeadlineRef.current, Date.now());
+      setPartSecondsLeft(remaining);
+      if (remaining > 0) return;
+      if (stageRef.current === 'part1') {
+        void handleStopRecordingRef.current();
+        clearStageAudio();
+        stopSpeech();
+        setIsExaminerSpeaking(false);
+        setPrepSecondsLeft(60);
+        setIsPrepTimerRunning(false);
+        onShowToast('Part 1 time complete. Moving to Part 2 cue card.');
+        setStage('part2_prep');
+      } else if (stageRef.current === 'part3') {
+        setPart3Expired(true);
+        onShowToast('Part 3 time complete. Finishing the interview.');
+        handleCompleteInterviewRef.current();
+      }
+    };
+    const interval = setInterval(tick, 500);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
+
+  // Part 2 prep (60s) and long turn (120s) are absolute deadlines.
   useEffect(() => {
     if (stage !== 'part2_prep' || !isPrepTimerRunning) return;
-    const interval = setInterval(() => {
-      setPrepSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setIsPrepTimerRunning(false);
-          soundManager.playBeep(600, 0.3);
-          setTimeout(() => {
-            onShowToast('Preparation time has ended. Please begin speaking.');
-            setStage('part2_speak');
-          }, 0);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const tick = () => {
+      if (!prepDeadlineRef.current) return;
+      const remaining = remainingSecFromDeadline(prepDeadlineRef.current, Date.now());
+      setPrepSecondsLeft(remaining);
+      if (remaining <= 0) {
+        setIsPrepTimerRunning(false);
+        soundManager.playBeep(600, 0.3);
+        onShowToast('Preparation time has ended. Please begin speaking.');
+        setStage('part2_speak');
+      }
+    };
+    tick();
+    const interval = setInterval(tick, 500);
     return () => clearInterval(interval);
   }, [stage, isPrepTimerRunning, onShowToast]);
 
-  // Part 2 120-Second Speaking Timer (stable 1s interval; stops automatically on stage exit)
   useEffect(() => {
-    if (stage !== 'part2_speak' || !isRecording) return;
-    const interval = setInterval(() => {
-      setSpeakSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setTimeout(() => {
-            handleStopRecording();
-            onShowToast('2-minute long turn completed. Moving to Part 3 discussion.');
-            setStage('part3');
-          }, 0);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (stage !== 'part2_speak') return;
+    const tick = () => {
+      if (!speakDeadlineRef.current) return;
+      const remaining = remainingSecFromDeadline(speakDeadlineRef.current, Date.now());
+      setSpeakSecondsLeft(remaining);
+      if (remaining <= 0) {
+        void handleStopRecordingRef.current();
+        onShowToast('2-minute long turn completed. Moving to Part 3 discussion.');
+        setStage('part3');
+      }
+    };
+    const interval = setInterval(tick, 500);
     return () => clearInterval(interval);
-  }, [stage, isRecording, onShowToast]);
+  }, [stage, onShowToast]);
 
   const speakPrompt = (text: string) => {
     stopSpeech();
@@ -781,6 +862,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   };
 
   const handleStartPrep = () => {
+    prepDeadlineRef.current = Date.now() + SPEAKING_PART_WALL_SEC.part2_prep * 1000;
     setPrepSecondsLeft(60);
     setIsPrepTimerRunning(true);
     soundManager.playBeep(520, 0.05);
@@ -789,6 +871,15 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
   const handleStartRecording = async () => {
     if (micStartingRef.current || mediaRecorderRef.current) return;
+    // One capture per question, locked: re-recording is impossible.
+    const turnKey = speakingTurnKey(
+      stage,
+      stage === 'part1' ? part1QuestionIdx : part3QuestionIdx
+    );
+    if (!canStartSpeakingCapture(Object.keys(lockedTurns), turnKey)) {
+      onShowToast('This answer is locked — one capture per question in the CD Exam Mock.');
+      return;
+    }
     micStartingRef.current = true;
     captureFailedRef.current = false;
     stopRecordingPromiseRef.current = null;
@@ -896,6 +987,19 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             rec.onerror = (event: any) => {
               const info = mapSpeechRecognitionError(event?.error);
               if (info.message) setMicError(info.message);
+              if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+                captureRef.current = captureRef.current; // keep capture; no restart loop
+                rec.onend = null;
+              }
+            };
+            // Browsers end recognition on pauses: restart while this
+            // capture is still recording so the transcript matches it.
+            rec.onend = () => {
+              if (captureRef.current && mediaRecorderRef.current) {
+                try {
+                  rec.start();
+                } catch {}
+              }
             };
             rec.start();
             recognitionRef.current = rec;
@@ -906,8 +1010,17 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       recorder.start(250);
       soundManager.playSuccess();
       setIsRecording(true);
-      if (activeCaptureStage === 'part2_speak' && speakSecondsLeft <= 0) {
-        setSpeakSecondsLeft(120);
+      captureRef.current = {
+        turnKey,
+        stage: activeCaptureStage,
+        startedAt: Date.now(),
+        transcriptStart: spokenTranscriptRef.current.length,
+      };
+      if (activeCaptureStage === 'part2_speak' && !speakDeadlineRef.current) {
+        // Long-turn wall clock starts at first capture, never resets.
+        speakDeadlineRef.current =
+          Date.now() + SPEAKING_PART_WALL_SEC.part2_speak * 1000;
+        setSpeakSecondsLeft(SPEAKING_PART_WALL_SEC.part2_speak);
       }
     } catch (err: any) {
       try {
@@ -938,7 +1051,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   // is captured from speech recognition only and never rendered/editable
   // mid-exam (status box only). Scoring/audio-evidence flow unchanged.
 
-  const handleStopRecording = (): Promise<Blob | null> => {
+  const stopRecordingRaw = (): Promise<Blob | null> => {
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -985,16 +1098,74 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     return stopRecordingPromiseRef.current;
   };
 
+  // Stopping finalises and locks the turn: its own blob, transcript
+  // slice and duration are stored together and cannot be re-recorded.
+  // An accidental <2s stop with no usable audio may be retried.
+  const handleStopRecording = async (): Promise<Blob | null> => {
+    const capture = captureRef.current;
+    captureRef.current = null;
+    const blob = await stopRecordingRaw();
+    if (capture) {
+      const durationSec = Math.max(0, (Date.now() - capture.startedAt) / 1000);
+      const transcript = spokenTranscriptRef.current
+        .slice(capture.transcriptStart)
+        .trim();
+      const usable = Boolean(blob && blob.size > 0);
+      if (usable || durationSec >= 2) {
+        const windowSec =
+          capture.stage === 'part2_speak'
+            ? SPEAKING_PART_WALL_SEC.part2_speak
+            : capture.stage === 'part1'
+              ? SPEAKING_PART_WALL_SEC.part1
+              : SPEAKING_PART_WALL_SEC.part3;
+        if (blob) lockedTurnBlobsRef.current[capture.turnKey] = blob;
+        if (!lockedTurnsRef.current[capture.turnKey]) {
+          lockedTurnsRef.current = {
+            ...lockedTurnsRef.current,
+            [capture.turnKey]: {
+              turnKey: capture.turnKey,
+              blobBytes: blob?.size ?? 0,
+              transcript,
+              durationSec: Math.round(durationSec * 10) / 10,
+              captureWindowSec: windowSec,
+            },
+          };
+          setLockedTurns(lockedTurnsRef.current);
+        }
+      }
+    }
+    return blob;
+  };
+  handleStopRecordingRef.current = handleStopRecording;
+
   const handleCompleteInterview = async () => {
+    // Finish only at Part 3 end/expiry (result-stage retry excepted).
+    if (
+      stage !== 'result' &&
+      !canFinishSpeakingInterview({
+        stage,
+        part3QuestionIdx,
+        part3QuestionCount: part3Questions.length,
+        part3Expired,
+      })
+    ) {
+      onShowToast('Finish is available at the end of Part 3, as on test day.');
+      return;
+    }
     await handleStopRecording();
     setIsPrepTimerRunning(false);
     stopSpeech();
     setIsExaminerSpeaking(false);
     setStage('result');
 
-    // Prompt 10: typed candidate notes are an unscored aid and must never
-    // be submitted for a Speaking band — only the spoken transcript counts.
-    const combinedText = (spokenTranscript || '').trim();
+    // Evidence comes only from locked turns: each turn's own blob,
+    // transcript slice and duration. Typed notes never count.
+    const turns = Object.values(lockedTurnsRef.current);
+    const combinedText = turns
+      .map((turn) => turn.transcript)
+      .filter(Boolean)
+      .join(' ')
+      .trim();
     const words = combinedText ? combinedText.split(/\s+/).filter(Boolean).length : 0;
 
     if (words < 5) {
@@ -1007,10 +1178,21 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     try {
       const token = getStoredSessionToken();
       const headers = buildCDIELTSAuthHeaders(token);
-      const durationSec = Math.max(10, 120 - speakSecondsLeft);
+      const durationSec = Math.max(
+        10,
+        Math.round(turns.reduce((sum, turn) => sum + turn.durationSec, 0))
+      );
       const wordsPerMinute = Math.round((words / durationSec) * 60);
 
-      const audioEvidence = await audioBlobToEvidence(recordedBlobRef.current);
+      // Audio evidence only when the Part 2 turn's blob/transcript/
+      // duration match its own capture; otherwise transcript-only.
+      const part2Turn = lockedTurnsRef.current['part2_speak-0'];
+      const part2Matched = part2Turn
+        ? validateSpeakingTurnEvidence(part2Turn).matched
+        : false;
+      const audioEvidence = part2Matched
+        ? await audioBlobToEvidence(lockedTurnBlobsRef.current['part2_speak-0'] ?? null)
+        : null;
       const res = await fetch('/api/evaluate-speaking-turn', {
         method: 'POST',
         headers,
@@ -1121,6 +1303,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     }
   };
 
+  handleCompleteInterviewRef.current = () => void handleCompleteInterview();
   const theme = getCDIELTSThemeClasses(colorScheme);
   const fontSizeClass = getCDIELTSFontSizeClass(zoomLevel);
   const isStandard = colorScheme === 'standard';
@@ -1163,6 +1346,13 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     setPart1QuestionIdx(0);
     setPart3QuestionIdx(0);
     setQuestionRepeatsUsed({});
+    lockedTurnsRef.current = {};
+    lockedTurnBlobsRef.current = {};
+    setLockedTurns({});
+    speakDeadlineRef.current = null;
+    prepDeadlineRef.current = null;
+    partDeadlineRef.current = null;
+    setPart3Expired(false);
     setPrepSecondsLeft(60);
     setSpeakSecondsLeft(120);
     setCandidateNotes('');
@@ -1181,6 +1371,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       ? `Prep ${formatClock(prepSecondsLeft)}`
       : stage === 'part2_speak'
       ? `Long Turn ${formatClock(speakSecondsLeft)}`
+      : stage === 'part1' || stage === 'part3'
+      ? `${stage === 'part1' ? 'Part 1' : 'Part 3'} ${formatClock(partSecondsLeft)}`
       : stage === 'intro'
       ? '11–14 min'
       : formatClock(elapsedSessionSec);
@@ -1217,7 +1409,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
           <button
             type="button"
             onClick={handleRequestExit}
-            className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
+            className={`min-h-11 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
               isStandard
                 ? 'border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155]'
                 : 'border-white/25 bg-white/10 hover:bg-white/20 text-current'
@@ -1265,7 +1457,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             <button
               type="button"
               onClick={() => setIsTimeHidden((v) => !v)}
-              className="text-[11px] font-medium underline opacity-75 hover:opacity-100 cursor-pointer ml-1"
+              className="min-h-11 text-[11px] font-medium underline opacity-75 hover:opacity-100 cursor-pointer ml-1"
               aria-label={isTimeHidden ? 'Show timer' : 'Hide timer'}
             >
               {isTimeHidden ? 'Show' : 'Hide'}
@@ -1278,7 +1470,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
           <button
             type="button"
             onClick={() => setShowHelpModal(true)}
-            className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+            className={`min-h-11 hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
               isStandard
                 ? 'border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155]'
                 : 'border-white/25 hover:bg-white/10'
@@ -1294,7 +1486,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             <button
               type="button"
               onClick={() => setShowOptionsMenu((v) => !v)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+              className={`min-h-11 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
                 showOptionsMenu
                   ? 'bg-[#1E293B] text-white border-[#1E293B]'
                   : isStandard
@@ -1315,7 +1507,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowOptionsMenu(false)}
-                    className="p-0.5 hover:bg-slate-100 rounded cursor-pointer"
+                    className="min-h-11 p-0.5 hover:bg-slate-100 rounded cursor-pointer"
                     aria-label="Close options"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1331,7 +1523,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         key={lvl}
                         type="button"
                         onClick={() => setZoomLevel(lvl)}
-                        className={`py-1.5 rounded border text-xs font-medium cursor-pointer ${
+                        className={`min-h-11 py-1.5 rounded border text-xs font-medium cursor-pointer ${
                           zoomLevel === lvl
                             ? 'bg-[#0066CC] text-white border-[#0066CC]'
                             : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
@@ -1353,7 +1545,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     aria-label="Speaking Display Contrast"
                     value={colorScheme}
                     onChange={(e) => setColorScheme(e.target.value as CDIELTSColorScheme)}
-                    className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                    className="min-h-11 w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
                   >
                     <option value="standard">Black on white (Standard)</option>
                     <option value="black-on-yellow">Black on yellow</option>
@@ -1373,7 +1565,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         setPreferredVoiceGender('female');
                         soundManager.playBeep(520, 0.03);
                       }}
-                      className={`py-1.5 px-2 rounded border text-xs font-medium cursor-pointer ${
+                      className={`min-h-11 py-1.5 px-2 rounded border text-xs font-medium cursor-pointer ${
                         examinerGender === 'female'
                           ? 'bg-[#1E293B] text-white border-[#1E293B]'
                           : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
@@ -1388,7 +1580,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         setPreferredVoiceGender('male');
                         soundManager.playBeep(520, 0.03);
                       }}
-                      className={`py-1.5 px-2 rounded border text-xs font-medium cursor-pointer ${
+                      className={`min-h-11 py-1.5 px-2 rounded border text-xs font-medium cursor-pointer ${
                         examinerGender === 'male'
                           ? 'bg-[#1E293B] text-white border-[#1E293B]'
                           : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
@@ -1418,7 +1610,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                           handleStopRecording();
                           onOpenPracticeLabs();
                         }}
-                        className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
+                        className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
                       >
                         Switch to Auxiliary Speakings
                       </button>
@@ -1435,7 +1627,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         id="speaking-topic-set-select"
                         value={selectedTopicSetIdx}
                         onChange={(e) => handleSwitchTopicSet(parseInt(e.target.value, 10))}
-                        className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                        className="min-h-11 w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
                       >
                         {SPEAKING_TEST_SETS.map((s, idx) => (
                           <option key={s.id} value={idx}>
@@ -1455,12 +1647,12 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             )}
           </div>
 
-          {stage !== 'intro' && stage !== 'result' && (
+          {canFinish && (
             <button
               type="button"
               data-testid="speaking-finish-btn"
               onClick={handleCompleteInterview}
-              className="px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
+              className="min-h-11 px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
             >
               Finish Test
             </button>
@@ -1680,11 +1872,18 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     setPart1QuestionIdx(0);
                     setPart3QuestionIdx(0);
                     setQuestionRepeatsUsed({});
+                    lockedTurnsRef.current = {};
+                    lockedTurnBlobsRef.current = {};
+                    setLockedTurns({});
+                    setSpokenTranscript('');
+                    speakDeadlineRef.current = null;
+                    prepDeadlineRef.current = null;
+                    setPart3Expired(false);
                     setStage('part1');
                     soundManager.playSuccess();
                     speakPrompt(part1Questions[0]);
                   }}
-                  className={`px-6 py-2.5 rounded font-semibold text-xs sm:text-sm transition inline-flex items-center gap-2 cursor-pointer ${
+                  className={`min-h-11 px-6 py-2.5 rounded font-semibold text-xs sm:text-sm transition inline-flex items-center gap-2 cursor-pointer ${
                     isStandard
                       ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white'
                       : theme.accentBtn
@@ -1796,17 +1995,18 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         type="button"
                         data-testid="speaking-record-btn"
                         onClick={handleStartRecording}
-                        className="px-4 py-1.5 rounded bg-rose-700 hover:bg-rose-800 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
+                        disabled={currentTurnLocked}
+                        className="min-h-11 px-4 py-1.5 rounded bg-rose-700 hover:bg-rose-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
                       >
                         <Mic className="w-3.5 h-3.5" />
-                        <span>{micError ? 'Retry Recording' : 'Start Recording'}</span>
+                        <span>{currentTurnLocked ? 'Answer Locked' : micError ? 'Retry Recording' : 'Start Recording'}</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         data-testid="speaking-stop-btn"
                         onClick={handleStopRecording}
-                        className={`px-4 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition ${
+                        className={`min-h-11 px-4 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition ${
                           isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                         }`}
                       >
@@ -1825,7 +2025,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       <button
                         type="button"
                         onClick={() => setMicError(null)}
-                        className="text-[11px] underline shrink-0 cursor-pointer"
+                        className="min-h-11 text-[11px] underline shrink-0 cursor-pointer"
                       >
                         Dismiss
                       </button>
@@ -1899,7 +2099,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     <button
                       type="button"
                       onClick={handleStartPrep}
-                      className={`w-full py-2 px-4 rounded font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                      className={`min-h-11 w-full py-2 px-4 rounded font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition ${
                         isStandard
                           ? 'bg-[#0066CC] hover:bg-[#0052A3] text-white'
                           : theme.accentBtn
@@ -2094,16 +2294,17 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       <button
                         type="button"
                         onClick={handleStartRecording}
-                        className="px-5 py-2 rounded bg-rose-700 hover:bg-rose-800 text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer transition"
+                        disabled={currentTurnLocked}
+                        className="min-h-11 px-5 py-2 rounded bg-rose-700 hover:bg-rose-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer transition"
                       >
                         <Mic className="w-3.5 h-3.5" />
-                        <span>{micError ? 'Retry Recording' : 'Start Recording'}</span>
+                        <span>{currentTurnLocked ? 'Answer Locked' : micError ? 'Retry Recording' : 'Start Recording'}</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={handleStopRecording}
-                        className={`px-5 py-2 rounded font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer transition ${
+                        className={`min-h-11 px-5 py-2 rounded font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer transition ${
                           isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                         }`}
                       >
@@ -2122,7 +2323,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       <button
                         type="button"
                         onClick={() => setMicError(null)}
-                        className="text-[11px] underline shrink-0 cursor-pointer"
+                        className="min-h-11 text-[11px] underline shrink-0 cursor-pointer"
                       >
                         Dismiss
                       </button>
@@ -2246,17 +2447,18 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         type="button"
                         data-testid="speaking-part3-record-btn"
                         onClick={handleStartRecording}
-                        className="px-4 py-1.5 rounded bg-rose-700 hover:bg-rose-800 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
+                        disabled={currentTurnLocked}
+                        className="min-h-11 px-4 py-1.5 rounded bg-rose-700 hover:bg-rose-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
                       >
                         <Mic className="w-3.5 h-3.5" />
-                        <span>{micError ? 'Retry Recording' : 'Start Recording'}</span>
+                        <span>{currentTurnLocked ? 'Answer Locked' : micError ? 'Retry Recording' : 'Start Recording'}</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         data-testid="speaking-part3-stop-btn"
                         onClick={handleStopRecording}
-                        className={`px-4 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition ${
+                        className={`min-h-11 px-4 py-1.5 rounded font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition ${
                           isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                         }`}
                       >
@@ -2275,7 +2477,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       <button
                         type="button"
                         onClick={() => setMicError(null)}
-                        className="text-[11px] underline shrink-0 cursor-pointer"
+                        className="min-h-11 text-[11px] underline shrink-0 cursor-pointer"
                       >
                         Dismiss
                       </button>
@@ -2593,7 +2795,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       <button
                         type="button"
                         onClick={handleCompleteInterview}
-                        className={`px-5 py-2 rounded font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer ${
+                        className={`min-h-11 px-5 py-2 rounded font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer ${
                           isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                         }`}
                       >
@@ -2603,8 +2805,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     )}
                     <button
                       type="button"
-                      onClick={() => setStage('part2_speak')}
-                      className={`px-5 py-2 rounded border font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer ${
+                      onClick={() => onShowToast('Answers are locked — one capture per question in the CD Exam Mock.')}
+                      className={`min-h-11 px-5 py-2 rounded border font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer ${
                         isStandard ? 'border-[#CBD5E1] hover:bg-[#F1F5F9]' : theme.border
                       }`}
                     >
@@ -2630,8 +2832,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   </p>
                   <button
                     type="button"
-                    onClick={() => setStage('part2_speak')}
-                    className={`px-5 py-2 rounded font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer ${
+                    onClick={() => onShowToast('Answers are locked — one capture per question in the CD Exam Mock.')}
+                    className={`min-h-11 px-5 py-2 rounded font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                     }`}
                   >
@@ -2646,7 +2848,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowTRFModal(true)}
-                    className="px-5 py-2 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white font-semibold text-xs transition inline-flex items-center gap-2 cursor-pointer"
+                    className="min-h-11 px-5 py-2 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white font-semibold text-xs transition inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Award className="w-4 h-4" />
                     <span>Speaking Practice Summary</span>
@@ -2655,7 +2857,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                 <button
                   type="button"
                   onClick={onExit}
-                  className={`px-6 py-2 rounded font-semibold text-xs transition cursor-pointer ${
+                  className={`min-h-11 px-6 py-2 rounded font-semibold text-xs transition cursor-pointer ${
                     isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                   }`}
                 >
@@ -2720,7 +2922,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       soundManager.playBeep(520, 0.03);
                       speakPrompt(part1Questions[next]);
                     }}
-                    className={`px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
+                    className={`min-h-11 px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                     }`}
                   >
@@ -2740,7 +2942,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       setStage('part2_prep');
                       soundManager.playSuccess();
                     }}
-                    className={`px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
+                    className={`min-h-11 px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard ? 'bg-[#0066CC] hover:bg-[#0052A3] text-white' : theme.accentBtn
                     }`}
                   >
@@ -2761,7 +2963,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     setStage('part2_speak');
                     soundManager.playBeep(520, 0.05);
                   }}
-                  className={`px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
+                  className={`min-h-11 px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
                     isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                   }`}
                 >
@@ -2780,7 +2982,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     soundManager.playSuccess();
                     speakPrompt(part3Questions[0]);
                   }}
-                  className={`px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
+                  className={`min-h-11 px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
                     isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                   }`}
                 >
@@ -2800,7 +3002,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       soundManager.playBeep(520, 0.03);
                       speakPrompt(part3Questions[next]);
                     }}
-                    className={`px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
+                    className={`min-h-11 px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard ? 'bg-[#1E293B] hover:bg-[#0F172A] text-white' : theme.accentBtn
                     }`}
                   >
@@ -2811,7 +3013,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   <button
                     type="button"
                     onClick={handleCompleteInterview}
-                    className={`px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
+                    className={`min-h-11 px-4 py-1.5 rounded font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard ? 'bg-[#0066CC] hover:bg-[#0052A3] text-white' : theme.accentBtn
                     }`}
                   >
@@ -2826,7 +3028,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
       {/* ================= HELP & EXAM INSTRUCTIONS MODAL ================= */}
       {showHelpModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Speaking exam help" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="bg-white text-[#111827] border border-[#CBD5E1] rounded-lg max-w-lg w-full p-6 space-y-4 shadow-2xl font-sans">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
               <h2 className="text-base font-bold text-[#0F172A]">
@@ -2835,7 +3037,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="p-1 hover:bg-slate-100 rounded cursor-pointer"
+                className="min-h-11 p-1 hover:bg-slate-100 rounded cursor-pointer"
                 aria-label="Close help"
               >
                 <X className="w-4 h-4" />
@@ -2859,7 +3061,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="px-4 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold rounded cursor-pointer"
+                className="min-h-11 px-4 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold rounded cursor-pointer"
               >
                 Close Instructions
               </button>
@@ -2870,7 +3072,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
       {/* Exit Session Confirmation Dialog */}
       {showExitConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave speaking exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="max-w-md w-full p-6 rounded-lg border border-[#CBD5E1] bg-white text-[#111827] space-y-4 shadow-2xl font-sans">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
               <div className="flex items-center gap-2 font-bold text-sm">
@@ -2880,7 +3082,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
               <button
                 type="button"
                 onClick={() => setShowExitConfirmModal(false)}
-                className="p-1 hover:bg-slate-100 rounded cursor-pointer"
+                className="min-h-11 p-1 hover:bg-slate-100 rounded cursor-pointer"
                 aria-label="Close confirmation"
               >
                 <X className="w-4 h-4" />
@@ -2893,14 +3095,14 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
               <button
                 type="button"
                 onClick={() => setShowExitConfirmModal(false)}
-                className="px-4 py-1.5 rounded border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-semibold cursor-pointer"
+                className="min-h-11 px-4 py-1.5 rounded border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-semibold cursor-pointer"
               >
                 Stay in Interview
               </button>
               <button
                 type="button"
                 onClick={handleConfirmExit}
-                className="px-4 py-1.5 rounded bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold cursor-pointer"
+                className="min-h-11 px-4 py-1.5 rounded bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold cursor-pointer"
               >
                 Exit Room
               </button>

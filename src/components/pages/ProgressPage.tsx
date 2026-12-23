@@ -33,8 +33,21 @@ import { ExamPacingStrategyCard } from '../home/ExamPacingStrategyCard';
 import { AcademicCollocationFinder } from '../home/AcademicCollocationFinder';
 import { PracticeHeatmap } from '../home/PracticeHeatmap';
 import { AITutorWidget } from '../home/AITutorWidget';
-import { DailyBandTrendChart } from '../progress/DailyBandTrendChart';
-import { ExamReadinessCurveCard } from '../progress/ExamReadinessCurveCard';
+// Wave 10-3 bundle: recharts (~450 KB) loads only when the readiness tab
+// actually renders a chart, not with the whole Progress hub chunk.
+const DailyBandTrendChart = React.lazy(() =>
+  import('../progress/DailyBandTrendChart').then((m) => ({ default: m.DailyBandTrendChart }))
+);
+const ExamReadinessCurveCard = React.lazy(() =>
+  import('../progress/ExamReadinessCurveCard').then((m) => ({ default: m.ExamReadinessCurveCard }))
+);
+const ChartLoadingFallback = () => (
+  <div
+    role="status"
+    aria-label="Loading chart"
+    className="h-48 rounded-2xl border border-[#D3DDDA] dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 animate-pulse"
+  />
+);
 import { BarnabyBadgesModule } from '../progress/BarnabyBadgesModule';
 import { AutoCapturedVocabPanel } from '../vocab/AutoCapturedVocabPanel';
 import { GuidedStudyRoadmapPanel } from '../progress/GuidedStudyRoadmapPanel';
@@ -273,13 +286,16 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
 
         {activeTab === 'readiness' && (
           <div className="space-y-5 animate-fade-in">
-            <DailyBandTrendChart
-              examHistory={examHistory}
-              diagnostic={diagnostic}
-              targetBand={targetBand}
-              onNavigate={onNavigate}
-            />
+            <React.Suspense fallback={<ChartLoadingFallback />}>
+              <DailyBandTrendChart
+                examHistory={examHistory}
+                diagnostic={diagnostic}
+                targetBand={targetBand}
+                onNavigate={onNavigate}
+              />
+            </React.Suspense>
 
+            <React.Suspense fallback={<ChartLoadingFallback />}>
             <ExamReadinessCurveCard
               examDate={examDateSnapshot.examDate}
               currentBand={overallBand}
@@ -292,6 +308,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               onNavigate={onNavigate}
               onOpenBandModal={onOpenBandModal}
             />
+            </React.Suspense>
 
             <GuidedStudyRoadmapPanel
               currentBand={overallBand}

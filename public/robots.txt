@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /profile
+Disallow: /progress
 
 Sitemap: https://band-sprint.onrender.com/sitemap.xml

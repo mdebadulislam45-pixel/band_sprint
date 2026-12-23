@@ -10,6 +10,31 @@ export const SESSION_DISMISSED_STORAGE_KEY = 'bandsprint_barnaby_session_dismiss
 export const BUBBLE_COLLAPSED_STORAGE_KEY = 'bandsprint_barnaby_bubble_collapsed_v1';
 export const BUBBLE_POS_STORAGE_KEY = 'barnaby_bubble_pos_v1';
 export const DOCKED_POS_STORAGE_KEY = 'barnaby_docked_pos_v1';
+export const EXPANDED_SESSION_KEY = 'bandsprint_barnaby_expanded_session_v1';
+export const BARNABY_AUTO_DOCK_IDLE_MS = 60_000;
+
+/**
+ * Build stamp injected by Vite define at build time (see vite.config.ts).
+ * Rendered into the DOM (data-build-version) so a stale PWA shell is
+ * identifiable, and used to reset the bubble-collapsed preference once
+ * per deploy instead of silencing Barnaby forever.
+ */
+export const BARNABY_BUILD_VERSION: string =
+  (import.meta as { env?: Record<string, string | undefined> }).env
+    ?.VITE_BUILD_VERSION || 'dev';
+
+/**
+ * Legacy persisted positions are dead: the docked badge and expanded
+ * character are pure-CSS corner anchored. Clear the old keys so a stale
+ * drag offset can never detach Barnaby from his corner again.
+ */
+export function clearLegacyBarnabyPositionKeys(): void {
+  try {
+    localStorage.removeItem(DOCKED_POS_STORAGE_KEY);
+    localStorage.removeItem(BUBBLE_POS_STORAGE_KEY);
+    localStorage.removeItem(MINIMIZED_STORAGE_KEY);
+  } catch {}
+}
 export const MICRO_BUBBLE_DURATION_MS = 3800;
 export const ENERGETIC_DURATION_MS = 2800;
 export const SETTLING_DURATION_MS = 18000;
@@ -239,15 +264,26 @@ export function isGlobalExamRunning(): boolean {
 }
 
 export function readMinimizedPreference(): boolean {
-  // Wave 4.1: docked badge is the default. Full Barnaby only appears after
-  // the learner explicitly expands him (stored 'false'); roaming over
-  // content is gone, so nobody starts with a character covering the page.
-  if (typeof localStorage === 'undefined') return true;
+  // Expanded is per-session only and never persisted across sessions:
+  // every fresh session starts docked. Only an explicit expand earlier
+  // in THIS session (sessionStorage) restores the expanded character.
+  if (typeof sessionStorage === 'undefined') return true;
   try {
-    return localStorage.getItem(MINIMIZED_STORAGE_KEY) !== 'false';
+    return sessionStorage.getItem(EXPANDED_SESSION_KEY) !== 'true';
   } catch {
     return true;
   }
+}
+
+export function saveExpandedSessionPreference(expanded: boolean): void {
+  try {
+    if (expanded) sessionStorage.setItem(EXPANDED_SESSION_KEY, 'true');
+    else sessionStorage.removeItem(EXPANDED_SESSION_KEY);
+  } catch {}
+  // Never persist expanded/minimized in localStorage again.
+  try {
+    localStorage.removeItem(MINIMIZED_STORAGE_KEY);
+  } catch {}
 }
 
 export function readSessionDismissedPreference(): boolean {
@@ -268,9 +304,15 @@ export function saveSessionDismissedPreference(dismissed: boolean): void {
 }
 
 export function readBubbleCollapsedPreference(): boolean {
+  // Collapsed is scoped to the build version: a new deploy resets it
+  // once, so an old collapse can never silence tips forever. Legacy
+  // plain 'true' values are from an older build and reset too.
   if (typeof localStorage === 'undefined') return false;
   try {
-    return localStorage.getItem(BUBBLE_COLLAPSED_STORAGE_KEY) === 'true';
+    const raw = localStorage.getItem(BUBBLE_COLLAPSED_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { version?: unknown; collapsed?: unknown };
+    return parsed.version === BARNABY_BUILD_VERSION && parsed.collapsed === true;
   } catch {
     return false;
   }
@@ -279,7 +321,10 @@ export function readBubbleCollapsedPreference(): boolean {
 export function saveBubbleCollapsedPreference(collapsed: boolean): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(BUBBLE_COLLAPSED_STORAGE_KEY, String(collapsed));
+    localStorage.setItem(
+      BUBBLE_COLLAPSED_STORAGE_KEY,
+      JSON.stringify({ version: BARNABY_BUILD_VERSION, collapsed })
+    );
   } catch {}
 }
 

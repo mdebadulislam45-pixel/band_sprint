@@ -674,7 +674,7 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
   const seen = new Set<string>(indexByKey.keys());
   let counter = CORE_SPELLING_TRAPS.length + 1;
 
-  // 0. Official 1,200 Most Commonly Repeated IELTS Listening Words (all 37 PDF categories)
+  // 0. Listening words list (918 authored entries across 37 categories; not an official list)
   for (const entry of IELTS_LISTENING_1200_WORDS) {
     const term = extractListeningSpellingTerm(entry.word);
     if (!term) continue;
@@ -695,7 +695,9 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
 
     const category = classifySpellingCategory(term, `${entry.vocabTopic} listening`, entry.sectionTag);
     const commonError = buildCommonError(term);
-    const meaningBn = `${entry.categoryBn} (${entry.category})`;
+    // No authored Bangla meaning exists for these entries; the category is
+    // shown separately as a category, never dressed up as the meaning.
+    const meaningBn = '';
     const { hint, memoryTrick, memoryTrick_bn } = buildHintAndTricks(
       term,
       category,
@@ -711,7 +713,7 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
       word: term,
       category,
       commonError,
-      phonetic: `/${term.toLowerCase()}/`,
+      phonetic: '', // no authored IPA for this entry — do not fake /word/
       meaning_bn: meaningBn,
       memoryTrick,
       memoryTrick_bn,
@@ -749,7 +751,7 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
         existing.isListening1200 &&
         !existing.isCoreTrap &&
         params.meaningBn &&
-        !params.meaningBn.includes(`(${existing.listeningCategory})`)
+        (!existing.listeningCategory || !params.meaningBn.includes(`(${existing.listeningCategory})`))
       ) {
         result[existingIdx] = {
           ...existing,
@@ -764,7 +766,7 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
     if (seen.has(word)) return;
     seen.add(word);
 
-    const meaningBn = (params.meaningBn || '').trim() || 'একাডেমিক ইংরেজি শব্দ';
+    const meaningBn = (params.meaningBn || '').trim(); // empty = no authored meaning; UI hides it
     const category = classifySpellingCategory(word, params.topic, params.usage);
     const commonError = buildCommonError(word);
     const { hint, memoryTrick, memoryTrick_bn } = buildHintAndTricks(
@@ -784,7 +786,7 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
       word,
       category,
       commonError,
-      phonetic: params.pronunciationBn ? `উচ্চারণ: ${params.pronunciationBn}` : `/${word}/`,
+      phonetic: params.pronunciationBn && params.pronunciationBn.toLowerCase() !== word ? `উচ্চারণ: ${params.pronunciationBn}` : '',
       meaning_bn: meaningBn,
       memoryTrick,
       memoryTrick_bn,
@@ -796,7 +798,7 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
     });
   };
 
-  // 1. Primary curated + master 1,000+ vocabulary database
+  // 1. Vocabulary database entries
   for (const entry of VOCABULARY_DATA) {
     if (entry.category === 'word') {
       tryAdd({

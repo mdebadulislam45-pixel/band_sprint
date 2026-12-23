@@ -8,12 +8,21 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const buildVersion =
+  process.env.VITE_BUILD_VERSION || new Date().toISOString();
+
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_BUILD_VERSION': JSON.stringify(buildVersion),
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // Wave 10-3: prompt, never auto-reload. An autoUpdate service worker
+      // could reload the page mid-exam; main.tsx shows an update banner
+      // that is suppressed on exam routes until the student leaves.
+      registerType: 'prompt',
       manifestFilename: 'manifest.webmanifest',
       includeAssets: [
         'favicon.svg',
@@ -27,7 +36,7 @@ export default defineConfig({
         name: 'BandSprint — IELTS Preparation',
         short_name: 'BandSprint',
         description:
-          'Smart IELTS preparation with Daily Sprint, Pomodoro focus mode, Bangla explanations, AI Speaking & Writing practice, and offline study packs.',
+          'IELTS practice with Daily Sprint, Bangla explanations and AI Speaking & Writing feedback. Pages and audio you have already opened can work offline; AI feedback and new audio need a connection and sign-in.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
@@ -57,14 +66,14 @@ export default defineConfig({
           {
             name: '5-Min Smart Drill',
             short_name: 'Smart Drill',
-            description: 'Quick daily IELTS practice drill with XP and combo multiplier',
+            description: 'Quick daily IELTS practice drill',
             url: '/learn/daily-sprint',
             icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }]
           },
           {
             name: 'Listening Practice',
             short_name: 'Listening',
-            description: 'Practice IELTS Listening sections with authentic British MP3 audio',
+            description: 'Practice IELTS Listening sections with generated British-accent audio',
             url: '/practice/listening',
             icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }]
           },
@@ -79,8 +88,8 @@ export default defineConfig({
       },
       workbox: {
         mode: 'production',
-        clientsClaim: true,
-        skipWaiting: true,
+        clientsClaim: false,
+        skipWaiting: false,
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         // Wave 1 speed: precache only the app shell + the five hub page
@@ -155,6 +164,30 @@ export default defineConfig({
               cacheName: 'gstatic-fonts-cache',
               expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 365 },
               cacheableResponse: { statuses: [0, 200] }
+            }
+          },
+          {
+            // Listening MP3s: cache on first play so replays and offline
+            // review work. rangeRequests lets <audio> seek from cache.
+            urlPattern: /\.mp3(?:\?.*)?$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'listening-audio-mp3',
+              expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+              rangeRequests: true
+            }
+          },
+          {
+            // Generated TTS audio (same text+voice URL = same audio):
+            // cache-first so a replayed section does not re-synthesise.
+            urlPattern: /\/api\/tts\/stream\?.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'tts-audio-stream',
+              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 7 },
+              cacheableResponse: { statuses: [200] },
+              rangeRequests: true
             }
           },
           {
@@ -264,7 +297,7 @@ export default defineConfig({
     // files nobody reads on the live site. (Vite default is already off;
     // this pins the intent so a future config change can't re-enable them.)
     sourcemap: false,
-    chunkSizeWarningLimit: 800,
+    chunkSizeWarningLimit: 500,
     rollupOptions: {
       maxParallelFileOps: 4,
       output: {

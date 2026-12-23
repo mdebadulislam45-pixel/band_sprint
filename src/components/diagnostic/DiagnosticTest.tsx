@@ -136,8 +136,8 @@ const READING_QS: Mcq[] = [
   {
     q: 'Every sleeper carriage on the new trains has a shower.',
     options: ['True', 'False', 'Not Given'],
-    answer: 2,
-    explain: 'The passage says showers are in "some carriages" — it does not say every carriage.',
+    answer: 1,
+    explain: 'False — the passage says showers are in "some carriages", which directly contradicts "every carriage".',
   },
   {
     q: 'What do railway managers say is needed for the network to grow?',
@@ -248,7 +248,8 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
   const [listeningAnswers, setListeningAnswers] = useState<Record<number, number>>({});
   const [readingAnswers, setReadingAnswers] = useState<Record<number, number>>({});
   const [writingText, setWritingText] = useState('');
-  const [listeningPlayed, setListeningPlayed] = useState(false);
+  const [listeningPlays, setListeningPlays] = useState(0);
+  const MAX_LISTENING_PLAYS = 2;
   const [speakingRatings, setSpeakingRatings] = useState({ fluency: 3, vocabulary: 3, grammar: 3, pronunciation: 3 });
   // Only sliders actually moved are self-rating evidence; defaults are not.
   const [speakingTouched, setSpeakingTouched] = useState<SpeakingRatingKey[]>([]);
@@ -271,9 +272,19 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
     };
   }, []);
 
-  const elapsedMin = useMemo(() => Math.max(1, Math.round((Date.now() - startedAtRef.current) / 60000)), [step]);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setElapsedSec(Math.floor((Date.now() - startedAtRef.current) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const elapsedLabel = `${Math.floor(elapsedSec / 60)}:${String(elapsedSec % 60).padStart(2, '0')}`;
 
   const playListening = () => {
+    if (listeningPlays >= MAX_LISTENING_PLAYS) {
+      onShowToast('You have used both plays — in the real test you hear it once. Answer from what you heard.');
+      return;
+    }
+    setListeningPlays((n) => n + 1);
     try {
       const synth = window.speechSynthesis;
       if (!synth) { onShowToast('Audio is not supported on this device — read the questions and answer from the script below.'); return; }
@@ -283,9 +294,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
       const gb = voices.find((v) => /en-GB/i.test(v.lang) || /British/i.test(v.name));
       if (gb) utter.voice = gb;
       utter.rate = 0.95;
-      utter.onend = () => setListeningPlayed(true);
       synth.speak(utter);
-      setListeningPlayed(true);
       soundManager.playBeep(520, 0.04);
     } catch {
       onShowToast('Could not play audio on this device.');
@@ -417,14 +426,14 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
       </button>
 
       <section className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-6 sm:p-8">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#F4A62A]"><Target className="w-4 h-4" /> BandSprint Diagnostic · about 10 minutes</div>
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#F4A62A]"><Target className="w-4 h-4" /> BandSprint Diagnostic · short 4-skill check</div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-2">Find your starting band</h1>
         <p className="text-sm text-[#EEF3F1]/90 mt-2 leading-relaxed">
           A real mini-test in all four skills. Answer honestly — your result builds your personal study plan.
           Scores are diagnostic estimates, not official IELTS results.
         </p>
         <div className="flex items-center gap-4 mt-4 text-xs text-[#EEF3F1]/80">
-          <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" /> ~{elapsedMin} min so far</span>
+          <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" /> {elapsedLabel} elapsed (untimed diagnostic)</span>
           <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> Step {stepIndex + 1} of 6 · {stepLabel[step]}</span>
         </div>
         <div className="h-2 bg-white/15 rounded-full mt-4 overflow-hidden">
@@ -448,7 +457,10 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5"><Calendar className="w-4 h-4" /> Exam date</label>
-              <input type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} className="mt-2 w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#0B1A18] text-slate-900 dark:text-white min-h-[48px]" />
+              <input type="date" value={examDate} min={new Date(Date.now() + 86400000).toISOString().split('T')[0]} onChange={(e) => setExamDate(e.target.value)} className="mt-2 w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#0B1A18] text-slate-900 dark:text-white min-h-[48px]" />
+              {examDate && examDate <= new Date().toISOString().split('T')[0] && (
+                <p className="text-xs text-red-600 dark:text-red-400 mt-1">Exam date must be in the future.</p>
+              )}
             </div>
             <div>
               <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">Study time per day</label>
@@ -467,7 +479,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
               ))}
             </div>
           </div>
-          <button type="button" onClick={() => goTo('listening')} className="w-full min-h-[52px] px-6 py-3.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+          <button type="button" disabled={Boolean(examDate && examDate <= new Date().toISOString().split('T')[0])} onClick={() => goTo('listening')} className="w-full min-h-[52px] px-6 py-3.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40">
             Start Listening <ArrowRight className="w-5 h-5" />
           </button>
         </section>
@@ -476,9 +488,9 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
       {step === 'listening' && (
         <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-slate-200 dark:border-[#1F8A70]/40 p-6 space-y-5">
           <h2 className="font-bold text-lg text-slate-900 dark:text-white flex items-center gap-2"><Headphones className="w-5 h-5 text-[#0F4C45]" /> Listening — book a study room</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">Press play and listen to the phone call. You can play it twice. Then answer the 5 questions — the answers are hidden until you finish.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">Press play and listen to the phone call. You can play it at most twice ({listeningPlays}/{MAX_LISTENING_PLAYS} plays used), and questions unlock after the first play. Answers are reviewed at the end.</p>
           <div className="flex gap-2">
-            <button type="button" onClick={playListening} className="flex-1 min-h-[52px] px-4 py-3 rounded-xl bg-[#0F4C45] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"><Volume2 className="w-5 h-5" /> Play dialogue</button>
+            <button type="button" disabled={listeningPlays >= MAX_LISTENING_PLAYS} onClick={playListening} className="flex-1 min-h-[52px] px-4 py-3 rounded-xl bg-[#0F4C45] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"><Volume2 className="w-5 h-5" /> {listeningPlays === 0 ? 'Play dialogue' : listeningPlays < MAX_LISTENING_PLAYS ? 'Play once more (last play)' : 'No plays left'}</button>
             <button type="button" onClick={stopListening} className="px-4 py-3 rounded-xl bg-slate-100 dark:bg-white/10 font-bold text-sm flex items-center gap-2 cursor-pointer"><Square className="w-4 h-4" /> Stop</button>
           </div>
           {LISTENING_QS.map((q, qi) => (
@@ -486,7 +498,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
               <p className="font-semibold text-sm text-slate-900 dark:text-white">Q{qi + 1}. {q.q}</p>
               <div className="grid sm:grid-cols-2 gap-2">
                 {q.options.map((opt, oi) => (
-                  <button key={oi} type="button" onClick={() => setListeningAnswers((p) => ({ ...p, [qi]: oi }))} className={`text-left px-3 py-2.5 rounded-lg text-sm min-h-[44px] cursor-pointer border ${listeningAnswers[qi] === oi ? 'bg-[#0F4C45] text-white border-[#0F4C45]' : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}>{opt}</button>
+                  <button key={oi} type="button" disabled={listeningPlays === 0} onClick={() => setListeningAnswers((p) => ({ ...p, [qi]: oi }))} className={`text-left px-3 py-2.5 rounded-lg text-sm min-h-[44px] cursor-pointer border ${listeningAnswers[qi] === oi ? 'bg-[#0F4C45] text-white border-[#0F4C45]' : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}>{opt}</button>
                 ))}
               </div>
             </div>
@@ -528,7 +540,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
           <textarea value={writingText} onChange={(e) => setWritingText(e.target.value)} rows={10} placeholder="Start with your opinion in the first paragraph…" className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#0B1A18] text-slate-900 dark:text-white text-sm leading-relaxed" />
           <div className="flex items-center justify-between text-sm">
             <span className="font-semibold text-slate-700 dark:text-slate-200">{writingScore.words} words {writingScore.words >= 250 ? '· target reached' : '· target 250'}</span>
-            <span className="text-slate-500">Estimated band so far: {writingScore.band.toFixed(1)}</span>
+            <span className="text-slate-500">Band estimate shown after you finish</span>
           </div>
           <button type="button" disabled={writingScore.words < 80} onClick={() => goTo('speaking')} className="w-full min-h-[52px] px-6 py-3.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40">
             Continue to Speaking <ArrowRight className="w-5 h-5" />
@@ -607,10 +619,26 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
             </ul>
           </div>
 
+          <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-slate-200 dark:border-[#1F8A70]/40 p-6 space-y-4">
+            <h3 className="font-bold text-slate-900 dark:text-white">Answer review</h3>
+            {([['Listening', LISTENING_QS, listeningAnswers], ['Reading', READING_QS, readingAnswers]] as const).map(([label, qs, answers]) => (
+              <div key={label} className="space-y-2">
+                <div className="text-sm font-bold text-slate-700 dark:text-slate-200">{label}</div>
+                {qs.map((q, qi) => (
+                  <div key={qi} className="text-sm text-slate-600 dark:text-slate-300 border border-slate-100 dark:border-white/10 rounded-xl p-3">
+                    <p className="font-semibold text-slate-900 dark:text-white">Q{qi + 1}. {q.q}</p>
+                    <p>Your answer: <strong>{answers[qi] !== undefined ? q.options[answers[qi]] : '—'}</strong> · Correct: <strong>{q.options[q.answer]}</strong> {answers[qi] === q.answer ? '✓' : '✗'}</p>
+                    <p className="text-xs mt-1">{q.explain}</p>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+
           <button type="button" disabled={buildingPlan || planBuilt} onClick={buildPlan} className="w-full min-h-[56px] px-6 py-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
             <Sparkles className="w-5 h-5" /> {buildingPlan ? 'Building your plan…' : planBuilt ? 'Plan built — opening it…' : `Build my ${result.examDate ? '' : ''}study plan for Band ${result.targetBand.toFixed(1)}`}
           </button>
-          <button type="button" onClick={() => { setResult(null); setListeningAnswers({}); setReadingAnswers({}); setWritingText(''); setSpeakingRecorded(false); setSpeakingTouched([]); setSpeakingRatings({ fluency: 3, vocabulary: 3, grammar: 3, pronunciation: 3 }); startedAtRef.current = Date.now(); goTo('setup'); }} className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-slate-100 dark:bg-white/10 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200">
+          <button type="button" onClick={() => { setResult(null); setListeningAnswers({}); setReadingAnswers({}); setWritingText(''); setSpeakingRecorded(false); setSpeakingTouched([]); setSpeakingRatings({ fluency: 3, vocabulary: 3, grammar: 3, pronunciation: 3 }); setListeningPlays(0); startedAtRef.current = Date.now(); setElapsedSec(0); goTo('setup'); }} className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-slate-100 dark:bg-white/10 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200">
             <RotateCcw className="w-4 h-4" /> Retake diagnostic
           </button>
           <p className="text-xs text-center text-slate-500">Scores are estimates from this short diagnostic, not official IELTS results. Your plan is saved on this device.</p>

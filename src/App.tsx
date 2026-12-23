@@ -5,7 +5,6 @@ import { getCurrentUser, saveUser, hasGuestData, claimGuestData, discardGuestDat
 import { getMistakes } from './utils/vaultStorage';
 import {
   validateCurrentServerSession,
-  storeSessionToken,
   logoutCandidate
 } from './services/authService';
 
@@ -80,10 +79,8 @@ const GlobalSearchModal = lazyWithRetry(() => import('./components/modals/Global
 const MistakeVault = lazyWithRetry(() => import('./components/MistakeVault').then(m => ({ default: m.MistakeVault })));
 const BandCalculatorModal = lazyWithRetry(() => import('./components/BandCalculatorModal').then(m => ({ default: m.BandCalculatorModal })));
 const AuthModal = lazyWithRetry(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
-const CommercialShowcaseModal = lazyWithRetry(() => import('./components/commercial/CommercialShowcaseModal').then(m => ({ default: m.CommercialShowcaseModal })));
 const TermsAndPrivacyModal = lazyWithRetry(() => import('./components/commercial/TermsAndPrivacyModal').then(m => ({ default: m.TermsAndPrivacyModal })));
 const ContactSupportModal = lazyWithRetry(() => import('./components/commercial/ContactSupportModal').then(m => ({ default: m.ContactSupportModal })));
-const LaunchSeoGuideModal = lazyWithRetry(() => import('./components/commercial/LaunchSeoGuideModal').then(m => ({ default: m.LaunchSeoGuideModal })));
 const PreExamHardwareCheck = lazyWithRetry(() => import('./components/cdielts/PreExamHardwareCheck').then(m => ({ default: m.PreExamHardwareCheck })));
 const OnboardingDiagnosticFunnel = lazyWithRetry(() => import('./components/onboarding/OnboardingDiagnosticFunnel').then(m => ({ default: m.OnboardingDiagnosticFunnel })));
 const PreAuthOnboardingFunnel = lazyWithRetry(() => import('./components/onboarding/PreAuthOnboardingFunnel').then(m => ({ default: m.PreAuthOnboardingFunnel })));
@@ -181,11 +178,9 @@ function AppContent() {
   const [preflightSetId, setPreflightSetId] = useState<string | undefined>(undefined);
 
   // Commercial & Legal Modal States
-  const [isShowcaseOpen, setIsShowcaseOpen] = useState(false);
   const [isLegalOpen, setIsLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
   const [isContactOpen, setIsContactOpen] = useState(false);
-  const [isSeoGuideOpen, setIsSeoGuideOpen] = useState(false);
 
   const isLoggedIn = Boolean(user && user.id && user.id !== 'default_candidate');
   const isSigningOutRef = React.useRef(false);
@@ -255,16 +250,13 @@ function AppContent() {
   // Sync session on startup
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const urlSessionToken = params.get('sessionToken');
     const urlAuthError = params.get('authError');
 
-    if (urlAuthError) {
-      showToast(urlAuthError);
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-
-    if (urlSessionToken) {
-      storeSessionToken(urlSessionToken);
+    // Wave 10-3: a session token in the URL is never accepted or stored
+    // (token planting). OAuth returns via the HttpOnly cookie only; any
+    // legacy ?sessionToken= parameter is stripped and ignored.
+    if (urlAuthError || params.has('sessionToken') || params.has('authSuccess')) {
+      if (urlAuthError) showToast(urlAuthError);
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
@@ -391,7 +383,6 @@ function AppContent() {
       showToast('Everything is free right now — all features are unlocked, no payment needed.');
     };
 
-    const handleOpenShowcase = () => setIsShowcaseOpen(true);
     const handleOpenLegal = (e: Event) => {
       const detail = (e as CustomEvent<any>).detail;
       const requestedTab = typeof detail === 'string' ? detail : detail?.tab;
@@ -399,7 +390,6 @@ function AppContent() {
       setIsLegalOpen(true);
     };
     const handleOpenContact = () => setIsContactOpen(true);
-    const handleOpenSeoGuide = () => setIsSeoGuideOpen(true);
     const handleOpenOnboarding = () => setIsOnboardingOpen(true);
     const handleOpenCdIeltsPreflight = (e: any) => {
       if (e?.detail?.module) setPreflightModule(e.detail.module);
@@ -412,10 +402,8 @@ function AppContent() {
     window.addEventListener('open_ai_tutor', handleOpenAiTutor);
     window.addEventListener('open_premium_modal', handleOpenPremiumModal);
     window.addEventListener('open_subscription_modal', handleOpenPremiumModal);
-    window.addEventListener('open_commercial_showcase', handleOpenShowcase);
     window.addEventListener('open_legal_modal', handleOpenLegal);
     window.addEventListener('open_contact_modal', handleOpenContact);
-    window.addEventListener('open_seo_guide', handleOpenSeoGuide);
     window.addEventListener('open_onboarding_diagnostic', handleOpenOnboarding);
     window.addEventListener('open_cdielts_preflight', handleOpenCdIeltsPreflight);
 
@@ -429,10 +417,8 @@ function AppContent() {
       window.removeEventListener('open_ai_tutor', handleOpenAiTutor);
       window.removeEventListener('open_premium_modal', handleOpenPremiumModal);
       window.removeEventListener('open_subscription_modal', handleOpenPremiumModal);
-      window.removeEventListener('open_commercial_showcase', handleOpenShowcase);
       window.removeEventListener('open_legal_modal', handleOpenLegal);
       window.removeEventListener('open_contact_modal', handleOpenContact);
-      window.removeEventListener('open_seo_guide', handleOpenSeoGuide);
       window.removeEventListener('open_onboarding_diagnostic', handleOpenOnboarding);
       window.removeEventListener('open_cdielts_preflight', handleOpenCdIeltsPreflight);
     };
@@ -1035,15 +1021,6 @@ function AppContent() {
         </Suspense>
       )}
 
-      {isShowcaseOpen && (
-        <Suspense fallback={null}>
-          <CommercialShowcaseModal
-            isOpen={isShowcaseOpen}
-            onClose={() => setIsShowcaseOpen(false)}
-            onNavigateToPractice={() => navigate('/practice')}
-          />
-        </Suspense>
-      )}
 
       {isLegalOpen && (
         <Suspense
@@ -1073,15 +1050,6 @@ function AppContent() {
         </Suspense>
       )}
 
-      {isSeoGuideOpen && (
-        <Suspense fallback={null}>
-          <LaunchSeoGuideModal
-            isOpen={isSeoGuideOpen}
-            onClose={() => setIsSeoGuideOpen(false)}
-            onShowToast={showToast}
-          />
-        </Suspense>
-      )}
 
       {isOnboardingOpen && (
         <Suspense fallback={null}>

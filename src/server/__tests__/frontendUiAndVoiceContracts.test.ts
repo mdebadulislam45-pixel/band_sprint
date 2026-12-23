@@ -370,9 +370,11 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.doesNotMatch(pausedHtml, /data-mouth-state="speaking-active"/);
   });
 
-  it('defaults floating Barnaby to docked badge (Wave 4.1, no roaming), avoids obstacles across 375px/900px/1200px viewports, and moves directly on drag without minimizing', async () => {
+  it('defaults floating Barnaby to CSS-docked badge, expanded per-session, bubble clamps across viewports', async () => {
     const {
       MINIMIZED_STORAGE_KEY,
+      EXPANDED_SESSION_KEY,
+      saveExpandedSessionPreference,
       readMinimizedPreference,
       readBubbleCollapsedPreference,
       saveBubbleCollapsedPreference,
@@ -386,13 +388,18 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
       getBarnabySize,
     } = await import('../../services/barnabyRoamEngine.ts');
 
-    // Wave 4.1: docked badge by default; full Barnaby only after explicit expand ('false')
+    // Docked by default; expanded is per-session only, never persisted
+    (globalThis as any).sessionStorage = createMemoryStorage();
     localStorage.removeItem(MINIMIZED_STORAGE_KEY);
     assert.equal(readMinimizedPreference(), true);
-    localStorage.setItem(MINIMIZED_STORAGE_KEY, 'true');
-    assert.equal(readMinimizedPreference(), true);
     localStorage.setItem(MINIMIZED_STORAGE_KEY, 'false');
+    assert.equal(readMinimizedPreference(), true, 'legacy persisted expand is ignored');
+    saveExpandedSessionPreference(true);
     assert.equal(readMinimizedPreference(), false);
+    assert.equal(localStorage.getItem(MINIMIZED_STORAGE_KEY), null);
+    saveExpandedSessionPreference(false);
+    assert.equal(readMinimizedPreference(), true);
+    assert.ok(EXPANDED_SESSION_KEY.length > 0);
 
     // Collapsible bubble preference & dragged position persist cleanly
     assert.equal(readBubbleCollapsedPreference(), false);
@@ -474,10 +481,10 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     );
     assert.match(floatSrc, /bg-transparent border-0 shadow-none backdrop-blur-none/);
     assert.doesNotMatch(floatSrc, /onLongPress:\s*\(\)\s*=>\s*toggleMinimized\(true\)/);
-    assert.match(floatSrc, /collectScreenObstacles/);
-    assert.match(floatSrc, /pickSafeParkSpot/); // Wave 4.1 teleport-to-clear, no roaming
-    assert.match(dockedSrc, /useBarnabyDragPhysics/);
-    assert.match(dockedSrc, /DOCKED_POS_STORAGE_KEY/);
+    assert.doesNotMatch(floatSrc, /pickSafeParkSpot/); // no teleport parking
+    assert.doesNotMatch(dockedSrc, /useBarnabyDragPhysics/);
+    assert.match(dockedSrc, /clearLegacyBarnabyPositionKeys/);
+    assert.match(dockedSrc, /env\(safe-area-inset-right/);
     assert.match(bubbleSrc, /floating-barnaby-bubble-collapse/);
     assert.match(bubbleSrc, /onBubbleDragChange/);
   });
@@ -499,7 +506,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.match(rigSrc, /barnaby-rig-speak-jaw-talking/);
     assert.match(rigSrc, /barnaby-silhouette-contrast/);
     assert.match(floatSrc, /window\.speechSynthesis/);
-    assert.match(floatSrc, /shouldClearOpenDrawer/);
+    assert.match(floatSrc, /drawer \(z-\[45\]\) simply covers Barnaby/);
 
     const speakingHtml = renderToStaticMarkup(
       React.createElement(BarnabyRig, {

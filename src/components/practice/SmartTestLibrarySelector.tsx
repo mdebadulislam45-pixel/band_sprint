@@ -19,6 +19,7 @@ import {
   PaperSkill,
   PRACTICE_10_21_NOTICE,
   PRACTICE_VOLUME_LIST,
+  PRACTICE_UNIQUE_QUESTION_COUNTS,
 } from '../../data/practicePapers10to21';
 import {
   clearPracticePaperDraft,
@@ -217,7 +218,13 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
             Choose Your {skill === 'listening' ? 'Listening' : 'Reading'} Test Paper
           </h2>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            {totalCompletedForSkill}/48 {selectedEdition} papers completed · Progress auto-saves across sessions.
+            {totalCompletedForSkill}/48 {selectedEdition} practice sets completed · sets share one bank of{' '}
+            {skill === 'listening'
+              ? PRACTICE_UNIQUE_QUESTION_COUNTS.listening
+              : selectedEdition === 'General Training'
+                ? PRACTICE_UNIQUE_QUESTION_COUNTS.readingGeneral
+                : PRACTICE_UNIQUE_QUESTION_COUNTS.readingAcademic}{' '}
+            distinct {skill} questions, so sets overlap and never repeat a question inside one set.
           </p>
         </div>
 
@@ -230,7 +237,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
             {(
               [
                 { val: false, label: '12-Q Sprint' },
-                { val: true, label: 'Full 40-Q' },
+                { val: true, label: 'Full set (distinct Qs)' },
               ] as const
             ).map((len) => (
               <button
@@ -320,7 +327,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
               In Progress · Auto-saved on this device
             </div>
             <div className="font-display text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-white truncate">
-              Practice IELTS {latestActiveDraft.volume} · {latestActiveDraft.edition} · Test {latestActiveDraft.testNumber} ({latestActiveDraft.fullLength ? 'Full 40-Q' : '12-Q Sprint'})
+              BandSprint Practice Set {latestActiveDraft.volume} · {latestActiveDraft.edition} · Test {latestActiveDraft.testNumber} ({latestActiveDraft.fullLength ? 'Full set' : '12-Q Sprint'})
             </div>
             <div className="text-xs text-[#566664] dark:text-slate-300 font-mono tabular-nums">
               {latestActiveDraft.answeredCount}/{latestActiveDraft.totalQuestions} answered · {Math.floor(latestActiveDraft.secondsLeft / 60)}m {String(latestActiveDraft.secondsLeft % 60).padStart(2, '0')}s left
@@ -367,7 +374,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
             <span>{recommendation.mode === 'retry' ? 'Smart Retry Recommended' : 'Recommended Next Test'}</span>
           </div>
           <div className="font-display text-sm sm:text-base font-bold truncate">
-            Practice IELTS {recommendation.volume} · {recommendation.edition} · Test {recommendation.testNumber}
+            BandSprint Practice Set {recommendation.volume} · {recommendation.edition} · Test {recommendation.testNumber}
           </div>
           <div className="text-xs text-[#EEF3F1]/80">{recommendation.reason}</div>
         </div>
@@ -401,7 +408,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search volume, year, or topic (e.g. timber, 2025)..."
-            aria-label="Search Practice IELTS volumes and topics"
+            aria-label="Search BandSprint practice sets and topics"
             className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs text-[#0E1F1E] dark:text-white focus:outline-none focus:border-[#0F4C45]"
           />
         </div>
@@ -530,7 +537,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
         <div className="pt-3 border-t border-[#EEF3F1] dark:border-[#1F8A70]/25 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-mono text-[#566664] dark:text-slate-300">
-              <strong className="text-[#0E1F1E] dark:text-white">Practice IELTS {focusedVolume.vol}</strong>
+              <strong className="text-[#0E1F1E] dark:text-white">BandSprint Practice Sets {focusedVolume.vol} (original practice, not Cambridge)</strong>
               {' · '}
               {focusedVolume.year}
               {' · '}

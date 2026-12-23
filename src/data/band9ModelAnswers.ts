@@ -1,6 +1,9 @@
 /**
- * IELTS Band 9 Model Essay & Report Bank
- * Covers all Task 1 visual formats and Task 2 essay types.
+ * Model essay & report bank (original BandSprint samples, examiner-style
+ * annotations). Word counts are computed from the actual text; samples
+ * below the task minimum are flagged shortened and are not presented as
+ * full Band 9 answers. Task 1 prompts reference a chart/diagram that is
+ * not reproduced here (needsChart).
  * Each answer includes annotated tokens for:
  *  - TR (Task Response / Achievement)
  *  - CC (Coherence & Cohesion)
@@ -32,7 +35,10 @@ export interface ModelAnswerItem {
     | 'Double Question';
   title: string;
   prompt: string;
-  wordCount: number;
+  wordCount: number; // computed from fullText
+  minWords: number;
+  isShortened: boolean; // below task minimum — not a full-length model
+  needsChart: boolean; // Task 1 prompt references a visual not shown here
   overviewSummary: string;
   annotatedParagraphs: HighlightSegment[][];
   fullText: string;
@@ -46,7 +52,7 @@ export interface ModelAnswerItem {
   keyVocabulary: { word: string; meaning_bn: string; definition: string }[];
 }
 
-export const BAND_9_MODEL_ANSWERS: ModelAnswerItem[] = [
+const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShortened' | 'needsChart'>> = [
   {
     id: 'ma_t2_1',
     taskType: 'Task 2',
@@ -461,3 +467,15 @@ export const BAND_9_MODEL_ANSWERS: ModelAnswerItem[] = [
     ]
   }
 ];
+
+export const BAND_9_MODEL_ANSWERS: ModelAnswerItem[] = BAND_9_MODEL_ANSWERS_RAW.map((m) => {
+  const wordCount = m.fullText.trim().split(/\s+/).filter(Boolean).length;
+  const minWords = m.taskType === 'Task 1' ? 150 : 250;
+  return {
+    ...m,
+    wordCount,
+    minWords,
+    isShortened: wordCount < minWords,
+    needsChart: m.taskType === 'Task 1',
+  };
+});

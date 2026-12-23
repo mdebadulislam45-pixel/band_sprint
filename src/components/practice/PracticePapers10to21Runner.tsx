@@ -1,3 +1,4 @@
+import { shuffleOptionsForDisplay } from '../../utils/optionShuffle';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkCheck,
@@ -447,7 +448,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
     wrong.slice(0, 12).forEach((q) => {
       addMistake({
         module: skill,
-        title: `Practice IELTS ${volume} · T${testNumber} · Q${q.qNum}`,
+        title: `BandSprint Practice Set ${volume}-${testNumber} · Q${q.qNum}`,
         userAnswer: answers[q.id] || 'Blank',
         correctAnswer: q.answer,
         explanation: q.explanationEn,
@@ -569,7 +570,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 {(
                   [
                     { val: false, label: '12-Q Sprint' },
-                    { val: true, label: 'Full 40-Q' },
+                    { val: true, label: 'Full set (distinct Qs)' },
                   ] as const
                 ).map((len) => (
                   <button
@@ -658,7 +659,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 setFullLength(nextLen);
                 loadPaperOrDraft(nextVol, nextEd, nextTest, nextLen);
                 setShowLibraryPicker(false);
-                onShowToast?.(`Loaded Practice IELTS ${nextVol} · ${nextEd} · Test ${nextTest}`);
+                onShowToast?.(`Loaded BandSprint Practice Set ${nextVol}-${nextTest} · ${nextEd}`);
               }}
             />
           )}
@@ -966,7 +967,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
 
                   {q.options ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {q.options.map((opt) => {
+                      {shuffleOptionsForDisplay(q.options, q.id).map((opt) => {
                         const selected = userVal === opt;
                         const isAns = opt === q.answer;
                         let btn = `${palette.panel} hover:border-[#0F4C45]`;
@@ -1037,8 +1038,11 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                         ) : (
                           <XCircle className="w-4 h-4 text-amber-600" />
                         )}
-                        <span>Correct Answer: {q.answer}</span>
+                        <span>Practice help — correct answer: {q.answer}</span>
                       </div>
+                      <p className="text-[11px] font-mono uppercase tracking-wider opacity-80">
+                        Practice explanation — answers and explanations are shown in Practice only, never in a CD Exam Mock Test.
+                      </p>
                       <p className="text-[#0E1F1E] dark:text-slate-200">{q.explanationEn}</p>
                       <p className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium">
                         {q.explanationBn}

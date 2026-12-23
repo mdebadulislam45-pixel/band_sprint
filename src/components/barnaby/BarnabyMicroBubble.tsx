@@ -11,6 +11,7 @@ import {
   type BarnabyInsets,
   type BarnabyViewportLike,
 } from '../../utils/barnabyPosition';
+import { BUBBLE_OBSTRUCTION_SELECTOR } from './barnabyGuard';
 
 export interface BarnabyMicroBubbleProps {
   text: string | null;
@@ -25,6 +26,10 @@ export interface BarnabyMicroBubbleProps {
   onCollapse: () => void;
   onActionNavigate: (route: string) => void;
   onToggleSpeakCue: () => void;
+  /** Measure this element's live rect as the anchor (docked badge / root). */
+  anchorSelector?: string;
+  /** Lets the owner pause/requeue the hide timer while obstructed. */
+  onObstructedChange?: (obstructed: boolean) => void;
 }
 
 export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
@@ -40,6 +45,8 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
   onCollapse,
   onActionNavigate,
   onToggleSpeakCue,
+  anchorSelector,
+  onObstructedChange,
 }) => {
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState<BarnabyViewportLike>(() => readVisualViewport());
@@ -50,6 +57,50 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
   }));
   const [isDraggingBubble, setIsDraggingBubble] = useState(false);
   const [isObstructing, setIsObstructing] = useState(false);
+  const [measuredAnchor, setMeasuredAnchor] = useState<{
+    left: number; top: number; right: number; bottom: number;
+  } | null>(null);
+
+  // Anchor to the badge/root element's actual rect, re-measured on
+  // resize/scroll — never to a computed guess that can drift from it.
+  useEffect(() => {
+    if (!anchorSelector || typeof document === 'undefined') {
+      setMeasuredAnchor(null);
+      return;
+    }
+    let rafId: number | null = null;
+    const measure = () => {
+      rafId = null;
+      const el = document.querySelector<HTMLElement>(anchorSelector);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      setMeasuredAnchor((prev) =>
+        prev &&
+        Math.abs(prev.left - r.left) < 1 &&
+        Math.abs(prev.top - r.top) < 1 &&
+        Math.abs(prev.right - r.right) < 1 &&
+        Math.abs(prev.bottom - r.bottom) < 1
+          ? prev
+          : { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      );
+    };
+    const schedule = () => {
+      if (rafId === null) rafId = window.requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('scroll', schedule, { passive: true, capture: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule, { capture: true } as EventListenerOptions);
+    };
+  }, [anchorSelector, visible, text]);
+
+  useEffect(() => {
+    onObstructedChange?.(isObstructing);
+  }, [isObstructing, onObstructedChange]);
 
   const dragRef = useRef({
     active: false,
@@ -95,7 +146,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
 
   const anchorWidth = anchorPos.width ?? anchorPos.size;
   const anchorHeight = anchorPos.height ?? anchorPos.size;
-  const anchorRect = {
+  const anchorRect = measuredAnchor ?? {
     left: anchorPos.x,
     top: anchorPos.y,
     right: anchorPos.x + anchorWidth,
@@ -145,8 +196,9 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
         right: screenPos.x + Math.min(size.width, placed.maxWidth),
         bottom: screenPos.y + size.height,
       };
+      // Interactive controls only: body text/headings never suppress a tip.
       const protectedEls = document.querySelectorAll<HTMLElement>(
-        'button, a[href], input, select, textarea, [role="button"], [role="link"], [role="tab"], header, nav, h1, h2, h3, h4, main p, main li, [data-barnaby-protect]'
+        BUBBLE_OBSTRUCTION_SELECTOR
       );
       let blocked = false;
       protectedEls.forEach((el) => {

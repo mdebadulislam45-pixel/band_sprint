@@ -651,14 +651,21 @@ describe('SP-2 AI Model Reliability & Four-Skill Demonstration Stability', () =>
           Object.keys(speakersData.speakers).length > 0
       );
 
-      // Missing text must return 400
-      const badReq = await fetch(`${baseUrl}/api/tts/stream`);
+      // Wave 10-3: anonymous TTS is rejected (paid-AI proxy closed).
+      const anonReq = await fetch(`${baseUrl}/api/tts/stream?text=hello`);
+      assert.equal(anonReq.status, 401);
+
+      // Missing text must return 400 (authenticated)
+      const badReq = await fetch(`${baseUrl}/api/tts/stream`, {
+        headers: { Authorization: `Bearer ${testUserToken}` }
+      });
       assert.equal(badReq.status, 400);
 
       // Live TTS stream request without Gemini API key exercises MsEdgeTTS / fallback cascade
       delete process.env.GEMINI_API_KEY;
       const streamRes = await fetch(
-        `${baseUrl}/api/tts/stream?text=${encodeURIComponent('Good morning. Welcome to your IELTS listening test.')}&speakerId=speaker_04&speed=1.0`
+        `${baseUrl}/api/tts/stream?text=${encodeURIComponent('Good morning. Welcome to your IELTS listening test.')}&speakerId=speaker_04&speed=1.0`,
+        { headers: { Authorization: `Bearer ${testUserToken}` } }
       );
 
       // In online environments this returns 200 audio/mpeg with truthful fallback headers;

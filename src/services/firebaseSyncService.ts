@@ -1352,7 +1352,7 @@ class FirebaseSyncService {
     correctCount: number,
     totalQuestions: number,
     timeSpentSec: number,
-    metadata?: SubmissionPersistenceMetadata
+    metadata?: SubmissionPersistenceMetadata & { idempotencyId?: string }
   ): Promise<boolean> {
     const safeCorrectCount = Math.min(200, Math.max(0, Math.floor(Number(correctCount) || 0)));
     const safeTotalQuestions = Math.min(200, Math.max(0, Math.floor(Number(totalQuestions) || 0)));
@@ -1369,7 +1369,11 @@ class FirebaseSyncService {
     }
 
     if (!this.currentUser) return false;
-    const submissionId = `sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    // Deterministic id when the caller supplies one (history funnel):
+    // retries/re-renders overwrite the same doc instead of duplicating.
+    const submissionId = metadata?.idempotencyId
+      ? metadata.idempotencyId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128)
+      : `sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const docRef = doc(db, 'users', this.currentUser.uid, 'submissions', submissionId);
     const path = `users/${this.currentUser.uid}/submissions/${submissionId}`;
 

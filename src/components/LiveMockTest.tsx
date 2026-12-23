@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useExamDialogFocusTrap } from '../hooks/useExamDialogFocusTrap';
 import {
   Play,
   Pause,
@@ -236,6 +237,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     title: '',
     message: ''
   });
+  useExamDialogFocusTrap(Boolean(showSubmitModal || examErrorState.hasError));
   const [isMicReconnecting, setIsMicReconnecting] = useState(false);
   const [micStatusMessage, setMicStatusMessage] = useState<string | null>(null);
 
@@ -1334,7 +1336,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
         {/* In-App Submit Confirmation Modal */}
         {showSubmitModal && (
-          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Submit full mock confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
             <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
@@ -1393,7 +1395,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
         {/* Robust Error Handling UI Modal (Silent Network / Audio / Microphone Interruption Recovery) */}
         {examErrorState.hasError && (
-          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+          <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Exam error" tabIndex={-1} className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
             <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border-2 border-rose-300 space-y-4">
               <div className="flex items-start gap-3">
                 <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">

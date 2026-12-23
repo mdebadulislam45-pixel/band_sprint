@@ -205,7 +205,8 @@ async function runPhase3B1Tests() {
     setItem: (key: string, val: string) => storageMap.set(key, String(val)),
     removeItem: (key: string) => storageMap.delete(key)
   };
-  storageMap.set('ielts_session_token_v2', 'test-token-3b1');
+  const { storeSessionToken: storeToken3b1 } = await import('../../services/authService.ts');
+  storeToken3b1('test-token-3b1');
 
   try {
     await test('evaluateSingleSpeakingTurn attaches Authorization Bearer header and preserves transcript-only null overallBand on 200', async () => {

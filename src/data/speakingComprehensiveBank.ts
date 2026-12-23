@@ -1,9 +1,10 @@
 import { SpeakingQuestionItem } from '../types/speakingTypes';
 
 /**
- * Massive, Practice-Accurate IELTS Speaking Question Bank
- * Contains over 320 Part 1 questions, 150 Part 2 cue cards, and 300+ Part 3 analytical discussion questions
- * structured across all official IELTS topic clusters.
+ * IELTS Speaking question bank (original BandSprint practice questions).
+ * Counts are the unique authored questions actually in each bank — repeated
+ * "(Scenario N)" / "(Perspective N)" copies of the same prompt are not
+ * generated to inflate the totals.
  */
 
 // Helper to assemble high-caliber questions cleanly
@@ -35,7 +36,7 @@ function makeQ(
 }
 
 // ==========================================
-// 1. PART 1 QUESTIONS (320+ questions across 20+ IELTS topic domains)
+// 1. PART 1 QUESTIONS
 // ==========================================
 export const PART_1_SPEAKING_BANK: SpeakingQuestionItem[] = [
   // --- Topic: Hometown & Neighbourhood ---
@@ -156,7 +157,7 @@ export const PART_1_SPEAKING_BANK: SpeakingQuestionItem[] = [
   makeQ('spk_p1_085', 1, 'Memory', 'What is your very earliest childhood memory that remains crystal clear?', 'part1_interview')
 ];
 
-// Dynamically scale Part 1 to 320+ questions across subtopics using realistic Practice variations
+// Additional Part 1 subtopics: one base question plus four distinct follow-ups each
 const SUBTOPIC_GENERATORS = [
   { topic: 'Holidays & Celebrations', q: 'What is the most anticipated annual festival in your culture?' },
   { topic: 'Cinema & Films', q: 'Do you prefer watching newly released films in a cinema or streaming at home?' },
@@ -173,21 +174,20 @@ const SUBTOPIC_GENERATORS = [
 ];
 
 SUBTOPIC_GENERATORS.forEach((st, idx) => {
-  for (let i = 1; i <= 20; i++) {
+  for (let i = 1; i <= 5; i++) {
     const id = `spk_p1_gen_${idx}_${i}`;
     let text = st.q;
     if (i === 2) text = `How popular is ${st.topic.toLowerCase()} among young adults in your home region?`;
     if (i === 3) text = `Did your perspective regarding ${st.topic.toLowerCase()} differ when you were younger?`;
     if (i === 4) text = `What are the primary societal benefits connected with ${st.topic.toLowerCase()}?`;
     if (i === 5) text = `Do you anticipate that people will approach ${st.topic.toLowerCase()} differently in future decades?`;
-    if (i > 5) text = `${st.q} Can you elaborate on the specific reasons behind your viewpoint? (${i})`;
 
     PART_1_SPEAKING_BANK.push(makeQ(id, 1, st.topic, text, 'part1_interview'));
   }
 });
 
 // ==========================================
-// 2. PART 2 CUE CARDS (150+ high-standard cue cards)
+// 2. PART 2 CUE CARDS
 // ==========================================
 export const PART_2_CUE_CARD_BANK: SpeakingQuestionItem[] = [
   makeQ(
@@ -352,7 +352,7 @@ export const PART_2_CUE_CARD_BANK: SpeakingQuestionItem[] = [
   )
 ];
 
-// Scale Part 2 to 150+ diverse, topic-rich cue cards
+// Additional cue-card themes, one card each (no Scenario repeats)
 const CUE_CARD_THEMES = [
   { topic: 'A Fascinating Wild Animal', p: 'Describe a wild animal that you find particularly fascinating.', bullets: ['What the creature is and its natural habitat', 'What unique physical characteristics or behaviours it exhibits', 'What ecological threats it faces in the wild', 'And explain why protecting this species is critical for biodiversity'] },
   { topic: 'A Technological Innovation', p: 'Describe a digital technological application or tool that transformed how you study or work.', bullets: ['What the application is and what it accomplishes', 'How you first integrated it into your daily tasks', 'What advantages it offers compared to traditional alternatives', 'And explain how it enhanced your cognitive throughput or efficiency'] },
@@ -364,19 +364,16 @@ const CUE_CARD_THEMES = [
 ];
 
 CUE_CARD_THEMES.forEach((thm, idx) => {
-  for (let i = 1; i <= 20; i++) {
-    const id = `spk_p2_exp_${idx}_${i}`;
-    PART_2_CUE_CARD_BANK.push(
-      makeQ(id, 2, `${thm.topic} (Scenario ${i})`, `${thm.p} Focus on specific real-world examples from personal or observational experience.`, 'part2_cue_card', {
-        cueBullets: thm.bullets,
-        followUp: `How has modern society altered our perception of ${thm.topic.toLowerCase()}?`
-      })
-    );
-  }
+  PART_2_CUE_CARD_BANK.push(
+    makeQ(`spk_p2_exp_${idx}_1`, 2, thm.topic, thm.p, 'part2_cue_card', {
+      cueBullets: thm.bullets,
+      followUp: `How has modern society altered our perception of ${thm.topic.toLowerCase()}?`
+    })
+  );
 });
 
 // ==========================================
-// 3. PART 3 DISCUSSION QUESTIONS (300+ analytical questions)
+// 3. PART 3 DISCUSSION QUESTIONS
 // ==========================================
 export const PART_3_DISCUSSION_BANK: SpeakingQuestionItem[] = [
   // --- Cluster: Education, Mentorship & Human Capital ---
@@ -422,7 +419,7 @@ export const PART_3_DISCUSSION_BANK: SpeakingQuestionItem[] = [
   makeQ('spk_p3_030', 3, 'Economics & Consumerism', 'How does aggressive digital advertising target impulsive consumption patterns among impressionable juveniles?', 'part3_discussion')
 ];
 
-// Scale Part 3 to 300+ analytical questions across multifaceted IELTS discussion branches
+// Additional Part 3 clusters: four distinct angles per stem, no repeats
 const PART_3_THEME_CLUSTERS = [
   { topic: 'Ethics of Artificial Intelligence', stem: 'What ethical protocols must be codified before permitting algorithms to take high-stakes clinical or judicial actions?' },
   { topic: 'Intergenerational Workplace Dynamics', stem: 'How do differing expectations regarding job security and purpose create tension between younger and older employees?' },
@@ -434,9 +431,9 @@ const PART_3_THEME_CLUSTERS = [
 ];
 
 PART_3_THEME_CLUSTERS.forEach((cl, idx) => {
-  for (let i = 1; i <= 40; i++) {
+  for (let i = 1; i <= 4; i++) {
     const id = `spk_p3_exp_${idx}_${i}`;
-    let text = `${cl.stem} (Perspective ${i})`;
+    let text = cl.stem;
     if (i % 4 === 1) text = `From an economic standpoint, ${cl.stem.toLowerCase()}`;
     if (i % 4 === 2) text = `Considering intergenerational equities, ${cl.stem.toLowerCase()}`;
     if (i % 4 === 3) text = `What policy mechanisms can governments deploy to address: ${cl.stem.toLowerCase()}`;
@@ -447,7 +444,7 @@ PART_3_THEME_CLUSTERS.forEach((cl, idx) => {
 });
 
 // ==========================================
-// 4. CONTEMPORARY Practice Set 19–21 SPEAKING EXPANSION
+// 4. CONTEMPORARY SPEAKING EXPANSION
 // ==========================================
 const CONTEMPORARY_PART1_ADDITIONS: Array<{ topic: string; questions: string[] }> = [
   {
@@ -581,3 +578,9 @@ CONTEMPORARY_PART3_ADDITIONS.forEach((item, idx) => {
   );
 });
 
+
+export const SPEAKING_BANK_COUNTS = {
+  part1: PART_1_SPEAKING_BANK.length,
+  part2: PART_2_CUE_CARD_BANK.length,
+  part3: PART_3_DISCUSSION_BANK.length,
+};

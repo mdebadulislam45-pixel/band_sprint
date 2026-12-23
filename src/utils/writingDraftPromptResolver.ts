@@ -75,6 +75,8 @@ export interface CDWritingDraftPayload {
   task1ClearedAt?: number;
   task2ClearedAt?: number;
   timeRemainingSec?: number;
+  /** Absolute epoch-ms deadline; refresh/exit never pauses the clock. */
+  deadlineAt?: number;
   updatedAt?: number;
 }
 

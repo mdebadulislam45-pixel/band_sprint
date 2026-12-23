@@ -1441,3 +1441,31 @@ body.bandsprint-fullscreen-active {
     overflow: visible !important;
   }
 }
+
+/* Wave 10-3 a11y quick wins.
+   1) Visible keyboard focus on interactive elements that do not define
+      their own ring (many buttons only had hover styles). Mouse/touch
+      focus is unaffected thanks to :focus-visible.
+   2) text-slate-400 (#94A3B8, ~2.6:1 on white) is used for secondary text
+      across light surfaces. In light mode only, render it at slate-500
+      (#64748B, ~4.8:1). Dark mode keeps slate-400, which is the readable
+      choice on dark surfaces (dark:text-slate-400 is a different class
+      and is untouched either way). */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #0F4C45;
+  outline-offset: 2px;
+}
+.dark button:focus-visible,
+.dark a:focus-visible,
+.dark [role="button"]:focus-visible,
+.dark [role="tab"]:focus-visible,
+.dark summary:focus-visible {
+  outline-color: #7CD4C4;
+}
+:root:not(.dark) .text-slate-400 {
+  color: #64748B;
+}

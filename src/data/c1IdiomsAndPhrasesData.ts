@@ -26,13 +26,13 @@ export type C1IdiomEntry = C1IdiomPhrase;
 
 export const C1_GUIDE_METADATA = {
   title: 'C1 & C2 Idioms, Phrases & Academic Vocabulary — Candidate Guide',
-  purpose: '240 C1 & C2-level idioms, advanced phrases, and Band 8.5–9.0 academic vocabulary with natural Bangla meanings and Practice-calibrated example sentences.',
+  purpose: 'C1 & C2-level idioms, advanced phrases, and Band 8.5–9.0 academic vocabulary with natural Bangla meanings and Practice-calibrated example sentences.',
   columns: 'No. = serial number; Idiom / Vocabulary = target expression; Level = C1 or C2; বাংলা অর্থ = intended sense; Example Sentence = natural usage.',
   studyTip: 'Learn the meaning and the example together. Use C2 formal vocabulary and discourse phrases in Writing Task 2, and natural idiomatic expressions in Speaking Parts 2 & 3.',
   levelNote: 'Includes both C1 Advanced and C2 Mastery expressions for IELTS Band 7.5 to 9.0.'
 };
 
-export const C1_IDIOMS_AND_PHRASES: C1IdiomPhrase[] = [
+const C1_IDIOMS_RAW: C1IdiomPhrase[] = [
   {
     id: 1,
     phrase: 'Get to grips with',
@@ -2537,3 +2537,19 @@ export const C1_IDIOMS_AND_PHRASES: C1IdiomPhrase[] = [
   }
 ];
 
+
+/** Strip level/part-of-speech suffixes baked into phrase text and drop duplicates. */
+export function dedupeIdiomEntries(entries: C1IdiomPhrase[]): C1IdiomPhrase[] {
+  const seen = new Set<string>();
+  const out: C1IdiomPhrase[] = [];
+  for (const e of entries) {
+    const phrase = e.phrase.replace(/\s*\((?:[ABC][12] Vocabulary|adjective|noun|verb|adverb)\)\s*$/i, '').trim();
+    const key = phrase.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(phrase === e.phrase ? e : { ...e, phrase });
+  }
+  return out;
+}
+
+export const C1_IDIOMS_AND_PHRASES: C1IdiomPhrase[] = dedupeIdiomEntries(C1_IDIOMS_RAW);

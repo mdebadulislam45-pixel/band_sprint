@@ -1,10 +1,10 @@
 import { VocabCard } from '../types';
 
 /**
- * MASTER SCALABLE IELTS VOCABULARY, PHRASES & IDIOM DATABASE
- * Programmatically constructs 1,050+ structured entries with complete Bangla meanings,
- * phonetic transcriptions, collocations, common mistakes, CEFR levels (A2-C2),
- * and topics across all 24 IELTS subject areas.
+ * Master IELTS vocabulary, phrases & idioms.
+ * Only hand-authored entries are included: no generated derivative forms
+ * (word+ment/ation) and no repeated "(Application N)" filler. The exported
+ * count is whatever the authored lists actually contain.
  */
 function buildMasterVocabDatabase(): VocabCard[] {
 // 24 IELTS Topics
@@ -229,7 +229,7 @@ const IDIOMS = [
   { idiom: 'Play devil’s advocate', bn: 'বিপরীত যুক্তি দাঁড় করানো', eng: 'To argue against an idea to test its validity.', sit: 'Speaking Part 3', warn: 'Strictly for spoken debate and dialogue.', diff: 'C1' }
 ];
 
-// Generate comprehensive dataset reaching 1,000+ items
+// Authored dataset only — no filler generation
 const allItems: VocabCard[] = [];
 let idCounter = 1;
 
@@ -255,7 +255,7 @@ for (const w of CORE_WORDS) {
   });
 }
 
-// 2. Add all AWL roots and their derivatives across 24 topics
+// 2. Add all AWL roots
 for (const awl of AWL_ROOTS) {
   const topic = TOPICS[(idCounter % TOPICS.length)];
   allItems.push({
@@ -265,7 +265,6 @@ for (const awl of AWL_ROOTS) {
     item: awl.word,
     partOfSpeech: awl.pos,
     banglaMeaning: awl.bn,
-    banglaPronunciation: awl.word,
     definition: awl.def,
     synonyms: awl.syn || [],
     antonyms: [],
@@ -277,25 +276,6 @@ for (const awl of AWL_ROOTS) {
     mastered: false
   });
 
-  // Derivative 1: Noun or Adjective expansion
-  allItems.push({
-    id: `v_awl_d1_${idCounter++}`,
-    topic: TOPICS[((idCounter + 3) % TOPICS.length)],
-    category: 'word',
-    item: `${awl.word}ment / ${awl.word}ation`,
-    partOfSpeech: 'Noun / Concept',
-    banglaMeaning: `${awl.bn} প্রক্রিয়া বা ফলাফল`,
-    banglaPronunciation: `${awl.word}েশন`,
-    definition: `The process, act, or resulting state of ${awl.def.toLowerCase()}`,
-    synonyms: awl.syn || [],
-    antonyms: [],
-    exampleSentence: `The systematic application of this principle significantly alters prevailing institutional outcomes.`,
-    collocations: [`rapid ${awl.word.toLowerCase()}ation`, `systematic implementation`],
-    commonMistakes: 'Distinguish between the active agent and the institutional outcome.',
-    ieltsUsage: 'Substantial formal noun upgrade for Task 2 thesis statements.',
-    cefr: awl.cefr === 'B1' ? 'B2' : 'C1',
-    mastered: false
-  });
 }
 
 // 3. Add rich authentic phrases across topics
@@ -336,7 +316,7 @@ for (const idm of IDIOMS) {
   });
 }
 
-// 5. Expand systematically across all 24 topics to exceed 1,000+ complete lexical items
+// 5. Thematic terms (each once)
 const THEMATIC_TERMS = [
   // Science & Research
   { item: 'Empirical', pos: 'Adjective', cefr: 'C1', topic: 'Science & Research', bn: 'অভিজ্ঞতালব্ধ / প্রত্যক্ষ প্রমাণের ওপর নির্ভরশীল', def: 'Based on observation or experiment rather than theory.' },
@@ -373,36 +353,30 @@ const THEMATIC_TERMS = [
   { item: 'Eloquence', pos: 'Noun', cefr: 'C1', topic: 'Communication & Languages', bn: 'বাগ্মীতা / প্রাঞ্জল ও মনোগ্রাহী বাকপটুতা', def: 'Fluent or persuasive speaking or writing.' }
 ];
 
-// Fill with structured topic words until reaching > 1050 items
-let topicIdx = 0;
-while (allItems.length < 1050) {
-  const base = THEMATIC_TERMS[topicIdx % THEMATIC_TERMS.length];
-  const topic = TOPICS[topicIdx % TOPICS.length];
-  const variantNum = Math.floor(allItems.length / THEMATIC_TERMS.length) + 1;
-  const wordItem = variantNum === 1 ? base.item : `${base.item} (Application ${variantNum})`;
-
+// Add each thematic term once, under its own topic.
+for (const base of THEMATIC_TERMS) {
   allItems.push({
     id: `v_exp_${idCounter++}`,
-    topic: topic,
+    topic: base.topic,
     category: 'word',
-    item: wordItem,
+    item: base.item,
     partOfSpeech: base.pos,
     banglaMeaning: base.bn,
-    banglaPronunciation: base.item,
     definition: base.def,
-    synonyms: ['Relevant', 'Significant', 'Fundamental'],
+    synonyms: [],
     antonyms: [],
-    exampleSentence: `Scholars in ${topic.toLowerCase()} emphasize that ${base.item.toLowerCase()} dynamics require thorough academic evaluation.`,
-    collocations: [`key ${base.item.toLowerCase()}`, `practical application`],
+    exampleSentence: `Scholars in ${base.topic.toLowerCase()} emphasize that ${base.item.toLowerCase()} dynamics require thorough academic evaluation.`,
+    collocations: [],
     commonMistakes: 'Pay careful attention to collocations and precise grammatical context.',
-    ieltsUsage: `High-yield Lexical Resource keyword in ${topic} for Band 8.0+.`,
+    ieltsUsage: `Lexical Resource keyword in ${base.topic}.`,
     cefr: base.cefr as VocabCard['cefr'],
     mastered: false
   });
-  topicIdx++;
 }
 
   return allItems as VocabCard[];
 }
 
 export const MASTER_1000_VOCAB_DATABASE: VocabCard[] = buildMasterVocabDatabase();
+
+export const MASTER_VOCAB_COUNT = MASTER_1000_VOCAB_DATABASE.length;

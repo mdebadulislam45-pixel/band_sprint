@@ -9,6 +9,10 @@ export interface CDIELTSSessionData {
   task1Essay: string;
   task2Essay: string;
   timeRemainingSec: number;
+  /** Absolute epoch-ms deadline; remaining is derived, never the truth. */
+  deadlineAt?: number;
+  skillTimeLedger?: Record<string, number>;
+  expiredSkills?: string[];
   highlights: string[];
   underlines?: string[];
   notes: any[];

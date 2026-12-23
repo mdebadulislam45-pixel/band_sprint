@@ -35,7 +35,6 @@ export interface VocabularyEntry {
 }
 
 import { MASTER_1000_VOCAB_DATABASE } from './masterVocabDatabase';
-import { IELTS_LISTENING_1200_WORDS } from './ieltsListening1200Words';
 
 const CORE_VOCABULARY_ENTRIES: VocabularyEntry[] = [
   {
@@ -1735,28 +1734,9 @@ function buildCompleteVocabularyData(): VocabularyEntry[] {
       });
     }
   }
-  for (const l of IELTS_LISTENING_1200_WORDS) {
-    const key = l.word.toLowerCase();
-    if (!seenWords.has(key)) {
-      seenWords.add(key);
-      mapped.push({
-        id: l.id,
-        word: l.word,
-        meaning_bn: `${l.categoryBn} (${l.category})`,
-        pronunciation_bn: l.word,
-        definition: `High-frequency IELTS ${l.sectionTag} term from the 1,200 Most Commonly Repeated Listening Words (${l.category}).`,
-        synonyms: [l.category, l.sectionTag],
-        antonyms: [],
-        example: l.dictationSentence,
-        level: l.cefr,
-        topic: l.vocabTopic,
-        category: l.word.includes(' ') ? 'phrase' : 'word',
-        part_of_speech: l.word.includes(' ') ? 'Listening Phrase' : 'Listening Word',
-        ielts_usage: `${l.sectionTag} · 1,200 IELTS Listening Words (${l.category})`,
-        warning: 'Check exact spelling (double letters, silent letters, and hyphens) in IELTS Listening gap-fill answers.'
-      });
-    }
-  }
+  // Listening-1200 words are spelling/dictation material: they have no authored
+  // Bangla meaning or definition, so they are NOT added to the vocab deck with
+  // their category dressed up as a meaning. They remain in the Spelling Lab.
   return mapped;
 }
 
@@ -1787,15 +1767,28 @@ export { BAND_7_9_PHRASES_AND_IDIOMS, BAND_7_9_AS_CARDS };
 /**
  * Complete Master Database including all 200 IELTS Band 7-9 Phrases & Idioms
  */
-export const COMPLETE_VOCABULARY_DATA: VocabularyEntry[] = [
-  ...VOCABULARY_DATA,
-  ...BAND_7_9_PHRASES_AND_IDIOMS
-];
+const normalizeTerm = (t: string) =>
+  t.toLowerCase().replace(/\s*\([^)]*\)\s*$/, '').replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
 
-export const COMPLETE_VOCABULARY_AS_CARDS: VocabCard[] = [
-  ...VOCABULARY_DATA_AS_CARDS,
-  ...BAND_7_9_AS_CARDS
-];
+export const COMPLETE_VOCABULARY_DATA: VocabularyEntry[] = (() => {
+  const seen = new Set<string>();
+  return [...VOCABULARY_DATA, ...BAND_7_9_PHRASES_AND_IDIOMS].filter((e) => {
+    const key = normalizeTerm(e.word);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+})();
+
+export const COMPLETE_VOCABULARY_AS_CARDS: VocabCard[] = (() => {
+  const seen = new Set<string>();
+  return [...VOCABULARY_DATA_AS_CARDS, ...BAND_7_9_AS_CARDS].filter((c) => {
+    const key = normalizeTerm(c.item);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+})();
 
 /**
  * Filter helpers for efficient lookups across the database

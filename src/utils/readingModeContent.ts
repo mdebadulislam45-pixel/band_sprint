@@ -67,6 +67,8 @@ export interface ReadingExamDraft {
   activePart: 1 | 2 | 3;
   activeQuestionIdx: number;
   timeRemainingSec: number;
+  /** Absolute epoch-ms deadline; refresh/exit never pauses the clock. */
+  deadlineAt?: number;
   userAnswers: Record<number, string>;
   flaggedQuestions: number[];
   highlights: string[];

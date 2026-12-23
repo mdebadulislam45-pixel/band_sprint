@@ -92,6 +92,7 @@ import { contentPipelineService, DAILY_ADMIN_GENERATION_CAP } from './src/server
 import { TOPIC_BANK, getTopicById } from './src/server/contentPipeline/topics.ts';
 import type { QuestionProblemReport } from './src/server/db.ts';
 import helmet from 'helmet';
+import { renderSeoShell, buildSitemapXml } from './src/server/seoShell.ts';
 import {
   registerGeminiSmartRoutes,
   attachGeminiLiveWebSockets,
@@ -221,12 +222,12 @@ try {
 
 export const CSP_REPORT_ONLY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://accounts.google.com https://apis.google.com https://www.gstatic.com https://js.stripe.com",
+  "script-src 'self' 'unsafe-inline' blob: https://accounts.google.com https://apis.google.com https://www.gstatic.com https://js.stripe.com",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.googleusercontent.com https://images.unsplash.com",
-  "connect-src 'self' https://translate.googleapis.com https://translate.google.com https://accounts.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://*.googleapis.com https://*.firebaseio.com https://fonts.googleapis.com https://fonts.gstatic.com https://api.stripe.com wss: ws:",
+  "connect-src 'self' https://translate.googleapis.com https://translate.google.com https://accounts.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://*.googleapis.com https://*.firebaseio.com https://fonts.googleapis.com https://fonts.gstatic.com https://api.stripe.com wss://*.firebaseio.com",
   "media-src 'self' data: blob: https:",
   `frame-src 'self' https://accounts.google.com ${configuredFirebaseFrameOrigin} https://js.stripe.com`,
   "object-src 'none'",
@@ -300,6 +301,41 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
   }
   next();
+});
+
+
+// CSRF defence for cookie-authenticated mutations (Wave 10-3): the session
+// cookie is SameSite=Lax, and any mutating request that relies on the cookie
+// (no Authorization header) must also come from an allowed Origin / same
+// site. Bearer-authenticated requests are not ambient-authority, so they are
+// exempt. The Stripe webhook carries no cookie and is signature-verified.
+function isAllowedRequestOrigin(req: express.Request, origin: string): boolean {
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  const reqProtocol = req.headers['x-forwarded-proto'] === 'https' || req.protocol === 'https' ? 'https' : 'http';
+  const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim();
+  const host = forwardedHost || req.get('host');
+  if (host && origin === `${reqProtocol}://${host}`) return true;
+  const configuredAppUrl = process.env.APP_URL ? process.env.APP_URL.replace(/\/$/, '') : null;
+  if (configuredAppUrl && origin === configuredAppUrl) return true;
+  if (process.env.NODE_ENV !== 'production' && DEV_ORIGINS.includes(origin)) return true;
+  return false;
+}
+
+app.use((req, res, next) => {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return next();
+  if (req.headers.authorization) return next();
+  const cookieHeader = req.headers.cookie || '';
+  if (!/(^|;\s*)bandsprint_session=/.test(cookieHeader)) return next();
+  const origin = req.headers.origin;
+  const secFetchSite = req.headers['sec-fetch-site'];
+  if (origin && !isAllowedRequestOrigin(req, origin)) {
+    return res.status(403).json({ error: 'Cross-site request blocked.', code: 'CSRF_ORIGIN' });
+  }
+  if (!origin && secFetchSite === 'cross-site') {
+    return res.status(403).json({ error: 'Cross-site request blocked.', code: 'CSRF_ORIGIN' });
+  }
+  return next();
 });
 
 // AI Studio Internal Control Plane Status & Health Probes (must return JSON)
@@ -427,22 +463,42 @@ setInterval(() => {
   pruneRateLimitMap(ttsRateLimitMap, 5 * 60_000);
 }, 5 * 60_000).unref();
 
-function enforceTtsGuard(req: express.Request, res: express.Response, charLength: number): boolean {
+export function sendRateLimited(res: express.Response, message: string, retryAfterSec = 60): void {
+  res.setHeader('Retry-After', String(retryAfterSec));
+  res.status(429).json({ error: message, retryAfter: retryAfterSec });
+}
+
+/**
+ * Wave 10-3: every paid-AI endpoint requires a signed-in account. Everything
+ * is free for signed-in users; anonymous callers get an honest sign-in error
+ * instead of burning the shared Gemini/TTS quota.
+ */
+export function requireAiAuth(
+  req: express.Request,
+  res: express.Response,
+  feature: string
+): { user: ServerUser; session: ServerSession } | null {
   const auth = extractAuthUser(req);
-  if (process.env.REQUIRE_TTS_AUTH === 'true' && !auth) {
-    res.status(401).json({ error: 'Authentication required for audio synthesis.' });
+  if (!auth) {
+    res.status(401).json({
+      error: `Please sign in to use ${feature}. It is free for signed-in accounts.`,
+      authRequired: true
+    });
+    return null;
+  }
+  return auth;
+}
+
+function enforceTtsGuard(req: express.Request, res: express.Response, charLength: number): boolean {
+  const auth = requireAiAuth(req, res, 'audio synthesis');
+  if (!auth) return false;
+  const rateKey = `tts_user_${auth.user.id}`;
+  if (!checkRateLimit(rateKey, ttsRateLimitMap, 120, 60_000)) {
+    sendRateLimited(res, 'Too many audio synthesis requests. Please wait a moment and try again.');
     return false;
   }
-  const clientIp = req.ip || 'anon';
-  const rateKey = auth ? `tts_user_${auth.user.id}` : `tts_ip_${clientIp}`;
-  const maxPerMin = auth ? 120 : 60;
-  if (!checkRateLimit(rateKey, ttsRateLimitMap, maxPerMin, 60_000)) {
-    res.status(429).json({ error: 'Too many audio synthesis requests. Please wait a moment and try again.' });
-    return false;
-  }
-  const maxChars = auth ? TTS_MAX_TEXT_AUTH : TTS_MAX_TEXT_ANON;
-  if (charLength > maxChars) {
-    res.status(400).json({ error: `Text exceeds maximum allowed length (${maxChars} characters).` });
+  if (charLength > TTS_MAX_TEXT_AUTH) {
+    res.status(400).json({ error: `Text exceeds maximum allowed length (${TTS_MAX_TEXT_AUTH} characters).` });
     return false;
   }
   return true;
@@ -4286,11 +4342,13 @@ app.post('/api/grammar-feedback/writing', (req, res) => {
  */
 app.post('/api/evaluate-pronunciation', async (req, res) => {
   try {
-    const auth = extractAuthUser(req);
-    const rateKey = auth ? `pron_${auth.user.id}` : `pron_ip_${req.ip || 'anon'}`;
-    if (!checkRateLimit(rateKey, evaluationRateLimitMap, 12, 60 * 1000)) {
+    const auth = requireAiAuth(req, res, 'pronunciation checks');
+    if (!auth) return;
+    if (!checkRateLimit(`pron_${auth.user.id}`, evaluationRateLimitMap, 12, 60 * 1000)) {
+      res.setHeader('Retry-After', '60');
       return res.status(429).json({
         ok: false,
+        retryAfter: 60,
         error: 'Too many pronunciation checks. Please wait a minute before trying again.'
       });
     }
@@ -4505,9 +4563,10 @@ async function handleMultiTurnTutorChat(req: express.Request, res: express.Respo
       return res.status(400).json({ error: 'Message is required for AI Tutor.' });
     }
 
-    const auth = extractAuthUser(req);
-    const rateKey = auth?.user?.id ? `tutor_user_${auth.user.id}` : `tutor_ip_${req.ip || 'guest'}`;
-    if (!checkRateLimit(rateKey, tutorRateLimitMap, 40, 60 * 1000)) {
+    const auth = requireAiAuth(req, res, 'the AI tutor');
+    if (!auth) return;
+    if (!checkRateLimit(`tutor_user_${auth.user.id}`, tutorRateLimitMap, 40, 60 * 1000)) {
+      res.setHeader('Retry-After', '60');
       return res.status(429).json({ error: 'Rate limit reached. Please wait 60 seconds before sending another question.', retryAfter: 60 });
     }
 
@@ -6764,10 +6823,12 @@ app.use(
  */
 app.post('/api/ai/smart-coach', async (req, res) => {
   try {
-    const auth = extractAuthUser(req);
-    const rateKey = auth?.user?.id || req.ip || 'anonymous';
-    if (!checkRateLimit(`ai_smart_coach_${rateKey}`, evaluationRateLimitMap, 20, 60_000)) {
+    const auth = requireAiAuth(req, res, 'the AI Smart Coach');
+    if (!auth) return;
+    if (!checkRateLimit(`ai_smart_coach_${auth.user.id}`, evaluationRateLimitMap, 20, 60_000)) {
+      res.setHeader('Retry-After', '60');
       return res.status(429).json({
+        retryAfter: 60,
         error: 'You have asked the AI Smart Coach several times in the last minute. Please pause briefly and try again.'
       });
     }
@@ -6982,10 +7043,12 @@ app.post('/api/ai/smart-coach', async (req, res) => {
  */
 app.post('/api/writing/sentence-upgrade', async (req, res) => {
   try {
-    const auth = extractAuthUser(req);
-    const rateKey = auth?.user?.id || req.ip || 'anonymous';
-    if (!checkRateLimit(`sentence_upgrade_${rateKey}`, evaluationRateLimitMap, 20, 60_000)) {
+    const auth = requireAiAuth(req, res, 'the Sentence Upgrade Clinic');
+    if (!auth) return;
+    if (!checkRateLimit(`sentence_upgrade_${auth.user.id}`, evaluationRateLimitMap, 20, 60_000)) {
+      res.setHeader('Retry-After', '60');
       return res.status(429).json({
+        retryAfter: 60,
         error: 'Rate limit reached for the Sentence Upgrade Clinic. Please wait a minute and retry.'
       });
     }
@@ -7125,6 +7188,33 @@ app.get('/api/admin/sprint/catalogue', async (req, res) => {
   }
 });
 
+// Unknown /api/* routes always answer JSON (never the SPA shell), in both
+// dev and production. Registered after every API router above.
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found', code: 'NOT_FOUND' });
+});
+
+// Global JSON error handler: malformed JSON bodies and unexpected handler
+// errors return JSON, never Express's default HTML error page.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (res.headersSent) return;
+  const isBodyParseError =
+    err?.type === 'entity.parse.failed' || err instanceof SyntaxError;
+  const status = isBodyParseError ? 400 : Number(err?.status || err?.statusCode) || 500;
+  if (status >= 500) {
+    console.error('[Server] Unhandled error:', sanitizeDiagnosticErrorMessage(err));
+  }
+  res.status(status).json({
+    error: isBodyParseError
+      ? 'Request body is not valid JSON.'
+      : status >= 500
+        ? 'Something went wrong on our side, please try again.'
+        : 'Request could not be processed.',
+    code: isBodyParseError ? 'INVALID_JSON' : status >= 500 ? 'SERVER_ERROR' : 'REQUEST_ERROR'
+  });
+});
+
 async function startServer() {
   const distDir = fs.existsSync(path.resolve(process.cwd(), 'dist'))
     ? path.resolve(process.cwd(), 'dist')
@@ -7136,16 +7226,10 @@ async function startServer() {
 
   // Explicit XML Sitemap & Robots.txt Service
   app.get('/sitemap.xml', (_req, res) => {
-    const publicSitemap = path.resolve(process.cwd(), 'public', 'sitemap.xml');
-    const distSitemap = path.resolve(process.cwd(), 'dist', 'sitemap.xml');
-    const targetPath = fs.existsSync(publicSitemap) ? publicSitemap : distSitemap;
-
-    if (fs.existsSync(targetPath)) {
-      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      return res.sendFile(targetPath);
-    }
-    return res.status(404).send('sitemap.xml not found');
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    const lastmod = new Date().toISOString().slice(0, 10);
+    return res.send(buildSitemapXml(process.env.APP_URL || undefined, lastmod));
   });
 
   // Legacy well-known paths browsers/tools request directly. Without these
@@ -7291,6 +7375,7 @@ async function startServer() {
           if (fs.existsSync(indexPath)) {
             let template = fs.readFileSync(indexPath, 'utf-8');
             template = await vite.transformIndexHtml(url, template);
+            template = renderSeoShell(template, req.path, process.env.APP_URL || undefined);
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
@@ -7336,7 +7421,11 @@ async function startServer() {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           res.setHeader('Pragma', 'no-cache');
           res.setHeader('Expires', '0');
-          res.sendFile(distIndexPath);
+          // Per-route title/description/canonical/OG (Wave 10-3) instead of
+          // the homepage metadata on every deep link.
+          const shell = fs.readFileSync(distIndexPath, 'utf-8');
+          res.status(200).set({ 'Content-Type': 'text/html' })
+            .send(renderSeoShell(shell, req.path, process.env.APP_URL || undefined));
         } else {
           res.status(200).send('<!doctype html><html><body><div id="root"></div></body></html>');
         }

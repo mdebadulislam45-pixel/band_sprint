@@ -22,7 +22,9 @@ import {
   IDLE_REST_MAX_MS,
   IDLE_REST_MIN_MS,
   MICRO_BUBBLE_DURATION_MS,
-  MINIMIZED_STORAGE_KEY,
+  BARNABY_AUTO_DOCK_IDLE_MS,
+  BARNABY_BUILD_VERSION,
+  clearLegacyBarnabyPositionKeys,
   NATURAL_MOTION_CLASS_MAP,
   PAW_LICK_DURATION_MS,
   SLEEP_PHASE_DURATION_MS,
@@ -33,39 +35,23 @@ import {
   pickNextIdleMicroAction,
   pickNextNaturalMotion,
   readBubbleCollapsedPreference,
-  readBubbleOffsetPreference,
   readMinimizedPreference,
   readSessionDismissedPreference,
   saveSessionDismissedPreference,
   resolveBarnabyCssAnimationClass,
   saveBubbleCollapsedPreference,
-  saveBubbleOffsetPreference,
+  saveExpandedSessionPreference,
   type AutonomousPhase,
   type BarnabyIdleMicroAction,
   type BarnabyNaturalMotion,
 } from './barnaby/barnabyFloatingConfig';
-import {
-  collectScreenObstacles,
-  distanceBetween,
-  isPositionObstructed,
-  type BarnabyPoint,
-  type BarnabySize,
-} from '../services/barnabyRoamEngine';
+import type { BarnabyPoint } from '../services/barnabyRoamEngine';
 import { BarnabyDockedBadge } from './barnaby/BarnabyDockedBadge';
 import {
   bubbleMatchesRoute,
-  collectExtraObstacles,
   getRouteBubbleTips,
   isCdExamPath,
-  isInteractiveObstructed,
-  mergeObstacles,
-  pickSafeParkSpot,
 } from './barnaby/barnabyGuard';
-
-/** Roam-engine scan + zero-tolerance interactive/menu/dialog/heading rects. */
-function collectObstacles() {
-  return mergeObstacles(collectScreenObstacles(), collectExtraObstacles());
-}
 import {
   BARNABY_MIN_TOP,
   clampPosition,
@@ -217,9 +203,10 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   );
   const isBubbleCollapsedRef = useRef(isBubbleCollapsed);
   isBubbleCollapsedRef.current = isBubbleCollapsed;
-  const [bubbleDragOffset, setBubbleDragOffset] = useState<{ dx: number; dy: number }>(() =>
-    readBubbleOffsetPreference()
-  );
+  const [bubbleDragOffset, setBubbleDragOffset] = useState<{ dx: number; dy: number }>({
+    dx: 0,
+    dy: 0,
+  });
   const tipIndexRef = useRef(0);
   const lastProactiveNudgeKeyRef = useRef<string | null>(null);
   const quickMenuRef = useRef<HTMLDivElement | null>(null);
@@ -325,6 +312,10 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const energeticTimerRef = useRef<number | null>(null);
   const purrTimerRef = useRef<number | null>(null);
   const bubbleTimerRef = useRef<number | null>(null);
+  const bubbleObstructedRef = useRef(false);
+  const handleBubbleObstructedChange = useCallback((obstructed: boolean) => {
+    bubbleObstructedRef.current = obstructed;
+  }, []);
   const drawerTimerRef = useRef<number | null>(null);
   const writingIdleWakeTimerRef = useRef<number | null>(null);
   const selectionThinkingTimerRef = useRef<number | null>(null);
@@ -367,13 +358,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   const isFocusModeActive = isFocusMode || mode === 'focus';
 
-  const syncRootTransform = useCallback((x: number, y: number) => {
+  // Corner-anchored by CSS (right/bottom safe-area). Dragging never
+  // moves the rendered character — release is a snap-back to the corner
+  // because the corner is the only position there is.
+  const syncRootTransform = useCallback((_x: number, _y: number) => {
     const el = rootPositionRef.current;
-    if (el) {
-      el.style.transform = `translate3d(${Math.round(
-        x + drawerClearDxRef.current
-      )}px, ${Math.round(y)}px, 0)`;
-    }
+    if (el) el.style.transform = '';
   }, []);
 
   const setPositionRef = useRef<(nextPos: BarnabyPoint, persist?: boolean) => void>(() => {});
@@ -400,6 +390,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
           bubbleTimerRef.current = window.setTimeout(() => {
             if (isSpeakingCueRef.current) {
               scheduleHide(1800);
+              return;
+            }
+            // Obstructed tips pause and requeue instead of expiring unseen.
+            if (bubbleObstructedRef.current) {
+              scheduleHide(1500);
               return;
             }
             setMicroBubbleText(null);
@@ -560,12 +555,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const toggleMinimized = useCallback((nextVal: boolean) => {
     setIsMinimized(nextVal);
     if (nextVal) {
-      setMicroBubbleText(null);
       setStopCueSignal((n) => n + 1);
     }
-    try {
-      localStorage.setItem(MINIMIZED_STORAGE_KEY, String(nextVal));
-    } catch {}
+    // Per-session only: expanded is never persisted across sessions.
+    saveExpandedSessionPreference(!nextVal);
+  }, []);
+
+  useEffect(() => {
+    clearLegacyBarnabyPositionKeys();
   }, []);
 
   // Phase A6: clear dismiss that stays dismissed for the whole session.
@@ -632,11 +629,10 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     saveBubbleCollapsedPreference(true);
   }, []);
 
-  const handleBubbleDragChange = useCallback((dx: number, dy: number, persist: boolean) => {
+  const handleBubbleDragChange = useCallback((dx: number, dy: number, _persist: boolean) => {
+    // Session-only offset; never persisted, so the bubble always
+    // re-anchors to the badge rect on a fresh session.
     setBubbleDragOffset({ dx, dy });
-    if (persist) {
-      saveBubbleOffsetPreference(dx, dy);
-    }
   }, []);
 
   const resetToCornerRef = useRef<() => void>(() => {});
@@ -655,7 +651,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     setIsDrawerDragOverride(false);
     roamTargetRef.current = null;
     setBubbleDragOffset({ dx: 0, dy: 0 });
-    saveBubbleOffsetPreference(0, 0);
     setIsBubbleCollapsed(false);
     isBubbleCollapsedRef.current = false;
     saveBubbleCollapsedPreference(false);
@@ -1460,7 +1455,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     if (
       typeof window === 'undefined' ||
       circadianGreetedRef.current ||
-      isMinimized ||
       isFocusModeActive
     ) {
       return;
@@ -1484,13 +1478,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     }, 950);
 
     return () => window.clearTimeout(timer);
-  }, [isFocusModeActive, isMinimized, showMicroBubble, user]);
+  }, [isFocusModeActive, showMicroBubble, user]);
 
   // Study Fatigue Monitor (35 continuous minutes)
   const sessionStartRef = useRef(Date.now());
   const lastFatigueNoticeRef = useRef(0);
   useEffect(() => {
-    if (typeof window === 'undefined' || isFocusModeActive || isMinimized) return;
+    if (typeof window === 'undefined' || isFocusModeActive) return;
     const fatigueTimer = window.setInterval(() => {
       const now = Date.now();
       if (
@@ -1502,51 +1496,25 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       }
     }, 30000);
     return () => window.clearInterval(fatigueTimer);
-  }, [isFocusModeActive, isMinimized, showMicroBubble]);
+  }, [isFocusModeActive, showMicroBubble]);
 
-  // Wave 4.1: Barnaby never traverses the page. On route change he stays
-  // where he is; if the new layout puts content under him he teleports
-  // (no walking path across buttons/cards) to a verified-clear spot, or
-  // docks to the badge when no clear spot exists. A route-correct tip
-  // shows briefly above the dock/character on page entry.
+  // Corner-anchored: no traversal, no teleport parking. Expanded
+  // auto-docks on route change; a route-correct tip shows above the
+  // docked badge on page entry whether minimized or expanded.
   const prevPathRef = useRef(normalizedPath);
   useEffect(() => {
     setIsUserTyping(false);
     registerActivity();
     const routeChanged = prevPathRef.current !== normalizedPath;
     prevPathRef.current = normalizedPath;
-    if (routeChanged) hasManualDropHoldRef.current = false;
+    if (routeChanged) {
+      hasManualDropHoldRef.current = false;
+      setBubbleDragOffset({ dx: 0, dy: 0 });
+      if (!isMinimized) toggleMinimized(true);
+    }
     if (typeof window === 'undefined' || isFocusModeActive) return;
 
     const timer = window.setTimeout(() => {
-      if (!isMinimized) {
-        const obstacles = collectObstacles();
-        const bSize: BarnabySize = getBarnabyFootprint(window.innerWidth);
-        const current = livePosRef.current;
-        if (
-          isPositionObstructed(current, bSize, obstacles) ||
-          isInteractiveObstructed(current, bSize, obstacles)
-        ) {
-          const clearSpot = pickSafeParkSpot({
-            current,
-            size: bSize,
-            viewport: readVisualViewport(),
-            insets: readSafeAreaInsets(),
-            edgeMargin: 10,
-            minTop: BARNABY_MIN_TOP,
-            bottomClearance: window.innerWidth < 768 ? 76 : 12,
-            obstacles,
-          });
-          if (clearSpot) {
-            livePosRef.current = clearSpot;
-            syncRootTransform(clearSpot.x, clearSpot.y);
-            setPosition(clearSpot, false);
-          } else {
-            toggleMinimized(true);
-            return;
-          }
-        }
-      }
       const tips = getRouteBubbleTips(normalizedPath);
       if (tips.length > 0) {
         tipIndexRef.current = (tipIndexRef.current + 1) % tips.length;
@@ -1560,11 +1528,25 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     isMinimized,
     normalizedPath,
     registerActivity,
-    setPosition,
     showMicroBubble,
-    syncRootTransform,
     toggleMinimized,
   ]);
+
+  // Expanded auto-docks after 60s without interaction (drawer/menu open
+  // counts as engaged). Docked badge + tips are unaffected.
+  useEffect(() => {
+    if (typeof window === 'undefined' || isMinimized) return;
+    const timer = window.setInterval(() => {
+      if (isDrawerOpen || isQuickMenuOpen || isDragging) {
+        lastInteractionTsRef.current = Date.now();
+        return;
+      }
+      if (Date.now() - lastInteractionTsRef.current >= BARNABY_AUTO_DOCK_IDLE_MS) {
+        toggleMinimized(true);
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [isMinimized, isDrawerOpen, isQuickMenuOpen, isDragging, toggleMinimized]);
 
   // Threshold-based Inactivity & Active Typing Posture Monitor
   useEffect(() => {
@@ -1814,158 +1796,10 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     toggleMinimized,
   ]);
 
-  // Continuous Obstacle Avoidance Guard: immediately moves Barnaby off buttons, filter chips, search boxes, card headings, and card text
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      typeof document === 'undefined' ||
-      isFocusModeActive ||
-      isMinimized ||
-      isDragging
-    ) {
-      return;
-    }
-
-    // Wave 1 speed: coalesce obstruction scans. Scroll/click/input/
-    // mutation bursts used to each schedule a full DOM scan; now scans
-    // run at most every ~700ms, never while the tab is hidden, and the
-    // periodic guard is 6s instead of 2.5s. Covering-avoidance behaviour
-    // is unchanged — the same scan/evade runs, just not redundantly.
-    let lastObstructionScanAt = 0;
-    const runObstructionEvade = () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (
-        isDragging ||
-        autonomousPhase === 'walking_out' ||
-        autonomousPhase === 'walking_back'
-      ) {
-        return;
-      }
-      lastObstructionScanAt = Date.now();
-      const obstacles = collectObstacles();
-      const bSize: BarnabySize = getBarnabyFootprint(window.innerWidth);
-      const current = livePosRef.current;
-      const interactiveBlocked = isInteractiveObstructed(current, bSize, obstacles);
-      // A manual drop gets a short grace period for card/text overlap only;
-      // covering interactive controls/menus/headings evades immediately.
-      if (
-        !interactiveBlocked &&
-        hasManualDropHoldRef.current &&
-        Date.now() - manualDropAtRef.current < 1500
-      ) {
-        return;
-      }
-      if (!interactiveBlocked && !isPositionObstructed(current, bSize, obstacles)) return;
-
-      const clearSpot = pickSafeParkSpot({
-        current,
-        size: bSize,
-        viewport: readVisualViewport(),
-        insets: readSafeAreaInsets(),
-        edgeMargin: 10,
-        minTop: BARNABY_MIN_TOP,
-        bottomClearance: window.innerWidth < 768 ? 76 : 12,
-        obstacles,
-      });
-      if (!clearSpot) {
-        // No spot clears interactive elements: dock to the reachable badge
-        // rather than settling over controls.
-        if (interactiveBlocked) toggleMinimized(true);
-        return;
-      }
-      if (distanceBetween(current, clearSpot) >= 8) {
-        // Teleport to the clear spot: a walking path would cross the very
-        // buttons/cards the guard is trying not to cover.
-        isEvadingRef.current = false;
-        evasionStreakRef.current = 0;
-        roamTargetRef.current = null;
-        livePosRef.current = clearSpot;
-        syncRootTransform(clearSpot.x, clearSpot.y);
-        setPosition(clearSpot, false);
-      }
-    };
-
-    const scheduleObstructionCheck = (delayMs = 60) => {
-      if (avoidanceTimerRef.current !== null) {
-        window.clearTimeout(avoidanceTimerRef.current);
-      }
-      const sinceLastScan = Date.now() - lastObstructionScanAt;
-      const effectiveDelay = Math.max(delayMs, 700 - sinceLastScan, 0);
-      avoidanceTimerRef.current = window.setTimeout(() => {
-        avoidanceTimerRef.current = null;
-        runObstructionEvade();
-      }, effectiveDelay);
-    };
-
-    // Immediate post-paint check plus async layout follow-up
-    scheduleObstructionCheck(40);
-    const settledTimer = window.setTimeout(runObstructionEvade, 280);
-    // Periodic guard: content can slide under a settled Barnaby (async cards,
-    // confetti, lazy panels) without scroll/click — re-check regularly so he
-    // never stays parked over text, stats or filters.
-    const periodicTimer = window.setInterval(runObstructionEvade, 6000);
-
-    const onResize = () => scheduleObstructionCheck(60);
-    const onScroll = () => scheduleObstructionCheck(200); // debounced = scroll-end re-check
-    const onFocusIn = () => scheduleObstructionCheck(50);
-    const onInteractiveChange = () => scheduleObstructionCheck(60);
-
-    window.addEventListener('resize', onResize, { passive: true });
-    window.addEventListener('orientationchange', onResize, { passive: true });
-    window.visualViewport?.addEventListener('resize', onResize);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    document.addEventListener('focusin', onFocusIn, { passive: true });
-    document.addEventListener('click', onInteractiveChange, { passive: true });
-    document.addEventListener('input', onInteractiveChange, { passive: true });
-    document.addEventListener('change', onInteractiveChange, { passive: true });
-    window.addEventListener('pointerup', onInteractiveChange, { passive: true });
-
-    let observer: MutationObserver | null = null;
-    if (typeof MutationObserver !== 'undefined') {
-      observer = new MutationObserver((mutations) => {
-        const relevant = mutations.some((m) => {
-          const el = m.target as HTMLElement | null;
-          return !el?.closest?.('[data-barnaby-overlay="true"]');
-        });
-        if (relevant) scheduleObstructionCheck(80);
-      });
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['aria-expanded', 'data-state', 'hidden'],
-      });
-    }
-
-    return () => {
-      window.clearTimeout(settledTimer);
-      window.clearInterval(periodicTimer);
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('orientationchange', onResize);
-      window.visualViewport?.removeEventListener('resize', onResize);
-      window.removeEventListener('scroll', onScroll);
-      document.removeEventListener('focusin', onFocusIn);
-      document.removeEventListener('click', onInteractiveChange);
-      document.removeEventListener('input', onInteractiveChange);
-      document.removeEventListener('change', onInteractiveChange);
-      window.removeEventListener('pointerup', onInteractiveChange);
-      observer?.disconnect();
-      if (avoidanceTimerRef.current !== null) {
-        window.clearTimeout(avoidanceTimerRef.current);
-        avoidanceTimerRef.current = null;
-      }
-    };
-  }, [
-    autonomousPhase,
-    isDragging,
-    isFocusModeActive,
-    isMinimized,
-    normalizedPath,
-    prefersReducedMotion,
-    setPosition,
-    syncRootTransform,
-    toggleMinimized,
-  ]);
+  // No obstacle-avoidance movement: expanded Barnaby is corner-anchored
+  // and auto-docks on route change / 60s idle instead of parking or
+  // traversing over content. The bubble alone waits out interactive
+  // obstruction (pause/requeue in showMicroBubble).
 
   useEffect(() => {
     const timeouts = activeParticleTimeoutsRef.current;
@@ -2332,9 +2166,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     if (
       typeof window === 'undefined' ||
       isFocusModeActive ||
-      isMinimized ||
-      isSleepActive ||
-      isBoredActive ||
       isDrawerOpen ||
       prefersReducedMotion
     ) {
@@ -2638,42 +2469,24 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     normalizedPath === '/practice/speaking/exam';
 
   const showCollapsedCrest = isFocusModeActive || isMinimized || visibility === 'minimal_badge';
-  const shouldClearOpenDrawer = Boolean(
-    isDrawerOpen &&
-      !showCollapsedCrest &&
-      viewportWidth >= 600 &&
-      !isDragging &&
-      !isDrawerDragOverride &&
-      !isDrawerDragOverrideRef.current
-  );
-  const drawerEdgeClearX = viewportWidth - 448 - 14 - effSize;
-  const drawerClearDx =
-    shouldClearOpenDrawer && pos.x + effSize > viewportWidth - 456
-      ? Math.round(
-          Math.max(
-            12 - pos.x,
-            Math.min(0, drawerEdgeClearX - pos.x)
-          )
-        )
-      : 0;
+  // Corner-anchored: the drawer (z-[45]) simply covers Barnaby (z-30);
+  // he never slides/teleports to clear it.
+  const drawerClearDx = 0;
   drawerClearDxRef.current = drawerClearDx;
 
   // Must run unconditionally before any early return so toggling exam overlays preserves React hook order
   useEffect(() => {
-    syncRootTransform(livePosRef.current.x, livePosRef.current.y);
-  }, [drawerClearDx, pos.x, pos.y, syncRootTransform]);
+    syncRootTransform(0, 0);
+  }, [syncRootTransform]);
 
-  // Strict unmounting during full-screen CD-IELTS exam overlays, exam routes, or Hidden preference.
-  // Phase A6: also unmount when dismissed for the session, and on Progress
-  // routes where the in-page Barnaby (AITutorWidget) is the single instance.
-  const isProgressRoute =
-    normalizedPath === '/progress' || normalizedPath.startsWith('/progress/');
+  // Strict unmounting only during full-screen CD-IELTS exam overlays,
+  // exam routes, Hidden preference, or session dismiss. Docked badge is
+  // present on every other route, including Progress.
   if (
     globalExamActive ||
     isCdExamRoute ||
     visibility === 'hidden_focus_only' ||
-    isSessionDismissed ||
-    isProgressRoute
+    isSessionDismissed
   ) {
     return null;
   }
@@ -2944,13 +2757,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     <>
       <AnimatePresence mode="wait">
         {showCollapsedCrest ? (
-          <motion.div
-            key="floating-barnaby-docked"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88 }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          >
+          <div key="floating-barnaby-docked" data-build-version={BARNABY_BUILD_VERSION}>
             {/* Route tip above the docked badge (obstruction-guarded inside
                 BarnabyMicroBubble: it waits rather than covering content). */}
             <BarnabyMicroBubble
@@ -2985,6 +2792,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 setActiveVoiceLabel(null);
                 onNavigate(route);
               }}
+              anchorSelector="[data-testid='floating-barnaby-docked']"
+              onObstructedChange={handleBubbleObstructedChange}
               onToggleSpeakCue={() => {
                 registerActivity();
                 handleToggleSpeakCue();
@@ -3016,13 +2825,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 }
               }}
             />
-          </motion.div>
+          </div>
         ) : (
           <motion.div
             key="floating-barnaby-active"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.92 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.9 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           >
             {/* Collapsible, draggable & viewport-clamped micro-bubble anchored near Barnaby */}
@@ -3038,8 +2847,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               isSpeakingCue={isSpeakingCue}
               voiceLabel={activeVoiceLabel}
               anchorPos={{
-                x: pos.x + drawerClearDx,
-                y: pos.y,
+                x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 12),
+                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 76 : 12) - getBarnabyFootprint(viewportWidth).height),
                 size: getBarnabyCharacterSize(viewportWidth),
                 width: getBarnabyCharacterSize(viewportWidth),
                 height: getBarnabyCharacterSize(viewportWidth),
@@ -3054,6 +2863,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 setActiveVoiceLabel(null);
                 onNavigate(route);
               }}
+              anchorSelector="[data-testid='floating-barnaby-root']"
+              onObstructedChange={handleBubbleObstructedChange}
               onToggleSpeakCue={() => {
                 registerActivity();
                 handleToggleSpeakCue();
@@ -3065,8 +2876,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               <BarnabyQuickMenu
                 menuRef={quickMenuRef}
                 anchorPos={{
-                x: pos.x + drawerClearDx,
-                y: pos.y,
+                x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 12),
+                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 76 : 12) - getBarnabyFootprint(viewportWidth).height),
                 size: getBarnabyCharacterSize(viewportWidth),
                 width: getBarnabyCharacterSize(viewportWidth),
                 height: getBarnabyCharacterSize(viewportWidth),
@@ -3102,10 +2913,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               />
             )}
 
-            {/* Free-roaming transparent positioning container: exclusively owns translate3d(x, y, 0) */}
+            {/* Corner-anchored transparent container: pure CSS right/bottom safe-area, drag snap-back */}
             <div
               ref={rootPositionRef}
               data-testid="floating-barnaby-root"
+              data-build-version={BARNABY_BUILD_VERSION}
               data-barnaby-overlay="true"
               data-barnaby-mode={mode}
               data-barnaby-mood-machine={moodResolution.mood}
@@ -3159,15 +2971,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               }}
               style={
                 {
-                  transform: `translate3d(${Math.round(pos.x + drawerClearDx)}px, ${Math.round(pos.y)}px, 0)`,
-                  // Explicit footprint (character + utility strip) so the
-                  // clamped box is exactly what is rendered on screen.
+                  right: 'calc(12px + env(safe-area-inset-right, 0px))',
+                  bottom:
+                    'calc(var(--barnaby-dock-bottom, 76px) + env(safe-area-inset-bottom, 0px))',
                   width: getBarnabyFootprint(viewportWidth).width,
                   height: getBarnabyFootprint(viewportWidth).height,
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed left-0 top-0 bg-transparent z-30 select-none group ${
+              className={`fixed bg-transparent z-30 select-none group [--barnaby-dock-bottom:76px] md:[--barnaby-dock-bottom:12px] ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
@@ -3188,8 +3000,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   }
                 }}
                 style={{ touchAction: 'none' }}
-                aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions, double-tap for a fresh clear spot, or drag to move."
-                title="Ask Barnaby · Drag to move anywhere · Right-click for Quick Actions"
+                aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions."
+                title="Ask Barnaby · Right-click for Quick Actions"
                 className={`relative w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
                   isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}

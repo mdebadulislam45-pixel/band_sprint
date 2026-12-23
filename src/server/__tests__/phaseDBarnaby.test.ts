@@ -200,14 +200,15 @@ describe('Phase D — Barnaby parking avoids controls', () => {
     assert.equal(nowhere, null);
   });
 
-  it('manual drop no longer exempts Barnaby from stepping off controls', () => {
+  it('no manual-drop parking: corner-anchored with drag snap-back', () => {
     const floating = read('src/components/FloatingBarnaby.tsx');
     assert.match(floating, /manualDropAtRef/);
     assert.doesNotMatch(
       floating,
       /if \(\n\s+isDragging \|\|\n\s+hasManualDropHoldRef\.current \|\|/
     );
-    assert.match(floating, /pickSafeParkSpot/); // Wave4 strict safe parking
+    assert.doesNotMatch(floating, /pickSafeParkSpot/);
+    assert.match(floating, /drag snap-back/);
     assert.match(floating, /orientationchange/);
     assert.match(floating, /visualViewport/);
   });
@@ -279,7 +280,8 @@ describe('Phase D — Barnaby bubble placement', () => {
   it('bubble waits over interactives anywhere, with sensible pointer-events', () => {
     const bubble = read('src/components/barnaby/BarnabyMicroBubble.tsx');
     assert.match(bubble, /isObstructing/);
-    assert.match(bubble, /data-barnaby-protect/);
+    assert.match(read('src/components/barnaby/barnabyGuard.ts'), /BUBBLE_OBSTRUCTION_SELECTOR/);
+    assert.doesNotMatch(bubble, /main p, main li/);
     assert.match(bubble, /visible && text && !isObstructing/);
     assert.match(bubble, /placeBubble/);
     assert.match(bubble, /pointer-events-none/);

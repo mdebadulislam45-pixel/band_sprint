@@ -1011,7 +1011,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           </div>
         </div>
 
-        {/* 37 Official IELTS Listening Topic Filter (visible in 1,200 Listening mode) */}
+        {/* Listening topic filter (visible in Listening Words mode) */}
         {deckMode === 'listening1200' && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-[#EEF3F1] dark:border-[#1F8A70]/20">
             <div className="text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
@@ -1224,9 +1224,15 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
               <div className="text-[11px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400">
                 Meaning Clue (বাংলা)
               </div>
-              <div className="text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
-                {currentWord.meaning_bn}
-              </div>
+              {currentWord.meaning_bn ? (
+                <div className="text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
+                  {currentWord.meaning_bn}
+                </div>
+              ) : (
+                <div className="text-sm text-[#566664] dark:text-slate-400">
+                  {currentWord.listeningCategory ? `Listening category: ${currentWord.listeningCategory}` : 'Listen and spell the word you hear.'}
+                </div>
+              )}
               {currentWord.topic && (
                 <div className="text-xs text-[#566664] dark:text-slate-400">
                   Topic: {currentWord.topic}
@@ -1437,9 +1443,11 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                   <div className="text-sm font-mono line-through text-red-600 dark:text-red-400">
                     {currentWord.commonError}
                   </div>
-                  <div className="text-[11px] font-mono text-[#566664] dark:text-slate-400">
-                    {currentWord.phonetic}
-                  </div>
+                  {currentWord.phonetic && (
+                    <div className="text-[11px] font-mono text-[#566664] dark:text-slate-400">
+                      {currentWord.phonetic}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1762,9 +1770,11 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                     <div className="text-[11px] font-mono text-red-600 dark:text-red-400 truncate">
                       Trap: <span className="line-through">{item.commonError}</span>
                     </div>
-                    <div className="text-[11px] text-[#566664] dark:text-slate-400 truncate">
-                      {item.meaning_bn}
-                    </div>
+                    {item.meaning_bn && (
+                      <div className="text-[11px] text-[#566664] dark:text-slate-400 truncate">
+                        {item.meaning_bn}
+                      </div>
+                    )}
                   </div>
                   <div className="shrink-0 flex items-center gap-1.5">
                     {status === 'correct' && (

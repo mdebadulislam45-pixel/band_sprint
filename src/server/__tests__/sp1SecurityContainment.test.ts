@@ -12,7 +12,7 @@ import {
 } from '../../components/cdielts/CDIELTSWritingExamRoom.tsx';
 import { fetchCandidateAnalyticsEvents } from '../../components/pages/CandidateAnalyticsPage.tsx';
 import { sendBarnabyChatMessage } from '../../services/barnabyCompanionStore.ts';
-import { SESSION_TOKEN_KEY } from '../../services/authService.ts';
+import { SESSION_TOKEN_KEY, storeSessionToken, clearSessionToken } from '../../services/authService.ts';
 
 const SAMPLE_VALID_ESSAY = [
   'Urban transportation systems play a decisive role in shaping both economic productivity and environmental sustainability across modern metropolitan regions.',
@@ -387,7 +387,8 @@ describe('SP-1 Security Containment & Authentication Hygiene', () => {
       const originalFetch = globalThis.fetch;
       const originalLocalStorage = (globalThis as any).localStorage;
       const storageMap = new Map<string, string>();
-      storageMap.set(SESSION_TOKEN_KEY, 'tok_barnaby_session_456');
+      // Wave 10-3: token is memory-only (cookie is the durable credential).
+      storeSessionToken('tok_barnaby_session_456');
 
       (globalThis as any).localStorage = {
         getItem: (k: string) => storageMap.get(k) ?? null,
@@ -436,7 +437,7 @@ describe('SP-1 Security Containment & Authentication Hygiene', () => {
         assert.equal(fallbackResult.replyMessage.badge, 'BARNABY GUIDE');
 
         // Case C: No stored token -> omits Authorization header cleanly
-        storageMap.delete(SESSION_TOKEN_KEY);
+        clearSessionToken();
         await sendBarnabyChatMessage('Quick tip please', '/');
         assert.equal(capturedHeaders.length, 3);
         assert.equal(capturedHeaders[2].Authorization, undefined);

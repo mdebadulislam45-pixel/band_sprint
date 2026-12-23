@@ -1116,8 +1116,12 @@ export function describeExamHistoryDisplay(
   }
 
   if (test.examType === 'writing_only') {
+    const singleTask =
+      typeof test.writingTasksCompleted === 'number' && test.writingTasksCompleted < 2;
     return {
-      title: `Writing Assessment #${attemptNumber}`,
+      title: singleTask
+        ? `Writing Single-Task Diagnostic #${attemptNumber}`
+        : `Writing Assessment #${attemptNumber}`,
       badgeScore: wBand !== null ? wBand.toFixed(1) : '—',
       isFullMock: false,
       isIncompleteMock: false,
@@ -1127,9 +1131,16 @@ export function describeExamHistoryDisplay(
       sBand,
       oBand: null,
       skillSummaryParts: [
-        `${wBand !== null ? `Writing Band ${wBand.toFixed(1)}` : 'Band not evaluated'} (${test.wordCount ?? 0} words)`
+        singleTask
+          ? `${wBand !== null ? `Single-task diagnostic band ${wBand.toFixed(1)}` : 'Band not evaluated'} (${test.wordCount ?? 0} words, one task only)`
+          : `${wBand !== null ? `Writing Band ${wBand.toFixed(1)}` : 'Band not evaluated'} (${test.wordCount ?? 0} words)`
       ],
-      statusNote: wBand === null ? 'Evaluation unavailable' : null
+      statusNote:
+        wBand === null
+          ? 'Evaluation unavailable'
+          : singleTask
+            ? 'One task only — not a full Writing band'
+            : null
     };
   }
 
@@ -1310,6 +1321,63 @@ export function recordExamAttempt(
   }
 
   saveUser(user);
+
+  // History sync funnel (Wave 10-3): the local record above is always
+  // written first. When signed in to Firebase, every skill in the attempt
+  // (Listening/Reading/Writing/Speaking, plus the full-mock overall) also
+  // syncs to Firestore — previously only Speaking callers synced, so other
+  // skills never left the device. Dynamic import keeps Firebase out of the
+  // signed-out bundle; deterministic ids make retries idempotent. A
+  // single-task Writing result is diagnostic only and is NOT synced as a
+  // Writing band.
+  try {
+    if (typeof window !== 'undefined') {
+      const funnelRecord = newRecord;
+      void import('../services/firebaseSyncService')
+        .then(({ firebaseSyncService }) => {
+          const jobs: Array<Promise<boolean>> = [];
+          const push = (
+            module: 'listening' | 'reading' | 'writing' | 'speaking' | 'full_mock',
+            band: number | null | undefined,
+            metadata?: Record<string, unknown>
+          ) => {
+            if (typeof band !== 'number') return;
+            jobs.push(
+              firebaseSyncService.recordTestSubmission(
+                module,
+                funnelRecord.id,
+                band,
+                funnelRecord.correctCount || 0,
+                funnelRecord.totalQuestions || 0,
+                funnelRecord.elapsedSeconds || 0,
+                { ...metadata, idempotencyId: `sub_${funnelRecord.id}_${module}` } as any
+              )
+            );
+          };
+          push('listening', funnelRecord.listeningBand);
+          push('reading', funnelRecord.readingBand);
+          if (
+            funnelRecord.writingTasksCompleted === undefined ||
+            funnelRecord.writingTasksCompleted >= 2
+          ) {
+            push('writing', funnelRecord.writingBand);
+          }
+          push('speaking', funnelRecord.speakingBand, {
+            assessmentStatus: funnelRecord.speakingAssessmentStatus,
+            pronunciationObservable: funnelRecord.speakingPronunciationObservable
+          });
+          if (isFullMockExamRecord(funnelRecord)) {
+            push('full_mock', funnelRecord.overallBand);
+          }
+          return Promise.allSettled(jobs);
+        })
+        .catch(() => {
+          // Offline / signed out: local history remains the source of truth.
+        });
+    }
+  } catch {
+    // Sync must never block saving the attempt itself.
+  }
 
   // Log the completion into the single activity record (streak/XP/minutes).
   // CD mock and single-skill practice stay labelled separately; minutes only

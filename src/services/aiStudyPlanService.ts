@@ -23,7 +23,8 @@ export interface GeneratedCustomPlan {
   weeksRemaining: number;
   daysRemaining: number;
   totalPlannedHours: number;
-  readinessProbability: number; // e.g. 88%
+  /** Share of estimated hours needed that the plan covers (0-100). Not a probability of achieving the band. */
+  readinessProbability: number;
   executiveSummary: string;
   weeklyThemes: {
     week: number;
@@ -71,19 +72,33 @@ export async function generatePersonalizedStudyPlan(
   const weeksRemaining = Math.max(1, Math.round(daysUntil / 7));
   const totalPlannedHours = Math.round((daysUntil * config.dailyMinutes) / 60);
 
-  // Band readiness probability model based on band gap and study intensity
+  // Hours-coverage estimate only: planned hours vs a rough 90h-per-band
+  // rule of thumb. This is NOT a probability of achieving the target band
+  // and is labelled as coverage wherever it is shown.
   const bandGap = Math.max(0, config.targetBand - config.currentBand);
   const hoursPerBandPointNeeded = 90;
-  const estimatedHoursAvailable = totalPlannedHours;
   const neededHours = bandGap * hoursPerBandPointNeeded;
-  let readiness = 82;
-  if (neededHours > 0) {
-    const ratio = estimatedHoursAvailable / neededHours;
-    readiness = Math.min(96, Math.max(55, Math.round(ratio * 85)));
-  }
+  const readiness = neededHours > 0
+    ? Math.min(100, Math.round((totalPlannedHours / neededHours) * 100))
+    : 100;
+
+  // Scale the 30-day curriculum to the actual days available: compress by
+  // sampling evenly when fewer days remain, extend by cycling review days
+  // (labelled as review) when more remain. Day numbers always run 1..daysUntil.
+  const scaledBase: DailyStudyTask[] = Array.from({ length: daysUntil }, (_, i) => {
+    if (daysUntil <= THIRTY_DAY_STUDY_PLAN.length) {
+      const idx = Math.floor((i * THIRTY_DAY_STUDY_PLAN.length) / daysUntil);
+      return { ...THIRTY_DAY_STUDY_PLAN[idx], day: i + 1 };
+    }
+    const base = THIRTY_DAY_STUDY_PLAN[i % THIRTY_DAY_STUDY_PLAN.length];
+    const cycle = Math.floor(i / THIRTY_DAY_STUDY_PLAN.length);
+    return cycle === 0
+      ? { ...base, day: i + 1 }
+      : { ...base, day: i + 1, title: `Review cycle ${cycle}: ${base.title}` };
+  });
 
   // Construct customized tasks prioritizing candidate's deficit
-  const customizedTasks: DailyStudyTask[] = THIRTY_DAY_STUDY_PLAN.map((base) => {
+  const customizedTasks: DailyStudyTask[] = scaledBase.map((base) => {
     const isWeaknessDay =
       (config.weakness === 'writing' && base.focusSkill === 'Writing') ||
       (config.weakness === 'speaking' && base.focusSkill === 'Speaking') ||
@@ -136,7 +151,7 @@ export async function generatePersonalizedStudyPlan(
     daysRemaining: daysUntil,
     totalPlannedHours,
     readinessProbability: readiness,
-    executiveSummary: `Tailored ${daysUntil}-day Sprint roadmap targeting Band ${config.targetBand}. Allocated ${totalPlannedHours} total hours with heavy emphasis on ${config.weakness.toUpperCase()} stabilization.`,
+    executiveSummary: `${daysUntil}-day plan targeting Band ${config.targetBand}: ${totalPlannedHours} planned hours (${readiness}% of a rough ${neededHours}h estimate for a ${bandGap.toFixed(1)}-band gap — coverage, not a success probability), emphasis on ${config.weakness.toUpperCase()}.`,
     weeklyThemes,
     customDailyTasks: customizedTasks
   };

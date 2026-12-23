@@ -973,6 +973,9 @@ const B2_AS_CARDS: VocabCard[] = B2_IDIOMS_AND_WORDS.map((entry) => ({
   mastered: false
 }));
 
+export const normalizeVocabTerm = (t: string) =>
+  t.toLowerCase().replace(/\s*\([^)]*\)\s*$/, '').replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
+
 export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
   const map = new Map<string, VocabCard>();
   [
@@ -986,8 +989,11 @@ export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
     ...VOCABULARY_DATA_AS_CARDS,
     ...MASTER_1000_VOCAB_DATABASE
   ].forEach((card) => {
-    if (!map.has(card.id)) {
-      map.set(card.id, card);
+    // Dedupe by normalized term, not id: the same word arriving from several
+    // banks is one card, and counts must reflect unique terms.
+    const key = normalizeVocabTerm(card.item);
+    if (key && !map.has(key)) {
+      map.set(key, card);
     }
   });
   return Array.from(map.values());

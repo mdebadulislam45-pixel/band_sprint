@@ -1,13 +1,12 @@
-import { C1IdiomPhrase } from './c1IdiomsAndPhrasesData';
+import { C1IdiomPhrase, dedupeIdiomEntries } from './c1IdiomsAndPhrasesData';
 
 /**
  * B2 Idioms, Words & Phrases — for IELTS Band 6.0–7.0.
- * Original BandSprint content. 70 B2 idioms, 70 B2 vocabulary words and
- * 60 B2 phrases / collocations (200 entries, ids 1001–1200).
+ * Original BandSprint content (ids 1001–1200 before dedupe).
  * No overlap with C1_IDIOMS_AND_PHRASES. No real-test claims.
  */
 
-export const B2_IDIOMS_AND_WORDS: C1IdiomPhrase[] = [
+const B2_IDIOMS_RAW: C1IdiomPhrase[] = [
   {
     id: 1001,
     phrase: 'A change of heart',
@@ -2012,6 +2011,8 @@ export const B2_IDIOMS_AND_WORDS: C1IdiomPhrase[] = [
 
 export const B2_GUIDE_METADATA = {
   title: 'B2 Idioms, Words & Phrases — Candidate Guide',
-  purpose: '200 B2-level idioms, vocabulary words and phrases with natural Bangla meanings and IELTS-style example sentences, for Band 6.0–7.0.',
+  purpose: 'B2-level idioms, vocabulary words and phrases with natural Bangla meanings and IELTS-style example sentences, for Band 6.0–7.0.',
   levelNote: 'B2 Upper-Intermediate expressions for IELTS Band 6.0 to 7.0.'
 };
+
+export const B2_IDIOMS_AND_WORDS: C1IdiomPhrase[] = dedupeIdiomEntries(B2_IDIOMS_RAW);

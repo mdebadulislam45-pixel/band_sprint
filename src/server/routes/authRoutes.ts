@@ -46,11 +46,13 @@ export function resolveAuthBaseUrl(req: express.Request): string {
 const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function setSessionCookie(res: express.Response, token: string): void {
+  // SameSite=Lax (Wave 10-3): the app and API are same-origin in production,
+  // so the cookie no longer needs cross-site delivery. Lax + the server's
+  // Origin check on cookie-authenticated mutations is the CSRF defence.
   res.cookie('bandsprint_session', token, {
     httpOnly: true,
     secure: true,
-    sameSite: 'none',
-    partitioned: true,
+    sameSite: 'lax',
     path: '/',
     maxAge: 30 * 24 * 60 * 60 * 1000
   });
@@ -411,6 +413,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         req.ip
       );
       const subscription = serverDb.getSubscription(newUser.id);
+      setSessionCookie(res, session.token);
 
       res.json({
         success: true,
@@ -471,6 +474,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         req.ip
       );
       const subscription = serverDb.getSubscription(user.id);
+      setSessionCookie(res, session.token);
 
       res.json({
         success: true,
@@ -533,7 +537,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
     if (auth) {
       serverDb.deleteSession(auth.session.token);
     }
-    res.clearCookie('bandsprint_session', { path: '/', secure: true, sameSite: 'none', partitioned: true });
+    res.clearCookie('bandsprint_session', { path: '/', secure: true, sameSite: 'lax' });
     res.json({ success: true, message: 'Logged out successfully.' });
   });
 

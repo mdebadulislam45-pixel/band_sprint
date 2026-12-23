@@ -8,10 +8,10 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const read = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
 
 describe('Phase A6 — Barnaby dock, dismiss, single instance', () => {
-  it('floating Barnaby unmounts on Progress so only the in-page Barnaby shows', () => {
+  it('docked Barnaby is present on Progress too (only exam/hidden/dismissed unmount)', () => {
     const floating = read('src/components/FloatingBarnaby.tsx');
-    assert.match(floating, /isProgressRoute/);
-    assert.match(floating, /normalizedPath\.startsWith\('\/progress\/'\)/);
+    assert.doesNotMatch(floating, /isProgressRoute/);
+    assert.match(floating, /present on every other route, including Progress/);
     const progress = read('src/components/pages/ProgressPage.tsx');
     assert.match(progress, /<AITutorWidget/);
   });
@@ -29,7 +29,8 @@ describe('Phase A6 — Barnaby dock, dismiss, single instance', () => {
   it('message bubble waits instead of covering interactive or protected content', () => {
     const bubble = read('src/components/barnaby/BarnabyMicroBubble.tsx');
     assert.match(bubble, /isObstructing/);
-    assert.match(bubble, /data-barnaby-protect/);
+    assert.match(read('src/components/barnaby/barnabyGuard.ts'), /data-barnaby-protect/);
+    assert.match(bubble, /BUBBLE_OBSTRUCTION_SELECTOR/);
     assert.match(bubble, /visible && text && !isObstructing/);
     assert.match(bubble, /max-w-\[min\(248px,calc\(100vw-24px\)\)\]/);
   });

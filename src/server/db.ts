@@ -306,6 +306,80 @@ const DEFAULT_PROMO_CODES: Record<string, PromoCode> = {
   }
 };
 
+
+// --- Store durability helpers (Wave 10-3) -----------------------------------
+// Backup rotation + corrupt-file quarantine. A corrupt store is NEVER
+// overwritten in place: it is renamed aside (preserved for recovery), the
+// newest valid rotating backup is restored when one exists, and only then
+// does the store start fresh. Exports are pure path-based helpers so tests
+// can exercise them against a temp directory.
+
+export const STORE_BACKUP_COUNT = 3;
+export const STORE_BACKUP_MIN_INTERVAL_MS = 10 * 60 * 1000;
+
+export function isPlainStoreObject(v: unknown): v is Record<string, any> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function parseStoreJson(raw: string): Record<string, any> {
+  const parsed = JSON.parse(raw);
+  if (!isPlainStoreObject(parsed)) {
+    throw new Error('Corrupted sprint_store.json root payload (expected plain object).');
+  }
+  return parsed;
+}
+
+/** Rotate dbFile -> .bak.1 -> .bak.2 -> .bak.3 (copy, newest first). */
+export function rotateStoreBackups(dbFile: string): void {
+  if (!fs.existsSync(dbFile)) return;
+  for (let i = STORE_BACKUP_COUNT - 1; i >= 1; i--) {
+    const from = `${dbFile}.bak.${i}`;
+    const to = `${dbFile}.bak.${i + 1}`;
+    if (fs.existsSync(from)) fs.copyFileSync(from, to);
+  }
+  fs.copyFileSync(dbFile, `${dbFile}.bak.1`);
+}
+
+/** Move a corrupt store aside; returns the quarantine path. Never deletes. */
+export function quarantineCorruptStore(dbFile: string, now: number = Date.now()): string {
+  const quarantinePath = `${dbFile}.corrupt-${now}`;
+  fs.renameSync(dbFile, quarantinePath);
+  return quarantinePath;
+}
+
+export interface StoreLoadResult {
+  data: Record<string, any> | null;
+  source: 'primary' | 'backup' | 'empty';
+  quarantinedPath?: string;
+  restoredFromBackup?: string;
+}
+
+/**
+ * Load the store with recovery: primary -> (corrupt? quarantine + newest
+ * valid backup) -> empty. The corrupt bytes are preserved, never clobbered.
+ */
+export function loadStoreWithRecovery(dbFile: string): StoreLoadResult {
+  if (!fs.existsSync(dbFile)) return { data: null, source: 'empty' };
+  try {
+    return { data: parseStoreJson(fs.readFileSync(dbFile, 'utf-8')), source: 'primary' };
+  } catch (err) {
+    console.error('[DB] Store file is corrupt — quarantining, not overwriting:', err);
+    const quarantinedPath = quarantineCorruptStore(dbFile);
+    for (let i = 1; i <= STORE_BACKUP_COUNT; i++) {
+      const backupPath = `${dbFile}.bak.${i}`;
+      if (!fs.existsSync(backupPath)) continue;
+      try {
+        const data = parseStoreJson(fs.readFileSync(backupPath, 'utf-8'));
+        console.error(`[DB] Restored store from backup ${backupPath}`);
+        return { data, source: 'backup', quarantinedPath, restoredFromBackup: backupPath };
+      } catch {
+        // Try the next-oldest backup.
+      }
+    }
+    return { data: null, source: 'empty', quarantinedPath };
+  }
+}
+
 class DatabaseStore {
   private saveTimeout: NodeJS.Timeout | null = null;
   public maxRetainedFailedDraftsPerUser: number = MAX_RETAINED_FAILED_DRAFTS_PER_USER;
@@ -377,18 +451,11 @@ class DatabaseStore {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
       }
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
-        const isPlainObj = (v: unknown): v is Record<string, any> =>
-          Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-        if (!isPlainObj(parsed)) {
-          throw new Error('Corrupted sprint_store.json root payload (expected plain object).');
-        }
-        this.data = parsed as typeof this.data;
-        if (!isPlainObj(this.data.users)) this.data.users = {};
-        if (!isPlainObj(this.data.sessions)) this.data.sessions = {};
-        if (!this.data.sessions) this.data.sessions = {};
+      const loaded = loadStoreWithRecovery(DB_FILE);
+      if (loaded.data) {
+        this.data = loaded.data as typeof this.data;
+        if (!isPlainStoreObject(this.data.users)) this.data.users = {};
+        if (!isPlainStoreObject(this.data.sessions)) this.data.sessions = {};
         if (!this.data.subscriptions) this.data.subscriptions = {};
         if (!this.data.processedWebhookEvents) this.data.processedWebhookEvents = {};
         if (!this.data.dailyUsage) this.data.dailyUsage = {};
@@ -404,6 +471,10 @@ class DatabaseStore {
         if (!this.data.aiDraftExams) this.data.aiDraftExams = {};
         if (!this.data.analyticsEvents) this.data.analyticsEvents = {};
         if (!this.data.analyticsIdempotencyIndex) this.data.analyticsIdempotencyIndex = {};
+        if (loaded.source === 'backup') {
+          // Persist the restored backup as the new primary right away.
+          this.persistSync();
+        }
       } else {
         const shouldSeedPromos = process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_PROMOS === 'true';
         this.data.promoCodes = shouldSeedPromos ? { ...DEFAULT_PROMO_CODES } : {};
@@ -416,13 +487,27 @@ class DatabaseStore {
     }
   }
 
+  private lastBackupAt = 0;
+
   public persistSync() {
     try {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
       }
+      // Rotating backups of the last known-good file, throttled so the
+      // 150ms-debounced saves do not copy the whole store every time.
+      const now = Date.now();
+      if (fs.existsSync(DB_FILE) && now - this.lastBackupAt >= STORE_BACKUP_MIN_INTERVAL_MS) {
+        try {
+          rotateStoreBackups(DB_FILE);
+          this.lastBackupAt = now;
+        } catch (backupErr) {
+          console.error('[DB] Backup rotation failed (continuing):', backupErr);
+        }
+      }
       const tmpFile = `${DB_FILE}.${Date.now()}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`;
-      fs.writeFileSync(tmpFile, JSON.stringify(this.data, null, 2), 'utf-8');
+      // Compact JSON: pretty-printing inflated every write/read of the store.
+      fs.writeFileSync(tmpFile, JSON.stringify(this.data), 'utf-8');
       fs.renameSync(tmpFile, DB_FILE);
       syncStoreToSupabase(this.data);
     } catch (err) {

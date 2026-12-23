@@ -147,6 +147,8 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
 };
 
 const ROUTE_PATH_ALIASES: Record<string, string> = {
+  '/learn/speed-reading': '/practice/speed-reading',
+  '/learn/voice-studio': '/learn/shadowing',
   '/learn/vocab': '/learn/vocabulary',
   '/learn/vault': '/progress/mistakes',
   '/daily-sprint': '/learn/daily-sprint'

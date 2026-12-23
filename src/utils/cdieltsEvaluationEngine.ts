@@ -738,6 +738,8 @@ export interface PersistedListeningAudioState {
   audioPlaybackPositionSec: number;
   completedParts: Record<number, number>; // partIndex -> completion timestamp (ms)
   updatedAt: number;
+  /** Absolute epoch-ms deadline; refresh/exit never pauses the clock. */
+  deadlineAt?: number;
 }
 
 const IDB_NAME = 'cdielts_exam_integrity_db';

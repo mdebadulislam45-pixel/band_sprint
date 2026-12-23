@@ -1,12 +1,14 @@
 /**
- * IELTS SPRINT — COMPREHENSIVE CAMBRIDGE-STANDARD QUESTION BANK
- * Over 160+ rigorously calibrated questions across Listening (Sections 1-4),
- * Speaking (Parts 1-3), Reading, Writing, Vocabulary, and Grammar.
+ * BandSprint comprehensive practice question bank (original IELTS-style
+ * items). Listening/Reading items without a source dialogue/passage are
+ * excluded from the scored pool; MCQ options are seeded-shuffled with the
+ * answer key remapped so correct answers are not skewed to A/B.
  */
 
 import { IELTSQuestion } from '../services/QuestionEngine';
 import { EXPANDED_LISTENING_QUESTIONS } from './listeningQuestionBank';
 import { EXTRA_COMPREHENSIVE_QUESTIONS } from './extraComprehensiveQuestions';
+import { shuffleLetterKeyedOptions } from '../utils/optionShuffle';
 
 export const COMPREHENSIVE_QUESTION_BANK: IELTSQuestion[] = [
   // =========================================================================
@@ -2161,10 +2163,34 @@ function generateAdditionalQuestions(): IELTSQuestion[] {
   return extra;
 }
 
-export const ALL_INITIAL_QUESTIONS: IELTSQuestion[] = [
+const RAW_ALL_QUESTIONS: IELTSQuestion[] = [
   ...COMPREHENSIVE_QUESTION_BANK,
   ...generateAdditionalQuestions(),
   ...EXPANDED_LISTENING_QUESTIONS,
   ...EXTRA_COMPREHENSIVE_QUESTIONS
 ];
+
+/** Scored pool: L/R items must carry their source (dialogue or passage);
+ *  acceptableAnswers always contains the correct answer; letter-keyed MCQ
+ *  options are seeded-shuffled with key remap (map labelling untouched). */
+export const ALL_INITIAL_QUESTIONS: IELTSQuestion[] = RAW_ALL_QUESTIONS.filter((q) => {
+  if (q.module === 'listening') return Boolean(q.dialogue && q.dialogue.length > 0);
+  if (q.module === 'reading') return Boolean(q.passage && q.passage.trim().length > 0);
+  return true;
+}).map((q) => {
+  let out = q;
+  if (q.questionType === 'multiple_choice' && q.options && typeof q.correctAnswer === 'string') {
+    const shuffled = shuffleLetterKeyedOptions(q.options, q.correctAnswer, q.id);
+    if (shuffled) out = { ...out, options: shuffled.options, correctAnswer: shuffled.correctAnswer };
+  }
+  if (typeof out.correctAnswer === 'string' && out.acceptableAnswers) {
+    const has = out.acceptableAnswers.some(
+      (a) => a.toLowerCase() === (out.correctAnswer as string).toLowerCase()
+    );
+    if (!has) out = { ...out, acceptableAnswers: [out.correctAnswer, ...out.acceptableAnswers] };
+  }
+  return out;
+});
+
+export const EXCLUDED_NO_SOURCE_LR_COUNT = RAW_ALL_QUESTIONS.length - ALL_INITIAL_QUESTIONS.length;
 

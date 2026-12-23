@@ -383,7 +383,7 @@ export const CDIELTSListeningSheet: React.FC<CDIELTSListeningSheetProps> = ({
                               }}
                               title={isFlagged ? `Unflag Question ${displayNum}` : `Flag Question ${displayNum} for review (Alt+R)`}
                               aria-label={`Flag Question ${displayNum} for review`}
-                              className={`p-1.5 rounded border cursor-pointer transition shrink-0 ${
+                              className={`min-h-11 min-w-11 inline-flex items-center justify-center p-1.5 rounded border cursor-pointer transition shrink-0 ${
                                 isFlagged
                                   ? 'border-[#D97706] bg-amber-50 text-[#B45309]'
                                   : `border-transparent hover:border-slate-300 ${palette.muted} opacity-65 hover:opacity-100`
@@ -437,7 +437,7 @@ export const CDIELTSListeningSheet: React.FC<CDIELTSListeningSheetProps> = ({
                               }}
                               title={isFlagged ? `Unflag Question ${displayNum}` : `Flag Question ${displayNum} for review (Alt+R)`}
                               aria-label={`Flag Question ${displayNum} for review`}
-                              className={`p-1.5 rounded border cursor-pointer transition shrink-0 ${
+                              className={`min-h-11 min-w-11 inline-flex items-center justify-center p-1.5 rounded border cursor-pointer transition shrink-0 ${
                                 isFlagged
                                   ? 'border-[#D97706] bg-amber-50 text-[#B45309]'
                                   : `border-transparent hover:border-slate-300 ${palette.muted} opacity-65 hover:opacity-100`
@@ -473,6 +473,7 @@ export const CDIELTSListeningSheet: React.FC<CDIELTSListeningSheetProps> = ({
                                       type="radio"
                                       name={`listening_q_${question.id}`}
                                       disabled={isLocked}
+                                      aria-label={`Question ${displayNum} answer ${optionLetter}`}
                                       checked={isSelected}
                                       onChange={() => {}}
                                       className="w-4 h-4 accent-[#0066CC] cursor-pointer shrink-0"

@@ -1,7 +1,8 @@
 /**
- * BandSprint - Massive Practice Question Bank
- * Curated from IELTS volumes 11–21 and recent international examination pools.
- * Covers Writing Task 1, Writing Task 2, Speaking Parts 1-3, Reading, and Listening.
+ * BandSprint practice question bank.
+ * Original IELTS-style practice items written for BandSprint — not curated
+ * from, reproduced from, or taken from any published IELTS volume or real
+ * examination. Frequency labels describe practice priority only.
  */
 
 import { EXPANDED_MODULE_QB_ITEMS } from './expandedModuleQuestionBank';
@@ -26,7 +27,7 @@ export interface QuestionBankItem {
     | 'Health'
     | 'Urbanization';
   subType: string; // e.g. "Line Graph", "Agree / Disagree", "Cue Card", "True / False / Not Given", "Section 4 Lecture"
-  frequency: 'High-Frequency' | 'Recent Real Exam' | 'Practice Standard';
+  frequency: 'High-Frequency' | 'Practice Standard';
   title: string;
   prompt: string;
   visualChartUrl?: string;
@@ -39,6 +40,12 @@ export interface QuestionBankItem {
   keyVocabulary: { word: string; meaning_bn: string }[];
   modelAnswer: string;
   modelBand: string;
+  /** Computed at load: actual model-answer word count. */
+  modelWordCount?: number;
+  /** Writing model below the task minimum — labelled shortened, no full Band claim. */
+  modelShortened?: boolean;
+  /** Academic Task 1 prompt whose chart/diagram is not included — not scored as-is. */
+  needsChart?: boolean;
 }
 
 export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
@@ -50,7 +57,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Technology',
     subType: 'Agree / Disagree',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Artificial Intelligence and Human Employment',
     prompt:
       'In the near future, artificial intelligence and automated robotics will replace a majority of human jobs across diverse sectors. To what extent do you agree or disagree with this prediction?',
@@ -124,7 +131,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Economy & Work',
     subType: 'Advantages & Disadvantages',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'The Four-Day Workweek & Economic Productivity',
     prompt:
       'An increasing number of multinational corporations and national governments are trialing a shortened four-day workweek without reducing employee salaries. Do the advantages of this policy outweigh the disadvantages?',
@@ -196,7 +203,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Society & Culture',
     subType: 'Discuss Both Views',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Preservation of Endangered Indigenous Languages',
     prompt:
       'Several languages are dying out every year as global communication converges around a few dominant tongues. Some people think this is a positive evolutionary step because having fewer languages makes life easier, while others argue that losing languages destroys cultural diversity. Discuss both views and give your opinion.',
@@ -220,7 +227,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Technology',
     subType: 'Double Question',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Algorithmic Social Media & Youth Attention Spans',
     prompt:
       'Young people today spend several hours daily consuming short-form video content on social media platforms. How does this habit affect their cognitive development and social interactions? What steps can parents and schools take to address this trend?',
@@ -321,7 +328,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 1',
     topic: 'Urbanization',
     subType: 'Map Comparison',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Redevelopment of Port Town (1995 vs Present)',
     prompt:
       'The two maps show the transformation of a coastal industrial harbor town between 1995 and the present day. Summarise the information by selecting and reporting the main features, and make comparisons where relevant.',
@@ -393,7 +400,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 1',
     topic: 'Education',
     subType: 'Pie Chart & Table (Mixed)',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Postgraduate Destinations & Starting Salaries by Faculty',
     prompt:
       'The pie chart shows the career destinations of postgraduate students from a British university 12 months after graduation, while the accompanying table displays median starting salaries across four academic faculties. Summarise the information and make comparisons where relevant.',
@@ -468,7 +475,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Speaking Part 1',
     topic: 'Technology',
     subType: 'Part 1 Interview',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Digital Habits, Apps & Online Communication',
     prompt:
       '1. Which mobile application do you use most constructively in your daily routine?\n2. Do you prefer voice calls or text messaging when coordinating with colleagues?\n3. Have you ever tried taking a break from digital screens?',
@@ -517,7 +524,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Speaking Part 2',
     topic: 'Society & Culture',
     subType: 'Cue Card',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Describe an Important Traditional Festival in Your Country',
     prompt:
       'Describe an important traditional cultural festival or celebration in your country.',
@@ -547,7 +554,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Speaking Part 2',
     topic: 'Technology',
     subType: 'Cue Card',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Describe a Piece of Technology That Helped You Learn Something New',
     prompt:
       'Describe a digital tool, software application, or piece of equipment that significantly helped you master a difficult skill.',
@@ -637,7 +644,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Speaking Part 3',
     topic: 'Society & Culture',
     subType: 'In-Depth Discussion',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Globalization vs Traditional Cultural Identity',
     prompt:
       'Do you believe that global media and Western consumerism are causing local traditions to disappear, or are traditional cultures resilient enough to survive?',
@@ -710,7 +717,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Reading',
     topic: 'Technology',
     subType: 'True / False / Not Given & Matching',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Passage: Quantum Cryptography & The Post-Silicon Era',
     prompt:
       'READ THE PASSAGE EXCERPT & ANSWER QUESTIONS 1–4:\n\n[A] For over four decades, global financial transactions and sovereign diplomatic communications have relied upon asymmetric public-key encryption, notably the RSA protocol. This mathematical fortress rests on a simple computational asymmetry: while multiplying two massive prime numbers is trivial for conventional silicon microprocessors, factoring their product back into the original primes would require thousands of years.\n\n[B] However, the emergence of fault-tolerant quantum computers threatens to shatter this cryptographic paradigm. By exploiting quantum superposition and entanglement, a sufficiently powerful quantum processor running Shor’s algorithm could factorize RSA-2048 keys in a matter of hours. Intelligence agencies are already executing "harvest now, decrypt later" operations—intercepting and archiving encrypted state secrets today with the expectation of unlocking them once quantum hardware matures.\n\n[C] To counter this existential vulnerability, physicists have pioneered Quantum Key Distribution (QKD). Unlike mathematical encryption, QKD encodes cryptographic keys into the polarization states of individual photons transmitted across fiber-optic cables. Because the Heisenberg Uncertainty Principle dictates that measuring a quantum system irreversibly perturbs its state, any clandestine eavesdropper attempting to intercept the photon stream immediately introduces detectable bit-error anomalies.\n\nQUESTIONS:\n1. Multiplying two large prime numbers is computationally exhausting for standard silicon computers. (TRUE / FALSE / NOT GIVEN)\n2. Intelligence agencies are currently storing encrypted data to decode when quantum processors become powerful enough. (TRUE / FALSE / NOT GIVEN)\n3. Quantum Key Distribution relies on the Heisenberg Uncertainty Principle to detect eavesdropping. (TRUE / FALSE / NOT GIVEN)\n4. Satellite-based QKD is less expensive to deploy than fiber-optic QKD. (TRUE / FALSE / NOT GIVEN)',
@@ -782,7 +789,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Listening',
     topic: 'Education',
     subType: 'Section 3 · Academic Research Discussion',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Urban Microplastics & Estuarine Sediment Core Sampling',
     prompt:
       'LISTEN / READ THE SECTION 3 ACADEMIC DIALOGUE & ANSWER QUESTIONS 1–4:\n\nDr. Henderson (Tutor): "Good morning, Maya and Liam. Let’s review the methodology for your estuarine microplastic dissertation. Did you finalize your sediment extraction equipment?"\nLiam: "Initially I wanted to deploy a standard surface manta trawl mesh, Dr. Henderson, because it covers a wide transect quickly. However, Maya pointed out that synthetic nylon ropes on the trawl shed fibers, so we agreed on a stainless-steel gravity corer lined with acrylic tubes to prevent cross-contamination."\nMaya: "Exactly. And regarding polymer verification in the lab, visual microscopy alone produces a 30% false-positive rate. Therefore, we booked the chemistry faculty’s FTIR spectrometer to match infrared absorption spectra."\nDr. Henderson: "Sensible decision. And what did your pilot samples from the upper estuary reveal?"\nLiam: "We had hypothesized that industrial plastic pellets from the riverside packaging plant would dominate. Surprisingly, over 82% of the particles were synthetic polyester microfibers discharged from domestic washing machine effluents."\n\nQUESTIONS:\n1. Why did the students reject the surface manta trawl mesh?\n2. Which equipment did they select to collect sediment cores?\n3. Which laboratory method will they use to verify polymer types?\n4. What was the primary source of the microplastics found in their pilot samples?',
@@ -853,7 +860,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Urbanization',
     subType: 'Agree / Disagree',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Congestion Pricing & Car-Free Metropolitan Centers',
     prompt:
       'Some urban planners believe that the only effective way to reduce traffic congestion and air pollution in major cities is to ban private cars from city centers entirely. To what extent do you agree or disagree?',
@@ -923,7 +930,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Economy & Work',
     subType: 'Discuss Both Views',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Universal Basic Income (UBI) vs Targeted Welfare',
     prompt:
       'Some economists propose that governments should pay every adult citizen a guaranteed Universal Basic Income (UBI) each month, regardless of whether they work. Others argue that state welfare should only be given to those in verified financial need. Discuss both views and give your opinion.',
@@ -950,7 +957,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 1',
     topic: 'Technology',
     subType: 'Table',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Global Electric Vehicle Adoption & Charging Infrastructure (2025)',
     prompt:
       'The table below gives information about electric vehicle (EV) market share, public fast-charging stations per 100,000 residents, and average government purchase subsidies across five countries in 2025. Summarise the information by selecting and reporting the main features, and make comparisons where relevant.',
@@ -1022,7 +1029,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Speaking Part 2',
     topic: 'Urbanization',
     subType: 'Cue Card',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Describe an Impressive Public Building or Modern Structure',
     prompt:
       'Describe an architecturally striking public building, bridge, or monument that you have visited in person.',
@@ -1050,7 +1057,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Speaking Part 3',
     topic: 'Economy & Work',
     subType: 'In-Depth Discussion',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Gig Economy, Freelancing & Career Security',
     prompt:
       'Why are so many young professionals choosing freelance or gig-economy work over traditional lifelong corporate employment, and what are the long-term societal consequences of this shift?',
@@ -1076,7 +1083,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Reading',
     topic: 'Health',
     subType: 'Yes / No / Not Given (Writer’s Claims)',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Passage: Circadian Entrainment, Melanopsin & Artificial Blue Light',
     prompt:
       'READ THE PASSAGE EXCERPT & ANSWER QUESTIONS 1–4 (YES / NO / NOT GIVEN):\n\n[A] For millions of years, the mammalian suprachiasmatic nucleus (SCN)—the master circadian pacemaker located in the hypothalamus—synchronized internal metabolic clocks strictly to the solar rotation of the Earth. In the early 2000s, neurobiologists discovered a novel class of intrinsically photosensitive retinal ganglion cells (ipRGCs) containing the photopigment melanopsin. Unlike rod and cone photoreceptors responsible for conscious visual imagery, melanopsin cells project directly to the SCN and exhibit peak spectral sensitivity to short-wavelength blue light between 460 and 480 nanometers.\n\n[B] During daylight hours, exposure to blue-enriched solar radiation beneficially suppresses pineal melatonin secretion, elevating cortisol alertness and cognitive reaction speed. However, the proliferation of solid-state LED ambient lighting and backlit organic light-emitting diode (OLED) smartphones after dusk has created an evolutionary mismatch. Evening exposure to 470 nm screen emissions tricks the SCN into interpreting midnight as solar noon, delaying REM sleep architecture and impairing nocturnal glymphatic clearance of neurotoxic beta-amyloid proteins.\n\nQUESTIONS:\n1. Melanopsin-containing retinal ganglion cells are primarily responsible for forming conscious visual images. (YES / NO / NOT GIVEN)\n2. Exposure to short-wavelength blue light during the daytime has positive effects on human alertness. (YES / NO / NOT GIVEN)\n3. Amber-tinted blue-light blocking glasses completely restore normal melatonin secretion in night-shift workers. (YES / NO / NOT GIVEN)\n4. Evening smartphone use interferes with the brain’s nocturnal clearance of neurotoxic proteins. (YES / NO / NOT GIVEN)',
@@ -1098,7 +1105,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Listening',
     topic: 'Urbanization',
     subType: 'Section 2 · Public Facility Map & Guide Briefing',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Redeveloped Millbrook Botanical Park Visitor Orientation',
     prompt:
       'READ THE SECTION 2 MONOLOGUE & ANSWER QUESTIONS 1–4:\n\nPark Ranger (Arthur): "Welcome everyone to the grand reopening of Millbrook Botanical Park. If you glance at the orientation map in your brochure, we are currently standing at the South Gate Entrance. Walking straight ahead along the main gravel avenue, the first glass structure on your left—directly opposite the ornamental swan pond—is our new Subtropical Fernery. If you continue north past the pond and cross the timber footbridge over the Mill Stream, the circular building in the far north-west corner is the Sensory Herb Garden, designed specifically with raisedbraille plaques for visually impaired visitors. Meanwhile, the old Victorian clockhouse in the north-east quadrant has been converted into an organicZero-Waste Tearoom. Finally, please note that bicycles are only permitted on the outer perimeter asphalt loop, not on the interior boardwalks."\n\nQUESTIONS:\n1. Which facility is located on the left of the main gravel avenue, opposite the swan pond?\n2. Where is the Sensory Herb Garden situated?\n3. What has the old Victorian clockhouse in the north-east quadrant been converted into?\n4. Where are visitors allowed to ride bicycles inside the park?',
@@ -1147,7 +1154,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Environment',
     subType: 'Problem & Solution',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Fast Fashion & Textile Landfill Pollution',
     prompt:
       'The "fast fashion" industry produces billions of cheap garments every year, resulting in massive textile waste and river pollution in developing nations. What are the causes of this problem, and how can governments and consumers make the clothing industry sustainable?',
@@ -1193,7 +1200,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Writing Task 1',
     topic: 'Urbanization',
     subType: 'Bar Chart',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Daily Commuter Transport Modes in Five World Cities (2025)',
     prompt:
       'The bar chart shows the percentage of daily commuters using three modes of transport (Public Transit, Private Car, and Cycling/Walking) in Tokyo, Amsterdam, London, New York, and Los Angeles in 2025. Summarise the information and make comparisons where relevant.',
@@ -1238,7 +1245,7 @@ export const IELTS_QUESTION_BANK: QuestionBankItem[] = [
     module: 'Listening',
     topic: 'Health',
     subType: 'Section 4 · University Lecture Summary',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Bacteriophage Therapy & Antibiotic-Resistant Superbugs',
     prompt:
       'COMPLETE THE LECTURE NOTES BELOW (ONE WORD ONLY):\n\nTranscript Excerpt (Prof. Eleanor Vance): "Welcome to the Department of Microbiology. Today we examine how 21st-century medicine is reviving a century-old biological weapon—bacteriophages—to combat multidrug-resistant bacterial superbugs. Unlike broad-spectrum chemical antibiotics, which indiscriminately wipe out beneficial gut flora alongside pathogens, a bacteriophage is a virus that targets a single specific bacterial species. The phage attaches its tail fibers to protein receptors on the bacterium’s outer membrane and injects its viral DNA. Within thirty minutes, the hijacked cell synthesizes hundreds of new phages and produces an enzyme called endolysin, which ruptures the bacterial cell wall from within. Furthermore, phages are self-amplifying: they multiply exponentially at the exact site of infection and are naturally cleared by the patient’s spleen once the target bacteria are eradicated. However, a key clinical hurdle is that human antibodies may neutralize phages during repeated intravenous infusions."\n\nCOMPLETE NOTES:\n1. Broad-spectrum antibiotics destroy beneficial gut ________ as well as harmful pathogens.\n2. Bacteriophages release an enzyme named ________ to burst the bacterial cell wall.\n3. Once all host bacteria are destroyed, leftover phages are removed by the human ________.\n4. During repeated treatments, the patient’s own ________ might neutralize the phages.',
@@ -1311,7 +1318,7 @@ const ADDITIONAL_CAMBRIDGE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Writing Task 2',
     topic: 'Economy & Work',
     subType: 'Problem & Solution',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Aging Populations & Declining Birth Rates',
     prompt:
       'In many developed and developing nations, birth rates are falling rapidly while the proportion of elderly citizens is reaching record highs. What problems will this demographic shift cause for society, and what measures can governments take to address it?',
@@ -1407,7 +1414,7 @@ const ADDITIONAL_CAMBRIDGE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Speaking Part 1',
     topic: 'Society & Culture',
     subType: 'Part 1 Interview',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Art Galleries, Photography & Creative Hobbies',
     prompt:
       '1. Did you enjoy art or drawing classes when you were at primary school?\n2. Do you prefer taking photographs with your smartphone or simply enjoying the moment without a camera?\n3. What kind of visual art or photography would you hang on the walls of your home?',
@@ -1429,7 +1436,7 @@ const ADDITIONAL_CAMBRIDGE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Speaking Part 2',
     topic: 'Health',
     subType: 'Cue Card',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Describe a Positive Lifestyle Change You Made to Improve Your Health',
     prompt:
       'Describe a healthy habit, fitness routine, or dietary adjustment you adopted that improved your daily energy and well-being.',
@@ -1481,7 +1488,7 @@ const ADDITIONAL_CAMBRIDGE_QB_ITEMS: QuestionBankItem[] = [
     module: 'Reading',
     topic: 'Economy & Work',
     subType: 'Multiple Choice & Sentence Completion',
-    frequency: 'Recent Real Exam',
+    frequency: 'Practice Standard',
     title: 'Passage: The Tulip Mania of 1637 & Behavioral Asset Bubbles',
     prompt:
       'READ THE PASSAGE EXCERPT & ANSWER QUESTIONS 1–4:\n\n[A] During the Dutch Golden Age of the early seventeenth century, the United Provinces boasted the world’s most sophisticated maritime trade network and the Amsterdam Wisselbank. Amidst this commercial affluence emerged history’s most cited speculative frenzy: the Tulip Mania of 1636–1637. Newly imported from the Ottoman Empire, the bulbous perennial Tulipa captivated Dutch burghers. Particularly prized were "broken" bulbs—tulips whose petals displayed flamboyant, flame-like streaks of crimson and ivory. Unbeknownst to seventeenth-century horticulturists, these prized patterns were actually caused by a mosaic potyvirus transmitted by peach-potato aphids, which simultaneously weakened the bulb’s reproductive vigor.\n\n[B] Because infected bulbs could not be propagated rapidly from seed and required seven years of cultivation, supply was acutely inelastic. By winter 1636, trading shifted from physical botanical deliveries to formal futures contracts traded in Haarlem taverns. At the zenith of the bubble in February 1637, a single bulb of the rare Semper Augustus variety commanded a price equivalent to a grand canal-side merchant townhouse in Amsterdam. Days later, when routine buyers failed to bid at a Haarlem auction, panic cascaded across the futures market, evaporating paper fortunes overnight.\n\nQUESTIONS:\n1. From which empire was the tulip originally imported into the Netherlands?\n2. What biological agent actually caused the prized flame-like streaks on "broken" tulip petals?\n3. Why was the supply of broken tulip bulbs so inelastic?\n4. Which specific tulip variety reached a price equivalent to an Amsterdam townhouse in February 1637?',
@@ -1527,6 +1534,30 @@ IELTS_QUESTION_BANK.push(
   ...EXPANDED_MODULE_QB_ITEMS,
   ...BILINGUAL_QUESTION_BANK_ADDITIONS
 );
+
+// Honesty normalization: no item is a "Recent Real Exam" item; writing
+// models carry their computed word count and shortened flag; Academic
+// Task 1 items without a visual are flagged needsChart. Duplicate ids
+// (same item arriving from two banks) collapse to one.
+{
+  const seenIds = new Set<string>();
+  for (let i = IELTS_QUESTION_BANK.length - 1; i >= 0; i--) {
+    const q = IELTS_QUESTION_BANK[i] as QuestionBankItem & { frequency: string };
+    if (seenIds.has(q.id)) { IELTS_QUESTION_BANK.splice(i, 1); continue; }
+    seenIds.add(q.id);
+    if ((q.frequency as string) === 'Recent Real Exam') q.frequency = 'Practice Standard';
+    q.modelWordCount = q.modelAnswer.trim().split(/\s+/).filter(Boolean).length;
+    const minWords = q.module === 'Writing Task 1' ? 150 : q.module === 'Writing Task 2' ? 250 : 0;
+    q.modelShortened = minWords > 0 && q.modelWordCount < minWords;
+    if (q.modelShortened) {
+      q.modelBand = `Shortened model (${q.modelWordCount}/${minWords} words) — not a full Band 9 answer`;
+    }
+    q.needsChart =
+      q.module === 'Writing Task 1' &&
+      !/letter/i.test(q.subType) &&
+      !q.visualChartUrl;
+  }
+}
 
 
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useExamDialogFocusTrap } from '../../hooks/useExamDialogFocusTrap';
 import {
   ChevronLeft,
   ChevronRight,
@@ -28,7 +29,8 @@ import {
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
-import { getCurrentUser } from '../../utils/userStorage';
+import { getCurrentUser, getUserScopedKey, recordExamAttempt } from '../../utils/userStorage';
+import { remainingSecFromDeadline, resolveExamDeadline } from '../../utils/examIntegrity';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 
@@ -43,6 +45,32 @@ type ExamStage = 'lobby' | 'active' | 'results';
 
 const FINAL_CHECK_SECONDS = 120; // Standard 2-minute check on computer IELTS (NO 10-minute transfer time)
 
+interface ListeningMockSession {
+  setId: string;
+  activePart: 1 | 2 | 3 | 4;
+  activeQuestionIdx: number;
+  userAnswers: Record<number, string>;
+  flaggedQuestions: number[];
+  partAudioStatus: Record<1 | 2 | 3 | 4, PartAudioStatus>;
+  isFinalCheckPhase: boolean;
+  deadlineAt: number;
+  finalCheckDeadlineAt: number | null;
+  updatedAt: number;
+}
+
+const listeningSessionKey = () => getUserScopedKey('bandsprint_cd_listening_exam_session_v1');
+
+function loadListeningMockSession(): ListeningMockSession | null {
+  try {
+    const raw = localStorage.getItem(listeningSessionKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ListeningMockSession;
+    return parsed && typeof parsed.deadlineAt === 'number' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function formatTimerClock(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
   const mins = Math.floor(safe / 60);
@@ -56,7 +84,14 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   initialSetId
 }) => {
   const sets = useMemo(() => getListeningModeSets(), []);
+  // A persisted in-progress session resumes exactly where it left off:
+  // played parts stay played (no replay), deadline kept running.
+  const [restoredSession] = useState<ListeningMockSession | null>(() => {
+    const session = loadListeningMockSession();
+    return session && sets.some((set) => set.id === session.setId) ? session : null;
+  });
   const [selectedSetId, setSelectedSetId] = useState<string>(() =>
+    restoredSession?.setId ??
     // Track-correct default (Phase A2): never preselect the wrong module.
     resolveTrackDefaultSetId(sets, {
       initialSetId,
@@ -74,30 +109,52 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     [sets, selectedSetId]
   );
 
-  const [stage, setStage] = useState<ExamStage>('lobby');
-  const [activePart, setActivePart] = useState<1 | 2 | 3 | 4>(1);
-  const [activeQuestionIdx, setActiveQuestionIdx] = useState<number>(0);
-  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
-  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<number>>(new Set());
+  const [stage, setStage] = useState<ExamStage>(restoredSession ? 'active' : 'lobby');
+  const [activePart, setActivePart] = useState<1 | 2 | 3 | 4>(restoredSession?.activePart ?? 1);
+  const [activeQuestionIdx, setActiveQuestionIdx] = useState<number>(restoredSession?.activeQuestionIdx ?? 0);
+  const [userAnswers, setUserAnswers] = useState<Record<number, string>>(restoredSession?.userAnswers ?? {});
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<number>>(new Set(restoredSession?.flaggedQuestions ?? []));
 
-  const [partAudioStatus, setPartAudioStatus] = useState<Record<1 | 2 | 3 | 4, PartAudioStatus>>({
-    1: 'ready',
-    2: 'ready',
-    3: 'ready',
-    4: 'ready'
+  const [partAudioStatus, setPartAudioStatus] = useState<Record<1 | 2 | 3 | 4, PartAudioStatus>>(() => {
+    const restored = restoredSession?.partAudioStatus;
+    if (!restored) return { 1: 'ready', 2: 'ready', 3: 'ready', 4: 'ready' };
+    // A part interrupted mid-play is consumed: played, never replayed.
+    const normalize = (status: PartAudioStatus): PartAudioStatus =>
+      status === 'playing' ? 'played' : status;
+    return {
+      1: normalize(restored[1] ?? 'ready'),
+      2: normalize(restored[2] ?? 'ready'),
+      3: normalize(restored[3] ?? 'ready'),
+      4: normalize(restored[4] ?? 'ready'),
+    };
   });
   const [partAudioError, setPartAudioError] = useState<string | null>(null);
   const [audioProgressState, setAudioProgressState] = useState<{ currentTime: number; duration: number }>({
     currentTime: 0,
     duration: 0
   });
-  const [isFinalCheckPhase, setIsFinalCheckPhase] = useState<boolean>(false);
+  const [isFinalCheckPhase, setIsFinalCheckPhase] = useState<boolean>(restoredSession?.isFinalCheckPhase ?? false);
   const [finalCheckRemainingSec, setFinalCheckRemainingSec] = useState<number>(FINAL_CHECK_SECONDS);
 
-  const [timeRemainingSec, setTimeRemainingSec] = useState<number>(() => {
-    const initial = sets.find((s) => s.id === selectedSetId) || sets[0];
-    return (initial?.totalAudioSeconds || 1680) + FINAL_CHECK_SECONDS;
-  });
+  const examDurationSec =
+    (sets.find((set) => set.id === selectedSetId)?.totalAudioSeconds || 1680) +
+    FINAL_CHECK_SECONDS;
+  const deadlineRef = useRef<number>(
+    restoredSession
+      ? resolveExamDeadline({
+          deadlineAt: restoredSession.deadlineAt,
+          durationSec: examDurationSec,
+          now: Date.now(),
+        }).deadlineAt
+      : Date.now() + examDurationSec * 1000
+  );
+  const finalCheckDeadlineRef = useRef<number | null>(
+    restoredSession?.finalCheckDeadlineAt ?? null
+  );
+  const hasSubmittedRef = useRef<boolean>(false);
+  const [timeRemainingSec, setTimeRemainingSec] = useState<number>(() =>
+    remainingSecFromDeadline(deadlineRef.current, Date.now())
+  );
 
   const [volume, setVolume] = useState<number>(0.9);
   const [isMuted, setIsMuted] = useState<boolean>(false);
@@ -107,6 +164,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
   const [showExitModal, setShowExitModal] = useState<boolean>(false);
+  useExamDialogFocusTrap(Boolean(showHelpModal || showSubmitModal || showExitModal));
   const [evaluationResult, setEvaluationResult] = useState<ListeningExamEvaluationSummary | null>(null);
   const [scrollTrigger, setScrollTrigger] = useState<{ questionId: number; nonce: number } | null>(null);
 
@@ -213,8 +271,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     partVoiceLabels[activePart] ||
     'Practice audio uses computer voices, not real exam recordings.';
 
-  // Submit & score helper
+  // Submit & score: records the attempt + activity exactly like
+  // Reading (recordExamAttempt logs completion activity), once only.
   const submitExam = useCallback(() => {
+    if (hasSubmittedRef.current) return;
+    hasSubmittedRef.current = true;
     playbackTokenRef.current += 1;
     audioService.stop();
     const result = evaluateListeningExam(allQuestions, userAnswers);
@@ -222,31 +283,92 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     setShowSubmitModal(false);
     setShowExitModal(false);
     setStage('results');
+    try {
+      localStorage.removeItem(listeningSessionKey());
+    } catch {}
+    try {
+      recordExamAttempt({
+        id: `listening_${deadlineRef.current}`,
+        examType: 'listening_only',
+        overallBand: null,
+        listeningBand: result.bandScore,
+        readingBand: null,
+        writingBand: null,
+        speakingBand: null,
+        wordCount: 0,
+        submissionType: 'manual',
+        correctCount: result.correctCount,
+        totalQuestions: result.totalQuestions,
+        elapsedSeconds: Math.max(
+          0,
+          examDurationSec - remainingSecFromDeadline(deadlineRef.current, Date.now())
+        ),
+        completedSkills: {
+          listening: true,
+          reading: false,
+          writing: false,
+          speaking: false,
+        },
+      });
+    } catch {
+      // Storage failure must not block showing results.
+    }
     soundManager.playBeep(660, 0.15);
-  }, [allQuestions, userAnswers]);
+  }, [allQuestions, userAnswers, examDurationSec]);
 
-  // Top Exam Countdown Timer (NO 10-minute transfer time)
+  // Persist the live session (answers, played parts, absolute
+  // deadline) so refresh/exit resumes without pausing or replaying.
+  useEffect(() => {
+    if (stage !== 'active' || hasSubmittedRef.current) return;
+    try {
+      const session: ListeningMockSession = {
+        setId: selectedSetId,
+        activePart,
+        activeQuestionIdx,
+        userAnswers,
+        flaggedQuestions: Array.from(flaggedQuestions),
+        partAudioStatus,
+        isFinalCheckPhase,
+        deadlineAt: deadlineRef.current,
+        finalCheckDeadlineAt: finalCheckDeadlineRef.current,
+        updatedAt: Date.now(),
+      };
+      localStorage.setItem(listeningSessionKey(), JSON.stringify(session));
+    } catch {}
+  }, [
+    stage,
+    selectedSetId,
+    activePart,
+    activeQuestionIdx,
+    userAnswers,
+    flaggedQuestions,
+    partAudioStatus,
+    isFinalCheckPhase,
+    timeRemainingSec,
+  ]);
+
+  // Absolute-deadline countdown (NO 10-minute transfer time). Expiry
+  // locks and auto-submits; backgrounding/refresh never pauses it.
   useEffect(() => {
     if (stage !== 'active') return;
-    const interval = setInterval(() => {
-      setTimeRemainingSec((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
+    const tick = () => {
+      const remaining = remainingSecFromDeadline(deadlineRef.current, Date.now());
+      setTimeRemainingSec(remaining);
+      if (isFinalCheckPhase && finalCheckDeadlineRef.current) {
+        const checkRemaining = remainingSecFromDeadline(
+          finalCheckDeadlineRef.current,
+          Date.now()
+        );
+        setFinalCheckRemainingSec(checkRemaining);
+        if (checkRemaining <= 0) {
           submitExam();
-          return 0;
+          return;
         }
-        return prev - 1;
-      });
-      if (isFinalCheckPhase) {
-        setFinalCheckRemainingSec((prev) => {
-          if (prev <= 1) {
-            submitExam();
-            return 0;
-          }
-          return prev - 1;
-        });
       }
-    }, 1000);
+      if (remaining <= 0) submitExam();
+    };
+    tick();
+    const interval = setInterval(tick, 500);
     return () => clearInterval(interval);
   }, [stage, isFinalCheckPhase, submitExam]);
 
@@ -275,6 +397,10 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     setPartAudioError(null);
     setIsFinalCheckPhase(false);
     setFinalCheckRemainingSec(FINAL_CHECK_SECONDS);
+    hasSubmittedRef.current = false;
+    deadlineRef.current =
+      Date.now() + ((activeSet.totalAudioSeconds || 1680) + FINAL_CHECK_SECONDS) * 1000;
+    finalCheckDeadlineRef.current = null;
     setTimeRemainingSec((activeSet.totalAudioSeconds || 1680) + FINAL_CHECK_SECONDS);
     setEvaluationResult(null);
     setStage('active');
@@ -300,6 +426,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
           setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
           if (activePart === 4) {
             setIsFinalCheckPhase(true);
+            finalCheckDeadlineRef.current = Date.now() + FINAL_CHECK_SECONDS * 1000;
             setFinalCheckRemainingSec(FINAL_CHECK_SECONDS);
             onShowToast('Part 4 audio completed. You have 2 minutes to check your answers (no 10-minute transfer time).');
           } else {
@@ -337,6 +464,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
         setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
         if (activePart === 4) {
           setIsFinalCheckPhase(true);
+          finalCheckDeadlineRef.current = Date.now() + FINAL_CHECK_SECONDS * 1000;
           setFinalCheckRemainingSec(FINAL_CHECK_SECONDS);
           onShowToast('Part 4 audio completed. You have 2 minutes to check your answers (no 10-minute transfer time).');
         } else {
@@ -455,7 +583,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="px-3 py-1.5 text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155] cursor-pointer"
+                className="min-h-11 px-3 py-1.5 text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155] cursor-pointer"
               >
                 Back
               </button>
@@ -499,7 +627,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 type="button"
                 data-testid="headset-test-btn"
                 onClick={playHeadsetTestTone}
-                className="px-4 py-2.5 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                className="min-h-11 px-4 py-2.5 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Headphones className="w-4 h-4 text-[#0066CC]" />
                 <span>Test Headset Sound</span>
@@ -533,7 +661,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               type="button"
               data-testid="begin-cd-exam-mock-btn"
               onClick={handleStartExam}
-              className="px-6 py-2.5 bg-[#0066CC] hover:bg-[#0052A3] text-white text-sm font-bold flex items-center gap-2 cursor-pointer"
+              className="min-h-11 px-6 py-2.5 bg-[#0066CC] hover:bg-[#0052A3] text-white text-sm font-bold flex items-center gap-2 cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Start CD Exam Mock Test</span>
@@ -604,7 +732,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             <button
               type="button"
               onClick={() => setStage('lobby')}
-              className="px-4 py-2 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-bold cursor-pointer"
+              className="min-h-11 px-4 py-2 border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-bold cursor-pointer"
             >
               Take Another CD Exam Mock Test
             </button>
@@ -612,7 +740,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold cursor-pointer"
+                className="min-h-11 px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold cursor-pointer"
               >
                 Return to Practice
               </button>
@@ -639,7 +767,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
           <button
             type="button"
             onClick={() => setShowExitModal(true)}
-            className="px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer flex items-center gap-1 shrink-0"
+            className="min-h-11 px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer flex items-center gap-1 shrink-0"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Exit</span>
@@ -681,7 +809,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 audioService.setVolume(nextMuted ? 0 : volume);
               }}
               aria-label="Toggle headset mute"
-              className="cursor-pointer"
+              className="min-h-11 cursor-pointer"
             >
               {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-600" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
@@ -698,14 +826,14 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 audioService.setVolume(val);
               }}
               aria-label="Headset Volume"
-              className="w-16 accent-[#0066CC] cursor-pointer h-1.5"
+              className="min-h-11 w-16 accent-[#0066CC] cursor-pointer h-1.5"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setShowHelpModal(true)}
-            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer"
+            className="min-h-11 hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer"
           >
             <HelpCircle className="w-3.5 h-3.5" />
             <span>Help</span>
@@ -716,7 +844,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             <button
               type="button"
               onClick={() => setShowOptionsMenu((v) => !v)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer"
+              className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9] cursor-pointer"
               aria-expanded={showOptionsMenu}
             >
               <Settings className="w-3.5 h-3.5" />
@@ -727,7 +855,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <div className="absolute right-0 mt-1.5 w-64 bg-white text-[#111827] border border-[#CBD5E1] rounded shadow-xl p-3.5 space-y-3 z-50 text-xs">
                 <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-1.5">
                   <span className="font-bold">Display Settings</span>
-                  <button type="button" onClick={() => setShowOptionsMenu(false)} className="p-0.5 cursor-pointer">
+                  <button type="button" onClick={() => setShowOptionsMenu(false)} className="min-h-11 p-0.5 cursor-pointer">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -739,7 +867,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                         key={lvl}
                         type="button"
                         onClick={() => setZoomLevel(lvl)}
-                        className={`py-1 rounded border text-xs font-medium cursor-pointer ${
+                        className={`min-h-11 py-1 rounded border text-xs font-medium cursor-pointer ${
                           zoomLevel === lvl
                             ? 'bg-[#0066CC] text-white border-[#0066CC]'
                             : 'bg-white text-[#334155] border-[#CBD5E1]'
@@ -774,7 +902,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             type="button"
             data-testid="mock-finish-test-btn"
             onClick={() => setShowSubmitModal(true)}
-            className="px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer whitespace-nowrap"
+            className="min-h-11 px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer whitespace-nowrap"
           >
             Finish Test
           </button>
@@ -812,7 +940,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 data-testid="mock-single-play-btn"
                 onClick={handleSinglePlayPart}
                 disabled={currentPartStatus !== 'ready'}
-                className={`px-3.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition ${
+                className={`min-h-11 px-3.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition ${
                   currentPartStatus === 'ready'
                     ? 'bg-[#0066CC] hover:bg-[#0052A3] text-white cursor-pointer'
                     : 'bg-[#CBD5E1] text-[#475569] cursor-not-allowed'
@@ -873,7 +1001,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 <button
                   type="button"
                   onClick={handleSinglePlayPart}
-                  className="px-2.5 py-0.5 rounded bg-[#1E293B] text-white font-semibold text-[11px] cursor-pointer"
+                  className="min-h-11 px-2.5 py-0.5 rounded bg-[#1E293B] text-white font-semibold text-[11px] cursor-pointer"
                 >
                   Retry Stream
                 </button>
@@ -993,7 +1121,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               data-testid="mock-next-question-btn"
               disabled={activeQuestionIdx >= partEndIdx}
               onClick={handleNextQuestionInOrder}
-              className="px-3 py-1.5 text-xs font-semibold rounded border border-[#94A3B8] bg-white hover:bg-[#F1F5F9] text-[#1E293B] disabled:opacity-40 cursor-pointer flex items-center gap-1"
+              className="min-h-11 px-3 py-1.5 text-xs font-semibold rounded border border-[#94A3B8] bg-white hover:bg-[#F1F5F9] text-[#1E293B] disabled:opacity-40 cursor-pointer flex items-center gap-1"
             >
               <span>Next Question</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -1005,7 +1133,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 data-testid="mock-next-part-btn"
                 disabled={currentPartStatus !== 'played'}
                 onClick={handleProceedToNextPart}
-                className="px-3.5 py-1.5 text-xs font-bold rounded bg-[#0066CC] hover:bg-[#0052A3] text-white disabled:bg-[#CBD5E1] disabled:text-[#475569] disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+                className="min-h-11 px-3.5 py-1.5 text-xs font-bold rounded bg-[#0066CC] hover:bg-[#0052A3] text-white disabled:bg-[#CBD5E1] disabled:text-[#475569] disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
               >
                 <span>Next: Part {activePart + 1}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1015,7 +1143,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 type="button"
                 data-testid="mock-submit-final-btn"
                 onClick={() => setShowSubmitModal(true)}
-                className="px-3.5 py-1.5 text-xs font-bold rounded bg-[#1E293B] hover:bg-[#0F172A] text-white cursor-pointer"
+                className="min-h-11 px-3.5 py-1.5 text-xs font-bold rounded bg-[#1E293B] hover:bg-[#0F172A] text-white cursor-pointer"
               >
                 Submit Mock Test
               </button>
@@ -1026,11 +1154,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
       {/* Help Modal */}
       {showHelpModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Listening exam instructions" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-white text-[#111827] border border-[#CBD5E1] p-6 max-w-lg w-full space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
               <h2 className="text-base font-bold">CD Exam Mock Test — Instructions</h2>
-              <button type="button" onClick={() => setShowHelpModal(false)} className="p-1 cursor-pointer">
+              <button type="button" onClick={() => setShowHelpModal(false)} className="min-h-11 p-1 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1043,7 +1171,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="px-4 py-2 bg-[#1E293B] text-white text-xs font-bold cursor-pointer"
+                className="min-h-11 px-4 py-2 bg-[#1E293B] text-white text-xs font-bold cursor-pointer"
               >
                 Close
               </button>
@@ -1054,11 +1182,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
       {/* Submit Confirmation Modal */}
       {showSubmitModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Finish listening exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-white text-[#111827] border-2 border-[#0F172A] p-6 max-w-md w-full space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#CBD5E1] pb-2">
               <h2 className="text-base font-bold uppercase">Finish CD Exam Mock Test</h2>
-              <button type="button" onClick={() => setShowSubmitModal(false)} className="p-1 cursor-pointer">
+              <button type="button" onClick={() => setShowSubmitModal(false)} className="min-h-11 p-1 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1070,7 +1198,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSubmitModal(false)}
-                className="px-4 py-2 border border-[#CBD5E1] text-xs font-bold cursor-pointer"
+                className="min-h-11 px-4 py-2 border border-[#CBD5E1] text-xs font-bold cursor-pointer"
               >
                 Return to Test
               </button>
@@ -1078,7 +1206,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 type="button"
                 data-testid="confirm-mock-submit-btn"
                 onClick={submitExam}
-                className="px-4 py-2 bg-[#0066CC] text-white text-xs font-bold cursor-pointer"
+                className="min-h-11 px-4 py-2 bg-[#0066CC] text-white text-xs font-bold cursor-pointer"
               >
                 Submit &amp; Score
               </button>
@@ -1089,7 +1217,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
       {/* Exit Confirmation Modal */}
       {showExitModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave listening exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-white text-[#111827] border-2 border-[#0F172A] p-6 max-w-md w-full space-y-4 shadow-2xl">
             <h2 className="text-base font-bold">Leave CD Exam Mock Test?</h2>
             <p className="text-xs text-[#334155]">
@@ -1099,7 +1227,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowExitModal(false)}
-                className="px-4 py-2 border border-[#CBD5E1] text-xs font-bold cursor-pointer"
+                className="min-h-11 px-4 py-2 border border-[#CBD5E1] text-xs font-bold cursor-pointer"
               >
                 Stay in Test
               </button>
@@ -1110,7 +1238,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                   audioService.stop();
                   onBack?.();
                 }}
-                className="px-4 py-2 bg-[#1E293B] text-white text-xs font-bold cursor-pointer"
+                className="min-h-11 px-4 py-2 bg-[#1E293B] text-white text-xs font-bold cursor-pointer"
               >
                 Exit Test
               </button>

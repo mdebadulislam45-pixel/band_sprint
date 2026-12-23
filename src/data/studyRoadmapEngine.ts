@@ -41,7 +41,7 @@ const DAILY_THEMES: Array<{
     strategyBn: 'প্যাসেজ থেকে নিশ্চিত করা না গেলেই NOT GIVEN—নিজের সাধারণ জ্ঞান দিয়ে অনুমান করবেন না।',
     tasks: [
       { label: 'Type-Wise Drill: TFNG & Matching Headings', durationMin: 20, route: '/practice/mock-tests', skillTag: 'Reading' },
-      { label: 'Speed Reading Focus Block', durationMin: 15, route: '/learn/speed-reading', skillTag: 'Reading' },
+      { label: 'Speed Reading Focus Block', durationMin: 15, route: '/practice/speed-reading', skillTag: 'Reading' },
       { label: 'Review Daily Vocab & Synonyms', durationMin: 10, route: '/learn/daily-sprint', skillTag: 'Vocab' },
     ],
   },
@@ -60,7 +60,7 @@ const DAILY_THEMES: Array<{
     strategyBn: 'Part 1-এর উত্তর ২–৩টি স্বাভাবিক বাক্যে দিন: সরাসরি উত্তর → কারণ → ছোট উদাহরণ।',
     tasks: [
       { label: 'Full Exam-Day Speaking Simulation', durationMin: 15, route: '/practice/ai-tools', skillTag: 'Speaking' },
-      { label: 'Interactive Listening Accent Trainer', durationMin: 15, route: '/learn/voice-studio', skillTag: 'Listening' },
+      { label: 'Shadowing & Pronunciation Practice', durationMin: 15, route: '/learn/shadowing', skillTag: 'Listening' },
       { label: 'Daily Idioms & Collocations Quiz', durationMin: 10, route: '/learn/daily-sprint', skillTag: 'Speaking' },
     ],
   },
@@ -69,7 +69,7 @@ const DAILY_THEMES: Array<{
     strategyEn: 'Never skip post-test review: every wrong answer logged prevents losing the same band twice.',
     strategyBn: 'মক টেস্টের পর ভুল বিশ্লেষণ কখনো বাদ দেবেন না—একই ভুল দ্বিতীয়বার আর হবে না।',
     tasks: [
-      { label: 'Complete 1 Full Mock or BYOB Book 10–21 Sheet', durationMin: 60, route: '/practice/mock-tests', skillTag: 'Mock' },
+      { label: 'Complete 1 Full Mock or BandSprint practice set', durationMin: 60, route: '/practice/mock-tests', skillTag: 'Mock' },
       { label: 'Log Weak Questions to Mistake Vault', durationMin: 15, route: '/progress/saved', skillTag: 'Review' },
     ],
   },

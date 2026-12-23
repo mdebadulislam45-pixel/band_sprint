@@ -300,3 +300,29 @@ export function getRouteBubbleTips(path: string): readonly string[] {
   }
   return ['Tap me anytime for focused guidance on this screen.'];
 }
+
+
+/**
+ * Bubble obstruction is interactive controls only. Body text (main p/li,
+ * headings) must never suppress a tip — on text-dense pages that made
+ * the bubble permanently invisible. Dialogs/menus/nav still count:
+ * covering them would block real interaction.
+ */
+export const BUBBLE_OBSTRUCTION_SELECTOR = [
+  'button',
+  'a[href]',
+  'input',
+  'select',
+  'textarea',
+  'summary',
+  '[role="button"]',
+  '[role="link"]',
+  '[role="tab"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[role="dialog"]',
+  '[aria-modal="true"]',
+  'header',
+  'nav',
+  '[data-barnaby-protect]',
+].join(', ');

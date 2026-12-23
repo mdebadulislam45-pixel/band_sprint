@@ -10,6 +10,7 @@ interface CDIELTSReadingSheetProps {
   userAnswers: Record<number, string>;
   flaggedQuestions: Set<number>;
   activeQuestionId: number;
+  isLocked?: boolean;
   colorScheme: ColorScheme;
   zoomLevel: ZoomLevel;
   onAnswerChange: (questionId: number, value: string) => void;
@@ -168,6 +169,7 @@ export const CDIELTSReadingSheet: React.FC<CDIELTSReadingSheetProps> = ({
   userAnswers,
   flaggedQuestions,
   activeQuestionId,
+  isLocked = false,
   colorScheme,
   zoomLevel,
   onAnswerChange,
@@ -427,6 +429,7 @@ export const CDIELTSReadingSheet: React.FC<CDIELTSReadingSheetProps> = ({
                                 inputRefs.current[question.id] = el;
                               }}
                               type="text"
+                              disabled={isLocked}
                               value={val}
                               onFocus={() => onFocusQuestion(question.id, globalIdx)}
                               onChange={(e) => onAnswerChange(question.id, e.target.value)}
@@ -460,7 +463,7 @@ export const CDIELTSReadingSheet: React.FC<CDIELTSReadingSheetProps> = ({
                                   : `Flag Question ${displayNum} for review (Alt+R)`
                               }
                               aria-label={`Flag Question ${displayNum} for review`}
-                              className={`p-1.5 rounded border cursor-pointer transition shrink-0 ${
+                              className={`min-h-11 min-w-11 inline-flex items-center justify-center p-1.5 rounded border cursor-pointer transition shrink-0 ${
                                 isFlagged
                                   ? 'border-[#D97706] bg-amber-50 text-[#B45309]'
                                   : `border-transparent hover:border-slate-300 ${palette.muted} opacity-65 hover:opacity-100`
@@ -518,7 +521,7 @@ export const CDIELTSReadingSheet: React.FC<CDIELTSReadingSheetProps> = ({
                                   : `Flag Question ${displayNum} for review (Alt+R)`
                               }
                               aria-label={`Flag Question ${displayNum} for review`}
-                              className={`p-1.5 rounded border cursor-pointer transition shrink-0 ${
+                              className={`min-h-11 min-w-11 inline-flex items-center justify-center p-1.5 rounded border cursor-pointer transition shrink-0 ${
                                 isFlagged
                                   ? 'border-[#D97706] bg-amber-50 text-[#B45309]'
                                   : `border-transparent hover:border-slate-300 ${palette.muted} opacity-65 hover:opacity-100`
@@ -550,6 +553,7 @@ export const CDIELTSReadingSheet: React.FC<CDIELTSReadingSheetProps> = ({
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       onFocusQuestion(question.id, globalIdx);
+                                      if (isLocked) return;
                                       onAnswerChange(question.id, opt);
                                     }}
                                     className={`flex items-center gap-2.5 px-3 py-2 border rounded-[3px] cursor-pointer transition ${
@@ -559,6 +563,8 @@ export const CDIELTSReadingSheet: React.FC<CDIELTSReadingSheetProps> = ({
                                     <input
                                       type="radio"
                                       name={`reading_q_${question.id}`}
+                                      disabled={isLocked}
+                                      aria-label={`Question ${displayNum} answer ${parsed.badge || parsed.text}`}
                                       checked={isSelected}
                                       onChange={() => {}}
                                       className="w-4 h-4 accent-[#0066CC] cursor-pointer shrink-0"

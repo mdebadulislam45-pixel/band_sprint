@@ -40,7 +40,7 @@ export interface PracticePaperItem {
 }
 
 export const PRACTICE_10_21_NOTICE =
-  'BandSprint Practice Library (Academic & General Training). 100% original IELTS-style simulations — not affiliated with or reproduced from official IELTS test partners.';
+  'BandSprint Practice Library (Academic & General Training). Original IELTS-style practice sets written for BandSprint — not Cambridge IELTS volumes, not affiliated with or reproduced from official IELTS test partners. Sets reuse a shared question bank, so the number of distinct questions is shown and a set never repeats a question to reach a headline total.';
 
 export const PRACTICE_VOLUME_LIST: number[] = Array.from({ length: 12 }, (_, i) => 21 - i); // 21..10
 
@@ -1317,6 +1317,7 @@ export function buildPracticePaper(
 
   const sections: PracticePaperSection[] = [];
   let qCounter = 1;
+  const usedPrompts = new Set<string>(); // a paper never repeats a question
   const volOffset = safeVol - 10 + (edition === 'General Training' ? 5 : 0);
 
   // Full 40-question mode: Listening = 4 Parts x 10 Qs = 40; Reading = 3 Passages (13 + 13 + 14 = 40)
@@ -1339,13 +1340,15 @@ export function buildPracticePaper(
       const scriptChunks: string[] = [primary.listeningScript];
 
       let blockOffset = 0;
-      while (collectedQs.length < targetQs) {
+      while (collectedQs.length < targetQs && blockOffset < SCENARIO_BANK.length) {
         const src = SCENARIO_BANK[(primaryIdx + blockOffset) % SCENARIO_BANK.length];
         if (blockOffset > 0) {
           scriptChunks.push(`\n— Follow-up Recording: ${src.listeningTitle} —\n${src.listeningScript}`);
         }
         for (const q of src.listeningQs) {
           if (collectedQs.length >= targetQs) break;
+          if (usedPrompts.has(q.prompt)) continue;
+          usedPrompts.add(q.prompt);
           collectedQs.push({
             id: `${prefix}_q${qCounter}`,
             qNum: qCounter,
@@ -1366,7 +1369,7 @@ export function buildPracticePaper(
       sections.push({
         sectionNumber: sectionNum,
         title: `Part ${sectionNum}: ${primary.listeningTitle}`,
-        subtitle: `Audio Accent: ${primary.listeningAccent} · Practice IELTS ${safeVol} Test ${testNumber} · ${targetQs} Qs`,
+        subtitle: `Audio Accent: ${primary.listeningAccent} · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
         accent: primary.listeningAccent,
         contentText: scriptChunks.join('\n'),
         questions: collectedQs,
@@ -1378,13 +1381,15 @@ export function buildPracticePaper(
       const passageChunks: string[] = [gtPrimary.passage];
 
       let blockOffset = 0;
-      while (collectedQs.length < targetQs) {
+      while (collectedQs.length < targetQs && blockOffset < GT_READING_BANK.length) {
         const src = GT_READING_BANK[(gtPrimaryIdx + blockOffset) % GT_READING_BANK.length];
         if (blockOffset > 0) {
           passageChunks.push(`\n\n[${src.title}]\n${src.passage}`);
         }
         for (const q of src.qs) {
           if (collectedQs.length >= targetQs) break;
+          if (usedPrompts.has(q.prompt)) continue;
+          usedPrompts.add(q.prompt);
           collectedQs.push({
             id: `${prefix}_q${qCounter}`,
             qNum: qCounter,
@@ -1405,7 +1410,7 @@ export function buildPracticePaper(
       sections.push({
         sectionNumber: sectionNum,
         title: `Section ${sectionNum}: ${gtPrimary.title}`,
-        subtitle: `General Training · Practice IELTS ${safeVol} Test ${testNumber} · ${targetQs} Qs`,
+        subtitle: `General Training · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
         contentText: passageChunks.join(''),
         questions: collectedQs,
       });
@@ -1416,13 +1421,15 @@ export function buildPracticePaper(
       const passageChunks: string[] = [primary.readingPassage];
 
       let blockOffset = 0;
-      while (collectedQs.length < targetQs) {
+      while (collectedQs.length < targetQs && blockOffset < SCENARIO_BANK.length) {
         const src = SCENARIO_BANK[(primaryIdx + blockOffset) % SCENARIO_BANK.length];
         if (blockOffset > 0) {
           passageChunks.push(`\n\n[${src.readingTitle}]\n${src.readingPassage}`);
         }
         for (const q of src.readingQs) {
           if (collectedQs.length >= targetQs) break;
+          if (usedPrompts.has(q.prompt)) continue;
+          usedPrompts.add(q.prompt);
           collectedQs.push({
             id: `${prefix}_q${qCounter}`,
             qNum: qCounter,
@@ -1443,7 +1450,7 @@ export function buildPracticePaper(
       sections.push({
         sectionNumber: sectionNum,
         title: `Passage ${sectionNum}: ${primary.readingTitle}`,
-        subtitle: `Academic Track · Practice IELTS ${safeVol} Test ${testNumber} · ${targetQs} Qs`,
+        subtitle: `Academic Track · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
         contentText: passageChunks.join(''),
         questions: collectedQs,
       });
@@ -1456,7 +1463,7 @@ export function buildPracticePaper(
     edition,
     testNumber,
     skill,
-    title: `Practice IELTS ${safeVol} · ${edition} · Test ${testNumber}${fullLength ? ' (Full 40-Q)' : ''}`,
+    title: `BandSprint Practice Set ${safeVol}-${testNumber} · ${edition} (original practice, not a Cambridge paper)`,
     difficultyBand,
     recommendedMinutes: skill === 'listening' ? 30 : 60,
     bandModule,
@@ -1480,3 +1487,13 @@ export function isPracticePaperAnswerCorrect(
   const targets = [question.answer, ...(question.acceptVariants || [])].map(norm);
   return targets.includes(user);
 }
+
+/** Distinct questions actually in the shared banks — the honest ceiling
+ *  for any set built from them. */
+export const PRACTICE_UNIQUE_QUESTION_COUNTS = {
+  listening: new Set(SCENARIO_BANK.flatMap((e) => e.listeningQs.map((q) => q.prompt))).size,
+  readingAcademic: new Set(SCENARIO_BANK.flatMap((e) => e.readingQs.map((q) => q.prompt))).size,
+  readingGeneral: new Set(GT_READING_BANK.flatMap((e) => e.qs.map((q) => q.prompt))).size,
+  scenarioSets: SCENARIO_BANK.length,
+  gtSets: GT_READING_BANK.length,
+};

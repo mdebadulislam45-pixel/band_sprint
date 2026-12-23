@@ -142,7 +142,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
       <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white p-6 sm:p-7 rounded-2xl shadow-md border border-blue-800/40">
         <div className="flex flex-wrap items-center gap-2 mb-2 text-xs font-mono">
           <span className="text-blue-300 font-bold uppercase tracking-wider">
-            50% OF LEXICAL RESOURCE SCORE
+            STARTER SET — MORE PAIRINGS IN VOCABULARY
           </span>
           <span className="text-white/40">·</span>
           <span className="text-blue-200">
@@ -150,10 +150,10 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
           </span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
-          IELTS Academic Collocation Dictionary
+          Academic Collocations — Starter Set
         </h1>
         <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
-          Examiners reward candidates who use natural words that belong together (e.g. <em>"pose a threat"</em> instead of <em>"make a danger"</em>). Master high-yield pairings for Writing Task 2 &amp; Speaking.
+          Examiners reward natural word pairings (e.g. <em>"pose a threat"</em> instead of <em>"make a danger"</em>). This lab currently has {ACADEMIC_COLLOCATIONS.length} authored pairings — a starter set, not a full dictionary. More collocations live on each Vocabulary card.
         </p>
       </div>
 
@@ -235,6 +235,13 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
           </div>
 
           {/* Collocation List */}
+          {filteredCollocations.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-[#D3DDDA] dark:border-[#1E3330] p-8 text-center space-y-2">
+              <h3 className="text-sm font-bold text-slate-800 dark:text-[#EEF3F1]">No collocations match</h3>
+              <p className="text-xs text-slate-500">Try a different search or type filter — the starter set has {ACADEMIC_COLLOCATIONS.length} pairings in total.</p>
+              <button type="button" onClick={() => { setSearchQuery(''); setSelectedType('All'); setSelectedTopic('All'); }} className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold cursor-pointer">Clear filters</button>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredCollocations.map((item) => (
               <div

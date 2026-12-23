@@ -23,7 +23,7 @@ export interface ReadingDrillItem {
   }[];
 }
 
-export const SPEED_READING_DRILLS: ReadingDrillItem[] = [
+const SPEED_READING_DRILLS_RAW: ReadingDrillItem[] = [
   {
     id: 'rd_1',
     title: 'The Enigma of Subterranean Bio-Luminescence',
@@ -245,3 +245,12 @@ export const SPEED_READING_DRILLS: ReadingDrillItem[] = [
   }
 ];
 
+
+export const countWords = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+
+/** Word count and target time are computed from the actual passage text
+ *  (target = words at a 200 WPM skim pace), never hand-declared. */
+export const SPEED_READING_DRILLS: ReadingDrillItem[] = SPEED_READING_DRILLS_RAW.map((d) => {
+  const words = d.paragraphs.reduce((n, para) => n + countWords(para.text), 0);
+  return { ...d, wordCount: words, targetMinutes: Math.max(1, Math.round((words / 200) * 10) / 10) };
+});

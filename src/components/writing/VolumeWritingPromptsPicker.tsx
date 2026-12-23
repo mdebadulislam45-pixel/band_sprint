@@ -115,14 +115,15 @@ export const VolumeWritingPromptsPicker: React.FC<VolumeWritingPromptsPickerProp
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-0.5">
           <div className="text-xs font-mono uppercase tracking-wider text-[#0F4C45] dark:text-[#4DB6A4] font-semibold">
-            Writing Prompt Library · 36 Curated Tasks
+            Writing Prompt Library · 36 original practice tasks (not Cambridge volumes)
           </div>
           <h2 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
-            Pick a Volume Prompt to Practice or Sit Timed Exam
+            Pick a Practice Prompt
           </h2>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            Selected: Vol {activeCard.volume} ({activeCard.year}) · {activeCard.format} · Part{' '}
+            Selected: Practice Set {activeCard.volume} · {activeCard.format} · Part{' '}
             {activeCard.taskNumber}
+            {category === 'task1_ac' ? ' · Needs chart — visual not included, prompt study only' : ''}
           </p>
         </div>
 
@@ -133,7 +134,7 @@ export const VolumeWritingPromptsPicker: React.FC<VolumeWritingPromptsPickerProp
             onClick={() => setIsExpanded((v) => !v)}
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0E1F1E] dark:text-white cursor-pointer whitespace-nowrap"
           >
-            {isExpanded ? 'Hide Vol 10–21 Grid' : 'Browse All 12 Volumes'}
+            {isExpanded ? 'Hide Practice Set Grid' : 'Browse All 12 Practice Sets'}
           </button>
 
           <button
@@ -142,7 +143,7 @@ export const VolumeWritingPromptsPicker: React.FC<VolumeWritingPromptsPickerProp
             onClick={() => onOpenInExamRoom(activeCard)}
             className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
           >
-            <span>Open Vol {activeCard.volume} as CD Exam Mock Test</span>
+            <span>Open Practice Set {activeCard.volume} in Writing Practice</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -184,7 +185,7 @@ export const VolumeWritingPromptsPicker: React.FC<VolumeWritingPromptsPickerProp
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search topic or Vol 10–21..."
+              placeholder="Search topic or practice set..."
               aria-label="Search Writing Prompts"
               className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3330] text-xs text-[#0E1F1E] dark:text-white outline-none focus:border-[#0F4C45]"
             />

@@ -196,7 +196,7 @@ test('SmartTestLibrarySelector renders full smart shelf, format toggle, In Progr
   assert.match(html, /Test 1/);
   assert.match(html, /smart-test-library-selector/);
   assert.match(html, /12-Q Sprint/);
-  assert.match(html, /Full 40-Q/);
+  assert.match(html, /Full set \(distinct Qs\)/);
   assert.match(html, /In Progress/);
   assert.match(html, /smart-selector-back-btn/);
   assert.match(html, /Back to Listening Practice/);

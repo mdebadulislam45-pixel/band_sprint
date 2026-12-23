@@ -237,9 +237,9 @@ describe('Phase 3: Professional Writing Examination Experience & Data Integrity'
     assert.ok(pickerHtml.includes('Academic Task 1'));
     assert.ok(pickerHtml.includes('General Training Letters'));
     assert.ok(pickerHtml.includes('Vol 21'));
-    assert.ok(pickerHtml.includes('Browse All 12 Volumes'));
+    assert.ok(pickerHtml.includes('Browse All 12 Practice Sets'));
     assert.ok(pickerHtml.includes('Load Into Sandbox'));
-    assert.ok(pickerHtml.includes('Open Vol 21 as CD Exam Mock Test'));
+    assert.ok(pickerHtml.includes('Open Practice Set 21 in Writing Practice'));
 
     const labPracticeHtml = renderToStaticMarkup(
       React.createElement(WritingLabPage, {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useExamDialogFocusTrap } from '../../hooks/useExamDialogFocusTrap';
 import {
   Clock,
   Flag,
@@ -29,7 +30,7 @@ import {
   Settings
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
-import { getCurrentUser, recordExamAttempt } from '../../utils/userStorage';
+import { getCurrentUser, getUserScopedKey, recordExamAttempt } from '../../utils/userStorage';
 import { MOCK_EXAM_SETS, MockExamSet, QuestionItem, getExamListeningSection, ListeningSectionDetail } from '../../data/mockExams';
 import { audioManager } from '../../services/AudioManager';
 import { audioService } from '../../services/audioService';
@@ -98,9 +99,14 @@ import { CDIELTSListeningSheet } from './CDIELTSListeningSheet';
 import { CDIELTSReadingSheet } from './CDIELTSReadingSheet';
 import {
   canAccessPracticeHelp,
+  completedSkillsForScoredSkills,
   createSkillTimeLedger,
+  examTypeForScoredSkills,
   isSampleOrModelText,
+  remainingSecFromDeadline,
+  resolveExamDeadline,
   resolveExamRoomMode,
+  resolveScoredSkills,
   switchSkillTime,
   type ExamRoomMode,
   type SkillTimeLedger
@@ -177,7 +183,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   const cachedState = React.useMemo(() => {
     if (customPilotSet) return null;
     try {
-      const saved = localStorage.getItem('cdielts_session_data');
+      // Auto-save writes the user-scoped key; read that first (legacy
+      // unscoped key only as a one-time migration fallback).
+      const saved =
+        localStorage.getItem(getUserScopedKey('cdielts_session_data')) ??
+        localStorage.getItem('cdielts_session_data');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (
@@ -188,13 +198,24 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         ) {
           return null;
         }
+        // Standalone single-skill: a cached session for another skill
+        // must never leak its answers/clock into this attempt.
+        if (
+          standaloneSkill &&
+          initialSkill &&
+          initialSkill !== 'full_mock' &&
+          parsed?.activeSkill &&
+          parsed.activeSkill !== initialSkill
+        ) {
+          return null;
+        }
         return parsed;
       }
     } catch {
       // ignore
     }
     return null;
-  }, [customPilotSet, initialSetId, requestedSetIdx]);
+  }, [customPilotSet, initialSetId, requestedSetIdx, standaloneSkill, initialSkill]);
 
   // Practice Exam Set Selector
   const [selectedSetIdx, setSelectedSetIdx] = useState<number>(() => {
@@ -230,18 +251,25 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   // Exam Countdown Timer State (skill-aware: exam-specific Listening duration, 60m [3600s] for Reading/Writing)
   const currentExamAudioDurations = getExamSectionAudioDurations(currentSet?.id);
   const defaultSkillTimerSec = getCDIELTSSkillDurationSec(activeSkill, currentExamAudioDurations);
-  const initialTimerSec =
-    cachedState?.activeSkill === activeSkill &&
-    typeof cachedState?.timeRemainingSec === 'number' &&
-    cachedState.timeRemainingSec > 0 &&
-    cachedState.timeRemainingSec <= defaultSkillTimerSec
-      ? cachedState.timeRemainingSec
-      : defaultSkillTimerSec;
+  // Absolute deadline: refresh/exit/backgrounding never pauses the clock.
+  const initialDeadline = resolveExamDeadline({
+    deadlineAt:
+      cachedState?.activeSkill === activeSkill ? cachedState?.deadlineAt : null,
+    remainingSec:
+      cachedState?.activeSkill === activeSkill ? cachedState?.timeRemainingSec : null,
+    savedAt: cachedState?.savedAtTimestamp ?? null,
+    durationSec: defaultSkillTimerSec,
+    now: Date.now(),
+  });
+  const initialTimerSec = initialDeadline.remainingSec;
   const [timeRemainingSec, setTimeRemainingSec] = useState<number>(initialTimerSec);
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(true);
   const [isTimeHidden, setIsTimeHidden] = useState<boolean>(false);
   const [isAudioNetworkStalled, setIsAudioNetworkStalled] = useState<boolean>(false);
-  const endTimeRef = useRef<number>(Date.now() + initialTimerSec * 1000);
+  const [expiredSkills, setExpiredSkills] = useState<Set<string>>(
+    () => new Set(cachedState?.expiredSkills || [])
+  );
+  const endTimeRef = useRef<number>(initialDeadline.deadlineAt);
   const hasSubmittedRef = useRef<boolean>(false);
   // Per-skill remaining-time ledger: switching module tabs must never
   // reset a skill's clock while its answers are retained.
@@ -291,10 +319,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   const [showReadingStudyKey, setShowReadingStudyKey] = useState<boolean>(false);
   const [listeningVolume, setListeningVolume] = useState<number>(0.85);
   const [isListeningMuted, setIsListeningMuted] = useState<boolean>(false);
+  const listeningVolumeRef = useRef({ volume: 0.85, muted: false });
+  listeningVolumeRef.current = { volume: listeningVolume, muted: isListeningMuted };
   const [listeningPhase, setListeningPhase] = useState<ListeningAudioPhase>('pre_read');
   const [phaseCountdownSec, setPhaseCountdownSec] = useState<number>(35);
   const [audioPlaybackSec, setAudioPlaybackSec] = useState<number>(0);
   const [completedListeningParts, setCompletedListeningParts] = useState<Record<number, number>>({});
+  const completedListeningPartsRef = useRef<Record<number, number>>({});
+  completedListeningPartsRef.current = completedListeningParts;
   const [isListeningLocked, setIsListeningLocked] = useState<boolean>(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const hasHydratedAudioStateRef = useRef<boolean>(false);
@@ -319,10 +351,19 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   // are unreachable mid-exam in strict CD Exam Mock; they belong to
   // labelled Practice or post-submit review only.
   const practiceHelpAllowed = canAccessPracticeHelp(examMode, Boolean(submittedResults));
+  useExamDialogFocusTrap(Boolean(showHelpModal || showExitConfirmModal || showReviewModal || practiceHelpAllowed && activePracticeModal || warningModalText));
   const openPracticeModal = (modal: 'transcript' | 'reading_guide' | 'writing_model') => {
     if (!practiceHelpAllowed) return;
     setActivePracticeModal(modal);
   };
+
+  // Timer expiry: lock the skill's inputs and auto-submit/evaluate.
+  // Standalone (any skill) and full-mock Writing submit the attempt;
+  // full-mock Listening/Reading lock that skill and advance.
+  const finalSubmitRef = useRef<() => void>(() => {});
+  const expireActiveSkillRef = useRef<() => void>(() => {});
+  const activeSkillRef = useRef(activeSkill);
+  activeSkillRef.current = activeSkill;
 
   // Hydrate Listening Audio State from IndexedDB on mount (prevents audio track restart on refresh)
   useEffect(() => {
@@ -335,24 +376,30 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       const validPart = ([1, 2, 3, 4].includes(saved.partIndex) ? saved.partIndex : 1) as 1 | 2 | 3 | 4;
       setListeningSection(validPart);
       setViewedListeningPart(validPart);
-      // If a previous session left phase in 'playing' (where no audio element is actively playing on fresh mount)
-      // or 'completed', reset to 'pre_read' so the candidate is never stuck in a silent broadcast or locked test.
-      let hydratedPhase: ListeningAudioPhase = 'pre_read';
-      let hydratedCountdown = CDIELTS_PRE_READ_SECONDS;
-      let hydratedAudioPos = 0;
-      if (saved.phase === 'playing' || saved.phase === 'completed') {
-        setListeningPhase('pre_read');
-        setPhaseCountdownSec(CDIELTS_PRE_READ_SECONDS);
-        setAudioPlaybackSec(0);
-        setIsListeningLocked(false);
-      } else {
-        hydratedPhase = saved.phase;
-        hydratedCountdown = saved.phaseRemainingSeconds > 0 ? saved.phaseRemainingSeconds : CDIELTS_PRE_READ_SECONDS;
-        hydratedAudioPos = saved.audioPlaybackPositionSec || 0;
-        setListeningPhase(hydratedPhase);
-        setPhaseCountdownSec(hydratedCountdown);
-        setAudioPlaybackSec(hydratedAudioPos);
+      const completed = { ...(saved.completedParts || {}) };
+      // Completed sections stay locked — refresh/exit never grants a
+      // replay. A section interrupted mid-play ('playing' on fresh
+      // mount) is consumed: it moves to section check, never replays.
+      let hydratedPhase: ListeningAudioPhase = saved.phase;
+      let hydratedCountdown =
+        saved.phaseRemainingSeconds > 0 ? saved.phaseRemainingSeconds : CDIELTS_PRE_READ_SECONDS;
+      let hydratedAudioPos = saved.audioPlaybackPositionSec || 0;
+      if (saved.phase === 'completed') {
+        hydratedPhase = 'completed';
+        hydratedCountdown = 0;
+        hydratedAudioPos = 0;
+        setIsListeningLocked(true);
+      } else if (saved.phase === 'playing' || completed[validPart]) {
+        completed[validPart] = completed[validPart] || saved.updatedAt || Date.now();
+        hydratedPhase = validPart === 4 ? 'end_of_test_buffer' : 'section_check';
+        hydratedCountdown =
+          validPart === 4 ? CDIELTS_FINAL_CHECK_SECONDS : CDIELTS_SECTION_REVIEW_SECONDS;
+        hydratedAudioPos = 0;
       }
+      setListeningPhase(hydratedPhase);
+      setPhaseCountdownSec(hydratedCountdown);
+      setAudioPlaybackSec(hydratedAudioPos);
+      setCompletedListeningParts(completed);
       if (activeSkill === 'listening') {
         const syncedSec = calculateSynchronizedListeningRemainingSec({
           section: validPart,
@@ -361,10 +408,20 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           audioPlaybackSec: hydratedAudioPos,
           sectionAudioDurations: currentExamAudioDurations
         });
-        setTimeRemainingSec(syncedSec);
-        endTimeRef.current = Date.now() + syncedSec * 1000;
+        // Absolute deadline: time away counts. Remaining is the lesser
+        // of the phase-synced clock and the persisted deadline.
+        const deadlineRemaining =
+          typeof saved.deadlineAt === 'number' && saved.deadlineAt > 0
+            ? remainingSecFromDeadline(saved.deadlineAt, Date.now())
+            : syncedSec;
+        const remaining = Math.min(syncedSec, deadlineRemaining);
+        setTimeRemainingSec(remaining);
+        endTimeRef.current = Date.now() + remaining * 1000;
+        if (remaining <= 0 && hydratedPhase !== 'completed') {
+          setIsListeningLocked(true);
+          window.setTimeout(() => expireActiveSkillRef.current(), 0);
+        }
       }
-      setCompletedListeningParts(saved.completedParts || {});
       hasHydratedAudioStateRef.current = true;
     });
     return () => {
@@ -381,7 +438,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       phaseRemainingSeconds: phaseCountdownSec,
       audioPlaybackPositionSec: audioPlaybackSec,
       completedParts: completedListeningParts,
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
+      deadlineAt: endTimeRef.current
     };
     saveListeningAudioState(payload);
   }, [listeningSection, listeningPhase, phaseCountdownSec, audioPlaybackSec, completedListeningParts, submittedResults]);
@@ -410,6 +468,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       task1Essay,
       task2Essay,
       timeRemainingSec,
+      deadlineAt: endTimeRef.current,
+      skillTimeLedger: skillTimeLedgerRef.current || undefined,
+      expiredSkills: Array.from(expiredSkills),
       highlights,
       underlines,
       notes
@@ -449,10 +510,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
   const activeQuestionId = activeQuestionObj?.id || 1;
 
-  // Keep endTimeRef synchronized when pausing/resuming or switching skills
-  useEffect(() => {
-    endTimeRef.current = Date.now() + timeRemainingSec * 1000;
-  }, [isAudioNetworkStalled, isTimerRunning, activeSkill]);
+  // The deadline is absolute: stalls/pauses/refresh never move it.
+  // Skill switches set it explicitly via bankAndRestoreSkillTime.
 
   // Reading & Writing Wall-Clock Timer Countdown (Listening countdown is synchronized with the phase state machine below)
   useEffect(() => {
@@ -464,9 +523,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       setTimeRemainingSec(diffSec);
 
       if (diffSec <= 0) {
-        setIsTimerRunning(false);
+        clearInterval(interval);
         soundManager.playBeep(440, 0.4);
-        setWarningModalText('TIME EXPIRED: The scheduled practice test duration has concluded. Please submit your responses.');
+        expireActiveSkillRef.current();
       } else if (diffSec <= 600 && diffSec > 598 && !hasShown10mWarning) {
         setHasShown10mWarning(true);
         setIsTimeHidden(false);
@@ -508,6 +567,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   // Audio Playback trigger using multi-speaker sequential dialogue and British RP voices
   // Enforces failure safety: playback failure NEVER marks section completed or advances examination
   const startListeningPlayback = useCallback((sectionNum: 1 | 2 | 3 | 4) => {
+    // A completed section is locked forever: audio plays once, no replay.
+    if (completedListeningPartsRef.current[sectionNum]) return;
     const playbackToken = ++activePlaybackTokenRef.current;
     let hasCompletedOrFailed = false;
 
@@ -540,6 +601,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
     try {
       audioService.unlockAudio();
+      // Mute/volume chosen before playback must be respected by it.
+      audioService.setVolume(listeningVolumeRef.current.muted ? 0 : listeningVolumeRef.current.volume);
       stopSpeech();
       setIsAudioPlaying(true);
       setListeningAudioError(null);
@@ -962,6 +1025,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       setPhaseCountdownSec(next.phaseCountdownSec);
       setAudioPlaybackSec(next.audioPlaybackSec);
       setTimeRemainingSec(next.timeRemainingSec);
+      // Persisted absolute deadline tracks the phase clock while live;
+      // on refresh, absence is deducted from it (see hydration).
       endTimeRef.current = Date.now() + next.timeRemainingSec * 1000;
 
       if (next.timeRemainingSec === 600 && !hasShown10mWarning) {
@@ -985,9 +1050,10 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         onShowToast('End of Part 4: You now have exactly 2 minutes to check your answers.');
       } else if (stepRes.action === 'complete_and_submit') {
         setIsListeningLocked(true);
-        setIsTimerRunning(false);
         soundManager.playBeep(440, 0.4);
         onShowToast('Listening test completed. Answers are now locked.');
+        // Standalone Listening auto-submits; full mock locks + advances.
+        expireActiveSkillRef.current();
       }
     }, 1000);
 
@@ -1407,7 +1473,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       audioRef.current.pause();
     }
 
-    // Calculate Listening & Reading scores
+    // Standalone single-skill submit scores/records ONLY that skill.
+    // Untouched skills get no band, no correct count, no completion.
+    const scoredSkills = resolveScoredSkills(standaloneSkill, activeSkill);
+    const scoresListening = scoredSkills.includes('listening');
+    const scoresReading = scoredSkills.includes('reading');
+    const scoresWriting = scoredSkills.includes('writing');
+
     let listeningCorrect = 0;
     let readingCorrect = 0;
 
@@ -1415,26 +1487,31 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       const userAns = userAnswers[q.id] || '';
       const isCorrect = isListeningAnswerCorrect(q as any, userAns);
 
-      if (q.section === 'listening' && isCorrect) listeningCorrect++;
-      if (q.section === 'reading' && isCorrect) readingCorrect++;
+      if (scoresListening && q.section === 'listening' && isCorrect) listeningCorrect++;
+      if (scoresReading && q.section === 'reading' && isCorrect) readingCorrect++;
     });
 
-    const listeningTotal = currentSet.questions.filter((q) => q.section === 'listening').length || 40;
-    const readingTotal = currentSet.questions.filter((q) => q.section === 'reading').length || 40;
+    const listeningTotal = scoresListening
+      ? currentSet.questions.filter((q) => q.section === 'listening').length || 40
+      : 0;
+    const readingTotal = scoresReading
+      ? currentSet.questions.filter((q) => q.section === 'reading').length || 40
+      : 0;
 
     const examEdition = currentSet.format === 'General Training' ? 'General Training' : 'Academic';
 
-    const lEval = evaluateRawScoreDetailed(listeningCorrect, 'listening', {
-      edition: examEdition,
-      isAttempted: listeningTotal > 0
-    });
-    const rEval = evaluateRawScoreDetailed(readingCorrect, 'reading', {
-      edition: examEdition,
-      isAttempted: readingTotal > 0
-    });
-
-    const lBand = lEval.band;
-    const rBand = rEval.band;
+    const lBand = scoresListening
+      ? evaluateRawScoreDetailed(listeningCorrect, 'listening', {
+          edition: examEdition,
+          isAttempted: listeningTotal > 0
+        }).band
+      : null;
+    const rBand = scoresReading
+      ? evaluateRawScoreDetailed(readingCorrect, 'reading', {
+          edition: examEdition,
+          isAttempted: readingTotal > 0
+        }).band
+      : null;
 
     const rawSet = currentSet as unknown as {
       task1?: {
@@ -1479,7 +1556,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         'Sample/model text was detected in the Writing editor and excluded from scoring — it is not recorded as your work.'
       );
     }
-    const writingEvaluation = evaluateCDIELTSWritingSuite(
+    const writingEvaluation = scoresWriting
+      ? evaluateCDIELTSWritingSuite(
       task1IsSampleText ? '' : task1Essay,
       task2IsSampleText ? '' : task2Essay,
       resolvedTask1Prompt,
@@ -1487,13 +1565,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       {
         task1ModelCandidate: currentSet.task1Model,
         task2ModelCandidate: currentSet.modelEssay,
-        task1VisualData,
-        task1BulletPoints
-      }
-    );
+          task1VisualData,
+          task1BulletPoints
+        }
+      )
+      : null;
 
     const wBand =
-      writingEvaluation.overallWritingBand > 0
+      writingEvaluation && writingEvaluation.overallWritingBand > 0
         ? writingEvaluation.overallWritingBand
         : null;
 
@@ -1519,39 +1598,65 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       task2ModelCandidate: currentSet.modelEssay,
       sampleTextExcluded: { task1: task1IsSampleText, task2: task2IsSampleText },
       writingEvaluation,
-      examType: 'partial_lrw' as const,
-      completedSkills: {
-        listening: listeningTotal > 0,
-        reading: readingTotal > 0,
-        writing: true,
-        speaking: false
-      }
+      examType: examTypeForScoredSkills(scoredSkills),
+      completedSkills: completedSkillsForScoredSkills(scoredSkills)
     };
 
     setSubmittedResults(results);
-    // In CDIELTSExamMode, the candidate completes Listening, Reading, and Writing.
-    // Speaking is not taken in this computer exam, so this must be recorded as a
-    // partial L/R/W attempt rather than a completed four-skill full_mock with overallBand.
+    // Speaking is not taken in this computer exam: never a four-skill
+    // full_mock overallBand. Standalone records only its own skill.
     recordExamAttempt({
-      overallBand: null, // MANDATORY: 3-skill L/R/W attempt must NEVER be recorded as 4-skill full_mock overallBand!
+      overallBand: null,
       readingBand: rBand,
       listeningBand: lBand,
       writingBand: wBand,
       speakingBand: null,
-      wordCount: task2WordCount + task1WordCount,
+      wordCount: scoresWriting ? task2WordCount + task1WordCount : 0,
       submissionType: 'manual',
       correctCount: listeningCorrect + readingCorrect,
       totalQuestions: listeningTotal + readingTotal,
-      examType: 'partial_lrw',
-      completedSkills: {
-        listening: listeningTotal > 0,
-        reading: readingTotal > 0,
-        writing: true,
-        speaking: false
-      }
+      elapsedSeconds: Math.max(
+        0,
+        getCDIELTSSkillDurationSec(activeSkill, currentExamAudioDurations) -
+          remainingSecFromDeadline(endTimeRef.current, Date.now())
+      ),
+      examType: examTypeForScoredSkills(scoredSkills),
+      completedSkills: completedSkillsForScoredSkills(scoredSkills)
     });
+    // A submitted attempt must not resurrect (and re-record) on refresh.
+    try {
+      localStorage.removeItem(getUserScopedKey('cdielts_session_data'));
+      localStorage.removeItem('cdielts_session_data');
+    } catch {}
+    clearListeningAudioState();
     soundManager.playSuccess();
   };
+  finalSubmitRef.current = handleFinalSubmit;
+
+  // Expiry: lock inputs immediately, then auto-submit/evaluate
+  // (standalone + full-mock Writing) or lock-and-advance (full-mock
+  // Listening/Reading). Never a "please submit" dead end.
+  const expireActiveSkill = () => {
+    if (hasSubmittedRef.current) return;
+    const skill = activeSkillRef.current;
+    setExpiredSkills((prev) => new Set(prev).add(skill));
+    setTimeRemainingSec(0);
+    stopSpeech();
+    audioService.stop();
+    setIsAudioPlaying(false);
+    if (skill === 'listening') setIsListeningLocked(true);
+    if (standaloneSkill || skill === 'writing') {
+      onShowToast('Time expired. Your answers are locked and submitted.');
+      handleFinalSubmit();
+    } else if (skill === 'listening') {
+      onShowToast('Listening time expired. Answers locked — moving to Reading.');
+      handleProceedToReading();
+    } else {
+      onShowToast('Reading time expired. Answers locked — moving to Writing.');
+      handleProceedToWriting();
+    }
+  };
+  expireActiveSkillRef.current = expireActiveSkill;
 
   if (submittedResults) {
     const targetBand = examSetup.targetBand;
@@ -1559,7 +1664,10 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       { label: 'Listening', band: typeof submittedResults.listeningBand === 'number' ? submittedResults.listeningBand : null },
       { label: 'Reading', band: typeof submittedResults.readingBand === 'number' ? submittedResults.readingBand : null },
       { label: 'Writing', band: typeof submittedResults.writingBand === 'number' ? submittedResults.writingBand : null },
-    ];
+    ].filter((m) => {
+      const done = submittedResults.completedSkills || {};
+      return m.label === 'Listening' ? done.listening : m.label === 'Reading' ? done.reading : done.writing;
+    });
     const scored = moduleBands.filter((m): m is { label: string; band: number } => m.band !== null);
     const weakest = scored.length > 0 ? scored.reduce((a, b) => (b.band < a.band ? b : a)) : null;
     const openStudyPlan = () => {
@@ -1607,7 +1715,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               <button
                 type="button"
                 onClick={openStudyPlan}
-                className="px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0d3d38] text-white text-xs font-black transition inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-11 px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0d3d38] text-white text-xs font-black transition inline-flex items-center gap-1.5 cursor-pointer"
               >
                 Build my study plan
                 <ArrowRight className="w-4 h-4" />
@@ -1615,7 +1723,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               <button
                 type="button"
                 onClick={onExit}
-                className="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold transition cursor-pointer"
+                className="min-h-11 px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold transition cursor-pointer"
               >
                 Back to Practice
               </button>
@@ -1655,6 +1763,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           setPhaseCountdownSec(CDIELTS_PRE_READ_SECONDS);
           setAudioPlaybackSec(0);
           setCompletedListeningParts({});
+          setExpiredSkills(new Set());
           setIsListeningLocked(false);
         }}
         onBackToDashboard={onExit}
@@ -1751,7 +1860,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         >
           <button
             onClick={() => toggleHighlight(selectionMenu.text)}
-            className="hover:text-[#F4A62A] text-amber-300 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded"
+            className="min-h-11 hover:text-[#F4A62A] text-amber-300 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded"
             title="Highlight selected text in yellow"
           >
             <Highlighter className="w-3.5 h-3.5" />
@@ -1760,7 +1869,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           <span className="text-white/30">|</span>
           <button
             onClick={() => toggleUnderline(selectionMenu.text)}
-            className="hover:text-teal-200 text-teal-100 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 underline font-bold rounded"
+            className="min-h-11 hover:text-teal-200 text-teal-100 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 underline font-bold rounded"
             title="Underline selected text"
           >
             <span><u>U</u> Underline</span>
@@ -1772,7 +1881,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               setShowNotesDrawer(true);
               setSelectionMenu(null);
             }}
-            className="hover:text-emerald-300 text-emerald-200 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded"
+            className="min-h-11 hover:text-emerald-300 text-emerald-200 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded"
             title="Add margin note for this selection"
           >
             <StickyNote className="w-3.5 h-3.5" />
@@ -1780,7 +1889,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           </button>
           <button
             onClick={() => setSelectionMenu(null)}
-            className="text-white/60 hover:text-white cursor-pointer ml-1 p-0.5"
+            className="min-h-11 text-white/60 hover:text-white cursor-pointer ml-1 p-0.5"
             title="Close menu"
           >
             <X className="w-3 h-3" />
@@ -1808,7 +1917,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                   audioService.stop();
                   onExit();
                 }}
-                className="px-2.5 py-0.5 bg-white/10 hover:bg-white/20 text-white border border-white/25 rounded text-[11px] font-medium cursor-pointer shrink-0 whitespace-nowrap"
+                className="min-h-11 px-2.5 py-0.5 bg-white/10 hover:bg-white/20 text-white border border-white/25 rounded text-[11px] font-medium cursor-pointer shrink-0 whitespace-nowrap"
               >
                 Exit
               </button>
@@ -1821,7 +1930,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowExitConfirmModal(true)}
-                className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                className={`min-h-11 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
                   colorScheme === 'standard'
                     ? 'border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155]'
                     : 'border-white/25 bg-white/10 hover:bg-white/20 text-current'
@@ -1864,7 +1973,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsTimeHidden(!isTimeHidden)}
-                  className="text-[11px] font-medium underline opacity-75 hover:opacity-100 cursor-pointer ml-1"
+                  className="min-h-11 text-[11px] font-medium underline opacity-75 hover:opacity-100 cursor-pointer ml-1"
                   aria-label={isTimeHidden ? 'Show countdown timer' : 'Hide countdown timer'}
                 >
                   {isTimeHidden ? 'Show' : 'Hide'}
@@ -1890,7 +1999,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       audioService.setVolume(nextMuted ? 0 : listeningVolume);
                       soundManager.playBeep(600, 0.02);
                     }}
-                    className="cursor-pointer opacity-80 hover:opacity-100"
+                    className="min-h-11 cursor-pointer opacity-80 hover:opacity-100"
                     aria-label="Toggle Headset Mute"
                     title="Mute / Unmute Headset"
                   >
@@ -1912,7 +2021,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       audioService.setVolume(val);
                       setIsListeningMuted(val === 0);
                     }}
-                    className="w-16 md:w-20 accent-[#0066CC] cursor-pointer h-1.5"
+                    className="min-h-11 w-16 md:w-20 accent-[#0066CC] cursor-pointer h-1.5"
                     aria-label="Listening Headset Volume"
                   />
                 </div>
@@ -1921,7 +2030,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowNotesDrawer((prev) => !prev)}
-                className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+                className={`min-h-11 hidden md:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
                   showNotesDrawer
                     ? 'bg-[#0066CC] text-white border-[#0066CC]'
                     : colorScheme === 'standard'
@@ -1937,7 +2046,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHelpModal(true)}
-                className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+                className={`min-h-11 hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
                   colorScheme === 'standard'
                     ? 'border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155]'
                     : 'border-white/25 hover:bg-white/10'
@@ -1953,7 +2062,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowListeningOptionsMenu((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+                  className={`min-h-11 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
                     showListeningOptionsMenu
                       ? 'bg-[#1E293B] text-white border-[#1E293B]'
                       : colorScheme === 'standard'
@@ -1974,7 +2083,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowListeningOptionsMenu(false)}
-                        className="p-0.5 hover:bg-slate-100 rounded cursor-pointer"
+                        className="min-h-11 p-0.5 hover:bg-slate-100 rounded cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1989,7 +2098,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                             key={lvl}
                             type="button"
                             onClick={() => setZoomLevel(lvl)}
-                            className={`py-1.5 rounded border text-xs font-medium cursor-pointer ${
+                            className={`min-h-11 py-1.5 rounded border text-xs font-medium cursor-pointer ${
                               zoomLevel === lvl
                                 ? 'bg-[#0066CC] text-white border-[#0066CC]'
                                 : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
@@ -2010,7 +2119,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         id="exam-contrast-select"
                         value={colorScheme}
                         onChange={(e) => setColorScheme(e.target.value as ColorScheme)}
-                        className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                        className="min-h-11 w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
                       >
                         <option value="standard">Black on white (Standard)</option>
                         <option value="black-on-yellow">Black on yellow</option>
@@ -2036,7 +2145,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                                 handleRunSoundCheck();
                               }}
                               disabled={isAudioPlaying}
-                              className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer disabled:opacity-50"
+                              className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer disabled:opacity-50"
                             >
                               <span className="flex items-center gap-2">
                                 <Headphones className="w-3.5 h-3.5 text-[#0066CC]" />
@@ -2051,7 +2160,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                                 setShowListeningOptionsMenu(false);
                                 openPracticeModal('transcript');
                               }}
-                              className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
+                              className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
                             >
                               <span className="flex items-center gap-2">
                                 <FileText className="w-3.5 h-3.5 text-[#0F4C45]" />
@@ -2068,7 +2177,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                               setShowListeningOptionsMenu(false);
                               openPracticeModal('reading_guide');
                             }}
-                            className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
+                            className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
                           >
                             <span className="flex items-center gap-2">
                               <BookOpen className="w-3.5 h-3.5 text-[#0F4C45]" />
@@ -2083,7 +2192,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                               setShowListeningOptionsMenu(false);
                               openPracticeModal('writing_model');
                             }}
-                            className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
+                            className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
                           >
                             <span className="flex items-center gap-2">
                               <FileText className="w-3.5 h-3.5 text-[#0F4C45]" />
@@ -2098,7 +2207,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                             setShowListeningOptionsMenu(false);
                             setShowNotesDrawer((prev) => !prev);
                           }}
-                          className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
+                          className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium flex items-center justify-between cursor-pointer"
                         >
                           <span className="flex items-center gap-2">
                             <StickyNote className="w-3.5 h-3.5 text-amber-600" />
@@ -2113,7 +2222,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                               setShowListeningOptionsMenu(false);
                               onOpenSecondaryMode();
                             }}
-                            className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
+                            className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
                           >
                             Switch to {secondaryModeLabel}
                           </button>
@@ -2126,7 +2235,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                               setShowListeningOptionsMenu(false);
                               onOpenAiPilots();
                             }}
-                            className="w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
+                            className="min-h-11 w-full px-3 py-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-left font-medium cursor-pointer"
                           >
                             AI Pilot Practice Sets
                           </button>
@@ -2223,7 +2332,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 type="button"
                 data-testid="exam-finish-btn"
                 onClick={() => setShowReviewModal(true)}
-                className="px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
+                className="min-h-11 px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
               >
                 Finish Test
               </button>
@@ -2247,7 +2356,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <button
               type="button"
               onClick={() => setShowBarnabyGuide(false)}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-white cursor-pointer shrink-0"
+              className="min-h-11 p-1.5 rounded-lg hover:bg-white/10 text-white cursor-pointer shrink-0"
               aria-label="Close Barnaby's guide"
             >
               <X className="w-5 h-5" />
@@ -2338,7 +2447,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                   onShowToast('Speaking Interview module is opening.');
                 }
               }}
-              className={`px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${theme.cardBg} ${theme.border} hover:opacity-90`}
+              className={`min-h-11 px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${theme.cardBg} ${theme.border} hover:opacity-90`}
             >
               <Mic className="w-3.5 h-3.5 text-[#D97706]" />
               <span>4. Speaking</span>
@@ -2351,7 +2460,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               <button
                 type="button"
                 onClick={handleProceedToReading}
-                className={`px-2.5 py-1 rounded cursor-pointer flex items-center gap-1 uppercase whitespace-nowrap ${theme.accentBtn}`}
+                className={`min-h-11 px-2.5 py-1 rounded cursor-pointer flex items-center gap-1 uppercase whitespace-nowrap ${theme.accentBtn}`}
               >
                 <span>Next: Reading</span>
                 <ArrowRight className="w-3 h-3" />
@@ -2361,7 +2470,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               <button
                 type="button"
                 onClick={handleProceedToWriting}
-                className={`px-2.5 py-1 rounded cursor-pointer flex items-center gap-1 uppercase whitespace-nowrap ${theme.accentBtn}`}
+                className={`min-h-11 px-2.5 py-1 rounded cursor-pointer flex items-center gap-1 uppercase whitespace-nowrap ${theme.accentBtn}`}
               >
                 <span>Next: Writing</span>
                 <ArrowRight className="w-3 h-3" />
@@ -2400,7 +2509,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     type="button"
                     data-testid="listening-start-audio-btn"
                     onClick={handleSkipPreReadAndStartAudio}
-                    className="px-2.5 py-1 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="min-h-11 px-2.5 py-1 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span>Start Audio</span>
@@ -2425,7 +2534,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                   <button
                     type="button"
                     onClick={handleAdvanceSection}
-                    className="px-2.5 py-1 rounded bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="min-h-11 px-2.5 py-1 rounded bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <span>{listeningSection < 4 ? `Next: Part ${listeningSection + 1}` : 'Final Check'}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -2463,7 +2572,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       setListeningAudioError(null);
                       startListeningPlayback(listeningSection);
                     }}
-                    className="px-2.5 py-1 rounded bg-[#1E293B] text-white font-semibold text-[11px] cursor-pointer"
+                    className="min-h-11 px-2.5 py-1 rounded bg-[#1E293B] text-white font-semibold text-[11px] cursor-pointer"
                   >
                     Retry Audio
                   </button>
@@ -2475,7 +2584,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     setListeningPhase('section_check');
                     setPhaseCountdownSec(60);
                   }}
-                  className="px-2.5 py-1 rounded bg-white border border-amber-400 text-amber-950 font-semibold text-[11px] cursor-pointer"
+                  className="min-h-11 px-2.5 py-1 rounded bg-white border border-amber-400 text-amber-950 font-semibold text-[11px] cursor-pointer"
                 >
                   Continue
                 </button>
@@ -2551,7 +2660,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           <button
             type="button"
             onClick={() => setMobilePane('left')}
-            className={`flex-1 min-h-[42px] py-2 font-bold border-b-2 transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`min-h-11 flex-1 min-h-[42px] py-2 font-bold border-b-2 transition cursor-pointer flex items-center justify-center gap-1.5 ${
               mobilePane === 'left'
                 ? 'border-[#0066CC] text-[#0066CC] bg-[#EBF3FE]'
                 : 'border-transparent opacity-70'
@@ -2563,7 +2672,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           <button
             type="button"
             onClick={() => setMobilePane('right')}
-            className={`flex-1 min-h-[42px] py-2 font-bold border-b-2 transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`min-h-11 flex-1 min-h-[42px] py-2 font-bold border-b-2 transition cursor-pointer flex items-center justify-center gap-1.5 ${
               mobilePane === 'right'
                 ? 'border-[#0066CC] text-[#0066CC] bg-[#EBF3FE]'
                 : 'border-transparent opacity-70'
@@ -2761,13 +2870,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="flex-1 flex flex-col max-w-[760px] w-full mx-auto font-sans">
               <textarea
                 data-testid="mock-writing-textarea"
+                disabled={expiredSkills.has('writing') || Boolean(submittedResults)}
                 tabIndex={1}
                 value={activeWritingTask === 1 ? task1Essay : task2Essay}
-                onChange={(e) =>
-                  activeWritingTask === 1
-                    ? setTask1Essay(e.target.value)
-                    : setTask2Essay(e.target.value)
-                }
+                onChange={(e) => {
+                  if (expiredSkills.has('writing')) return;
+                  if (activeWritingTask === 1) setTask1Essay(e.target.value);
+                  else setTask2Essay(e.target.value);
+                }}
                 spellCheck={false}
                 autoCorrect="off"
                 autoCapitalize="off"
@@ -2803,10 +2913,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               userAnswers={userAnswers}
               flaggedQuestions={flaggedQuestions}
               activeQuestionId={activeQuestionId}
-              isLocked={isListeningLocked}
+              isLocked={isListeningLocked || expiredSkills.has('listening')}
               colorScheme={colorScheme}
               zoomLevel={zoomLevel}
               onAnswerChange={(qId, value) => {
+                if (isListeningLocked || expiredSkills.has('listening')) return;
                 setUserAnswers((prev) => ({ ...prev, [qId]: value }));
                 soundManager.playBeep(540, 0.02);
               }}
@@ -2832,9 +2943,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               userAnswers={userAnswers}
               flaggedQuestions={flaggedQuestions}
               activeQuestionId={activeQuestionId}
+              isLocked={expiredSkills.has('reading')}
               colorScheme={colorScheme}
               zoomLevel={zoomLevel}
               onAnswerChange={(qId, value) => {
+                if (expiredSkills.has('reading')) return;
                 setUserAnswers((prev) => ({ ...prev, [qId]: value }));
                 soundManager.playBeep(540, 0.02);
               }}
@@ -2860,7 +2973,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 </div>
                 <button
                   onClick={() => setShowNotesDrawer(false)}
-                  className="p-1 hover:bg-gray-200 cursor-pointer"
+                  className="min-h-11 p-1 hover:bg-gray-200 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2882,7 +2995,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 <div className="flex justify-end">
                   <button
                     onClick={handleAddNote}
-                    className="px-3 py-1 bg-black text-white font-mono font-bold text-xs cursor-pointer"
+                    className="min-h-11 px-3 py-1 bg-black text-white font-mono font-bold text-xs cursor-pointer"
                   >
                     + Save Margin Note
                   </button>
@@ -2905,7 +3018,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         <span>Clock: {n.timestamp}</span>
                         <button
                           onClick={() => setNotes((prev) => prev.filter((item) => item.id !== n.id))}
-                          className="text-rose-600 hover:underline cursor-pointer"
+                          className="min-h-11 text-rose-600 hover:underline cursor-pointer"
                         >
                           Delete
                         </button>
@@ -2935,7 +3048,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       <span className="truncate font-serif">"{hl}"</span>
                       <button
                         onClick={() => toggleHighlight(hl)}
-                        className="text-[10px] font-mono text-rose-700 hover:underline shrink-0 cursor-pointer"
+                        className="min-h-11 text-[10px] font-mono text-rose-700 hover:underline shrink-0 cursor-pointer"
                       >
                         Remove
                       </button>
@@ -2958,7 +3071,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       <span className="truncate font-serif underline decoration-blue-600 decoration-2">"{ul}"</span>
                       <button
                         onClick={() => toggleUnderline(ul)}
-                        className="text-[10px] font-mono text-rose-700 hover:underline shrink-0 cursor-pointer"
+                        className="min-h-11 text-[10px] font-mono text-rose-700 hover:underline shrink-0 cursor-pointer"
                       >
                         Remove
                       </button>
@@ -3216,7 +3329,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     }}
                     aria-label="Next part"
                     title="Next Part (Part 2)"
-                    className={`w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+                    className={`min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                       colorScheme === 'standard'
                         ? 'bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]'
                         : theme.accentBtn
@@ -3296,7 +3409,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     }}
                     aria-label="Next question"
                     title="Next Question (Alt+N)"
-                    className={`w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+                    className={`min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                       colorScheme === 'standard'
                         ? 'bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]'
                         : theme.accentBtn
@@ -3312,7 +3425,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
       {/* ================= 5. HELP, REVIEW & ROUTE GUARD MODALS ================= */}
       {showHelpModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Exam help and instructions" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-white text-[#0E1F1E] p-6 border border-[#D3DDDA] rounded-2xl max-w-xl w-full space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#D3DDDA] pb-2.5">
               <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">
@@ -3322,7 +3435,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                   ? 'IELTS on Computer — Reading Help & Shortcuts'
                   : 'IELTS on Computer — Writing Instructions & Shortcuts'}
               </h2>
-              <button onClick={() => setShowHelpModal(false)} className="p-1 hover:bg-slate-100 rounded cursor-pointer">
+              <button onClick={() => setShowHelpModal(false)} className="min-h-11 p-1 hover:bg-slate-100 rounded cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3348,7 +3461,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="pt-2 flex justify-end">
               <button
                 onClick={() => setShowHelpModal(false)}
-                className="px-4 py-2 bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs rounded-lg cursor-pointer"
+                className="min-h-11 px-4 py-2 bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs rounded-lg cursor-pointer"
               >
                 Close Instructions
               </button>
@@ -3359,14 +3472,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
       {/* Accidental Navigation / Exit Route Guard Modal */}
       {showExitConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="bg-white text-black p-6 border-2 border-black max-w-md w-full space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b-2 border-black pb-2">
               <div className="flex items-center gap-2 font-mono font-bold text-sm uppercase text-rose-700">
                 <AlertTriangle className="w-5 h-5" />
                 <span>ACTIVE EXAM SESSION GUARD</span>
               </div>
-              <button onClick={() => setShowExitConfirmModal(false)} className="p-1 hover:bg-gray-200 cursor-pointer">
+              <button onClick={() => setShowExitConfirmModal(false)} className="min-h-11 p-1 hover:bg-gray-200 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3378,13 +3491,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setShowExitConfirmModal(false)}
-                className="px-3.5 py-2 border border-black font-bold text-xs cursor-pointer"
+                className="min-h-11 px-3.5 py-2 border border-black font-bold text-xs cursor-pointer"
               >
                 Stay in Exam
               </button>
               <button
                 onClick={handleFinalSubmit}
-                className="px-3.5 py-2 bg-rose-700 text-white font-bold text-xs hover:bg-rose-800 cursor-pointer"
+                className="min-h-11 px-3.5 py-2 bg-rose-700 text-white font-bold text-xs hover:bg-rose-800 cursor-pointer"
               >
                 Submit Current Answers
               </button>
@@ -3393,7 +3506,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                   saveNow();
                   onExit();
                 }}
-                className="px-3 py-2 bg-gray-800 text-white font-bold text-xs hover:bg-black cursor-pointer"
+                className="min-h-11 px-3 py-2 bg-gray-800 text-white font-bold text-xs hover:bg-black cursor-pointer"
               >
                 Save Draft & Exit
               </button>
@@ -3403,11 +3516,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       )}
 
       {showReviewModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Confirm test submission" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-white text-black p-6 border-2 border-black max-w-lg w-full space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b-2 border-black pb-2">
               <h2 className="text-lg font-bold uppercase font-mono">CONFIRM TEST SUBMISSION</h2>
-              <button onClick={() => setShowReviewModal(false)} className="p-1 hover:bg-gray-200 cursor-pointer">
+              <button onClick={() => setShowReviewModal(false)} className="min-h-11 p-1 hover:bg-gray-200 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3433,13 +3546,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setShowReviewModal(false)}
-                className="px-4 py-2 border border-black font-bold text-xs cursor-pointer"
+                className="min-h-11 px-4 py-2 border border-black font-bold text-xs cursor-pointer"
               >
                 Return to Test
               </button>
               <button
                 onClick={handleFinalSubmit}
-                className="px-4 py-2 bg-rose-700 text-white font-bold text-xs hover:bg-rose-800 cursor-pointer"
+                className="min-h-11 px-4 py-2 bg-rose-700 text-white font-bold text-xs hover:bg-rose-800 cursor-pointer"
               >
                 Confirm & Grade
               </button>
@@ -3452,7 +3565,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       {/* Practice Mode Resource Modal (Transcripts, Reading Guides & Model Essays) —
           unreachable mid-exam in strict CD Exam Mock */}
       {practiceHelpAllowed && activePracticeModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Practice help" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-white text-slate-900 p-6 border-2 border-slate-900 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-4 shadow-2xl font-sans">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3 font-mono">
               <div className="flex items-center gap-2 font-bold text-sm uppercase text-[#0F4C45]">
@@ -3463,7 +3576,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                   {activePracticeModal === 'writing_model' && `Academic Writing — Model Essay & Band Criteria Guide`}
                 </span>
               </div>
-              <button onClick={() => setActivePracticeModal(null)} className="p-1 hover:bg-slate-100 rounded cursor-pointer">
+              <button onClick={() => setActivePracticeModal(null)} className="min-h-11 p-1 hover:bg-slate-100 rounded cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3480,7 +3593,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         key={p}
                         type="button"
                         onClick={() => setViewedListeningPart(p)}
-                        className={`px-3 py-1 rounded border text-xs font-semibold cursor-pointer ${
+                        className={`min-h-11 px-3 py-1 rounded border text-xs font-semibold cursor-pointer ${
                           viewedListeningPart === p
                             ? 'bg-[#1E293B] text-white border-[#1E293B]'
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -3511,7 +3624,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         key={p}
                         type="button"
                         onClick={() => setViewedReadingPart(p)}
-                        className={`px-3 py-1 rounded border text-xs font-semibold cursor-pointer ${
+                        className={`min-h-11 px-3 py-1 rounded border text-xs font-semibold cursor-pointer ${
                           viewedReadingPart === p
                             ? 'bg-[#1E293B] text-white border-[#1E293B]'
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -3539,7 +3652,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowReadingStudyKey((v) => !v)}
-                        className="px-3 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+                        className="min-h-11 px-3 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
                       >
                         {showReadingStudyKey
                           ? `Hide Part ${viewedReadingPart} Answer Key & Explanations`
@@ -3585,7 +3698,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         key={p}
                         type="button"
                         onClick={() => setActiveWritingTask(p)}
-                        className={`px-3 py-1 rounded border text-xs font-semibold cursor-pointer ${
+                        className={`min-h-11 px-3 py-1 rounded border text-xs font-semibold cursor-pointer ${
                           activeWritingTask === p
                             ? 'bg-[#1E293B] text-white border-[#1E293B]'
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -3632,7 +3745,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="pt-2 flex justify-end">
               <button
                 onClick={() => setActivePracticeModal(null)}
-                className="px-4 py-2 bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs rounded-lg cursor-pointer font-mono"
+                className="min-h-11 px-4 py-2 bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs rounded-lg cursor-pointer font-mono"
               >
                 Close Practice Guide
               </button>
@@ -3642,7 +3755,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       )}
 
       {warningModalText && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Exam warning" tabIndex={-1} className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="bg-amber-400 text-black p-6 border-4 border-black max-w-md w-full space-y-4 shadow-2xl">
             <div className="flex items-center gap-2 font-mono font-black text-base border-b-2 border-black pb-2">
               <AlertTriangle className="w-6 h-6 text-black" />
@@ -3652,7 +3765,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="flex justify-end pt-2">
               <button
                 onClick={() => setWarningModalText(null)}
-                className="px-4 py-2 bg-black text-white font-bold text-xs cursor-pointer"
+                className="min-h-11 px-4 py-2 bg-black text-white font-bold text-xs cursor-pointer"
               >
                 Acknowledge & Continue
               </button>

@@ -34,7 +34,8 @@ describe('Wave4 Barnaby guard — layering', () => {
   it('FloatingBarnaby never raises Barnaby above modals (no z-[55])', () => {
     const floating = read('src/components/FloatingBarnaby.tsx');
     assert.doesNotMatch(floating, /z-\[55\]/);
-    assert.match(floating, /fixed left-0 top-0 bg-transparent z-30/);
+    assert.match(floating, /fixed bg-transparent z-30/);
+    assert.match(floating, /env\(safe-area-inset-right/);
     assert.match(read('src/components/common/ResponsiveModal.tsx'), /z-\[90\]/);
     assert.match(read('src/components/BarnabyTutorDrawer.tsx'), /z-\[45\]/);
   });

@@ -43,7 +43,6 @@ import { logoutCandidate } from '../../services/authService';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { setSavedExamDate } from '../../services/examDateStore';
 import { AccentAuditionModal } from '../audio/AccentAuditionModal';
-import { CommercialShowcaseModal } from '../commercial/CommercialShowcaseModal';
 import { TermsAndPrivacyModal } from '../commercial/TermsAndPrivacyModal';
 import { ContactSupportModal } from '../commercial/ContactSupportModal';
 import { getBarnabyVisibility, setBarnabyVisibility } from '../../utils/barnabyStateEngine';
@@ -98,7 +97,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
   const [showContactModal, setShowContactModal] = useState(false);
-  const [showAboutModal, setShowAboutModal] = useState(false);
 
   const isGuest = !user;
   const effectiveUser: UserProfile = user || {
@@ -610,11 +608,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         onShowToast={onShowToast}
       />
 
-      <CommercialShowcaseModal
-        isOpen={showAboutModal}
-        onClose={() => setShowAboutModal(false)}
-        onNavigateToPractice={() => onNavigate('/practice')}
-      />
 
       <AccentAuditionModal
         isOpen={isAccentModalOpen}

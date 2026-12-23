@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useExamDialogFocusTrap } from '../../hooks/useExamDialogFocusTrap';
 import {
   BookOpen,
   Check,
@@ -33,6 +34,7 @@ import {
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
+import { resolveExamDeadline } from '../../utils/examIntegrity';
 
 interface ReadingExamMockModeProps {
   onShowToast?: (msg: string) => void;
@@ -144,6 +146,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
   const [showNotesDrawer, setShowNotesDrawer] = useState<boolean>(false);
   const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
   const [showExitModal, setShowExitModal] = useState<boolean>(false);
+  useExamDialogFocusTrap(Boolean(showHelpModal || showSubmitModal || showExitModal));
   const [lastSavedLabel, setLastSavedLabel] = useState<string>('Auto-save ready');
 
   // Context menu & anchored note composer state
@@ -213,6 +216,8 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
 
       try {
         recordExamAttempt({
+          id: `reading_${endTimeRef.current}`,
+          elapsedSeconds: Math.max(0, READING_EXAM_DURATION_SEC - Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000))),
           examType: 'reading_only',
           overallBand: null,
           readingBand: summary.bandScore,
@@ -250,6 +255,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
         activePart,
         activeQuestionIdx,
         timeRemainingSec: typeof overrideTimeSec === 'number' ? overrideTimeSec : timeRemainingSec,
+        deadlineAt: endTimeRef.current,
         userAnswers,
         flaggedQuestions: Array.from(flaggedQuestions),
         highlights,
@@ -557,9 +563,17 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
       setFlaggedQuestions(new Set(savedDraft.flaggedQuestions || []));
       setHighlights(savedDraft.highlights || []);
       setNotes(savedDraft.notes || []);
-      const safeRemain = Math.max(1, Math.min(READING_EXAM_DURATION_SEC, savedDraft.timeRemainingSec));
-      setTimeRemainingSec(safeRemain);
-      endTimeRef.current = Date.now() + safeRemain * 1000;
+      // Absolute deadline: time away counts; an expired resume
+      // auto-submits via the countdown instead of granting a new clock.
+      const resolved = resolveExamDeadline({
+        deadlineAt: savedDraft.deadlineAt ?? null,
+        remainingSec: savedDraft.timeRemainingSec,
+        savedAt: savedDraft.updatedAt ?? null,
+        durationSec: READING_EXAM_DURATION_SEC,
+        now: Date.now(),
+      });
+      setTimeRemainingSec(resolved.remainingSec);
+      endTimeRef.current = resolved.deadlineAt;
     } else {
       clearReadingExamDraft();
       setActivePart(1);
@@ -669,7 +683,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="px-2.5 py-1 rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#334155] flex items-center gap-1 cursor-pointer"
+                className="min-h-11 px-2.5 py-1 rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#334155] flex items-center gap-1 cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Exit</span>
@@ -768,7 +782,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                     type="button"
                     data-testid="reading-resume-test-btn"
                     onClick={() => handleStartTest(true)}
-                    className="px-3.5 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                    className="min-h-11 px-3.5 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
                   >
                     Resume Saved Attempt
                   </button>
@@ -784,7 +798,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                   type="button"
                   data-testid="reading-start-test-btn"
                   onClick={() => handleStartTest(false)}
-                  className="px-6 py-2.5 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white font-bold text-sm cursor-pointer transition shadow-2xs"
+                  className="min-h-11 px-6 py-2.5 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white font-bold text-sm cursor-pointer transition shadow-2xs"
                 >
                   Start Test
                 </button>
@@ -825,7 +839,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             type="button"
             data-testid="reading-close-exam-btn"
             onClick={() => (onBack ? onBack() : setStage('info'))}
-            className="px-3.5 py-1.5 rounded bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold cursor-pointer"
+            className="min-h-11 px-3.5 py-1.5 rounded bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold cursor-pointer"
           >
             Close
           </button>
@@ -884,7 +898,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                       key={f}
                       type="button"
                       onClick={() => setReviewFilter(f)}
-                      className={`px-2.5 py-1 rounded border font-semibold capitalize cursor-pointer ${
+                      className={`min-h-11 px-2.5 py-1 rounded border font-semibold capitalize cursor-pointer ${
                         reviewFilter === f
                           ? 'bg-[#1E293B] text-white border-[#1E293B]'
                           : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
@@ -960,7 +974,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             type="button"
             data-testid="reading-exit-btn"
             onClick={() => setShowExitModal(true)}
-            className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer shrink-0 flex items-center gap-1 ${palette.btn}`}
+            className={`min-h-11 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer shrink-0 flex items-center gap-1 ${palette.btn}`}
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Exit</span>
@@ -1009,7 +1023,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             type="button"
             data-testid="reading-hide-timer-btn"
             onClick={() => setIsTimerHidden((v) => !v)}
-            className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${palette.btn}`}
+            className={`min-h-11 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${palette.btn}`}
           >
             {isTimerHidden ? 'Show' : 'Hide'}
           </button>
@@ -1018,7 +1032,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             type="button"
             data-testid="reading-notes-drawer-btn"
             onClick={() => setShowNotesDrawer((v) => !v)}
-            className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+            className={`min-h-11 hidden md:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
               showNotesDrawer ? 'bg-[#0066CC] text-white border-[#0066CC]' : palette.btn
             }`}
             title="View Notes & Highlights"
@@ -1031,7 +1045,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             type="button"
             data-testid="reading-help-btn"
             onClick={() => setShowHelpModal(true)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${palette.btn}`}
+            className={`min-h-11 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${palette.btn}`}
           >
             <HelpCircle className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Help</span>
@@ -1043,7 +1057,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               data-testid="reading-settings-btn"
               onClick={() => setShowSettingsMenu((v) => !v)}
               aria-expanded={showSettingsMenu}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
+              className={`min-h-11 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer whitespace-nowrap ${
                 showSettingsMenu ? 'bg-[#1E293B] text-white border-[#1E293B]' : palette.btn
               }`}
             >
@@ -1061,7 +1075,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowSettingsMenu(false)}
-                    className="p-0.5 hover:bg-slate-100 rounded cursor-pointer"
+                    className="min-h-11 p-0.5 hover:bg-slate-100 rounded cursor-pointer"
                     aria-label="Close Settings"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1078,7 +1092,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                         type="button"
                         data-testid={`reading-font-${lvl}`}
                         onClick={() => setZoomLevel(lvl)}
-                        className={`py-1.5 rounded border text-xs font-semibold cursor-pointer ${
+                        className={`min-h-11 py-1.5 rounded border text-xs font-semibold cursor-pointer ${
                           zoomLevel === lvl
                             ? 'bg-[#0066CC] text-white border-[#0066CC]'
                             : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
@@ -1107,7 +1121,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                         type="button"
                         data-testid={`reading-bg-${opt.id}`}
                         onClick={() => setColorScheme(opt.id)}
-                        className={`w-full px-2.5 py-1.5 rounded border text-left font-medium flex items-center justify-between cursor-pointer ${
+                        className={`min-h-11 w-full px-2.5 py-1.5 rounded border text-left font-medium flex items-center justify-between cursor-pointer ${
                           colorScheme === opt.id
                             ? 'bg-[#0066CC] text-white border-[#0066CC]'
                             : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-slate-50'
@@ -1127,7 +1141,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             type="button"
             data-testid="reading-submit-test-btn"
             onClick={() => setShowSubmitModal(true)}
-            className="px-3 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer whitespace-nowrap"
+            className="min-h-11 px-3 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer whitespace-nowrap"
           >
             Submit
           </button>
@@ -1157,7 +1171,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
         <button
           type="button"
           onClick={() => setMobilePane('left')}
-          className={`flex-1 py-2 font-bold border-b-2 cursor-pointer flex items-center justify-center gap-1.5 ${
+          className={`min-h-11 flex-1 py-2 font-bold border-b-2 cursor-pointer flex items-center justify-center gap-1.5 ${
             mobilePane === 'left' ? 'border-[#0066CC] text-[#0066CC] bg-[#EBF3FE]' : 'border-transparent opacity-70'
           }`}
         >
@@ -1167,7 +1181,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
         <button
           type="button"
           onClick={() => setMobilePane('right')}
-          className={`flex-1 py-2 font-bold border-b-2 cursor-pointer flex items-center justify-center gap-1.5 ${
+          className={`min-h-11 flex-1 py-2 font-bold border-b-2 cursor-pointer flex items-center justify-center gap-1.5 ${
             mobilePane === 'right' ? 'border-[#0066CC] text-[#0066CC] bg-[#EBF3FE]' : 'border-transparent opacity-70'
           }`}
         >
@@ -1297,7 +1311,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowNotesDrawer(false)}
-                className="p-1 hover:bg-slate-100 rounded cursor-pointer"
+                className="min-h-11 p-1 hover:bg-slate-100 rounded cursor-pointer"
                 aria-label="Close Notes panel"
               >
                 <X className="w-4 h-4" />
@@ -1311,7 +1325,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                   <button
                     type="button"
                     onClick={() => setNoteQuoteDraft('')}
-                    className="text-slate-500 hover:text-black cursor-pointer shrink-0"
+                    className="min-h-11 text-slate-500 hover:text-black cursor-pointer shrink-0"
                     aria-label="Clear quote"
                   >
                     <X className="w-3 h-3" />
@@ -1331,7 +1345,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                   type="button"
                   data-testid="reading-save-note-btn"
                   onClick={handleSaveNote}
-                  className="px-3 py-1.5 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white font-semibold text-xs cursor-pointer"
+                  className="min-h-11 px-3 py-1.5 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white font-semibold text-xs cursor-pointer"
                 >
                   Save Note
                 </button>
@@ -1354,7 +1368,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                       <button
                         type="button"
                         onClick={() => setNotes((prev) => prev.filter((item) => item.id !== n.id))}
-                        className="text-rose-700 hover:underline cursor-pointer"
+                        className="min-h-11 text-rose-700 hover:underline cursor-pointer"
                       >
                         Delete
                       </button>
@@ -1378,7 +1392,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                     <button
                       type="button"
                       onClick={() => setHighlights([])}
-                      className="text-[11px] text-rose-700 hover:underline cursor-pointer"
+                      className="min-h-11 text-[11px] text-rose-700 hover:underline cursor-pointer"
                     >
                       Clear all
                     </button>
@@ -1392,7 +1406,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveHighlight(hl)}
-                        className="text-[10px] text-rose-700 hover:underline shrink-0 cursor-pointer"
+                        className="min-h-11 text-[10px] text-rose-700 hover:underline shrink-0 cursor-pointer"
                       >
                         Remove
                       </button>
@@ -1418,7 +1432,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             aria-pressed={isCurrentFlagged}
             onClick={() => toggleFlag(currentQuestionId)}
             title="Flag current question for review (changes square to circle)"
-            className={`px-2.5 py-1.5 rounded border text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
+            className={`min-h-11 px-2.5 py-1.5 rounded border text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
               isCurrentFlagged
                 ? 'bg-amber-100 text-amber-900 border-amber-600'
                 : palette.btn
@@ -1442,7 +1456,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                         const first = group.items[0];
                         if (first) navigateToQuestionIndex(first.globalIdx);
                       }}
-                      className={`px-2 py-1 text-[11px] font-bold rounded border cursor-pointer whitespace-nowrap mr-0.5 ${
+                      className={`min-h-11 px-2 py-1 text-[11px] font-bold rounded border cursor-pointer whitespace-nowrap mr-0.5 ${
                         isViewed
                           ? 'bg-[#1E293B] text-white border-[#1E293B]'
                           : palette.btn
@@ -1471,7 +1485,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                               setMobilePane('right');
                             }
                           }}
-                          className={`w-7 h-7 flex items-center justify-center text-[11px] font-bold tabular-nums cursor-pointer transition shrink-0 ${
+                          className={`min-h-11 w-7 h-7 flex items-center justify-center text-[11px] font-bold tabular-nums cursor-pointer transition shrink-0 ${
                             isFlagged ? 'rounded-full border-2' : 'rounded-[2px] border'
                           } ${
                             isFlagged
@@ -1502,7 +1516,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               onClick={() => navigateToQuestionIndex(activeQuestionIdx - 1)}
               aria-label="Previous question"
               title="Previous Question (Alt+P)"
-              className={`w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${palette.btn}`}
+              className={`min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${palette.btn}`}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -1513,7 +1527,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               onClick={() => navigateToQuestionIndex(activeQuestionIdx + 1)}
               aria-label="Next question"
               title="Next Question (Alt+N)"
-              className="w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]"
+              className="min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -1546,7 +1560,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               role="menuitem"
               data-testid="context-highlight-btn"
               onClick={() => handleApplyHighlight(contextMenu.text)}
-              className="w-full px-2.5 py-2 rounded hover:bg-[#F1F5F9] text-left font-medium flex items-center gap-2 cursor-pointer"
+              className="min-h-11 w-full px-2.5 py-2 rounded hover:bg-[#F1F5F9] text-left font-medium flex items-center gap-2 cursor-pointer"
             >
               <Highlighter className="w-3.5 h-3.5 text-amber-600" />
               <span>Highlight</span>
@@ -1559,7 +1573,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               role="menuitem"
               data-testid="context-clear-highlight-btn"
               onClick={() => handleRemoveHighlight(contextMenu.text)}
-              className="w-full px-2.5 py-2 rounded hover:bg-rose-50 text-left font-medium text-rose-700 flex items-center gap-2 cursor-pointer"
+              className="min-h-11 w-full px-2.5 py-2 rounded hover:bg-rose-50 text-left font-medium text-rose-700 flex items-center gap-2 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Clear Highlight</span>
@@ -1571,7 +1585,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             role="menuitem"
             data-testid="context-notes-btn"
             onClick={() => handleOpenNoteForQuote(contextMenu.text)}
-            className="w-full px-2.5 py-2 rounded hover:bg-[#F1F5F9] text-left font-medium flex items-center gap-2 cursor-pointer"
+            className="min-h-11 w-full px-2.5 py-2 rounded hover:bg-[#F1F5F9] text-left font-medium flex items-center gap-2 cursor-pointer"
           >
             <StickyNote className="w-3.5 h-3.5 text-[#0066CC]" />
             <span>{contextMenu.text ? 'Add Note' : 'Notes'}</span>
@@ -1585,7 +1599,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                 setHighlights([]);
                 setContextMenu(null);
               }}
-              className="w-full px-2.5 py-1.5 border-t border-[#E2E8F0] hover:bg-[#F1F5F9] text-left text-[11px] text-[#64748B] cursor-pointer"
+              className="min-h-11 w-full px-2.5 py-1.5 border-t border-[#E2E8F0] hover:bg-[#F1F5F9] text-left text-[11px] text-[#64748B] cursor-pointer"
             >
               Clear All Highlights
             </button>
@@ -1595,7 +1609,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
 
       {/* ================= HELP MODAL ================= */}
       {showHelpModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Reading exam instructions" tabIndex={-1} className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div
             data-testid="reading-help-modal"
             className="bg-white text-[#111827] border border-[#CBD5E1] rounded-md max-w-lg w-full p-6 space-y-4 shadow-2xl text-xs sm:text-sm"
@@ -1607,7 +1621,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="p-1 hover:bg-slate-100 rounded cursor-pointer"
+                className="min-h-11 p-1 hover:bg-slate-100 rounded cursor-pointer"
                 aria-label="Close Help"
               >
                 <X className="w-4 h-4" />
@@ -1633,7 +1647,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="px-4 py-1.5 rounded bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs cursor-pointer"
+                className="min-h-11 px-4 py-1.5 rounded bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs cursor-pointer"
               >
                 Close Help
               </button>
@@ -1644,14 +1658,14 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
 
       {/* ================= SUBMIT CONFIRMATION MODAL ================= */}
       {showSubmitModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Finish reading exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="bg-white text-[#111827] border border-[#CBD5E1] rounded-md max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
               <h2 className="font-bold text-base text-[#0F172A]">Submit Reading Test</h2>
               <button
                 type="button"
                 onClick={() => setShowSubmitModal(false)}
-                className="p-1 hover:bg-slate-100 rounded cursor-pointer"
+                className="min-h-11 p-1 hover:bg-slate-100 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1672,7 +1686,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSubmitModal(false)}
-                className="px-3.5 py-1.5 rounded border border-[#CBD5E1] text-xs font-semibold text-[#334155] hover:bg-slate-50 cursor-pointer"
+                className="min-h-11 px-3.5 py-1.5 rounded border border-[#CBD5E1] text-xs font-semibold text-[#334155] hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
               </button>
@@ -1680,7 +1694,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                 type="button"
                 data-testid="reading-confirm-submit-btn"
                 onClick={() => submitExam('manual')}
-                className="px-4 py-1.5 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
+                className="min-h-11 px-4 py-1.5 rounded bg-[#0066CC] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
               >
                 Submit Test
               </button>
@@ -1691,7 +1705,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
 
       {/* ================= EXIT CONFIRMATION MODAL ================= */}
       {showExitModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave reading exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="bg-white text-[#111827] border border-[#CBD5E1] rounded-md max-w-md w-full p-6 space-y-4 shadow-2xl">
             <h2 className="font-bold text-base text-[#0F172A]">Leave Active Reading Test?</h2>
             <p className="text-xs text-[#475569] leading-relaxed">
@@ -1701,7 +1715,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowExitModal(false)}
-                className="px-3.5 py-1.5 rounded border border-[#CBD5E1] text-xs font-semibold text-[#334155] hover:bg-slate-50 cursor-pointer"
+                className="min-h-11 px-3.5 py-1.5 rounded border border-[#CBD5E1] text-xs font-semibold text-[#334155] hover:bg-slate-50 cursor-pointer"
               >
                 Stay in Test
               </button>
@@ -1713,7 +1727,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                   if (onBack) onBack();
                   else setStage('info');
                 }}
-                className="px-4 py-1.5 rounded bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold cursor-pointer"
+                className="min-h-11 px-4 py-1.5 rounded bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold cursor-pointer"
               >
                 Save &amp; Exit
               </button>
