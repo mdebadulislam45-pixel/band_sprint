@@ -202,7 +202,7 @@ export const ProgressDonutCard: React.FC<ProgressDonutCardProps> = ({
               {agg.overall.latest !== null
                 ? 'Latest Full Mock Band'
                 : hasScore
-                ? 'Diagnostic Baseline Band'
+                ? 'Diagnostic estimate — not an evaluated score'
                 : 'Overall Band: Not assessed'}
             </div>
             <div className="flex items-baseline gap-1.5 mt-0.5">

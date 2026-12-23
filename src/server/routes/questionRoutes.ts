@@ -476,8 +476,14 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           questions: finalQuestions,
           chartData: sanitizedChartData,
           qualityScore,
-          verificationStatus: 'blind-verified',
-          verificationNotes,
+          // AI self-audit is not blind verification: only an admin
+          // request may carry the 'blind-verified' label.
+          verificationStatus: resolvePublishedVerification(
+            isAdminEmail(auth?.user?.email, process.env.ADMIN_EMAILS)
+          ).verificationStatus,
+          verificationNotes: isAdminEmail(auth?.user?.email, process.env.ADMIN_EMAILS)
+            ? verificationNotes
+            : `Community-unverified AI-generated drill (not admin-reviewed). ${verificationNotes}`.slice(0, 1000),
           reportCount: 0,
           createdAt: nowIso,
           updatedAt: nowIso
@@ -921,7 +927,10 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           sourceType: 'public-pdf-import',
           suggestedMinutes: Math.max(1, Math.min(180, Number(parsed.suggestedMinutes) || 20)),
           qualityScore: Math.max(60, Math.min(99, Number(parsed.qualityScore) || 88)),
-          verificationStatus: 'blind-verified',
+          // Extraction is not blind verification: admin only.
+          verificationStatus: resolvePublishedVerification(
+            isAdminEmail(auth?.user?.email, process.env.ADMIN_EMAILS)
+          ).verificationStatus,
           verificationNotes: String(
             parsed.verificationNotes || `Extracted from ${safeFileName} (${safePageRange})`
           ).trim().slice(0, 1000),

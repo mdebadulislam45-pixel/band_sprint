@@ -556,11 +556,37 @@ function formatShortDate(timestamp: number): string {
  *   descending order for `evaluatedRecords`.
  * - Incomplete newer attempts NEVER overwrite valid historical latest or personal-best scores.
  */
+export type ExamFormatFilter = 'All' | 'Academic' | 'General Training';
+
+/**
+ * A record's format: explicit stamp wins; legacy records without one are
+ * read as the learner's intended format (same rule the analytics fallback
+ * events use), so the format filter actually filters instead of silently
+ * including everything.
+ */
+export function recordExamFormat(
+  rec: ExamHistoryRecord,
+  intendedFormat: 'Academic' | 'General Training' = 'Academic'
+): 'Academic' | 'General Training' {
+  return rec?.format === 'Academic' || rec?.format === 'General Training'
+    ? rec.format
+    : intendedFormat;
+}
+
 export function aggregateExamHistory(
   records: readonly ExamHistoryRecord[] | null | undefined,
-  options?: { dateRange?: DateRangeFilter }
+  options?: {
+    dateRange?: DateRangeFilter;
+    format?: ExamFormatFilter;
+    intendedFormat?: 'Academic' | 'General Training';
+  }
 ): AggregatedHistoryMetrics {
-  const filtered = filterRecordsByDateRange(records, options?.dateRange);
+  const byDate = filterRecordsByDateRange(records, options?.dateRange);
+  const format = options?.format ?? 'All';
+  const filtered =
+    format === 'All'
+      ? byDate
+      : byDate.filter((rec) => recordExamFormat(rec, options?.intendedFormat) === format);
 
   // Pair with original index for deterministic tie-breaking when timestamps are equal
   const indexed = filtered.map((record, originalIndex) => ({
@@ -830,7 +856,7 @@ export function buildSafeHistoryFallbackEvents(
           serverTimestamp: ts,
           payload: {
             moduleId: sk,
-            format: intendedFormat,
+            format: recordExamFormat(rec, intendedFormat),
             completionStatus: 'completed',
             overallBandScore: b,
             questionCount: sk === 'listening' || sk === 'reading' ? rec.totalQuestions : undefined,
@@ -860,7 +886,7 @@ export function buildSafeHistoryFallbackEvents(
         serverTimestamp: ts,
         payload: {
           moduleId: inferredModule,
-          format: intendedFormat,
+          format: recordExamFormat(rec, intendedFormat),
           completionStatus: ev.isIncompleteMock ? 'abandoned' : 'in_progress',
           overallBandScore: null,
           assessmentStatus: 'not_assessed'

@@ -61,7 +61,7 @@ export const SkillMasteryMatrix: React.FC<SkillMasteryMatrixProps> = ({
     {
       id: 'reading',
       name: examMode === 'Academic' ? 'Academic Reading' : 'General Reading',
-      shortDesc: 'Skimming, scanning, TFNG & headings',
+      shortDesc: 'Skimming, scanning, True/False/Not Given & headings',
       route: 'reading',
       icon: BookOpen,
       color: 'text-emerald-600 dark:text-emerald-400',

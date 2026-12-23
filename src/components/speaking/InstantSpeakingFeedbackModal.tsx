@@ -449,7 +449,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
                   <Zap className="w-3 h-3 fill-slate-950" />
                   {isPartialTranscriptOnly
                     ? 'PARTIAL TRANSCRIPT DIAGNOSTIC (3/4 CRITERIA)'
-                    : 'INSTANT AI FEEDBACK · BAND 8+ COACH'}
+                    : 'INSTANT AI FEEDBACK · PRACTICE ESTIMATE'}
                 </span>
                 <span className="text-xs text-indigo-200 font-mono">
                   Part {feedback.part} · {feedback.topic}
@@ -473,7 +473,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-4 mt-2 border-t border-white/10 text-center">
             <div className="p-2 rounded-xl bg-white/10 border border-white/10">
               <div className="text-[10px] text-indigo-200 uppercase font-bold">
-                {overallScore !== null ? 'Overall Band' : 'Partial Index (3/4)'}
+                {overallScore !== null ? 'Estimated overall band' : 'Partial Index (3/4)'}
               </div>
               <div className="text-base sm:text-lg font-black text-amber-300 font-mono tabular-nums">
                 {overallScore !== null
@@ -490,7 +490,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
               </div>
             </div>
             <div className="p-2 rounded-xl bg-white/10 border border-white/10">
-              <div className="text-[10px] text-indigo-200 uppercase font-bold">Lexical Resource</div>
+              <div className="text-[10px] text-indigo-200 uppercase font-bold">Lexical Resource (vocabulary)</div>
               <div className="text-sm sm:text-base font-bold text-white font-mono tabular-nums">
                 {fmtBand(lexicalScore)}
               </div>
@@ -509,6 +509,9 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
             </div>
           </div>
 
+          <p className="mt-3 text-[11px] text-indigo-200/90 leading-snug">
+            Diagnostic estimate from this practice answer — not an evaluated or official IELTS score.
+          </p>
           {isPartialTranscriptOnly && (
             <div className="mt-3 px-3 py-2 rounded-xl bg-amber-400/15 border border-amber-300/30 text-[11px] text-amber-100 leading-snug">
               <strong>Partial Transcript-Only Estimate:</strong> Reflects Fluency &amp; Coherence, Lexical Resource, and Grammar only. Acoustic Pronunciation was not measured — this is not a complete IELTS Speaking band.

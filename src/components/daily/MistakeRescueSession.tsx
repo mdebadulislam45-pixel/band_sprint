@@ -169,7 +169,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
             Smart Mistake Rescue Queue
           </h2>
           <p className="text-xs text-[#566664] dark:text-[#96B0AC]">
-            Turns missed Spelling dictation traps, Reading/Listening misses, and Writing grammar fixes into a focused 5-minute daily sprint.
+            A separate review queue (not your Mistake Vault count): missed Spelling traps plus due Reading/Listening and Writing fixes from the Vault, in one 5-minute sprint.
           </p>
         </div>
 

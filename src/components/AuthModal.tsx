@@ -355,7 +355,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     linkElement.setAttribute('download', exportFileDefaultName);
     linkElement.click();
     soundManager.playSuccess();
-    onShowToast('Progress backup downloaded successfully!');
+    onShowToast('Account profile & progress backup downloaded (device-only data not included).');
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -386,7 +386,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     { id: 'task1', label: '5. Task 1 Visualizer' },
     { id: 'examiner', label: '6. Voice Examiner' },
     { id: 'scratchpad', label: '7. Part 2 Cue Scratchpad' },
-    { id: 'arguments', label: '8. PESTLE Matrix' },
+    { id: 'arguments', label: '8. Idea Lenses (PESTLE)' },
     { id: 'livemock', label: '9. Live Mock Test' },
     { id: 'mock', label: '10. AI Mock & Heatmap' },
     { id: 'vocab', label: '11. Band 8+ Vocab Deck' },
@@ -697,10 +697,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   onClick={handleExportData}
                   className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-300 dark:border-slate-700 transition flex items-center gap-1.5 cursor-pointer"
-                  title="Export full test history, essays and mistake vault to JSON"
+                  title="Download a JSON backup of this account profile and progress only — excludes passwords, other accounts, drafts, vocab, badges, streak and mistake vault"
                 >
                   <Download className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Backup Progress</span>
+                  <span>Backup account profile &amp; progress (JSON)</span>
                 </button>
 
                 <label className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-300 dark:border-slate-700 transition flex items-center gap-1.5 cursor-pointer">

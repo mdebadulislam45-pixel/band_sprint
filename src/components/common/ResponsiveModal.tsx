@@ -30,7 +30,8 @@ const maxWidthMap = {
  * 
  * Production-grade, mobile-viewport-safe modal container:
  * - Restrained translucent backdrop (no excessive dark tint, no heavy blur)
- * - Safe z-index layering (z-60) ensuring bottom navigation (z-30) cannot intercept touches
+ * - Safe z-index layering (z-[90]) above bottom navigation and Barnaby (z-30),
+ *   quick menu (z-40) and tutor drawer (z-[45]); focus trap + return focus
  * - Scroll locking on body with restored scroll position
  * - Dynamic viewport height boundary (max-h-[88vh] & max-h-[88dvh])
  * - Independent scrollable content container
@@ -53,9 +54,21 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  // Scroll lock & Escape key handling
+  // Scroll lock, Escape, focus trap, initial + return focus
   useEffect(() => {
     if (!isOpen) return;
+    const previouslyFocused =
+      typeof document !== 'undefined'
+        ? (document.activeElement as HTMLElement | null)
+        : null;
+    const focusTimer = window.setTimeout(() => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const first = dialog.querySelector<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      (first ?? dialog).focus?.();
+    }, 0);
 
     // Prevent background scrolling while modal is open
     const originalOverflow = document.body.style.overflow;
@@ -71,12 +84,37 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
       if (e.key === 'Escape') {
         e.stopPropagation();
         onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        dialog.focus?.();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      window.clearTimeout(focusTimer);
+      previouslyFocused?.focus?.();
       document.body.style.overflow = originalOverflow;
       document.body.style.paddingRight = originalPaddingRight;
       window.removeEventListener('keydown', handleKeyDown);
@@ -93,11 +131,12 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-60 bg-slate-950/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in select-none"
+      className="fixed inset-0 z-[90] bg-slate-950/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in select-none"
     >
       <div
         ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-label={typeof title === 'string' ? title : ariaLabel || 'Dialog'}
         onClick={(e) => e.stopPropagation()}

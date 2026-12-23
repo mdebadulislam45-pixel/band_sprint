@@ -168,7 +168,7 @@ export const BandCalculatorModal: React.FC<BandCalculatorModalProps> = ({ isOpen
             }`}
           >
             <Calculator className="w-3.5 h-3.5" />
-            <span>Overall & OSR Simulator</span>
+            <span>Overall &amp; One Skill Retake (OSR) simulator</span>
           </button>
           <button
             type="button"

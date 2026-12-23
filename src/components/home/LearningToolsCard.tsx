@@ -36,8 +36,8 @@ export const LearningToolsCard: React.FC<LearningToolsCardProps> = ({ onNavigate
     },
     {
       id: 'phrases',
-      name: 'Useful Phrases',
-      desc: 'High-frequency transitions',
+      name: 'Useful phrase packs',
+      desc: 'Transitions & connectors (separate from the Vocabulary phrase bank)',
       route: 'phrases',
       icon: MessageSquare,
       variant: 'blue',

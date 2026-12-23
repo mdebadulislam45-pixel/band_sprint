@@ -19,6 +19,8 @@ import { soundManager } from '../../utils/audioEffects';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { SpeechRecognitionService } from '../../services/SpeechRecognitionService';
 import { SHADOWING_ITEMS } from '../../data/shadowingSentences';
+import { getTodayDateKey } from '../../utils/dailySprintProgressStore';
+import { recordDailyChallengeComplete } from '../../services/streakService';
 
 interface DailySprintChallengeModalProps {
   isOpen: boolean;
@@ -334,8 +336,11 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
       setIsFinished(true);
       soundManager.playSuccess();
       try {
-        const todayKey = new Date().toISOString().split('T')[0];
+        const todayKey = getTodayDateKey();
         localStorage.setItem(`ielts_daily_sprint_done_${todayKey}`, 'true');
+        // Log the finished sprint into the single activity record
+        // (daily-idempotent challenge XP).
+        recordDailyChallengeComplete();
         const nextRound = roundCounter + 1;
         localStorage.setItem('ielts_daily_sprint_round_v1', String(nextRound));
         setRoundCounter(nextRound);

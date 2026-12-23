@@ -332,7 +332,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
         aria-label="The two practice modes"
       >
         <div className="rounded-2xl bg-[#0F4C45] text-white p-5 space-y-2">
-          <h2 className="font-display text-base font-bold">CD Exam Mock Test</h2>
+          <h2 className="font-display text-base font-bold">CD Exam Mock Test (Computer-Delivered)</h2>
           <p className="text-xs sm:text-sm text-[#EEF3F1]/85 leading-relaxed">
             Strict, like test day: timed, audio plays once, no transcript, captions, or
             explanations until you finish.

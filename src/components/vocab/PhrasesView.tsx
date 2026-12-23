@@ -226,7 +226,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
       const mastered = items.filter((i) => i.mastered).length;
       return {
         id: obj.id,
-        title: obj.id === 'All' ? 'All Discourse Phrases' : obj.id,
+        title: obj.id === 'All' ? 'All vocabulary-bank phrases' : obj.id,
         description: obj.description,
         iconKey: obj.iconKey,
         primaryCountLabel: plural(items.length, 'phrase'),
@@ -274,8 +274,8 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
     return (
       <div className="w-full space-y-5">
         <LexicalTopicPackGrid
-          heading="Discourse & Phrase Packs"
-          subtitle="Choose an IELTS communication pack to master high-band opinion starters, examples, and comparisons."
+          heading="Vocabulary phrase bank"
+          subtitle="The Vocabulary phrase bank — a larger set than the Useful phrase packs in Learn, so its count is higher. Pick a pack to practise."
           packs={packs}
           searchQuery={packSearchQuery}
           onSearchChange={setPackSearchQuery}
@@ -284,7 +284,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
             setSelectedObjective('All');
             setHasOpenedPack(true);
           }}
-          browseAllLabel={`Browse All (${phrases.length})`}
+          browseAllLabel={`Browse all ${phrases.length} vocabulary-bank phrases`}
           onStartPack={(pack) => {
             setSelectedObjective(pack.id);
             setHasOpenedPack(true);
@@ -308,7 +308,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
           className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>All Phrase Packs</span>
+          <span>All vocabulary phrase bank packs</span>
         </button>
 
         <div className="flex flex-wrap items-center gap-3">

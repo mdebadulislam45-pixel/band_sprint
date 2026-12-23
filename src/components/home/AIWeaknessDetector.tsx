@@ -38,7 +38,7 @@ const IELTS_TRAPS: TrapItem[] = [
     bandImpact: 'Common Band 6.5 → 7.5 blocker',
     remedy:
       'FALSE requires a direct contradiction in the passage. If the author never confirms or refutes the claim, choose NOT GIVEN.',
-    drillTitle: 'Practice Reading TFNG'
+    drillTitle: 'Practice Reading True/False/Not Given'
   },
   {
     id: 'listening_distractor_trap',

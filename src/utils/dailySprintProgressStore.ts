@@ -42,17 +42,32 @@ const getSprintKey = () => getUserScopedKey('bandsprint_bangla_pomodoro_sprint_v
 export const DAILY_SPRINT_SAVED_EVENT = 'bandsprint_daily_sprint_saved';
 export const DAILY_SPRINT_SYNCED_EVENT = 'bandsprint_daily_sprint_synced';
 
-export function getTodayDateKey(): string {
-  return new Date().toISOString().slice(0, 10);
+/** Local YYYY-MM-DD — the sprint day belongs to the learner's timezone
+ *  (Asia/Dhaka), not UTC, so it rolls over at local midnight. */
+export function getTodayDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Pre-migration keys were UTC dates; a stored key equal to today's UTC
+ *  date is the same sitting day and must not roll over / be discarded. */
+export function legacyUtcDateKey(date: Date = new Date()): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function isTodayDateKey(dateKey: string | null | undefined): boolean {
+  return dateKey === getTodayDateKey() || dateKey === legacyUtcDateKey();
 }
 
 export function addDaysToDateKey(dateKey: string, days: number): string {
-  const base = new Date(`${dateKey}T00:00:00Z`);
+  const base = new Date(`${dateKey}T12:00:00`);
   if (Number.isNaN(base.getTime())) {
     return getTodayDateKey();
   }
-  base.setUTCDate(base.getUTCDate() + days);
-  return base.toISOString().slice(0, 10);
+  base.setDate(base.getDate() + days);
+  return getTodayDateKey(base);
 }
 
 function sanitizeIdArray(raw: unknown, maxLen: number): string[] {
@@ -113,8 +128,8 @@ function sanitizeLastExamSummary(raw: unknown): DailyMasteryExamCompactSummary |
   const dateKey =
     typeof r.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.dateKey)
       ? r.dateKey
-      : typeof r.completedAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(r.completedAt)
-      ? r.completedAt.slice(0, 10)
+      : typeof r.completedAt === 'string' && !Number.isNaN(Date.parse(r.completedAt))
+      ? getTodayDateKey(new Date(r.completedAt))
       : getTodayDateKey();
   const totalQuestions =
     typeof r.totalQuestions === 'number' && Number.isFinite(r.totalQuestions) && r.totalQuestions > 0
@@ -190,10 +205,14 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
   }
 
   const rawExam = sanitizeLastExamSummary(r.lastExamSummary);
-  const examForToday = rawExam && rawExam.dateKey === todayKey ? rawExam : null;
+  // Migration-safe: a summary stamped with the legacy UTC key for today is
+  // still today's; re-key it to the local date.
+  const examForToday =
+    rawExam && isTodayDateKey(rawExam.dateKey) ? { ...rawExam, dateKey: todayKey } : null;
 
-  // Daily counters roll over automatically on a new date while preserving quotaTier & Spaced-Repetition queue
-  if (storedDateKey !== todayKey) {
+  // Daily counters roll over automatically on a new date while preserving quotaTier & Spaced-Repetition queue.
+  // A stored legacy UTC key for today is the same day — keep, don't roll over.
+  if (!isTodayDateKey(storedDateKey)) {
     return {
       ...createDefaultDailySprintProgress(quotaTier),
       reviewQueueIds,

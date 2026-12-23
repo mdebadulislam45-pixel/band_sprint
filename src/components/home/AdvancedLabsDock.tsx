@@ -33,9 +33,9 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
   const tools: LabTool[] = [
     {
       id: 'cdielts',
-      name: 'CD-IELTS Exam Simulator',
+      name: 'CD Exam Mock simulator (Computer-Delivered)',
       category: 'Computer-Delivered',
-      description: 'Official test screen with real highlight, notepad and question navigation',
+      description: 'Exam-style test screen with highlight, notepad and question navigation (not official IELTS software)',
       icon: Monitor,
       route: 'cdielts',
       variant: 'blue'

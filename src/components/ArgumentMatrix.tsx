@@ -126,10 +126,10 @@ export const ArgumentMatrix: React.FC<ArgumentMatrixProps> = ({ onTransferToMock
             <Sparkles className="w-3.5 h-3.5" /> Practice Argument Generation Engine
           </div>
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-            Module 8: Task 2 Essay Argument Generator (PESTLE Engine)
+            Module 8: Task 2 Essay Argument Generator — idea lenses (PESTLE)
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
-            Never stare at a blank page. Deconstruct challenging Task 2 essay prompts through 6 macro-environmental lenses.
+            Never stare at a blank page. PESTLE means six idea lenses: Political, Economic, Social, Technological, Legal and Environmental.
           </p>
         </div>
 
@@ -241,7 +241,7 @@ export const ArgumentMatrix: React.FC<ArgumentMatrixProps> = ({ onTransferToMock
             </div>
 
             <div className="p-4 rounded-2xl bg-purple-50/60 border border-purple-200">
-              <span className="text-[11px] font-bold text-purple-800 uppercase block mb-1.5">Academic Collocations (LR Booster):</span>
+              <span className="text-[11px] font-bold text-purple-800 uppercase block mb-1.5">Academic collocations (vocabulary / Lexical Resource booster):</span>
               <div className="flex flex-wrap gap-2">
                 {activeLensData.collocations.map((c, idx) => (
                   <span key={idx} className="text-xs px-2.5 py-1 rounded-lg bg-white border border-purple-200 text-purple-900 font-medium">

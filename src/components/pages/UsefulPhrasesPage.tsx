@@ -156,7 +156,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
             : resolveLexicalTopicMeta(cat);
         return {
           id: cat,
-          title: cat === 'All' ? 'All Useful Phrases' : cat,
+          title: cat === 'All' ? 'All useful phrase packs' : cat,
           description: meta.description,
           iconKey: meta.iconKey,
           primaryCountLabel: plural(items.length, 'phrase'),
@@ -224,11 +224,11 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>{isPackBrowserView ? 'Learn' : 'All Phrase Packs'}</span>
+          <span>{isPackBrowserView ? 'Learn' : 'All useful phrase packs'}</span>
         </button>
 
         <div className="text-right">
-          <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">USEFUL PHRASES</div>
+          <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">USEFUL PHRASE PACKS</div>
           <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">
             {isPackBrowserView ? `${plural(combinedPhrases.length, 'phrase')} · ${plural(packs.length, 'pack')}` : `${filteredPhrases.length} Items`}
           </div>
@@ -245,16 +245,16 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           <span className="text-blue-200">🇬🇧 British Pronunciation</span>
         </div>
         <h1 className="font-display text-xl sm:text-2xl font-bold text-white">
-          IELTS Useful Phrases Lab
+          Useful phrase packs
         </h1>
         <p className="text-xs sm:text-sm text-blue-100/90 mt-1 max-w-xl">
-          High-yield connective phrases, opinion expressions, discourse markers, and natural discussion openers for Speaking and Writing.
+          Connective phrases and discussion openers for Speaking and Writing. This is the Useful phrase packs set — different from the larger Vocabulary phrase bank in Vocabulary, so the counts differ.
         </p>
       </div>
 
       {isPackBrowserView ? (
         <LexicalTopicPackGrid
-          heading="Choose a Phrase Pack"
+          heading="Choose a useful phrase pack"
           subtitle="Pick a Speaking or Essay discourse pack and click Start to explore examples and Bangla nuances."
           packs={packs}
           searchQuery={packSearchQuery}

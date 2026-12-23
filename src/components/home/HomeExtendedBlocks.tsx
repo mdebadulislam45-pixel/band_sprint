@@ -195,7 +195,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         name: 'Reading',
         icon: BookOpen,
         path: reading.route,
-        desc: 'Split-screen passages & TFNG',
+        desc: 'Split-screen passages & True/False/Not Given',
         band: reading.band,
         source: reading.source,
         isWeakest: reading.isWeakest

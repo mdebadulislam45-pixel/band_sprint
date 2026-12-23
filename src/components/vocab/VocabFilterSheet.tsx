@@ -57,7 +57,7 @@ export const VocabFilterSheet: React.FC<VocabFilterSheetProps> = ({
         {[
           { id: 'all' as const, label: 'All Items', icon: Layers },
           { id: 'word' as const, label: 'Words', icon: BookOpen },
-          { id: 'phrase' as const, label: 'Phrases', icon: Sparkles },
+          { id: 'phrase' as const, label: 'Phrase bank', icon: Sparkles },
           { id: 'idiom' as const, label: 'Idioms', icon: Lightbulb }
         ].map((c) => {
           const Icon = c.icon;

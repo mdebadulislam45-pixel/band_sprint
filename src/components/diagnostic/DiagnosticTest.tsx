@@ -21,7 +21,11 @@ import {
 import { generatePersonalizedStudyPlan } from '../../services/aiStudyPlanService';
 import { soundManager } from '../../utils/audioEffects';
 import { analyzeTextQualitySignals, roundOfficialIELTSBand } from '../../utils/scoringIntegrity';
-import { saveDiagnosticResult } from '../../services/diagnosticResultStore';
+import {
+  deriveDiagnosticSpeaking,
+  saveDiagnosticResult,
+  type SpeakingRatingKey
+} from '../../services/diagnosticResultStore';
 import { getSavedExamDate, setSavedExamDate } from '../../services/examDateStore';
 import type {
   DiagnosticResult,
@@ -246,6 +250,8 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
   const [writingText, setWritingText] = useState('');
   const [listeningPlayed, setListeningPlayed] = useState(false);
   const [speakingRatings, setSpeakingRatings] = useState({ fluency: 3, vocabulary: 3, grammar: 3, pronunciation: 3 });
+  // Only sliders actually moved are self-rating evidence; defaults are not.
+  const [speakingTouched, setSpeakingTouched] = useState<SpeakingRatingKey[]>([]);
   const [speakingRecorded, setSpeakingRecorded] = useState(false);
   const [recording, setRecording] = useState(false);
   const [micError, setMicError] = useState('');
@@ -319,17 +325,23 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
   const finishDiagnostic = () => {
     const listeningBand = rawToBand(listeningCorrect, LISTENING_QS.length);
     const readingBand = rawToBand(readingCorrect, READING_QS.length);
-    const speakingAvg = (speakingRatings.fluency + speakingRatings.vocabulary + speakingRatings.grammar + speakingRatings.pronunciation) / 4;
-    const speakingBand = roundHalf(3.0 + (speakingAvg - 1) * 1.125);
+    const speaking = deriveDiagnosticSpeaking(speakingRatings, speakingTouched);
+    // 0 = not evidenced (untouched sliders); excluded from overall/weakest.
+    const speakingBand = speaking.band ?? 0;
+    const evidenced: Array<[DiagnosticSkill, number]> = [
+      ['listening', listeningBand],
+      ['reading', readingBand],
+      ...(writingScore.band > 0 ? [['writing', writingScore.band] as [DiagnosticSkill, number]] : []),
+      ...(speaking.band !== null ? [['speaking', speaking.band] as [DiagnosticSkill, number]] : []),
+    ];
     const scores = {
       listening: listeningBand,
       reading: readingBand,
       writing: writingScore.band,
       speaking: speakingBand,
-      overall: roundHalf((listeningBand + readingBand + writingScore.band + speakingBand) / 4),
+      overall: roundHalf(evidenced.reduce((sum, [, b]) => sum + b, 0) / evidenced.length),
     };
-    const weakest = (Object.keys(scores).filter((k) => k !== 'overall') as DiagnosticSkill[])
-      .sort((a, b) => scores[a] - scores[b])[0];
+    const weakest = [...evidenced].sort((a, b) => a[1] - b[1])[0][0];
     const res: DiagnosticResult = {
       id: `diag_${Date.now()}`,
       createdAt: Date.now(),
@@ -342,6 +354,13 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
       weakest,
       writingWords: writingScore.words,
       speakingRecorded,
+      speakingSelfRated: speaking.selfRated,
+      speakingRatingsTouched: speaking.touchedKeys,
+      elapsedSeconds: Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)),
+      attemptedCount:
+        Object.keys(listeningAnswers).length +
+        Object.keys(readingAnswers).length +
+        (writingScore.words > 0 ? 1 : 0),
     };
     saveDiagnosticResult(res);
     if (examDate) {
@@ -539,7 +558,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
             {([['fluency', 'Fluency — I spoke without long pauses'], ['vocabulary', 'Vocabulary — I used a range of words'], ['grammar', 'Grammar — my sentences were mostly correct'], ['pronunciation', 'Pronunciation — I was easy to understand']] as const).map(([key, label]) => (
               <div key={key}>
                 <div className="flex justify-between text-sm font-semibold text-slate-700 dark:text-slate-200"><span>{label}</span><span>{speakingRatings[key]} / 5</span></div>
-                <input type="range" min={1} max={5} step={1} value={speakingRatings[key]} onChange={(e) => setSpeakingRatings((p) => ({ ...p, [key]: Number(e.target.value) }))} className="w-full accent-[#0F4C45]" />
+                <input type="range" min={1} max={5} step={1} value={speakingRatings[key]} onChange={(e) => { setSpeakingRatings((p) => ({ ...p, [key]: Number(e.target.value) })); setSpeakingTouched((p) => (p.includes(key) ? p : [...p, key])); }} className="w-full accent-[#0F4C45]" />
               </div>
             ))}
           </div>
@@ -558,7 +577,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
               Target Band {result.targetBand.toFixed(1)} · gap {Math.max(0, result.targetBand - result.scores.overall).toFixed(1)} band{result.targetBand - result.scores.overall > 1 ? 's' : ''} · weakest skill: <strong>{SKILL_LABEL[result.weakest]}</strong>
             </p>
             <p className="text-xs text-slate-500 mt-2">
-              Listening {listeningCorrect}/5 correct · Reading {readingCorrect}/5 correct · Writing {result.writingWords} words (heuristic estimate) · Speaking: Self-Estimated{result.speakingRecorded ? ' (audio recorded locally, not AI-scored)' : ' (self-rated only)'}
+              Listening {listeningCorrect}/5 correct · Reading {readingCorrect}/5 correct · Writing {result.writingWords} words (heuristic estimate) · Speaking: {result.speakingSelfRated ? `Self-Estimated${result.speakingRecorded ? ' (audio recorded locally, not AI-scored)' : ' (self-rated only)'}` : 'not self-rated — move the sliders to rate yourself'}
             </p>
           </div>
 
@@ -568,10 +587,10 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-sm text-slate-900 dark:text-white">
                     {SKILL_LABEL[skill]}
-                    {skill === 'speaking' ? ' (Self-Rated)' : ''}
+                    {skill === 'speaking' && result.speakingSelfRated ? ' (Self-Rated)' : ''}
                     {result.weakest === skill ? ' · focus here' : ''}
                   </span>
-                  <span className="font-black text-lg text-[#0F4C45] dark:text-[#F4A62A]">Band {result.scores[skill].toFixed(1)}</span>
+                  <span className="font-black text-lg text-[#0F4C45] dark:text-[#F4A62A]">{skill === 'speaking' && !result.speakingSelfRated ? 'Not self-rated' : `Band ${result.scores[skill].toFixed(1)}`}</span>
                 </div>
                 <div className="h-2 bg-slate-200 dark:bg-white/10 rounded-full mt-2 overflow-hidden">
                   <div className="h-full bg-[#0F4C45] rounded-full" style={{ width: `${(result.scores[skill] / 9) * 100}%` }} />
@@ -591,7 +610,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
           <button type="button" disabled={buildingPlan || planBuilt} onClick={buildPlan} className="w-full min-h-[56px] px-6 py-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
             <Sparkles className="w-5 h-5" /> {buildingPlan ? 'Building your plan…' : planBuilt ? 'Plan built — opening it…' : `Build my ${result.examDate ? '' : ''}study plan for Band ${result.targetBand.toFixed(1)}`}
           </button>
-          <button type="button" onClick={() => { setResult(null); setListeningAnswers({}); setReadingAnswers({}); setWritingText(''); setSpeakingRecorded(false); goTo('setup'); }} className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-slate-100 dark:bg-white/10 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200">
+          <button type="button" onClick={() => { setResult(null); setListeningAnswers({}); setReadingAnswers({}); setWritingText(''); setSpeakingRecorded(false); setSpeakingTouched([]); setSpeakingRatings({ fluency: 3, vocabulary: 3, grammar: 3, pronunciation: 3 }); startedAtRef.current = Date.now(); goTo('setup'); }} className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-slate-100 dark:bg-white/10 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200">
             <RotateCcw className="w-4 h-4" /> Retake diagnostic
           </button>
           <p className="text-xs text-center text-slate-500">Scores are estimates from this short diagnostic, not official IELTS results. Your plan is saved on this device.</p>

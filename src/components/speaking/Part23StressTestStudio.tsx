@@ -22,7 +22,7 @@ import {
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { askBarnabyCompanion } from '../../services/geminiService';
 import { soundManager } from '../../utils/audioEffects';
-import { recordActivity } from '../../services/streakService';
+import { recordCompletionActivity } from '../../services/streakService';
 import { mapSpeechRecognitionError } from '../../utils/speakingRecorder';
 
 interface CueCardTopic {
@@ -120,6 +120,8 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
   const [isListeningMic, setIsListeningMic] = useState(false);
 
   const recognitionRef = useRef<any>(null);
+  // Stable per-session id so completion XP is idempotent on retry/re-render.
+  const sessionIdRef = useRef(`part23_${Date.now()}`);
   const topic = STRESS_TEST_TOPICS[topicIdx];
 
   const pickVoiceForRound = (mode: OfficialIELTSAccent | 'Surprise') => {
@@ -325,7 +327,14 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
     if (part3Step + 1 >= 3) {
       setPhase('complete');
       setFinalSummary(feedback);
-      recordActivity('mock', 35, `part23_stress_${Date.now()}`, 6);
+      // Practice (not a CD mock): XP for the 3 attempted turns, no invented
+      // minutes — elapsed time is not measured in this flow.
+      recordCompletionActivity({
+        source: 'practice',
+        completionId: sessionIdRef.current,
+        xp: 35,
+        attemptedCount: updatedTurns.length
+      });
       soundManager.playSuccess();
       onShowToast('Part 2/3 Stress-Test complete! +35 XP logged.');
     } else {
@@ -406,6 +415,7 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
               type="button"
               onClick={() => {
                 setTopicIdx(i);
+                sessionIdRef.current = `part23_${Date.now()}`;
                 setPhase('ready');
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${

@@ -107,7 +107,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     (!normDiagnostic || (agg.overall.latestTimestamp ?? 0) >= normDiagnostic.createdAt)
       ? 'Full Mock Band'
       : normDiagnostic !== null
-      ? 'Diagnostic Est.'
+      ? 'Diagnostic estimate — not an evaluated score'
       : 'Overall Band';
 
   const skillBands = derivedBands.skillBands;

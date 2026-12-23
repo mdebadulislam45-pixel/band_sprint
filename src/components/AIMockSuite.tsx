@@ -1120,7 +1120,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
             <div className="text-xs text-[#566664] dark:text-slate-400">
               <span className="text-[#0F4C45] dark:text-[#6EE7B7] font-semibold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#F4A62A]" />
-                4-Criteria Diagnostic Engine (TR/TA · CC · LR · GRA) · Auto-synced
+                4 writing criteria: Task Response/Achievement · Coherence & Cohesion · Lexical Resource (vocabulary) · Grammatical Range & Accuracy
               </span>
             </div>
 
@@ -1315,7 +1315,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase text-slate-500">TR / TA</span>
+                    <span className="text-xs font-bold uppercase text-slate-500">Task Response / Achievement (TR/TA)</span>
                     <span className="font-mono text-lg font-black text-blue-700">{formatNullableBand(evaluation.trScore)}</span>
                   </div>
                   <h5 className="font-bold text-slate-900 text-sm">Task Response</h5>
@@ -1324,7 +1324,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
 
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase text-slate-500">CC</span>
+                    <span className="text-xs font-bold uppercase text-slate-500">Coherence &amp; Cohesion (CC)</span>
                     <span className="font-mono text-lg font-black text-blue-700">{formatNullableBand(evaluation.ccScore)}</span>
                   </div>
                   <h5 className="font-bold text-slate-900 text-sm">Coherence &amp; Cohesion</h5>
@@ -1333,7 +1333,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
 
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase text-slate-500">LR</span>
+                    <span className="text-xs font-bold uppercase text-slate-500">Lexical Resource — vocabulary (LR)</span>
                     <span className="font-mono text-lg font-black text-blue-700">{formatNullableBand(evaluation.lrScore)}</span>
                   </div>
                   <h5 className="font-bold text-slate-900 text-sm">Lexical Resource</h5>
@@ -1342,7 +1342,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
 
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase text-slate-500">GRA</span>
+                    <span className="text-xs font-bold uppercase text-slate-500">Grammar range &amp; accuracy (GRA)</span>
                     <span className="font-mono text-lg font-black text-blue-700">{formatNullableBand(evaluation.graScore)}</span>
                   </div>
                   <h5 className="font-bold text-slate-900 text-sm">Grammatical Accuracy</h5>

@@ -1,3 +1,5 @@
+import { recordCompletionActivity, XP_VOCAB_WORD } from '../services/streakService';
+
 export const VOCAB_PROGRESS_KEY = 'bandsprint_vocab_progress_v1';
 export const VOCAB_PROGRESS_SAVED_EVENT = 'bandsprint_vocab_progress_saved';
 export const VOCAB_PROGRESS_SYNCED_EVENT = 'bandsprint_vocab_progress_synced';
@@ -178,6 +180,36 @@ export function saveVocabProgress(
         }
       }
     } catch {}
+  }
+
+  // Newly mastered items log vocab XP into the single activity record —
+  // once ever per item (toggle off/on cannot farm it), never on a cloud
+  // restore (skipCloud), and with no invented minutes.
+  if (!options?.skipCloud) {
+    try {
+      const newlyMastered = merged.masteredVocabIds.filter(
+        (id) => !current.masteredVocabIds.includes(id)
+      );
+      const newlyC1 = merged.c1MasteredIds.filter((id) => !current.c1MasteredIds.includes(id));
+      for (const id of newlyMastered) {
+        recordCompletionActivity({
+          source: 'vocab',
+          completionId: `mastered:${id}`,
+          xp: XP_VOCAB_WORD,
+          attemptedCount: 1
+        });
+      }
+      for (const id of newlyC1) {
+        recordCompletionActivity({
+          source: 'vocab',
+          completionId: `c1_mastered:${id}`,
+          xp: XP_VOCAB_WORD,
+          attemptedCount: 1
+        });
+      }
+    } catch {
+      // Activity logging must never block saving vocab progress.
+    }
   }
 
   if (typeof window !== 'undefined') {

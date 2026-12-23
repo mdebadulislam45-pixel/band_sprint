@@ -685,7 +685,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      className="fixed inset-0 z-[45] flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-label="Ask Barnaby IELTS Tutor Drawer"

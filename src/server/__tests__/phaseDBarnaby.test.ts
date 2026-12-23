@@ -207,7 +207,7 @@ describe('Phase D — Barnaby parking avoids controls', () => {
       floating,
       /if \(\n\s+isDragging \|\|\n\s+hasManualDropHoldRef\.current \|\|/
     );
-    assert.match(floating, /findClearParkPosition/);
+    assert.match(floating, /pickSafeParkSpot/); // Wave4 strict safe parking
     assert.match(floating, /orientationchange/);
     assert.match(floating, /visualViewport/);
   });

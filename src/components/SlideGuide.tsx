@@ -59,7 +59,7 @@ export const SlideGuide: React.FC<SlideGuideProps> = ({ onNavigate }) => {
               [
                 'Global Test Framework & Timings',
                 'Listening Structure & Self-Correction Traps',
-                'Reading 3-Passage Strategy & TFNG Decision Tree',
+                'Reading 3-Passage Strategy & True/False/Not Given Decision Tree',
                 'Writing Task 1 & 2 Blueprint & Rubric',
                 'Speaking 3-Part Architecture & Monologue Prep'
               ][currentSlide]
@@ -242,7 +242,7 @@ export const SlideGuide: React.FC<SlideGuideProps> = ({ onNavigate }) => {
             <div>
               <span className="text-xs font-bold text-emerald-700 uppercase tracking-widest">Reading Masterclass</span>
               <h3 className="text-2xl font-extrabold text-slate-900 mt-1">
-                The Definitive TFNG Decision Tree
+                True / False / Not Given (TFNG) decision tree
               </h3>
               <p className="text-sm text-slate-600 mt-1">
                 Stop guessing. Follow the mathematical logic path for True, False, and Not Given.

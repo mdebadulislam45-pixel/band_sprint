@@ -182,8 +182,13 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
   );
 
   const historyAgg = useMemo(
-    () => aggregateExamHistory(examHistory, { dateRange }),
-    [examHistory, dateRange]
+    () =>
+      aggregateExamHistory(examHistory, {
+        dateRange,
+        format: selectedFormat,
+        intendedFormat
+      }),
+    [examHistory, dateRange, selectedFormat, intendedFormat]
   );
 
   // Same SSOT as Home/Progress: diagnostic baseline is shown as a labelled
@@ -435,7 +440,7 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
 
       {derivedBands.overallBand !== null && derivedBands.evaluated.overallLatest === null && (
         <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-xl px-4 py-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
-          Diagnostic baseline <strong>Band {derivedBands.overallBand.toFixed(1)}</strong> (estimate
+          Diagnostic estimate <strong>Band {derivedBands.overallBand.toFixed(1)}</strong> — not an evaluated score (estimate
           {derivedBands.basisLabel ? ` · ${derivedBands.basisLabel}` : ''}) — the same estimate Home
           shows. No evaluated sessions yet, so the evaluated stats below are empty until you complete
           a scored practice or mock.
@@ -472,7 +477,7 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
                   showTrendDelta ? ' (same-skill trend)' : ' · Need 2+ same-skill scores for trend'
                 }`
               : derivedBands.overallBand !== null
-                ? 'No evaluated score yet — diagnostic estimate above'
+                ? 'No evaluated score yet — diagnostic estimate above is not an evaluated score'
                 : 'Not assessed'}
           </span>
         </div>

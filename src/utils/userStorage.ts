@@ -1,6 +1,7 @@
 import { UserProfile, UserProgress, ExamHistoryRecord } from '../types';
 import { trackLogin } from '../services/analyticsService';
 import { recordLabScoreAndCheckPersonalBest } from './barnabyPerformanceFlair';
+import { recordCompletionActivity, XP_MOCK, XP_PRACTICE } from '../services/streakService';
 
 export const ACTIVE_USER_KEY = 'ielts_active_user_id_v1';
 export const USERS_DIR_KEY = 'ielts_users_directory_v1';
@@ -1259,6 +1260,18 @@ export function recordExamAttempt(
     ...record,
     id: examId,
     timestamp: Date.now(),
+    format:
+      record.format === 'Academic' || record.format === 'General Training'
+        ? record.format
+        : user.progress.intendedFormat === 'General Training'
+          ? 'General Training'
+          : 'Academic',
+    elapsedSeconds:
+      typeof record.elapsedSeconds === 'number' &&
+      Number.isFinite(record.elapsedSeconds) &&
+      record.elapsedSeconds > 0
+        ? Math.floor(record.elapsedSeconds)
+        : undefined,
     overallBand: sanitizedOverall,
     listeningBand: sanitizedListening,
     readingBand: sanitizedReading,
@@ -1297,6 +1310,30 @@ export function recordExamAttempt(
   }
 
   saveUser(user);
+
+  // Log the completion into the single activity record (streak/XP/minutes).
+  // CD mock and single-skill practice stay labelled separately; minutes only
+  // from measured elapsed time, XP only with attempted evidence, and the
+  // exam id makes retries/re-renders idempotent.
+  try {
+    const isMock =
+      newRecord.examType === 'full_mock' ||
+      newRecord.examType === 'incomplete_mock' ||
+      newRecord.examType === 'partial_lrw';
+    const attemptedCount =
+      (typeof newRecord.totalQuestions === 'number' && newRecord.totalQuestions > 0
+        ? newRecord.totalQuestions
+        : 0) + ((newRecord.wordCount || 0) > 0 ? 1 : 0);
+    recordCompletionActivity({
+      source: isMock ? 'mock' : 'practice',
+      completionId: examId,
+      xp: isFullMockExamRecord(newRecord) ? XP_MOCK : XP_PRACTICE,
+      elapsedSeconds: newRecord.elapsedSeconds,
+      attemptedCount
+    });
+  } catch {
+    // Activity logging must never block saving the attempt itself.
+  }
 
   if (typeof window !== 'undefined') {
     if (isFullMockExamRecord(newRecord) && typeof newRecord.overallBand === 'number' && newRecord.overallBand > 0) {

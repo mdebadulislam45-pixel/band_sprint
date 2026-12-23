@@ -36,6 +36,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { soundManager } from '../utils/audioEffects';
+import { greetingFirstName } from '../utils/copyLabels';
 import { exportScorecardPdf } from '../utils/pdfExport';
 import { speakBritish, stopSpeech, audioService } from '../utils/britishVoice';
 import { ieltsAudioEngine } from '../services/IELTSAudioEngine';
@@ -181,7 +182,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     const active = getActiveUser();
     return {
       fullName: active?.name || '',
-      preferredName: active?.name ? active.name.split(' ')[0] : '',
+      preferredName: greetingFirstName(active?.name),
       origin: active?.progress?.targetCountry ? 'International Candidate' : '',
       idDocument: 'Passport / National Identity Card',
       isVerified: false
@@ -472,15 +473,15 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                 ...saved.candidateIdentity,
                 fullName: activeUser?.name || saved.candidateIdentity.fullName || '',
                 preferredName:
-                  (activeUser?.name ? activeUser.name.split(' ')[0] : '') ||
-                  saved.candidateIdentity.preferredName ||
+                  greetingFirstName(activeUser?.name) ||
+                  greetingFirstName(saved.candidateIdentity.preferredName) ||
                   ''
               });
             } else if (activeUser?.name) {
               setCandidateIdentity((prev) => ({
                 ...prev,
                 fullName: activeUser.name,
-                preferredName: activeUser.name.split(' ')[0]
+                preferredName: greetingFirstName(activeUser.name)
               }));
             }
             setPrepSecondsLeft(saved.prepSecondsLeft ?? 60);
@@ -1036,7 +1037,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
         const cleaned = spoken.replace(/^(my name is|i am|this is|it's|it is)\s+/i, '').trim();
         updated.fullName = cleaned || spoken;
         if (!updated.preferredName) {
-          updated.preferredName = (cleaned || spoken).split(' ')[0];
+          updated.preferredName = greetingFirstName(cleaned || spoken);
         }
       } else if (idCheckStep === 1 && spoken) {
         const cleaned = spoken.replace(/^(you can call me|please call me|call me|my friends call me)\s+/i, '').trim();

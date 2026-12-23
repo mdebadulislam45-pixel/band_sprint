@@ -148,6 +148,10 @@ export interface ExamHistoryRecord {
   speakingPronunciationObservable?: boolean;
   incompleteSkills?: Array<'listening' | 'reading' | 'writing' | 'speaking'>;
   writingTasksCompleted?: number;
+  /** IELTS format this attempt was taken in (stamped at record time). */
+  format?: 'Academic' | 'General Training';
+  /** Actual measured elapsed seconds, when the flow timed the attempt. */
+  elapsedSeconds?: number;
 }
 
 export interface UserProgress {

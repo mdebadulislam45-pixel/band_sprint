@@ -4,7 +4,7 @@ import { aggregateExamHistory, IeltsSkillKey, validateOptionalHalfBand } from '.
 import { roundOfficialIELTSBand } from './scoringIntegrity';
 
 export const SCORE_PREDICTOR_DISCLAIMER =
-  'Estimate only based on your recent test performance — not a guaranteed IELTS result.';
+  'Diagnostic estimate — not an evaluated score, and not a guaranteed IELTS result.';
 
 export interface SkillDrillRecommendation {
   label: string;
@@ -107,7 +107,11 @@ export function normalizeCompletedDiagnosticScores(
     listening: validateOptionalHalfBand(diagnostic.scores.listening, 0.5),
     reading: validateOptionalHalfBand(diagnostic.scores.reading, 0.5),
     writing: validateOptionalHalfBand(diagnostic.scores.writing, 1.0),
-    speaking: validateOptionalHalfBand(diagnostic.scores.speaking, 1.0)
+    // Untouched speaking sliders are not a self-rated baseline.
+    speaking:
+      diagnostic.speakingSelfRated === false
+        ? null
+        : validateOptionalHalfBand(diagnostic.scores.speaking, 1.0)
   };
   const evidencedSkills = (Object.keys(scores) as DiagnosticSkill[]).filter(
     (k) => scores[k] !== null

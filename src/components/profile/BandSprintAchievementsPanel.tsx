@@ -535,7 +535,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
                       <div className="flex items-center justify-between text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
                         <span>
                           {badge.unit === 'Band' && !badge.hasEvidence
-                            ? 'No evaluated score yet'
+                            ? 'No evaluated score yet (a diagnostic estimate does not count)'
                             : `${badge.currentValue} / ${badge.milestoneGoal} ${badge.unit}`}
                         </span>
                         <span className="font-semibold text-[#0E1F1E] dark:text-slate-200">

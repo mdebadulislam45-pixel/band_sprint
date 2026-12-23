@@ -38,7 +38,7 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/learn': { path: '/learn', hub: 'learn', title: 'Learn', isHub: true },
   '/learn/daily-sprint': { path: '/learn/daily-sprint', hub: 'learn', subpage: 'daily-sprint', title: 'Daily Sprint', isHub: false },
   '/learn/vocabulary': { path: '/learn/vocabulary', hub: 'learn', subpage: 'vocabulary', title: 'Vocabulary', isHub: false },
-  '/learn/phrases': { path: '/learn/phrases', hub: 'learn', subpage: 'phrases', title: 'Useful Phrases', isHub: false },
+  '/learn/phrases': { path: '/learn/phrases', hub: 'learn', subpage: 'phrases', title: 'Useful phrase packs', isHub: false },
   '/learn/idioms': { path: '/learn/idioms', hub: 'learn', subpage: 'idioms', title: 'Idioms', isHub: false },
   '/learn/collocations': { path: '/learn/collocations', hub: 'learn', subpage: 'collocations', title: 'Academic Collocations', isHub: false },
   '/learn/grammar': { path: '/learn/grammar', hub: 'learn', subpage: 'grammar', title: 'Grammar', isHub: false },
@@ -68,7 +68,7 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/profile': { path: '/profile', hub: 'profile', title: 'Profile', isHub: true },
   '/profile/details': { path: '/profile/details', hub: 'profile', subpage: 'details', title: 'Candidate Profile', isHub: false },
   '/profile/settings': { path: '/profile/settings', hub: 'profile', subpage: 'settings', title: 'App Settings', isHub: false },
-  '/profile/subscription': { path: '/profile/subscription', hub: 'profile', subpage: 'subscription', title: 'Subscription & Billing', isHub: false },
+  '/profile/subscription': { path: '/profile/subscription', hub: 'profile', subpage: 'subscription', title: 'Free Access', isHub: false },
   '/profile/help': { path: '/profile/help', hub: 'profile', subpage: 'help', title: 'Help & Support', isHub: false }
 };
 

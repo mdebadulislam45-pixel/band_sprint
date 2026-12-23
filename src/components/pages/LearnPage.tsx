@@ -93,9 +93,9 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'phrases',
       path: '/learn/phrases',
-      title: 'Useful Phrases',
-      shortName: 'Phrases',
-      description: 'Academic transitions, discourse markers, and cohesive connectors for essays & speaking.',
+      title: 'Useful phrase packs',
+      shortName: 'Phrase packs',
+      description: 'Useful phrase packs for essays & speaking — a separate set from the larger Vocabulary phrase bank.',
       icon: MessageSquareQuote,
       meta: 'Discourse'
     },
@@ -352,7 +352,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
                 <span>5-Min Sprint · 1→3→7d</span>
               </div>
               <span className="font-mono text-xs font-bold text-[#0E1F1E] dark:text-white tabular-nums">
-                {rescueSummary.dueItems.length} due
+                {rescueSummary.dueItems.length} due in Rescue queue
               </span>
             </div>
             <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white group-hover:text-[#0F4C45] dark:group-hover:text-[#F4A62A] transition-colors">
@@ -360,7 +360,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
             </h2>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
               {rescueSummary.dueItems.length > 0
-                ? `${rescueSummary.countsBySource.spelling} spelling traps · ${rescueSummary.countsBySource.reading_listening} Reading/Listening · ${rescueSummary.countsBySource.writing_grammar} Writing fixes due today.`
+                ? `${rescueSummary.countsBySource.spelling} spelling traps · ${rescueSummary.countsBySource.reading_listening} Reading/Listening · ${rescueSummary.countsBySource.writing_grammar} Writing fixes due today. This Rescue queue count is separate from your Mistake Vault count.`
                 : 'Drill your missed Spelling traps, Reading/Listening misses, and Writing grammar fixes on a 1→3→7 day schedule.'}
             </p>
           </div>

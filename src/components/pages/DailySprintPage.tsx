@@ -309,7 +309,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     },
     {
       id: 'review',
-      label: 'Mistake Rescue',
+      label: 'Mistake Rescue queue',
       meta: totalDueReviewCount > 0 ? `${totalDueReviewCount} due` : 'Clear',
       icon: RefreshCw
     },

@@ -20,6 +20,7 @@ import { triggerBarnabyCelebration } from '../../utils/barnabyStateEngine';
 import { recordDailyChallengeComplete } from '../../services/streakService';
 import {
   getTodayDateKey,
+  isTodayDateKey,
   loadDailySprintProgress,
   recordMasteryExamOutcome
 } from '../../utils/dailySprintProgressStore';
@@ -50,13 +51,13 @@ export function loadTodayMasteryExamSummary(): DailyMasteryExamSummary | null {
     const raw = localStorage.getItem(MASTERY_EXAM_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DailyMasteryExamSummary & { dateKey?: string };
-      const todayKey = getTodayDateKey();
-      if (!parsed.dateKey || parsed.dateKey === todayKey) {
+      // Migration-safe: legacy UTC key for today still counts as today.
+      if (!parsed.dateKey || isTodayDateKey(parsed.dateKey)) {
         return parsed;
       }
     }
     const cloudSummary = loadDailySprintProgress().lastExamSummary;
-    if (cloudSummary && cloudSummary.dateKey === getTodayDateKey()) {
+    if (cloudSummary && isTodayDateKey(cloudSummary.dateKey)) {
       return {
         completedAt: cloudSummary.completedAt,
         totalCorrect: cloudSummary.totalCorrect,
@@ -80,7 +81,7 @@ export function loadTodayMasteryExamSummary(): DailyMasteryExamSummary | null {
 export function saveTodayMasteryExamSummary(summary: DailyMasteryExamSummary): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = getTodayDateKey();
     localStorage.setItem(
       MASTERY_EXAM_STORAGE_KEY,
       JSON.stringify({ ...summary, dateKey: todayKey })

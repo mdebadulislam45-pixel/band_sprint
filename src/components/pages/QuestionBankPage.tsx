@@ -224,7 +224,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
       setCloudDrills((prev) => [savedDrill, ...prev.filter((d) => d.id !== savedDrill.id)]);
       soundManager.playSuccess();
       onShowToast(
-        `Blind-Verified drill ready (${savedDrill.qualityScore}/100)! ${
+        `${savedDrill.verificationStatus === 'blind-verified' ? 'Blind-verified' : 'Community-unverified AI-checked'} drill ready (${savedDrill.qualityScore}/100)! ${
           savedDrill._isCloudSynced ? 'Synced to shared Question Bank.' : 'Saved locally.'
         }`
       );
@@ -1295,7 +1295,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                       ) : (
                         <>
                           <Sparkles className="w-4 h-4 text-[#F4A62A]" />
-                          <span>Generate &amp; Blind-Verify Drill</span>
+                          <span>Generate AI-checked drill</span>
                         </>
                       )}
                     </button>

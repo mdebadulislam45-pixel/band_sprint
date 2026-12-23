@@ -11,6 +11,8 @@ export type ActivitySource =
   | 'challenge'
   | 'diagnostic'
   | 'mock'
+  | 'practice'
+  | 'vocab'
   | 'practice_hint_recovery'
   | 'spoken_warmup'
   | 'streak_rescue';
@@ -64,6 +66,10 @@ export const XP_ALL_MISSIONS_BONUS = 20;
 export const XP_DAILY_CHALLENGE = 25;
 export const XP_DIAGNOSTIC = 50;
 export const XP_MOCK = 100;
+/** Single-skill evaluated practice / partial mock completion. */
+export const XP_PRACTICE = 25;
+/** Per newly mastered vocab/idiom item (once ever per item). */
+export const XP_VOCAB_WORD = 2;
 export const XP_HINT_RECOVERY = 15;
 export const XP_SPOKEN_WARMUP = 15;
 export const XP_STREAK_RESCUE = 20;
@@ -418,14 +424,19 @@ export function recordActivity(
   source: ActivitySource,
   xp: number,
   idempotencyKey?: string,
-  minutes: number = 0
+  minutes: number = 0,
+  options?: { onceEver?: boolean }
 ): StreakState {
   const state = getStreakState();
   const today = localDateKey();
 
   if (idempotencyKey) {
-    const awardedToday = state.awarded[today] || [];
-    if (awardedToday.includes(idempotencyKey)) {
+    // Daily keys (challenge, missions) repeat per day; completion keys are
+    // once-ever so a retry/re-render on a later day cannot double-count.
+    const alreadyAwarded = options?.onceEver
+      ? Object.values(state.awarded).some((keys) => Array.isArray(keys) && keys.includes(idempotencyKey))
+      : (state.awarded[today] || []).includes(idempotencyKey);
+    if (alreadyAwarded) {
       return state;
     }
   }
@@ -624,4 +635,52 @@ export function recordHintRecoveryXp(questionKey: string): StreakState {
 
 export function recordSpokenWarmupComplete(): StreakState {
   return recordActivity('spoken_warmup', XP_SPOKEN_WARMUP, 'spoken_warmup_daily', 2);
+}
+
+export interface CompletionActivityInput {
+  source: Extract<ActivitySource, 'mock' | 'practice' | 'diagnostic' | 'vocab'>;
+  /** Stable id of the completed attempt/item — the idempotency key. */
+  completionId: string;
+  xp: number;
+  /** Actual elapsed seconds, when the flow measured it. Unknown = 0 minutes. */
+  elapsedSeconds?: number | null;
+  /** Items/questions actually attempted. No evidence = no XP, no minutes. */
+  attemptedCount?: number | null;
+}
+
+/**
+ * The one writer for mock/diagnostic/vocab/practice completions into the
+ * single activity record deriveActivitySummary reads. Honest by construction:
+ * minutes come only from measured elapsed time (never invented per-source
+ * constants), XP requires attempted evidence, and the source-labelled
+ * completion id is awarded once ever, so re-renders, retries and cloud
+ * restores cannot double-count. Writes only the owner-contained streak key
+ * (bandsprint_streak_v1, D-1 stash list) — no new unscoped storage.
+ */
+export function recordCompletionActivity(
+  input: CompletionActivityInput
+): { recorded: boolean; state: StreakState } {
+  const state = getStreakState();
+  const completionId = typeof input.completionId === 'string' ? input.completionId.trim() : '';
+  const attempted =
+    typeof input.attemptedCount === 'number' && Number.isFinite(input.attemptedCount)
+      ? Math.floor(input.attemptedCount)
+      : 0;
+  const elapsed =
+    typeof input.elapsedSeconds === 'number' && Number.isFinite(input.elapsedSeconds)
+      ? Math.floor(input.elapsedSeconds)
+      : 0;
+  if (!completionId || !(input.xp > 0) || (attempted <= 0 && elapsed <= 0)) {
+    return { recorded: false, state };
+  }
+  const key = `${input.source}:${completionId}`;
+  const already = Object.values(state.awarded).some(
+    (keys) => Array.isArray(keys) && keys.includes(key)
+  );
+  if (already) return { recorded: false, state };
+  const minutes = elapsed > 0 ? Math.min(240, Math.floor(elapsed / 60)) : 0;
+  const next = recordActivity(input.source, Math.floor(input.xp), key, minutes, {
+    onceEver: true
+  });
+  return { recorded: true, state: next };
 }

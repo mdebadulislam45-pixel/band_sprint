@@ -84,6 +84,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
   return (
     <div
       data-testid="floating-barnaby-docked"
+      data-barnaby-overlay="true"
       data-barnaby-mode={isFocusModeActive ? 'focus' : mode}
       data-barnaby-focus-mode={isFocusModeActive ? 'true' : 'false'}
       data-barnaby-sleeping={isFocusModeActive ? 'true' : 'false'}

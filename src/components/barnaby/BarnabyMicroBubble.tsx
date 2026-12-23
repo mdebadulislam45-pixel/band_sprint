@@ -101,12 +101,13 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
     right: anchorPos.x + anchorWidth,
     bottom: anchorPos.y + anchorHeight,
   };
-  // Dismiss button sits at the character's top-right (-top-1 -right-1, 24px).
+  // Hide button sits inside the character container (top-0 right-0, 28px),
+  // so the clamped footprint always contains it fully on-screen.
   const dismissRect = {
-    left: anchorRect.right - 20,
-    top: anchorRect.top - 4,
-    right: anchorRect.right + 4,
-    bottom: anchorRect.top + 20,
+    left: anchorRect.right - 28,
+    top: anchorRect.top,
+    right: anchorRect.right,
+    bottom: anchorRect.top + 28,
   };
 
   // Flip/clamp placement: above/below/left/right, inside the visual viewport

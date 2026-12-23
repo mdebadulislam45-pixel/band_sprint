@@ -13,6 +13,7 @@ import { getCurrentUser, getTopWeakness } from '../utils/userStorage';
 import { loadDiagnosticResult } from './diagnosticResultStore';
 import { getMistakes } from '../utils/vaultStorage';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
+import { greetingFirstName } from '../utils/copyLabels';
 import { enforceBarnabyCompanionConstraints } from './geminiService';
 import type { BarnabyPoseState } from '../utils/getBarnabyState';
 
@@ -475,7 +476,7 @@ export function resolveWeaknessLearnDeck(topWeakness?: string | null): {
  */
 export function buildBarnabyScreenBriefing(input: BarnabyBriefingInput): BarnabyBriefingResult {
   const progression = getBarnabyProgressionSnapshot();
-  const firstName = (input.userName || 'Candidate').trim().split(/\s+/)[0] || 'Candidate';
+  const firstName = greetingFirstName(input.userName) || 'Candidate';
   const targetStr = Number.isFinite(input.targetBand) ? input.targetBand.toFixed(1) : '7.5';
   const cleanWeakness = input.topWeakness?.trim() || getTopWeakness();
   const daysInactive = input.daysInactive ?? 0;

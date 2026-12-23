@@ -799,7 +799,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
                       <BookOpen className="w-4 h-4" />
-                      <span>Reading TFNG Trap Drill</span>
+                      <span>Reading True/False/Not Given trap drill</span>
                     </div>
 
                     <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">

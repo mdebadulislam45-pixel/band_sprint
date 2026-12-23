@@ -38,7 +38,7 @@ const PACING_DATA: Record<PacingModule, { title: string; totalTime: string; rule
   },
   listening: {
     title: 'Listening Protocol',
-    totalTime: '30 Min Audio + 10 Min Transfer (Paper) / 2 Min (CD)',
+    totalTime: '30 Min Audio + 10 Min Transfer (Paper) / 2 Min (Computer-Delivered, CD)',
     quickTimerSec: 10 * 60,
     rules: [
       { phase: 'Pre-Audio Preview Window', recommendedMinutes: '30 - 45 sec/section', tip: 'Underline question anchor keywords before audio starts.' },

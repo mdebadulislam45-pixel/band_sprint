@@ -164,7 +164,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/learn/study-plan') return '30-Day Study Plan';
     if (clean === '/learn/spelling') return 'Spelling';
     if (clean === '/learn/vocabulary') return 'Vocabulary';
-    if (clean === '/learn/phrases') return 'Useful Phrases';
+    if (clean === '/learn/phrases') return 'Useful phrase packs';
     if (clean === '/learn/idioms') return 'Idioms';
     if (clean === '/learn/collocations') return 'Academic Collocations';
     if (clean === '/learn/grammar') return 'Grammar';
@@ -186,7 +186,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/profile') return 'Profile';
     if (clean === '/profile/details') return 'Candidate Details';
     if (clean === '/profile/settings') return 'App Settings';
-    if (clean === '/profile/subscription') return 'Subscription & Billing';
+    if (clean === '/profile/subscription') return 'Free Access';
     if (clean === '/profile/help') return 'Help & Support';
     return 'BandSprint';
   };

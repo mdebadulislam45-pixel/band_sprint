@@ -127,7 +127,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
         {/* Today's Sprint Mini Telemetry Bar */}
         <div className="mt-5 pt-4 border-t border-indigo-800/60 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center sm:text-left">
           <div className="space-y-0.5">
-            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Today's Progress</div>
+            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Today's vocabulary progress</div>
             <div className="text-sm font-black text-white font-mono">
               {todayCompleted} / {todayTarget} completed
             </div>
@@ -154,10 +154,10 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
           </div>
 
           <div className="space-y-0.5">
-            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Daily Streak</div>
+            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Vocabulary streak</div>
             <div className="text-sm font-black text-white flex items-center justify-center sm:justify-start gap-1 font-mono">
               <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span>{streakDays} {streakDays === 1 ? 'day' : 'days'} active</span>
+              <span>{streakDays} {streakDays === 1 ? 'day' : 'days'} · vocabulary only, separate from your main study streak</span>
             </div>
           </div>
         </div>
@@ -171,7 +171,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
           { id: 'savedQuiz' as const, label: 'Saved Vocab Quiz', icon: Bookmark, badge: 'Bangla→En' },
           { id: 'quiz' as const, label: 'C1/C2 Quiz', icon: Award, badge: 'C1/C2' },
           { id: 'idioms' as const, label: 'Idioms', icon: Lightbulb, badge: 'Speaking' },
-          { id: 'phrases' as const, label: 'Phrases', icon: Sparkles, badge: 'Discourse' },
+          { id: 'phrases' as const, label: 'Phrase bank', icon: Sparkles, badge: 'Vocabulary' },
           { id: 'review' as const, label: 'Review & Mastery', icon: RotateCcw, badge: reviewDueCount > 0 ? `${reviewDueCount}` : undefined }
         ].map((tab) => {
           const Icon = tab.icon;
