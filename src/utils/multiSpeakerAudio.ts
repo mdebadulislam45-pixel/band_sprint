@@ -688,7 +688,7 @@ export class MultiSpeakerAudioPlayer {
         // labelled device voice for this turn.
         opts.onVoiceLabel?.(
           this.authRequired
-            ? 'Sign in for studio voices — using your device voice for now.'
+            ? 'Studio voices need a signed-in session — using your device voice for now.'
             : formatAudioVoiceLabel({
                 isConfirmed: true,
                 actualVoice: 'browser-speech-synthesis',

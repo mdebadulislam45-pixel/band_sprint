@@ -2782,11 +2782,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 x: Math.max(8, visualViewport.width - 48),
                 y: Math.max(
                   76,
-                  visualViewport.height - (visualViewport.width < 768 ? 74 : 8) - 40
+                  visualViewport.height - (visualViewport.width < 768 ? 88 : 16) - 44
                 ),
-                size: 40,
-                width: 40,
-                height: 40,
+                size: 44,
+                width: 44,
+                height: 44,
               }}
               bubbleDragOffset={{ dx: 0, dy: 0 }}
               onBubbleDragChange={() => {}}
@@ -2854,7 +2854,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               voiceLabel={activeVoiceLabel}
               anchorPos={{
                 x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 12),
-                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 96 : 12) - getBarnabyFootprint(viewportWidth).height),
+                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 88 : 16) - getBarnabyFootprint(viewportWidth).height),
                 size: getBarnabyCharacterSize(viewportWidth),
                 width: getBarnabyCharacterSize(viewportWidth),
                 height: getBarnabyCharacterSize(viewportWidth),
@@ -2883,7 +2883,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 menuRef={quickMenuRef}
                 anchorPos={{
                 x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 12),
-                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 96 : 12) - getBarnabyFootprint(viewportWidth).height),
+                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 88 : 16) - getBarnabyFootprint(viewportWidth).height),
                 size: getBarnabyCharacterSize(viewportWidth),
                 width: getBarnabyCharacterSize(viewportWidth),
                 height: getBarnabyCharacterSize(viewportWidth),
@@ -2979,13 +2979,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 {
                   right: 'calc(12px + env(safe-area-inset-right, 0px))',
                   bottom:
-                    'calc(var(--barnaby-dock-bottom, 76px) + env(safe-area-inset-bottom, 0px))',
+                    'calc(var(--barnaby-dock-bottom, 88px) + env(safe-area-inset-bottom, 0px))',
                   width: getBarnabyFootprint(viewportWidth).width,
                   height: getBarnabyFootprint(viewportWidth).height,
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed bg-transparent z-30 select-none group [--barnaby-dock-bottom:76px] md:[--barnaby-dock-bottom:12px] ${
+              className={`fixed bg-transparent z-30 select-none group [--barnaby-dock-bottom:88px] md:[--barnaby-dock-bottom:16px] ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >

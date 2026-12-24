@@ -246,7 +246,7 @@ export function promptSignInForTts(owner?: string): void {
         detail: {
           owner: owner || 'practice',
           message:
-            'Studio voice session expired — sign in again for studio voices. Using your device voice for now.'
+            'Studio voices need a signed-in session — using your device voice for now. Sign in if you have not already.'
         }
       })
     );
@@ -279,14 +279,22 @@ export interface FetchTtsOptions {
  * cookie check, generous timeout for cold starts), then retry once.
  * Only a 401 after failed recovery is a real sign-in prompt.
  */
+let recoveryInFlight: Promise<boolean> | null = null;
 async function recoverServerSession(): Promise<boolean> {
-  try {
-    const auth = await import('./authService');
-    const res = await auth.validateCurrentServerSession({ bridgeTimeoutMs: 30_000 });
-    return Boolean(res.serverAuthenticated);
-  } catch {
-    return false;
+  if (!recoveryInFlight) {
+    recoveryInFlight = (async () => {
+      try {
+        const auth = await import('./authService');
+        const res = await auth.validateCurrentServerSession({ bridgeTimeoutMs: 30_000 });
+        return Boolean(res.serverAuthenticated);
+      } catch {
+        return false;
+      } finally {
+        recoveryInFlight = null;
+      }
+    })();
   }
+  return recoveryInFlight;
 }
 
 async function currentBearerToken(options: FetchTtsOptions): Promise<string | null> {

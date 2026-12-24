@@ -22,6 +22,7 @@ import {
 } from '../../utils/dailySprintProgressStore';
 import { triggerBarnabyCelebration } from '../../utils/barnabyStateEngine';
 import { audioManager } from '../../services/AudioManager';
+import { ROADMAP_MILESTONES_PERCENT_LABEL } from '../../utils/studentNumbers';
 
 export const LEARNING_PATH_STORAGE_KEY = 'bandsprint_learning_path_completed_v1';
 export const LEARNING_PATH_UPDATED_EVENT = 'bandsprint_learning_path_updated';
@@ -484,10 +485,11 @@ export const InteractiveLearningPath: React.FC<InteractiveLearningPathProps> = (
 
         <div className="flex items-baseline gap-4 shrink-0 text-right">
           <div>
-            <div className="text-[11px] text-[#566664] dark:text-slate-400">Path Completion</div>
+            <div className="text-[11px] text-[#566664] dark:text-slate-400">Roadmap completion</div>
             <div className="font-mono text-xl font-bold text-[#0F4C45] dark:text-[#6EE7B7] tabular-nums">
               {overallMapPct}%
             </div>
+            <div className="text-[11px] text-[#566664] dark:text-slate-400">{ROADMAP_MILESTONES_PERCENT_LABEL}</div>
           </div>
           <div className="h-7 w-px bg-[#D3DDDA] dark:bg-[#1F8A70]/30" aria-hidden="true" />
           <div>

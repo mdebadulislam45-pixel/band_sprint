@@ -525,7 +525,7 @@ async function playSynthesized(
     if (!lease.isCurrent()) return;
     if (isTtsAuthRequiredError(err)) {
       promptSignInForTts(lease.owner);
-      onFallback('Sign in for studio voices — using your device voice for now.');
+      onFallback('Studio voices need a signed-in session — using your device voice for now.');
       return;
     }
     onFallback();

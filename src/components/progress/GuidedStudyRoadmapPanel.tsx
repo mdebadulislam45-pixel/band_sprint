@@ -14,6 +14,7 @@ import {
   RoadmapTrackDays,
   toggleRoadmapTaskCompleted,
 } from '../../data/studyRoadmapEngine';
+import { ROADMAP_TASKS_PERCENT_LABEL } from '../../utils/studentNumbers';
 
 interface GuidedStudyRoadmapPanelProps {
   currentBand: number | null;
@@ -122,9 +123,9 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs font-mono text-[#566664] dark:text-slate-400 tabular-nums">
           <span>
-            Track Progress: <strong className="text-[#0E1F1E] dark:text-white">{doneInTrack}/{totalTasks}</strong> tasks
+            Roadmap progress: <strong className="text-[#0E1F1E] dark:text-white">{doneInTrack}/{totalTasks}</strong> roadmap tasks
           </span>
-          <span className="font-bold text-[#0F4C45] dark:text-[#6EE7B7]">{pct}%</span>
+          <span className="font-bold text-[#0F4C45] dark:text-[#6EE7B7]">{pct}% {ROADMAP_TASKS_PERCENT_LABEL}</span>
         </div>
         <div className="w-full h-2 rounded-full bg-[#EEF3F1] dark:bg-[#0B1514] overflow-hidden">
           <div

@@ -18,14 +18,35 @@ test('TTS sends Bearer token when present', async () => {
 test('401 with recoverable signed-in session retries once and succeeds (no sign-in error)', async () => {
   let calls = 0;
   const fetchImpl = async () => (++calls === 1 ? unauth() : audioRes());
-  // fetchImpl present normally skips recovery; recoverSession injection forces path via window-less override below
-  const r = await fetchTtsAudio({ text: 'hello', speakerId: 'speaker_04' }, { fetchImpl: fetchImpl as any, recoverSession: async () => true } as any).catch((e) => e);
-  // In Node, recovery is gated on !fetchImpl; assert documented behaviour either way:
-  if (r instanceof Error) {
-    assert.ok(r instanceof TtsAuthRequiredError);
-  } else {
-    assert.equal(calls, 2);
-  }
+  const r = await fetchTtsAudio(
+    { text: 'hello', speakerId: 'speaker_04' },
+    { fetchImpl: fetchImpl as any, recoverSession: async () => true } as any
+  );
+  assert.equal(calls, 2);
+  assert.equal(r.provider, 'gemini-tts');
+});
+
+test('401 with failed recovery throws auth error exactly once (no retry loop)', async () => {
+  let calls = 0;
+  const fetchImpl = async () => { calls++; return unauth(); };
+  await assert.rejects(
+    fetchTtsAudio({ text: 'hi', speakerId: 's' }, { fetchImpl: fetchImpl as any, recoverSession: async () => false } as any),
+    TtsAuthRequiredError
+  );
+  assert.equal(calls, 1);
+});
+
+test('no false session-expired toast; recovery deduped; cookie-first validate', () => {
+  const tts = fs.readFileSync(new URL('../../services/ttsClient.ts', import.meta.url), 'utf8');
+  assert.ok(!tts.includes('session expired'));
+  assert.match(tts, /recoveryInFlight/);
+  const auth = fs.readFileSync(new URL('../../services/authService.ts', import.meta.url), 'utf8');
+  const validate = auth.slice(auth.indexOf('validateCurrentServerSession'));
+  assert.ok(
+    validate.indexOf("fetch('/api/auth/session'") < validate.indexOf('bridgeFirebaseSessionWithServer'),
+    'cookie session check must precede Firebase bridge'
+  );
+  assert.match(auth, /credentials: 'same-origin',\n      headers: \{ Authorization/);
 });
 
 test('401 truly signed out (recovery fails) throws auth error, no retry loop', async () => {

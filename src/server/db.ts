@@ -22,6 +22,8 @@ export interface ServerUser {
   targetBand?: number;
   intendedFormat?: 'Academic' | 'General Training';
   targetCountry?: string;
+  /** Bumped by deleteSessionsForUser to revoke stateless signed tokens. */
+  sessionEpoch?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -420,6 +422,8 @@ class DatabaseStore {
     publicPdfExams?: Record<string, any>;
     pushSubscriptions?: Record<string, import('./pushService.ts').PushSubscriptionRecord>;
     reminderSchedules?: Record<string, import('./pushService.ts').ReminderScheduleRecord>;
+    /** Denylist for logged-out signed-session jtis: jti -> token exp. */
+    revokedSessionJtis?: Record<string, number>;
   } = {
     users: {},
     sessions: {},
@@ -437,7 +441,8 @@ class DatabaseStore {
     adminDailyGenerations: {},
     publicPdfExams: {},
     pushSubscriptions: {},
-    reminderSchedules: {}
+    reminderSchedules: {},
+    revokedSessionJtis: {}
   };
 
   constructor() {
@@ -509,6 +514,7 @@ class DatabaseStore {
         if (!this.data.analyticsEvents) this.data.analyticsEvents = {};
         if (!this.data.analyticsIdempotencyIndex) this.data.analyticsIdempotencyIndex = {};
         if (!this.data.pushSubscriptions) this.data.pushSubscriptions = {};
+        if (!isPlainStoreObject(this.data.revokedSessionJtis)) this.data.revokedSessionJtis = {};
         if (loaded.source === 'backup') {
           // Persist the restored backup as the new primary right away.
           this.persistSync();
@@ -663,8 +669,43 @@ class DatabaseStore {
         pruned += 1;
       }
     }
+    if (this.data.revokedSessionJtis) {
+      for (const [jti, exp] of Object.entries(this.data.revokedSessionJtis)) {
+        if (typeof exp !== 'number' || now > exp) { delete this.data.revokedSessionJtis[jti]; pruned += 1; }
+      }
+    }
     if (pruned > 0) this.scheduleSave();
     return pruned;
+  }
+
+  /** Record an externally-issued (signed) session token, hashed at rest. */
+  public recordSessionToken(token: string, userId: string, expiresAt: number, userAgent?: string, ip?: string): ServerSession {
+    const key = hashSessionToken(token);
+    const existing = this.data.sessions[key];
+    if (existing && existing.userId === userId && Date.now() <= existing.expiresAt) return existing;
+    this.pruneExpiredSessions();
+    const MAX_SESSIONS_PER_USER = 20;
+    const own = Object.values(this.data.sessions).filter((x) => x.userId === userId).sort((a, b) => a.createdAt - b.createdAt);
+    while (own.length >= MAX_SESSIONS_PER_USER) {
+      const oldest = own.shift(); if (!oldest) break;
+      delete this.data.sessions[oldest.token]; delete this.data.sessions[hashSessionToken(oldest.token)];
+    }
+    const stored: ServerSession = { token: key, userId, createdAt: Date.now(), expiresAt, userAgent, ip };
+    this.data.sessions[key] = stored;
+    this.scheduleSave();
+    return stored;
+  }
+
+  public revokeSessionJti(jti: string, expiresAt: number): void {
+    if (!jti) return;
+    if (!this.data.revokedSessionJtis) this.data.revokedSessionJtis = {};
+    this.data.revokedSessionJtis[jti] = expiresAt;
+    this.scheduleSave();
+  }
+
+  public isSessionJtiRevoked(jti: string): boolean {
+    const exp = this.data.revokedSessionJtis?.[jti];
+    return typeof exp === 'number' && Date.now() <= exp;
   }
 
   /** Revoke all sessions for a user (provider linking, credential reset). */
@@ -677,7 +718,12 @@ class DatabaseStore {
         deleted += 1;
       }
     }
-    if (deleted > 0) this.scheduleSave();
+    if (!exceptToken) {
+      // Also revoke stateless signed tokens issued before now.
+      const user = this.data.users[userId];
+      if (user) user.sessionEpoch = (typeof user.sessionEpoch === 'number' ? user.sessionEpoch : 0) + 1;
+    }
+    if (deleted > 0 || !exceptToken) this.scheduleSave();
     return deleted;
   }
 

@@ -25,6 +25,7 @@ import { askBarnabyCompanion } from '../../services/geminiService';
 import { soundManager } from '../../utils/audioEffects';
 import { recordCompletionActivity } from '../../services/streakService';
 import { mapSpeechRecognitionError } from '../../utils/speakingRecorder';
+import { withUiTimeout, isUiTimeoutError } from '../../utils/uiTimeout';
 
 interface CueCardTopic {
   id: string;
@@ -117,6 +118,7 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
   const [part3Draft, setPart3Draft] = useState('');
   const [part3Turns, setPart3Turns] = useState<Part3Turn[]>([]);
   const [isEvaluating, setIsEvaluating] = useState(false);
+  const [evalNotice, setEvalNotice] = useState<string | null>(null);
   const [finalSummary, setFinalSummary] = useState<string | null>(null);
   const [isListeningMic, setIsListeningMic] = useState(false);
 
@@ -297,13 +299,14 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
     const answer = part3Draft.trim();
     if (!answer || isEvaluating) return;
     stopMic();
+    setEvalNotice(null);
     setIsEvaluating(true);
 
     let feedback = 'Clear stance. Next time add a counter-perspective and one concrete C1 collocation.';
     let nextDynamicQuestion = topic.part3SeedQuestions[part3Step + 1] || '';
 
     try {
-      const res = await askBarnabyCompanion({
+      const res = await withUiTimeout(askBarnabyCompanion({
         message: [
           `Part 3 Examiner Question: "${currentPart3Question}"`,
           `Candidate Answer: "${answer}"`,
@@ -317,7 +320,7 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
           spokenWarmupMode: true,
           socraticMode: false
         }
-      });
+      }), undefined, 'Speaking feedback');
 
       if (res.reply) {
         const parts = res.reply.split(/FOLLOW-UP:/i);
@@ -326,8 +329,14 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
           nextDynamicQuestion = parts[1].trim().replace(/^["']|["']$/g, '');
         }
       }
-    } catch {
-      // Keep built-in fallback
+    } catch (err) {
+      // Keep built-in fallback, but say so: a timeout must not look like
+      // AI feedback, and the button resets below either way.
+      setEvalNotice(
+        isUiTimeoutError(err)
+          ? 'AI follow-up timed out after 30s — built-in feedback shown instead. You can continue.'
+          : 'AI follow-up unavailable — built-in feedback shown instead. You can continue.'
+      );
     }
 
     const updatedTurns: Part3Turn[] = [
@@ -594,6 +603,7 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
 
           <button
             type="button"
+            aria-busy={isEvaluating}
             disabled={isEvaluating || !part3Draft.trim()}
             onClick={handleSubmitPart3Answer}
             className="min-h-[42px] px-5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
@@ -601,7 +611,7 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
             {isEvaluating ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Examiner formulating follow-up...</span>
+                <span>Examiner formulating follow-up... (up to 30s)</span>
               </>
             ) : (
               <>
@@ -610,6 +620,12 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
               </>
             )}
           </button>
+        </div>
+      )}
+
+      {evalNotice && !isEvaluating && (
+        <div role="alert" data-testid="part23-eval-notice" className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 text-xs text-amber-900 dark:text-amber-200">
+          {evalNotice}
         </div>
       )}
 

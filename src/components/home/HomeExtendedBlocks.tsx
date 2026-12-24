@@ -420,12 +420,12 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         <div className="pt-3 border-t border-[#EEF3F1] dark:border-[#1F8A70]/25 space-y-3">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">Today’s Goal</span>
+              <span className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">Today’s study goal</span>
               <span
                 data-testid="today-goal-minutes"
                 className="font-mono font-semibold text-[#0F4C45] dark:text-[#1F8A70] tabular-nums"
               >
-                {todayMinutesStudied} / {dailyGoalMinutes} min
+                {todayMinutesStudied} / {dailyGoalMinutes} min · {goalPercent}% of today's goal
               </span>
             </div>
             <div className="w-full h-2 rounded-full bg-[#EEF3F1] dark:bg-[#0B1514] overflow-hidden">
@@ -441,7 +441,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
               <span data-testid="weekly-xp-counter">
                 Weekly XP: {weeklyXp} / {WEEKLY_XP_GOAL}
               </span>
-              <span>{weeklyXpPercent}%</span>
+              <span>{weeklyXpPercent}% of weekly XP goal</span>
             </div>
             <div className="w-full h-1.5 rounded-full bg-[#EEF3F1] dark:bg-[#0B1514] overflow-hidden">
               <div

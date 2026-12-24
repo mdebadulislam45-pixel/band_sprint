@@ -122,7 +122,7 @@ export const SprintVelocityGauge: React.FC<SprintVelocityGaugeProps> = ({ intell
           viewBox="0 0 224 122"
           className="w-full max-w-[224px] h-auto overflow-visible"
           role="img"
-          aria-label={`Predicted daily progress ${prediction.predictedDailyCompletionPct} percent at ${intelligence.difficultyLabel} difficulty`}
+          aria-label={`Predicted today's plan progress ${prediction.predictedDailyCompletionPct} percent of today's plan done at ${intelligence.difficultyLabel} difficulty`}
         >
           {/* Base Track */}
           <path
@@ -198,7 +198,7 @@ export const SprintVelocityGauge: React.FC<SprintVelocityGaugeProps> = ({ intell
             textAnchor="middle"
             className="fill-[#566664] dark:fill-slate-400 text-[10px] font-medium"
           >
-            Predicted Today
+            Predicted today
           </text>
         </svg>
       </div>
@@ -206,7 +206,7 @@ export const SprintVelocityGauge: React.FC<SprintVelocityGaugeProps> = ({ intell
       {/* Compact Tabular Pace & Remaining Difficulty Breakdown */}
       <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#D3DDDA]/70 dark:border-[#1F8A70]/20 text-center">
         <div>
-          <div className="text-[10px] text-[#566664] dark:text-slate-400">Done Now</div>
+          <div className="text-[10px] text-[#566664] dark:text-slate-400">Today done so far</div>
           <div className="font-mono text-xs font-bold text-[#0E1F1E] dark:text-white tabular-nums">
             {prediction.currentCompletionPct}%
           </div>

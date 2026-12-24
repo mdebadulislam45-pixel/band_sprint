@@ -13,6 +13,7 @@ import {
 
 import { DiagnosticSkill, loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
+import { TODAY_PLAN_PERCENT_LABEL } from '../../utils/studentNumbers';
 
 interface DailySprintMissionHubProps {
   userId?: string | null;
@@ -152,7 +153,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
               {completedIds.length} / {DEFAULT_MISSIONS.length} done
             </div>
             <div className="text-[11px] text-[#566664] dark:text-slate-400 font-mono tabular-nums">
-              {progressPercent}%
+              {progressPercent}% {TODAY_PLAN_PERCENT_LABEL}
             </div>
           </div>
           <div className="w-20 h-2 bg-[#EEF3F1] dark:bg-[#0B1514] rounded-full overflow-hidden">

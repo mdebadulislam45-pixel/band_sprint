@@ -366,7 +366,7 @@ function AppContent() {
       const detail = (event as CustomEvent<{ owner?: string; message?: string }>).detail;
       showToast(
         detail?.message ||
-          'Sign in for studio voices — using your device voice for now.'
+          'Studio voices need a signed-in session — using your device voice for now.'
       );
       if (detail?.owner === 'exam') return;
       setAuthModalInitialMode('signin');
@@ -983,7 +983,7 @@ function AppContent() {
         className={
           isFullScreenSection
             ? fullScreenLayout.workspaceClassName
-            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-24 md:pb-16'
+            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-16'
         }
       >
         {/* App Header */}

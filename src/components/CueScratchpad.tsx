@@ -27,6 +27,7 @@ import { SpeakingRecorder } from '../utils/speakingRecorder';
 import { audioBlobToEvidence } from '../utils/speakingAudioEvidence';
 import { InstantSpeakingFeedbackModal } from './speaking/InstantSpeakingFeedbackModal';
 import { InstantSpeakingFeedback, SpeakingAnswerRecord } from '../types/speakingTypes';
+import { withUiTimeout, isUiTimeoutError, SPEAKING_EVAL_TIMEOUT_MESSAGE } from '../utils/uiTimeout';
 
 interface CueScratchpadProps {
   onShowToast: (msg: string) => void;
@@ -52,6 +53,7 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
   const [candidateTranscript, setCandidateTranscript] = useState('');
   const [manualTextInput, setManualTextInput] = useState('');
   const [isEvaluating, setIsEvaluating] = useState(false);
+  const [evalError, setEvalError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<InstantSpeakingFeedback | null>(null);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
@@ -321,6 +323,8 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
       return;
     }
 
+    if (isEvaluating) return;
+    setEvalError(null);
     setIsEvaluating(true);
     soundManager.playBeep(580, 0.05);
 
@@ -348,13 +352,16 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
     };
 
     try {
-      const audioEvidence =
-        transcriptSourceRef.current === 'spoken'
-          ? await audioBlobToEvidence(recordedBlob)
-          : null;
-      const evaluation = await evaluateSingleSpeakingTurn(
-        { ...record, audioEvidence },
-        currentTopic.prompts
+      const evaluation = await withUiTimeout(
+        (async () => {
+          const audioEvidence =
+            transcriptSourceRef.current === 'spoken'
+              ? await audioBlobToEvidence(recordedBlob)
+              : null;
+          return evaluateSingleSpeakingTurn({ ...record, audioEvidence }, currentTopic.prompts);
+        })(),
+        undefined,
+        'Speaking feedback'
       );
       setFeedback(evaluation);
       setShowFeedbackModal(true);
@@ -374,7 +381,11 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
     } catch (err) {
       console.error('Error generating cue card feedback:', err);
       soundManager.playBeep(360, 0.12);
-      onShowToast('AI speaking evaluation unavailable. Please sign in and retry.');
+      const message = isUiTimeoutError(err)
+        ? SPEAKING_EVAL_TIMEOUT_MESSAGE
+        : 'AI speaking evaluation unavailable. Please sign in and retry.';
+      setEvalError(message);
+      onShowToast(message);
     } finally {
       setIsEvaluating(false);
     }
@@ -598,21 +609,32 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
 
               <button
                 onClick={handleSubmitForFeedback}
+                aria-busy={isEvaluating}
                 disabled={isEvaluating}
                 className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white font-bold text-xs transition flex items-center gap-2 shadow-md"
               >
                 {isEvaluating ? (
                   <>
                     <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>Analyzing Band Descriptors...</span>
+                    <span>Analyzing Band Descriptors... (up to 30s)</span>
                   </>
                 ) : (
                   <>
                     <Zap className="w-4 h-4 text-amber-400 fill-amber-400" />
-                    <span>Get Genuine Feedback & Band Score</span>
+                    <span>{evalError ? 'Retry Feedback & Band Score' : 'Get Genuine Feedback & Band Score'}</span>
                   </>
                 )}
               </button>
+              {evalError && !isEvaluating && (
+                <div
+                  role="alert"
+                  data-testid="cue-card-eval-error"
+                  className="p-3 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-900 flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{evalError}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -211,7 +211,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                     </span>
                   </div>
                   <div className="text-[11px] text-[#566664] dark:text-slate-400 mt-0.5 tabular-nums">
-                    {intelligence.todayCompletionPct}% done today
+                    {intelligence.todayCompletionPct}% of today's plan done
                   </div>
                 </div>
 

@@ -31,6 +31,7 @@ import {
 } from '../../utils/streakReminderService';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
 import { audioManager } from '../../services/AudioManager';
+import { TODAY_PLAN_PERCENT_LABEL } from '../../utils/studentNumbers';
 
 export interface DailySprintTaskItem {
   id: string;
@@ -309,7 +310,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
               viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
               className="-rotate-90"
               role="img"
-              aria-label={`Daily Sprint Progress: ${completionPct} percent complete`}
+              aria-label={`Today's Daily Sprint progress: ${completionPct} percent ${TODAY_PLAN_PERCENT_LABEL}`}
             >
               <defs>
                 <linearGradient id="dailySprintRingGradient" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -355,7 +356,10 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
                 {completionPct}%
               </span>
               <span className="mt-1 text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
-                {completedCount}/{totalCount} tasks
+                {completedCount}/{totalCount} tasks today
+              </span>
+              <span className="text-[10px] text-[#566664] dark:text-slate-400">
+                {TODAY_PLAN_PERCENT_LABEL}
               </span>
             </div>
           </div>

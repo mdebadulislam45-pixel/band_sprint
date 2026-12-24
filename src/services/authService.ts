@@ -574,6 +574,7 @@ export async function verifyGoogleCredentialToken(credential: string): Promise<A
   try {
     const res = await fetch('/api/auth/google/verify', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ credential })
     });
@@ -629,6 +630,7 @@ export async function registerCandidateWithServer(details: {
   try {
     const res = await fetch('/api/auth/register', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(details)
     });
@@ -684,6 +686,7 @@ export async function loginCandidateWithServer(credentials: {
   try {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials)
     });
@@ -754,33 +757,11 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
     } catch {}
   }
 
-  // If token is missing, attempt auto-refresh from Firebase Auth current user if available
-  if (!token && auth?.currentUser) {
-    try {
-      const freshIdToken = await auth.currentUser.getIdToken(true);
-      if (freshIdToken) {
-        const bridgeRes = await bridgeFirebaseSessionWithServer(freshIdToken, {
-          name: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'IELTS Candidate',
-          timeoutMs: options?.bridgeTimeoutMs
-        });
-        if (bridgeRes.success && bridgeRes.user) {
-          return {
-            success: true,
-            user: bridgeRes.user,
-            subscription: bridgeRes.subscription,
-            sessionToken: bridgeRes.sessionToken,
-            serverAuthenticated: true
-          };
-        }
-      }
-    } catch (refreshErr) {
-      console.warn('[authService] Auto-refresh from Firebase Auth failed:', refreshErr);
-    }
-  }
-
-  // No in-memory token (e.g. after a page reload): the HttpOnly cookie is
-  // the credential, so ask the session endpoint before falling back local.
   if (!token) {
+    // Cookie first: the HttpOnly signed session cookie is the credential
+    // (server recovers it across restarts). Bridging via Firebase on
+    // every boot minted a fresh session each time and burned the
+    // bridge rate limit, so recovery itself started failing.
     try {
       const res = await fetch('/api/auth/session', {
         credentials: 'same-origin',
@@ -798,6 +779,29 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
         return { success: true, user: clientUser, subscription: data.subscription, serverAuthenticated: true };
       }
     } catch {}
+    // Cookie missing/dead: recover from Firebase Auth if signed in there.
+    if (auth?.currentUser) {
+      try {
+        const freshIdToken = await auth.currentUser.getIdToken(true);
+        if (freshIdToken) {
+          const bridgeRes = await bridgeFirebaseSessionWithServer(freshIdToken, {
+            name: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'IELTS Candidate',
+            timeoutMs: options?.bridgeTimeoutMs
+          });
+          if (bridgeRes.success && bridgeRes.user) {
+            return {
+              success: true,
+              user: bridgeRes.user,
+              subscription: bridgeRes.subscription,
+              sessionToken: bridgeRes.sessionToken,
+              serverAuthenticated: true
+            };
+          }
+        }
+      } catch (refreshErr) {
+        console.warn('[authService] Auto-refresh from Firebase Auth failed:', refreshErr);
+      }
+    }
     const existing = getActiveUser();
     if (existing && existing.id && existing.id !== 'default_candidate') {
       return { success: true, user: existing, serverAuthenticated: false };
@@ -807,6 +811,7 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
 
   try {
     const res = await fetch('/api/auth/session', {
+      credentials: 'same-origin',
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(10_000)
     });

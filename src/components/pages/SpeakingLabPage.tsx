@@ -60,6 +60,7 @@ import { SpeakingModeSelector } from '../speaking/SpeakingModeSelector';
 import { SpeakingExamMockMode } from '../speaking/SpeakingExamMockMode';
 import { SpeakingPracticeMode } from '../speaking/SpeakingPracticeMode';
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
+import { withUiTimeout, isUiTimeoutError, SPEAKING_EVAL_TIMEOUT_MESSAGE } from '../../utils/uiTimeout';
 
 interface SpeakingLabPageProps {
   onBack: () => void;
@@ -213,6 +214,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
   );
   const [liveEvaluation, setLiveEvaluation] = useState<InstantSpeakingFeedback | null>(null);
   const [isEvaluatingCustom, setIsEvaluatingCustom] = useState<boolean>(false);
+  const [customEvalError, setCustomEvalError] = useState<string | null>(null);
   // Recorded-audio evidence for the diagnostic sandbox (Phase C5). Typed or
   // pasted text is unscored practice; only a real recording can earn a band.
   const [isRecordingCustom, setIsRecordingCustom] = useState<boolean>(false);
@@ -551,6 +553,8 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
       return;
     }
 
+    if (isEvaluatingCustom) return;
+    setCustomEvalError(null);
     setIsEvaluatingCustom(true);
     soundManager.playBeep(620, 0.05);
 
@@ -584,10 +588,16 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
     };
 
     try {
-      const audioEvidence = captureMatches
-        ? await audioBlobToEvidence(capture!.blob)
-        : null;
-      const result = await evaluateSingleSpeakingTurn({ ...record, audioEvidence });
+      const result = await withUiTimeout(
+        (async () => {
+          const audioEvidence = captureMatches
+            ? await audioBlobToEvidence(capture!.blob)
+            : null;
+          return evaluateSingleSpeakingTurn({ ...record, audioEvidence });
+        })(),
+        undefined,
+        'Speaking feedback'
+      );
       if (
         result.isValidAttempt === false ||
         result.assessmentStatus === 'unavailable' ||
@@ -609,8 +619,12 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
           ? 'Updated Fluency vs. Coherence Spider Chart with your speech analysis!'
           : 'Updated Spider Chart with partial transcript analysis (3/4 criteria; Pronunciation unassessed).'
       );
-    } catch {
-      onShowToast('AI speaking evaluation unavailable. Please sign in and retry.');
+    } catch (err) {
+      const message = isUiTimeoutError(err)
+        ? SPEAKING_EVAL_TIMEOUT_MESSAGE
+        : 'AI speaking evaluation unavailable. Please sign in and retry.';
+      setCustomEvalError(message);
+      onShowToast(message);
     } finally {
       setIsEvaluatingCustom(false);
     }
@@ -1384,17 +1398,31 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
                 </button>
                 <button
                   onClick={handleAnalyzeCustomSpeech}
+                  aria-busy={isEvaluatingCustom}
                   disabled={isEvaluatingCustom}
                   className="px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:bg-slate-400 text-white text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4 text-[#F4A62A]" />
                   <span>
                     {isEvaluatingCustom
-                      ? 'Computing 6-Axis Radar...'
+                      ? 'Computing 6-Axis Radar... (up to 30s)'
+                      : customEvalError
+                      ? 'Retry Fluency vs. Coherence Spider Chart'
                       : 'Generate Fluency vs. Coherence Spider Chart'}
                   </span>
                 </button>
               </div>
+
+              {customEvalError && !isEvaluatingCustom && (
+                <div
+                  role="alert"
+                  data-testid="speaking-lab-eval-error"
+                  className="p-3 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-900 flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{customEvalError}</span>
+                </div>
+              )}
 
               {(customTranscript.trim() || (selectedPresetId === 'live_session' && liveEvaluation?.candidateTranscript)) && (
                 <SpeakingTranscriptHighlighter

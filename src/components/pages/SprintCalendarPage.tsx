@@ -1,4 +1,4 @@
-import { derivePlanPercent, PLAN_DAYS_PERCENT_LABEL, deriveActivitySummary } from '../../utils/studentNumbers';
+import { derivePlanPercent, SPRINT_PLAN_PERCENT_LABEL, deriveActivitySummary } from '../../utils/studentNumbers';
 import { getStreakState } from '../../services/streakService';
 import React, { useState } from 'react';
 import {
@@ -260,10 +260,10 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
           </div>
 
           <div className="p-3.5 bg-white/5 rounded-2xl border border-white/10 text-left shrink-0 space-y-1">
-            <div className="text-[10px] text-slate-400 font-bold uppercase font-mono">Progress</div>
+            <div className="text-[10px] text-slate-400 font-bold uppercase font-mono">Overall sprint plan progress</div>
             <div className="flex items-center gap-3">
               <div className="text-lg font-mono font-black text-white tabular-nums">
-                {completedDays.size} / 14 ({derivePlanPercent([{ done: completedDays.size, total: 14 }])}% {PLAN_DAYS_PERCENT_LABEL})
+                {completedDays.size} / 14 ({derivePlanPercent([{ done: completedDays.size, total: 14 }])}% {SPRINT_PLAN_PERCENT_LABEL})
               </div>
               <StreakCounterBadge
                 streakDays={deriveActivitySummary({ streakState: getStreakState() }).streakDays}

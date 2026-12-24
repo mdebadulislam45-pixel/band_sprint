@@ -332,6 +332,12 @@ export function derivePlanPercent(parts: Array<{ done: number; total: number }>)
 }
 export const TODAY_PLAN_PERCENT_LABEL = "of today's plan done";
 export const PLAN_DAYS_PERCENT_LABEL = 'of plan days done';
+/** Roadmap scope: tasks/milestones on the multi-day roadmap, not today. */
+export const ROADMAP_TASKS_PERCENT_LABEL = 'of roadmap tasks done';
+export const ROADMAP_MILESTONES_PERCENT_LABEL = 'of roadmap milestones done';
+/** Overall scope: the whole study plan, not today and not the roadmap track. */
+export const OVERALL_PLAN_PERCENT_LABEL = 'of overall plan days done';
+export const SPRINT_PLAN_PERCENT_LABEL = 'of 14-day sprint plan days done';
 
 /** Vocab mastered = union of deck-mastered and Daily-Sprint-mastered ids. */
 export function deriveVocabMastered(deckIds: readonly string[] = [], dailyIds: readonly string[] = []) {

@@ -92,9 +92,9 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
       style={{
         right: 'calc(14px + env(safe-area-inset-right, 0px))',
         bottom:
-          'calc(var(--barnaby-dock-bottom, 74px) + env(safe-area-inset-bottom, 0px))',
+          'calc(var(--barnaby-dock-bottom, 88px) + env(safe-area-inset-bottom, 0px))',
       }}
-      className={`fixed z-30 select-none [--barnaby-dock-bottom:74px] md:[--barnaby-dock-bottom:8px] ${
+      className={`fixed z-30 select-none [--barnaby-dock-bottom:88px] md:[--barnaby-dock-bottom:16px] ${
         isFocusModeActive ? 'barnaby-anim-paused barnaby-focus-static' : ''
       }`}
     >
@@ -167,7 +167,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
             e.stopPropagation();
             onHide();
           }}
-          className="absolute top-0 right-0 z-30 flex h-5 w-5 items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
+          className="absolute -top-1 -right-1 z-30 flex h-7 w-7 items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
         >
           <X className="h-3 w-3" />
         </button>

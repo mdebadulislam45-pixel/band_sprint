@@ -1044,7 +1044,7 @@ class AudioService {
               fallbackStatus: 'auth-required'
             },
             voiceLabel:
-              'Sign in for studio voices — using your device voice for now.',
+              'Studio voices need a signed-in session — using your device voice for now.',
             authRequired: true,
             error: err
           };
@@ -2484,7 +2484,7 @@ class AudioService {
           onError: meta?.onError
         },
         undefined,
-        'Sign in for studio voices — using your device voice for now.'
+        'Studio voices need a signed-in session — using your device voice for now.'
       );
     }
 

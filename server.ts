@@ -59,6 +59,7 @@ import { consumeQuota, ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quo
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
 import { createAuthRouter } from './src/server/routes/authRoutes.ts';
+import { verifySignedSessionToken } from './src/server/sessionToken.ts';
 import { createPushRouter, startReminderScheduler } from './src/server/routes/pushRoutes.ts';
 import { createBillingRouter } from './src/server/routes/billingRoutes.ts';
 import { createDidRouter } from './src/server/routes/didRoutes.ts';
@@ -406,11 +407,11 @@ function parseCookieToken(cookieHeader: string | undefined, name: string): strin
   return undefined;
 }
 
-// Helper to authenticate requests via Authorization Bearer header or HttpOnly session cookie (never query params)
-function extractAuthUser(req: express.Request): { user: ServerUser; session: ServerSession } | null {
+// Helper to authenticate requests via Authorization header or HttpOnly
+// session cookie (never query params). Both transports are tried: a stale
+// stored header token must not shadow a valid cookie session.
+export function extractAuthUser(req: express.Request): { user: ServerUser; session: ServerSession } | null {
   const authHeader = req.headers.authorization;
-  // Try Bearer first, then cookie: a stale stored Bearer must not shadow
-  // a valid HttpOnly cookie session (signed-in user, TTS 401 bug).
   const candidates: string[] = [];
   if (authHeader && authHeader.startsWith('Bearer ')) candidates.push(authHeader.slice('Bearer '.length).trim());
   const cookieToken = parseCookieToken(req.headers.cookie, 'bandsprint_session');
@@ -418,9 +419,38 @@ function extractAuthUser(req: express.Request): { user: ServerUser; session: Ser
   for (const token of candidates) {
     if (!token) continue;
     const session = serverDb.getSession(token);
-    if (!session) continue;
-    const user = serverDb.findUserById(session.userId);
-    if (user) return { user, session };
+    if (session) {
+      const user = serverDb.findUserById(session.userId);
+      if (user) return { user, session };
+      continue;
+    }
+    // Restart recovery: the store record is gone (Render ephemeral disk
+    // wipe / redeploy) but a signed session token still verifies against
+    // SESSION_SECRET. Rehydrate the user from the verified claims and
+    // re-record the session instead of 401-ing a signed-in user (the
+    // studio-voice "session expired" bug). Denylist + epoch revocation
+    // are honoured whenever the store survived.
+    const claims = verifySignedSessionToken(token);
+    if (!claims || serverDb.isSessionJtiRevoked(claims.jti)) continue;
+    let user = serverDb.findUserById(claims.sub);
+    if (user && claims.epoch < (typeof user.sessionEpoch === 'number' ? user.sessionEpoch : 0)) continue;
+    if (!user) {
+      user = serverDb.saveUser({
+        id: claims.sub,
+        email: claims.email,
+        name: claims.name,
+        emailVerified: claims.ev,
+        googleId: claims.gid,
+        firebaseUid: claims.fuid,
+        sessionEpoch: claims.epoch,
+        createdAt: claims.iat,
+        updatedAt: Date.now()
+      });
+    }
+    const recovered = serverDb.recordSessionToken(
+      token, user.id, claims.exp, req.headers['user-agent'], req.ip
+    );
+    return { user, session: recovered };
   }
   return null;
 }

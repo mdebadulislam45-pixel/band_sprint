@@ -263,7 +263,7 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
             Mock vs. Drill Split
           </div>
           <div className="font-mono text-sm font-bold text-[#0E1F1E] dark:text-white tabular-nums mt-0.5">
-            {plan.mockRatioPct}% / {plan.skillDrillRatioPct}%
+            {plan.mockRatioPct}% mocks / {plan.skillDrillRatioPct}% drills
           </div>
         </div>
         <div>

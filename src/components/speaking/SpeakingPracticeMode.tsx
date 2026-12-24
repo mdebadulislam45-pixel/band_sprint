@@ -31,6 +31,7 @@ import {
   Volume2
 } from 'lucide-react';
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
+import { withUiTimeout, isUiTimeoutError, SPEAKING_EVAL_TIMEOUT_MESSAGE } from '../../utils/uiTimeout';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { getStoredSessionToken } from '../../services/authService';
 import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
@@ -190,6 +191,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   const [liveTranscript, setLiveTranscript] = useState<string>('');
   const [micError, setMicError] = useState<string | null>(null);
   const [isCheckingFeedback, setIsCheckingFeedback] = useState<boolean>(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   // Per-question saved attempts (unlimited retakes permitted)
   const [attemptsByKey, setAttemptsByKey] = useState<Record<string, PracticeTurnResult>>(() =>
@@ -705,7 +707,8 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   };
 
   const handleCheckAIFeedback = async () => {
-    if (!currentAttempt) return;
+    if (!currentAttempt || isCheckingFeedback) return;
+    setFeedbackError(null);
     setIsCheckingFeedback(true);
     try {
       const record = buildSpeakingAnswerRecord({
@@ -755,7 +758,11 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
           .catch((): null => null);
       }
 
-      const [feedback, pronData] = await Promise.all([turnPromise, pronunciationPromise]);
+      const [feedback, pronData] = await withUiTimeout(
+        Promise.all([turnPromise, pronunciationPromise]),
+        undefined,
+        'Speaking feedback'
+      );
 
       setAttemptsByKey((prev) => ({
         ...prev,
@@ -775,6 +782,14 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
             : undefined
         }
       }));
+    } catch (err) {
+      // Timeout or failure: reset to a retryable error state instead of
+      // leaving the button stuck on "Reviewing...". The attempt is kept.
+      setFeedbackError(
+        isUiTimeoutError(err)
+          ? SPEAKING_EVAL_TIMEOUT_MESSAGE
+          : 'Speaking feedback could not be loaded. Your recording is kept; tap retry. No score was generated.'
+      );
     } finally {
       setIsCheckingFeedback(false);
     }
@@ -1411,13 +1426,14 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                           <button
                             type="button"
                             data-testid="speaking-practice-feedback-btn"
+                            aria-busy={isCheckingFeedback}
                             disabled={isCheckingFeedback}
                             onClick={() => void handleCheckAIFeedback()}
                             className="px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Sparkles className="w-3.5 h-3.5 text-[#F4A62A]" />
                             <span>
-                              {isCheckingFeedback ? 'Reviewing...' : 'Get AI Practice Feedback'}
+                              {isCheckingFeedback ? 'Reviewing... (up to 30s)' : feedbackError ? 'Retry AI Practice Feedback' : 'Get AI Practice Feedback'}
                             </span>
                           </button>
                         </>
@@ -1445,6 +1461,16 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                     >
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{micError}</span>
+                    </div>
+                  )}
+                  {feedbackError && !isCheckingFeedback && (
+                    <div
+                      role="alert"
+                      data-testid="speaking-practice-feedback-error"
+                      className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-300 text-xs text-rose-900 dark:text-rose-200 flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{feedbackError}</span>
                     </div>
                   )}
 

@@ -1148,7 +1148,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 <span>Post-Sprint Mastery Exam</span>
               </span>
               <span className="text-xs font-mono font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tabular-nums">
-                {totalDoneCount}/{totalTargetsCount} ({overallSprintPct}%)
+                {totalDoneCount}/{totalTargetsCount} today ({overallSprintPct}% of today's sprint targets done)
               </span>
             </div>
 

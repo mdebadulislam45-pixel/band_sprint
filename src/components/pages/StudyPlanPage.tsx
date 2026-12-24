@@ -1,4 +1,4 @@
-import { derivePlanPercent, PLAN_DAYS_PERCENT_LABEL, TODAY_PLAN_PERCENT_LABEL, DUE_LABELS } from '../../utils/studentNumbers';
+import { derivePlanPercent, OVERALL_PLAN_PERCENT_LABEL, TODAY_PLAN_PERCENT_LABEL, DUE_LABELS } from '../../utils/studentNumbers';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
@@ -460,9 +460,9 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-slate-500 font-mono uppercase">Overall Progress:</span>
+            <span className="text-[11px] text-slate-500 font-mono uppercase">Overall plan:</span>
             <span className="font-mono font-black text-emerald-600 text-sm">
-              {progressPercent}%
+              {progressPercent}% {OVERALL_PLAN_PERCENT_LABEL}
             </span>
           </div>
         </div>

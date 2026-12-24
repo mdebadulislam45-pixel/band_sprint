@@ -213,7 +213,7 @@ test('session cookie is SameSite=Lax, set on email login, token never planted fr
   assert.match(authRoutes, /sameSite: 'lax'/);
   assert.ok(!authRoutes.includes("sameSite: 'none'"));
   assert.ok(!authRoutes.includes('partitioned'));
-  assert.ok((authRoutes.match(/setSessionCookie\(res, session\.token\)/g) || []).length >= 4);
+  assert.ok((authRoutes.match(/issueSession\(req, res, (?:user|newUser)\)/g) || []).length >= 4, 'signed session issued on every sign-in path');
 
   const authService = read('src/services/authService.ts');
   assert.ok(!authService.includes('localStorage.setItem(SESSION_TOKEN_KEY'), 'token not in localStorage');

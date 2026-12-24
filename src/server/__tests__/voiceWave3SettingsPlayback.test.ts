@@ -223,7 +223,7 @@ describe('VOICE WAVE3 POST synthesis client', () => {
     tts.promptSignInForTts('practice');
     const events = dispatched.filter((d) => d.type === tts.TTS_AUTH_REQUIRED_EVENT);
     assert.equal(events.length, 1);
-    assert.match(events[0].detail.message, /Sign in for studio voices/);
+    assert.match(events[0].detail.message, /Studio voices need a signed-in session/);
   });
 });
 
@@ -243,7 +243,7 @@ describe('VOICE WAVE3 audioService 401 / Barnaby gender', () => {
     });
     assert.equal(res.authRequired, true);
     assert.equal(res.audioSrc, '');
-    assert.match(res.voiceLabel, /Sign in for studio voices/);
+    assert.match(res.voiceLabel, /Studio voices need a signed-in session/);
     assert.equal(calls, 1);
     assert.equal(
       dispatched.filter((d) => d.type === tts.TTS_AUTH_REQUIRED_EVENT).length,

@@ -26,6 +26,7 @@ import {
   isVerifiedAdminUser
 } from '../auth.ts';
 import { isStripeConfigured } from '../billing.ts';
+import { issueSignedSessionToken, verifySignedSessionToken } from '../sessionToken.ts';
 
 export interface AuthRouterDeps {
   extractAuthUser: (req: express.Request) => { user: ServerUser; session: ServerSession } | null;
@@ -61,6 +62,15 @@ function setSessionCookie(res: express.Response, token: string): void {
     path: '/',
     maxAge: 30 * 24 * 60 * 60 * 1000
   });
+}
+
+/** Issue a restart-proof signed session: store record (hashed, revocable
+ *  while the store lives) + HttpOnly cookie carrying the signed token.
+ *  The token is never returned in a JSON body. */
+function issueSession(req: express.Request, res: express.Response, user: ServerUser): void {
+  const { token, claims } = issueSignedSessionToken(user);
+  serverDb.recordSessionToken(token, user.id, claims.exp, req.get('user-agent'), req.ip);
+  setSessionCookie(res, token);
 }
 
 const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
@@ -196,13 +206,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
 
       const googleUser = await exchangeGoogleCode(code, redirectUri);
       const user = findOrCreateGoogleUser(googleUser);
-      const session = serverDb.createSession(
-        user.id,
-        req.get('user-agent'),
-        req.ip
-      );
-
-      setSessionCookie(res, session.token);
+      issueSession(req, res, user);
       res.redirect(`${returnOrigin}/?authSuccess=true`);
     } catch (err: any) {
       console.error('[OAuth Callback Exception]:', err?.message || err);
@@ -226,14 +230,8 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
 
       const googleUser = await verifyGoogleIdToken(credential);
       const user = findOrCreateGoogleUser(googleUser);
-      const session = serverDb.createSession(
-        user.id,
-        req.get('user-agent'),
-        req.ip
-      );
+      issueSession(req, res, user);
       const subscription = serverDb.getSubscription(user.id);
-
-      setSessionCookie(res, session.token);
       res.json({
         success: true,
         user: serializeAuthUser(user),
@@ -270,14 +268,8 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         targetCountry: typeof targetCountry === 'string' ? targetCountry.slice(0, 120) : undefined
       });
 
-      const session = serverDb.createSession(
-        user.id,
-        req.get('user-agent'),
-        req.ip
-      );
+      issueSession(req, res, user);
       const subscription = serverDb.getSubscription(user.id);
-
-      setSessionCookie(res, session.token);
       res.json({
         success: true,
         user: {
@@ -507,13 +499,8 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       };
 
       serverDb.saveUser(newUser);
-      const session = serverDb.createSession(
-        newUser.id,
-        req.get('user-agent'),
-        req.ip
-      );
+      issueSession(req, res, newUser);
       const subscription = serverDb.getSubscription(newUser.id);
-      setSessionCookie(res, session.token);
 
       res.json({
         success: true,
@@ -600,13 +587,8 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         serverDb.saveUser(user);
       }
 
-      const session = serverDb.createSession(
-        user.id,
-        req.get('user-agent'),
-        req.ip
-      );
+      issueSession(req, res, user);
       const subscription = serverDb.getSubscription(user.id);
-      setSessionCookie(res, session.token);
 
       res.json({
         success: true,
@@ -634,6 +616,17 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
 
     const { user } = auth;
     const subscription = serverDb.getSubscription(user.id);
+    // Transparent upgrade: a legacy opaque session (pre-signed-token)
+    // gets a restart-proof signed cookie now, while it is still valid,
+    // so the next Render restart cannot strand this signed-in user.
+    const presented = [
+      typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')
+        ? req.headers.authorization.slice('Bearer '.length).trim() : null,
+      readCookie(req, 'bandsprint_session')
+    ];
+    if (!presented.some((t) => t && verifySignedSessionToken(t))) {
+      issueSession(req, res, user);
+    }
 
     res.json({
       authenticated: true,
@@ -667,6 +660,17 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
     const auth = extractAuthUser(req);
     if (auth) {
       serverDb.deleteSession(auth.session.token);
+    }
+    const presented = [
+      typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')
+        ? req.headers.authorization.slice('Bearer '.length).trim() : null,
+      readCookie(req, 'bandsprint_session')
+    ];
+    for (const token of presented) {
+      if (!token) continue;
+      serverDb.deleteSession(token);
+      const claims = verifySignedSessionToken(token);
+      if (claims) serverDb.revokeSessionJti(claims.jti, claims.exp);
     }
     res.clearCookie('bandsprint_session', { path: '/', secure: true, sameSite: 'lax' });
     res.json({ success: true, message: 'Logged out successfully.' });

@@ -143,12 +143,13 @@ export const DailyGoalMomentumCard: React.FC<DailyGoalMomentumCardProps> = ({
           </div>
 
           <div className="min-w-0">
-            <div className="text-[9px] font-mono uppercase text-slate-400 font-bold">Daily Study</div>
+            <div className="text-[9px] font-mono uppercase text-slate-400 font-bold">Today's study goal</div>
             <div className="text-xs font-mono font-black text-slate-900 dark:text-white truncate">
               {studiedMins} <span className="text-slate-400 font-normal">/ {dailyGoalMins}m</span>
             </div>
             <div className="text-[9px] text-slate-500 dark:text-slate-400 truncate">
-              {studiedMins >= dailyGoalMins ? 'Goal completed! 🎉' : `${dailyGoalMins - studiedMins}m remaining`}
+              {progressPercent}% of today's study goal
+              {studiedMins >= dailyGoalMins ? ' · completed! 🎉' : ` · ${dailyGoalMins - studiedMins}m remaining`}
             </div>
           </div>
         </div>

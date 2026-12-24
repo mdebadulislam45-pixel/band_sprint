@@ -886,7 +886,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       />
 
       {/* Non-Overlapping Slide-Over Panel */}
-      <aside className="relative z-10 w-full max-w-md h-full bg-white dark:bg-[#0D1A19] border-l border-[#134E41]/15 dark:border-[#1F8A70]/35 flex flex-col shadow-2xl">
+      <aside className="relative z-10 w-full max-w-md h-full max-h-dvh pb-[env(safe-area-inset-bottom,0px)] bg-white dark:bg-[#0D1A19] border-l border-[#134E41]/15 dark:border-[#1F8A70]/35 flex flex-col shadow-2xl">
         {/* Drawer Header (crest emblem only — single live Barnaby remains in FloatingBarnaby) */}
         <header className="px-5 py-4 border-b border-[#134E41]/15 dark:border-[#1F8A70]/30 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -1181,7 +1181,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                 e.preventDefault();
                 handleSendMessage();
               }}
-              className="p-4 border-t border-[#134E41]/15 dark:border-[#1F8A70]/30 bg-white dark:bg-[#0D1A19] flex items-center gap-2 shrink-0"
+              className="p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] border-t border-[#134E41]/15 dark:border-[#1F8A70]/30 bg-white dark:bg-[#0D1A19] flex items-center gap-2 shrink-0"
             >
               <input
                 ref={inputRef}
