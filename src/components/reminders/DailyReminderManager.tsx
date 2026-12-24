@@ -29,6 +29,23 @@ interface DailyReminderManagerProps {
   onShowToast: (msg: string) => void;
 }
 
+/**
+ * Reminder deferral (P0): never fire inside any timed exam room — CD exam,
+ * mock tests, single-skill exam mocks, diagnostic exam. The reminder is
+ * deferred, not consumed: lastTriggeredDate is only written when it fires
+ * outside an exam, so it still arrives after the candidate leaves.
+ */
+export function isTimedExamRoute(path: string): boolean {
+  const pth = (path || '').toLowerCase();
+  return (
+    pth.endsWith('/exam') ||
+    pth.includes('/cd-exam') ||
+    pth.includes('mock-test') ||
+    pth.includes('/exam/') ||
+    pth.includes('exam-mode') ||
+    pth.includes('exam-room')
+  );
+}
 const TIMED_EXAM_ROUTES = ['/practice/mock-tests'];
 
 export const DailyReminderManager: React.FC<DailyReminderManagerProps> = ({
@@ -41,7 +58,7 @@ export const DailyReminderManager: React.FC<DailyReminderManagerProps> = ({
   const timerRef = useRef<number | null>(null);
   const isCheckingRef = useRef<boolean>(false);
 
-  const isInTimedExam = TIMED_EXAM_ROUTES.some((prefix) => currentPath.startsWith(prefix));
+  const isInTimedExam = isTimedExamRoute(currentPath) || TIMED_EXAM_ROUTES.some((prefix) => currentPath.startsWith(prefix));
   const targetBand = user?.progress?.targetBand;
 
   const evaluateAndSchedule = useCallback(async () => {
@@ -56,6 +73,12 @@ export const DailyReminderManager: React.FC<DailyReminderManagerProps> = ({
 
       const settings = loadStreakReminderSettings();
       if (!settings.enabled) return;
+      if (isInTimedExam) {
+        // Defer: re-check in 60s; do not mark today triggered, do not
+        // deliver a browser notification into a timed room.
+        timerRef.current = window.setTimeout(() => { void evaluateAndSchedule(); }, 60_000);
+        return;
+      }
 
       const now = new Date();
       const snapshot = getDailySprintCompletionSnapshot();

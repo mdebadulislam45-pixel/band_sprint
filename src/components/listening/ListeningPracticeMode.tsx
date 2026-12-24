@@ -1,4 +1,4 @@
-import { shuffleOptionsForDisplay } from '../../utils/optionShuffle';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -885,10 +885,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   {/* Answer Input or MCQ/Matching Options */}
                   {q.options && q.options.length > 0 ? (
                     <div className="space-y-2 pl-10">
-                      {shuffleOptionsForDisplay(q.options, String(q.id)).map((opt) => {
-                        const letter = opt.split(/[).]/)[0]?.trim() || opt;
-                        const labelText = opt.replace(/^[A-Z][).]\s*/, '');
-                        const isSelected = val === opt || val === letter;
+                      {shuffleOptionsWithKeys(q.options, String(q.id)).map((shuffled) => { const opt = shuffled.original; const displayOpt = shuffled.display;
+                        const letter = shuffled.displayLetter;
+                        const labelText = displayOpt.replace(/^[A-Z][).]\s*/, '');
+                        const isSelected = val === opt || val === shuffled.originalLetter;
                         return (
                           <label
                             key={opt}

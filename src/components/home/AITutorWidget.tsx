@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Send,
@@ -218,7 +219,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
 
             {m.quiz && (
               <div className="space-y-1.5 pt-1">
-                {m.quiz.options.map((opt, idx) => {
+                {shuffleOptionsWithKeys(m.quiz.options, `tutor-${m.id}`).map((s) => { const opt = s.display; const idx = s.originalIndex;
                   const answered = m.quiz!.selectedIndex !== undefined;
                   const isPicked = m.quiz!.selectedIndex === idx;
                   const isRight = m.quiz!.correctIndex === idx;

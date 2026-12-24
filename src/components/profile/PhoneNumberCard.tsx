@@ -73,7 +73,8 @@ export const PhoneNumberCard: React.FC<Props> = ({ user, onShowToast, onUserUpda
   };
 
   const handleSendOtp = async () => {
-    if (!normalized?.e164) return;
+    if (!consent) { setError('Please tick the consent box before we send an SMS code.'); return; }
+    if (!normalized?.e164 || normalized.e164 !== savedPhone) { setError('Save this number first, then verify it by SMS.'); return; }
     setBusy(true); setError(null);
     const result = await requestServerPhoneOtp(normalized.e164);
     setBusy(false);
@@ -138,10 +139,11 @@ export const PhoneNumberCard: React.FC<Props> = ({ user, onShowToast, onUserUpda
       {error && <p className="text-xs text-rose-600 dark:text-rose-400" role="alert">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={handleSave}
+        <button type="button" disabled={busy || !phone.trim() || !normalized?.valid || !consent} onClick={handleSave}
           className="min-h-[44px] px-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white text-xs font-bold cursor-pointer">
           Save number
         </button>
+        {(!phone.trim() || !normalized?.valid || !consent) && <span className="text-[11px] text-slate-500 self-center">Enter a valid number and tick consent to save.</span>}
         {savedPhone && (
           <button type="button" disabled={busy} onClick={handleRemove}
             className="min-h-[44px] px-4 rounded-xl border border-rose-300 text-rose-700 dark:text-rose-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
@@ -149,7 +151,7 @@ export const PhoneNumberCard: React.FC<Props> = ({ user, onShowToast, onUserUpda
           </button>
         )}
         {smsConfigured && savedPhone && !verified && !otpSent && (
-          <button type="button" disabled={busy} onClick={handleSendOtp}
+          <button type="button" disabled={busy || !consent || normalized?.e164 !== savedPhone} onClick={handleSendOtp}
             className="min-h-[44px] px-4 rounded-xl border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
             <ShieldCheck className="w-4 h-4" aria-hidden /> Verify by SMS
           </button>

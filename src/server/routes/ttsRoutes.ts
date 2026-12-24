@@ -236,7 +236,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       res.setHeader('X-Audio-SHA256', result.audioSha256);
       res.setHeader('X-Audio-Duration-Ms', String(result.estimatedDurationMs));
       res.setHeader('X-Audio-Byte-Size', String(result.buffer.length));
-      res.setHeader('X-Audio-Format', 'audio/mpeg; rate=24000; bitrate=128k');
+      res.setHeader('X-Audio-Format', result.mimeType === 'audio/wav' ? 'audio/wav; rate=24000' : 'audio/mpeg; rate=24000; bitrate=128k');
       res.setHeader('X-Studio-Mastered', studioMasteringVersion);
       // Legacy GET stream: client synthesis is POST-only now. Never
       // let a browser/SW cache text-URL audio (degraded or not).
@@ -327,7 +327,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       res.setHeader('X-Audio-SHA256', result.audioSha256);
       res.setHeader('X-Audio-Duration-Ms', String(result.estimatedDurationMs));
       res.setHeader('X-Audio-Byte-Size', String(result.buffer.length));
-      res.setHeader('X-Audio-Format', 'audio/mpeg; rate=24000; bitrate=128k');
+      res.setHeader('X-Audio-Format', result.mimeType === 'audio/wav' ? 'audio/wav; rate=24000' : 'audio/mpeg; rate=24000; bitrate=128k');
       res.setHeader('X-Studio-Mastered', studioMasteringVersion);
       // POST synthesis is per-account: degraded audio is no-store,
       // normal audio private/no-store so no shared cache replays it.
@@ -424,7 +424,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         speakers: string[]
       ) => {
         const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Content-Type', buf.subarray(0, 4).toString('ascii') === 'RIFF' ? 'audio/wav' : 'audio/mpeg');
         res.setHeader('Content-Length', String(buf.length));
         res.setHeader('X-Cache-Status', cacheStatus);
         res.setHeader('X-Audio-Provenance', 'original-practice-native-multi-accent-studio');
@@ -452,7 +452,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
               : 'Degraded Translate TTS fallback: single female base voice per locale; accent and persona identity are approximate.'
         );
         res.setHeader('X-Audio-SHA256', sha256);
-        res.setHeader('X-Audio-Format', 'audio/mpeg; rate=24000; bitrate=128k');
+        res.setHeader('X-Audio-Format', buf.subarray(0, 4).toString('ascii') === 'RIFF' ? 'audio/wav; rate=24000' : 'audio/mpeg; rate=24000; bitrate=128k');
         res.setHeader(
           'Cache-Control',
           !isPrimaryVoiceProvider(providerUsed)
@@ -632,6 +632,10 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         };
       });
 
+      if (audioResults.some((r) => r.artifact.mimeType === 'audio/wav')) {
+        res.setHeader('X-Audio-Complete', 'false');
+        return res.json({ fallback: true, partial: true, message: 'Dialogue segment was WAV, not MP3; using device speech rather than mislabelling the format.' });
+      }
       const finalMp3 = await stitchDialogueMp3Segments(turnPayloads);
       const resolvedProvider: TtsProviderId = audioResults[0].artifact.providerUsed;
       const hasDegradedTurn = audioResults.some(

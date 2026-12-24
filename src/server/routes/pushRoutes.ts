@@ -2,7 +2,9 @@ import express from 'express';
 import { serverDb, type ServerUser, type ServerSession } from '../db.ts';
 import {
   getVapidConfig,
+  isReminderDue,
   isValidPushSubscription,
+  localDateKeyAndParts,
   sendWebPush
 } from '../pushService.ts';
 
@@ -74,5 +76,61 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
     res.json({ success: delivered > 0, delivered, devices: subs.length });
   });
 
+  /** Store the user's daily reminder time so the server can push when due. */
+  router.post('/reminder-schedule', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) return res.status(401).json({ error: 'Sign in first.' });
+    const time = typeof req.body?.time === 'string' ? req.body.time : '';
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return res.status(400).json({ error: 'time must be HH:MM.' });
+    const timezone = typeof req.body?.timezone === 'string' && req.body.timezone.length < 64 ? req.body.timezone : 'UTC';
+    const daysOfWeek = Array.isArray(req.body?.daysOfWeek)
+      ? req.body.daysOfWeek.filter((d: any) => Number.isInteger(d) && d >= 0 && d <= 6) : [];
+    const existing = serverDb.getReminderSchedule(auth.user.id);
+    serverDb.saveReminderSchedule({
+      userId: auth.user.id,
+      enabled: req.body?.enabled !== false,
+      time, daysOfWeek, timezone,
+      lastSentDateKey: existing?.lastSentDateKey,
+      updatedAt: Date.now()
+    });
+    res.json({ success: true, serverPushConfigured: Boolean(getVapidConfig()),
+      note: getVapidConfig() ? 'Server will push at your reminder time.' : 'Saved. Server push is not configured yet, so browser alerts remain the delivery path.' });
+  });
+
   return router;
+}
+
+/** Minute tick: send due daily reminders to subscribed devices. */
+export async function runDueReminderPushes(now: Date = new Date()): Promise<number> {
+  if (!getVapidConfig()) return 0;
+  let sent = 0;
+  for (const schedule of serverDb.listReminderSchedules()) {
+    if (!isReminderDue(schedule, now)) continue;
+    const subs = serverDb.listPushSubscriptionsForUser(schedule.userId);
+    if (subs.length === 0) continue;
+    let delivered = 0;
+    for (const sub of subs) {
+      const result = await sendWebPush(sub, {
+        title: 'Time for today’s BandSprint sprint',
+        body: 'Barnaby: a short focused session keeps your streak alive.',
+        url: '/learn/daily-sprint', tag: 'bandsprint-daily-reminder'
+      });
+      if (result.ok) delivered++;
+      if (result.gone) serverDb.deletePushSubscription(sub.endpoint, schedule.userId);
+    }
+    if (delivered > 0) {
+      sent++;
+      serverDb.saveReminderSchedule({ ...schedule,
+        lastSentDateKey: localDateKeyAndParts(now, schedule.timezone || 'UTC').dateKey,
+        updatedAt: Date.now() });
+    }
+  }
+  return sent;
+}
+
+let reminderTimer: NodeJS.Timeout | null = null;
+export function startReminderScheduler(): void {
+  if (reminderTimer) return;
+  reminderTimer = setInterval(() => { void runDueReminderPushes().catch((): void => undefined); }, 60_000);
+  reminderTimer.unref?.();
 }

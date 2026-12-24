@@ -161,8 +161,11 @@ export interface DerivedSkillBands {
     perSkillBest: Record<DiagnosticSkill, number | null>;
     evaluatedSkillCount: number;
   };
-  /** Resolved once: diagnostic -> profile -> survey -> 7.5. */
+  /** Resolved once: diagnostic -> profile -> survey -> 7.5 default. */
   targetBand: number;
+  /** True when targetBand is the 7.5 default, not the learner's choice. */
+  targetIsDefault: boolean;
+  targetSource: 'diagnostic' | 'profile' | 'survey' | 'default';
 }
 
 export function deriveSkillBands(params: {
@@ -216,7 +219,9 @@ export function deriveSkillBands(params: {
       },
       evaluatedSkillCount: agg.evaluatedAnySkillCount
     },
-    targetBand: predictor.targetBand
+    targetBand: predictor.targetBand,
+    targetIsDefault: resolvedTarget === undefined || resolvedTarget === null,
+    targetSource: params.targetBand != null ? 'profile' : diagnostic?.targetBand != null ? 'diagnostic' : params.profileTargetBand != null ? 'profile' : params.surveyTargetBand != null ? 'survey' : 'default'
   };
 }
 
@@ -233,14 +238,14 @@ export function deriveDueMistakes(
   now: number = Date.now()
 ): MistakeItem[] {
   if (!Array.isArray(mistakes)) return [];
-  return mistakes.filter((m) => m && !m.mastered && (m.nextReviewAt ?? 0) <= now);
+  return mistakes.filter((m) => m && !isSampleMistake(m) && !m.mastered && (m.nextReviewAt ?? 0) <= now);
 }
 
 export function deriveVaultCounts(
   mistakes: readonly MistakeItem[] | null | undefined,
   now: number = Date.now()
 ): DerivedVaultCounts {
-  const list = Array.isArray(mistakes) ? mistakes.filter(Boolean) : [];
+  const list = (Array.isArray(mistakes) ? mistakes.filter(Boolean) : []).filter((m) => !isSampleMistake(m));
   const mastered = list.filter((m) => m.mastered).length;
   return {
     total: list.length,
@@ -299,4 +304,63 @@ export function deriveDailyMinutes(params: {
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) return Math.round(v);
   }
   return 30;
+}
+
+/** Seeded/demo mistakes are samples: never counted as the learner's own. */
+export function isSampleMistake(m: unknown): boolean {
+  const x = m as { isSample?: unknown; sample?: unknown; sourceContext?: unknown; id?: unknown } | null;
+  if (!x || typeof x !== 'object') return false;
+  return x.isSample === true || x.sample === true ||
+    (typeof x.sourceContext === 'string' && /sample|seeded demo/i.test(x.sourceContext)) ||
+    (typeof x.id === 'string' && x.id.startsWith('sample_'));
+}
+
+/**
+ * THE plan percentage, one formula everywhere: capped done / total across
+ * the plan's parts, so 100% is always reachable by finishing the parts.
+ * (The old today formula weighted an optional exam bonus, capping a
+ * finished day at 80%.) Label always names the scope next to the number.
+ */
+export function derivePlanPercent(parts: Array<{ done: number; total: number }>): number {
+  let done = 0; let total = 0;
+  for (const part of parts) {
+    const tot = Math.max(0, part.total || 0);
+    total += tot;
+    done += Math.min(tot, Math.max(0, part.done || 0));
+  }
+  return total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+}
+export const TODAY_PLAN_PERCENT_LABEL = "of today's plan done";
+export const PLAN_DAYS_PERCENT_LABEL = 'of plan days done';
+
+/** Vocab mastered = union of deck-mastered and Daily-Sprint-mastered ids. */
+export function deriveVocabMastered(deckIds: readonly string[] = [], dailyIds: readonly string[] = []) {
+  const deck = new Set(deckIds.filter(Boolean));
+  const daily = new Set(dailyIds.filter(Boolean));
+  const union = new Set([...deck, ...daily]);
+  return {
+    total: union.size,
+    deck: deck.size,
+    daily: daily.size,
+    label: `${union.size} vocab mastered (deck + Daily Sprint)`,
+    deckLabel: `${deck.size} mastered in the vocab deck`,
+    dailyLabel: `${daily.size} mastered in Daily Sprint`,
+  };
+}
+
+/** Due counts have scopes; the label must say which queue is meant. */
+export const DUE_LABELS = {
+  vault: (n: number) => `${n} Mistake Vault ${n === 1 ? 'card' : 'cards'} due now`,
+  dailyReview: (n: number) => `${n} Daily Sprint review ${n === 1 ? 'card' : 'cards'} due today`,
+  spelling: (n: number) => `${n} spelling ${n === 1 ? 'word' : 'words'} due in this list`,
+} as const;
+
+/** Target resolution with provenance; default 7.5 is never presented as chosen. */
+export function resolveTargetBand(params: {
+  diagnostic?: number | null; profile?: number | null; survey?: number | null;
+}): { band: number; isDefault: boolean; sourceLabel: string } {
+  for (const [v, label] of [[params.diagnostic, 'from your diagnostic'], [params.profile, 'from your profile'], [params.survey, 'from your signup survey']] as const) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return { band: v, isDefault: false, sourceLabel: label };
+  }
+  return { band: 7.5, isDefault: true, sourceLabel: 'default — set yours in Profile' };
 }

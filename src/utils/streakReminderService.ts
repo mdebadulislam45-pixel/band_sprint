@@ -11,6 +11,7 @@
  */
 
 import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
+import { deriveActivitySummary, DUE_LABELS } from './studentNumbers';
 import {
   isReviewItemDueToday,
   loadDailySprintProgress
@@ -207,6 +208,15 @@ export function saveStreakReminderSettings(
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(STREAK_REMINDER_UPDATED_EVENT, { detail: clean }));
+    try {
+      void fetch('/api/push/reminder-schedule', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: clean.enabled, time: clean.reminderTime,
+          daysOfWeek: clean.daysOfWeek,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' })
+      }).catch((): void => undefined);
+    } catch { /* browser alerts remain the fallback */ }
   }
 
   return clean;
@@ -282,7 +292,7 @@ export function getDailySprintCompletionSnapshot(): DailySprintTaskSnapshot {
     allTasksCompleted: remainingTasks === 0,
     focusMinutesLogged: sprintState.pomodoroFocusMinutesLogged,
     dueReviewCount,
-    currentStreak: streakState.currentStreak
+    currentStreak: deriveActivitySummary({ streakState }).streakDays
   };
 }
 
@@ -452,9 +462,7 @@ export function buildReminderPayload(options?: {
   } else if (snapshot.remainingTasks > 0 && snapshot.dueReviewCount > 0) {
     body = `You have ${snapshot.remainingTasks} daily ${
       snapshot.remainingTasks === 1 ? 'task' : 'tasks'
-    } and ${snapshot.dueReviewCount} due recall ${
-      snapshot.dueReviewCount === 1 ? 'card' : 'cards'
-    } waiting. Knock out a quick sprint to stay on track for ${bandLabel}.`;
+    } and ${snapshot.dueReviewCount} Daily Sprint review cards due today waiting. Knock out a quick sprint to stay on track for ${bandLabel}.`;
   } else if (snapshot.remainingTasks > 0) {
     body = `${snapshot.remainingTasks} of ${snapshot.totalTasks} daily BandSprint ${
       snapshot.remainingTasks === 1 ? 'task is' : 'tasks are'

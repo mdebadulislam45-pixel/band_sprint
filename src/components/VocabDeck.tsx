@@ -39,7 +39,8 @@ import {
   VOCAB_PROGRESS_SYNCED_EVENT
 } from '../utils/vocabProgressStore';
 import { getStreakState } from '../services/streakService';
-import { deriveActivitySummary } from '../utils/studentNumbers';
+import { deriveActivitySummary, deriveVocabMastered } from '../utils/studentNumbers';
+import { loadDailySprintProgress } from '../utils/dailySprintProgressStore';
 import { getCurrentUser } from '../utils/userStorage';
 import { LexicalAudioToolbar } from './vocab/LexicalAudioToolbar';
 import { AudioPlaybackWaveform } from './audio/AudioPlaybackWaveform';
@@ -945,7 +946,7 @@ const C1_C2_AS_CARDS: VocabCard[] = C1_IDIOMS_AND_PHRASES.map((entry) => ({
   partOfSpeech: entry.type,
   banglaMeaning: entry.banglaMeaning,
   banglaExplanation: `${entry.banglaMeaning} — Suitability: ${entry.ieltsSuitability}`,
-  definition: `${entry.type} (${entry.cefrLevel || (entry.category === 'C2 Band-9 Mastery' ? 'C2' : 'C1')}) for IELTS ${entry.ieltsSuitability}`,
+  definition: entry.banglaMeaning,
   exampleSentence: entry.exampleSentence,
   ieltsSkill: entry.ieltsSuitability,
   cefr: entry.cefrLevel || (entry.category === 'C2 Band-9 Mastery' ? 'C2' : 'C1'),
@@ -967,7 +968,7 @@ const B2_AS_CARDS: VocabCard[] = B2_IDIOMS_AND_WORDS.map((entry) => ({
   partOfSpeech: entry.type,
   banglaMeaning: entry.banglaMeaning,
   banglaExplanation: `${entry.banglaMeaning} — Suitability: ${entry.ieltsSuitability}`,
-  definition: `${entry.type} (B2) for IELTS ${entry.ieltsSuitability}`,
+  definition: entry.banglaMeaning,
   exampleSentence: entry.exampleSentence,
   ieltsSkill: entry.ieltsSuitability,
   cefr: 'B2',
@@ -1005,15 +1006,66 @@ export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
     ...COLLOCATION_AS_CARDS,
     ...MASTER_1000_VOCAB_DATABASE
   ].forEach((card) => {
-    // Dedupe by normalized term, not id: the same word arriving from several
-    // banks is one card, and counts must reflect unique terms.
+    // Dedupe by normalized term; prefer the richer definition (a real
+    // English definition beats a Bangla-only/template one) so template
+    // cards never shadow authored rich entries for the same term.
     const key = normalizeVocabTerm(card.item);
-    if (key && !map.has(key)) {
-      map.set(key, card);
-    }
+    if (!key) return;
+    const score = (c: VocabCard) =>
+      (/[\u0980-\u09FF]/.test(c.definition || '') ? 0 : 100) +
+      Math.min(60, (c.definition || '').length) +
+      (c.synonyms?.length || 0) * 5 + (c.collocations?.length || 0) * 5;
+    const existing = map.get(key);
+    if (!existing || score(card) > score(existing)) map.set(key, card);
   });
   return Array.from(map.values());
 })();
+
+
+export const VOCAB_PACK_ORDER = [
+  'Academic English','Education & Learning','Work & Career','Health & Medicine',
+  'Environment & Climate','Technology & AI','Science & Research','Cities & Urban Planning',
+  'Travel & Tourism','Economy & Finance','Society & Social Issues','Government & Policy',
+  'Crime, Law & Justice','Media, Arts & Entertainment','Food & Nutrition',
+  'Communication & Languages','Opinion & Argument','Everyday English',
+  'Lifestyle & Well-being','C2 Band-9 Mastery','More topics'
+] as const;
+
+/**
+ * Exact pack partition: every card belongs to exactly one pack, so pack
+ * counts sum to the deck total (minus the All pack) and coverage is 100%.
+ * Fuzzy substring matching previously double-counted cards across packs
+ * and left some topics in no pack at all.
+ */
+export function assignVocabPack(topic: string): string {
+  const raw = (topic || '').trim();
+  if ((VOCAB_PACK_ORDER as readonly string[]).includes(raw)) return raw;
+  const s = raw.toLowerCase();
+  const rules: Array<[RegExp, string]> = [
+    [/c2|band-9|band 9/, 'C2 Band-9 Mastery'],
+    [/education|learning|school|university|academic writing/, 'Education & Learning'],
+    [/environment|climate|nature|wildlife|energy/, 'Environment & Climate'],
+    [/technology|computer|digital|\bai\b|internet/, 'Technology & AI'],
+    [/health|medicine|medical|body|disease/, 'Health & Medicine'],
+    [/science|research|space|physics|biology/, 'Science & Research'],
+    [/city|cities|urban|housing|transport/, 'Cities & Urban Planning'],
+    [/travel|tourism|globalisation|globalization/, 'Travel & Tourism'],
+    [/economy|finance|money|business|trade/, 'Economy & Finance'],
+    [/work|career|job|employment/, 'Work & Career'],
+    [/crime|law|justice|legal/, 'Crime, Law & Justice'],
+    [/government|policy|politic/, 'Government & Policy'],
+    [/media|culture|arts|entertainment|music|film/, 'Media, Arts & Entertainment'],
+    [/food|nutrition|diet/, 'Food & Nutrition'],
+    [/communication|language|speaking|listening|reading|writing|idiom|phrase|collocation/, 'Communication & Languages'],
+    [/opinion|argument|strategic|action & problem|time & outcome|general c1|b2 intermediate/, 'Opinion & Argument'],
+    [/society|social|family|relationship|people/, 'Society & Social Issues'],
+    [/lifestyle|well-being|wellbeing|sport|fitness|leisure/, 'Lifestyle & Well-being'],
+    [/everyday|daily|home|shopping/, 'Everyday English'],
+    [/academic/, 'Academic English'],
+  ];
+  for (const [re, pack] of rules) if (re.test(s)) return pack;
+  return 'More topics';
+}
 
 export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
   const [cards, setCards] = useState<VocabCard[]>(() => {
@@ -1154,6 +1206,9 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
   const matchesVocabTopic = (cardTopic: string, topicFilter: string): boolean => {
     if (topicFilter === 'All') return true;
+    if ((VOCAB_PACK_ORDER as readonly string[]).includes(topicFilter)) {
+      return assignVocabPack(cardTopic) === topicFilter;
+    }
     const ct = (cardTopic || '').toLowerCase();
     const tf = topicFilter.toLowerCase();
     if (ct.includes(tf) || tf.includes(ct)) return true;
@@ -1163,50 +1218,29 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
   };
 
   const vocabPackDefs = useMemo(() => {
-    const curatedPackOrder = [
-      'All',
-      'Academic English',
-      'Education & Learning',
-      'Work & Career',
-      'Health & Medicine',
-      'Environment & Climate',
-      'Technology & AI',
-      'Science & Research',
-      'Cities & Urban Planning',
-      'Travel & Tourism',
-      'Economy & Finance',
-      'Society & Social Issues',
-      'Government & Policy',
-      'Crime, Law & Justice',
-      'Media, Arts & Entertainment',
-      'Food & Nutrition',
-      'Communication & Languages',
-      'Opinion & Argument',
-      'Everyday English',
-      'Lifestyle & Well-being',
-      'C2 Band-9 Mastery'
-    ];
     const q = packSearchQuery.trim().toLowerCase();
-    return curatedPackOrder
+    return ['All', ...VOCAB_PACK_ORDER]
       .map((topicName): (LexicalTopicPack & { _count: number }) => {
-        const items = topicName === 'All' ? cards : cards.filter((c) => matchesVocabTopic(c.topic, topicName));
+        const items = topicName === 'All' ? cards : cards.filter((c) => assignVocabPack(c.topic) === topicName);
         const mastered = items.filter((c) => c.mastered).length;
+        const words = items.filter((c) => c.category === 'word').length;
+        const phrases = items.filter((c) => c.category === 'phrase').length;
+        const idioms = items.filter((c) => c.category === 'idiom').length;
         const meta =
           topicName === 'All'
-            ? {
-                description: 'All academic words, idioms, and discourse phrases across every IELTS module.',
-                iconKey: 'all' as const
-              }
-            : resolveLexicalTopicMeta(topicName);
-
+            ? { description: 'Every card in the deck, across all topic packs below.', iconKey: 'all' as const }
+            : topicName === 'More topics'
+              ? { description: 'Cards whose topic does not fit a named pack — included so pack counts cover the whole deck.', iconKey: 'all' as const }
+              : resolveLexicalTopicMeta(topicName);
         return {
           id: topicName,
           title: topicName === 'All' ? 'All IELTS Vocabulary' : topicName,
-          description: meta.description,
+          // Description states the pack's actual contents, not a promise.
+          description: `${meta.description} Contains ${words} words, ${phrases} phrases and ${idioms} idioms.`,
           iconKey: meta.iconKey,
           primaryCountLabel: `${items.length} items`,
-          secondaryCountLabel: `${items.length} UK audio`,
-          tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
+          secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
+          tertiaryCountLabel: mastered > 0 ? `${mastered} mastered in deck` : undefined,
           _count: items.length
         };
       })
@@ -1326,6 +1360,10 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
   };
 
   const masteredCount = cards.filter((c) => c.mastered).length;
+  const vocabMasteredUnion = deriveVocabMastered(
+    cards.filter((c) => c.mastered).map((c) => c.id),
+    loadDailySprintProgress().masteredVocabIds
+  );
   const c1c2MasteredCount = cards.filter((c) => c.mastered && (c.cefr === 'C1' || c.cefr === 'C2')).length;
   const wordCount = cards.filter((c) => c.category === 'word').length;
   const phraseCount = cards.filter((c) => c.category === 'phrase').length;
@@ -1567,7 +1605,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               <div className="text-left">
                 <div className="text-[9px] text-emerald-800 font-bold uppercase tracking-wider">মুখস্থ সম্পন্ন</div>
                 <div className="text-xs font-mono font-black text-emerald-950">
-                  {masteredCount}/{cards.length}
+                  {vocabMasteredUnion.total} mastered (deck + Daily Sprint) · {masteredCount}/{cards.length} in deck
                 </div>
               </div>
             </div>

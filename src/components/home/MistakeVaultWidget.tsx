@@ -37,7 +37,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
     };
   }, []);
 
-  const unmasteredList = allMistakes.filter((m) => !m.mastered);
+  const unmasteredList = allMistakes.filter((m) => !m.mastered && !m.isSample);
   const count = unmasteredList.length;
   const sampleMistake = dueList[0] || unmasteredList[0];
 
@@ -59,7 +59,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
               <span>Mistake Vault</span>
               {counts.due > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 font-mono text-[10px] font-black">
-                  {counts.due} Due
+                  {counts.due} Vault cards due now
                 </span>
               )}
             </h3>

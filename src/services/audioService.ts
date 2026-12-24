@@ -532,6 +532,20 @@ if (typeof window !== 'undefined') {
   });
 }
 
+
+/** Distinct persona pool per gender: dialogue speakers never collapse to one voice. */
+export const DIALOGUE_SPEAKER_POOL: Record<'male' | 'female', string[]> = {
+  male: ['speaker_04', 'speaker_01', 'speaker_03', 'speaker_06', 'speaker_09', 'speaker_11'],
+  female: ['speaker_05', 'speaker_02', 'speaker_07', 'speaker_10', 'speaker_12'],
+};
+export function assignDialogueSpeakerId(label: string, gender: 'male' | 'female', used: Set<string>): string {
+  const pool = DIALOGUE_SPEAKER_POOL[gender];
+  const free = pool.find((id) => !used.has(id));
+  const chosen = free || pool[used.size % pool.length];
+  used.add(chosen);
+  return chosen;
+}
+
 export function cleanSpeechText(raw: string): string {
   if (!raw) return '';
   return raw
@@ -1949,10 +1963,17 @@ class AudioService {
     defaultSpeakerId: string,
     defaultGender: 'male' | 'female'
   ): DialogueLine[] | null {
-    const rawLines = rawText
+    let rawLines = rawText
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean);
+    // Inline dialogue on one line ("Tutor: ... Student: ...") is still a
+    // dialogue: split at speaker tags so speakText cannot collapse it
+    // into a single voice reading the labels aloud.
+    if (rawLines.length === 1) {
+      const inline = rawLines[0].split(/(?=\b[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,2}:\s)/).map((s) => s.trim()).filter(Boolean);
+      if (inline.length >= 2 && inline.every((s) => /^[A-Za-z][A-Za-z ]{1,30}:\s/.test(s))) rawLines = inline;
+    }
 
     const NON_SPEAKER_LABEL_REGEX =
       /\b(tip|note|part|section|task|step|question|example|band|rule|time|warning|hint|score|target|answer|summary|topic|cue|card|instruction|module|test|phase|grammar|lexical|fluency|pronunciation)\b/i;
@@ -2018,8 +2039,9 @@ class AudioService {
 
         if (!speakerMap.has(speakerLabel)) {
           const g = inferGender(speakerLabel);
+          const used = new Set([...speakerMap.values()].map((v) => v.speakerId));
           speakerMap.set(speakerLabel, {
-            speakerId: g === 'female' ? 'speaker_05' : 'speaker_04',
+            speakerId: assignDialogueSpeakerId(speakerLabel, g, used),
             gender: g
           });
         }
@@ -2113,7 +2135,7 @@ class AudioService {
         recordingId: options?.recordingId,
         contentVersion: options?.contentVersion,
         rate: options?.rate,
-        accent: activeAccent,
+        accent: options?.accent,
         deliveryProfile: options?.deliveryProfile,
         onStart: options?.onStart,
         onComplete: () => options?.onEnd?.(),

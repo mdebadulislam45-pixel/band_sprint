@@ -61,7 +61,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
           description: meta.description,
           iconKey: meta.iconKey,
           primaryCountLabel: `${items.length} pairings`,
-          secondaryCountLabel: `${items.length} UK audio`,
+          secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
           _count: items.length
         };
       })

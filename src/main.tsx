@@ -20,7 +20,7 @@ if (typeof window !== 'undefined') {
       // Exam safety is kept here instead: onNeedReload defers the reload
       // while an exam route is open and applies it once the student
       // leaves, so a deploy never destroys an in-progress exam.
-      const EXAM_ROUTE = /(\/exam(\/|$)|mock-tests|cdielts|live-mock|full-mock)/i;
+      const EXAM_ROUTE = /(\/exam(\/|$)|mock-test|cdielts|cd-exam|exam-mode|exam-room|live-mock|full-mock)/i;
       let reloadDeferred = false;
       const applyReloadWhenSafe = () => {
         if (!EXAM_ROUTE.test(window.location.pathname)) {

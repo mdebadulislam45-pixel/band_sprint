@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
@@ -276,7 +277,7 @@ export const SpeedReadingPage: React.FC<SpeedReadingPageProps> = ({ onBack, onSh
                     <p className="font-bold text-slate-900">{q.question}</p>
 
                     <div className="space-y-1.5">
-                      {q.options.map((opt, optIdx) => {
+                      {shuffleOptionsWithKeys(q.options, `speed-${qIdx}-${q.question}`).map((s) => { const opt = s.display; const optIdx = s.originalIndex;
                         const isSelected = userAns === optIdx;
                         const isCorrect = hasAnswered && optIdx === q.correctIndex;
                         const isWrongSelection = hasAnswered && isSelected && !isCorrect;

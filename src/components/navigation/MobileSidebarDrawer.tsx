@@ -109,7 +109,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
   ];
 
   const sanitizedName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
-  const targetBand = user?.progress?.targetBand || 7.5;
+  const targetBand = user?.progress?.targetBand ?? null;
   const streakDays = deriveActivitySummary({ streakState: getStreakState(), examHistory: user?.progress?.examHistory }).streakDays;
 
   const handleModeSwitch = (mode: 'Academic' | 'General Training') => {
@@ -229,7 +229,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                   className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[11px] font-bold text-[#0F4C45] dark:text-[#4DB6A4] hover:border-[#0F4C45] transition cursor-pointer shrink-0"
                   title="Edit Target Band & Exam Date"
                 >
-                  Band {targetBand}
+                  {targetBand !== null ? `Band ${targetBand}` : 'Set target'}
                 </button>
               </div>
 
@@ -364,10 +364,25 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                   })}
                 </motion.nav>
               </LayoutGroup>
+              <div className="mt-4 space-y-1" aria-label="Learn shortcuts">
+                <div className="px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#546B68]">Learn</div>
+                {[
+                  { label: 'Coaches & Trainers', route: '/learn/coaches' },
+                  { label: 'Daily Sprint', route: '/learn/daily-sprint' },
+                  { label: 'Study Plan', route: '/learn/study-plan' },
+                  { label: 'Vocabulary', route: '/learn/vocabulary' },
+                ].map((sub) => (
+                  <button key={sub.route} type="button" aria-current={currentPage === sub.route ? 'page' : undefined}
+                    onClick={() => { onNavigate(sub.route); onClose(); }}
+                    className={`w-full min-h-[44px] px-3 py-2 rounded-lg text-left text-xs cursor-pointer ${currentPage === sub.route ? 'bg-[#0F4C45] text-white font-bold' : 'text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#11201E]'}`}>
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* 3. Pinned Bottom Footer Controls */}
-            <div className="p-4 pt-3 shrink-0 border-t border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1514] space-y-2">
+            <div className="p-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 border-t border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1514] space-y-2">
               {/* 1-Click Sign Out */}
               {onSignOut && (
                 <button

@@ -216,7 +216,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
           description: def.description,
           iconKey: def.iconKey,
           primaryCountLabel: `${items.length} idioms`,
-          secondaryCountLabel: `${items.length} UK audio`,
+          secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
           _count: items.length
         };
       })

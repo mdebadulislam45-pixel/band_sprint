@@ -82,12 +82,18 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
     });
   };
 
+  // Audition is preview-only: browsing accents/genders never saves.
+  // Only the explicit Save button / Set Active persists a choice.
   const handleSaveAccent = (accent: OfficialIELTSAccent) => {
     setSelectedAccent(accent);
-    setPreferredAccent(accent);
+    soundManager.playBeep(560, 0.03);
+  };
+  const handleExplicitSave = () => {
+    setPreferredAccent(selectedAccent);
+    setPreferredVoiceGender(voiceGender);
     setSelectedSpeakerId(getPreferredStudioSpeakerId());
     soundManager.playSuccess();
-    onShowToast(`Locked ${ACCENT_METADATA[accent].label} as your primary IELTS exam accent.`);
+    onShowToast(`Saved ${ACCENT_METADATA[selectedAccent].label} (${voiceGender}) as your primary IELTS exam voice.`);
   };
 
   const handleSelectStudioSpeaker = (speakerId: string) => {
@@ -106,10 +112,8 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
     setPlayingSpeakerId(null);
     setLoadingSpeakerId(null);
     setVoiceGender(nextGender);
-    setPreferredVoiceGender(nextGender);
-    setSelectedSpeakerId(getPreferredStudioSpeakerId());
     soundManager.playBeep(nextGender === 'male' ? 520 : 620, 0.035);
-    onShowToast(`Examiner voice profile set to ${nextGender === 'female' ? 'Female' : 'Male'}.`);
+    onShowToast(`Previewing ${nextGender === 'female' ? 'Female' : 'Male'} voices — tap Save to keep this choice.`);
   };
 
   return (
@@ -142,7 +146,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                 </h3>
               </div>
               <p className="text-xs text-[#566664] dark:text-slate-400">
-                Computer-voice personas across all {IELTS_ACCENTS.length} official IELTS accents (Gemini studio voices first, distinct per persona except elders who share; Edge locale fallback disclosed on each card). Audition and lock your examiner voice.
+                Computer-voice personas across all {IELTS_ACCENTS.length} official IELTS accents (Gemini studio voices first, distinct per persona except elders who share; Edge locale fallback disclosed on each card). Auditioning is preview-only and changes nothing until you tap Save or Set Active.
               </p>
             </div>
 
@@ -295,16 +299,25 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
               <ShieldCheck className="w-4 h-4 text-[#0F4C45] dark:text-[#6EE7B7]" />
               <span>24kHz Studio-Mastered Multi-Accent Neural Audio</span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                stopSpeech();
-                onClose();
-              }}
-              className="px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition cursor-pointer"
-            >
-              Done
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExplicitSave}
+                className="px-4 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] font-bold text-xs transition cursor-pointer"
+              >
+                Save accent &amp; voice
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeech();
+                  onClose();
+                }}
+                className="px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </motion.div>
       </div>

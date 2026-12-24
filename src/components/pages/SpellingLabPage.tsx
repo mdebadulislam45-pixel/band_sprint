@@ -278,7 +278,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           `Complete ${LISTENING_1200_CATEGORIES.length}-topic IELTS Listening spelling deck with British dictation and Bangla clues.`,
         iconKey: 'all',
         primaryCountLabel: `${listeningItems.length} words`,
-        secondaryCountLabel: `${listeningItems.length} UK audio`,
+        secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
         tertiaryCountLabel: totalMastered > 0 ? `${totalMastered} mastered` : undefined
       });
 
@@ -304,7 +304,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           description: meta.description,
           iconKey: meta.iconKey,
           primaryCountLabel: `${items.length} words`,
-          secondaryCountLabel: `${items.length} UK audio`,
+          secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
           tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined
         });
       }
@@ -327,7 +327,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
             : 'Every BandSprint academic and everyday word trained for exact British spelling.',
         iconKey: 'all',
         primaryCountLabel: `${sourceItems.length} words`,
-        secondaryCountLabel: `${sourceItems.length} UK audio`,
+        secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
         tertiaryCountLabel: totalMastered > 0 ? `${totalMastered} mastered` : undefined
       });
 
@@ -343,7 +343,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           description: meta.description,
           iconKey: meta.iconKey,
           primaryCountLabel: `${items.length} words`,
-          secondaryCountLabel: `${items.length} UK audio`,
+          secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
           tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined
         });
       }

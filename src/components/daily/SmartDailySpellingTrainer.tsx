@@ -1147,7 +1147,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
             {(
               [
                 { id: 'all', label: `All (${items.length})` },
-                { id: 'due', label: `Due Today (${dueCountInCurrentList})` },
+                { id: 'due', label: `Spelling due in this list (${dueCountInCurrentList})` },
                 { id: 'pending', label: `Pending (${items.length - masteredInCurrentList})` },
                 { id: 'mastered', label: `Mastered (${masteredInCurrentList})` },
                 { id: 'retry', label: `Needs Retry (${missedIds.length})` },

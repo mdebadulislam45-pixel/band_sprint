@@ -105,7 +105,7 @@ export interface ShuffledOption {
  * `originalLetter`, value-keyed surfaces store `original`. Letter prefixes
  * are rewritten to the display position so students never see C/A/D/B.
  * TRUE/FALSE/NOT GIVEN and YES/NO/NOT GIVEN keep canonical order, with or
- * without letter prefixes. Fewer than 3 options are left in authored order.
+ * without letter prefixes. Two-option questions shuffle too (position bias).
  */
 export function shuffleOptionsWithKeys(options: string[], seedKey: string): ShuffledOption[] {
   const bodies = options.map((o) => o.replace(LETTER_PREFIX, ''));
@@ -119,7 +119,7 @@ export function shuffleOptionsWithKeys(options: string[], seedKey: string): Shuf
   const romanList = options.some((o) => /^(i|ii|iii|iv|v|vi|vii|viii|ix|x)[).]\s/i.test(o));
   const orderSensitive = isOrderSensitiveOptions(bodies) || romanList;
   const perm =
-    options.length < 3 || orderSensitive
+    options.length < 2 || orderSensitive
       ? options.map((_, i) => i)
       : seededPermutation(options.length, seedKey);
   return perm.map((originalIndex, displayIndex) => ({

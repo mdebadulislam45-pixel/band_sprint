@@ -1498,3 +1498,13 @@ summary:focus-visible {
   outline: 3px solid #B45309;
   outline-offset: 2px;
 }
+
+/* Reaudit pages: anchored/scrolled content clears the sticky header. */
+html { scroll-padding-top: calc(4.5rem + env(safe-area-inset-top)); }
+@media (max-width: 640px) { html { scroll-padding-top: calc(4rem + env(safe-area-inset-top)); } }
+[id] { scroll-margin-top: calc(4.5rem + env(safe-area-inset-top)); }
+/* Sidebar sub-nav never clips its last item behind the footer. */
+.sidebar-scroll { scrollbar-gutter: stable; padding-bottom: 1rem; }
+/* Recharts tooltip: touch users can dismiss by tapping elsewhere; never
+   trap pointer events over the chart. */
+.recharts-tooltip-wrapper { pointer-events: none !important; }

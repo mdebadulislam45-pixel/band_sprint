@@ -130,7 +130,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
         description: def.description,
         iconKey: def.iconKey,
         primaryCountLabel: `${items.length} idioms`,
-        secondaryCountLabel: `${items.length} UK audio`,
+        secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
         tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
         _count: items.length
       };

@@ -840,5 +840,5 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
 };
 
 function candidateCode(): string {
-  return 'CD-482910';
+  return 'CD-NOT-SET';
 }

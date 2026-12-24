@@ -30,9 +30,16 @@ export interface PersistentTestProgress {
   meta?: Record<string, any>;
 }
 
+export function scopedSessionKey(sessionId: string, testSetId?: string): string {
+  let user = 'guest';
+  try { user = localStorage.getItem('ielts_active_user_id_v1') || 'guest'; } catch { /* guest */ }
+  return `${user}:${testSetId || 'default'}:${sessionId}`;
+}
+
 class TestPersistenceService {
   private dbPromise: Promise<IDBDatabase | null> | null = null;
   private memoryFallback: Map<string, PersistentTestProgress> = new Map();
+  private lastSaveAt = 0;
 
   private getDB(): Promise<IDBDatabase | null> {
     if (typeof window === 'undefined' || !window.indexedDB) {
@@ -71,17 +78,16 @@ class TestPersistenceService {
    * Save or update an in-progress test session
    */
   async saveProgress(progress: PersistentTestProgress): Promise<void> {
+    const key = scopedSessionKey(progress.sessionId, progress.testSetId);
     const updated: PersistentTestProgress = {
       ...progress,
-      updatedAt: Date.now()
+      sessionId: key,
+      meta: { ...(progress.meta || {}), rawSessionId: progress.sessionId },
+      updatedAt: (this.lastSaveAt = Math.max(Date.now(), this.lastSaveAt + 1))
     };
-
-    // 1. In-memory cache for immediate synchronous access
-    this.memoryFallback.set(progress.sessionId, updated);
-
-    // 2. LocalStorage fast mirror for synchronous fallback
+    this.memoryFallback.set(key, updated);
     try {
-      localStorage.setItem(`ielts_test_backup_${progress.sessionId}`, JSON.stringify(updated));
+      localStorage.setItem(`ielts_test_backup_${key}`, JSON.stringify(updated));
     } catch {
       // LocalStorage might be full or private mode, ignore silently
     }
@@ -102,8 +108,36 @@ class TestPersistenceService {
   /**
    * Retrieve active session progress
    */
-  async getProgress(sessionId: string): Promise<PersistentTestProgress | null> {
-    // 1. Check memory cache first
+  async getProgress(sessionId: string, testSetId?: string): Promise<PersistentTestProgress | null> {
+    const key = scopedSessionKey(sessionId, testSetId);
+    if (this.memoryFallback.has(key)) return this.memoryFallback.get(key)!;
+    const scoped = await this.readProgressByKey(key);
+    if (scoped) return scoped;
+    // Saved with a testSetId but read without one: find this user's record
+    // for the raw session id (never another user's scoped record).
+    const userPrefix = `${key.split(':')[0]}:`;
+    const memoryHits = [...this.memoryFallback.entries()]
+      .filter(([k, v]) => k.startsWith(userPrefix) && (v.meta?.rawSessionId === sessionId || k.endsWith(`:${sessionId}`)))
+      .map(([, v]) => v).sort((a, b) => b.updatedAt - a.updatedAt);
+    if (memoryHits[0]) return memoryHits[0];
+    try {
+      const db = await this.getDB();
+      if (db) {
+        const all = await new Promise<PersistentTestProgress[]>((resolve) => {
+          const req = db.transaction([STORE_SESSIONS], 'readonly').objectStore(STORE_SESSIONS).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        });
+        const hit = all.filter((v) => v.sessionId.startsWith(userPrefix) &&
+          (v.meta?.rawSessionId === sessionId || v.sessionId.endsWith(`:${sessionId}`)))
+          .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        if (hit) return hit;
+      }
+    } catch { /* fall through to legacy */ }
+    return this.readProgressByKey(sessionId);
+  }
+
+  private async readProgressByKey(sessionId: string): Promise<PersistentTestProgress | null> {
     if (this.memoryFallback.has(sessionId)) {
       return this.memoryFallback.get(sessionId)!;
     }
@@ -147,7 +181,20 @@ class TestPersistenceService {
   /**
    * Synchronously retrieve backup if available (useful during initial React component mounting)
    */
-  getSyncProgress(sessionId: string): PersistentTestProgress | null {
+  getSyncProgress(sessionId: string, testSetId?: string): PersistentTestProgress | null {
+    const key = scopedSessionKey(sessionId, testSetId);
+    for (const candidate of [key, sessionId]) {
+      const hit = this.readSyncByKey(candidate);
+      if (hit) return hit;
+    }
+    const userPrefix = `${key.split(':')[0]}:`;
+    const hits = [...this.memoryFallback.entries()]
+      .filter(([k, v]) => k.startsWith(userPrefix) && (v.meta?.rawSessionId === sessionId || k.endsWith(`:${sessionId}`)))
+      .map(([, v]) => v).sort((a, b) => b.updatedAt - a.updatedAt);
+    return hits[0] ?? null;
+  }
+
+  private readSyncByKey(sessionId: string): PersistentTestProgress | null {
     if (this.memoryFallback.has(sessionId)) {
       return this.memoryFallback.get(sessionId)!;
     }
@@ -167,19 +214,20 @@ class TestPersistenceService {
   /**
    * Clear session upon successful submission or user discard
    */
-  async clearProgress(sessionId: string): Promise<void> {
-    this.memoryFallback.delete(sessionId);
-    try {
-      localStorage.removeItem(`ielts_test_backup_${sessionId}`);
-    } catch (err) {
-      console.warn('[TestPersistenceService] Failed removing localStorage backup:', err);
+  async clearProgress(sessionId: string, testSetId?: string): Promise<void> {
+    // Clear scoped AND legacy keys so no stale session resurrects.
+    const userPrefix = `${scopedSessionKey(sessionId, testSetId).split(':')[0]}:`;
+    const keys = [scopedSessionKey(sessionId, testSetId), sessionId,
+      ...[...this.memoryFallback.keys()].filter((k) => k.startsWith(userPrefix) && k.endsWith(`:${sessionId}`))];
+    for (const key of keys) {
+      this.memoryFallback.delete(key);
+      try { localStorage.removeItem(`ielts_test_backup_${key}`); } catch { /* ignore */ }
     }
-
     try {
       const db = await this.getDB();
       if (!db) return;
       const tx = db.transaction([STORE_SESSIONS], 'readwrite');
-      tx.objectStore(STORE_SESSIONS).delete(sessionId);
+      for (const key of keys) tx.objectStore(STORE_SESSIONS).delete(key);
     } catch (err) {
       console.warn('[TestPersistenceService] Failed to clear session from IndexedDB:', err);
     }

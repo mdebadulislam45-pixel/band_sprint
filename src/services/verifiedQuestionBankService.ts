@@ -189,7 +189,7 @@ function mergeWithPublicSeed(
 
 async function fetchServerPublicPdfExams(): Promise<VerifiedQuestionSet[]> {
   try {
-    const res = await fetch('/api/questions/public-exams');
+    const res = await fetch('/api/questions/public-exams?limit=50');
     if (!res.ok) return [];
     const data = await res.json().catch(() => ({}));
     return Array.isArray(data?.exams) ? (data.exams as VerifiedQuestionSet[]) : [];

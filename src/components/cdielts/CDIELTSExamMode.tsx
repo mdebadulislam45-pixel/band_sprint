@@ -170,7 +170,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   const isStrictExam = examMode === 'cd_exam';
   const activeUser = getCurrentUser();
   const candidateName = propCandidateName || activeUser?.name || 'Candidate Student';
-  const candidateId = propCandidateId || (activeUser?.id ? activeUser.id.slice(-6).toUpperCase() : '482910');
+  const candidateId = propCandidateId || (activeUser?.id ? activeUser.id.slice(-6).toUpperCase()  : 'NOT-SET');
 
   // Exam Room setup (aim band / exam date / mode) chosen in ExamSetup.
   // Read once on mount — the exam room is a fixed session, not a live form.
@@ -3288,7 +3288,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                                   }}
                                   title={`Question ${displayNum} (${isAnswered ? 'Answered' : 'Unanswered'}${isFlagged ? ', Flagged' : ''})`}
                                   aria-current={isCurrent ? 'step' : undefined}
-                                  className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-xs font-bold tabular-nums cursor-pointer transition shrink-0 ${
+                                  className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center text-xs font-bold tabular-nums cursor-pointer transition shrink-0 ${
                                     isFlagged
                                       ? 'rounded-full border-2 border-[#D97706] bg-amber-50 text-[#92400E]'
                                       : isAnswered
@@ -3365,7 +3365,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                                   }}
                                   title={`Question ${displayNum} (${isAnswered ? 'Answered' : 'Unanswered'}${isFlagged ? ', Flagged' : ''})`}
                                   aria-current={isCurrent ? 'step' : undefined}
-                                  className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-xs font-bold tabular-nums cursor-pointer transition shrink-0 ${
+                                  className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center text-xs font-bold tabular-nums cursor-pointer transition shrink-0 ${
                                     isFlagged
                                       ? 'rounded-full border-2 border-[#D97706] bg-amber-50 text-[#92400E]'
                                       : isAnswered
@@ -3423,7 +3423,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     }}
                     aria-label="Previous part"
                     title="Previous Part (Part 1)"
-                    className={`w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+                    className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                       colorScheme === 'standard'
                         ? 'bg-white text-[#1E293B] border-[#94A3B8] hover:bg-[#F1F5F9]'
                         : `${theme.cardBg} ${theme.border}`
@@ -3441,7 +3441,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     }}
                     aria-label="Next part"
                     title="Next Part (Part 2)"
-                    className={`min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+                    className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                       colorScheme === 'standard'
                         ? 'bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]'
                         : theme.accentBtn
@@ -3488,7 +3488,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     }}
                     aria-label="Previous question"
                     title="Previous Question (Alt+P)"
-                    className={`w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+                    className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                       colorScheme === 'standard'
                         ? 'bg-white text-[#1E293B] border-[#94A3B8] hover:bg-[#F1F5F9]'
                         : `${theme.cardBg} ${theme.border}`
@@ -3521,7 +3521,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     }}
                     aria-label="Next question"
                     title="Next Question (Alt+N)"
-                    className={`min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+                    className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                       colorScheme === 'standard'
                         ? 'bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]'
                         : theme.accentBtn

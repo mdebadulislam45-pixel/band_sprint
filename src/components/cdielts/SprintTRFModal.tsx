@@ -63,7 +63,7 @@ export const SprintTRFModal: React.FC<SprintTRFModalProps> = ({
   if (!isOpen) return null;
 
   const candidateName = data.candidateName || 'CANDIDATE STUDENT';
-  const candidateId = data.candidateId || '482910';
+  const candidateId = data.candidateId || 'Not set';
   const centerNumber = data.centerNumber || 'BD001';
   const testDate = data.testDate || new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
   const practiceRefNumber = `24${centerNumber}${candidateId.slice(-6)}ISPA`;

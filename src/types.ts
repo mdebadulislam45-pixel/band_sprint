@@ -20,6 +20,8 @@ export interface MistakeItem {
   sourceContext?: string;
   status?: 'unresolved' | 'mastered';
   mastered: boolean;
+  /** Seeded demo item: labelled Sample, excluded from counts/due. */
+  isSample?: boolean;
   // SM-2 Spaced Repetition telemetry
   repetition?: number;
   intervalDays?: number;

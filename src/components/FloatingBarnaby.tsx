@@ -119,6 +119,7 @@ import { sanitizeCandidateName } from '../utils/nameSanitizer';
 import { getTopWeakness, TOP_WEAKNESS_UPDATED_EVENT } from '../utils/userStorage';
 import { getDueMistakes, getHighestFrequencyErrorCategory } from '../utils/vaultStorage';
 import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
+import { deriveActivitySummary } from '../utils/studentNumbers';
 import { useBarnabyDragPhysics } from '../hooks/useBarnabyDragPhysics';
 import { BARNABY_VOICE_LABEL_EVENT } from '../hooks/useBarnabyLipSync';
 // Rig is heavy (3D canvas + pose art): load it only when Barnaby is
@@ -474,7 +475,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
           insets: readSafeAreaInsets(),
           edgeMargin: 10,
           minTop: BARNABY_MIN_TOP,
-          bottomClearance: viewport.width < 768 ? 76 : 12,
+          bottomClearance: viewport.width < 768 ? 96 : 12,
         });
         if (safePt.x !== cur.x || safePt.y !== cur.y) {
           livePosRef.current = safePt;
@@ -1077,7 +1078,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       insets: safeAreaInsets,
       edgeMargin: 10,
       minTop: BARNABY_MIN_TOP,
-      bottomClearance: visualViewport.width < 768 ? 76 : 12,
+      bottomClearance: visualViewport.width < 768 ? 96 : 12,
     });
     if (
       Math.abs(clamped.x - livePosRef.current.x) > 0 ||
@@ -1307,6 +1308,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     if (typeof window === 'undefined' || isMinimized || isFocusModeActive) return;
     const latestStreak = getStreakState();
     setStreakState(latestStreak);
+    const derivedStreakDays = deriveActivitySummary({ streakState: latestStreak, examHistory: user?.progress?.examHistory }).streakDays;
 
     const onDashboard = DASHBOARD_PATHS.has(normalizedPath);
     if (!onDashboard) {
@@ -1315,15 +1317,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     }
 
     if (
-      latestStreak.currentStreak >= BARNABY_STREAK_CELEBRATION_DAYS &&
-      celebratedDashboardStreakRef.current !== latestStreak.currentStreak
+      derivedStreakDays >= BARNABY_STREAK_CELEBRATION_DAYS &&
+      celebratedDashboardStreakRef.current !== derivedStreakDays
     ) {
-      celebratedDashboardStreakRef.current = latestStreak.currentStreak;
+      celebratedDashboardStreakRef.current = derivedStreakDays;
       const timer = window.setTimeout(() => {
         setHopSignal((n) => n + 1);
         setAffectionSignal((n) => n + 1);
         showMicroBubble(
-          `${latestStreak.currentStreak}-day study streak recorded. Quiet consistency pays off.`,
+          `${derivedStreakDays}-day study streak recorded. Quiet consistency pays off.`,
           5000
         );
       }, 650);
@@ -2502,7 +2504,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     validateOptionalHalfBand(diagnostic?.scores?.overall, 1.0) ??
     validateOptionalHalfBand(user?.progress?.currentBandEstimate, 1.0);
   const targetBand =
-    baseline.targetBand ?? diagnostic?.targetBand ?? user?.progress?.targetBand ?? 7.5;
+    baseline.targetBand ?? diagnostic?.targetBand ?? user?.progress?.targetBand ?? null;
   const topWeakness =
     getTopWeakness() ||
     (baseline.weakestSkill ? BARNABY_SKILL_LABELS[baseline.weakestSkill] : null) ||
@@ -2556,7 +2558,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     isAnalyzingOrFocused: isThinking,
     isManuallyMinimized: isMinimized,
     encouragementWindowActive,
-    currentStreak: streak.currentStreak,
+    currentStreak: deriveActivitySummary({ streakState: streak, examHistory: user?.progress?.examHistory }).streakDays,
     recentBandDelta,
     daysInactive,
     hasRepeatedMistakes,
@@ -2852,7 +2854,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               voiceLabel={activeVoiceLabel}
               anchorPos={{
                 x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 12),
-                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 76 : 12) - getBarnabyFootprint(viewportWidth).height),
+                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 96 : 12) - getBarnabyFootprint(viewportWidth).height),
                 size: getBarnabyCharacterSize(viewportWidth),
                 width: getBarnabyCharacterSize(viewportWidth),
                 height: getBarnabyCharacterSize(viewportWidth),
@@ -2881,7 +2883,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 menuRef={quickMenuRef}
                 anchorPos={{
                 x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 12),
-                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 76 : 12) - getBarnabyFootprint(viewportWidth).height),
+                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 96 : 12) - getBarnabyFootprint(viewportWidth).height),
                 size: getBarnabyCharacterSize(viewportWidth),
                 width: getBarnabyCharacterSize(viewportWidth),
                 height: getBarnabyCharacterSize(viewportWidth),

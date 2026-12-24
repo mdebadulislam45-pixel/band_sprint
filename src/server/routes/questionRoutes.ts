@@ -654,11 +654,14 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
   /**
    * Public Exam Importer: List & Publish extracted public PDF question sets
    */
-  router.get('/public-exams', (_req, res) => {
-    res.json({
-      ok: true,
-      exams: serverDb.listPublicPdfExams()
-    });
+  router.get('/public-exams', (req, res) => {
+    const all = serverDb.listPublicPdfExams();
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    // Paginated full sets (client plays them); never an unbounded dump.
+    const page = all.slice(offset, offset + limit);
+    res.json({ ok: true, exams: page, total: all.length, limit, offset,
+      hasMore: offset + limit < all.length });
   });
 
   router.post('/public-exams', (req, res) => {

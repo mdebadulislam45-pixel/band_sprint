@@ -8,7 +8,7 @@ import { loadDiagnosticResult, DiagnosticSkill } from '../services/diagnosticRes
 import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
 import { getMistakes } from './vaultStorage';
 import { aggregateExamHistory } from './historyAggregation';
-import { deriveDailyMinutes } from './studentNumbers';
+import { deriveDailyMinutes, derivePlanPercent, DUE_LABELS } from './studentNumbers';
 import {
   DailySprintProgressState,
   getTodayDateKey,
@@ -94,7 +94,7 @@ export function computeSmartSprintBrief(
     recommendedPreset = '15_5';
     recommendedPresetReason =
       dueReviewCount >= 5
-        ? `${dueReviewCount} due recall cards — a sharp 15m warm-up clears backlog fast.`
+        ? `${DUE_LABELS.dailyReview(dueReviewCount)} — a sharp 15m warm-up clears backlog fast.`
         : `Matches your ${dailyGoalMinutes}m/day pace without fatigue.`;
   } else if (dailyGoalMinutes >= 60) {
     recommendedPreset = '50_10';
@@ -120,7 +120,7 @@ export function computeSmartSprintBrief(
 
   let coachHeadline = recommendedTabReason;
   if (dueReviewCount > 0) {
-    coachHeadline = `Start with ${dueReviewCount} due review ${dueReviewCount === 1 ? 'card' : 'cards'}${vaultMistakeCount > 0 ? ` (${vaultMistakeCount} from Mistake Vault)` : ''}, then target ${weakestLabel} (${recommendedTab}).`;
+    coachHeadline = `Start with ${DUE_LABELS.dailyReview(dueReviewCount)}${vaultMistakeCount > 0 ? ` (${vaultMistakeCount} unmastered in Mistake Vault)` : ''}, then target ${weakestLabel} (${recommendedTab}).`;
   } else if (sprintState.pomodoroBlocksCompleted === 0) {
     coachHeadline = `Recommended first: ${recommendedTab.charAt(0).toUpperCase() + recommendedTab.slice(1)} sprint (${recommendedPreset.replace('_', '/')}m) for ${weakestLabel}.`;
   }
@@ -133,13 +133,12 @@ export function computeSmartSprintBrief(
     sprintState.masteredPhraseIds.length +
     sprintState.masteredSpellingIds.length +
     sprintState.masteredGrammarIds.length;
-  const targetRatio = Math.min(1, doneCount / Math.max(1, quotaTargetCount));
-  const focusRatio = Math.min(1, sprintState.pomodoroFocusMinutesLogged / Math.max(15, dailyGoalMinutes));
-  const examBonus = sprintState.lastExamSummary?.dateKey === dateKey ? 0.2 : 0;
-  const todayReadinessPct = Math.min(
-    100,
-    Math.round((targetRatio * 0.45 + focusRatio * 0.35 + examBonus) * 100)
-  );
+  // One plan-% formula (studentNumbers.derivePlanPercent): finishing the
+  // day's items and focus goal reaches 100 — no optional-exam cap at 80.
+  const todayReadinessPct = derivePlanPercent([
+    { done: doneCount, total: quotaTargetCount },
+    { done: sprintState.pomodoroFocusMinutesLogged, total: Math.max(15, dailyGoalMinutes) }
+  ]);
 
   return {
     dateKey,

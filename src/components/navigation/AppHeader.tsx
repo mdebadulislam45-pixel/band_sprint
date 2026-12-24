@@ -400,7 +400,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   {user.email}
                 </div>
                 <div className="text-[10px] font-mono font-semibold text-[#0F4C45] dark:text-[#F4A62A] mt-1 tabular-nums">
-                  Target Band {(user.progress?.targetBand || 7.5).toFixed(1)} · {examMode}
+                  {user.progress?.targetBand ? `Target Band ${user.progress.targetBand.toFixed(1)}` : 'Target band not set'} · {examMode}
                 </div>
               </div>
 

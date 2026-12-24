@@ -156,7 +156,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   return (
     <div className="w-full space-y-6 animate-fade-in pb-16">
       {/* Unified BandSprint Pine Header */}
-      <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-5">
+      <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-5 overflow-visible min-w-0">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
@@ -166,11 +166,11 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               Track your gap to Band {targetBand.toFixed(1)}
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed">
-              Review score trends, revisit logged mistakes in your spaced-repetition vault, and keep daily momentum steady.
+              Review score trends, revisit mistakes you logged (shown again just before you would forget them), and keep daily momentum steady.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 shrink-0 w-full md:w-auto">
             <button
               type="button"
               onClick={() => {
@@ -207,7 +207,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         </div>
 
         {/* Clean Tabular Summary Strip */}
-        <div className="pt-4 border-t border-white/15 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+        <div className="pt-4 border-t border-white/15 grid grid-cols-2 md:grid-cols-5 gap-3 [&>*]:min-w-0 [&>*]:break-words text-xs">
           <div>
             <div className="text-[10px] font-mono uppercase tracking-wider text-[#EEF3F1]/65">
               Target Band

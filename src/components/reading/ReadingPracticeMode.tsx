@@ -1,4 +1,4 @@
-import { shuffleOptionsForDisplay } from '../../utils/optionShuffle';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -734,7 +734,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
                   {/* Answer Input / Options */}
                   {q.options && q.options.length > 0 ? (
                     <div className="grid grid-cols-1 gap-1.5 pl-9">
-                      {shuffleOptionsForDisplay(q.options, String(q.id)).map((opt) => {
+                      {shuffleOptionsWithKeys(q.options, String(q.id)).map((shuffled) => { const opt = shuffled.original; const displayOpt = shuffled.display;
                         const isSelected = userVal === opt;
                         return (
                           <label
@@ -757,7 +757,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
                               onChange={() => {}}
                               className="w-4 h-4 accent-[#F4A62A] cursor-pointer shrink-0"
                             />
-                            <span>{opt}</span>
+                            <span>{displayOpt}</span>
                           </label>
                         );
                       })}

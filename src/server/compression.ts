@@ -235,3 +235,17 @@ export function createStaticCompressionMiddleware(
     }
   };
 }
+
+const shellCache = new Map<string, Buffer>();
+/** Compress the per-route SEO shell (it bypassed static compression). */
+export function compressHtmlShell(html: string, acceptEncoding: string | undefined): { body: Buffer; encoding: ContentEncoding | null } {
+  const encoding = pickContentEncoding(acceptEncoding);
+  if (!encoding || html.length < 1024) return { body: Buffer.from(html, 'utf8'), encoding: null };
+  const key = `${encoding}:${html.length}:${html.slice(0, 128)}:${html.slice(-128)}`;
+  const hit = shellCache.get(key);
+  if (hit) return { body: hit, encoding };
+  const body = encoding === 'br' ? zlib.brotliCompressSync(html) : zlib.gzipSync(html);
+  if (shellCache.size > 64) shellCache.clear();
+  shellCache.set(key, body);
+  return { body, encoding };
+}

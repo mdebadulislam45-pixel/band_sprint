@@ -1079,7 +1079,7 @@ describe('Phase 5.5H.12E — Admin AI Factory Operational Analytics & Multi-Fact
           const tempUser = { id: 'usr_expired_12f1', email: adminEmail, name: 'Expired Admin' };
           serverDb.saveUser(tempUser as any);
           const expiredSession = serverDb.createSession(tempUser.id);
-          expiredSession.expiresAt = Date.now() - 60_000; // expired 60s ago
+          for (const s of Object.values(serverDb.data.sessions)) if (s.userId === tempUser.id) s.expiresAt = Date.now() - 60_000;
 
           const expiredReq: any = {
             headers: { authorization: `Bearer ${expiredSession.token}` },
@@ -1272,7 +1272,7 @@ describe('Phase 5.5H.12E — Admin AI Factory Operational Analytics & Multi-Fact
           const tempUser = { id: 'usr_zip_expired_admin', email: adminEmail, name: 'Expired Admin' };
           serverDb.saveUser(tempUser as any);
           const expiredSession = serverDb.createSession(tempUser.id);
-          expiredSession.expiresAt = Date.now() - 30_000;
+          for (const s of Object.values(serverDb.data.sessions)) if (s.userId === tempUser.id) s.expiresAt = Date.now() - 30_000;
 
           const expiredReq: any = {
             headers: { authorization: `Bearer ${expiredSession.token}` },

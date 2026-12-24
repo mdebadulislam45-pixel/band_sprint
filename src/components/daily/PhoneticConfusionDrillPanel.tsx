@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -88,7 +89,7 @@ export const PhoneticConfusionDrillPanel: React.FC<PhoneticConfusionDrillPanelPr
         </div>
 
         <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
-          {options.map((opt) => {
+          {shuffleOptionsWithKeys(options, `phonetic-${item.target}`).map((s) => { const opt = s.original;
             const isTarget = opt === item.target;
             const isSelected = picked === opt;
             let cls =

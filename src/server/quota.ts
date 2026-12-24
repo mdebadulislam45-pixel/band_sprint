@@ -79,6 +79,34 @@ interface WindowCounter {
 // key -> counter, for minute and day windows separately.
 const minuteCounters = new Map<string, WindowCounter>();
 const dayCounters = new Map<string, WindowCounter>();
+// Persist DAY counters so a restart cannot reset daily caps (Render
+// restarts would otherwise hand out a fresh daily quota each deploy).
+const QUOTA_PERSIST_FILE = process.env.QUOTA_COUNTERS_FILE
+  || path.join(process.env.DATA_DIR || path.join(process.cwd(), 'data'), 'quota-counters.json');
+let quotaPersistTimer: NodeJS.Timeout | null = null;
+function loadPersistedDayCounters(): void {
+  try {
+    const raw = fs.readFileSync(QUOTA_PERSIST_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, WindowCounter>;
+    const now = Date.now();
+    for (const [key, counter] of Object.entries(parsed)) {
+      if (counter && now - counter.windowStart < DAY_MS && counter.count > 0) dayCounters.set(key, counter);
+    }
+  } catch { /* first boot / unreadable: start clean */ }
+}
+function scheduleQuotaPersist(): void {
+  if (quotaPersistTimer) return;
+  quotaPersistTimer = setTimeout(() => {
+    quotaPersistTimer = null;
+    try {
+      fs.mkdirSync(path.dirname(QUOTA_PERSIST_FILE), { recursive: true });
+      const tmp = `${QUOTA_PERSIST_FILE}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(dayCounters)), 'utf8');
+      fs.renameSync(tmp, QUOTA_PERSIST_FILE);
+    } catch { /* quota persistence is best-effort, caps still apply in-memory */ }
+  }, 1000);
+  quotaPersistTimer.unref?.();
+}
 const MAX_COUNTER_KEYS = 20_000;
 
 function pruneCounters(map: Map<string, WindowCounter>, windowMs: number, now: number): void {
@@ -131,6 +159,7 @@ export interface QuotaDecision {
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60_000;
+loadPersistedDayCounters();
 
 /**
  * Check-and-consume `units` against the bucket caps. All caps are checked
@@ -196,6 +225,7 @@ export function consumeQuota(
     if (check.cap <= 0) continue;
     addCount(check.map, check.key, check.windowMs, now, units);
   }
+  scheduleQuotaPersist();
   return { allowed: true, retryAfterSec: 0 };
 }
 

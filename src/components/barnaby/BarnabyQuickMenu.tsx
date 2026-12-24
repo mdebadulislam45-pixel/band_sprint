@@ -64,7 +64,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
     viewport,
     insets: readSafeAreaInsets(),
     minTop: 64,
-    bottomClearance: viewport.width < 768 ? 84 : 12,
+    bottomClearance: viewport.width < 768 ? 96 : 12,
   });
   const screenPos = { x: placed.x, y: placed.y };
 

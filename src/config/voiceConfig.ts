@@ -412,7 +412,7 @@ export function getVoicePreference(): VoicePreference {
           ? PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === parsed.studioSpeakerId)
           : undefined;
       const studioSpeakerId =
-        persona && persona.gender === gender
+        persona && persona.gender === gender && persona.accent === accent
           ? persona.speakerId
           : resolveSpeakerForAccentAndGender(accent, gender);
       return {
@@ -457,7 +457,7 @@ export function getVoicePreference(): VoicePreference {
           legacyListeningAccent ||
           fallback.accent;
     const studioSpeakerId =
-      legacyPersona && legacyPersona.gender === gender
+      legacyPersona && legacyPersona.gender === gender && legacyPersona.accent === accent
         ? legacyPersona.speakerId
         : resolveSpeakerForAccentAndGender(accent, gender);
     const regionalAccent =
@@ -487,7 +487,7 @@ export function updateVoicePreference(partial: Partial<Omit<VoicePreference, 've
     updatedAt: Date.now()
   };
   const persona = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === next.studioSpeakerId);
-  if (!persona || persona.gender !== next.gender) {
+  if (!persona || persona.gender !== next.gender || persona.accent !== next.accent) {
     next.studioSpeakerId = resolveSpeakerForAccentAndGender(next.accent, next.gender);
   }
   if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {

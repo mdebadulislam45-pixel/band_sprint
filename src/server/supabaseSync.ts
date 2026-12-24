@@ -38,12 +38,26 @@ export async function hydrateStoreFromSupabase(): Promise<Record<string, any> | 
 }
 
 let inFlightSync = false;
-let pendingResync = false;
+let latestPendingPayload: Record<string, any> | null = null;
+let syncHeldForHydrate = false;
+
+/** Hold syncs until the boot hydrate settles so a fresh empty local store
+ *  can never overwrite the remote store before it is read. */
+export function holdSupabaseSyncForHydrate(): void { syncHeldForHydrate = true; }
+export function releaseSupabaseSyncAfterHydrate(): void {
+  syncHeldForHydrate = false;
+  if (latestPendingPayload && !inFlightSync) {
+    const payload = latestPendingPayload;
+    latestPendingPayload = null;
+    syncStoreToSupabase(payload);
+  }
+}
 
 export function syncStoreToSupabase(payload: Record<string, any>): void {
   if (!isSupabasePersistenceEnabled()) return;
-  if (inFlightSync) {
-    pendingResync = true;
+  if (syncHeldForHydrate || inFlightSync) {
+    // Keep the NEWEST payload; resending the in-flight one dropped writes.
+    latestPendingPayload = payload;
     return;
   }
   inFlightSync = true;
@@ -71,9 +85,12 @@ export function syncStoreToSupabase(payload: Record<string, any>): void {
       logger.warn('SupabaseSync', 'Failed to sync store to Supabase', { err });
     } finally {
       inFlightSync = false;
-      if (pendingResync) {
-        pendingResync = false;
-        syncStoreToSupabase(payload);
+      if (latestPendingPayload && latestPendingPayload !== payload) {
+        const next = latestPendingPayload;
+        latestPendingPayload = null;
+        syncStoreToSupabase(next);
+      } else {
+        latestPendingPayload = null;
       }
     }
   })();

@@ -149,14 +149,14 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
     [mistakes, now]
   );
 
-  const unresolvedCount = (mistakes || []).filter((m) => !m.mastered).length;
+  const unresolvedCount = (mistakes || []).filter((m) => !m.mastered && !m.isSample).length;
   const listeningTrapsCount = (mistakes || []).filter((m) => !m.mastered && m.module === 'listening').length;
   const readingTrapsCount = (mistakes || []).filter((m) => !m.mastered && m.module === 'reading').length;
   const writingSpeakingCount = (mistakes || []).filter(
     (m) => !m.mastered && (m.module === 'writing' || m.module === 'speaking')
   ).length;
   const vocabCount = (mistakes || []).filter((m) => !m.mastered && m.module === 'vocab').length;
-  const masteredCount = (mistakes || []).filter((m) => m.mastered).length;
+  const masteredCount = (mistakes || []).filter((m) => m.mastered && !m.isSample).length;
 
   const rootCauseSummary = useMemo(
     () => summarizeRootCauseBreakdown(mistakes || []),
@@ -726,7 +726,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                   {/* Title / Question Prompt */}
                   <div>
                     <h4 className="font-bold text-slate-900 dark:text-white text-sm leading-snug">
-                      {item.title}
+                      {item.title}{item.isSample ? <span className="ml-2 text-[10px] font-bold uppercase">Sample — not counted</span> : null}
                     </h4>
                     {item.prompt && (
                       <p className="text-xs text-slate-600 dark:text-slate-300 font-serif italic mt-1 leading-relaxed">

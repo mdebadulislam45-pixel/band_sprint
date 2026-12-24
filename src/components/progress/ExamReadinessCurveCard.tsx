@@ -311,6 +311,8 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
             <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} />
             <YAxis domain={[4.5, 9]} ticks={[5, 6, 7, 8, 9]} tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} />
             <Tooltip
+                  wrapperStyle={{ pointerEvents: 'none' }}
+                  isAnimationActive={false}
               contentStyle={{
                 backgroundColor: '#0E1F1E',
                 borderColor: '#1F8A70',

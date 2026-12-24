@@ -387,13 +387,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
-                    {smartBrief.todayReadinessPct}% of today's plan done
+                    {smartBrief.todayReadinessPct}% of today's plan done (items + focus goal)
                   </span>
                   {smartBrief.dueReviewCount > 0 && (
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="font-semibold text-[#9B6314] dark:text-[#F4A62A]">
-                        {smartBrief.dueReviewCount} due review
+                        {smartBrief.dueReviewCount} Daily Sprint review cards due today
                       </span>
                     </>
                   )}

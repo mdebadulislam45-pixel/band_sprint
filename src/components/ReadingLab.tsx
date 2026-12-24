@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../utils/optionShuffle';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Highlighter, Trash2, Sparkles, StickyNote, Compass, BookOpen, CheckCircle2, Clock, Play, Pause, RotateCcw, Gauge, Contrast, Type, Flag, BookmarkPlus, Lock, Unlock } from 'lucide-react';
 import { CefrTerm } from '../types';
@@ -1957,7 +1958,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
                   </p>
 
                   <div className="flex gap-2">
-                    {options.map((opt) => (
+                    {shuffleOptionsWithKeys(options, `readinglab-${q.num}`).map((s) => { const opt = s.original; return (
                       <button
                         key={opt}
                         type="button"
@@ -1970,7 +1971,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
                       >
                         {q.type === 'matching' ? `Para ${opt}` : opt}
                       </button>
-                    ))}
+                    ); })}
                   </div>
 
                   {/* Interactive Barnaby Hint-Before-Reveal Card (Untimed Practice Mode only) */}

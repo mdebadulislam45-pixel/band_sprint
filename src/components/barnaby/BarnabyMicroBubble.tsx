@@ -171,7 +171,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
     dragOffset: { x: bubbleDragOffset.dx, y: bubbleDragOffset.dy },
     dismissRect,
     minTop: 76,
-    bottomClearance: viewport.width < 768 ? 84 : 12,
+    bottomClearance: viewport.width < 768 ? 96 : 12,
     // Narrower on phones so the tip covers less content (390px audit).
     preferredMaxWidth: viewport.width < 640 ? 208 : 248,
   });

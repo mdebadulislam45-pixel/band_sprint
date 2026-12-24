@@ -1,3 +1,5 @@
+import { derivePlanPercent, PLAN_DAYS_PERCENT_LABEL, deriveActivitySummary } from '../../utils/studentNumbers';
+import { getStreakState } from '../../services/streakService';
 import React, { useState } from 'react';
 import {
   Calendar,
@@ -51,7 +53,7 @@ const DEFAULT_14_DAY_PLAN: DayPlan[] = [
     title: 'Reading True / False / Not Given Strategy',
     skill: 'reading',
     targetMinutes: 50,
-    tasks: ['Analyze 3 TFNG Practice passages', 'Practice scanning without full translation', 'Master contrastive discourse markers'],
+    tasks: ['Practise 3 True / False / Not Given passages', 'Practice scanning without full translation', 'Master linking words for contrast (however, whereas)'],
     moduleRoute: 'reading'
   },
   {
@@ -261,10 +263,10 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
             <div className="text-[10px] text-slate-400 font-bold uppercase font-mono">Progress</div>
             <div className="flex items-center gap-3">
               <div className="text-lg font-mono font-black text-white tabular-nums">
-                {completedDays.size} / 14 ({Math.round((completedDays.size / 14) * 100)}%)
+                {completedDays.size} / 14 ({derivePlanPercent([{ done: completedDays.size, total: 14 }])}% {PLAN_DAYS_PERCENT_LABEL})
               </div>
               <StreakCounterBadge
-                streakDays={completedDays.size}
+                streakDays={deriveActivitySummary({ streakState: getStreakState() }).streakDays}
                 variant="light-text"
                 unit="d"
                 testId="calendar-streak-badge"

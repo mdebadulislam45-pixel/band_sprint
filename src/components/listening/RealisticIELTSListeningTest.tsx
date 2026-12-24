@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Volume2,
@@ -2061,7 +2062,10 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
                   {currentQ.questionType === 'map_labelling' ? 'Select Map Position (A–D):' : 'Select One Option:'}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {currentQ.options.map((opt, oIdx) => {
+                  {(currentQ.questionType === 'map_labelling'
+                    ? currentQ.options.map((opt, oIdx) => ({ opt, oIdx, store: null as string | null }))
+                    : shuffleOptionsWithKeys(currentQ.options, String(currentQ.id)).map((s) => ({ opt: s.display, oIdx: s.displayIndex, store: s.originalLetter }))
+                  ).map(({ opt, oIdx, store }) => {
                     const parsed = parseOptionItem(
                       opt,
                       oIdx,
@@ -2069,7 +2073,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
                     );
                     const userUpper = currentAnswer.trim().toUpperCase();
                     const isSelected =
-                      userUpper === parsed.letter ||
+                      userUpper === (store || parsed.letter) ||
                       userUpper === parsed.fullRaw.toUpperCase() ||
                       userUpper === parsed.label.toUpperCase();
 
@@ -2077,7 +2081,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
                       <button
                         key={oIdx}
                         type="button"
-                        onClick={() => handleAnswerChange(currentQ.id, parsed.letter)}
+                        onClick={() => handleAnswerChange(currentQ.id, store || parsed.letter)}
                         className={`p-3.5 rounded-xl text-left text-xs sm:text-sm font-medium transition flex items-center gap-3 border cursor-pointer ${
                           isSelected
                             ? 'bg-slate-900 text-white border-slate-900 shadow-xs'

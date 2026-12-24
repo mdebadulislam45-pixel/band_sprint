@@ -235,7 +235,8 @@ describe('Phase D — mobile / navigation code fixes', () => {
     assert.match(drawer, /currentPage\.startsWith\(`\$\{item\.route\}\/`\)/);
     // Five-destination structure unchanged (Phase B).
     const routes = [...drawer.matchAll(/route: '([^']+)'/g)].map((m) => m[1]);
-    assert.deepEqual(routes, ['/', '/practice', '/learn', '/progress', '/profile']);
+    assert.deepEqual(routes.slice(0, 5), ['/', '/practice', '/learn', '/progress', '/profile']);
+    assert.ok(routes.includes('/learn/coaches'), 'coaches shortcut keeps nav context');
   });
 
   it('global CSS does not force 100vw horizontal overflow', () => {

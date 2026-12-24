@@ -1,3 +1,4 @@
+import { derivePlanPercent, PLAN_DAYS_PERCENT_LABEL, TODAY_PLAN_PERCENT_LABEL, DUE_LABELS } from '../../utils/studentNumbers';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
@@ -148,7 +149,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
 
   // Progress metrics
   const totalDays = allTasks.length;
-  const progressPercent = Math.round((completedDays.length / totalDays) * 100);
+  const progressPercent = derivePlanPercent([{ done: completedDays.length, total: totalDays }]);
   const totalMinutesStudied = completedDays.reduce((acc, dayNum) => {
     const task = allTasks.find((t) => t.day === dayNum);
     return acc + (task ? task.estimatedMinutes : 60);
@@ -323,7 +324,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
       >
         <div className="space-y-1">
           <div className="text-[11px] font-mono text-[#0F4C45] dark:text-[#6EE7B7] font-semibold uppercase tracking-wide">
-            Daily Sprint Sync · {sprintProgress.pomodoroFocusMinutesLogged}m Focus Today · {smartSprintBrief.todayReadinessPct}% Daily Targets · {smartSprintBrief.dueReviewCount} Due Review
+            Daily Sprint Sync · {sprintProgress.pomodoroFocusMinutesLogged}m Focus Today · {smartSprintBrief.todayReadinessPct}% {TODAY_PLAN_PERCENT_LABEL} · {DUE_LABELS.dailyReview(smartSprintBrief.dueReviewCount)}
           </div>
           <p className="text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] font-medium">
             {smartSprintBrief.coachHeadline}
@@ -376,7 +377,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
             <div className="text-center md:text-right">
               <div className="text-[10px] font-mono text-slate-400 uppercase">Hours Coverage</div>
               <div className="text-base font-black text-emerald-400 font-mono">
-                {customPlan ? `${customPlan.readinessProbability}% of est. hours` : 'No plan yet'}
+                {customPlan ? `${customPlan.readinessProbability}% of estimated study hours covered (not a pass chance)` : 'No plan yet'}
               </div>
             </div>
           </div>
@@ -853,7 +854,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
               >
                 <option value="writing">Writing (Task 1 & Task 2 Argumentation)</option>
                 <option value="speaking">Speaking (Fluency & Discourse Markers)</option>
-                <option value="reading">Reading (Time Management & TFNG)</option>
+                <option value="reading">Reading (time management & True/False/Not Given)</option>
                 <option value="listening">Listening (Section 3 & 4 Distractors)</option>
                 <option value="balanced">Balanced (Uniform 4-Macro Calibration)</option>
               </select>
@@ -969,7 +970,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
                 week: 1,
                 phase: 'Phase 1: Foundation & Diagnostic',
                 days: 'Days 1–7',
-                focus: 'Listening Sec 1 + TFNG Strategy + Task 1 Overview + Speaking Part 1',
+                focus: 'Listening Section 1 + True/False/Not Given strategy + Task 1 Overview + Speaking Part 1',
                 milestone: 'Milestone Mock 1 Baseline',
                 color: 'border-blue-200 bg-blue-50/30 text-blue-900'
               },

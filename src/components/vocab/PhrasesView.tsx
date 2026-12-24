@@ -224,7 +224,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
         description: obj.description,
         iconKey: obj.iconKey,
         primaryCountLabel: plural(items.length, 'phrase'),
-        secondaryCountLabel: `${items.length} UK audio`,
+        secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
         tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
         _count: items.length
       };

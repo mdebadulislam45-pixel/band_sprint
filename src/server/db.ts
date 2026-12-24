@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { isSupabasePersistenceEnabled, hydrateStoreFromSupabase, syncStoreToSupabase } from './supabaseSync.ts';
+import { isSupabasePersistenceEnabled, hydrateStoreFromSupabase, syncStoreToSupabase, holdSupabaseSyncForHydrate, releaseSupabaseSyncAfterHydrate } from './supabaseSync.ts';
 
 export interface ServerUser {
   id: string;
@@ -362,7 +362,19 @@ export interface StoreLoadResult {
  * valid backup) -> empty. The corrupt bytes are preserved, never clobbered.
  */
 export function loadStoreWithRecovery(dbFile: string): StoreLoadResult {
-  if (!fs.existsSync(dbFile)) return { data: null, source: 'empty' };
+  if (!fs.existsSync(dbFile)) {
+    // Primary missing (deleted / half-moved): backups are still recovery.
+    for (let i = 1; i <= STORE_BACKUP_COUNT; i++) {
+      const backupPath = `${dbFile}.bak.${i}`;
+      if (!fs.existsSync(backupPath)) continue;
+      try {
+        const data = parseStoreJson(fs.readFileSync(backupPath, 'utf-8'));
+        console.error(`[DB] Primary store missing; restored from backup ${backupPath}`);
+        return { data, source: 'backup', restoredFromBackup: backupPath };
+      } catch { /* try next backup */ }
+    }
+    return { data: null, source: 'empty' };
+  }
   try {
     return { data: parseStoreJson(fs.readFileSync(dbFile, 'utf-8')), source: 'primary' };
   } catch (err) {
@@ -381,6 +393,10 @@ export function loadStoreWithRecovery(dbFile: string): StoreLoadResult {
     }
     return { data: null, source: 'empty', quarantinedPath };
   }
+}
+
+export function hashSessionToken(token: string): string {
+  return crypto.createHash('sha256').update(String(token || '')).digest('hex');
 }
 
 class DatabaseStore {
@@ -403,6 +419,7 @@ class DatabaseStore {
     adminDailyGenerations?: Record<string, Record<string, number>>;
     publicPdfExams?: Record<string, any>;
     pushSubscriptions?: Record<string, import('./pushService.ts').PushSubscriptionRecord>;
+    reminderSchedules?: Record<string, import('./pushService.ts').ReminderScheduleRecord>;
   } = {
     users: {},
     sessions: {},
@@ -419,7 +436,8 @@ class DatabaseStore {
     questionProblemReports: {},
     adminDailyGenerations: {},
     publicPdfExams: {},
-    pushSubscriptions: {}
+    pushSubscriptions: {},
+    reminderSchedules: {}
   };
 
   constructor() {
@@ -435,12 +453,25 @@ class DatabaseStore {
     process.once('SIGTERM', flushOnExit);
     process.once('SIGINT', flushOnExit);
     if (isSupabasePersistenceEnabled()) {
+      holdSupabaseSyncForHydrate();
       void hydrateStoreFromSupabase().then((remote) => {
-        if (remote && typeof remote === 'object' && Object.keys(this.data.users).length === 0) {
-          this.data = { ...this.data, ...remote };
+        try {
+          if (remote && typeof remote === 'object') {
+            // Remote is the base; anything written locally before hydrate
+            // settled wins per-record instead of being discarded.
+            const merged: Record<string, any> = { ...remote };
+            for (const [key, localVal] of Object.entries(this.data as Record<string, any>)) {
+              const remoteVal = (remote as Record<string, any>)[key];
+              merged[key] = (localVal && remoteVal && typeof localVal === 'object' && typeof remoteVal === 'object' && !Array.isArray(localVal))
+                ? { ...remoteVal, ...localVal } : localVal;
+            }
+            this.data = merged as typeof this.data;
+          }
+        } finally {
+          releaseSupabaseSyncAfterHydrate();
           this.persistSync();
         }
-      });
+      }).catch(() => { releaseSupabaseSyncAfterHydrate(); });
     }
   }
 
@@ -514,8 +545,16 @@ class DatabaseStore {
       }
       const tmpFile = `${DB_FILE}.${Date.now()}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`;
       // Compact JSON: pretty-printing inflated every write/read of the store.
-      fs.writeFileSync(tmpFile, JSON.stringify(this.data), 'utf-8');
+      const fd = fs.openSync(tmpFile, 'w');
+      try {
+        fs.writeFileSync(fd, JSON.stringify(this.data), 'utf-8');
+        fs.fsyncSync(fd);
+      } finally { fs.closeSync(fd); }
       fs.renameSync(tmpFile, DB_FILE);
+      try {
+        const dirFd = fs.openSync(DATA_DIR, 'r');
+        try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
+      } catch { /* directory fsync unsupported on some platforms */ }
       syncStoreToSupabase(this.data);
     } catch (err) {
       console.error('[DB] Persist error:', err);
@@ -586,6 +625,13 @@ class DatabaseStore {
   public listPushSubscriptionsForUser(userId: string): import('./pushService.ts').PushSubscriptionRecord[] {
     return Object.values(this.data.pushSubscriptions || {}).filter((r) => r.userId === userId);
   }
+  public saveReminderSchedule(rec: import('./pushService.ts').ReminderScheduleRecord): void {
+    if (!this.data.reminderSchedules) this.data.reminderSchedules = {};
+    this.data.reminderSchedules[rec.userId] = rec;
+    this.scheduleSave();
+  }
+  public getReminderSchedule(userId: string) { return this.data.reminderSchedules?.[userId] ?? null; }
+  public listReminderSchedules() { return Object.values(this.data.reminderSchedules || {}); }
 
   public saveUser(user: ServerUser): ServerUser {
     user.updatedAt = Date.now();
@@ -624,8 +670,9 @@ class DatabaseStore {
   /** Revoke all sessions for a user (provider linking, credential reset). */
   public deleteSessionsForUser(userId: string, exceptToken?: string): number {
     let deleted = 0;
+    const exceptKey = exceptToken ? hashSessionToken(exceptToken) : null;
     for (const [token, session] of Object.entries(this.data.sessions)) {
-      if (session?.userId === userId && token !== exceptToken) {
+      if (session?.userId === userId && token !== exceptToken && token !== exceptKey) {
         delete this.data.sessions[token];
         deleted += 1;
       }
@@ -647,7 +694,7 @@ class DatabaseStore {
     while (ownSessions.length >= MAX_SESSIONS_PER_USER) {
       const oldest = ownSessions.shift();
       if (!oldest) break;
-      delete this.data.sessions[oldest.token];
+      delete this.data.sessions[oldest.token]; delete this.data.sessions[hashSessionToken(oldest.token)];
     }
     const session: ServerSession = {
       token,
@@ -657,16 +704,27 @@ class DatabaseStore {
       userAgent,
       ip
     };
-    this.data.sessions[token] = session;
+    // Store only the SHA-256 hash: a leaked store file yields no live tokens.
+    const stored: ServerSession = { ...session, token: hashSessionToken(token) };
+    this.data.sessions[stored.token] = stored;
     this.scheduleSave();
     return session;
   }
 
   public getSession(token: string): ServerSession | null {
-    const session = this.data.sessions[token];
+    const key = hashSessionToken(token);
+    let session = this.data.sessions[key];
+    if (!session && this.data.sessions[token]) {
+      // Legacy plaintext-keyed session: migrate to hashed storage on use.
+      session = this.data.sessions[token];
+      delete this.data.sessions[token];
+      session = { ...session, token: key };
+      this.data.sessions[key] = session;
+      this.scheduleSave();
+    }
     if (!session) return null;
     if (Date.now() > session.expiresAt) {
-      delete this.data.sessions[token];
+      delete this.data.sessions[key];
       this.scheduleSave();
       return null;
     }
@@ -674,12 +732,12 @@ class DatabaseStore {
   }
 
   public deleteSession(token: string): boolean {
-    if (this.data.sessions[token]) {
-      delete this.data.sessions[token];
-      this.scheduleSave();
-      return true;
-    }
-    return false;
+    const key = hashSessionToken(token);
+    let removed = false;
+    if (this.data.sessions[key]) { delete this.data.sessions[key]; removed = true; }
+    if (this.data.sessions[token]) { delete this.data.sessions[token]; removed = true; }
+    if (removed) this.scheduleSave();
+    return removed;
   }
 
   public getSubscription(userId: string): ServerSubscription {

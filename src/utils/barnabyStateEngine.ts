@@ -260,7 +260,7 @@ export interface ResolveBarnabyExpressionInput {
   isDrawerOpen?: boolean;
   isTutorHint?: boolean;
   currentEstimate: number | null;
-  targetBand: number;
+  targetBand: number | null;
   daysInactive?: number;
   allDailyTasksCompleted?: boolean;
   topWeakness?: string | null;
@@ -297,11 +297,11 @@ export function resolveBarnabyExpression(
 
   if (input.currentEstimate === null) return 'welcoming';
   if ((input.daysInactive ?? 0) >= 3) return 'welcoming';
-  if (input.allDailyTasksCompleted || input.currentEstimate >= input.targetBand) {
+  if (input.allDailyTasksCompleted || (input.targetBand !== null && input.currentEstimate >= input.targetBand)) {
     return 'celebrating';
   }
   if (input.topWeakness) return 'determined';
-  if (input.currentEstimate < input.targetBand) return 'encouraging';
+  if (input.targetBand !== null && input.currentEstimate < input.targetBand) return 'encouraging';
   return 'focused';
 }
 

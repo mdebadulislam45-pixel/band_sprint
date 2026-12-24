@@ -1,4 +1,5 @@
-import { audioService, IELTS_SPEAKERS, SpeakerDefinition, DialogueLine } from '../services/audioService';
+import { audioService, IELTS_SPEAKERS, SpeakerDefinition, DialogueLine, assignDialogueSpeakerId } from '../services/audioService';
+import { speakBanglaCue } from './banglaSpeech';
 import { audioManager } from '../services/AudioManager';
 import {
   selectBestDeviceVoice,
@@ -104,8 +105,34 @@ const ACCENT_LOCALES: Record<string, string> = {
  * (vocab/idioms/Daily Sprint pronunciation). Labelled as device voice;
  * arbitrated so it never overlaps or kills exam audio.
  */
+
+export const BANGLA_SCRIPT_RE = /[\u0980-\u09FF]/;
+/** Split mixed text into Bangla / non-Bangla runs for correct routing. */
+export function splitBanglaSegments(text: string): Array<{ bangla: boolean; text: string }> {
+  const parts = text.split(/([\u0980-\u09FF][\u0980-\u09FF\s।,;:!?'"()\-0-9]*)/g).filter((s) => s.trim());
+  return parts.map((s) => ({ bangla: BANGLA_SCRIPT_RE.test(s), text: s.trim() }));
+}
+function speakMixedBangla(text: string, options: SpeakOptions, english: (t: string, o: SpeakOptions) => void): boolean {
+  if (!BANGLA_SCRIPT_RE.test(text)) return false;
+  const segments = splitBanglaSegments(text);
+  let i = 0;
+  const next = () => {
+    if (i >= segments.length) { options.onEnd?.(); return; }
+    const seg = segments[i++];
+    if (seg.bangla) {
+      // Bangla is routed to the Bangla voice, never silently stripped.
+      speakBanglaCue(seg.text, { speaker: options.gender, speed: options.rate, onStart: i === 1 ? options.onStart : undefined, onEnd: next });
+    } else {
+      english(seg.text, { ...options, onEnd: next });
+    }
+  };
+  next();
+  return true;
+}
+
 export function speakWithWebSpeech(text: string, options: SpeakOptions = {}): boolean {
-  const cleanText = text.replace(/[\u0980-\u09FF]+/g, '').trim();
+  if (speakMixedBangla(text, options, (seg, o) => { speakBritish(seg, o); })) return true;
+  const cleanText = text.trim();
   if (!cleanText) {
     options.onEnd?.();
     return false;
@@ -230,7 +257,8 @@ export function speakWithWebSpeech(text: string, options: SpeakOptions = {}): bo
  * falling back seamlessly to the candidate's Profile Accent & Professional Studio Voice preference.
  */
 export function speakBritish(text: string, options: SpeakOptions = {}): void {
-  const cleanText = text.replace(/[\u0980-\u09FF]+/g, '').trim();
+  if (speakMixedBangla(text, options, (seg, o) => speakBritish(seg, o))) return;
+  const cleanText = text.trim();
   if (!cleanText) {
     options.onEnd?.();
     return;
@@ -313,6 +341,8 @@ export function speakDialogue(
     onError?: () => void;
   } = {}
 ): void {
+  const speakerIdByLabel = new Map<string, string>();
+  const usedSpeakerIds = new Set<string>();
   const mappedLines: DialogueLine[] = lines.map((line, index) => {
     const inferredGender: 'male' | 'female' =
       line.gender ||
@@ -320,9 +350,11 @@ export function speakDialogue(
       inferGenderFromLabel(line.speaker) ||
       (index % 2 === 0 ? 'male' : 'female');
 
-    const preferredAccent = getPreferredAccent();
+    if (line.speakerId) { speakerIdByLabel.set(line.speaker, line.speakerId); usedSpeakerIds.add(line.speakerId); }
     const resolvedSpeakerId =
-      line.speakerId || resolveSpeakerForAccentAndGender(preferredAccent, inferredGender);
+      line.speakerId ||
+      speakerIdByLabel.get(line.speaker) ||
+      (() => { const id = assignDialogueSpeakerId(line.speaker, inferredGender, usedSpeakerIds); speakerIdByLabel.set(line.speaker, id); return id; })();
 
     return {
       speakerId: resolvedSpeakerId,

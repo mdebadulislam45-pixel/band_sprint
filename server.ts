@@ -55,11 +55,11 @@ import {
   scrubAnswerFromUnrevealedHint
 } from './src/prompts/barnabySystem.ts';
 import { isGoogleOAuthConfigured, enforceVerifiedAdmin } from './src/server/auth.ts';
-import { ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quota.ts';
+import { consumeQuota, ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quota.ts';
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
 import { createAuthRouter } from './src/server/routes/authRoutes.ts';
-import { createPushRouter } from './src/server/routes/pushRoutes.ts';
+import { createPushRouter, startReminderScheduler } from './src/server/routes/pushRoutes.ts';
 import { createBillingRouter } from './src/server/routes/billingRoutes.ts';
 import { createDidRouter } from './src/server/routes/didRoutes.ts';
 import { createAnalyticsRouter, createAnalyticsStateStore } from './src/server/routes/analyticsRoutes.ts';
@@ -80,6 +80,7 @@ import { createTtsRouter } from './src/server/routes/ttsRoutes.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { logger } from './src/server/utils/logger.ts';
 import {
+  compressHtmlShell,
   createStaticCompressionMiddleware,
   cacheControlForStaticPath
 } from './src/server/compression.ts';
@@ -243,13 +244,13 @@ try {
 
 export const CSP_REPORT_ONLY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' blob: https://accounts.google.com https://apis.google.com https://www.gstatic.com https://js.stripe.com",
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://js.stripe.com",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.googleusercontent.com https://images.unsplash.com",
   "connect-src 'self' https://translate.googleapis.com https://translate.google.com https://accounts.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://*.googleapis.com https://*.firebaseio.com https://fonts.googleapis.com https://fonts.gstatic.com https://api.stripe.com wss://*.firebaseio.com",
-  "media-src 'self' data: blob: https:",
+  "media-src 'self' data: blob: https://*.googleapis.com https://translate.google.com",
   `frame-src 'self' https://accounts.google.com ${configuredFirebaseFrameOrigin} https://js.stripe.com`,
   "object-src 'none'",
   "base-uri 'self'",
@@ -2376,7 +2377,7 @@ async function convertWavBuffersToCleanMp3(
   const clampedSpeed = Math.max(0.75, Math.min(1.3, Number(requestedSpeed) || 1.0));
   const needsExplicitSpeedChange = Math.abs(clampedSpeed - 1.0) >= 0.06;
 
-  return new Promise<Buffer>((resolve) => {
+  return ffmpegLimiter.run(() => new Promise<Buffer>((resolve) => {
     const args = ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0'];
     const filters: string[] = [
       'silenceremove=start_periods=1:start_silence=0.05:start_threshold=-42dB'
@@ -2408,7 +2409,7 @@ async function convertWavBuffersToCleanMp3(
     } catch {
       resolve(combinedWav);
     }
-  });
+  }), { timeoutMs: FFMPEG_TIMEOUT_MS }).catch(() => combinedWav);
 }
 
 // Serialized pacing queue for Gemini Neural TTS requests to prevent concurrent burst 429s
@@ -2516,6 +2517,7 @@ async function synthesizeWithGeminiNeuralTts(
   if (!apiKey) {
     return null;
   }
+  if (!consumeQuota('ai', {}, { scopes: ['global'] }).allowed) return null;
 
   const ai = new GoogleGenAI({
     apiKey,
@@ -3083,6 +3085,26 @@ async function fetchCleanNeuralMp3Chunk(segmentText: string, accentCode: string 
   return null;
 }
 
+
+/** Sniff real audio format: WAV buffers must not be labelled MP3 (or vice versa). */
+export function sniffAudioMimeAndDuration(buf: Buffer): { mimeType: string; durationMs: number } {
+  if (buf.length >= 44 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WAVE') {
+    // Parse fmt/data chunks for byteRate + data size -> true duration.
+    let byteRate = 0; let dataBytes = 0; let off = 12;
+    while (off + 8 <= buf.length) {
+      const id = buf.subarray(off, off + 4).toString('ascii');
+      const size = buf.readUInt32LE(off + 4);
+      if (id === 'fmt ' && off + 8 + 16 <= buf.length) byteRate = buf.readUInt32LE(off + 8 + 8);
+      if (id === 'data') { dataBytes = Math.min(size, buf.length - (off + 8)); break; }
+      off += 8 + size + (size % 2);
+    }
+    const durationMs = byteRate > 0 && dataBytes > 0 ? Math.round((dataBytes / byteRate) * 1000) : Math.max(250, Math.round(buf.length / 48));
+    return { mimeType: 'audio/wav', durationMs };
+  }
+  // MP3 at the mastered 128kbps: 16,000 bytes/sec.
+  return { mimeType: 'audio/mpeg', durationMs: Math.max(250, Math.round((buf.length / 16000) * 1000)) };
+}
+
 export interface GeneratedAudioArtifact {
   buffer: Buffer;
   mimeType: string;
@@ -3146,7 +3168,7 @@ export async function getOrGenerateAudio(
   const hash = crypto
     .createHash('sha256')
     .update(
-      `${cacheNamespace}_${STUDIO_MASTERING_VERSION}_${providerTag}_${versionTag}_${character.id}_${character.gender}_${geminiVoice}_${character.edgeVoice}_${sig.signatureId}_${character.accentCode}_${pitchTag}_${profileKey}_${clampedSpeed.toFixed(2)}_${cleanText}`
+      `${cacheNamespace}_${STUDIO_MASTERING_VERSION}_model:${providerTag}_style:${profileKey}_${versionTag}_${character.id}_${character.gender}_${geminiVoice}_${character.edgeVoice}_${sig.signatureId}_${character.accentCode}_${pitchTag}_${clampedSpeed.toFixed(2)}_${cleanText}`
     )
     .digest('hex');
 
@@ -3161,10 +3183,11 @@ export async function getOrGenerateAudio(
     pitchShiftDisclosure?: string
   ): GeneratedAudioArtifact => {
     const audioSha256 = crypto.createHash('sha256').update(buf).digest('hex');
-    const estimatedDurationMs = Math.max(250, Math.round((buf.length / 16000) * 1000));
+    const sniffed = sniffAudioMimeAndDuration(buf);
+    const estimatedDurationMs = sniffed.durationMs;
     return {
       buffer: buf,
-      mimeType: 'audio/mpeg',
+      mimeType: sniffed.mimeType,
       cacheHash: hash,
       character,
       providerUsed,
@@ -4589,6 +4612,9 @@ app.post('/api/evaluate-pronunciation', async (req, res) => {
       ? targetPhrases.map((p) => String(p).trim().slice(0, 80)).filter(Boolean).slice(0, 8)
       : [];
 
+    if (!consumeQuota('ai', { ip: req.ip || null }, { units: 2 }).allowed) {
+      return res.status(429).json({ ok: false, error: 'Daily AI limit reached. Please try again later.', code: 'QUOTA_EXCEEDED' });
+    }
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
@@ -5413,7 +5439,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
       });
     }
 
-    if (apiKey) {
+    if (apiKey && consumeQuota('ai', { ip: req.ip || null }, { units: 2 }).allowed) {
       try {
         const ai = new GoogleGenAI({
           apiKey,
@@ -5772,6 +5798,7 @@ app.use(
 );
 
 app.use('/api/push', createPushRouter({ extractAuthUser }));
+startReminderScheduler();
 
 app.use(
   '/api',
@@ -7749,8 +7776,11 @@ async function startServer() {
           // Per-route title/description/canonical/OG (Wave 10-3) instead of
           // the homepage metadata on every deep link.
           const shell = fs.readFileSync(distIndexPath, 'utf-8');
-          res.status(200).set({ 'Content-Type': 'text/html' })
-            .send(renderSeoShell(shell, req.path, process.env.APP_URL || undefined));
+          const rendered = renderSeoShell(shell, req.path, process.env.APP_URL || undefined);
+          const { body, encoding } = compressHtmlShell(rendered, req.headers['accept-encoding']);
+          res.setHeader('Vary', 'Accept-Encoding');
+          if (encoding) res.setHeader('Content-Encoding', encoding);
+          res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(body);
         } else {
           res.status(200).send('<!doctype html><html><body><div id="root"></div></body></html>');
         }

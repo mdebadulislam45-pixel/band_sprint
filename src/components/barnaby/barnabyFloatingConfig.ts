@@ -398,7 +398,7 @@ export function computeSafeOverlayScreenPosition(params: {
     dragOffset: { x: dragDx, y: dragDy },
     minTop,
     preferredMaxWidth: overlayWidth,
-    bottomClearance: viewportWidth < 768 ? 76 : 12,
+    bottomClearance: viewportWidth < 768 ? 96 : 12,
   });
   return { x: placed.x, y: placed.y };
 }

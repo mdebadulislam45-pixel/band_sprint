@@ -174,7 +174,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
           description: def.description,
           iconKey: def.iconKey,
           primaryCountLabel: `${items.length} items`,
-          secondaryCountLabel: `${items.length} UK audio`,
+          secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
           tertiaryCountLabel: mastered > 0 ? `${mastered} mastered` : undefined,
           _count: items.length
         };

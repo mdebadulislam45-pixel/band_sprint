@@ -9,7 +9,7 @@ import {
   type LiveServerMessage,
 } from '@google/genai';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { enforceQuota } from '../quota.ts';
+import { consumeQuota, enforceQuota } from '../quota.ts';
 
 const TELEMETRY_HEADERS = {
   'User-Agent': 'aistudio-build',
@@ -1258,6 +1258,12 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     heartbeatTimer.unref?.();
 
     const begin = (authedUserId: string) => {
+      const quota = consumeQuota('ai', { ip: context.ip, userId: authedUserId }, { units: 5 });
+      if (!quota.allowed) {
+        sendWsJson(clientWs, { type: 'error', message: 'Daily AI limit reached. Please try again later.' });
+        clientWs.close(4429, 'Quota exceeded');
+        return;
+      }
       if (!gate.tryAcquireUser(authedUserId)) {
         sendWsJson(clientWs, { type: 'error', message: 'Too many live sessions. Close another live session and try again.' });
         clientWs.close(4429, 'Too many live sessions');

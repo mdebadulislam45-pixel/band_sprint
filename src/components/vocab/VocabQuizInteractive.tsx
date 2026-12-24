@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useState } from 'react';
 import {
   CheckCircle2,
@@ -153,7 +154,7 @@ export const VocabQuizInteractive: React.FC<VocabQuizInteractiveProps> = ({
 
       {/* Options List */}
       <div className="space-y-2.5">
-        {options.map((opt, idx) => {
+        {shuffleOptionsWithKeys(options, `vocabquiz-${card.id || card.item || ''}`).map((s) => { const opt = s.original; const idx = s.displayIndex;
           const isSelected = selectedOption === opt;
           const isCorrect = opt === card.banglaMeaning;
 

@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useState, useEffect } from 'react';
 import {
   Zap,
@@ -323,7 +324,7 @@ export const IELTSSpeedBlitzModal: React.FC<IELTSSpeedBlitzModalProps> = ({
 
                 {/* Options */}
                 <div className="space-y-2">
-                  {roundQuestions[currentIndex].options.map((opt, idx) => {
+                  {shuffleOptionsWithKeys(roundQuestions[currentIndex].options, `blitz-${currentIndex}-${roundQuestions[currentIndex].prompt || ''}`).map((s) => { const opt = s.display; const idx = s.originalIndex;
                     const isPicked = selectedOption === idx;
                     const isCorrect = idx === roundQuestions[currentIndex].correctIndex;
                     let style = 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100';

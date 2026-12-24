@@ -25,11 +25,10 @@ export const VaultFlashQuizModal: React.FC<VaultFlashQuizModalProps> = ({
     if (isOpen) {
       let due = getDueMistakes();
       if (due.length === 0) {
-        due = getMistakes().filter(m => !m.mastered);
+        due = getMistakes().filter(m => !m.mastered && !m.isSample);
       }
-      if (due.length === 0) {
-        due = seedHighYieldSampleMistakes();
-      }
+      // No auto-seeded fake mistakes: an empty vault stays empty here.
+      due = due.filter((m) => !m.isSample);
       setQueue(due.slice(0, 5));
       setCurrentIndex(0);
       setIsRevealed(false);

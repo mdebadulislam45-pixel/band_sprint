@@ -320,7 +320,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
         return {
           key: `vol_${activeVolumeCue.volume}_p2_cue`,
           part: 2 as SpeakingPart,
-          topic: `Volume ${activeVolumeCue.volume} (${activeVolumeCue.year}) Cue Card`,
+          topic: `Practice set ${activeVolumeCue.volume} cue card (original BandSprint practice)`,
           questionText: activeVolumeCue.speakingPart2CueCard,
           examinerTip:
             'Spend 1 minute sketching short keywords for all four bullet points, then link them smoothly using signposting phrases.',
@@ -810,7 +810,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
     setHasPickedSet(true);
     setPart2GuideRunning(false);
     setPart2GuideSec(0);
-    onShowToast?.(`Loaded Volume ${vol} Part 2 Cue Card`);
+    onShowToast?.(`Loaded practice set ${vol} Part 2 cue card (original practice)`);
   };
 
   const handleResetSet = async () => {
@@ -865,7 +865,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <h2 className="font-display text-base sm:text-lg font-bold">
-                  Pick a Topic Set or Volume 10–21 Cue Card
+                  Pick a topic set or original practice cue card
                 </h2>
                 <p className="text-xs text-[#566664] dark:text-slate-300">
                   Untimed practice with unlimited retakes, examiner tips, and AI pronunciation feedback.
@@ -1125,7 +1125,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                         onClick={() => setVolumePromptVol(null)}
                         className="text-xs font-semibold text-[#0F4C45] dark:text-[#F4A62A] hover:underline cursor-pointer"
                       >
-                        Restore {activeSet.topicName} Cue Card
+                        Restore {activeSet.topicName} cue card
                       </button>
                     )}
                   </div>

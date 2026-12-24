@@ -31,10 +31,19 @@ export const LoadingSpinner: React.FC<{ label?: string; className?: string }> = 
   </span>
 );
 
+export const PAGE_LOADER_DELAY_MS = 250;
 export const PageLoader: React.FC<{ label?: string }> = ({
   label = 'Loading BandSprint…'
 }) => {
   const [isTakingLong, setIsTakingLong] = useState(false);
+  // Keep-previous: fast route loads never flash a skeleton that then
+  // lingers in perception; only show loading UI after a short delay.
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), PAGE_LOADER_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!visible) return <div aria-hidden="true" className="min-h-[60vh]" />;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setIsTakingLong(true), PAGE_LOADER_SLOW_MS);

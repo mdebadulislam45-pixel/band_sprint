@@ -320,12 +320,14 @@ export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoog
     picture?: string;
     email_verified?: boolean | string;
   };
-  if (allowedClientIds.length > 0 && payload.aud && !allowedClientIds.includes(payload.aud)) {
+  // Strict when configured: a missing aud/iss is a failure, not a pass.
+  if (allowedClientIds.length > 0 && (!payload.aud || !allowedClientIds.includes(payload.aud))) {
     throw new Error('Google token audience does not match BandSprint client ID.');
   }
-  if (payload.iss && payload.iss !== 'accounts.google.com' && payload.iss !== 'https://accounts.google.com') {
+  if (payload.iss !== 'accounts.google.com' && payload.iss !== 'https://accounts.google.com') {
     throw new Error('Google token issuer is invalid.');
   }
+  if (!payload.exp) throw new Error('Google token expiry is missing.');
   if (payload.exp) {
     const expTime = Number(payload.exp) * 1000;
     if (Date.now() > expTime) {
@@ -1221,4 +1223,31 @@ export function needsPasswordRehash(iterations?: number): boolean {
     Number.isFinite(iterations) &&
     iterations >= PASSWORD_PBKDF2_ITERATIONS
   );
+}
+const pbkdf2Async = (password: string, salt: string, iterations: number): Promise<Buffer> =>
+  new Promise((resolve, reject) =>
+    crypto.pbkdf2(password, salt, iterations, 64, 'sha512', (err, key) => (err ? reject(err) : resolve(key))));
+
+export async function hashPasswordAsync(password: string): Promise<{ hash: string; salt: string; iterations: number }> {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const iterations = PASSWORD_PBKDF2_ITERATIONS;
+  const hash = (await pbkdf2Async(password, salt, iterations)).toString('hex');
+  return { hash, salt, iterations };
+}
+
+export async function verifyPasswordAsync(password: string, hash: string, salt: string, iterations?: number): Promise<boolean> {
+  const effective = typeof iterations === 'number' && Number.isFinite(iterations) && iterations > 0
+    ? Math.floor(iterations) : LEGACY_PASSWORD_PBKDF2_ITERATIONS;
+  if (effective > MAX_PBKDF2_ITERATIONS || !hash || !salt) return false;
+  const expected = Buffer.from(hash, 'hex');
+  if (expected.length !== 64) return false;
+  const testHash = await pbkdf2Async(password, salt, effective);
+  return crypto.timingSafeEqual(expected, testHash);
+}
+
+const DUMMY_SALT = 'bandsprint-dummy-salt-for-timing';
+const DUMMY_HASH = crypto.pbkdf2Sync('not-a-real-password', DUMMY_SALT, PASSWORD_PBKDF2_ITERATIONS, 64, 'sha512').toString('hex');
+/** Burn the same PBKDF2 time for unknown emails (no enumeration oracle). */
+export async function verifyDummyPassword(password: string): Promise<void> {
+  await verifyPasswordAsync(password, DUMMY_HASH, DUMMY_SALT, PASSWORD_PBKDF2_ITERATIONS);
 }

@@ -109,7 +109,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         { label: 'Phrases & Collocations', path: '/learn/phrases' },
         { label: 'Spelling', path: '/learn/spelling' },
         { label: 'Grammar', path: '/learn/grammar' },
-        { label: '10-Minute Diagnostic', path: '/learn/diagnostic' }
+        { label: '10-Minute Diagnostic', path: '/learn/diagnostic' },
+        { label: 'Coaches & Trainers', path: '/learn/coaches' },
+        { label: 'Study Plan', path: '/learn/study-plan' },
+        { label: 'Daily Sprint', path: '/learn/daily-sprint' }
       ]
     },
     {

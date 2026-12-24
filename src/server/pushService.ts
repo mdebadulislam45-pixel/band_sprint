@@ -165,3 +165,42 @@ export function isValidPushSubscription(raw: any): raw is { endpoint: string; ke
     return fromB64url(keys.p256dh).length === 65 && fromB64url(keys.auth).length >= 16;
   } catch { return false; }
 }
+
+export interface ReminderScheduleRecord {
+  userId: string;
+  enabled: boolean;
+  /** Local wall-clock "HH:MM" in `timezone`. */
+  time: string;
+  /** 0=Sunday … 6=Saturday, in `timezone`. Empty = every day. */
+  daysOfWeek: number[];
+  timezone: string;
+  lastSentDateKey?: string;
+  updatedAt: number;
+}
+
+export function localDateKeyAndParts(now: Date, timezone: string): { dateKey: string; hhmm: string; weekday: number } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short'
+    }).formatToParts(now);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
+    const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
+    return {
+      dateKey: `${get('year')}-${get('month')}-${get('day')}`,
+      hhmm: `${get('hour').padStart(2, '0')}:${get('minute').padStart(2, '0')}`,
+      weekday
+    };
+  } catch {
+    return { dateKey: now.toISOString().slice(0, 10), hhmm: now.toISOString().slice(11, 16), weekday: now.getUTCDay() };
+  }
+}
+
+/** Due when enabled, local time reached today, day matches, not sent today. */
+export function isReminderDue(schedule: ReminderScheduleRecord, now: Date = new Date()): boolean {
+  if (!schedule.enabled || !/^\d{2}:\d{2}$/.test(schedule.time)) return false;
+  const local = localDateKeyAndParts(now, schedule.timezone || 'UTC');
+  if (schedule.lastSentDateKey === local.dateKey) return false;
+  if (schedule.daysOfWeek.length > 0 && !schedule.daysOfWeek.includes(local.weekday)) return false;
+  return local.hhmm >= schedule.time;
+}

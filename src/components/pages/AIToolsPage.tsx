@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Sparkles,
@@ -2354,7 +2355,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                     </span>
 
                     <div className="space-y-1.5">
-                      {q.options.map((opt, optIdx) => (
+                      {shuffleOptionsWithKeys(q.options, `aitools-${qIdx}`).map((s) => { const opt = s.display; const optIdx = s.originalIndex; return (
                         <button
                           key={optIdx}
                           type="button"
@@ -2370,9 +2371,9 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                               : 'bg-white dark:bg-[#101B32] border-slate-200 text-slate-700 dark:text-slate-300'
                           }`}
                         >
-                          {String.fromCharCode(65 + optIdx)}) {opt}
+                          {s.displayLetter}) {opt}
                         </button>
-                      ))}
+                      ); })}
                     </div>
 
                     {retestSubmitted && (

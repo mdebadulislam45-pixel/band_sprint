@@ -57,6 +57,7 @@ export const NotificationSettingsPanel: React.FC<Props> = ({ onShowToast }) => {
           <h3 id="notif-centre-heading" className="text-sm font-bold text-slate-900 dark:text-white">Barnaby reminder centre</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Choose what Barnaby may nudge you about. Reminders respect quiet hours and your daily cap.
+            {' '}Two different things: <strong>browser alerts</strong> fire on this device while BandSprint is open or installed; <strong>server push</strong> can arrive when the app is closed, but only if you enable push below and the server has push switched on.
             {pushConfigured === false && ' Server push is not switched on yet, so reminders arrive in-app / on this device while BandSprint is installed or open — we will not pretend otherwise.'}
             {pushConfigured === true && ' Server push is available on this deployment.'}
             {permission === 'denied' && ' Browser notifications are currently blocked in site settings.'}

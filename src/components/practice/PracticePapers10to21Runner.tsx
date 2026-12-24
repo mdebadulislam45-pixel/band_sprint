@@ -1,4 +1,4 @@
-import { shuffleOptionsForDisplay } from '../../utils/optionShuffle';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkCheck,
@@ -555,14 +555,14 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
           <div className={`rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${palette.panel}`}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs min-w-0">
               <span className="font-mono font-bold text-[#0F4C45] dark:text-[#F4A62A] tabular-nums">
-                Vol {volume} ({getVolumeYear(volume)})
+                Practice set {volume} (original BandSprint practice, not a Cambridge paper)
               </span>
               <span aria-hidden="true" className={palette.muted}>·</span>
               <span className="font-semibold">{edition}</span>
               <span aria-hidden="true" className={palette.muted}>·</span>
               <span className="font-semibold">Test {testNumber}</span>
               <span aria-hidden="true" className={palette.muted}>·</span>
-              <span className={`font-mono ${palette.muted}`}>{allQuestions.length} Qs</span>
+              <span className={`font-mono ${palette.muted}`}>{allQuestions.length} questions{allQuestions.length < 40 ? ' (short set, not a full 40-question paper)' : ''}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -623,7 +623,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>{showLibraryPicker ? 'Hide Library' : 'Change Paper (10–21)'}</span>
+                <span>{showLibraryPicker ? 'Hide Library' : 'Change practice set'}</span>
                 {showLibraryPicker ? (
                   <ChevronUp className="w-3.5 h-3.5" />
                 ) : (
@@ -967,7 +967,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
 
                   {q.options ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {shuffleOptionsForDisplay(q.options, q.id).map((opt) => {
+                      {shuffleOptionsWithKeys(q.options, q.id).map((shuffled) => { const opt = shuffled.original; const displayOpt = shuffled.display;
                         const selected = userVal === opt;
                         const isAns = opt === q.answer;
                         let btn = `${palette.panel} hover:border-[#0F4C45]`;
@@ -988,7 +988,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                             }}
                             className={`min-h-[42px] px-3 py-2 rounded-xl border-2 text-left text-xs font-semibold cursor-pointer transition ${btn}`}
                           >
-                            {opt}
+                            {displayOpt}
                           </button>
                         );
                       })}

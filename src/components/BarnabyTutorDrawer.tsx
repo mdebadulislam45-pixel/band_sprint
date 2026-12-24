@@ -52,7 +52,7 @@ import {
   type BarnabySessionMemory,
 } from '../utils/barnabyAgent';
 import {
-  deriveActivitySummary,
+  deriveActivitySummary, deriveVocabMastered,
   deriveSkillBands,
   deriveVaultCounts,
 } from '../utils/studentNumbers';
@@ -132,7 +132,7 @@ export interface BarnabyTutorDrawerProps {
   onNavigate: (path: string) => void;
   userName?: string;
   currentEstimate: number | null;
-  targetBand: number;
+  targetBand: number | null;
   examMode?: 'Academic' | 'General Training';
   topWeakness?: string | null;
   screenContextOverride?: Partial<BarnabyActiveScreenContext>;
@@ -460,7 +460,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
         ? 'I have your current passage context loaded.'
         : mergedContext.topWeakness
         ? `I have your priority focus (${mergedContext.topWeakness}) and recent mistakes loaded.`
-        : `I have your Band ${targetBand.toFixed(1)} ${examMode} plan loaded.`;
+        : targetBand !== null ? `I have your Band ${targetBand.toFixed(1)} ${examMode} plan loaded.` : `I have your ${examMode} plan loaded — no target band set yet, so I will not invent one.`;
 
       return [
         {
@@ -523,11 +523,12 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     const examHistory = user?.progress?.examHistory || [];
     const diagnostic = loadDiagnosticResult();
     const mistakes = getMistakes();
-    const bands = deriveSkillBands({ examHistory, diagnostic, targetBand, mistakes });
+    const bands = deriveSkillBands({ examHistory, diagnostic, targetBand: targetBand ?? undefined, mistakes });
     const activity = deriveActivitySummary({ streakState: getStreakState(), examHistory });
     const vault = deriveVaultCounts(mistakes);
     const vocab = loadVocabProgress();
-    const dailyVocabMastered = loadDailySprintProgress().masteredVocabIds.length;
+    const dailyMasteredIds = loadDailySprintProgress().masteredVocabIds;
+    const vocabUnion = deriveVocabMastered(vocab.masteredVocabIds, dailyMasteredIds);
     return {
       userName,
       overallBand: currentEstimate ?? bands.overallBand,
@@ -544,10 +545,10 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       mistakesDue: vault.due,
       mistakesUnmastered: vault.unmastered,
       topMistakeSummary: mergedContext.mistakeSummary ?? null,
-      // One total everywhere: deck + Daily Sprint (Daily's 20 counts here).
-      vocabMastered: vocab.masteredVocabIds.length + dailyVocabMastered,
-      vocabMasteredDeck: vocab.masteredVocabIds.length,
-      vocabMasteredDaily: dailyVocabMastered,
+      // One total everywhere: union of deck + Daily Sprint ids (no double count).
+      vocabMastered: vocabUnion.total,
+      vocabMasteredDeck: vocabUnion.deck,
+      vocabMasteredDaily: vocabUnion.daily,
       vocabSaved: vocab.savedVocabIds.length,
       daysUntilExam: mergedContext.daysRemaining ?? null,
       examDate: mergedContext.examDate ?? user?.progress?.examDate ?? null,
@@ -1001,7 +1002,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
             <div className="px-5 py-2.5 bg-white dark:bg-[#0D1A19] border-b border-[#134E41]/10 dark:border-[#1F8A70]/20 text-[11px] text-[#566664] dark:text-slate-300 space-y-2 shrink-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="tabular-nums">
-                  Target <strong className="text-[#0E1F1E] dark:text-white">{targetBand.toFixed(1)}</strong> ·{' '}
+                  Target <strong className="text-[#0E1F1E] dark:text-white">{targetBand !== null ? targetBand.toFixed(1) : 'not set'}</strong> ·{' '}
                   {currentEstimate !== null ? `Current ${currentEstimate.toFixed(1)}` : 'Not assessed'}
                 </span>
                 <button

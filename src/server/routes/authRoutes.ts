@@ -18,8 +18,9 @@ import {
   requestPhoneOtpChallenge,
   verifyPhoneOtpChallenge,
   normalizeBangladeshPhone,
-  hashPassword,
-  verifyPassword,
+  hashPasswordAsync,
+  verifyPasswordAsync,
+  verifyDummyPassword,
   needsPasswordRehash,
   isReservedAdminEmail,
   isVerifiedAdminUser
@@ -62,6 +63,28 @@ function setSessionCookie(res: express.Response, token: string): void {
   });
 }
 
+const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
+function recordLoginFailure(key: string): void {
+  const now = Date.now();
+  const entry = loginFailures.get(key) || { count: 0, lockedUntil: 0 };
+  entry.count += 1;
+  if (entry.count >= 5) { entry.lockedUntil = now + 15 * 60_000; entry.count = 0; }
+  loginFailures.set(key, entry);
+  if (loginFailures.size > 5000) loginFailures.clear();
+}
+const OAUTH_STATE_COOKIE = 'bandsprint_oauth_state';
+function oauthStateCookieValue(state: string): string {
+  return crypto.createHash('sha256').update(state).digest('hex');
+}
+function readCookie(req: express.Request, name: string): string | null {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(rest.join('='));
+  }
+  return null;
+}
+
 function serializeAuthUser(user: ServerUser) {
   return {
     id: user.id,
@@ -73,7 +96,7 @@ function serializeAuthUser(user: ServerUser) {
     isPhoneVerified: Boolean(user.isPhoneVerified),
     avatarUrl: user.avatarUrl,
     createdAt: user.createdAt,
-    targetBand: user.targetBand || 7.5,
+    targetBand: user.targetBand ?? null,
     intendedFormat: user.intendedFormat || 'Academic',
     targetCountry: user.targetCountry || 'United Kingdom'
   };
@@ -131,7 +154,11 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
 
       const state = createOAuthState(redirectUri, returnOrigin);
       const url = getGoogleAuthUrl(redirectUri, state);
-      res.json({ url, state, redirectUri });
+      // Bind state to this browser: callback must present the same cookie.
+      res.cookie(OAUTH_STATE_COOKIE, oauthStateCookieValue(state), {
+        httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth', maxAge: 10 * 60_000
+      });
+      res.json({ url, redirectUri });
     } catch (err: any) {
       console.error('[OAuth] Failed to generate auth URL:', err);
       res.status(500).json({ error: 'Failed to generate Google authentication URL.' });
@@ -159,7 +186,9 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent('No authorization code returned from Google.')}`);
       }
 
-      if (!stateStr || !stateRecord) {
+      const cookieState = readCookie(req, OAUTH_STATE_COOKIE);
+      res.clearCookie(OAUTH_STATE_COOKIE, { path: '/api/auth' });
+      if (!stateStr || !stateRecord || !cookieState || cookieState !== oauthStateCookieValue(stateStr)) {
         return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent('OAuth state missing, expired, or invalid. Please sign in again.')}`);
       }
 
@@ -207,7 +236,6 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       setSessionCookie(res, session.token);
       res.json({
         success: true,
-        sessionToken: session.token,
         user: serializeAuthUser(user),
         subscription
       });
@@ -252,7 +280,6 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       setSessionCookie(res, session.token);
       res.json({
         success: true,
-        sessionToken: session.token,
         user: {
           ...serializeAuthUser(user),
           firebaseUid: user.firebaseUid || user.id
@@ -408,7 +435,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
   /**
    * Email/password candidate registration with secure password hashing
    */
-  router.post('/register', (req, res) => {
+  router.post('/register', async (req, res) => {
     try {
       const clientIp = req.ip || 'unknown';
       const cleanEmailForRateLimit = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -461,7 +488,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         normalizedPhone = normalized.e164;
       }
 
-      const { hash, salt, iterations } = hashPassword(password);
+      const { hash, salt, iterations } = await hashPasswordAsync(password);
       const newUser: ServerUser = {
         id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
         email: cleanEmail,
@@ -472,7 +499,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         phone: normalizedPhone,
         isPhoneVerified: false,
         phoneConsentAt: normalizedPhone ? Date.now() : undefined,
-        targetBand: typeof targetBand === 'number' ? targetBand : 7.5,
+        targetBand: typeof targetBand === 'number' ? targetBand : undefined,
         intendedFormat: intendedFormat === 'General Training' ? 'General Training' : 'Academic',
         targetCountry: targetCountry || 'United Kingdom / Canada / Australia',
         createdAt: Date.now(),
@@ -490,7 +517,6 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
 
       res.json({
         success: true,
-        sessionToken: session.token,
         user: {
           id: newUser.id,
           firebaseUid: newUser.firebaseUid,
@@ -514,7 +540,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
   /**
    * Candidate login with secure password verification
    */
-  router.post('/login', (req, res) => {
+  router.post('/login', async (req, res) => {
     try {
       const clientIp = req.ip || 'unknown';
       const cleanEmailForRateLimit = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -531,8 +557,15 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       }
 
       const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      const lockKey = `${cleanEmail}|${clientIp}`;
+      const lock = loginFailures.get(lockKey);
+      if (lock && lock.lockedUntil > Date.now()) {
+        return res.status(429).json({ error: 'Too many failed logins. This account is locked for a few minutes — try again later.' });
+      }
       const user = serverDb.findUserByEmail(cleanEmail);
       if (!user || !user.passwordHash || !user.passwordSalt) {
+        await verifyDummyPassword(String(password));
+        recordLoginFailure(lockKey);
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
@@ -546,19 +579,21 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         });
       }
 
-      const isMatch = verifyPassword(
+      const isMatch = await verifyPasswordAsync(
         String(password),
         user.passwordHash,
         user.passwordSalt,
         user.passwordIterations
       );
       if (!isMatch) {
+        recordLoginFailure(lockKey);
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
+      loginFailures.delete(lockKey);
 
       // Transparent PBKDF2 upgrade for legacy-iteration hashes.
       if (needsPasswordRehash(user.passwordIterations)) {
-        const upgraded = hashPassword(String(password));
+        const upgraded = await hashPasswordAsync(String(password));
         user.passwordHash = upgraded.hash;
         user.passwordSalt = upgraded.salt;
         user.passwordIterations = upgraded.iterations;
@@ -575,7 +610,6 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
 
       res.json({
         success: true,
-        sessionToken: session.token,
         user: serializeAuthUser(user),
         subscription
       });

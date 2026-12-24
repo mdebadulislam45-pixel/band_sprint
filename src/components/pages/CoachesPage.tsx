@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Mic, MicOff, Volume2, PenLine, BookOpen, Headphones, Layers,
@@ -139,11 +140,14 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ text: draft.trim().slice(0, 2500), taskContext: 'Writing Task 2', targetBand: user?.progress?.targetBand || 7.5 })
+        body: JSON.stringify({ text: draft.trim().slice(0, 2500), taskContext: 'Writing Task 2', targetBand: user?.progress?.targetBand ?? null })
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.upgrade) throw new Error(data?.error || `AI upgrade unavailable (HTTP ${res.status}). Local coach feedback above still applies.`);
-      setAiResult(data.upgrade);
+      if (res.status === 401) throw new Error('Sign in to use the AI writing upgrade — it is free for signed-in accounts. The local coach feedback above works without signing in.');
+      let upgrade = data?.upgrade;
+      if (typeof upgrade === 'string') { try { upgrade = JSON.parse(upgrade); } catch { upgrade = { upgradedText: upgrade }; } }
+      if (!res.ok || !upgrade) throw new Error(data?.error || `AI upgrade unavailable (HTTP ${res.status}). Local coach feedback above still applies.`);
+      setAiResult(upgrade);
     } catch (err: any) {
       setAiError(err?.message || 'AI upgrade unavailable right now.');
     } finally { setAiBusy(false); }
@@ -386,7 +390,7 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
               {READING_SPEED_PASSAGE.questions.map((q, qi) => (
                 <fieldset key={qi} className="space-y-1">
                   <legend className="text-sm font-semibold text-slate-800 dark:text-slate-100">{qi + 1}. {q.q}</legend>
-                  {q.options.map((opt, oi) => {
+                  {shuffleOptionsWithKeys(q.options, `coach-r-${qi}-${q.q}`).map((s) => { const oi = s.originalIndex; const opt = s.display;
                     const chosen = readingAnswers[qi] === oi;
                     const revealed = readingAnswers[qi] !== undefined;
                     return (
@@ -458,13 +462,13 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
           </p>
           {vaultQueue.length === 0 ? (
             <div className="space-y-2">
-              <p className="text-sm text-slate-700 dark:text-slate-200">Nothing due right now — your queue is clear. 🎉</p>
+              <p className="text-sm text-slate-700 dark:text-slate-200">No Mistake Vault cards due now — your vault queue is clear. 🎉</p>
               <button type="button" className={btnGhost} onClick={() => onNavigate('/progress/mistakes')}>Open Mistake Vault</button>
             </div>
           ) : (
             <div className="space-y-3">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
-                {vaultQueue.length} due · {vaultQueue[0].module} · {vaultQueue[0].title}
+                {vaultQueue.length} Mistake Vault cards due now · {vaultQueue[0].module} · {vaultQueue[0].title}
               </p>
               {vaultQueue[0].prompt && <p className="text-sm text-slate-800 dark:text-slate-100">{vaultQueue[0].prompt}</p>}
               {!vaultRevealed ? (

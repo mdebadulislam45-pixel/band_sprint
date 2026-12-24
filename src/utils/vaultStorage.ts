@@ -52,6 +52,7 @@ function sanitizeMistakeItem(raw: any, index: number): MistakeItem | null {
     trapExplanationEn: typeof raw.trapExplanationEn === 'string' ? raw.trapExplanationEn.trim() : undefined,
     trapExplanationBn: typeof raw.trapExplanationBn === 'string' ? raw.trapExplanationBn.trim() : undefined,
     sourceContext: typeof raw.sourceContext === 'string' ? raw.sourceContext.trim() : undefined,
+    isSample: Boolean(raw.isSample) || (typeof raw.sourceContext === 'string' && /sample|seeded demo/i.test(raw.sourceContext)) || (typeof raw.id === 'string' && raw.id.startsWith('sample_')),
     status: isMastered ? 'mastered' : 'unresolved',
     mastered: isMastered,
     repetition,
@@ -223,7 +224,7 @@ export function recordSM2Review(id: string, quality: 1 | 3 | 4 | 5): MistakeItem
 
 export function getDueMistakes(): MistakeItem[] {
   const now = Date.now();
-  return getMistakes().filter((m) => !m.mastered && (m.nextReviewAt ?? 0) <= now);
+  return getMistakes().filter((m) => !m.isSample && !m.mastered && (m.nextReviewAt ?? 0) <= now);
 }
 
 export function seedHighYieldSampleMistakes(): MistakeItem[] {
@@ -278,8 +279,16 @@ export function seedHighYieldSampleMistakes(): MistakeItem[] {
     }
   ];
 
-  samples.forEach((s) => addMistake(s));
-  return getMistakes();
+  const existing = getMistakes().filter((m) => !m.isSample);
+  const now = Date.now();
+  const flagged: MistakeItem[] = samples.map((s, i) => ({
+    ...s, id: `sample_${i + 1}`, timestamp: now, mastered: false,
+    status: 'unresolved' as const, isSample: true,
+    sourceContext: 'Sample demo — not your mistake, not counted',
+    repetition: 0, intervalDays: 0, easeFactor: 2.5, nextReviewAt: now,
+  }));
+  saveMistakes([...flagged, ...existing]);
+  return flagged;
 }
 
 export const seedHighYieldMistakes = seedHighYieldSampleMistakes;
@@ -291,7 +300,7 @@ export function getVaultRetentionStats(): {
   learningCount: number;
   retentionRate: number;
 } {
-  const list = getMistakes();
+  const list = getMistakes().filter((m) => !m.isSample);
   const total = list.length;
   if (total === 0) {
     return { total: 0, dueCount: 0, masteredCount: 0, learningCount: 0, retentionRate: 100 };

@@ -51,8 +51,11 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
       msg.includes('Importing a module script failed') ||
       msg.includes('Failed to load module script') ||
       (lastError instanceof Error && lastError.name === 'ChunkLoadError');
+    const inTimedExam = typeof window !== 'undefined' &&
+      /(\/exam\/?$|\/exam\/|cd-exam|mock-test|exam-mode|exam-room)/.test(window.location.pathname);
     if (
       isDynamicImportError &&
+      !inTimedExam &&
       typeof window !== 'undefined' &&
       (typeof navigator === 'undefined' || navigator.onLine !== false)
     ) {

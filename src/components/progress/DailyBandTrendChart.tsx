@@ -406,6 +406,8 @@ export const DailyBandTrendChart: React.FC<DailyBandTrendChartProps> = ({
                   tickLine={false}
                 />
                 <Tooltip
+                  wrapperStyle={{ pointerEvents: 'none' }}
+                  isAnimationActive={false}
                   content={({ active, payload }) => {
                     if (!active || !payload || payload.length === 0) return null;
                     const point = payload[0]?.payload as DailyModuleBandPoint | undefined;

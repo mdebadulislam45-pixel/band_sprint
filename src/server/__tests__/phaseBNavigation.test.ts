@@ -41,7 +41,8 @@ describe('Phase B1 — five destinations, no nav duplication', () => {
   it('mobile drawer lists exactly the five destinations', () => {
     const drawer = read('src/components/navigation/MobileSidebarDrawer.tsx');
     const routes = [...drawer.matchAll(/route: '([^']+)'/g)].map((m) => m[1]);
-    assert.deepEqual(routes, ['/', '/practice', '/learn', '/progress', '/profile']);
+    assert.deepEqual(routes.slice(0, 5), ['/', '/practice', '/learn', '/progress', '/profile']);
+    assert.ok(routes.includes('/learn/coaches'), 'coaches shortcut keeps nav context');
     assert.doesNotMatch(drawer, /Pomodoro Daily Sprint/);
     assert.doesNotMatch(drawer, /Mistake Vault/);
   });

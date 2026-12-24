@@ -1,4 +1,4 @@
-import { shuffleOptionsForDisplay } from '../../utils/optionShuffle';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -225,7 +225,7 @@ export const TypeWiseDrillHub: React.FC<TypeWiseDrillHubProps> = ({ onShowToast 
 
             {currentQ.options ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {shuffleOptionsForDisplay(currentQ.options, currentQ.id ?? currentQ.prompt).map((opt) => {
+                {shuffleOptionsWithKeys(currentQ.options, currentQ.id ?? currentQ.prompt).map((shuffled) => { const opt = shuffled.original; const displayOpt = shuffled.display;
                   const isCorrect = opt === currentQ.answer;
                   const isSelected = picked === opt;
                   let cls = `${palette.panel} hover:border-[#0F4C45]`;
@@ -244,7 +244,7 @@ export const TypeWiseDrillHub: React.FC<TypeWiseDrillHubProps> = ({ onShowToast 
                       }}
                       className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border-2 text-left text-xs sm:text-sm font-semibold cursor-pointer transition ${cls}`}
                     >
-                      {opt}
+                      {displayOpt}
                     </button>
                   );
                 })}

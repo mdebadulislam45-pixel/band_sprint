@@ -186,7 +186,7 @@ export function getBarnabyProgressionSnapshot(): BarnabyProgressionSnapshot {
   const local = readLocalMilestones();
   const examHistory = user?.progress?.examHistory || [];
   const agg = aggregateExamHistory(examHistory);
-  const targetBand = user?.progress?.targetBand || 7.5;
+  const targetBand = user?.progress?.targetBand ?? null;
 
   const diagnosticOverall = validateOptionalHalfBand(diagnostic?.scores?.overall, 1.0);
   const diagnosticCompleted = diagnosticOverall !== null;
@@ -214,7 +214,7 @@ export function getBarnabyProgressionSnapshot(): BarnabyProgressionSnapshot {
     agg.skills.speaking.latest ?? validateOptionalHalfBand(diagnostic?.scores?.speaking, 1.0),
   ].filter((v): v is number => v !== null);
 
-  const skillsMasteredCount = skillBands.filter((b) => b >= targetBand).length;
+  const skillsMasteredCount = targetBand === null ? 0 : skillBands.filter((b) => b >= targetBand).length;
   const mockTestsCompleted = agg.completedFullMockCount;
   const totalDrills = local.drillsCompleted + examHistory.length;
 
@@ -237,7 +237,7 @@ export function getBarnabyProgressionSnapshot(): BarnabyProgressionSnapshot {
   if (
     mockTestsCompleted >= 2 &&
     agg.overall.latest !== null &&
-    agg.overall.latest >= Math.max(6.5, targetBand - 0.5)
+    targetBand !== null && agg.overall.latest >= Math.max(6.5, targetBand - 0.5)
   ) {
     return {
       stage: 5,
@@ -477,7 +477,7 @@ export function resolveWeaknessLearnDeck(topWeakness?: string | null): {
 export function buildBarnabyScreenBriefing(input: BarnabyBriefingInput): BarnabyBriefingResult {
   const progression = getBarnabyProgressionSnapshot();
   const firstName = greetingFirstName(input.userName) || 'Candidate';
-  const targetStr = Number.isFinite(input.targetBand) ? input.targetBand.toFixed(1) : '7.5';
+  const targetStr = Number.isFinite(input.targetBand) ? input.targetBand.toFixed(1) : 'not set';
   const cleanWeakness = input.topWeakness?.trim() || getTopWeakness();
   const daysInactive = input.daysInactive ?? 0;
 

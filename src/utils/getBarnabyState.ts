@@ -216,7 +216,7 @@ export function getBarnabyGuidanceCopy(
     typeof input.targetBand === 'number' && Number.isFinite(input.targetBand) && input.targetBand > 0
       ? input.targetBand
       : null;
-  const targetStr = targetNum !== null ? targetNum.toFixed(1) : '7.5';
+  const targetStr = targetNum !== null ? targetNum.toFixed(1) : null;
   const cleanWeakness = input.topWeakness?.trim() || null;
 
   if (state === 'analyzing') {
@@ -236,7 +236,7 @@ export function getBarnabyGuidanceCopy(
       return {
         focusLabel: 'Baseline needed',
         headline: `Welcome, ${firstName}`,
-        message: `Your four-skill band estimate is not assessed yet. Run the 10-minute diagnostic so we can pinpoint your highest-leverage path to Band ${targetStr}.`,
+        message: targetStr ? `Your four-skill band estimate is not assessed yet. Run the 10-minute diagnostic so we can pinpoint your highest-leverage path to Band ${targetStr}.` : 'Your four-skill band estimate is not assessed yet and no target band is set. Run the 10-minute diagnostic and set your target so we can pinpoint your highest-leverage path.',
         ctaLabel: 'Start 10-Min Diagnostic',
         ctaRoute: '/learn/diagnostic',
       };
@@ -245,7 +245,7 @@ export function getBarnabyGuidanceCopy(
     return {
       focusLabel: 'Welcome back',
       headline: `Good to see you, ${firstName}`,
-      message: `Take a calm five-minute warm-up to get your timing back on track for Band ${targetStr}. Steady sessions matter far more than an unbroken calendar.`,
+      message: `Take a calm five-minute warm-up to get your timing back on track ${targetStr ? `for Band ${targetStr}` : 'toward a target you set'}. Steady sessions matter far more than an unbroken calendar.`,
       ctaLabel: cleanWeakness ? `Warm Up: ${cleanWeakness}` : 'Open Practice Hub',
       ctaRoute: cleanWeakness ? resolveWeaknessRoute(cleanWeakness) : '/practice',
     };
@@ -255,7 +255,7 @@ export function getBarnabyGuidanceCopy(
     if (input.currentEstimate !== null && targetNum !== null && input.currentEstimate >= targetNum) {
       return {
         focusLabel: 'Target reached',
-        headline: `Band ${input.currentEstimate.toFixed(1)} hit your ${targetStr} goal!`,
+        headline: `Band ${input.currentEstimate.toFixed(1)} hit your ${targetStr ?? 'set'} goal!`,
         message:
           'Your recent performance meets your target band. Lock in this consistency under timed conditions with a full sitting.',
         ctaLabel: 'Take a Full Mock Test',
@@ -284,7 +284,7 @@ export function getBarnabyGuidanceCopy(
         focusLabel: `Focus: ${cleanWeakness}`,
         headline:
           gap !== null && gap > 0
-            ? `${gap.toFixed(1)} band to close before Band ${targetStr}`
+            ? `${gap.toFixed(1)} band to close before ${targetStr ? `Band ${targetStr}` : 'your target'}`
             : `Targeted drill: ${cleanWeakness}`,
         message: `Focusing on ${cleanWeakness} is the fastest way to lift your score right now. Run one focused drill and inspect the exact distractor pattern.`,
         ctaLabel: `Practise ${cleanWeakness}`,
@@ -293,10 +293,10 @@ export function getBarnabyGuidanceCopy(
     }
 
     return {
-      focusLabel: `Target Band ${targetStr}`,
+      focusLabel: targetStr ? `Target Band ${targetStr}` : 'No target set',
       headline:
         gap !== null && gap > 0
-          ? `Steady climb from ${input.currentEstimate?.toFixed(1)} to ${targetStr}`
+          ? `Steady climb from ${input.currentEstimate?.toFixed(1)} to ${targetStr ?? 'your target'}`
           : 'Targeted skill refinement',
       message:
         'Isolating recurring error patterns moves your band faster than repeating untimed passages. Pick one focused skill block next.',
@@ -309,7 +309,7 @@ export function getBarnabyGuidanceCopy(
   return {
     focusLabel: 'Active study session',
     headline: 'Keep a steady exam rhythm',
-    message: `Work through today’s time-boxed tasks at test pace to build accuracy toward Band ${targetStr}.`,
+    message: `Work through today’s time-boxed tasks at test pace to build accuracy ${targetStr ? `toward Band ${targetStr}` : 'toward your goal'}.`,
     ctaLabel: 'Continue Study Plan',
     ctaRoute: '/learn/study-plan',
   };

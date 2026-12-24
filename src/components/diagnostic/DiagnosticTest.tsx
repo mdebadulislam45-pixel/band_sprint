@@ -1,3 +1,4 @@
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { micStreamConstraints } from '../../utils/micCapture';
 import {
@@ -504,8 +505,8 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
             <div key={qi} className="border border-slate-200 dark:border-white/10 rounded-xl p-4 space-y-2">
               <p className="font-semibold text-sm text-slate-900 dark:text-white">Q{qi + 1}. {q.q}</p>
               <div className="grid sm:grid-cols-2 gap-2">
-                {q.options.map((opt, oi) => (
-                  <button key={oi} type="button" disabled={listeningPlays === 0} onClick={() => setListeningAnswers((p) => ({ ...p, [qi]: oi }))} className={`text-left px-3 py-2.5 rounded-lg text-sm min-h-[44px] cursor-pointer border ${listeningAnswers[qi] === oi ? 'bg-[#0F4C45] text-white border-[#0F4C45]' : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}>{opt}</button>
+                {shuffleOptionsWithKeys(q.options, `diag-l-${qi}-${q.q}`).map((s) => (
+                  <button key={s.originalIndex} type="button" disabled={listeningPlays === 0} onClick={() => setListeningAnswers((p) => ({ ...p, [qi]: s.originalIndex }))} className={`text-left px-3 py-2.5 rounded-lg text-sm min-h-[44px] cursor-pointer border ${listeningAnswers[qi] === s.originalIndex ? 'bg-[#0F4C45] text-white border-[#0F4C45]' : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}>{s.display}</button>
                 ))}
               </div>
             </div>
@@ -525,8 +526,8 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
             <div key={qi} className="border border-slate-200 dark:border-white/10 rounded-xl p-4 space-y-2">
               <p className="font-semibold text-sm text-slate-900 dark:text-white">Q{qi + 1}. {q.q}</p>
               <div className="grid sm:grid-cols-2 gap-2">
-                {q.options.map((opt, oi) => (
-                  <button key={oi} type="button" onClick={() => setReadingAnswers((p) => ({ ...p, [qi]: oi }))} className={`text-left px-3 py-2.5 rounded-lg text-sm min-h-[44px] cursor-pointer border ${readingAnswers[qi] === oi ? 'bg-[#0F4C45] text-white border-[#0F4C45]' : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}>{opt}</button>
+                {shuffleOptionsWithKeys(q.options, `diag-r-${qi}-${q.q}`).map((s) => (
+                  <button key={s.originalIndex} type="button" onClick={() => setReadingAnswers((p) => ({ ...p, [qi]: s.originalIndex }))} className={`text-left px-3 py-2.5 rounded-lg text-sm min-h-[44px] cursor-pointer border ${readingAnswers[qi] === s.originalIndex ? 'bg-[#0F4C45] text-white border-[#0F4C45]' : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}>{s.display}</button>
                 ))}
               </div>
             </div>

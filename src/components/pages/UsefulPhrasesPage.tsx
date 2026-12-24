@@ -187,7 +187,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           description: meta.description,
           iconKey: meta.iconKey,
           primaryCountLabel: plural(items.length, 'phrase'),
-          secondaryCountLabel: `${items.length} UK audio`,
+          secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
           _count: items.length
         };
       })

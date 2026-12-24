@@ -93,16 +93,24 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       ? elderVoices
       : PROFESSIONAL_STUDIO_VOICES.filter((v) => v.accent === selectedAccent);
 
+  // Preview-only browsing: accent/gender/card taps never save. Only the
+  // explicit Save / Set Active buttons persist (reaudit: audition saved).
+  const [previewSpeakerId, setPreviewSpeakerId] = useState<string | null>(null);
   const handleSelectAccent = (accent: OfficialIELTSAccent) => {
     stopSpeech();
     setPlayingSpeakerId(null);
     setVoiceFilter('accent');
     setSelectedAccent(accent);
-    setPreferredAccent(accent);
-    const nextSpeaker = getPreferredStudioSpeakerId();
-    setSelectedSpeakerId(nextSpeaker);
     soundManager.playBeep(580, 0.035);
-    onShowToast(`Primary IELTS accent set to ${ACCENT_METADATA[accent].label}.`);
+    onShowToast(`Previewing ${ACCENT_METADATA[accent].label} voices — tap Save accent & voice or Set Active to keep a choice.`);
+  };
+  const handleExplicitSave = () => {
+    setPreferredAccent(selectedAccent);
+    setPreferredVoiceGender(voiceGender);
+    setSelectedSpeakerId(getPreferredStudioSpeakerId());
+    setPreviewSpeakerId(null);
+    soundManager.playSuccess();
+    onShowToast(`Saved ${ACCENT_METADATA[selectedAccent].label} (${voiceGender}) as your primary IELTS voice.`);
   };
 
   const handleSelectVoiceGender = (nextGender: 'male' | 'female') => {
@@ -110,19 +118,9 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
     setPlayingSpeakerId(null);
     setLoadingSpeakerId(null);
     setVoiceGender(nextGender);
-    setPreferredVoiceGender(nextGender);
-    if (nextGender === 'female' && voiceFilter === 'elder') {
-      setVoiceFilter('accent');
-    }
-    const nextSpeakerId = getPreferredStudioSpeakerId();
-    setSelectedSpeakerId(nextSpeakerId);
-    const nextPersona =
-      PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === nextSpeakerId) ||
-      PROFESSIONAL_STUDIO_VOICES[0];
+    if (nextGender === 'female' && voiceFilter === 'elder') setVoiceFilter('accent');
     soundManager.playBeep(nextGender === 'male' ? 520 : 620, 0.035);
-    onShowToast(
-      `Voice profile switched to ${nextGender === 'female' ? 'Female' : 'Male'} (${nextPersona.name}).`
-    );
+    onShowToast(`Previewing ${nextGender === 'female' ? 'Female' : 'Male'} voices — tap Save to keep this choice.`);
   };
 
   const handleSelectVoice = (voice: StudioVoicePersona) => {
@@ -154,6 +152,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       onStart: () => {
         setLoadingSpeakerId(null);
         setPlayingSpeakerId(voice.speakerId);
+        onShowToast(`Playing ${voice.name} preview — not saved until you Set Active.`);
       },
       onEnd: () => {
         setLoadingSpeakerId(null);
@@ -229,10 +228,17 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
 
         <button
           type="button"
+          disabled={loadingSpeakerId === activePersona.speakerId}
+          aria-busy={loadingSpeakerId === activePersona.speakerId}
           onClick={() => handleAuditionVoice(activePersona)}
-          className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition"
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition"
         >
-          {playingSpeakerId === activePersona.speakerId ? (
+          {loadingSpeakerId === activePersona.speakerId ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F4A62A]" />
+              <span>Loading voice…</span>
+            </>
+          ) : playingSpeakerId === activePersona.speakerId ? (
             <>
               <VolumeX className="w-3.5 h-3.5 text-[#F4A62A]" />
               <span>Stop Preview</span>
@@ -240,10 +246,17 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
           ) : (
             <>
               <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
-              <span>Test Active Voice</span>
+              <span>Test Voice</span>
             </>
           )}
         </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={handleExplicitSave} className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] text-xs font-bold cursor-pointer">
+          Save accent &amp; voice
+        </button>
+        <span className="text-[11px] text-[#566664] dark:text-slate-400">Browsing and auditioning are preview-only — nothing changes until you Save or Set Active.</span>
       </div>
 
       {/* Voice Profile Selector (Male / Female) */}
@@ -373,7 +386,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
               <div
                 key={voice.speakerId}
                 data-testid={`studio-voice-card-${voice.speakerId}`}
-                onClick={() => handleSelectVoice(voice)}
+                onClick={() => { setPreviewSpeakerId(voice.speakerId); handleAuditionVoice(voice); }}
                 className={`p-3.5 rounded-xl border transition cursor-pointer flex flex-col justify-between gap-2.5 ${
                   isSelected
                     ? 'bg-[#0F4C45]/6 dark:bg-[#1F8A70]/15 border-[#0F4C45] dark:border-[#6EE7B7]'
@@ -419,6 +432,15 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
                   </button>
                 </div>
 
+                {!isSelected && (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleSelectVoice(voice); }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-[11px] font-bold cursor-pointer self-start"
+                  >
+                    Set Active{previewSpeakerId === voice.speakerId ? ' (previewing)' : ''}
+                  </button>
+                )}
                 <p className="text-[11px] italic text-[#566664] dark:text-slate-400 line-clamp-2">
                   &ldquo;{voice.sampleLine}&rdquo;
                 </p>

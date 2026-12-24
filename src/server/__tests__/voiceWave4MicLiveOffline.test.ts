@@ -295,7 +295,7 @@ describe('polish queue', () => {
     assert.match(reply.text, /mastered 25 words \(5 in the vocabulary deck \+ 20 in Daily Sprint/);
     const clean = vocabStore.sanitizeVocabProgress(null);
     assert.deepEqual(clean.savedVocabIds, []);
-    assert.match(read('src/components/BarnabyTutorDrawer.tsx'), /dailyVocabMastered/);
+    assert.match(read('src/components/BarnabyTutorDrawer.tsx'), /deriveVocabMastered/);
   });
 
   it('due queue scopes are labelled separately, never summed', () => {
