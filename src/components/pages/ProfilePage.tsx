@@ -54,7 +54,7 @@ import {
   PinnedBadgesStrip
 } from '../profile/BandSprintAchievementsPanel';
 import { BARNABY_VOICE_SAMPLES, IELTS_ACCENTS, PROFESSIONAL_STUDIO_VOICES } from '../../config/voiceConfig';
-import { audioService } from '../../services/audioService';
+import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel';
 import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
@@ -137,6 +137,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [editExamDate, setEditExamDate] = useState(safeExamDate);
   const [newPassword, setNewPassword] = useState('');
 
+  const [barnabyVoiceState, setBarnabyVoiceState] = useState<'idle'|'loading'|'playing'>('idle');
   const [barnabyVisibility, setBarnabyVisibilityState] = useState<BarnabyVisibilitySetting>(() =>
     getBarnabyVisibility()
   );
@@ -512,15 +513,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   );
                 })}
               </div>
-              <button
-                type="button"
-                data-testid="barnaby-voice-preview"
-                onClick={() => { void audioService.speak(BARNABY_VOICE_SAMPLES[0], { speakerId: 'speaker_barnaby', gender: 'male' }); }}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#134E41] text-white text-sm font-bold cursor-pointer"
-              >
-                Hear Barnaby's voice
+              <button type="button" data-testid="barnaby-voice-preview" aria-busy={barnabyVoiceState==='loading'}
+                onClick={() => {
+                  if (barnabyVoiceState !== 'idle') { stopSpeech(); setBarnabyVoiceState('idle'); return; }
+                  setBarnabyVoiceState('loading');
+                  // Same unified studio path/callbacks as British Test Voice.
+                  speakBritish(BARNABY_VOICE_SAMPLES[0], { speakerId:'speaker_barnaby', gender:'male', accent:'British', deliveryProfile:'barnaby_companion', owner:'barnaby',
+                    onStart:()=>{setBarnabyVoiceState('playing'); onShowToast("Playing Barnaby's studio voice.");},
+                    onEnd:()=>setBarnabyVoiceState('idle'),
+                    onError:(err:any)=>{setBarnabyVoiceState('idle'); onShowToast(err?.authRequired ? 'Barnaby studio session could not be restored — tap sign in once, then try again.' : 'Could not stream Barnaby right now — tap Play again.');} });
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#134E41] text-white text-sm font-bold cursor-pointer">
+                {barnabyVoiceState==='loading' ? 'Loading Barnaby…' : barnabyVoiceState==='playing' ? 'Stop Barnaby preview' : "Hear Barnaby's voice"}
               </button>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Warm young-adult companion voice — same Barnaby on every device. Signed-out fallback is labelled in the bubble.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Warm young-adult companion voice — same Barnaby on every device. Signed-in preview never falls back to device voice.</p>
             </div>
           </div>
         )}

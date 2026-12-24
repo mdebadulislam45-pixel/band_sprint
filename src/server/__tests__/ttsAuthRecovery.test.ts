@@ -120,3 +120,18 @@ test('authService distinguishes server session from local fallback; bridge timeo
   assert.match(tts, /bridgeTimeoutMs: 30_000/);
   assert.match(tts, /Authorization: `Bearer/);
 });
+
+test('Barnaby preview unified with British; stale Bearer cookie-only; no signed-in device fallback', async () => {
+  let calls=0; const seen:any[]=[];
+  const fetchImpl=async(_u:any,init:any)=>{seen.push(init); return ++calls===1?unauth():audioRes();};
+  await fetchTtsAudio({text:'hi Barnaby',speakerId:'speaker_barnaby'},{fetchImpl:fetchImpl as any,getBearerToken:()=>'stale',disableAuthRecovery:true});
+  assert.equal(seen[0].headers.Authorization,'Bearer stale');
+  assert.equal(seen[1].headers.Authorization,undefined);
+  const profile=fs.readFileSync(new URL('../../components/pages/ProfilePage.tsx',import.meta.url),'utf8');
+  assert.match(profile,/speakBritish\(BARNABY_VOICE_SAMPLES/);
+  assert.match(profile,/Loading Barnaby/); assert.match(profile,/Stop Barnaby preview/);
+  const audio=fs.readFileSync(new URL('../../services/audioService.ts',import.meta.url),'utf8');
+  assert.match(audio,/authRequired && isLocallySignedInForStudio/);
+  const app=fs.readFileSync(new URL('../../App.tsx',import.meta.url),'utf8');
+  assert.match(app,/left-4 right-auto/);
+});

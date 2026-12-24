@@ -846,6 +846,17 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
     const data = res.ok ? await res.json().catch((): null => null) : null;
 
     if (!res.ok || !data?.authenticated || !data?.user) {
+      // Stale Bearer retry cookie-only; clear it so TTS cannot reuse it.
+      try {
+        const cookieRes = await fetch('/api/auth/session', { credentials:'same-origin', signal: AbortSignal.timeout(30000) });
+        const cookieData = cookieRes.ok ? await cookieRes.json().catch(():null=>null) : null;
+        if (cookieData?.authenticated && cookieData?.user) {
+          memorySessionToken = null;
+          const clientUser = syncServerUserToClientProfile(cookieData.user, cookieData.subscription);
+          return { success:true, user:clientUser, subscription:cookieData.subscription, serverAuthenticated:true };
+        }
+      } catch {}
+      memorySessionToken = null;
       // If server session expired or server restarted, attempt token refresh via Firebase Auth if available
       if (auth?.currentUser) {
         try {

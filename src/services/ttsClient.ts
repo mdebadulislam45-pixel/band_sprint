@@ -263,6 +263,9 @@ export function promptSignInForTts(owner?: string): void {
   } catch {}
 }
 
+export function isLocallySignedInForStudio(): boolean {
+  try { const id=window.localStorage?.getItem('ielts_active_user_id_v1'); return Boolean(id && id!=='default_candidate'); } catch { return false; }
+}
 export function resetTtsAuthPromptForTesting(): void {
   lastAuthPromptAt = 0;
 }
@@ -352,9 +355,9 @@ export async function fetchTtsAudio(
     return activeController.signal;
   };
 
-  const attemptOnce = async (): Promise<Response> => {
+  const attemptOnce = async (includeBearer = true): Promise<Response> => {
     const url = options.origin ? `${options.origin}/api/tts` : '/api/tts';
-    const bearer = await currentBearerToken(options);
+    const bearer = includeBearer ? await currentBearerToken(options) : null;
     return fetchImpl(url, {
       method: 'POST',
       credentials: 'same-origin',
@@ -419,13 +422,25 @@ export async function fetchTtsAudio(
 
   try {
     let res = await attempt();
+    // Stale in-memory Bearer must never shadow a valid HttpOnly cookie:
+    // retry cookie-only before bridge recovery (British/Barnaby unified).
+    if (res.status === 401 && await currentBearerToken(options)) {
+      const cookieOnly = await attemptOnce(false);
+      if (cookieOnly.status !== 401) res = cookieOnly;
+    }
     if (res.status === 401 && !options.disableAuthRecovery && (options.recoverSession || !options.fetchImpl)) {
       const recovered = options.recoverSession
         ? await options.recoverSession().catch(() => false)
         : typeof window !== 'undefined'
           ? await recoverServerSession()
           : false;
-      if (recovered) res = await attempt();
+      if (!recovered && isLocallySignedInForStudio()) {
+        await new Promise((r) => setTimeout(r, 800));
+        const retryRecovered = options.recoverSession
+          ? await options.recoverSession().catch(() => false)
+          : typeof window !== 'undefined' ? await recoverServerSession() : false;
+        if (retryRecovered) res = await attempt();
+      } else if (recovered) res = await attempt();
     }
 
     if (res.status === 401) {

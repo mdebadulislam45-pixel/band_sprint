@@ -64,6 +64,7 @@ import {
   isTtsAuthRequiredError,
   isTtsCacheEntryFresh,
   promptSignInForTts,
+  isLocallySignedInForStudio,
   type TtsSynthesisRequest
 } from './ttsClient';
 import {
@@ -2207,8 +2208,11 @@ class AudioService {
     const confirmedLabel = fetched.voiceLabel;
     const confirmedTelemetry = fetched.telemetry;
     if (!audioSrc) {
-      // 401 (sign-in prompt already surfaced) or synthesis failure:
-      // labelled device fallback, never a same-URL retry.
+      if (fetched.authRequired && isLocallySignedInForStudio()) {
+        this.updateState({ isLoading:false, isPlaying:false, error:'Studio session restore failed. Tap sign in once, then try Barnaby again.' });
+        options?.onError?.(fetched.error instanceof Error ? fetched.error : new Error('Studio session restore failed'));
+        options?.onEnd?.(); return;
+      }
       return this.speakWithBrowserFallback(
         clean,
         resolvedGender,

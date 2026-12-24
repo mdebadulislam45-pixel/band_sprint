@@ -635,7 +635,7 @@ function AppContent() {
         )}
         <div aria-live="polite" aria-atomic="true">
           {toastMessage && (
-            <div role="status" className="fixed bottom-6 right-6 z-50 bg-[#0E1F1E] text-white border border-[#1F8A70]/40 px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-xs font-semibold">
+            <div role="status" className="fixed bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0E1F1E] text-white border border-[#1F8A70]/40 px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-xs font-semibold">
               <span>{toastMessage}</span>
             </div>
           )}
@@ -1173,7 +1173,7 @@ function AppContent() {
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className="fixed bottom-20 md:bottom-6 right-6 z-50 bg-[#0F4C45] dark:bg-[#EEF3F1] text-white dark:text-[#0E1F1E] border border-[#1F8A70]/60 dark:border-[#D3DDDA] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-semibold select-none max-w-sm"
+            className="fixed bottom-24 md:bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0F4C45] dark:bg-[#EEF3F1] text-white dark:text-[#0E1F1E] border border-[#1F8A70]/60 dark:border-[#D3DDDA] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-semibold select-none max-w-sm"
           >
             <span className="w-2 h-2 rounded-full bg-[#F4A62A] shrink-0" />
             <span>{toastMessage}</span>

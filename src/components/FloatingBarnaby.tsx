@@ -3196,7 +3196,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
               {/* Subtle Hover/Focus Utility Strip */}
               <div
-                className={`absolute bottom-0 right-0 flex items-center justify-end gap-1 transition-opacity duration-200 ${
+                className={`absolute bottom-1 right-1 z-40 flex items-center justify-end gap-1 transition-opacity duration-200 ${
                   isQuickMenuOpen
                     ? 'opacity-100 pointer-events-auto'
                     : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'
@@ -3215,7 +3215,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   }}
                   aria-label="Open Barnaby quick actions"
                   title="Quick Actions"
-                  className="flex items-center justify-center px-1.5 py-0.5 rounded-full bg-white/95 dark:bg-[#11201E]/95 border border-[#134E41]/20 dark:border-[#1F8A70]/40 text-[#566664] dark:text-[#EEF3F1] hover:text-[#134E41] dark:hover:text-[#F59E0B] shadow-xs cursor-pointer"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center px-2 py-2 rounded-full bg-white/95 dark:bg-[#11201E]/95 border border-[#134E41]/20 dark:border-[#1F8A70]/40 text-[#566664] dark:text-[#EEF3F1] hover:text-[#134E41] dark:hover:text-[#F59E0B] shadow-xs cursor-pointer"
                 >
                   <MoreHorizontal className="w-3.5 h-3.5" />
                 </button>
@@ -3231,7 +3231,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   }}
                   aria-label="Enable Focus Mode (sleeping static Barnaby)"
                   title="Focus Mode (sleep & hide animations)"
-                  className="flex items-center gap-1 justify-center px-2 py-0.5 rounded-full bg-white/95 dark:bg-[#11201E]/95 border border-[#134E41]/20 dark:border-[#1F8A70]/40 text-[10px] font-medium text-[#566664] dark:text-[#EEF3F1] hover:text-[#134E41] dark:hover:text-[#F59E0B] shadow-xs cursor-pointer"
+                  className="flex min-h-[44px] min-w-[44px] items-center gap-1 justify-center px-2 py-2 rounded-full bg-white/95 dark:bg-[#11201E]/95 border border-[#134E41]/20 dark:border-[#1F8A70]/40 text-[10px] font-medium text-[#566664] dark:text-[#EEF3F1] hover:text-[#134E41] dark:hover:text-[#F59E0B] shadow-xs cursor-pointer"
                 >
                   <Moon className="w-3.5 h-3.5" />
                 </button>
