@@ -42,7 +42,7 @@ const SPEAKING_PARTNERS: SpeakingPersona[] = [
     id: 'barnaby',
     name: 'Barnaby',
     role: 'Friendly Tutor',
-    tagline: 'Your little dragon, your big IELTS dreams. Every mistake makes you stronger — Barnaby explains every correction in simple English and Bangla, no pressure, no scoring.',
+    tagline: 'Your clever companion, your big IELTS dreams. Every mistake makes you stronger — Barnaby explains every correction in simple English and Bangla, no pressure, no scoring.',
     banglaLine: 'ভুল নিয়ে চিন্তা করবেন না — আমি বাংলায় বুঝিয়ে দেব।',
     bestFor: 'First conversations & confidence',
     gender: 'male',

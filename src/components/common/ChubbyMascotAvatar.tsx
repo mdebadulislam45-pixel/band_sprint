@@ -4,9 +4,9 @@ import {
   resolveBarnabyExpression
 } from '../../config/avatarReferenceRegistry';
 import {
-  BarnabyDragonAvatar,
+  BarnabyAvatar,
   mapMascotMoodToAvatarState
-} from './BarnabyDragonAvatar';
+} from './BarnabyAvatar';
 
 export type MascotMood =
   | 'idle'
@@ -27,11 +27,11 @@ interface ChubbyMascotAvatarProps {
 }
 
 /**
- * Barnaby — Unified 2.5D Animated Blue Dragon Companion Wrapper
+ * Barnaby — Unified 2.5D Animated Purple Fox/Cat Companion Wrapper
  *
  * Preserves the ChubbyMascotAvatar export and MascotMood contract for existing callers
  * (ContextualAITutor, AIToolsPage, avatarReferenceRegistry) while delegating rendering
- * to the single unified BarnabyDragonAvatar component.
+ * to the single unified BarnabyAvatar component.
  */
 export const ChubbyMascotAvatar: React.FC<ChubbyMascotAvatarProps> = ({
   mood = 'idle',
@@ -60,7 +60,7 @@ export const ChubbyMascotAvatar: React.FC<ChubbyMascotAvatarProps> = ({
       data-expression={expression}
       className={`inline-flex items-center justify-center shrink-0 ${className}`}
     >
-      <BarnabyDragonAvatar
+      <BarnabyAvatar
         state={mappedState}
         isSpeaking={speakingActive}
         paused={paused}

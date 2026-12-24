@@ -50,7 +50,7 @@ export interface BarnabyCompanionSpec {
   fullName: string;
   roleLabel: string;
   tagline: string;
-  /** Canonical look from docs/barnaby-character-bible.md (blue baby dragon). */
+  /** Canonical look from docs/barnaby-character-bible.md (purple fox/cat). */
   appearance: string;
   traits: Array<{ label: string; icon: 'cute' | 'friendly' | 'supportive' | 'motivating' }>;
   voiceSummary: string;
@@ -65,9 +65,9 @@ export interface BarnabyCompanionSpec {
     irisTop: string;
     irisMid: string;
     irisGlow: string;
-    hoodiePrimary: string;
-    hoodieSecondary: string;
-    hoodieShadow: string;
+    jacketPrimary: string;
+    jacketSecondary: string;
+    jacketShadow: string;
     strapColor: string;
   };
 }
@@ -131,7 +131,7 @@ export const BARNABY_VISUAL_REFERENCE: BarnabyCompanionSpec = {
   roleLabel: 'Your AI Learning Companion',
   tagline: "I'm not here to study instead of you. I'm here to help you become better than yesterday.",
   appearance:
-    'Animated 2.5D sky-blue baby dragon with a warm cream belly and muzzle, three small ribbed golden horns, large expressive chestnut-brown eyes, oversized navy-blue round glasses, a navy-blue BandSprint hoodie, a navy graduation cap with a golden tassel, articulated blue wings with golden filigree membranes, and a curled blue tail with golden spikes.',
+    'Animated purple fox/cat companion with mint-teal fur, a purple hair tuft, purple inner ears and paws, large expressive violet eyes, round gold glasses, an emerald-green jacket with gold frog closures, and a large fluffy lavender-purple tail speckled with gold stars.',
   traits: [
     { label: 'Friendly', icon: 'friendly' },
     { label: 'Intelligent', icon: 'motivating' },
@@ -146,18 +146,18 @@ export const BARNABY_VISUAL_REFERENCE: BarnabyCompanionSpec = {
   voiceSummary: "Barnaby's voice · Warm masculine young-adult · Medium, slightly bright pitch · Clear international English · Natural speed · Expressive but controlled · Friendly and reassuring",
   expressions: ['happy', 'excited', 'thinking', 'encouraging', 'listening', 'cheerful'],
   palette: {
-    hairPrimary: '#3B9AD9',
-    hairSecondary: '#2679B5',
-    hairHighlight: '#9ED9FB',
+    hairPrimary: '#8B5CF6',
+    hairSecondary: '#6D28D9',
+    hairHighlight: '#C4B5FD',
     skinLight: '#FFFDF7',
     skinMid: '#FBF3E0',
     cheekBlush: '#FB7185',
     irisTop: '#2B1004',
     irisMid: '#5C280B',
     irisGlow: '#F5B731',
-    hoodiePrimary: '#27437A',
-    hoodieSecondary: '#1A2F59',
-    hoodieShadow: '#0F1E3D',
+    jacketPrimary: '#047857',
+    jacketSecondary: '#065F46',
+    jacketShadow: '#064E3B',
     strapColor: '#F5B731'
   }
 };

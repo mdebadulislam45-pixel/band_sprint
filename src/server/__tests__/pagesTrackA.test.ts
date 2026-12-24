@@ -55,12 +55,16 @@ describe('Track A pages — target band single source', () => {
 });
 
 describe('Track A pages — Barnaby rig lazy, not on exam routes', () => {
-  it('rig loads lazily only in the expanded branch; docked badge is a crest', () => {
+  it('rig loads lazily (expanded + living dock); never a static import', () => {
     const floating = read('src/components/FloatingBarnaby.tsx');
     assert.match(floating, /const BarnabyRig = React\.lazy/);
     assert.doesNotMatch(floating, /import \{ BarnabyRig \} from '\.\/BarnabyRig'/);
     const badge = read('src/components/barnaby/BarnabyDockedBadge.tsx');
-    assert.doesNotMatch(badge, /from '\.\.\/BarnabyRig'/);
+    // Living dock reuses the rig, but only via the shared lazy chunk;
+    // the crest remains solely as the loading fallback.
+    assert.doesNotMatch(badge, /import \{ BarnabyRig \} from '\.\.\/BarnabyRig'/);
+    assert.match(badge, /React\.lazy/);
+    assert.match(badge, /import\('\.\.\/BarnabyRig'\)/);
     assert.match(badge, /BarnabyCrest/);
   });
 

@@ -466,23 +466,34 @@ export async function bridgeFirebaseSessionWithServer(
     // Fail fast: on the static Netlify site there is no Express server, so
     // /api/auth/firebase-session 404s. Without a timeout a slow network
     // could stall sign-in for many seconds waiting on a dead endpoint.
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), profileHints?.timeoutMs ?? 15000);
-    let res: Response;
-    try {
-      res = await fetch('/api/auth/firebase-session', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          idToken,
-          ...profileHints
-        }),
-        signal: controller.signal
-      });
-    } finally {
-      clearTimeout(timeoutId);
+    // One retry on a transient failure (network blip / cold-start 5xx /
+    // rate-limit 429): a single failed bridge must not strand a signed-in
+    // user without a server session. A 401 (bad token) is never retried.
+    let res: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), profileHints?.timeoutMs ?? 15000);
+      try {
+        res = await fetch('/api/auth/firebase-session', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            idToken,
+            ...profileHints
+          }),
+          signal: controller.signal
+        });
+      } catch (fetchErr) {
+        if (attempt === 1) throw fetchErr;
+        res = null;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+      if (res && res.status !== 429 && res.status < 500) break;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 900));
     }
+    if (!res) throw new Error('Session bridge unreachable');
 
     const data = await readJsonSafely(res);
     if (!res.ok || !data) {
@@ -757,6 +768,22 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
     } catch {}
   }
 
+  // Force-refresh can fail on a flaky network even while the cached ID
+  // token is still valid; fall back to it instead of giving up recovery
+  // (which surfaced as a false "sign in for studio voices" prompt).
+  const freshOrCachedIdToken = async (): Promise<string | null> => {
+    if (!auth?.currentUser) return null;
+    try {
+      return await auth.currentUser.getIdToken(true);
+    } catch {
+      try {
+        return await auth.currentUser.getIdToken(false);
+      } catch {
+        return null;
+      }
+    }
+  };
+
   if (!token) {
     // Cookie first: the HttpOnly signed session cookie is the credential
     // (server recovers it across restarts). Bridging via Firebase on
@@ -765,7 +792,7 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
     try {
       const res = await fetch('/api/auth/session', {
         credentials: 'same-origin',
-        signal: AbortSignal.timeout(10_000)
+        signal: AbortSignal.timeout(Math.max(10_000, Math.min(options?.bridgeTimeoutMs ?? 10_000, 30_000)))
       });
       const data = res.ok ? await res.json().catch((): null => null) : null;
       if (data?.authenticated && data?.user) {
@@ -782,7 +809,7 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
     // Cookie missing/dead: recover from Firebase Auth if signed in there.
     if (auth?.currentUser) {
       try {
-        const freshIdToken = await auth.currentUser.getIdToken(true);
+        const freshIdToken = await freshOrCachedIdToken();
         if (freshIdToken) {
           const bridgeRes = await bridgeFirebaseSessionWithServer(freshIdToken, {
             name: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'IELTS Candidate',
@@ -813,7 +840,7 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
     const res = await fetch('/api/auth/session', {
       credentials: 'same-origin',
       headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(10_000)
+      signal: AbortSignal.timeout(Math.max(10_000, Math.min(options?.bridgeTimeoutMs ?? 10_000, 30_000)))
     });
 
     const data = res.ok ? await res.json().catch((): null => null) : null;
@@ -822,7 +849,7 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
       // If server session expired or server restarted, attempt token refresh via Firebase Auth if available
       if (auth?.currentUser) {
         try {
-          const freshIdToken = await auth.currentUser.getIdToken(true);
+          const freshIdToken = await freshOrCachedIdToken();
           if (freshIdToken) {
             const bridgeRes = await bridgeFirebaseSessionWithServer(freshIdToken, { timeoutMs: options?.bridgeTimeoutMs });
             if (bridgeRes.success && bridgeRes.user) {

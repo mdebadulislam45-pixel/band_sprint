@@ -83,6 +83,33 @@ test('go/was/is subject-verb and tense errors are actually fixed', () => {
   assert.match(better('Why you are late today?'), /Why are you late today\?/);
 });
 
+test('tense agreement covers subordinate clauses and noun subjects (weather is → was)', () => {
+  assert.match(better('Yesterday I go to the park and the weather is nice.'),
+    /Yesterday I went to the park and the weather was nice\./);
+  assert.match(better('Yesterday I go to the park because the weather is nice.'),
+    /Yesterday I went to the park because the weather was nice\./);
+  assert.match(better('Yesterday the weather is nice and the food is good and my friends are happy.'),
+    /Yesterday the weather was nice and the food was good and my friends were happy\./);
+  assert.match(better('Last week she go to Dhaka because the weather is nice and the people are kind.'),
+    /Last week she went to Dhaka because the weather was nice and the people were kind\./);
+  assert.match(better('Yesterday I am happy because it is sunny.'),
+    /Yesterday I was happy because it was sunny\./);
+  assert.match(better('Although the weather is nice, I stay home yesterday.'),
+    /Although the weather was nice, I stayed home yesterday\./);
+  assert.match(better('Yesterday the students play cricket and the weather changes quickly.'),
+    /Yesterday the students played cricket and the weather changed quickly\./);
+  // Past-narrative carryover into the following state sentences.
+  assert.match(better('Yesterday I go to the park. The weather is nice and people are friendly. I am very happy.'),
+    /Yesterday I went to the park\. The weather was nice and people were friendly\. I was very happy\./);
+  // Explicit present/habitual contrast and general facts stay present.
+  assert.match(better('Yesterday I go to school because I usually walk there every day.'),
+    /Yesterday I went to school because I usually walk there every day\./);
+  const facts = correctAnswer(getPartner('clara'),
+    'Yesterday I went to Dhaka. It is the capital of Bangladesh. I am a student.', true, 30);
+  assert.equal(facts.fixes.length, 0, JSON.stringify(facts.fixes));
+  assert.match(better('Tomorrow the weather was nice.'), /Tomorrow the weather will be nice\./);
+});
+
 test('articles, plurals, quantifiers and collocations are fixed', () => {
   assert.match(better('I am student and he is a engineer'), /I am a student and he is an engineer/);
   assert.match(better('She is an university student'), /She is a university student/);
@@ -107,7 +134,10 @@ test('articles, plurals, quantifiers and collocations are fixed', () => {
 test('better sentence fixes ALL errors, no placeholders or wordy duplication', () => {
   const c = correctAnswer(getPartner('nasrin'),
     'I am student and yesterday I go to market because it is more better and I discuss about informations with peoples.', false);
-  assert.match(c.betterSentence || '', /I am a student and yesterday I went to the market because it is better and I discuss information with people\./);
+  // Subordinate/coordinate clauses of a past narrative backshift with it:
+  // because it was better … and I discussed … (present identity "I am a
+  // student" before the marker clause stays present).
+  assert.match(c.betterSentence || '', /I am a student and yesterday I went to the market because it was better and I discussed information with people\./);
   assert.doesNotMatch(c.betterSentence || '', /…|\.\.\.|\/|\bwent \/ came/);
   assert.ok(c.fixes.length >= 5, JSON.stringify(c.fixes));
   for (const f of c.fixes) assert.doesNotMatch(f.better, /…|\//, `placeholder in fix: ${f.better}`);

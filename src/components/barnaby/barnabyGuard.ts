@@ -303,6 +303,35 @@ export function getRouteBubbleTips(path: string): readonly string[] {
 
 
 /**
+ * True while an app modal/dialog is open. Barnaby (dock, character,
+ * bubble, quick menu) yields completely instead of sitting beside or
+ * under a modal. His own tutor drawer is excluded — it is his surface,
+ * and the dock legitimately stays mounted behind it.
+ */
+export function hasOpenAppModal(doc?: Document): boolean {
+  const targetDoc = doc ?? (typeof document !== 'undefined' ? document : undefined);
+  if (!targetDoc || typeof targetDoc.querySelectorAll !== 'function') return false;
+  try {
+    const nodes = targetDoc.querySelectorAll('[aria-modal="true"]');
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i] as HTMLElement;
+      if (el.closest?.('[data-testid="barnaby-tutor-drawer"]')) continue;
+      if (el.closest?.('[data-barnaby-overlay="true"]')) continue;
+      if (el.getAttribute?.('aria-hidden') === 'true') continue;
+      const rect =
+        typeof el.getBoundingClientRect === 'function'
+          ? el.getBoundingClientRect()
+          : null;
+      if (rect && rect.width <= 0 && rect.height <= 0) continue;
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/**
  * Bubble obstruction is interactive controls only. Body text (main p/li,
  * headings) must never suppress a tip — on text-dense pages that made
  * the bubble permanently invisible. Dialogs/menus/nav still count:

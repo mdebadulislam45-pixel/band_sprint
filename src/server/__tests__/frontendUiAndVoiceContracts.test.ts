@@ -285,7 +285,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     }
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
-    const { BarnabyDragonAvatar } = await import('../../components/common/BarnabyDragonAvatar.tsx');
+    const { BarnabyAvatar } = await import('../../components/common/BarnabyAvatar.tsx');
     const { sampleAudioEnvelopeAtTime } = await import('../../utils/barnabyAudioEvents.ts');
 
     const lipSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBarnabyLipSync.ts'), 'utf8');
@@ -345,7 +345,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     // Rig preserves fox/cat companion identity, continuous layered idle, and strict silent/paused mouth closure
     assert.match(rigSrc, /barnaby-celestial-familiar/);
     const idleHtml = renderToStaticMarkup(
-      React.createElement(BarnabyDragonAvatar, {
+      React.createElement(BarnabyAvatar, {
         variant: 'full',
         framed: 'none',
         state: 'idle',
@@ -358,7 +358,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     assert.doesNotMatch(idleHtml, /data-mouth-state="speaking-active"/);
 
     const pausedHtml = renderToStaticMarkup(
-      React.createElement(BarnabyDragonAvatar, {
+      React.createElement(BarnabyAvatar, {
         variant: 'full',
         framed: 'none',
         state: 'speaking',

@@ -56,6 +56,60 @@ test('401 truly signed out (recovery fails) throws auth error, no retry loop', a
   assert.equal(calls, 1);
 });
 
+test('transient synthesis failure retries once (cold start / 503 fallback), then succeeds', async () => {
+  // Network drop on first attempt.
+  let calls = 0;
+  const flaky = async () => {
+    calls++;
+    if (calls === 1) throw new TypeError('fetch failed');
+    return audioRes();
+  };
+  const r1 = await fetchTtsAudio({ text: 'hello', speakerId: 'speaker_04' },
+    { fetchImpl: flaky as any, disableAuthRecovery: true });
+  assert.equal(calls, 2);
+  assert.equal(r1.provider, 'gemini-tts');
+
+  // 200 JSON fallback payload (all providers momentarily down) retries once.
+  calls = 0;
+  const fallbackThenAudio = async () => {
+    calls++;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ fallback: true }), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
+    return audioRes();
+  };
+  const r2 = await fetchTtsAudio({ text: 'hello', speakerId: 'speaker_04' },
+    { fetchImpl: fallbackThenAudio as any, disableAuthRecovery: true });
+  assert.equal(calls, 2);
+  assert.equal(r2.provider, 'gemini-tts');
+
+  // Persistent failure: exactly one retry, no loop.
+  calls = 0;
+  const alwaysDown = async () => { calls++; throw new TypeError('fetch failed'); };
+  await assert.rejects(
+    fetchTtsAudio({ text: 'hello', speakerId: 'speaker_04' },
+      { fetchImpl: alwaysDown as any, disableAuthRecovery: true }),
+    TypeError
+  );
+  assert.equal(calls, 2);
+});
+
+test('signed-in session-restore prompt is honest; bridge/token recovery hardened', () => {
+  const tts = fs.readFileSync(new URL('../../services/ttsClient.ts', import.meta.url), 'utf8');
+  assert.match(tts, /could not be restored for studio voices/);
+  assert.match(tts, /locallySignedIn/);
+  const auth = fs.readFileSync(new URL('../../services/authService.ts', import.meta.url), 'utf8');
+  assert.match(auth, /getIdToken\(false\)/, 'cached-token fallback when force-refresh fails');
+  assert.match(auth, /attempt < 2/, 'bridge retries once on transient failure');
+  const routes = fs.readFileSync(new URL('../routes/authRoutes.ts', import.meta.url), 'utf8');
+  assert.match(routes, /secure: isSecureRequest\(req\)/, 'Secure cookie only on HTTPS/production');
+  assert.match(routes, /fb_session_ip_\$\{clientIp\}`, authRateLimitMap, 180/, 'bridge cap survives shared carrier IPs');
+  const audio = fs.readFileSync(new URL('../../services/audioService.ts', import.meta.url), 'utf8');
+  assert.match(audio, /retryWithDefaultVoiceOnce/, 'wedged device synthesis retries with default voice');
+});
+
 test('authService distinguishes server session from local fallback; bridge timeout generous', () => {
   const src = fs.readFileSync(new URL('../../services/authService.ts', import.meta.url), 'utf8');
   assert.match(src, /serverAuthenticated: true/);

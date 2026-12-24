@@ -452,19 +452,37 @@ function tenseByMarker(sentence: string, hits: FixHit[]): string {
   const past = PAST_MARKER.test(sentence);
   const future = FUTURE_MARKER.test(sentence);
   if (past === future) return sentence; // neither, or a deliberate contrast
-  // Convert only the clause that carries the time marker. Earlier clauses
-  // ("I am a student and yesterday I go…") and subordinate/present clauses
-  // ("…because it is cheap", "…where people are friendly", "but today I am…")
-  // keep their own tense.
+  // The time marker governs its whole narrative: the main clause AND its
+  // subordinate/coordinate clauses backshift together ("Yesterday I go to
+  // the park because the weather is nice" → went … was). Only an explicit
+  // present/habitual contrast keeps present tense ("…but today I am…",
+  // "…because I go there every day"), and an earlier independent present
+  // clause ("I am a student and yesterday I go…") is left alone. A leading
+  // subordinate clause belongs to the past event, so it backshifts too
+  // ("Although the weather is nice, I stay home yesterday" → was … stayed).
   const marker = sentence.match(past ? PAST_MARKER : FUTURE_MARKER);
   const markerAt = marker?.index ?? 0;
   let start = 0;
   for (const b of sentence.matchAll(/[,;]\s+|\s+(?:and|but|because|although|so|when|while|that)\s+/gi)) {
     if ((b.index ?? 0) + b[0].length <= markerAt) start = (b.index ?? 0) + b[0].length;
   }
+  if (/^\s*(although|because|when|while|as|since|after|before)\b/i.test(sentence) &&
+      !/\b(today|now|nowadays|usually|always|every day)\b/i.test(sentence.slice(0, markerAt))) {
+    start = 0;
+  }
   let cut = sentence.length;
-  const cutMatch = sentence.slice(markerAt).match(/\b(because|although|but|so|where|which|who|today|now|nowadays|usually|every day)\b/i);
-  if (cutMatch && cutMatch.index !== undefined && cutMatch.index > 0) cut = markerAt + cutMatch.index;
+  const presentContrast = sentence.slice(markerAt)
+    .match(/\b(today|nowadays|these days|at present|currently|usually|generally|normally|always|every day|right now|but now|and now)\b/i);
+  if (presentContrast && presentContrast.index !== undefined && presentContrast.index > 0) {
+    // Cut at the clause boundary before the present marker so its verb
+    // ("because I go there every day") is not backshifted either.
+    const contrastAt = markerAt + presentContrast.index;
+    cut = contrastAt;
+    for (const b of sentence.slice(markerAt, contrastAt)
+      .matchAll(/[,;]\s+|\s+(?:and|but|because|although|so|where|which|who|when|while)\s+/gi)) {
+      cut = markerAt + (b.index ?? 0);
+    }
+  }
   // A wh-question's verb is handled by the question rule ("Where you go yesterday?"
   // -> "Where did you go yesterday?"), not converted here.
   const whQuestion = /^(where|what|why|when|how|who|which) (I|you|he|she|it|we|they) /i.test(sentence.trim());
@@ -495,6 +513,30 @@ function tenseByMarker(sentence: string, hits: FixHit[]): string {
     head = sub(head, /\b(you|we|they) are\b/gi, issue, why, (_m, subj) => `${subj} were`, hits);
     head = sub(head, /\bthere (is|are)\b/gi, issue, why,
       (_m, be) => `there ${be.toLowerCase() === 'is' ? 'was' : 'were'}`, hits);
+    // Noun-subject be: "the weather is nice" → was, "my friends are happy"
+    // → were, "people is kind" → were (agreement fixed in the same step).
+    // The subject phrase is determiner + up to three words ("the weather in
+    // Dhaka is…"); plurality comes from the determiner / head noun.
+    head = sub(head, /\b((?:the|a|an|my|his|her|their|our|your|this|that|these|those)(?: [a-z][a-z'-]*){1,3}?) (is|are)\b/gi,
+      issue, why,
+      (m, subject) => {
+        const words = subject.toLowerCase().split(/\s+/);
+        const headNoun = words[words.length - 1];
+        if (['who', 'which', 'that'].includes(headNoun)) return `${subject} was`;
+        const plural = /^(these|those)$/.test(words[0]) || isPluralNoun(headNoun) ||
+          ['people', 'children', 'men', 'women'].includes(headNoun) ||
+          (/s$/.test(headNoun) && !/(ss|us|is)$/.test(headNoun) && !UNCOUNTABLE.has(headNoun));
+        return `${subject} ${plural ? 'were' : 'was'}`;
+      }, hits);
+    // Bare noun subjects: "weather is nice", "students are happy",
+    // "everyone is ready" (no determiner).
+    head = sub(head, new RegExp(`\\b(weather|food|people|everyone|everybody|someone|somebody|${PLURAL_NOUN_ALT}) (is|are)\\b`, 'gi'),
+      issue, why,
+      (_m, subject) => {
+        const s = subject.toLowerCase();
+        const plural = s === 'people' || isPluralNoun(s);
+        return `${subject} ${plural ? 'were' : 'was'}`;
+      }, hits);
     // subject + present verb → past (also fixes agreement in the same step: he go → he went)
     if (!whQuestion) head = sub(head, new RegExp(`\\b(I|you|we|they|he|she|it) (${BASE_ALT}|${THIRD_ALT})\\b`, 'gi'), issue, why,
       (m, subj, verb) => {
@@ -502,11 +544,21 @@ function tenseByMarker(sentence: string, hits: FixHit[]): string {
         if (!v || v.past === verb.toLowerCase()) return m; // read/put: already spelled as past
         return `${subj} ${v.past}`;
       }, hits);
-    head = sub(head, new RegExp(`\\b(my|his|her|their|our|your|the) (${altOf(ROLES)}) (${BASE_ALT}|${THIRD_ALT})\\b`, 'gi'), issue, why,
-      (m, det, noun, verb) => {
+    // Noun-subject lexical verbs: "my brother goes…", "the weather
+    // changes…", "the students play…" → past, in main and subordinate
+    // clauses alike. Optional adjective between determiner and noun.
+    head = sub(head, new RegExp(`\\b(my|his|her|their|our|your|the|this|that|these|those) ((?:[a-z][a-z'-]* )?(?:${altOf(ROLES)}|${SINGULAR_NOUN_ALT}|${PLURAL_NOUN_ALT}|weather|food|people)) (${BASE_ALT}|${THIRD_ALT})\\b`, 'gi'), issue, why,
+      (m, det, nounPhrase, verb) => {
         const v = verbOf(verb);
         if (!v || v.past === verb.toLowerCase()) return m;
-        return `${det} ${noun} ${v.past}`;
+        return `${det} ${nounPhrase} ${v.past}`;
+      }, hits);
+    // Bare plural/uncountable subjects: "students play…", "weather changes…"
+    head = sub(head, new RegExp(`\\b(${PLURAL_NOUN_ALT}|people|weather|food) (${BASE_ALT}|${THIRD_ALT})\\b`, 'gi'), issue, why,
+      (m, noun, verb) => {
+        const v = verbOf(verb);
+        if (!v || v.past === verb.toLowerCase()) return m;
+        return `${noun} ${v.past}`;
       }, hits);
     // …and meet my friend (shared subject)
     if (/\b(I|you|we|they|he|she|it)\b/i.test(head)) {
@@ -523,8 +575,38 @@ function tenseByMarker(sentence: string, hits: FixHit[]): string {
       (_m, subj, verb) => `${subj} will ${verbOf(verb)?.base || verb}`, hits);
     head = sub(head, /\b(I|you|we|they|he|she|it) (was|were)\b/gi, issue, why,
       (_m, subj) => `${subj} will be`, hits);
+    head = sub(head, /\b((?:the|a|an|my|his|her|their|our|your|this|that|these|those)(?: [a-z][a-z'-]*){1,3}?) (was|were)\b/gi,
+      issue, why, (_m, subject) => `${subject} will be`, hits);
   }
   return prefix + head + tail;
+}
+
+const EPISODIC_STATE_ADJ =
+  'nice|good|great|beautiful|sunny|rainy|hot|cold|warm|cool|lovely|amazing|wonderful|bad|terrible|delicious|fresh|clear|cloudy|windy|perfect|fun|interesting|exciting|quiet|crowded|busy|happy|tired|hungry|excited|glad|sad|ready|kind|friendly|helpful|welcoming';
+
+/**
+ * Past-narrative carryover: a state sentence right after a past-marker
+ * sentence describes that past occasion ("Yesterday I went to the park.
+ * The weather is nice and I am happy." → was … was). Only episodic
+ * be + adjective states backshift; identity/general facts ("I am a
+ * student.", "It is the capital.") and explicit present markers stay.
+ */
+function pastStateCarryover(sentence: string, hits: FixHit[]): string {
+  if (PAST_MARKER.test(sentence) || FUTURE_MARKER.test(sentence) || HABITUAL.test(sentence) ||
+      /\b(today|now|nowadays|these days|currently)\b/i.test(sentence)) return sentence;
+  const issue = 'Past time, present verb';
+  const why = 'This sentence continues yesterday\'s story, so its state verb stays in the past tense too.';
+  let out = sentence;
+  out = sub(out, new RegExp(`\\b(the (?:weather|food|place|sea|sky|day|trip|journey|park|beach|city|village|market|hotel|room)|it) is ((?:very |really |so )?(?:${EPISODIC_STATE_ADJ}))\\b`, 'gi'),
+    issue, why, (_m, subject, adj) => `${subject} was ${adj}`, hits);
+  out = sub(out, new RegExp(`\\b(people|the people|my friends|the students|everyone|everybody) (is|are) ((?:very |really |so )?(?:${EPISODIC_STATE_ADJ}))\\b`, 'gi'),
+    issue, why,
+    (_m, subject, _be, adj) => `${subject} ${/^(everyone|everybody)$/i.test(subject) ? 'was' : 'were'} ${adj}`, hits);
+  out = sub(out, new RegExp(`\\b(I|he|she) (am|is) ((?:very |really |so )?(?:${EPISODIC_STATE_ADJ}))\\b`, 'gi'),
+    issue, why, (_m, subj, _be, adj) => `${subj} was ${adj}`, hits);
+  out = sub(out, new RegExp(`\\b(we|they|you) are ((?:very |really |so )?(?:${EPISODIC_STATE_ADJ}))\\b`, 'gi'),
+    issue, why, (_m, subj, adj) => `${subj} were ${adj}`, hits);
+  return out;
 }
 
 /** Run every rule over the answer; returns the cleaned text + every fix found. */
@@ -900,7 +982,18 @@ function cleanAnswer(raw: string): { text: string; hits: FixHit[] } {
     }, hits);
 
   // --- Tense by time marker, sentence by sentence -----------------------------
-  t = t.split(/(?<=[.!?])\s+/).map((s) => tenseByMarker(s, hits)).join(' ');
+  // A past-marker sentence also anchors the episodic state sentences that
+  // follow it, until an explicit present/habitual sentence breaks the story.
+  let inPastNarrative = false;
+  t = t.split(/(?<=[.!?])\s+/).map((s) => {
+    const converted = tenseByMarker(s, hits);
+    if (PAST_MARKER.test(s) && !FUTURE_MARKER.test(s)) { inPastNarrative = true; return converted; }
+    if (FUTURE_MARKER.test(s) || HABITUAL.test(s) || /\b(today|nowadays|these days|currently)\b/i.test(s)) {
+      inPastNarrative = false;
+      return converted;
+    }
+    return inPastNarrative ? pastStateCarryover(converted, hits) : converted;
+  }).join(' ');
 
   // Present perfect for duration: "I live here for five years / since 2020"
   t = sub(t, new RegExp(`\\b(I|you|we|they|he|she|it) (${BASE_ALT}|${THIRD_ALT}) ((?:\\w+ ){0,3}?)(for (?:two|three|four|five|six|seven|eight|nine|ten|\\d+) (?:years|months)|since (?:\\d{4}|(?:my )?childhood|then|january|february|march|april|may|june|july|august|september|october|november|december))\\b`, 'gi'),

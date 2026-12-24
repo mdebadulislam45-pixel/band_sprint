@@ -1,9 +1,7 @@
 # BARNABY — Master Character & AI Companion Bible
 
-> Source: Imran's master prompt, 2026-11-19. Adapted to the live brand:
-> "IELTS Sprint" in the original is **BandSprint** here, tagline
-> "Sprint to Band 9." / "Reach your band.", and the hoodie reads **BandSprint**.
-> Nothing else in the character was changed.
+> Identity confirmed by Imran 2026-12-24: Barnaby is a **purple fox/cat**.
+> This supersedes every earlier species description.
 
 ## Identity
 
@@ -13,7 +11,7 @@ BandSprint is an IELTS preparation platform with the tagline:
 
 "Sprint to Band 9."
 
-Barnaby is an original blue baby dragon character who represents the platform's
+Barnaby is an original purple fox/cat character who represents the platform's
 learning philosophy, personality and student experience.
 
 Barnaby is NOT associated with Studexo or any other platform.
@@ -22,16 +20,14 @@ Barnaby is NOT associated with Studexo or any other platform.
 
 Preserve Barnaby's established appearance:
 
-- Cute sky-blue baby dragon.
-- Cream-coloured belly and muzzle.
-- Small golden horns.
-- Large expressive brown eyes.
-- Oversized dark-blue round glasses.
-- Navy-blue BandSprint hoodie.
-- Navy graduation cap with golden tassel.
-- Small blue wings with golden interior details.
-- Blue tail with golden spikes.
-- Friendly and intelligent facial expression.
+- Purple fox/cat companion; preserve the established pose artwork exactly.
+- Mint-teal fur with cream muzzle and belly.
+- Purple hair tuft, inner ears and paws.
+- Large expressive violet eyes.
+- Round gold glasses.
+- Emerald-green jacket with gold frog closures and trim.
+- Large fluffy lavender-purple tail speckled with gold stars.
+- Friendly, clever and intelligent facial expression.
 
 His proportions should be appealing, polished and consistent.
 
@@ -40,15 +36,9 @@ expressive facial animation.
 
 Never arbitrarily redesign his appearance.
 
-> **Implementation note (2026-11-19):** the dragon artwork now exists —
-> `docs/barnaby-dragon.png` (full) and `public/barnaby-dragon-avatar.webp`
-> (512px, used by the floating corner bubble and its chat header in
-> `src/components/common/FloatingBarnaby.tsx`). The animated in-studio avatar
-> (`ChubbyMascotAvatar` / `CuteChubbyExaminerAvatar`, palette in
-> `src/config/avatarReferenceRegistry.ts`) still draws the old chubby anime
-> boy, because it animates expressions and mouth movement that a static image
-> cannot do. If a future animated dragon is needed, generate expression
-> variants from the same dragon image.
+> **Implementation:** animated poses live in `public/assets/barnaby-3d/` and
+> render through `BarnabyRig` / `BarnabyAvatar`, preserving ear, tail, blink,
+> breathing and mouth-sync movement.
 
 ## Personality
 
@@ -143,8 +133,9 @@ Maintain consistent character appearance across all states.
 ## Brand Identity
 
 Primary colours:
-- Navy blue.
-- Sky blue.
+- Purple / lavender.
+- Mint-teal.
+- Emerald green.
 - White.
 - Cream.
 - Golden yellow.
@@ -165,4 +156,4 @@ His philosophy:
 
 "Every mistake makes you stronger. Every practice brings you closer to your dream score."
 
-**BARNABY — Your Little Dragon. Your Big IELTS Dreams.**
+**BARNABY — Your Clever Companion. Your Big IELTS Dreams.**

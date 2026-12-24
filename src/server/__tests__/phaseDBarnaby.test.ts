@@ -308,8 +308,9 @@ describe('Phase D — Barnaby blink', () => {
     assert.match(floating, /shouldBlink\(/);
     assert.match(floating, /isBlinking=\{isBlinking && canRunNaturalBlink\}/);
     const docked = read('src/components/barnaby/BarnabyDockedBadge.tsx');
-    assert.match(docked, /barnaby-docked-blink-overlay/);
-    assert.match(docked, /barnaby-eyelid-blink/);
+    // Dock blink drives the rig's pose-aligned eyelid overlay.
+    assert.match(docked, /isBlinking=\{isBlinking && !sleeping\}/);
+    assert.match(docked, /shouldBlink\(/);
     const companion = read('src/components/BarnabyCompanion.tsx');
     assert.match(companion, /paused=\{Boolean\(prefersReducedMotion\)\}/);
   });

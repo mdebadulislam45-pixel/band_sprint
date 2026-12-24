@@ -188,32 +188,38 @@ export const BARNABY_VOICE_PROFILE: CompanionVoiceProfile = {
   companionId: 'barnaby',
   speakerId: 'speaker_barnaby',
   personaName: 'Barnaby',
-  displayName: 'Barnaby · British IELTS Mentor',
-  shortLabel: 'Barnaby · Mentor',
+  displayName: 'Barnaby · Your Learning Companion',
+  shortLabel: 'Barnaby · Companion',
   gender: 'male',
   locale: 'en-GB',
   accent: 'British',
   preferredCloudVoiceId: 'gemini-2.5-flash-preview-tts:Puck',
   geminiVoiceName: 'Puck',
-  edgeNeuralVoiceId: 'en-GB-ThomasNeural',
+  edgeNeuralVoiceId: 'en-GB-RyanNeural',
   preferredBrowserVoiceNames: [
-    'Microsoft Thomas Online (Natural) - English (United Kingdom)',
     'Microsoft Ryan Online (Natural) - English (United Kingdom)',
+    'Microsoft Thomas Online (Natural) - English (United Kingdom)',
     'Google UK English Male',
     'Arthur',
     'Daniel'
   ],
-  acousticSignatureId: 'companion-uk-barnaby-mentor-v5',
+  acousticSignatureId: 'companion-barnaby-foxcat-v6',
   speakingRatePreference: 1.0,
   browserRatePreference: 1.0,
   pitchPreference: 1.0,
   deliveryProfile: 'barnaby_companion',
-  cacheVersionPrefix: 'v5_barnaby_mentor',
+  cacheVersionPrefix: 'v8_barnaby_foxcat',
   styleInstruction:
-    'Barnaby, a calm, articulate, warm British IELTS mentor. Speak with composed conversational pacing, clear British diction, analytical poise, and reassuring steadiness—helpful and grounded, never rushed or theatrical.',
+    'Barnaby, a clever purple fox/cat IELTS learning companion. Warm masculine young-adult voice, medium slightly bright pitch, clear international English with a gentle British colour. Sound curious, playful and encouraging with a smile in the voice; expressive but controlled, natural pace, never robotic, never an old professor, never theatrical. Coach like a trusted friend: honest, patient, motivating.',
   personaDescription:
-    'Calm, articulate British IELTS mentor voice—warm, composed, and clear.'
+    'Warm masculine young-adult purple fox/cat companion — bright, playful, curious, encouraging, clear.'
 };
+
+export const BARNABY_VOICE_SAMPLES = [
+  "Hi Imran, I'm Barnaby. Ready to become better than yesterday?",
+  'Good try. Now say it once more, slowly and clearly. You have got this.',
+  'Small steps every day. That is how a Band 7.5 is built.',
+] as const;
 
 export function isBarnabyCompanionVoice(identifier?: string | null): boolean {
   const norm = (identifier || '').trim().toLowerCase();
@@ -1450,7 +1456,7 @@ const NON_STUDIO_PERSONA_FACTS: PersonaVoiceFacts[] = [
   { speakerId: 'speaker_03', personaName: 'Dr. Alistair Sterling', gender: 'male', claimedAccent: 'British', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Schedar' },
   { speakerId: 'speaker_08', personaName: 'Callum', gender: 'male', claimedAccent: 'Commonwealth', edgeVoice: 'en-ZA-LukeNeural', geminiVoice: 'Iapetus' },
   { speakerId: 'speaker_10', personaName: 'Jenny', gender: 'female', claimedAccent: 'American', edgeVoice: 'en-US-JennyNeural', geminiVoice: 'Zephyr' },
-  { speakerId: 'speaker_barnaby', personaName: 'Barnaby', gender: 'male', claimedAccent: 'British', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Puck' },
+  { speakerId: 'speaker_barnaby', personaName: 'Barnaby', gender: 'male', claimedAccent: 'British', edgeVoice: 'en-GB-RyanNeural', geminiVoice: 'Puck' },
   { speakerId: 'speaker_uk_northern_m', personaName: 'Prof. Arthur Pendelton (Northern UK)', gender: 'male', claimedAccent: 'Northern', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Rasalgethi' },
   { speakerId: 'speaker_uk_northern_f', personaName: 'Dr. Clara Sterling (Northern UK)', gender: 'female', claimedAccent: 'Northern', edgeVoice: 'en-GB-LibbyNeural', geminiVoice: 'Despina' },
   { speakerId: 'speaker_uk_scottish_m', personaName: 'Prof. Arthur Pendelton (Scottish)', gender: 'male', claimedAccent: 'Scottish', edgeVoice: 'en-IE-ConnorNeural', geminiVoice: 'Algenib' },

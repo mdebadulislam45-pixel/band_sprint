@@ -159,10 +159,16 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         setLoadingSpeakerId(null);
         setPlayingSpeakerId(null);
       },
-      onError: () => {
+      onError: (err?: any) => {
         setLoadingSpeakerId(null);
         setPlayingSpeakerId(null);
-        onShowToast(`Could not stream ${voice.name} right now—try tapping Play again.`);
+        // Auth failure already surfaced the session-restore prompt; do not
+        // overwrite it with a misleading "could not stream" message.
+        if (err?.name === 'TtsAuthRequiredError' || err?.authRequired) {
+          onShowToast(`${voice.name} needs your signed-in session restored — sign in once, then tap Play again.`);
+        } else {
+          onShowToast(`Could not stream ${voice.name} right now—try tapping Play again.`);
+        }
       },
     });
   };

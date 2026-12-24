@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Moon, MoreHorizontal, X } from 'lucide-react';
 import type { UserProfile } from '../types';
 import type {
@@ -50,6 +50,7 @@ import { BarnabyDockedBadge } from './barnaby/BarnabyDockedBadge';
 import {
   bubbleMatchesRoute,
   getRouteBubbleTips,
+  hasOpenAppModal,
   isCdExamPath,
 } from './barnaby/barnabyGuard';
 import {
@@ -1012,12 +1013,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     };
   }, []);
 
-  // Track browser speechSynthesis speaking state directly while Barnaby is active
+  // Track browser speechSynthesis speaking state directly while Barnaby is
+  // active — docked included, so his mouth moves in the dock too.
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
       isFocusModeActive ||
-      isMinimized ||
       !('speechSynthesis' in window)
     ) {
       setIsSpeechSynthSpeaking(false);
@@ -1041,7 +1042,43 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       window.clearInterval(timer);
       window.removeEventListener('bandsprint_barnaby_speaking', syncBrowserSpeech);
     };
-  }, [isFocusModeActive, isMinimized, speakCueSignal, stopCueSignal]);
+  }, [isFocusModeActive, speakCueSignal, stopCueSignal]);
+
+  // Avoid app modals/dialogs entirely: while one is open Barnaby (dock,
+  // character, bubble, quick menu) yields; he returns when it closes.
+  // His own tutor drawer is excluded inside hasOpenAppModal.
+  const [isAppModalOpen, setIsAppModalOpen] = useState<boolean>(() =>
+    hasOpenAppModal()
+  );
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return;
+    let rafId: number | null = null;
+    const check = () => {
+      rafId = null;
+      setIsAppModalOpen((prev) => {
+        const next = hasOpenAppModal();
+        return prev === next ? prev : next;
+      });
+    };
+    const schedule = () => {
+      if (rafId === null) rafId = window.requestAnimationFrame(check);
+    };
+    check();
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-modal', 'aria-hidden'],
+    });
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [normalizedPath]);
+  useEffect(() => {
+    if (isAppModalOpen) setIsQuickMenuOpen(false);
+  }, [isAppModalOpen]);
 
   // Keep viewport synced (resize, orientation, visual-viewport keyboard/zoom)
   // and re-clamp Barnaby's full footprint inside it with safe-area insets.
@@ -1143,8 +1180,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     if (
       typeof window === 'undefined' ||
       typeof document === 'undefined' ||
-      isFocusModeActive ||
-      isMinimized
+      isFocusModeActive
     ) {
       return;
     }
@@ -1198,10 +1234,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         nodTimerRef.current = null;
       }
     };
-  }, [isFocusModeActive, isMinimized, triggerAffirmationNod]);
+  }, [isFocusModeActive, triggerAffirmationNod]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || isFocusModeActive || isMinimized) return;
+    // Docked included: celebrations/emotes animate the living dock.
+    if (typeof window === 'undefined' || isFocusModeActive) return;
     const onCelebrate = (e: Event) => {
       const detail = (e as CustomEvent<{ reason?: string; note?: string; durationMs?: number }>)
         .detail;
@@ -1266,7 +1303,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     };
   }, [
     isFocusModeActive,
-    isMinimized,
     registerActivity,
     showMicroBubble,
     triggerCelebrationSpinAndStars,
@@ -2762,7 +2798,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   return (
     <>
       <AnimatePresence mode="wait">
-        {showCollapsedCrest ? (
+        {isAppModalOpen ? null : showCollapsedCrest ? (
           <div key="floating-barnaby-docked" data-build-version={BARNABY_BUILD_VERSION}>
             {/* Route tip above the docked badge (obstruction-guarded inside
                 BarnabyMicroBubble: it waits rather than covering content). */}
@@ -2779,14 +2815,19 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               isSpeakingCue={isSpeakingCue}
               voiceLabel={activeVoiceLabel}
               anchorPos={{
-                x: Math.max(8, visualViewport.width - 48),
+                x: Math.max(
+                  8,
+                  visualViewport.width - (visualViewport.width < 768 ? 64 : 72) - 14
+                ),
                 y: Math.max(
                   76,
-                  visualViewport.height - (visualViewport.width < 768 ? 88 : 16) - 44
+                  visualViewport.height -
+                    (visualViewport.width < 768 ? 88 : 16) -
+                    (visualViewport.width < 768 ? 64 : 72)
                 ),
-                size: 44,
-                width: 44,
-                height: 44,
+                size: visualViewport.width < 768 ? 64 : 72,
+                width: visualViewport.width < 768 ? 64 : 72,
+                height: visualViewport.width < 768 ? 64 : 72,
               }}
               bubbleDragOffset={{ dx: 0, dy: 0 }}
               onBubbleDragChange={() => {}}
@@ -2814,6 +2855,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               moodMachineMood={moodResolution.mood}
               visibility={visibility}
               hasPerformanceFlair={Boolean(performanceFlair)}
+              behavior={activeFelineBehavior}
+              animationState={animationState}
+              moodState={moodState}
+              isSpeaking={isSpeaking}
+              isListening={isListeningMic || isUserTyping}
+              isThinking={isThinking}
+              isSleeping={isSleepActive}
+              isCelebrating={isExplicitCelebrationActive}
+              prefersReducedMotion={Boolean(prefersReducedMotion)}
               onActivate={() => {
                 registerActivity();
                 if (isFocusMode) {
@@ -2833,13 +2883,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
             />
           </div>
         ) : (
-          <motion.div
-            key="floating-barnaby-active"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-          >
+          <div key="floating-barnaby-active">
             {/* Collapsible, draggable & viewport-clamped micro-bubble anchored near Barnaby */}
             <BarnabyMicroBubble
               text={microBubbleText}
@@ -2985,7 +3029,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed bg-transparent z-30 select-none group [--barnaby-dock-bottom:88px] md:[--barnaby-dock-bottom:16px] ${
+              className={`fixed bg-transparent z-30 barnaby-dock-in origin-bottom-right select-none group [--barnaby-dock-bottom:88px] md:[--barnaby-dock-bottom:16px] ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
@@ -3066,7 +3110,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           enableVoiceCues={false}
                           onSpeakingChange={setIsSpeakingCue}
                           isSpeaking={isSpeaking}
-                          isUserTyping={isUserTyping}
+                          isUserTyping={isUserTyping || isListeningMic}
                           hasPerformanceFlair={Boolean(performanceFlair)}
                           isBlinking={isBlinking && canRunNaturalBlink}
                           paused={prefersReducedMotion}
@@ -3193,7 +3237,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 </button>
               </div>
             </div>
-          </motion.div>
+          </div>
         )}
       </AnimatePresence>
 

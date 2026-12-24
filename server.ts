@@ -422,7 +422,9 @@ export function extractAuthUser(req: express.Request): { user: ServerUser; sessi
     if (session) {
       const user = serverDb.findUserById(session.userId);
       if (user) return { user, session };
-      continue;
+      // Session record survived but the user record did not (partial store
+      // wipe / sync restore): fall through to signed-claims rehydration for
+      // this same token instead of skipping it and 401-ing a signed-in user.
     }
     // Restart recovery: the store record is gone (Render ephemeral disk
     // wipe / redeploy) but a signed session token still verifies against
@@ -954,16 +956,16 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
   },
   speaker_barnaby: {
     id: 'speaker_barnaby',
-    name: 'Barnaby (British IELTS Mentor)',
-    displayName: 'Barnaby · British IELTS Mentor',
-    edgeVoice: 'en-GB-ThomasNeural',
+    name: 'Barnaby (Learning Companion)',
+    displayName: 'Barnaby · Your Learning Companion',
+    edgeVoice: 'en-GB-RyanNeural',
     voiceName: 'Puck',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
-    role: 'Calm, analytical, supportive British IELTS mentor',
+    role: 'Clever purple fox/cat, warm young-adult IELTS learning companion',
     personaPrompt:
-      'Barnaby, a calm, articulate, warm British IELTS mentor. Speak with composed conversational pacing, clear British diction, analytical poise, and reassuring steadiness.',
+      'Barnaby, a clever purple fox/cat IELTS learning companion. Warm masculine young-adult voice, medium slightly bright pitch, clear international English with a gentle British colour. Sound curious, playful and encouraging with a smile in the voice; expressive but controlled, natural pace, never robotic, never an old professor, never theatrical. Coach like a trusted friend: honest, patient, motivating.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -2047,7 +2049,7 @@ export const SPEAKER_ACOUSTIC_SIGNATURES: Record<string, SpeakerAcousticSignatur
     lowpassHz: 11200
   },
   speaker_barnaby: {
-    signatureId: 'companion-uk-barnaby-mentor-v5',
+    signatureId: 'companion-barnaby-foxcat-v6',
     nativePollyVoice: 'Brian',
     nativeTikTokVoice: 'en_uk_001',
     pitchRatio: 1.0,
@@ -2494,7 +2496,7 @@ function buildConversationalExaminerStyle(
   deliveryProfileId?: string
 ): string {
   if (character.id === 'speaker_barnaby' || deliveryProfileId === 'barnaby_companion') {
-    return 'Barnaby, a calm, articulate, warm British IELTS mentor. Speak with composed conversational pacing, clear British diction, analytical poise, and reassuring steadiness.';
+    return 'Barnaby, a clever purple fox/cat IELTS learning companion. Warm masculine young-adult voice, medium slightly bright pitch, clear international English with a gentle British colour. Sound curious, playful and encouraging with a smile in the voice; expressive but controlled, natural pace, never robotic, never an old professor, never theatrical. Coach like a trusted friend: honest, patient, motivating.';
   }
 
   const isQuestion = text.trim().endsWith('?') || deliveryProfileId === 'examiner_question';
@@ -3192,7 +3194,7 @@ export async function getOrGenerateAudio(
   const providerTag = cacheContext?.forceProvider || 'gemini-studio-unique-v3';
 
   const isBarnaby = character.id === 'speaker_barnaby' || profileKey === 'barnaby_companion';
-  const cacheNamespace = isBarnaby ? 'v6_barnaby_gemini_studio' : 'v26_gemini_studio_unique';
+  const cacheNamespace = isBarnaby ? 'v8_barnaby_foxcat_studio' : 'v26_gemini_studio_unique';
 
   // Strict cache key isolation: Barnaby uses v2_barnaby_mentor while examiners & speakers use v24_studio_neural
   const hash = crypto

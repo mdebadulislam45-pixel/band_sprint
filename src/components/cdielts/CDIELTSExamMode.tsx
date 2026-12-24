@@ -2399,7 +2399,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               </span>
               <div className="min-w-0">
                 <div className="text-sm font-black leading-tight">Barnaby&apos;s exam guide</div>
-                <div className="text-[11px] text-teal-100 leading-tight">Your little dragon, your big IELTS dreams</div>
+                <div className="text-[11px] text-teal-100 leading-tight">Your clever companion, your big IELTS dreams</div>
               </div>
             </div>
             <button

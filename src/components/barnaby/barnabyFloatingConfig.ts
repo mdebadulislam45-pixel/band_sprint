@@ -80,8 +80,8 @@ export type BarnabyCssAnimationClass =
   | Exclude<BarnabyBadgeCssClass, ''>
   | 'barnaby-rig-breathe-slow'
   | 'barnaby-rig-nod'
-  | 'barnaby-rig-wing-left'
-  | 'barnaby-rig-wing-right'
+  | 'barnaby-rig-paw-left'
+  | 'barnaby-rig-paw-right'
   | 'barnaby-natural-ear-twitch'
   | 'barnaby-natural-head-tilt';
 

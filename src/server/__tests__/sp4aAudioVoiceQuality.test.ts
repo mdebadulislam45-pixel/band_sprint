@@ -106,11 +106,11 @@ async function runTests() {
 
   // ── 2. Character voice architecture & isolation checks ──────────────────────
   console.log('2. Verifying character voice identities, isolation, and anti-robotic config...');
-  assert.equal(BARNABY_VOICE_PROFILE.edgeNeuralVoiceId, 'en-GB-ThomasNeural', 'Barnaby must use warm adult British mentor en-GB-ThomasNeural');
+  assert.equal(BARNABY_VOICE_PROFILE.edgeNeuralVoiceId, 'en-GB-RyanNeural', 'Barnaby young-adult companion en-GB-RyanNeural');
   assert.notEqual(BARNABY_VOICE_PROFILE.edgeNeuralVoiceId, 'en-GB-MaisieNeural', 'Barnaby must never use child voice MaisieNeural');
   assert.equal(BARNABY_VOICE_PROFILE.geminiVoiceName, 'Puck');
   assert.equal(DEFAULT_MASTER_MALE_VOICE.geminiVoiceName, 'Charon');
-  assert.equal(SPEAKER_EDGE_VOICE_MAP.speaker_barnaby, 'en-GB-ThomasNeural');
+  assert.equal(SPEAKER_EDGE_VOICE_MAP.speaker_barnaby, 'en-GB-RyanNeural');
   assert.equal(SPEAKER_EDGE_VOICE_MAP.speaker_04, 'en-GB-RyanNeural');
   assert.equal(SPEAKER_EDGE_VOICE_MAP.speaker_05, 'en-GB-SoniaNeural');
   assert.notEqual(
@@ -262,7 +262,7 @@ async function runTests() {
   }
   assert.ok(actualVoices.Clara.startsWith('en-GB-SoniaNeural'), `Clara voice mismatch: ${actualVoices.Clara}`);
   assert.ok(actualVoices.Arthur.startsWith('en-GB-RyanNeural'), `Arthur voice mismatch: ${actualVoices.Arthur}`);
-  assert.ok(actualVoices.Barnaby.startsWith('en-GB-ThomasNeural'), `Barnaby voice mismatch: ${actualVoices.Barnaby}`);
+  assert.ok(actualVoices.Barnaby.startsWith('en-GB-RyanNeural'), `Barnaby voice mismatch: ${actualVoices.Barnaby}`);
   assert.notEqual(voiceHashes.Clara, voiceHashes.Arthur, 'Clara and Arthur must sound distinct');
   assert.notEqual(voiceHashes.Clara, voiceHashes.Barnaby, 'Clara and Barnaby must sound distinct');
   assert.notEqual(voiceHashes.Arthur, voiceHashes.Barnaby, 'Arthur and Barnaby must sound distinct');

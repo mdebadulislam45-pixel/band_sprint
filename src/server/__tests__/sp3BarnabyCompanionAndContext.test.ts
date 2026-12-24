@@ -7,11 +7,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   BARNABY_AVATAR_STATES,
   BARNABY_STATE_META,
-  BarnabyDragonAvatar,
+  BarnabyAvatar,
   mapBarnabyMoodToAvatarState,
   mapExaminerStateToAvatarState,
   mapMascotMoodToAvatarState
-} from '../../components/common/BarnabyDragonAvatar';
+} from '../../components/common/BarnabyAvatar';
 import { ChubbyMascotAvatar } from '../../components/common/ChubbyMascotAvatar';
 import {
   BARNABY_CORE_PHILOSOPHY,
@@ -59,7 +59,7 @@ class MemoryStorage implements Storage {
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', () => {
+describe('SP-3 — Barnaby Purple Fox/Cat Companion & Intelligent IELTS Mentor', () => {
   const originalLocalStorage = (globalThis as any).localStorage;
   const originalWindow = (globalThis as any).window;
   const originalFetch = globalThis.fetch;
@@ -86,8 +86,8 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
     globalThis.fetch = originalFetch;
   });
 
-  describe('1. Unified Blue Dragon Identity Across All Companion & Studio Surfaces', () => {
-    it('uses BarnabyRig in FloatingBarnaby, crest in AITutorWidget, BarnabyDragonAvatar in ChubbyMascotAvatar and Speaking Studio', () => {
+  describe('1. Unified Purple Fox/Cat Identity Across All Companion & Studio Surfaces', () => {
+    it('uses BarnabyRig in FloatingBarnaby, crest in AITutorWidget, BarnabyAvatar in ChubbyMascotAvatar and Speaking Studio', () => {
       const floatingSrc = readSrc('src/components/FloatingBarnaby.tsx');
       const widgetSrc = readSrc('src/components/home/AITutorWidget.tsx');
       const mascotSrc = readSrc('src/components/common/ChubbyMascotAvatar.tsx');
@@ -98,9 +98,9 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       assert.match(floatingSrc, /React\.lazy\(\(\) =>\s*import\('\.\/BarnabyRig'\)/);
       // Widget shows crest only; the single character lives in FloatingBarnaby
       assert.match(widgetSrc, /BarnabyCrest/);
-      assert.doesNotMatch(widgetSrc, /BarnabyDragonAvatar/);
-      assert.match(mascotSrc, /import\s*\{[\s\S]*BarnabyDragonAvatar[\s\S]*\}\s*from\s*'\.\/BarnabyDragonAvatar'/);
-      assert.match(studioSrc, /import\s*\{[\s\S]*BarnabyDragonAvatar[\s\S]*\}\s*from\s*'\.\.\/common\/BarnabyDragonAvatar'/);
+      assert.doesNotMatch(widgetSrc, /BarnabyAvatar/);
+      assert.match(mascotSrc, /import\s*\{[\s\S]*BarnabyAvatar[\s\S]*\}\s*from\s*'\.\/BarnabyAvatar'/);
+      assert.match(studioSrc, /import\s*\{[\s\S]*BarnabyAvatar[\s\S]*\}\s*from\s*'\.\.\/common\/BarnabyAvatar'/);
 
       // Legacy anime-boy Barnaby drawing must be removed from ChubbyMascotAvatar and Speaking Studio Barnaby branch
       assert.doesNotMatch(mascotSrc, /barnabyBoySkin|barnabyBoyHair|anime boy/i);
@@ -109,8 +109,8 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       // ContextualAITutor wires real TTS audio playback state into ChubbyMascotAvatar
       assert.match(contextualSrc, /<ChubbyMascotAvatar[^>]*isSpeaking=\{isPlayingAudio\}/);
 
-      // Visual reference registry reflects sky-blue baby dragon and core philosophy
-      assert.match(registrySrc, /sky-blue baby dragon/i);
+      // Visual reference registry reflects purple fox/cat and core philosophy
+      assert.match(registrySrc, /purple fox\/cat/i);
       assert.match(registrySrc, /become better than yesterday/i);
     });
 
@@ -146,7 +146,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       for (const st of BARNABY_AVATAR_STATES) {
         assert.ok(BARNABY_STATE_META[st]?.label, `Missing metadata label for ${st}`);
         const html = renderToStaticMarkup(
-          React.createElement(BarnabyDragonAvatar, {
+          React.createElement(BarnabyAvatar, {
             state: st,
             isSpeaking: st === 'speaking'
           })
@@ -164,7 +164,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
     it('strictly gates speaking mouth animation on actual TTS isSpeaking === true', () => {
       // Even if state="speaking" is passed with isSpeaking=false, mouth must NOT run active speech animation
       const silentHtml = renderToStaticMarkup(
-        React.createElement(BarnabyDragonAvatar, {
+        React.createElement(BarnabyAvatar, {
           state: 'speaking',
           isSpeaking: false
         })
@@ -175,7 +175,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
 
       // When real TTS is playing (isSpeaking=true, not paused), speaking mouth activates
       const speakingHtml = renderToStaticMarkup(
-        React.createElement(BarnabyDragonAvatar, {
+        React.createElement(BarnabyAvatar, {
           state: 'idle',
           isSpeaking: true
         })
@@ -187,7 +187,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
 
       // When paused=true (e.g. exam pause), autonomous & speech animation pauses cleanly
       const pausedHtml = renderToStaticMarkup(
-        React.createElement(BarnabyDragonAvatar, {
+        React.createElement(BarnabyAvatar, {
           state: 'speaking',
           isSpeaking: true,
           paused: true
@@ -198,7 +198,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       assert.doesNotMatch(pausedHtml, /data-mouth-state="speaking-active"/);
     });
 
-    it('renders unified blue dragon through ChubbyMascotAvatar and maps all companion/studio states', () => {
+    it('renders unified purple fox/cat through ChubbyMascotAvatar and maps all companion/studio states', () => {
       const html = renderToStaticMarkup(
         React.createElement(ChubbyMascotAvatar, { mood: 'thinking', isSpeaking: false, size: 'md' })
       );
@@ -229,7 +229,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
 
     it('enforces GPU-composited CSS animations, prefers-reduced-motion, zero Three.js, and responsive mobile bounds', () => {
       const css = readSrc('src/index.css');
-      const avatarSrc = readSrc('src/components/common/BarnabyDragonAvatar.tsx');
+      const avatarSrc = readSrc('src/components/common/BarnabyAvatar.tsx');
       const floatingSrc = readSrc('src/components/FloatingBarnaby.tsx');
       const widgetSrc = readSrc('src/components/home/AITutorWidget.tsx');
 
@@ -517,10 +517,10 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
     });
   });
 
-  describe('5. SP-3.1 — Dashboard Full-Body Dragon Presentation & Framing', () => {
-    it('renders full-body dragon anatomy (legs, clawed feet, hoodie, belly, wings, tail) without circular clipping', () => {
+  describe('5. SP-3.1 — Dashboard Full-Body Purple Fox/Cat Presentation & Framing', () => {
+    it('renders full-body purple fox/cat anatomy (legs, paws, jacket, ears, fluffy tail) without circular clipping', () => {
       const fullHtml = renderToStaticMarkup(
-        React.createElement(BarnabyDragonAvatar, {
+        React.createElement(BarnabyAvatar, {
           variant: 'full',
           framed: 'none',
           size: 'studio',
@@ -542,7 +542,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
 
       // Verify TTS speaking gates mouth animation in full-body variant too
       const fullSpeakingHtml = renderToStaticMarkup(
-        React.createElement(BarnabyDragonAvatar, {
+        React.createElement(BarnabyAvatar, {
           variant: 'full',
           framed: 'none',
           state: 'idle',
@@ -568,7 +568,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       assert.doesNotMatch(dashHtml, /data-testid="dashboard-barnaby-section"/);
       assert.doesNotMatch(dashHtml, /data-testid="dashboard-barnaby-avatar"/);
 
-      // FloatingBarnaby renders the unclipped full-body dragon in an independent floating layer across the Dashboard too
+      // FloatingBarnaby renders the unclipped full-body purple fox/cat in an independent floating layer across the Dashboard too
       const floatingSrc = readSrc('src/components/FloatingBarnaby.tsx');
       assert.match(floatingSrc, /data-testid="floating-barnaby-root"/);
       assert.match(floatingSrc, /<BarnabyRig/);

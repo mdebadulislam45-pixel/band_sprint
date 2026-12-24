@@ -21,7 +21,7 @@ import {
   pickNextRoamTarget,
   pickRestPerch
 } from '../../services/barnabyRoamEngine';
-import { BarnabyDragonAvatar } from '../../components/common/BarnabyDragonAvatar';
+import { BarnabyAvatar } from '../../components/common/BarnabyAvatar';
 
 describe('Barnaby Independent Freely Roaming Companion — Spatial Engine & Locomotion', () => {
   it('adapts character dimensions and safe bounds cleanly across desktop and mobile viewports', () => {
@@ -214,7 +214,7 @@ describe('Barnaby Independent Freely Roaming Companion — Spatial Engine & Loco
   it('renders all Barnaby locomotion postures cleanly while strictly preserving TTS-gated mouth animation', () => {
     for (const loc of BARNABY_LOCOMOTION_STATES) {
       const html = renderToStaticMarkup(
-        React.createElement(BarnabyDragonAvatar, {
+        React.createElement(BarnabyAvatar, {
           variant: 'full',
           framed: 'none',
           size: 'studio',

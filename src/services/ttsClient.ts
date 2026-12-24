@@ -240,13 +240,23 @@ export function promptSignInForTts(owner?: string): void {
   const now = Date.now();
   if (now - lastAuthPromptAt < AUTH_PROMPT_DEDUPE_MS) return;
   lastAuthPromptAt = now;
+  // A locally signed-in profile whose server session could not be restored
+  // must not be told to "sign in if you have not already" — say what
+  // actually happened and that one sign-in tap restores studio voices.
+  let locallySignedIn = false;
+  try {
+    const activeId = window.localStorage?.getItem('ielts_active_user_id_v1');
+    locallySignedIn = Boolean(activeId && activeId !== 'default_candidate');
+  } catch {}
   try {
     window.dispatchEvent(
       new CustomEvent(TTS_AUTH_REQUIRED_EVENT, {
         detail: {
           owner: owner || 'practice',
-          message:
-            'Studio voices need a signed-in session — using your device voice for now. Sign in if you have not already.'
+          locallySignedIn,
+          message: locallySignedIn
+            ? 'Your signed-in session could not be restored for studio voices — using your device voice for now. Tap sign in once to restore it.'
+            : 'Studio voices need a signed-in session — using your device voice for now. Sign in if you have not already.'
         }
       })
     );
@@ -342,7 +352,7 @@ export async function fetchTtsAudio(
     return activeController.signal;
   };
 
-  const attempt = async (): Promise<Response> => {
+  const attemptOnce = async (): Promise<Response> => {
     const url = options.origin ? `${options.origin}/api/tts` : '/api/tts';
     const bearer = await currentBearerToken(options);
     return fetchImpl(url, {
@@ -365,6 +375,46 @@ export async function fetchTtsAudio(
       }),
       signal: beginAttempt()
     });
+  };
+
+  // One transient retry (timeout / network / 502-504): a Render cold
+  // start or a dropped connection must not end as "Could not stream"
+  // when the very next request would succeed — the server dedupes
+  // in-flight synthesis by hash, so this does not double provider cost.
+  // Never retries a 401 (auth recovery below owns that) or an external
+  // abort (the caller stopped playback on purpose).
+  let transientRetryUsed = false;
+  const attempt = async (): Promise<Response> => {
+    try {
+      const res = await attemptOnce();
+      if (!transientRetryUsed && [502, 503, 504].includes(res.status) && !options.signal?.aborted) {
+        transientRetryUsed = true;
+        await new Promise((r) => setTimeout(r, 700));
+        if (!options.signal?.aborted) return attemptOnce();
+      }
+      // 200 + JSON fallback payload = every provider momentarily failed;
+      // one retry often lands on a warm provider instead of device voice.
+      if (!transientRetryUsed && res.ok && !options.signal?.aborted &&
+          (res.headers.get('content-type') || '').includes('application/json')) {
+        const body = await res.clone().json().catch((): null => null);
+        if (body?.fallback === true) {
+          transientRetryUsed = true;
+          await new Promise((r) => setTimeout(r, 700));
+          if (!options.signal?.aborted) return attemptOnce();
+        }
+      }
+      return res;
+    } catch (err) {
+      const externalAbort = Boolean(options.signal?.aborted);
+      const isTimeoutAbort = timedOut && !externalAbort;
+      const isNetworkError = err instanceof TypeError && !externalAbort;
+      if (!transientRetryUsed && (isTimeoutAbort || isNetworkError)) {
+        transientRetryUsed = true;
+        await new Promise((r) => setTimeout(r, 700));
+        if (!options.signal?.aborted) return attemptOnce();
+      }
+      throw err;
+    }
   };
 
   try {

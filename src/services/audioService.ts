@@ -307,11 +307,11 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   },
   speaker_barnaby: {
     id: 'speaker_barnaby',
-    name: 'Barnaby (British IELTS Mentor Companion)',
-    role: 'Warm, articulate, encouraging British English IELTS mentor and study companion',
-    accent: 'British English (en-GB · Mentor)',
+    name: 'Barnaby (Learning Companion)',
+    role: 'Clever purple fox/cat — warm young-adult, bright, playful, encouraging companion',
+    accent: 'Clear international English, gentle British colour',
     gender: 'male',
-    edgeVoiceName: 'en-GB-ThomasNeural',
+    edgeVoiceName: 'en-GB-RyanNeural',
     geminiVoiceName: 'Puck',
     defaultRate: 1.02,
     defaultPitch: 1.03
@@ -3416,7 +3416,12 @@ class AudioService {
           : targetBrowserPitchPref;
 
       let idx = 0;
-      const speakNext = () => {
+      // Android Chrome speechSynthesis can wedge after a cancel(): the
+      // utterance is accepted but never starts, which used to end as
+      // "Could not stream …". Retry once with the default device voice
+      // (no pinned voice object) after a cancel/resume reset.
+      let fallbackRetried = false;
+      const speakNext = (retryWithDefaultVoice = false) => {
         if (settled || this.playbackGeneration !== myGen || this.isDialogueCancelled) {
           settleOnce();
           return;
@@ -3434,7 +3439,7 @@ class AudioService {
 
         const chunk = clauses[idx];
         const utt = new SpeechSynthesisUtterance(chunk);
-        if (chosenVoice) {
+        if (chosenVoice && !retryWithDefaultVoice) {
           utt.voice = chosenVoice;
           utt.lang = chosenVoice.lang || persona.locale || 'en-GB';
         } else {
@@ -3446,10 +3451,27 @@ class AudioService {
 
         let done = false;
         let hasUtteranceStarted = false;
+        const retryWithDefaultVoiceOnce = (): boolean => {
+          if (fallbackRetried || hasUtteranceStarted || settled ||
+              this.playbackGeneration !== myGen || this.isDialogueCancelled) return false;
+          fallbackRetried = true;
+          done = true;
+          clearTimeout(timer);
+          clearTimeout(startTimer);
+          try { window.speechSynthesis.cancel(); } catch {}
+          try { window.speechSynthesis.resume(); } catch {}
+          setTimeout(() => speakNext(true), 80);
+          return true;
+        };
+        const startTimer = setTimeout(() => {
+          if (!done && !hasUtteranceStarted) retryWithDefaultVoiceOnce();
+        }, 1800);
         const safetyMs = Math.max(4500, chunk.split(/\s+/).length * 600 + 2500);
         const timer = setTimeout(() => {
           if (!done) {
+            if (!hasUtteranceStarted && retryWithDefaultVoiceOnce()) return;
             done = true;
+            clearTimeout(startTimer);
             if (!hasUtteranceStarted && fromMediaError && this.playbackGeneration === myGen) {
               settleOnce(() => {
                 this.updateState({
@@ -3466,12 +3488,13 @@ class AudioService {
               return;
             }
             idx++;
-            speakNext();
+            speakNext(retryWithDefaultVoice);
           }
         }, safetyMs);
 
         utt.onstart = () => {
           hasUtteranceStarted = true;
+          clearTimeout(startTimer);
           if (isBarnaby && this.playbackGeneration === myGen && !settled) {
             if (!this.barnabyRmsActive) {
               this.startBarnabyRmsSpeechLoop(myGen);
@@ -3503,18 +3526,21 @@ class AudioService {
           if (done || settled) return;
           done = true;
           clearTimeout(timer);
+          clearTimeout(startTimer);
           idx++;
           if (idx < clauses.length && !settled && this.playbackGeneration === myGen && !this.isDialogueCancelled) {
-            setTimeout(() => speakNext(), 240);
+            setTimeout(() => speakNext(retryWithDefaultVoice), 240);
           } else {
-            speakNext();
+            speakNext(retryWithDefaultVoice);
           }
         };
 
         utt.onerror = (err) => {
           if (done || settled) return;
+          if (!hasUtteranceStarted && retryWithDefaultVoiceOnce()) return;
           done = true;
           clearTimeout(timer);
+          clearTimeout(startTimer);
           if (fromMediaError && this.playbackGeneration === myGen) {
             settleOnce(() => {
               this.updateState({
@@ -3528,10 +3554,16 @@ class AudioService {
             return;
           }
           idx++;
-          speakNext();
+          speakNext(retryWithDefaultVoice);
         };
 
         try {
+          if (idx === 0 && !retryWithDefaultVoice &&
+              (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+            // Clear a wedged queue left by the stop that preceded this
+            // audition; speaking into it can swallow the utterance.
+            window.speechSynthesis.cancel();
+          }
           if (window.speechSynthesis.paused) {
             window.speechSynthesis.resume();
           }

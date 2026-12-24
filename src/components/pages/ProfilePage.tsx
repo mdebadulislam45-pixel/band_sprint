@@ -53,7 +53,8 @@ import {
   BandSprintAchievementsPanel,
   PinnedBadgesStrip
 } from '../profile/BandSprintAchievementsPanel';
-import { IELTS_ACCENTS, PROFESSIONAL_STUDIO_VOICES } from '../../config/voiceConfig';
+import { BARNABY_VOICE_SAMPLES, IELTS_ACCENTS, PROFESSIONAL_STUDIO_VOICES } from '../../config/voiceConfig';
+import { audioService } from '../../services/audioService';
 import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel';
 import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
@@ -511,6 +512,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   );
                 })}
               </div>
+              <button
+                type="button"
+                data-testid="barnaby-voice-preview"
+                onClick={() => { void audioService.speak(BARNABY_VOICE_SAMPLES[0], { speakerId: 'speaker_barnaby', gender: 'male' }); }}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#134E41] text-white text-sm font-bold cursor-pointer"
+              >
+                Hear Barnaby's voice
+              </button>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Warm young-adult companion voice — same Barnaby on every device. Signed-out fallback is labelled in the bubble.</p>
             </div>
           </div>
         )}

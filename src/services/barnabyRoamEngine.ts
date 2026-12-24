@@ -90,7 +90,7 @@ export function dispatchBarnabyEvent(
 }
 
 /**
- * Responsive unclipped full-body dragon dimensions.
+ * Responsive unclipped full-body purple fox/cat dimensions.
  * Expressive enough to read as a living companion without obscuring interface controls.
  */
 export function getBarnabySize(viewportWidth: number): BarnabySize {

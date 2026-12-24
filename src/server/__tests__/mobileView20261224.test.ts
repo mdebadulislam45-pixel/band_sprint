@@ -46,7 +46,7 @@ test('Barnaby bubble is narrower on phones and its buttons are tappable', () => 
   assert.ok(!bubble.includes('className={`p-1 rounded-full'));
   assert.ok(!bubble.includes('className="p-1 rounded-full'));
   const dock = read('src/components/barnaby/BarnabyDockedBadge.tsx');
-  assert.match(dock, /relative w-11 h-11 rounded-full/); // 44px dock target
+  assert.match(dock, /h-16 w-16/); // 64px living-character dock target (72px desktop)
   assert.match(dock, /flex h-7 w-7/); // 28px hide, was 20px
   assert.ok(!dock.includes('flex h-5 w-5'));
   assert.match(dock, /calc\(14px \+ env\(safe-area-inset-right/); // hide-x not clipped at edge

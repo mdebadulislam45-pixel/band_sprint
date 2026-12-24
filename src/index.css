@@ -509,7 +509,14 @@ body.bandsprint-fullscreen-active {
   line-height: 1.65;
 }
 
-/* Barnaby Living Pet & 2.5D Dragon Companion Animations (GPU-composited transform/opacity only) */
+/* Barnaby Living Pet & Purple Fox/Cat Companion Animations (GPU-composited transform/opacity only) */
+@keyframes barnaby-dock-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.94); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.barnaby-dock-in {
+  animation: barnaby-dock-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) 1 both;
+}
 @keyframes barnaby-float {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
   50% { transform: translate3d(0, -4px, 0) rotate(1.2deg); }
@@ -541,12 +548,12 @@ body.bandsprint-fullscreen-active {
 }
 
 /* 2.5D Companion Internal Rig Keyframes (transform & opacity only) */
-@keyframes barnaby-dragon-breathe {
+@keyframes barnaby-foxcat-breathe {
   0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
   50% { transform: translate3d(0, -1.5px, 0) scale(1.011, 0.992); }
 }
 
-@keyframes barnaby-dragon-blink {
+@keyframes barnaby-foxcat-blink {
   0%, 100% { transform: scaleY(1); }
   45%, 58% { transform: scaleY(0.08); }
 }
@@ -596,24 +603,24 @@ body.bandsprint-fullscreen-active {
   100% { opacity: 0; transform: translate3d(16px, 0, 0) rotate(18deg); }
 }
 
-@keyframes barnaby-dragon-wing-left {
+@keyframes barnaby-foxcat-paw-left {
   0%, 100% { transform: rotate(0deg); }
   50% { transform: rotate(-6deg); }
 }
 
-@keyframes barnaby-dragon-wing-right {
+@keyframes barnaby-foxcat-paw-right {
   0%, 100% { transform: rotate(0deg); }
   50% { transform: rotate(6deg); }
 }
 
-@keyframes barnaby-dragon-wing-wave {
+@keyframes barnaby-foxcat-paw-wave {
   0%, 100% { transform: rotate(0deg); }
   25% { transform: rotate(-16deg); }
   55% { transform: rotate(10deg); }
   80% { transform: rotate(-10deg); }
 }
 
-@keyframes barnaby-dragon-tail {
+@keyframes barnaby-foxcat-tail {
   0%, 100% { transform: rotate(-4deg); }
   25% { transform: rotate(0deg); }
   50% { transform: rotate(4deg); }
@@ -627,17 +634,17 @@ body.bandsprint-fullscreen-active {
   75% { transform: rotate(0deg) translate3d(0, 0.8px, 0); }
 }
 
-@keyframes barnaby-dragon-glint {
+@keyframes barnaby-foxcat-glint {
   0%, 72%, 100% { opacity: 0.16; transform: translate3d(-10px, 0, 0); }
   84% { opacity: 0.65; transform: translate3d(12px, 0, 0); }
 }
 
-@keyframes barnaby-dragon-tassel {
+@keyframes barnaby-foxcat-jacket-trim {
   0%, 100% { transform: rotate(-2deg); }
   50% { transform: rotate(5deg); }
 }
 
-@keyframes barnaby-dragon-speak-jaw {
+@keyframes barnaby-foxcat-speak-jaw {
   0%, 100% { transform: scaleY(0.32); }
   25% { transform: scaleY(1); }
   50% { transform: scaleY(0.58); }
@@ -655,7 +662,7 @@ body.bandsprint-fullscreen-active {
   88% { transform: scaleY(1.02) scaleX(0.94); }
 }
 
-@keyframes barnaby-dragon-nod {
+@keyframes barnaby-foxcat-nod {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
   45% { transform: translate3d(0, 2px, 0) rotate(1.8deg); }
 }
@@ -703,24 +710,24 @@ body.bandsprint-fullscreen-active {
   50% { transform: rotate(4.2deg); }
 }
 
-@keyframes barnaby-dragon-zzz {
+@keyframes barnaby-foxcat-zzz {
   0% { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.75); }
   35% { opacity: 0.9; transform: translate3d(3px, -5px, 0) scale(1); }
   100% { opacity: 0; transform: translate3d(7px, -16px, 0) scale(1.1); }
 }
 
-@keyframes barnaby-dragon-sparkle {
+@keyframes barnaby-foxcat-sparkle {
   0%, 100% { opacity: 0.35; transform: scale(0.85) rotate(0deg); }
   50% { opacity: 1; transform: scale(1.14) rotate(12deg); }
 }
 
 /* Autonomous Roaming Locomotion Keyframes (GPU-composited transform/opacity only) */
-@keyframes barnaby-fly-wing-left {
+@keyframes barnaby-hop-paw-left {
   0%, 100% { transform: rotate(10deg) translate3d(0, 0, 0); }
   45% { transform: rotate(-28deg) translate3d(-2px, -4px, 0); }
 }
 
-@keyframes barnaby-fly-wing-right {
+@keyframes barnaby-hop-paw-right {
   0%, 100% { transform: rotate(-10deg) translate3d(0, 0, 0); }
   45% { transform: rotate(28deg) translate3d(2px, -4px, 0); }
 }
@@ -897,7 +904,7 @@ body.bandsprint-fullscreen-active {
 }
 
 .animate-barnaby-celebratory-sparkle {
-  animation: barnaby-dragon-sparkle 1.35s ease-in-out infinite;
+  animation: barnaby-foxcat-sparkle 1.35s ease-in-out infinite;
   transform-origin: center;
 }
 
@@ -934,17 +941,17 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-rig-breathe {
-  animation: barnaby-dragon-breathe 3.8s ease-in-out infinite;
+  animation: barnaby-foxcat-breathe 3.8s ease-in-out infinite;
   transform-origin: 50% 82%;
 }
 
 .barnaby-rig-breathe-slow {
-  animation: barnaby-dragon-breathe 5.2s ease-in-out infinite;
+  animation: barnaby-foxcat-breathe 5.2s ease-in-out infinite;
   transform-origin: 50% 82%;
 }
 
 .barnaby-rig-blink {
-  animation: barnaby-dragon-blink 0.28s cubic-bezier(0.4, 0, 0.2, 1) 1 both;
+  animation: barnaby-foxcat-blink 0.28s cubic-bezier(0.4, 0, 0.2, 1) 1 both;
   transform-origin: center;
 }
 
@@ -983,48 +990,48 @@ body.bandsprint-fullscreen-active {
   will-change: transform, opacity;
 }
 
-.barnaby-rig-wing-left {
-  animation: barnaby-dragon-wing-left 3.4s ease-in-out infinite;
+.barnaby-rig-paw-left {
+  animation: barnaby-foxcat-paw-left 3.4s ease-in-out infinite;
   transform-origin: 54px 132px;
 }
 
-.barnaby-rig-wing-right {
-  animation: barnaby-dragon-wing-right 3.4s ease-in-out infinite;
+.barnaby-rig-paw-right {
+  animation: barnaby-foxcat-paw-right 3.4s ease-in-out infinite;
   transform-origin: 146px 132px;
 }
 
 .barnaby-rig-fly-wing-left {
-  animation: barnaby-fly-wing-left 0.36s ease-in-out infinite;
+  animation: barnaby-hop-paw-left 0.36s ease-in-out infinite;
   transform-origin: 56px 130px;
 }
 
 .barnaby-rig-fly-wing-right {
-  animation: barnaby-fly-wing-right 0.36s ease-in-out infinite;
+  animation: barnaby-hop-paw-right 0.36s ease-in-out infinite;
   transform-origin: 144px 130px;
 }
 
 .barnaby-rig-hover-wing-left {
-  animation: barnaby-fly-wing-left 0.54s ease-in-out infinite;
+  animation: barnaby-hop-paw-left 0.54s ease-in-out infinite;
   transform-origin: 56px 130px;
 }
 
 .barnaby-rig-hover-wing-right {
-  animation: barnaby-fly-wing-right 0.54s ease-in-out infinite;
+  animation: barnaby-hop-paw-right 0.54s ease-in-out infinite;
   transform-origin: 144px 130px;
 }
 
-.barnaby-rig-wing-wave {
-  animation: barnaby-dragon-wing-wave 1.5s ease-in-out infinite;
+.barnaby-rig-paw-wave {
+  animation: barnaby-foxcat-paw-wave 1.5s ease-in-out infinite;
   transform-origin: 56px 128px;
 }
 
-.barnaby-rig-wing-celebrate-left {
-  animation: barnaby-dragon-wing-left 0.9s ease-in-out infinite;
+.barnaby-rig-paw-celebrate-left {
+  animation: barnaby-foxcat-paw-left 0.9s ease-in-out infinite;
   transform-origin: 54px 132px;
 }
 
-.barnaby-rig-wing-celebrate-right {
-  animation: barnaby-dragon-wing-right 0.9s ease-in-out infinite;
+.barnaby-rig-paw-celebrate-right {
+  animation: barnaby-foxcat-paw-right 0.9s ease-in-out infinite;
   transform-origin: 146px 132px;
 }
 
@@ -1066,7 +1073,7 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-rig-tail {
-  animation: barnaby-dragon-tail var(--barnaby-stride-cycle, 0.75s) cubic-bezier(0.37, 0, 0.63, 1) 0.1s infinite;
+  animation: barnaby-foxcat-tail var(--barnaby-stride-cycle, 0.75s) cubic-bezier(0.37, 0, 0.63, 1) 0.1s infinite;
   transform-origin: 148px 162px;
 }
 
@@ -1076,16 +1083,16 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-rig-tail-fast {
-  animation: barnaby-dragon-tail 0.44s cubic-bezier(0.37, 0, 0.63, 1) 0.1s infinite;
+  animation: barnaby-foxcat-tail 0.44s cubic-bezier(0.37, 0, 0.63, 1) 0.1s infinite;
   transform-origin: 148px 162px;
 }
 
 .barnaby-rig-glint {
-  animation: barnaby-dragon-glint 5.6s ease-in-out infinite;
+  animation: barnaby-foxcat-glint 5.6s ease-in-out infinite;
 }
 
-.barnaby-rig-tassel {
-  animation: barnaby-dragon-tassel 3.8s ease-in-out infinite;
+.barnaby-rig-jacket-trim {
+  animation: barnaby-foxcat-jacket-trim 3.8s ease-in-out infinite;
   transform-origin: 146px 40px;
 }
 
@@ -1102,7 +1109,7 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-rig-nod {
-  animation: barnaby-dragon-nod 1.2s ease-in-out infinite;
+  animation: barnaby-foxcat-nod 1.2s ease-in-out infinite;
   transform-origin: 50% 52%;
 }
 
@@ -1143,11 +1150,11 @@ body.bandsprint-fullscreen-active {
 }
 
 .barnaby-rig-zzz {
-  animation: barnaby-dragon-zzz 2.6s ease-in-out infinite;
+  animation: barnaby-foxcat-zzz 2.6s ease-in-out infinite;
 }
 
 .barnaby-rig-sparkle {
-  animation: barnaby-dragon-sparkle 1.8s ease-in-out infinite;
+  animation: barnaby-foxcat-sparkle 1.8s ease-in-out infinite;
   transform-origin: center;
 }
 
@@ -1183,6 +1190,7 @@ body.bandsprint-fullscreen-active {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .barnaby-dock-in,
   .animate-barnaby-float,
   .animate-barnaby-hop,
   .animate-barnaby-wiggle,
@@ -1216,15 +1224,15 @@ body.bandsprint-fullscreen-active {
   .barnaby-natural-weight-shift,
   .barnaby-natural-stretch,
   .barnaby-lens-shimmer,
-  .barnaby-rig-wing-left,
-  .barnaby-rig-wing-right,
+  .barnaby-rig-paw-left,
+  .barnaby-rig-paw-right,
   .barnaby-rig-fly-wing-left,
   .barnaby-rig-fly-wing-right,
   .barnaby-rig-hover-wing-left,
   .barnaby-rig-hover-wing-right,
-  .barnaby-rig-wing-wave,
-  .barnaby-rig-wing-celebrate-left,
-  .barnaby-rig-wing-celebrate-right,
+  .barnaby-rig-paw-wave,
+  .barnaby-rig-paw-celebrate-left,
+  .barnaby-rig-paw-celebrate-right,
   .barnaby-rig-walk-leg-left,
   .barnaby-rig-walk-leg-right,
   .barnaby-rig-look-head,
@@ -1232,7 +1240,7 @@ body.bandsprint-fullscreen-active {
   .barnaby-rig-tail-walk,
   .barnaby-rig-tail-fast,
   .barnaby-rig-glint,
-  .barnaby-rig-tassel,
+  .barnaby-rig-jacket-trim,
   .barnaby-rig-speak-jaw,
   .barnaby-rig-speak-jaw-talking,
   .barnaby-rig-nod,

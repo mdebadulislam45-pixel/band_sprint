@@ -8,9 +8,9 @@ import {
   getExpressionBadgeLabel
 } from '../../config/avatarReferenceRegistry';
 import {
-  BarnabyDragonAvatar,
+  BarnabyAvatar,
   mapExaminerStateToAvatarState
-} from '../common/BarnabyDragonAvatar';
+} from '../common/BarnabyAvatar';
 
 export type ChubbyAvatarCharacter = 'clara' | 'arthur' | 'barnaby';
 
@@ -149,8 +149,8 @@ export interface CuteChubbyExaminerAvatarProps {
  *    - 5 Reference Expressions: Neutral, Speaking, Listening, Thinking, Encouraging.
  *
  * 3. Barnaby (AI Learning Companion):
- *    - Unified 2.5D animated sky-blue baby dragon (BarnabyDragonAvatar) with golden horns,
- *      oversized navy glasses, navy BandSprint hoodie, graduation cap, wings, and spiked tail.
+ *    - Unified animated purple fox/cat (BarnabyAvatar) with mint-teal fur, purple
+ *      hair/inner ears/paws, round gold glasses, emerald jacket, and fluffy star-speckled tail.
  *    - Mouth articulation strictly bound to actual audible TTS playback.
  *    - Visually and functionally distinct from both IELTS examiners.
  */
@@ -620,7 +620,7 @@ export const CuteChubbyExaminerAvatar: React.FC<CuteChubbyExaminerAvatarProps> =
           className="relative z-10 flex items-center justify-center w-full h-full pt-8 pb-11 px-3"
           data-testid="speaking-studio-barnaby-stage"
         >
-          <BarnabyDragonAvatar
+          <BarnabyAvatar
             state={mapExaminerStateToAvatarState(resolvedState, {
               isSpeaking: isActuallyAudible,
               expression: activeBarnabyExpression
@@ -635,7 +635,7 @@ export const CuteChubbyExaminerAvatar: React.FC<CuteChubbyExaminerAvatarProps> =
                 ? 'max-w-[200px] sm:max-w-[235px] drop-shadow-[0_12px_22px_rgba(0,0,0,0.45)]'
                 : 'max-w-[225px] sm:max-w-[265px] drop-shadow-[0_12px_22px_rgba(0,0,0,0.45)]'
             }
-            testId="speaking-studio-barnaby-dragon"
+            testId="speaking-studio-barnaby-foxcat"
           />
         </div>
       ) : (

@@ -51,13 +51,22 @@ export function resolveAuthBaseUrl(req: express.Request): string {
 
 const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function setSessionCookie(res: express.Response, token: string): void {
+function isSecureRequest(req: express.Request): boolean {
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  return forwardedProto === 'https' || req.protocol === 'https' ||
+    process.env.NODE_ENV === 'production';
+}
+
+function setSessionCookie(req: express.Request, res: express.Response, token: string): void {
   // SameSite=Lax (Wave 10-3): the app and API are same-origin in production,
   // so the cookie no longer needs cross-site delivery. Lax + the server's
   // Origin check on cookie-authenticated mutations is the CSRF defence.
+  // Secure only on HTTPS (always in production): a Secure cookie set over
+  // plain http (local/preview) is silently dropped by the browser, which
+  // left a signed-in user with no session cookie and TTS 401s.
   res.cookie('bandsprint_session', token, {
     httpOnly: true,
-    secure: true,
+    secure: isSecureRequest(req),
     sameSite: 'lax',
     path: '/',
     maxAge: 30 * 24 * 60 * 60 * 1000
@@ -70,7 +79,7 @@ function setSessionCookie(res: express.Response, token: string): void {
 function issueSession(req: express.Request, res: express.Response, user: ServerUser): void {
   const { token, claims } = issueSignedSessionToken(user);
   serverDb.recordSessionToken(token, user.id, claims.exp, req.get('user-agent'), req.ip);
-  setSessionCookie(res, token);
+  setSessionCookie(req, res, token);
 }
 
 const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
@@ -249,7 +258,11 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
   router.post('/firebase-session', async (req, res) => {
     try {
       const clientIp = req.ip || 'unknown';
-      if (!checkRateLimit(`fb_session_ip_${clientIp}`, authRateLimitMap, 30, 15 * 60 * 1000)) {
+      // Generous per-IP cap: the bridge already requires a valid Firebase
+      // ID token, and many students share one mobile-carrier NAT IP — a
+      // tight cap made session recovery itself fail with 429, surfacing as
+      // "studio voices need a signed-in session" for signed-in users.
+      if (!checkRateLimit(`fb_session_ip_${clientIp}`, authRateLimitMap, 180, 15 * 60 * 1000)) {
         return res.status(429).json({ error: 'Too many session requests. Please wait before trying again.' });
       }
       const { idToken, name, targetBand, intendedFormat, targetCountry } = req.body || {};
@@ -624,7 +637,10 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         ? req.headers.authorization.slice('Bearer '.length).trim() : null,
       readCookie(req, 'bandsprint_session')
     ];
-    if (!presented.some((t) => t && verifySignedSessionToken(t))) {
+    // Reissue whenever the COOKIE itself is missing/legacy/unverifiable —
+    // a valid Bearer alone must not leave cookie-only fetches (TTS) to 401.
+    const cookieToken = presented[1];
+    if (!cookieToken || !verifySignedSessionToken(cookieToken)) {
       issueSession(req, res, user);
     }
 
@@ -672,7 +688,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       const claims = verifySignedSessionToken(token);
       if (claims) serverDb.revokeSessionJti(claims.jti, claims.exp);
     }
-    res.clearCookie('bandsprint_session', { path: '/', secure: true, sameSite: 'lax' });
+    res.clearCookie('bandsprint_session', { path: '/', secure: isSecureRequest(req), sameSite: 'lax' });
     res.json({ success: true, message: 'Logged out successfully.' });
   });
 

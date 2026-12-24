@@ -342,7 +342,11 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
         maxWidth: placed.maxWidth,
       }}
       data-barnaby-bubble-obstructing={isObstructing ? 'true' : 'false'}
-      className={`fixed left-0 top-0 max-w-[min(208px,calc(100vw-24px))] sm:max-w-[min(248px,calc(100vw-24px))] z-30 transition-opacity duration-200 ease-out pointer-events-none ${
+      className={`fixed left-0 top-0 max-w-[min(208px,calc(100vw-24px))] sm:max-w-[min(248px,calc(100vw-24px))] z-30 pointer-events-none motion-reduce:transition-none ${
+        isDraggingBubble
+          ? 'transition-opacity duration-200 ease-out'
+          : 'transition-[opacity,transform] duration-200 ease-out'
+      } ${
         showBubble ? 'opacity-100' : 'opacity-0'
       }`}
     >

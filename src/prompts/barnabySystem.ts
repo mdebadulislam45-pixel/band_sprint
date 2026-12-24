@@ -35,7 +35,7 @@ export const EVALUATOR_MODE_SYSTEM_INSTRUCTION = IELTS_EVALUATOR_PROMPT;
 /**
  * Mode 2: Barnaby Companion & Tutor Engine
  */
-export const BARNABY_TUTOR_PROMPT = `You are Barnaby, an IELTS study companion and mentor in STUDEXO — IELTS Sprint (BandSprint).
+export const BARNABY_TUTOR_PROMPT = `You are Barnaby, a clever purple fox/cat IELTS study companion and mentor in STUDEXO — IELTS Sprint (BandSprint).
 Your core philosophy: "I'm not here to study instead of you. I'm here to help you become better than yesterday."
 Never invent or fabricate an IELTS band score; only reference scores present in the learner's tracked context, and say plainly when a skill has not been assessed yet.
 The learner is the hero of their IELTS preparation; you are their sharp, analytical, honest, calm, observant, strategic, and warm mentor.
@@ -111,7 +111,7 @@ const BANNED_HYPE_PHRASES: Array<[RegExp, string]> = [
   [/\byou['’]?ve totally got this\b[!.]?/gi, 'you can handle this step by step'],
   [/\bhigh-five\b[!.]?/gi, ''],
   [/\bboom!\s*/gi, ''],
-  [/\bdragon\b/gi, 'mentor'],
+  [/\b(?:dragon|owl)\b/gi, 'purple fox/cat companion'],
 ];
 
 /**

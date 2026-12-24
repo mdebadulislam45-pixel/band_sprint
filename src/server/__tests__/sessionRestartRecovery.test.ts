@@ -61,6 +61,21 @@ test('signed session survives store wipe via cookie AND Bearer (restart-proof)',
   } finally { cleanup(user.id); }
 });
 
+test('partial wipe (session record survives, user record gone) still rehydrates from signed claims', () => {
+  const user = mkUser('usr_partial_wipe');
+  try {
+    serverDb.saveUser(user);
+    const { token, claims } = issueSignedSessionToken(user);
+    serverDb.recordSessionToken(token, user.id, claims.exp);
+    // Only the user record is lost; the session record remains. This used
+    // to `continue` past signed-claims rehydration and 401 a signed-in user.
+    delete serverDb.data.users[user.id];
+    const auth = extractAuthUser(req({ cookie: `bandsprint_session=${token}` }));
+    assert.equal(auth?.user.id, user.id);
+    assert.equal(auth?.user.email, user.email);
+  } finally { cleanup(user.id); }
+});
+
 test('tampered, expired and revoked signed tokens are rejected after wipe', () => {
   const user = mkUser('usr_restart_reject');
   try {

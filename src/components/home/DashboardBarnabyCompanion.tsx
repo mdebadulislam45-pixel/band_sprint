@@ -14,9 +14,9 @@ import {
 } from '../../services/barnabyCompanionStore';
 import {
   BARNABY_STATE_META,
-  BarnabyDragonAvatar,
+  BarnabyAvatar,
   mapBarnabyMoodToAvatarState
-} from '../common/BarnabyDragonAvatar';
+} from '../common/BarnabyAvatar';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import {
@@ -239,13 +239,13 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
       className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-6 overflow-visible"
     >
       <div className="flex flex-col sm:flex-row items-center sm:items-center gap-5 sm:gap-7">
-        {/* Left Stage: Unclipped Full-Body 2.5D Dragon Companion */}
+        {/* Left Stage: Unclipped Full-Body Purple Fox/Cat Companion */}
         <div className="relative flex flex-col items-center justify-center shrink-0 overflow-visible">
           <button
             type="button"
             onClick={handlePet}
             title="Tap Barnaby to say hello (+5 Bond XP)"
-            aria-label={`Barnaby the blue dragon — ${stateMeta.ariaStatus}. Tap to pet.`}
+            aria-label={`Barnaby the purple fox/cat — ${stateMeta.ariaStatus}. Tap to pet.`}
             className="group relative flex items-center justify-center p-2 overflow-visible cursor-pointer rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.98]"
           >
             {/* Soft radial floor spotlight (open & seamless, no inner box frame) */}
@@ -253,7 +253,7 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_54%,rgba(19,78,65,0.06),transparent_70%)] dark:bg-[radial-gradient(circle_at_50%_54%,rgba(31,138,112,0.12),transparent_70%)]"
             />
-            <BarnabyDragonAvatar
+            <BarnabyAvatar
               variant="full"
               state={avatarState}
               isSpeaking={isAudioSpeaking}
