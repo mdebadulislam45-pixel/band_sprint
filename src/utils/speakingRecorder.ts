@@ -21,6 +21,7 @@
  * denied vs no device vs device busy vs unsupported/insecure).
  */
 import { MIN_RECORDED_AUDIO_BYTES } from './speakingAudioEvidence';
+import { MAX_RECORDING_MS, micStreamConstraints } from './micCapture';
 
 /**
  * Mime candidates in preference order. Only containers the Prompt 10
@@ -261,6 +262,13 @@ export class SpeakingRecorder {
   private generation = 0;
   private activeCapture: ActiveCapture | null = null;
   private _lastError: SpeakingMicError | null = null;
+  private durationCapTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly maxDurationMs: number;
+
+  constructor(opts?: { maxDurationMs?: number }) {
+    this.maxDurationMs =
+      opts?.maxDurationMs && opts.maxDurationMs > 0 ? opts.maxDurationMs : MAX_RECORDING_MS;
+  }
 
   get isRecording(): boolean {
     return Boolean(this.recorder && this.recorder.state !== 'inactive');
@@ -317,7 +325,7 @@ export class SpeakingRecorder {
     this.startPromise = (async (): Promise<boolean> => {
       let stream: MediaStream | null = null;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
         if (generation !== this.generation) {
           // stop()/discard() landed while the permission prompt was open:
           // release the just-granted microphone instead of leaking it.
@@ -358,6 +366,15 @@ export class SpeakingRecorder {
           }
         });
         recorder.start(250);
+        // Duration cap: a forgotten recording must not run (and hold the
+        // mic) forever. Auto-stop finalises the capture like stop().
+        if (this.durationCapTimer) clearTimeout(this.durationCapTimer);
+        this.durationCapTimer = setTimeout(() => {
+          this.durationCapTimer = null;
+          if (this.recorder === recorder && recorder.state !== 'inactive') {
+            void this.stop();
+          }
+        }, this.maxDurationMs);
         return true;
       } catch (err) {
         this._lastError = mapSpeakingMicError(err, {
@@ -394,6 +411,7 @@ export class SpeakingRecorder {
    * while start() still waits on permission cancels that start.
    */
   stop(): Promise<Blob | null> {
+    if (this.durationCapTimer) { clearTimeout(this.durationCapTimer); this.durationCapTimer = null; }
     if (this.stopPromise) return this.stopPromise;
     if (this.starting) {
       this.generation += 1;
@@ -451,6 +469,7 @@ export class SpeakingRecorder {
 
   /** Stop and drop any capture (retake, skip, exit, unmount). */
   discard(): void {
+    if (this.durationCapTimer) { clearTimeout(this.durationCapTimer); this.durationCapTimer = null; }
     this.generation += 1;
     const recorder = this.recorder;
     this.recorder = null;

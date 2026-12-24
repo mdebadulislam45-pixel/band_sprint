@@ -165,7 +165,7 @@ describe('Phase D — empty/too-short rejection (pure)', () => {
     const oversize = new Blob([new Uint8Array(MAX_RECORDED_AUDIO_BYTES + 1)]);
     assert.equal(await audioBlobToEvidence(oversize), null);
 
-    const mp4 = new Uint8Array(4096);
+    const mp4 = Uint8Array.from({ length: 16384 }, (_, i) => (i * 37 + ((i >> 3) * 11)) % 256);
     mp4.set([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70], 0); // ftyp
     const unlabelled = await audioBlobToEvidence(new Blob([mp4]));
     assert.ok(unlabelled);
@@ -205,7 +205,7 @@ class FakeMediaRecorder {
   }
   start() {
     this.state = 'recording';
-    const bytes = new Uint8Array(4096);
+    const bytes = Uint8Array.from({ length: 16384 }, (_, i) => (i * 37 + ((i >> 3) * 11)) % 256);
     if (this.mimeType.includes('mp4')) {
       bytes.set([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70], 0);
     } else {
@@ -390,7 +390,7 @@ describe('Phase D — wiring contracts (source)', () => {
   it('recognition service: no stale evidence, no fatal restart loop', () => {
     const src = read('src/services/SpeechRecognitionService.ts');
     assert.match(src, /fatalRecognitionError/);
-    assert.match(src, /consecutiveRestarts < 10/);
+    assert.match(src, /RecognitionRestartGuard/); // bounded restart with backoff, no unbounded loop
     assert.match(src, /sessionGeneration/);
     // Stale-blob reset happens at session start, before permission resolves.
     assert.match(src, /No stale evidence may survive into this session/);

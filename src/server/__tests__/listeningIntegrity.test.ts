@@ -63,6 +63,22 @@ function ensureLocalStorageShim() {
   }
 }
 
+
+// VOICE WAVE3: synthesis is POST /api/tts; inject a fake studio response.
+const ttsPostBodies: any[] = [];
+audioService.setFetchForTesting((async (url: any, init: any) => {
+  ttsPostBodies.push({ url: String(url), method: init?.method, body: JSON.parse(init?.body || '{}') });
+  return new Response(new Uint8Array(1024).fill(7), {
+    status: 200,
+    headers: {
+      'Content-Type': 'audio/mpeg',
+      'x-actual-voice': 'en-GB-RyanNeural',
+      'x-audio-provider': 'edge-neural',
+      'x-fallback-status': 'primary'
+    }
+  });
+}) as typeof fetch);
+
 function runListeningIntegrityTests() {
   ensureLocalStorageShim();
   console.log('=== Running BandSprint Phase 5B & 5B.2 Listening Integrity Regression Suite ===\n');
@@ -1110,10 +1126,17 @@ async function runPhase3ListeningPlaybackRegressionTests() {
   assert.deepEqual(startedLines, [0, 1, 2], 'All 3 Part 1 lines must play sequentially in order');
   assert.equal(mockAudioNormal.playCalls, 3, 'audio.play() must be called once for each of the 3 Part 1 lines');
   assert.ok(
-    mockAudioNormal.srcAssignedUrls[0].startsWith('/api/tts/stream?') &&
-      mockAudioNormal.srcAssignedUrls[0].includes('examId=test_part1_verify') &&
-      mockAudioNormal.srcAssignedUrls[0].includes('speed=1'),
-    `Part 1 must load expected /api/tts/stream URL with speed=1, got: ${mockAudioNormal.srcAssignedUrls[0]}`
+    mockAudioNormal.srcAssignedUrls[0].startsWith('blob:') &&
+      !mockAudioNormal.srcAssignedUrls[0].includes('Part 1'),
+    `Part 1 must load a blob URL with no utterance text, got: ${mockAudioNormal.srcAssignedUrls[0]}`
+  );
+  assert.ok(
+    ttsPostBodies.some(
+      (r) => r.method === 'POST' && r.url.endsWith('/api/tts') &&
+        r.body.examId === 'test_part1_verify' && Number(r.body.speed) === 1 &&
+        typeof r.body.text === 'string' && r.body.text.includes('Part 1')
+    ),
+    'Part 1 synthesis must POST text/examId/speed in the body, never a GET URL'
   );
   assert.equal(mockAudioNormal.playbackRate, 1.0, 'playbackRate must remain 1.0');
   assert.equal(mockAudioNormal.defaultPlaybackRate, 1.0, 'defaultPlaybackRate must remain 1.0');
@@ -1486,26 +1509,29 @@ async function runPhase3ListeningPlaybackRegressionTests() {
     'PASS [8.9 / Gate 2.6, 2.7 & 2.8]: Mid-playlist error recovery resumes at exact interrupted line without replaying completed lines, and post-completion resume() is a strict no-op.'
   );
 
-  // Test 8.10: Verify v24 audio-clarity stream URL parameters (v=v24, speed=1, speakerId, gender, profile)
-  const streamUrlMale = audioService.buildStreamUrl(
+  // Test 8.10: Verify POST synthesis request parameters (contentVersion, speed, speakerId, gender, profile)
+  const streamUrlMale = audioService.buildTtsRequest(
     'Good morning, University Accommodation Office. How can I help you today?',
     'speaker_04',
     'male',
     1.0,
     { examId: 'clarity_verify_01', deliveryProfile: 'polite_enquiry' }
   );
-  const streamUrlFemale = audioService.buildStreamUrl(
+  const streamUrlFemale = audioService.buildTtsRequest(
     'Hello, I would like to enquire about the halls of residence.',
     'speaker_05',
     'female',
     1.0,
     { examId: 'clarity_verify_01', deliveryProfile: 'curious_question' }
   );
-  assert.ok(streamUrlMale.includes('v=v24'), `Expected v=v24 in male stream URL, got ${streamUrlMale}`);
-  assert.ok(streamUrlMale.includes('speed=1'), `Expected speed=1 in male stream URL, got ${streamUrlMale}`);
-  assert.ok(streamUrlMale.includes('speakerId=speaker_04') && streamUrlMale.includes('gender=male'), 'Expected speaker_04 and gender=male');
-  assert.ok(streamUrlFemale.includes('speakerId=speaker_05') && streamUrlFemale.includes('gender=female'), 'Expected speaker_05 and gender=female');
-  console.log('PASS [8.10]: v24 audio-clarity stream URL parameters (v=v24, speed=1, speakerId, gender, profile) verified.');
+  assert.equal(streamUrlMale.contentVersion, 'v24');
+  assert.equal(streamUrlMale.speed, 1);
+  assert.equal(streamUrlMale.speakerId, 'speaker_04');
+  assert.equal(streamUrlMale.gender, 'male');
+  assert.equal(streamUrlMale.examId, 'clarity_verify_01');
+  assert.equal(streamUrlFemale.speakerId, 'speaker_05');
+  assert.equal(streamUrlFemale.gender, 'female');
+  console.log('PASS [8.10]: POST synthesis request parameters (contentVersion, speed, speakerId, gender, profile) verified.');
 
   await runPhase4TurnTakingRealismTests();
 

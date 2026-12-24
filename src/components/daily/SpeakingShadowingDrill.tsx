@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { micStreamConstraints } from '../../utils/micCapture';
 import {
   AudioWaveform,
   BookmarkPlus,
@@ -271,7 +272,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
     // Real audio recording for playback + Gemini multimodal acoustic pronunciation audit
     try {
       if (micSupported) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
         const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
           ? 'audio/webm;codecs=opus'
           : MediaRecorder.isTypeSupported('audio/webm')

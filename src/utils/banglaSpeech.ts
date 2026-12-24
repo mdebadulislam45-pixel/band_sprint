@@ -1,10 +1,45 @@
 /**
- * Studio-grade bilingual speech helper for English (en-GB) and Bangla (bn-BD).
- * Primary: Server-side cached Neural TTS (/api/tts/stream with bn-BD-NabanitaNeural / bn-BD-PradeepNeural & en-GB-SoniaNeural).
- * Fallback: Client-side Web Speech API with voice-ready waiting and Bengali danda chunking when offline or unavailable.
+ * Studio-grade bilingual speech helper for English and Bangla (bn-BD).
+ *
+ * VOICE WAVE3:
+ * - One preferred gender from the canonical voice preference (Bangla
+ *   toggle and profile settings are the same switch).
+ * - Synthesis is POST (text in body, never a GET URL) with timeout/abort.
+ * - Playback is arbitrated: Bangla/practice speech never overlaps or
+ *   stops exam audio, and examiner speech preempts it.
+ * - 401 surfaces the sign-in prompt once and uses the labelled device
+ *   voice; the same request is never retried.
+ * - Degraded fallback audio is excluded from persistent cache and
+ *   expires quickly in memory; persistent entries carry a TTL stamp.
  */
 
-import { getPreferredVoiceGender } from '../config/voiceConfig';
+import {
+  getPreferredAccent,
+  getPreferredStudioSpeakerId,
+  getPreferredVoiceGender,
+  setPreferredVoiceGender
+} from '../config/voiceConfig';
+import {
+  acquirePlayback,
+  getActivePlaybackOwner,
+  stopPlaybackOwner,
+  type PlaybackLease,
+  type PlaybackOwner
+} from '../services/playbackArbiter';
+import {
+  LEGACY_OFFLINE_AUDIO_CACHE_NAMES,
+  OFFLINE_AUDIO_CACHE_NAME,
+  buildTtsCacheKey,
+  buildTtsPersistentCacheUrl,
+  fetchTtsAudio,
+  isReadableCachedAudioClip,
+  isDegradedTtsHeaders,
+  isTtsAuthRequiredError,
+  isTtsCacheEntryFresh,
+  promptSignInForTts,
+  type TtsSynthesisRequest
+} from '../services/ttsClient';
+import { audioService } from '../services/audioService';
 
 export type SpeechPlaybackMode = 'english' | 'bangla' | 'fallback' | 'unsupported';
 export type BanglaVoiceGender = 'female' | 'male';
@@ -17,30 +52,86 @@ export interface BanglaSpeakOptions {
   onEnd?: () => void;
 }
 
-const BANGLA_VOICE_STORAGE_KEY = 'bandsprint_bangla_voice_gender_v2';
-const LEGACY_BANGLA_VOICE_STORAGE_KEY = 'bandsprint_bangla_voice_gender';
-const clientAudioCache = new Map<string, string>();
+interface ClientCacheEntry {
+  url: string;
+  storedAt: number;
+  degraded: boolean;
+}
+
+const clientAudioCache = new Map<string, ClientCacheEntry>();
 let activeHtmlAudio: HTMLAudioElement | null = null;
 let browserSpeechToken = 0;
+let activeLease: PlaybackLease | null = null;
+let activeAbort: AbortController | null = null;
 
 export function getPreferredBanglaVoiceGender(): BanglaVoiceGender {
-  if (typeof window === 'undefined') return 'male';
-  try {
-    const stored = window.localStorage.getItem(BANGLA_VOICE_STORAGE_KEY);
-    if (stored === 'male' || stored === 'female') return stored;
-    return getPreferredVoiceGender();
-  } catch {
-    return 'male';
+  return getPreferredVoiceGender();
+}
+
+/** Same switch as profile voice gender — one gender everywhere. */
+export function setPreferredBanglaVoiceGender(gender: BanglaVoiceGender): void {
+  setPreferredVoiceGender(gender);
+}
+
+function stopLocalPlayback(): void {
+  browserSpeechToken += 1;
+  if (activeAbort) {
+    try { activeAbort.abort(); } catch {}
+    activeAbort = null;
+  }
+  if (activeHtmlAudio) {
+    try {
+      activeHtmlAudio.onplay = null;
+      activeHtmlAudio.onended = null;
+      activeHtmlAudio.onerror = null;
+      activeHtmlAudio.pause();
+      activeHtmlAudio.currentTime = 0;
+    } catch {}
+    activeHtmlAudio = null;
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {}
   }
 }
 
-export function setPreferredBanglaVoiceGender(gender: BanglaVoiceGender): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(BANGLA_VOICE_STORAGE_KEY, gender);
-    window.localStorage.setItem(LEGACY_BANGLA_VOICE_STORAGE_KEY, gender);
-    window.dispatchEvent(new CustomEvent('bandsprint_bangla_voice_changed', { detail: { gender } }));
-  } catch {}
+/**
+ * Owner-scoped stop: stops Bangla/practice speech only when it owns
+ * playback. Never kills exam audio.
+ */
+export function stopAllSpeech(owner: PlaybackOwner = 'bangla'): void {
+  const active = getActivePlaybackOwner();
+  if (active && active !== owner && active !== 'practice' && active !== 'device') {
+    return;
+  }
+  if (activeLease && (activeLease.owner === owner || activeLease.owner === 'practice')) {
+    const lease = activeLease;
+    activeLease = null;
+    stopLocalPlayback();
+    lease.release();
+    return;
+  }
+  if (active) {
+    stopPlaybackOwner(active);
+  }
+}
+
+function acquireSpeechLease(owner: PlaybackOwner): PlaybackLease | null {
+  const lease = acquirePlayback(owner, () => {
+    if (activeLease === lease) {
+      activeLease = null;
+      stopLocalPlayback();
+    }
+  });
+  if (lease) activeLease = lease;
+  return lease;
+}
+
+function releaseSpeechLease(lease: PlaybackLease | null): void {
+  if (!lease) return;
+  if (activeLease === lease) activeLease = null;
+  lease.release();
 }
 
 export function normalizeBanglaForSpeech(rawText: string): string {
@@ -84,26 +175,6 @@ function splitBanglaChunks(text: string, maxLen = 190): string[] {
   }
   if (buf) chunks.push(buf);
   return chunks.length > 0 ? chunks : [trimmed];
-}
-
-function stopHtmlAudioOnly(): void {
-  if (activeHtmlAudio) {
-    try {
-      activeHtmlAudio.pause();
-      activeHtmlAudio.currentTime = 0;
-    } catch {}
-    activeHtmlAudio = null;
-  }
-}
-
-export function stopAllSpeech(): void {
-  browserSpeechToken += 1;
-  stopHtmlAudioOnly();
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {}
-  }
 }
 
 function pickVoice(voices: SpeechSynthesisVoice[], langPrefixes: string[]): SpeechSynthesisVoice | null {
@@ -192,39 +263,66 @@ async function waitForVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
-function speakWithBrowserEnglish(text: string, rate = 0.94): SpeechPlaybackMode {
+function speakWithBrowserEnglish(
+  text: string,
+  rate: number,
+  lease: PlaybackLease,
+  callbacks?: { onStart?: () => void; onEnd?: () => void },
+  label?: string
+): SpeechPlaybackMode {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) {
+    releaseSpeechLease(lease);
+    callbacks?.onEnd?.();
     return 'unsupported';
   }
   try {
-    window.speechSynthesis.cancel();
+    const gender = getPreferredVoiceGender();
     const utter = new SpeechSynthesisUtterance(text.trim());
     const voices = window.speechSynthesis.getVoices();
     const gbVoice = pickVoice(voices, ['en-GB', 'en-AU', 'en-US']);
     if (gbVoice) utter.voice = gbVoice;
     utter.lang = gbVoice?.lang || 'en-GB';
     utter.rate = rate;
+    utter.pitch = gender === 'male' ? 0.96 : 1.02;
+    audioService.noteDeviceVoicePlayback(
+      label || 'Device voice — sign in for studio voices',
+      text.trim(),
+      true
+    );
+    utter.onstart = () => callbacks?.onStart?.();
+    utter.onend = () => {
+      releaseSpeechLease(lease);
+      callbacks?.onEnd?.();
+    };
+    utter.onerror = () => {
+      releaseSpeechLease(lease);
+      callbacks?.onEnd?.();
+    };
     window.speechSynthesis.speak(utter);
     return 'english';
   } catch {
+    releaseSpeechLease(lease);
+    callbacks?.onEnd?.();
     return 'unsupported';
   }
 }
 
 async function speakWithBrowserBangla(
   banglaText: string,
-  englishPhoneticFallback?: string,
-  options?: BanglaSpeakOptions
+  englishPhoneticFallback: string | undefined,
+  options: BanglaSpeakOptions | undefined,
+  lease: PlaybackLease,
+  label?: string
 ): Promise<SpeechPlaybackMode> {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    releaseSpeechLease(lease);
     options?.onEnd?.();
     return 'unsupported';
   }
   const token = ++browserSpeechToken;
   try {
-    window.speechSynthesis.cancel();
     const voices = await waitForVoices();
-    if (token !== browserSpeechToken) return 'bangla';
+    if (token !== browserSpeechToken || !lease.isCurrent()) return 'bangla';
 
     const preferredGender = options?.speaker || getPreferredBanglaVoiceGender();
     const { voice: bnVoice, isExplicitMaleMatch } = pickBestBanglaVoice(voices, preferredGender);
@@ -232,10 +330,17 @@ async function speakWithBrowserBangla(
     if (bnVoice || !englishPhoneticFallback) {
       const normalized = normalizeBanglaForSpeech(banglaText);
       const chunks = splitBanglaChunks(normalized, 190);
+      audioService.noteDeviceVoicePlayback(
+        label || 'Device voice — sign in for studio voices',
+        normalized,
+        true
+      );
       options?.onStart?.();
 
       const speakChunkAt = (index: number) => {
-        if (token !== browserSpeechToken || index >= chunks.length) {
+        if (token !== browserSpeechToken || !lease.isCurrent()) return;
+        if (index >= chunks.length) {
+          releaseSpeechLease(lease);
           options?.onEnd?.();
           return;
         }
@@ -244,14 +349,9 @@ async function speakWithBrowserBangla(
         utter.lang = bnVoice?.lang || 'bn-BD';
         utter.rate = options?.speed ?? 0.94;
         utter.pitch = preferredGender === 'male' ? (isExplicitMaleMatch ? 0.94 : 0.78) : 1.03;
-        utter.onend = () => {
-          if (index + 1 < chunks.length) {
-            speakChunkAt(index + 1);
-          } else {
-            options?.onEnd?.();
-          }
-        };
+        utter.onend = () => speakChunkAt(index + 1);
         utter.onerror = () => {
+          releaseSpeechLease(lease);
           options?.onEnd?.();
         };
         window.speechSynthesis.speak(utter);
@@ -267,45 +367,58 @@ async function speakWithBrowserBangla(
     utter.lang = gbVoice?.lang || 'en-GB';
     utter.rate = 0.92;
     utter.onstart = () => options?.onStart?.();
-    utter.onend = () => options?.onEnd?.();
-    utter.onerror = () => options?.onEnd?.();
+    utter.onend = () => {
+      releaseSpeechLease(lease);
+      options?.onEnd?.();
+    };
+    utter.onerror = () => {
+      releaseSpeechLease(lease);
+      options?.onEnd?.();
+    };
     window.speechSynthesis.speak(utter);
     return 'fallback';
   } catch {
+    releaseSpeechLease(lease);
     options?.onEnd?.();
     return 'unsupported';
   }
 }
 
-export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v2';
+export { OFFLINE_AUDIO_CACHE_NAME };
+const PERSISTENT_AUDIO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const CACHED_AT_HEADER = 'x-bandsprint-cached-at';
 
-export function buildTtsStreamUrl(
-  text: string,
-  speakerId: string,
-  accent: string,
-  speed: number,
-  gender?: BanglaVoiceGender
-): string {
-  const params = new URLSearchParams({
-    text: text.trim(),
-    speakerId,
-    accent,
-    speed: String(speed),
-    profile: accent === 'bn-BD' ? 'friendly_conversation' : 'pronunciation_model',
-    v: 'bn_v4'
-  });
-  if (gender) {
-    params.set('gender', gender);
-  }
-  return `/api/tts/stream?${params.toString()}`;
-}
-
-async function getBlobUrlFromPersistentCache(url: string): Promise<string | null> {
+async function openOfflineAudioCache(): Promise<Cache | null> {
   if (typeof window === 'undefined' || !('caches' in window)) return null;
   try {
-    const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
-    const matched = await cache.match(url);
+    // Legacy caches keyed entries by text-bearing GET URLs and may hold
+    // degraded audio: delete them rather than migrating entries.
+    for (const legacy of LEGACY_OFFLINE_AUDIO_CACHE_NAMES) {
+      await caches.delete(legacy).catch(() => false);
+    }
+    return await caches.open(OFFLINE_AUDIO_CACHE_NAME);
+  } catch {
+    return null;
+  }
+}
+
+async function getBlobUrlFromPersistentCache(request: TtsSynthesisRequest): Promise<string | null> {
+  const cache = await openOfflineAudioCache();
+  if (!cache) return null;
+  try {
+    const key = buildTtsPersistentCacheUrl(request);
+    const matched = await cache.match(key);
     if (!matched) return null;
+    // Header check + TTL: degraded or stale entries are evicted, never played.
+    if (isDegradedTtsHeaders(matched.headers)) {
+      await cache.delete(key).catch(() => false);
+      return null;
+    }
+    const cachedAt = Number(matched.headers.get(CACHED_AT_HEADER) || 0);
+    if (!cachedAt || Date.now() - cachedAt > PERSISTENT_AUDIO_TTL_MS) {
+      await cache.delete(key).catch(() => false);
+      return null;
+    }
     const blob = await matched.blob();
     if (!blob || blob.size < 256) return null;
     return URL.createObjectURL(blob);
@@ -314,75 +427,90 @@ async function getBlobUrlFromPersistentCache(url: string): Promise<string | null
   }
 }
 
-async function storeResponseInPersistentCache(url: string, res: Response): Promise<void> {
-  if (typeof window === 'undefined' || !('caches' in window)) return;
+async function storeBlobInPersistentCache(
+  request: TtsSynthesisRequest,
+  blob: Blob,
+  degraded: boolean
+): Promise<void> {
+  if (degraded) return; // degraded audio never enters persistent cache
+  const cache = await openOfflineAudioCache();
+  if (!cache) return;
   try {
-    const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
-    await cache.put(url, res);
+    const headers = new Headers({
+      'Content-Type': blob.type || 'audio/mpeg',
+      [CACHED_AT_HEADER]: String(Date.now())
+    });
+    await cache.put(
+      buildTtsPersistentCacheUrl(request),
+      new Response(blob, { status: 200, headers })
+    );
   } catch {}
 }
 
-async function playCachedNeuralStream(
-  text: string,
-  speakerId: string,
-  accent: string,
-  speed: number,
-  onFallback: () => void,
-  callbacks?: { onStart?: () => void; onEnd?: () => void; gender?: BanglaVoiceGender }
+function getClientCachedUrl(cacheKey: string): string | null {
+  const entry = clientAudioCache.get(cacheKey);
+  if (!entry) return null;
+  if (!isTtsCacheEntryFresh(entry.storedAt, entry.degraded)) {
+    try { URL.revokeObjectURL(entry.url); } catch {}
+    clientAudioCache.delete(cacheKey);
+    return null;
+  }
+  return entry.url;
+}
+
+function setClientCachedUrl(cacheKey: string, url: string, degraded: boolean): void {
+  if (clientAudioCache.size > 80) {
+    const firstKey = clientAudioCache.keys().next().value;
+    if (firstKey) {
+      const old = clientAudioCache.get(firstKey);
+      if (old) {
+        try { URL.revokeObjectURL(old.url); } catch {}
+      }
+      clientAudioCache.delete(firstKey);
+    }
+  }
+  clientAudioCache.set(cacheKey, { url, storedAt: Date.now(), degraded });
+}
+
+async function playSynthesized(
+  request: TtsSynthesisRequest,
+  lease: PlaybackLease,
+  onFallback: (label?: string) => void,
+  callbacks?: { onStart?: () => void; onEnd?: () => void }
 ): Promise<void> {
   if (typeof window === 'undefined' || typeof Audio === 'undefined') {
     onFallback();
     return;
   }
-  const trimmed = text.trim();
-  if (!trimmed) return;
-
-  const cacheKey = `${speakerId}::${callbacks?.gender || 'auto'}::${accent}::${speed.toFixed(2)}::${trimmed}`;
-  const streamUrl = buildTtsStreamUrl(trimmed, speakerId, accent, speed, callbacks?.gender);
-
+  const cacheKey = buildTtsCacheKey(request);
   try {
-    let playUrl = clientAudioCache.get(cacheKey);
+    let playUrl = getClientCachedUrl(cacheKey);
     if (!playUrl) {
-      const persistedUrl = await getBlobUrlFromPersistentCache(streamUrl);
-      if (persistedUrl) {
-        playUrl = persistedUrl;
+      playUrl = await getBlobUrlFromPersistentCache(request);
+      if (!lease.isCurrent()) return;
+      if (playUrl) {
+        setClientCachedUrl(cacheKey, playUrl, false);
       } else {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-          onFallback();
+          onFallback('Device voice (offline) — sign in for studio voices when back online');
           return;
         }
-        const res = await fetch(streamUrl);
-        if (!res.ok) {
-          throw new Error(`TTS HTTP ${res.status}`);
-        }
-        const resForCache = res.clone();
-        const blob = await res.blob();
-        if (!blob || blob.size < 256) {
-          throw new Error('Empty neural audio blob');
-        }
-        void storeResponseInPersistentCache(streamUrl, resForCache);
-        playUrl = URL.createObjectURL(blob);
+        activeAbort = new AbortController();
+        const result = await fetchTtsAudio(request, { signal: activeAbort.signal });
+        if (!lease.isCurrent()) return;
+        playUrl = URL.createObjectURL(result.blob);
+        setClientCachedUrl(cacheKey, playUrl, result.degraded);
+        void storeBlobInPersistentCache(request, result.blob, result.degraded);
       }
-
-      if (clientAudioCache.size > 80) {
-        const firstKey = clientAudioCache.keys().next().value;
-        if (firstKey) {
-          const oldUrl = clientAudioCache.get(firstKey);
-          if (oldUrl) URL.revokeObjectURL(oldUrl);
-          clientAudioCache.delete(firstKey);
-        }
-      }
-      clientAudioCache.set(cacheKey, playUrl);
     }
+    if (!lease.isCurrent()) return;
 
-    stopAllSpeech();
     const audio = new Audio(playUrl);
     activeHtmlAudio = audio;
-    audio.onplay = () => {
-      callbacks?.onStart?.();
-    };
+    audio.onplay = () => callbacks?.onStart?.();
     audio.onended = () => {
       if (activeHtmlAudio === audio) activeHtmlAudio = null;
+      releaseSpeechLease(lease);
       callbacks?.onEnd?.();
     };
     audio.onerror = () => {
@@ -390,17 +518,31 @@ async function playCachedNeuralStream(
       onFallback();
     };
     await audio.play();
-  } catch {
+  } catch (err) {
+    if (!lease.isCurrent()) return;
+    if (isTtsAuthRequiredError(err)) {
+      promptSignInForTts(lease.owner);
+      onFallback('Sign in for studio voices — using your device voice for now.');
+      return;
+    }
     onFallback();
   }
 }
 
 export async function countOfflineAudioPackClips(): Promise<number> {
-  if (typeof window === 'undefined' || !('caches' in window)) return 0;
+  const cache = await openOfflineAudioCache();
+  if (!cache) return 0;
   try {
-    const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
-    const keys = await cache.keys();
-    return keys.length;
+    let readable = 0;
+    for (const key of await cache.keys()) {
+      const hit = await cache.match(key);
+      if (await isReadableCachedAudioClip(hit)) {
+        readable += 1;
+      } else {
+        await cache.delete(key).catch(() => false);
+      }
+    }
+    return readable;
   } catch {
     return 0;
   }
@@ -409,75 +551,82 @@ export async function countOfflineAudioPackClips(): Promise<number> {
 export async function precacheDailyAudioPack(
   items: Array<{ english?: string; bangla?: string }>,
   onProgress?: (done: number, total: number) => void
-): Promise<{ cached: number; total: number }> {
-  if (typeof window === 'undefined' || !('caches' in window)) {
-    return { cached: 0, total: 0 };
-  }
-  const urls: string[] = [];
+): Promise<{ cached: number; total: number; authRequired?: boolean }> {
+  const cache = await openOfflineAudioCache();
+  if (!cache) return { cached: 0, total: 0 };
+
+  const gender = getPreferredVoiceGender();
+  const englishSpeakerId = getPreferredStudioSpeakerId();
+  const englishAccent = getPreferredAccent();
+  const banglaSpeakerId = gender === 'male' ? 'speaker_bn_m' : 'speaker_bn_f';
+
+  const requests: TtsSynthesisRequest[] = [];
   const seen = new Set<string>();
-  const preferredBanglaGender = getPreferredBanglaVoiceGender();
-  const preferredBanglaSpeakerId =
-    preferredBanglaGender === 'male' ? 'speaker_bn_m' : 'speaker_bn_f';
+  const addRequest = (request: TtsSynthesisRequest) => {
+    const key = buildTtsCacheKey(request);
+    if (seen.has(key)) return;
+    seen.add(key);
+    requests.push(request);
+  };
 
   for (const item of items) {
-    if (item.english && item.english.trim()) {
-      const u = buildTtsStreamUrl(item.english.trim(), 'speaker_05', 'en-GB', 0.94);
-      if (!seen.has(u)) {
-        seen.add(u);
-        urls.push(u);
-      }
+    if (item.english?.trim()) {
+      addRequest({
+        text: item.english.trim(),
+        speakerId: englishSpeakerId,
+        gender,
+        accent: englishAccent,
+        speed: 0.94,
+        deliveryProfile: 'pronunciation_model',
+        contentVersion: 'bn_v4'
+      });
     }
-    if (item.bangla && item.bangla.trim()) {
-      const normalizedBn = normalizeBanglaForSpeech(item.bangla);
-      const u = buildTtsStreamUrl(
-        normalizedBn,
-        preferredBanglaSpeakerId,
-        'bn-BD',
-        0.95,
-        preferredBanglaGender
-      );
-      if (!seen.has(u)) {
-        seen.add(u);
-        urls.push(u);
-      }
+    if (item.bangla?.trim()) {
+      addRequest({
+        text: normalizeBanglaForSpeech(item.bangla),
+        speakerId: banglaSpeakerId,
+        gender,
+        accent: 'bn-BD',
+        speed: 0.95,
+        deliveryProfile: 'friendly_conversation',
+        contentVersion: 'bn_v4'
+      });
     }
-    if (urls.length >= 60) break;
+    if (requests.length >= 60) break;
   }
 
-  const total = urls.length;
+  const total = requests.length;
   if (total === 0) return { cached: 0, total: 0 };
-
-  let cache: Cache;
-  try {
-    cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
-  } catch {
-    return { cached: 0, total };
-  }
 
   let done = 0;
   let cachedCount = 0;
+  let authRequired = false;
   onProgress?.(0, total);
 
-  for (let i = 0; i < urls.length; i += 4) {
-    const batch = urls.slice(i, i + 4);
+  for (let i = 0; i < requests.length && !authRequired; i += 4) {
+    const batch = requests.slice(i, i + 4);
     await Promise.all(
-      batch.map(async (url) => {
+      batch.map(async (request) => {
         try {
-          const existing = await cache.match(url);
+          const existing = await getBlobUrlFromPersistentCache(request);
           if (existing) {
+            try { URL.revokeObjectURL(existing); } catch {}
             cachedCount += 1;
-          } else {
-            const res = await fetch(url);
-            if (res.ok) {
-              const contentType = res.headers.get('content-type') || '';
-              if (contentType.includes('audio') || contentType.includes('octet-stream') || contentType === '') {
-                await cache.put(url, res);
-                cachedCount += 1;
-              }
-            }
+            return;
           }
-        } catch {
-          // Ignore individual failures cleanly so offline pack completes cleanly
+          const result = await fetchTtsAudio(request);
+          if (result.degraded) {
+            // Header check: degraded clips are not stored offline.
+            return;
+          }
+          await storeBlobInPersistentCache(request, result.blob, false);
+          cachedCount += 1;
+        } catch (err) {
+          if (isTtsAuthRequiredError(err)) {
+            // Stop the whole pack: no per-item retry / prompt spam.
+            authRequired = true;
+            promptSignInForTts('practice');
+          }
         } finally {
           done += 1;
           onProgress?.(done, total);
@@ -486,17 +635,27 @@ export async function precacheDailyAudioPack(
     );
   }
 
-  return { cached: cachedCount, total };
+  return { cached: cachedCount, total, authRequired };
 }
 
 export function speakEnglishTerm(text: string, rate = 0.94): SpeechPlaybackMode {
   const trimmed = text.trim();
   if (!trimmed) return 'unsupported';
-  stopAllSpeech();
+  const lease = acquireSpeechLease('practice');
+  if (!lease) return 'unsupported';
 
-  // Instant neural British RP audio with seamless persistent cache & browser Web Speech fallback
-  void playCachedNeuralStream(trimmed, 'speaker_05', 'en-GB', rate, () => {
-    speakWithBrowserEnglish(trimmed, rate);
+  // Settings apply: preferred studio speaker/accent/gender, not a fixed voice.
+  const request: TtsSynthesisRequest = {
+    text: trimmed,
+    speakerId: getPreferredStudioSpeakerId(),
+    gender: getPreferredVoiceGender(),
+    accent: getPreferredAccent(),
+    speed: rate,
+    deliveryProfile: 'pronunciation_model',
+    contentVersion: 'bn_v4'
+  };
+  void playSynthesized(request, lease, (label) => {
+    speakWithBrowserEnglish(trimmed, rate, lease, undefined, label);
   });
   return 'english';
 }
@@ -513,22 +672,29 @@ export function speakBanglaCue(
 
   const normalized = normalizeBanglaForSpeech(banglaText);
   if (!normalized) return 'unsupported';
-  stopAllSpeech();
+  const lease = acquireSpeechLease('bangla');
+  if (!lease) {
+    opts.onEnd?.();
+    return 'unsupported';
+  }
 
   const gender = opts.speaker || getPreferredBanglaVoiceGender();
-  const speakerId = gender === 'male' ? 'speaker_bn_m' : 'speaker_bn_f';
-  const speed = opts.speed ?? 0.95;
-
-  // Studio-quality Bangladeshi Bengali (bn-BD-PradeepNeural / bn-BD-NabanitaNeural) with persistent cache & fallback
-  void playCachedNeuralStream(
-    normalized,
-    speakerId,
-    'bn-BD',
-    speed,
-    () => {
-      void speakWithBrowserBangla(normalized, opts.englishFallback, { ...opts, speaker: gender });
+  const request: TtsSynthesisRequest = {
+    text: normalized,
+    speakerId: gender === 'male' ? 'speaker_bn_m' : 'speaker_bn_f',
+    gender,
+    accent: 'bn-BD',
+    speed: opts.speed ?? 0.95,
+    deliveryProfile: 'friendly_conversation',
+    contentVersion: 'bn_v4'
+  };
+  void playSynthesized(
+    request,
+    lease,
+    (label) => {
+      void speakWithBrowserBangla(normalized, opts.englishFallback, { ...opts, speaker: gender }, lease, label);
     },
-    { onStart: opts.onStart, onEnd: opts.onEnd, gender }
+    { onStart: opts.onStart, onEnd: opts.onEnd }
   );
   return 'bangla';
 }

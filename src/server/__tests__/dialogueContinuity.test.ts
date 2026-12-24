@@ -98,6 +98,22 @@ function createMockAudioElement(options: {
   return mock;
 }
 
+
+// VOICE WAVE3: synthesis is POST /api/tts; inject a fake studio response.
+const ttsPostBodies: any[] = [];
+audioService.setFetchForTesting((async (url: any, init: any) => {
+  ttsPostBodies.push({ url: String(url), method: init?.method, body: JSON.parse(init?.body || '{}') });
+  return new Response(new Uint8Array(1024).fill(7), {
+    status: 200,
+    headers: {
+      'Content-Type': 'audio/mpeg',
+      'x-actual-voice': 'en-GB-RyanNeural',
+      'x-audio-provider': 'edge-neural',
+      'x-fallback-status': 'primary'
+    }
+  });
+}) as typeof fetch);
+
 async function runContinuitySuite() {
   console.log('=== RUNNING STAGE D1 DIALOGUE CONTINUITY REGRESSION SUITE ===\n');
 
@@ -474,9 +490,10 @@ async function runContinuitySuite() {
       onComplete: () => { unmountCompleted = true; }
     });
 
-    // Simulate component unmount via audioManager.killAllAudio()
+    // Simulate exam component unmount: explicit force teardown
+    // (default killAllAudio is owner-scoped and cannot kill exam audio).
     await new Promise((r) => setTimeout(r, 15));
-    audioManager.killAllAudio();
+    audioManager.killAllAudio(null, { force: true });
 
     await playPromise;
 

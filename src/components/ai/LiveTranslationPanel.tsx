@@ -67,6 +67,9 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
   const micRef = useRef<MicPcmController | null>(null);
   const playerRef = useRef<GaplessPcmPlayer | null>(null);
   const isLiveRef = useRef(false);
+  const generationRef = useRef(0);
+  const outputSpeakingRef = useRef(false);
+  const outputEndedAtRef = useRef(0);
   const activeTurnRef = useRef<{ input: string; output: string }>({ input: '', output: '' });
 
   useEffect(() => {
@@ -90,6 +93,7 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
   };
 
   const stopTranslation = async () => {
+    generationRef.current += 1;
     isLiveRef.current = false;
     setStatus('idle');
     setMicLevel(0);
@@ -120,12 +124,22 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
 
   const startTranslation = async () => {
     if (status !== 'idle') return;
+    const generation = ++generationRef.current;
+    // Auth before mic: no token, no socket, no microphone.
+    if (!getStoredSessionToken()) {
+      setErrorMsg('Please sign in to use live voice. Your microphone was not started.');
+      return;
+    }
     setErrorMsg(null);
     setStatus('connecting');
 
     try {
       const player = createGaplessPcmPlayer({
-        onPlaybackChange: (playing) => setOutputSpeaking(playing),
+        onPlaybackChange: (playing) => {
+          outputSpeakingRef.current = playing;
+          if (!playing) outputEndedAtRef.current = Date.now();
+          if (generation === generationRef.current) setOutputSpeaking(playing);
+        },
       });
       playerRef.current = player;
 
@@ -143,7 +157,14 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
         if (token) ws.send(JSON.stringify({ type: 'auth', token }));
       };
 
+      let resolveReady: (() => void) | null = null;
+      let rejectReady: ((err: Error) => void) | null = null;
+      const readyPromise = new Promise<void>((resolve, reject) => {
+        resolveReady = resolve;
+        rejectReady = reject;
+      });
       ws.onmessage = (event) => {
+        if (generation !== generationRef.current) return;
         let msg: any;
         try {
           msg = JSON.parse(event.data);
@@ -152,6 +173,7 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
         }
 
         if (msg.type === 'ready') {
+          resolveReady?.();
           setStatus('live');
           isLiveRef.current = true;
           const langLabel = TARGET_LANGUAGES.find((l) => l.code === msg.targetLang)?.label || msg.targetLang;
@@ -175,11 +197,13 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
         } else if (msg.type === 'interrupted') {
           player.interrupt();
         } else if (msg.type === 'error') {
+          rejectReady?.(new Error(msg.message || 'Live session was rejected.'));
           setErrorMsg(msg.message || 'Live translation encountered an error.');
         }
       };
 
       ws.onerror = () => {
+        rejectReady?.(new Error('WebSocket connection failed.'));
         setErrorMsg('WebSocket translation stream failed.');
         void stopTranslation();
       };
@@ -192,32 +216,48 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
         }
       };
 
-      await new Promise<void>((resolve, reject) => {
-        const timeout = window.setTimeout(() => reject(new Error('Connection timed out')), 12000);
-        const origOpen = ws.onopen;
-        ws.onopen = (ev) => {
-          window.clearTimeout(timeout);
-          origOpen?.call(ws, ev);
-          resolve();
-        };
-        const origErr = ws.onerror;
-        ws.onerror = (ev) => {
-          window.clearTimeout(timeout);
-          origErr?.call(ws, ev);
-          reject(new Error('Unable to open live translation stream.'));
-        };
-      });
+      // Mic starts only after the server confirms auth + upstream
+      // session ('ready') — never on socket open alone.
+      await Promise.race([
+        readyPromise,
+        new Promise<never>((_resolve, reject) =>
+          window.setTimeout(() => reject(new Error('Connection timed out')), 15000)
+        ),
+      ]);
+      if (generation !== generationRef.current) {
+        try { ws.close(); } catch {}
+        await player.dispose().catch(() => {});
+        return;
+      }
 
       const mic = await startMicPcmCapture({
-        onLevel: (rms) => setMicLevel(rms),
+        onLevel: (rms) => {
+          if (generation === generationRef.current) setMicLevel(rms);
+        },
+        onError: (message) => {
+          if (generation === generationRef.current) {
+            setErrorMsg(message);
+            void stopTranslation();
+          }
+        },
         onChunkBase64: (base64) => {
-          if (ws.readyState === WebSocket.OPEN) {
+          if (generation !== generationRef.current) return;
+          // Echo guard: never feed the translated output back into the
+          // translator. Mic frames are held while output plays + tail.
+          if (outputSpeakingRef.current) return;
+          if (Date.now() - outputEndedAtRef.current < 400) return;
+          if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 262_144) {
             ws.send(JSON.stringify({ audio: base64 }));
           }
         },
       });
+      if (generation !== generationRef.current) {
+        await mic.stop();
+        return;
+      }
       micRef.current = mic;
     } catch (err: any) {
+      if (generation !== generationRef.current) return;
       setErrorMsg(err?.message || 'Could not start speech-to-speech translator.');
       await stopTranslation();
     }

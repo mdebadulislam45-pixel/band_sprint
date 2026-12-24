@@ -50,7 +50,7 @@ export function getOfficialAudio(key: string): OfficialAudioEntry | null {
   if (engineHit?.url) {
     return {
       url: engineHit.url,
-      label: engineHit.licenseNote || 'Authorized Official Audio',
+      label: engineHit.licenseNote || 'Your own audio (not verified as official)',
       source: engineHit.url.startsWith('blob:') ? 'file' : 'url',
     };
   }
@@ -79,7 +79,7 @@ export function setOfficialAudioFile(key: string, file: File): OfficialAudioEntr
   zeroRepetitionEngine.registerAuthorizedOfficialAudio(
     key,
     objUrl,
-    `Licensed Recording (${file.name})`
+    `Your audio file: ${file.name} (not verified as official)`
   );
   return entry;
 }
@@ -99,10 +99,14 @@ export function setOfficialAudioUrl(
       const lastSegment = parsed.pathname.split('/').filter(Boolean).pop();
       derivedLabel = lastSegment ? decodeURIComponent(lastSegment) : parsed.hostname;
     } catch {
-      derivedLabel = 'Authorized Audio URL';
+      derivedLabel = 'Your audio link';
     }
   }
 
+  const prev = sessionEntries.get(key);
+  if (prev?.source === 'file' && prev.url.startsWith('blob:')) {
+    try { URL.revokeObjectURL(prev.url); } catch {}
+  }
   const entry: OfficialAudioEntry = {
     url: trimmed,
     label: derivedLabel.slice(0, 80),
@@ -116,7 +120,7 @@ export function setOfficialAudioUrl(
   zeroRepetitionEngine.registerAuthorizedOfficialAudio(
     key,
     trimmed,
-    `Authorized Official Audio (${entry.label})`
+    `Your audio link: ${entry.label} (not verified as official)`
   );
   return entry;
 }
@@ -129,6 +133,8 @@ export function clearOfficialAudio(key: string): void {
     } catch {}
   }
   sessionEntries.delete(key);
+  // Unregister from the engine too, or getOfficialAudio resurrects it.
+  zeroRepetitionEngine.unregisterAuthorizedOfficialAudio(key);
 
   const persisted = readPersistedUrls();
   if (persisted[key]) {

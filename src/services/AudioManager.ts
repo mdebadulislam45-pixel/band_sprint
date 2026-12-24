@@ -24,7 +24,17 @@
 // bank data into the entry chunk via App/AppHeader (Wave 1 speed).
 import type { IELTSQuestion } from './QuestionEngine';
 import { audioService, DialogueLine, AudioPlaybackState, isInterruptedPlaybackError } from './audioService';
-import { getGlobalPreferredMaleVoice } from '../config/voiceConfig';
+import {
+  getGlobalPreferredMaleVoice,
+  getPreferredAccent,
+  getPreferredStudioSpeakerId,
+  getPreferredVoiceGender
+} from '../config/voiceConfig';
+import {
+  getActivePlaybackOwner,
+  stopActivePlayback,
+  type PlaybackOwner
+} from './playbackArbiter';
 import { soundManager } from '../utils/audioEffects';
 
 const STORAGE_KEY_UI_SOUND_ENABLED = 'bandsprint_ui_sounds_enabled_v1';
@@ -972,13 +982,18 @@ export class AudioManagerService {
   }
 
   /**
-   * Universal Global Audio Killswitch:
-   * 1. Forces window.speechSynthesis.cancel() to kill any lingering TTS voices
-   * 2. Pauses and resets any active or passed HTMLAudioElement
-   * 3. Calls audioService.stop()
-   * 4. Aborts pending requests and unlocks playback state
+   * Owner-aware killswitch (VOICE WAVE3). By default it stops the
+   * current non-exam owner only — Barnaby/practice/tutor teardown can
+   * never kill exam-locked audio. Exam teardown, route change and
+   * listening-mount pass { force: true } explicitly.
    */
-  public killAllAudio(elementToPause?: HTMLAudioElement | null): void {
+  public killAllAudio(
+    elementToPause?: HTMLAudioElement | null,
+    options?: { force?: boolean }
+  ): void {
+    const force = options?.force === true;
+    const activeOwner = getActivePlaybackOwner();
+    const examLocked = activeOwner === 'exam' && !force;
     this.playbackGeneration++;
     if (this.activeAbortController) {
       try {
@@ -986,7 +1001,14 @@ export class AudioManagerService {
       } catch {}
       this.activeAbortController = null;
     }
-
+    if (examLocked) {
+      // Exam audio keeps playing; only this manager's bookkeeping resets.
+      this.isPlaybackLocked = false;
+      this.activeAudioId = null;
+      this.activeQuestionId = null;
+      this.notifyState();
+      return;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         if (window.speechSynthesis.paused) {
@@ -995,7 +1017,6 @@ export class AudioManagerService {
         window.speechSynthesis.cancel();
       } catch {}
     }
-
     if (elementToPause) {
       try {
         elementToPause.pause();
@@ -1003,29 +1024,29 @@ export class AudioManagerService {
         elementToPause.src = '';
       } catch {}
     }
-
     try {
-      audioService.stop();
+      if (force) {
+        stopActivePlayback({ force: true });
+        audioService.stop();
+      } else if (activeOwner) {
+        audioService.stopOwner(activeOwner);
+      } else if (audioService.getActiveOwner() !== 'exam') {
+        audioService.stop();
+      }
     } catch {}
-
     this.isPlaybackLocked = false;
     this.activeAudioId = null;
     this.activeQuestionId = null;
     this.notifyState();
   }
 
-  /**
-   * Clears the current active audio and cancels any pending playback
-   */
-  public reset(reason: string = 'manual_reset'): void {
-    this.killAllAudio();
+  public reset(reason: string = 'manual_reset', options?: { force?: boolean }): void {
+    void reason;
+    this.killAllAudio(null, options);
   }
 
-  /**
-   * Stops all active audio and resets playback lock
-   */
-  public stopAll(): void {
-    this.killAllAudio();
+  public stopAll(options?: { force?: boolean }): void {
+    this.killAllAudio(null, options);
   }
 
   /**
@@ -1070,7 +1091,7 @@ export class AudioManagerService {
     }
 
     // Stop previous audio and invalidate previous requests
-    this.reset(`play_question_${question.id}`);
+    this.reset(`play_question_${question.id}`, { force: true });
     this.isPlaybackLocked = true;
 
     // Create current request generation
@@ -1096,6 +1117,7 @@ export class AudioManagerService {
 
       if (meta.dialogue && meta.dialogue.length > 0) {
         await audioService.playDialogue(meta.dialogue, {
+          owner: 'exam' as PlaybackOwner,
           testId: meta.audioId,
           onEnd: () => {
             this.recordAudioPlayed(meta.audioId, question.id, meta.questionHash);
@@ -1118,7 +1140,10 @@ export class AudioManagerService {
         });
       } else {
         await audioService.speak(meta.textScript || question.prompt, {
-          speakerId: meta.speakerIds[0] || 'speaker_04',
+          owner: 'exam' as PlaybackOwner,
+          speakerId: meta.speakerIds[0] || getPreferredStudioSpeakerId(),
+          gender: getPreferredVoiceGender(),
+          accent: getPreferredAccent(),
           onEnd: () => {
             this.recordAudioPlayed(meta.audioId, question.id, meta.questionHash);
             if (this.playbackGeneration === currentGen) {
@@ -1179,17 +1204,20 @@ export class AudioManagerService {
       allowReplay?: boolean;
     } = {}
   ): Promise<string> {
-    const speakerId = options.speakerId || (options.gender === 'female' ? 'speaker_05' : 'speaker_04');
+    const speakerId =
+      options.speakerId ||
+      (options.gender
+        ? undefined
+        : getPreferredStudioSpeakerId()) ||
+      getPreferredStudioSpeakerId();
+    const femaleSpeakerIds = ['speaker_05', 'speaker_02', 'speaker_07', 'speaker_16', 'speaker_14'];
     const resolvedGender: 'male' | 'female' =
       options.gender ||
-      (speakerId === 'speaker_05' ||
-      speakerId === 'speaker_02' ||
-      speakerId === 'speaker_07' ||
-      speakerId.endsWith('_f') ||
-      speakerId === 'speaker_16' ||
-      speakerId === 'speaker_14'
-        ? 'female'
-        : 'male');
+      (!options.speakerId
+        ? getPreferredVoiceGender()
+        : femaleSpeakerIds.includes(speakerId) || speakerId.endsWith('_f')
+          ? 'female'
+          : 'male');
 
     const audioId = buildAudioId(`${parentId}_${speakerId}`, scriptText);
     const scriptHash = computeAudioHash(`${speakerId}_${resolvedGender}_${scriptText}`);
@@ -1200,7 +1228,7 @@ export class AudioManagerService {
       return audioId;
     }
 
-    this.reset(`custom_audio_${parentId}`);
+    this.reset(`custom_audio_${parentId}`, { force: true });
     this.isPlaybackLocked = true;
     const currentGen = ++this.playbackGeneration;
     const abortController = new AbortController();
@@ -1220,6 +1248,7 @@ export class AudioManagerService {
       const parsedMultiSpeaker = this.parseMultiSpeakerScript(scriptText);
       if (parsedMultiSpeaker.length >= 2) {
         await audioService.playDialogueSequentially(parsedMultiSpeaker, {
+          owner: 'examiner' as PlaybackOwner,
           rate: options.rate,
           onStart: () => {
             if (this.playbackGeneration === currentGen) {
@@ -1247,9 +1276,10 @@ export class AudioManagerService {
         });
       } else {
         await audioService.speak(scriptText, {
+          owner: 'examiner' as PlaybackOwner,
           speakerId,
           gender: resolvedGender,
-          accent: options.accent,
+          accent: options.accent || getPreferredAccent(),
           rate: options.rate,
           deliveryProfile: inferredProfile,
           onEnd: () => {

@@ -302,7 +302,7 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
     if (!q.audioPrompt || isPlayingAudio) return;
     setIsPlayingAudio(true);
     speakBritish(q.audioPrompt, {
-      speakerId: 'speaker_04',
+      owner: 'practice',
       onEnd: () => setIsPlayingAudio(false),
       onError: () => setIsPlayingAudio(false)
     });

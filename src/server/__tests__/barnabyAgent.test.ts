@@ -309,5 +309,5 @@ test('AI grounding context carries facts and limits, no invented values', () => 
   assert.match(ctx, /never invent/i);
   const richCtx = buildBarnabyAgentContextForAi(RICH);
   assert.match(richCtx, /Overall band: 6\.5/);
-  assert.match(richCtx, /Weakest assessed skill: Reading/);
+  assert.match(richCtx, /Weakest assessed skill\(s\): Reading/);
 });

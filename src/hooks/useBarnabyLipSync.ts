@@ -1,6 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { audioService } from '../services/audioService';
 import {
+  BARNABY_VOICE_PROFILE,
+  selectBestDeviceVoice
+} from '../config/voiceConfig';
+import {
+  acquirePlayback,
+  getActivePlaybackOwner,
+  stopPlaybackOwner,
+  type PlaybackLease
+} from '../services/playbackArbiter';
+import { buildTtsCacheKey } from '../services/ttsClient';
+
+/**
+ * Safety stop for a Barnaby reply, scaled to the reply itself: a long
+ * reply is never cut at a fixed 22s. Uses real audio duration when
+ * known, otherwise a conservative words-per-second estimate.
+ */
+export function barnabySafetyTimeoutMs(text: string, durationSec?: number): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  const estimatedMs = (words / 2.0) * 1000 + 10_000;
+  const durationMs =
+    durationSec && isFinite(durationSec) && durationSec > 0
+      ? durationSec * 1000 + 8_000
+      : 0;
+  return Math.min(10 * 60_000, Math.max(15_000, estimatedMs, durationMs));
+}
+import {
   BARNABY_AUDIO_RMS_EVENT,
   BARNABY_VOICE_LABEL_EVENT,
   classifySpectrumToViseme,
@@ -236,29 +262,9 @@ function cleanTextForSpeech(text: string): string {
 }
 
 function resolveMentorBrowserVoice(): SpeechSynthesisVoice | null {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices();
-  if (!voices || voices.length === 0) return null;
-
-  const calmUkNames = /sonia|libby|serena|kate|hazel|martha|stephanie|natural|online/i;
-  const ukVoices = voices.filter(
-    (v) =>
-      v.lang.toLowerCase().startsWith('en-gb') ||
-      v.lang.toLowerCase() === 'en_gb' ||
-      /british|united kingdom|\buk\b/i.test(v.name)
-  );
-
-  if (ukVoices.length > 0) {
-    const preferredUk = ukVoices.find((v) => calmUkNames.test(v.name));
-    if (preferredUk) return preferredUk;
-    return ukVoices[0];
-  }
-
-  return (
-    voices.find((v) => /natural|neural|online/i.test(v.name) && v.lang.toLowerCase().startsWith('en')) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
-    null
-  );
+  // Barnaby is a locked male persona on every path, including the
+  // signed-out device fallback (previously picked Sonia/Libby).
+  return selectBestDeviceVoice(BARNABY_VOICE_PROFILE.gender, BARNABY_VOICE_PROFILE.locale).voice;
 }
 
 /**
@@ -345,16 +351,17 @@ function shapeSpecToTargets(spec: BarnabyMouthShapeSpec, rms: number) {
 let activeBarnabyGlobalStop: (() => void) | null = null;
 
 export function stopAllBarnabyVoices(): void {
-  if (activeBarnabyGlobalStop) {
+  // Owner-scoped: Barnaby's stop can never kill exam audio.
+  const active = getActivePlaybackOwner();
+  if (active === 'barnaby') {
+    stopPlaybackOwner('barnaby');
+    return;
+  }
+  if (!active && activeBarnabyGlobalStop) {
     try {
       activeBarnabyGlobalStop();
     } catch {}
     activeBarnabyGlobalStop = null;
-  }
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {}
   }
 }
 
@@ -375,6 +382,9 @@ export function useBarnabyLipSync(
   const safetyTimerRef = useRef<number | null>(null);
   const sessionIdRef = useRef<number>(0);
   const decodedEnvelopeRef = useRef<DecodedAudioRmsEnvelope | null>(null);
+  const leaseRef = useRef<PlaybackLease | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const usingDeviceFallbackRef = useRef(false);
 
   const callbacksRef = useRef({ onSpeakingChange, onLipSyncChange });
   callbacksRef.current = { onSpeakingChange, onLipSyncChange };
@@ -426,12 +436,17 @@ export function useBarnabyLipSync(
   }, []);
 
   const stopLocalOnly = useCallback(() => {
-    // Invalidate any pending async callbacks from earlier utterances
+    // Invalidate any pending async callbacks from earlier utterances.
+    // Owner-scoped: only Barnaby's own element/synthesis/lease is
+    // touched — exam audio is never cancelled from here.
     sessionIdRef.current += 1;
     stopLoop();
+    if (abortRef.current) {
+      try { abortRef.current.abort(); } catch {}
+      abortRef.current = null;
+    }
     if (audioRef.current) {
       try {
-        // Detach listeners FIRST so pausing/resetting NEVER fires onerror -> browser fallback!
         audioRef.current.onplay = null;
         audioRef.current.onpause = null;
         audioRef.current.onended = null;
@@ -440,14 +455,24 @@ export function useBarnabyLipSync(
         audioRef.current.currentTime = 0;
       } catch {}
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    if (
+      usingDeviceFallbackRef.current &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window
+    ) {
       try {
         window.speechSynthesis.cancel();
       } catch {}
     }
+    usingDeviceFallbackRef.current = false;
     try {
-      audioService.stop();
+      audioService.stopOwner('barnaby');
     } catch {}
+    if (leaseRef.current) {
+      const lease = leaseRef.current;
+      leaseRef.current = null;
+      lease.release();
+    }
     if (safetyTimerRef.current !== null && typeof window !== 'undefined') {
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
@@ -665,19 +690,37 @@ export function useBarnabyLipSync(
       const cleaned = cleanTextForSpeech(rawText);
       if (!cleaned || cleaned.length < 2) return;
 
-      // Stop ANY other Barnaby instance (e.g. FloatingBarnaby vs Drawer) + any lingering WebSpeech
-      if (activeBarnabyGlobalStop && activeBarnabyGlobalStop !== stopLocalOnly) {
-        try {
-          activeBarnabyGlobalStop();
-        } catch {}
-      }
       stopLocalOnly();
+      // Arbiter: acquiring Barnaby ownership stops any other Barnaby
+      // instance / practice speech; exam audio locks Barnaby out.
+      const lease = acquirePlayback('barnaby', () => {
+        if (leaseRef.current === lease) {
+          leaseRef.current = null;
+          stopLocalOnly();
+        }
+      });
+      if (!lease) {
+        const label = 'Exam audio is playing, so Barnaby will stay quiet until it finishes.';
+        voiceLabelRef.current = label;
+        setVoiceLabel(label);
+        emitBarnabyVoiceLabel(label, false);
+        callbacksRef.current.onSpeakingChange?.(false);
+        return;
+      }
+      leaseRef.current = lease;
       activeBarnabyGlobalStop = stopLocalOnly;
 
       const mySessionId = sessionIdRef.current;
       let fallbackUsed = false;
 
-      const fallbackToWebSpeech = () => {
+      const armSafetyTimer = (durationSec?: number) => {
+        if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = window.setTimeout(() => {
+          if (mySessionId === sessionIdRef.current) stop();
+        }, barnabySafetyTimeoutMs(cleaned, durationSec));
+      };
+
+      const fallbackToWebSpeech = (labelOverride?: string) => {
         if (mySessionId !== sessionIdRef.current || fallbackUsed) return;
         fallbackUsed = true;
 
@@ -698,7 +741,7 @@ export function useBarnabyLipSync(
           return;
         }
         try {
-          window.speechSynthesis.cancel();
+          usingDeviceFallbackRef.current = true;
           const utterance = new SpeechSynthesisUtterance(cleaned);
           const voice = resolveMentorBrowserVoice();
           if (voice) {
@@ -711,17 +754,14 @@ export function useBarnabyLipSync(
           utterance.pitch = 1.0;
           utterance.volume = 0.96;
 
-          const fbLabel = voice
-            ? `Voice: Fallback (Browser Speech Synthesis — ${voice.name})`
-            : 'Voice: Fallback (Browser Speech Synthesis)';
+          const fbLabel =
+            labelOverride ||
+            (voice
+              ? `Voice: Device fallback (${voice.name}) — sign in for studio voices`
+              : 'Voice: Device fallback — sign in for studio voices');
 
           utterance.onstart = () => {
-            if (mySessionId !== sessionIdRef.current) {
-              try {
-                window.speechSynthesis.cancel();
-              } catch {}
-              return;
-            }
+            if (mySessionId !== sessionIdRef.current) return;
             voiceLabelRef.current = fbLabel;
             setVoiceLabel(fbLabel);
             emitBarnabyVoiceLabel(fbLabel, true);
@@ -741,11 +781,7 @@ export function useBarnabyLipSync(
             ).index;
             callbacksRef.current.onSpeakingChange?.(true);
             startLoop('speech_synthesis');
-
-            if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
-            safetyTimerRef.current = window.setTimeout(() => {
-              if (mySessionId === sessionIdRef.current) stop();
-            }, 22000);
+            armSafetyTimer();
           };
 
           utterance.onboundary = (event) => {
@@ -777,6 +813,11 @@ export function useBarnabyLipSync(
               s.stressBoost = 0.95;
               s.lastSyllableTime = performance.now();
             }
+            // Progress re-arms the safety stop for the remaining text.
+            if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
+            safetyTimerRef.current = window.setTimeout(() => {
+              if (mySessionId === sessionIdRef.current) stop();
+            }, barnabySafetyTimeoutMs(cleaned.slice(idx)));
           };
 
           utterance.onend = () => {
@@ -792,9 +833,13 @@ export function useBarnabyLipSync(
         }
       };
 
-      const streamUrl = audioService.buildStreamUrl(cleaned, 'speaker_barnaby', 'female', 1.0, {
-        deliveryProfile: 'barnaby_companion',
-      });
+      const request = audioService.buildTtsRequest(
+        cleaned,
+        'speaker_barnaby',
+        BARNABY_VOICE_PROFILE.gender,
+        1.0,
+        { deliveryProfile: 'barnaby_companion' }
+      );
 
       let audio = audioRef.current;
       if (!audio) {
@@ -852,13 +897,7 @@ export function useBarnabyLipSync(
             return;
           }
           if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-            audioCtxRef.current.resume().catch(() => {});
-          }
-          // Ensure zero overlapping browser speechSynthesis when neural stream plays
-          if ('speechSynthesis' in window) {
-            try {
-              window.speechSynthesis.cancel();
-            } catch {}
+            void audioCtxRef.current.resume().catch(() => {});
           }
           voiceLabelRef.current = resolvedVoiceLabel;
           setVoiceLabel(resolvedVoiceLabel);
@@ -867,11 +906,7 @@ export function useBarnabyLipSync(
           synthStateRef.current.stressBoost = 0.72;
           callbacksRef.current.onSpeakingChange?.(true);
           startLoop('audio');
-
-          if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
-          safetyTimerRef.current = window.setTimeout(() => {
-            if (mySessionId === sessionIdRef.current) stop();
-          }, 22000);
+          armSafetyTimer(audio?.duration);
         };
 
         audio.onpause = () => {
@@ -882,6 +917,9 @@ export function useBarnabyLipSync(
           }
         };
 
+        audio.onloadedmetadata = () => {
+          if (mySessionId === sessionIdRef.current) armSafetyTimer(audio.duration);
+        };
         audio.onended = () => {
           if (mySessionId === sessionIdRef.current) stop();
         };
@@ -889,7 +927,25 @@ export function useBarnabyLipSync(
           if (mySessionId === sessionIdRef.current) fallbackToWebSpeech();
         };
 
-        audio.play().catch((err: unknown) => {
+        void (async () => {
+          // Resume AudioContext before play: a suspended context would
+          // silence the media-element source routed through it.
+          if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+            await audioCtxRef.current.resume().catch(() => {});
+          }
+          if (
+            audioCtxRef.current &&
+            audioCtxRef.current.state !== 'running' &&
+            mediaSourceRef.current
+          ) {
+            try {
+              mediaSourceRef.current.disconnect();
+              mediaSourceRef.current.connect(audioCtxRef.current.destination);
+            } catch {}
+          }
+          if (mySessionId !== sessionIdRef.current) return;
+          await audio.play();
+        })().catch((err: unknown) => {
           if (mySessionId !== sessionIdRef.current) return;
           const errName = (err as { name?: string } | null)?.name;
           if (errName === 'AbortError') return;
@@ -897,15 +953,24 @@ export function useBarnabyLipSync(
         });
       };
 
-      const cached = audioService.getCachedAudio(streamUrl);
+      const cached = audioService.getCachedAudio(buildTtsCacheKey(request));
       if (cached) {
         playResolvedAudio(cached.audioSrc, cached.voiceLabel);
         return;
       }
 
       void (async () => {
-        const fetched = await audioService.fetchAudioWithTelemetry(streamUrl, 'British English');
+        abortRef.current = new AbortController();
+        const fetched = await audioService.fetchAudioWithTelemetry(
+          request,
+          'British English',
+          { signal: abortRef.current.signal, owner: 'barnaby' }
+        );
         if (mySessionId !== sessionIdRef.current) return;
+        if (!fetched.audioSrc) {
+          fallbackToWebSpeech(fetched.authRequired ? fetched.voiceLabel : undefined);
+          return;
+        }
         playResolvedAudio(fetched.audioSrc, fetched.voiceLabel);
       })();
     },

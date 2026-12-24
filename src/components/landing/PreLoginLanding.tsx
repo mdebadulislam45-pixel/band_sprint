@@ -119,7 +119,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
 
   const stopSampleAudio = useCallback(() => {
     try {
-      loadedAudioService?.stop();
+      loadedAudioService?.stopOwner('practice');
     } catch {
       // Ignore audio stop errors
     }
@@ -160,6 +160,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
         deliveryProfile: 'natural_conversation' as const
       }));
       await svc.playDialogueSequentially(dialogueTurns, {
+        owner: 'practice',
         accent: 'British Received Pronunciation (en-GB)',
         deliveryProfile: 'natural_conversation'
       });
@@ -181,7 +182,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
       const currentPart = SPEAKING_SAMPLE_PARTS[selectedSpeakingPartIndex];
       const speakerId = selectedSpeakingPartIndex === 1 ? 'speaker_05' : 'speaker_01';
       const svc = await getAudioService();
-      await svc.speakText(currentPart.prompt, speakerId);
+      await svc.speakText(currentPart.prompt, speakerId, { owner: 'practice' });
     } catch {
       onShowToast?.('Audio preview requires browser speech synthesis support.');
     } finally {

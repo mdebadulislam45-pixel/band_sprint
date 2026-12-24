@@ -18,6 +18,7 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
     accent: null,
     cachedDecksCount: 0,
     cachedAudioClipsCount: 0,
+    totalAudioClipsCount: 6,
     updatedAt: null
   });
   const [isDownloading, setIsDownloading] = useState(false);
@@ -35,7 +36,11 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
         setDownloadProgress({ done, total });
       });
       setStatus(res);
-      onShowToast(`Successfully downloaded ${res.cachedAudioClipsCount} neural MP3 audio clips for offline study!`);
+      onShowToast(
+        res.authRequired
+          ? 'Sign in for studio voices before downloading the offline audio pack.'
+          : `Successfully downloaded ${res.cachedAudioClipsCount} neural MP3 audio clips for offline study!`
+      );
     } catch {
       onShowToast('Failed to download offline audio pack. Please check connection.');
     } finally {
@@ -51,6 +56,7 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
       accent: null,
       cachedDecksCount: 0,
       cachedAudioClipsCount: 0,
+      totalAudioClipsCount: status.totalAudioClipsCount,
       updatedAt: null
     });
     onShowToast('Cleared offline audio cache.');
@@ -80,7 +86,13 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
               : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
           }`}>
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{status.isReady ? 'Ready Offline' : 'Not Downloaded'}</span>
+            <span>
+              {status.isReady
+                ? 'Ready Offline'
+                : status.cachedAudioClipsCount > 0
+                  ? `Partial — ${status.cachedAudioClipsCount}/${status.totalAudioClipsCount} clips`
+                  : 'Not Downloaded'}
+            </span>
           </span>
         </div>
       </div>
@@ -89,7 +101,7 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
         <div className="p-3 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/20">
           <span className="text-[#566664] dark:text-slate-400 block">Cached Audio Clips</span>
           <span className="font-mono font-bold text-sm text-[#0E1F1E] dark:text-white">
-            {status.cachedAudioClipsCount} clips
+            {status.cachedAudioClipsCount}/{status.totalAudioClipsCount} clips
           </span>
         </div>
         <div className="p-3 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/20">
@@ -126,7 +138,7 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
           <span>{status.isReady ? 'Update Offline Pack' : 'Download Offline Pack'}</span>
         </button>
 
-        {status.isReady && (
+        {status.cachedAudioClipsCount > 0 && (
           <button
             type="button"
             disabled={isDownloading}

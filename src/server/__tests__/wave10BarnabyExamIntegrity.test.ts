@@ -218,7 +218,9 @@ test('CD expiry locks inputs and auto-submits; no please-submit dead end', () =>
 
 test('completed listening sections stay locked, never replay', () => {
   assert.ok(cdExam.includes('completedListeningPartsRef.current[sectionNum]'));
-  assert.ok(cdExam.includes("saved.phase === 'completed'"));
+  // VOICE WAVE1: hydration delegates to resolveListeningResumeState,
+  // which locks completed/expired state and consumes missed audio.
+  assert.ok(cdExam.includes('resolveListeningResumeState(saved'));
   assert.ok(cdExam.includes('setIsListeningLocked(true)'));
   assert.ok(!cdExam.includes("reset to 'pre_read' so the candidate is never stuck"));
   assert.ok(listeningMock.includes("status === 'playing' ? 'played' : status"));

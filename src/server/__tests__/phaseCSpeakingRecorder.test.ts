@@ -27,7 +27,7 @@ class FakeMediaRecorder {
   start() {
     this.state = 'recording';
     // Emit a >2048-byte webm-ish chunk (EBML magic + padding).
-    const bytes = new Uint8Array(4096);
+    const bytes = Uint8Array.from({ length: 16384 }, (_, i) => (i * 37 + ((i >> 3) * 11)) % 256);
     bytes.set([0x1a, 0x45, 0xdf, 0xa3], 0);
     this.ondataavailable?.({ data: new Blob([bytes], { type: this.mimeType }) });
   }

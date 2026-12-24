@@ -1,7 +1,9 @@
 /**
  * BandSprint — Offline-First Mobile PWA Study & Audio Pack Service
- * Uses IndexedDB (`idb`) for Daily Sprint decks + Cache Storage (`bandsprint-audio-pack-v1`)
- * for pre-cached multi-accent neural MP3 listening & speaking warm-up clips.
+ * Uses IndexedDB (`idb`) for Daily Sprint decks + Cache Storage
+ * (shared OFFLINE_AUDIO_CACHE_NAME, hash-keyed, TTL-stamped,
+ * degraded-excluded) for pre-cached neural MP3 warm-up clips.
+ * Synthesis is POST-only: utterance text never enters a URL.
  */
 
 import { openDB, IDBPDatabase } from 'idb';
@@ -11,12 +13,25 @@ import {
   OfficialIELTSAccent,
   PROFESSIONAL_STUDIO_VOICES
 } from '../config/voiceConfig';
-import { audioService } from './audioService';
+import {
+  LEGACY_OFFLINE_AUDIO_CACHE_NAMES,
+  OFFLINE_AUDIO_CACHE_NAME,
+  OFFLINE_AUDIO_CACHED_AT_HEADER,
+  buildTtsPersistentCacheUrl,
+  fetchTtsAudio,
+  isDegradedTtsHeaders,
+  isReadableCachedAudioClip,
+  isTtsAuthRequiredError,
+  promptSignInForTts
+} from './ttsClient';
 
 const OFFLINE_DB_NAME = 'bandsprint_offline_packs_v1';
 const OFFLINE_DB_VERSION = 1;
 const STORE_PACKS = 'study_packs';
-const AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v1';
+const AUDIO_CACHE_NAME = OFFLINE_AUDIO_CACHE_NAME;
+const LEGACY_AUDIO_CACHE_NAMES = LEGACY_OFFLINE_AUDIO_CACHE_NAMES;
+const CACHED_AT_HEADER = OFFLINE_AUDIO_CACHED_AT_HEADER;
+export const OFFLINE_PACK_TOTAL_CLIPS = 6;
 
 export interface OfflineStudyPackMeta {
   id: string;
@@ -34,6 +49,10 @@ export interface OfflinePackStatus {
   cachedDecksCount: number;
   cachedAudioClipsCount: number;
   updatedAt: number | null;
+  /** True when synthesis returned 401: sign in before downloading. */
+  authRequired?: boolean;
+  /** Clips a complete pack must hold; ready means all of them readable. */
+  totalAudioClipsCount: number;
 }
 
 const HIGH_YIELD_OFFLINE_ITEMS = [
@@ -92,41 +111,53 @@ function getOfflineDb(): Promise<IDBPDatabase> | null {
 }
 
 export async function getOfflinePackStatus(): Promise<OfflinePackStatus> {
+  const total = HIGH_YIELD_OFFLINE_ITEMS.length;
   try {
     const db = await getOfflineDb();
-    let audioCount = 0;
+    // Count only clips for THIS pack's items (by exact cache key for the
+    // pack's accent/speaker when known) that are present and readable.
+    const pack = db
+      ? ((await db.get(STORE_PACKS, 'daily_sprint_core')) as
+          | OfflineStudyPackMeta
+          | undefined)
+      : undefined;
+    const accent = pack?.accent ?? getPreferredAccent();
+    const speakerId = pack?.speakerId ?? getPreferredStudioSpeakerId();
+    const accentVoice = PROFESSIONAL_STUDIO_VOICES.find(
+      (v) => v.speakerId === speakerId
+    );
+    let readableClips = 0;
     if (typeof caches !== 'undefined') {
+      for (const legacy of LEGACY_AUDIO_CACHE_NAMES) {
+        await caches.delete(legacy).catch(() => false);
+      }
       const cache = await caches.open(AUDIO_CACHE_NAME);
-      const keys = await cache.keys();
-      audioCount = keys.length;
-    }
-    if (!db) {
-      return {
-        isReady: audioCount > 0,
-        accent: audioCount > 0 ? getPreferredAccent() : null,
-        cachedDecksCount: 0,
-        cachedAudioClipsCount: audioCount,
-        updatedAt: null
-      };
-    }
-    const pack = (await db.get(STORE_PACKS, 'daily_sprint_core')) as
-      | OfflineStudyPackMeta
-      | undefined;
-    if (!pack) {
-      return {
-        isReady: audioCount > 0,
-        accent: audioCount > 0 ? getPreferredAccent() : null,
-        cachedDecksCount: 0,
-        cachedAudioClipsCount: audioCount,
-        updatedAt: null
-      };
+      for (const item of HIGH_YIELD_OFFLINE_ITEMS) {
+        const key = buildTtsPersistentCacheUrl({
+          text: item.example,
+          speakerId,
+          gender: accentVoice?.gender,
+          speed: 1.0,
+          accent,
+          deliveryProfile: 'vocabulary_example'
+        });
+        const hit = await cache.match(key);
+        if (await isReadableCachedAudioClip(hit)) {
+          readableClips += 1;
+        } else if (hit) {
+          await cache.delete(key).catch(() => false);
+        }
+      }
     }
     return {
-      isReady: true,
-      accent: pack.accent,
-      cachedDecksCount: pack.cachedDecksCount,
-      cachedAudioClipsCount: Math.max(pack.cachedAudioClipsCount, audioCount),
-      updatedAt: pack.updatedAt
+      // Honest ready: every pack clip present and readable. A metadata
+      // record or a partial download is NOT ready.
+      isReady: readableClips >= total,
+      accent: readableClips > 0 ? accent : null,
+      cachedDecksCount: pack ? pack.cachedDecksCount : 0,
+      cachedAudioClipsCount: readableClips,
+      totalAudioClipsCount: total,
+      updatedAt: pack?.updatedAt ?? null
     };
   } catch {
     return {
@@ -134,6 +165,7 @@ export async function getOfflinePackStatus(): Promise<OfflinePackStatus> {
       accent: null,
       cachedDecksCount: 0,
       cachedAudioClipsCount: 0,
+      totalAudioClipsCount: total,
       updatedAt: null
     };
   }
@@ -148,25 +180,50 @@ export async function downloadOfflineStudyPack(
   const total = HIGH_YIELD_OFFLINE_ITEMS.length;
   let cachedClips = 0;
 
-  // 1. Pre-cache neural MP3 clips into Service Worker's Cache Storage (`bandsprint-audio-pack-v1`)
+  // 1. Pre-cache neural MP3 clips (POST synthesis, hash cache keys,
+  // degraded clips excluded by header check, TTL stamp stored).
+  let authRequired = false;
   if (typeof caches !== 'undefined') {
+    for (const legacy of LEGACY_AUDIO_CACHE_NAMES) {
+      await caches.delete(legacy).catch(() => false);
+    }
     const cache = await caches.open(AUDIO_CACHE_NAME);
     for (let i = 0; i < HIGH_YIELD_OFFLINE_ITEMS.length; i++) {
       const item = HIGH_YIELD_OFFLINE_ITEMS[i];
-      const streamUrl = audioService.buildStreamUrl(
-        item.example,
+      const request = {
+        text: item.example,
         speakerId,
-        accentVoice?.gender,
-        1.0,
-        { accent, deliveryProfile: 'vocabulary_example' }
-      );
+        gender: accentVoice?.gender,
+        speed: 1.0,
+        accent,
+        deliveryProfile: 'vocabulary_example'
+      };
       try {
-        const res = await fetch(streamUrl);
-        if (res.ok) {
-          await cache.put(streamUrl, res.clone());
+        const result = await fetchTtsAudio(request);
+        if (
+          !result.degraded &&
+          !isDegradedTtsHeaders(result.headers) &&
+          result.blob.size >= 256
+        ) {
+          await cache.put(
+            buildTtsPersistentCacheUrl(request),
+            new Response(result.blob, {
+              headers: {
+                'Content-Type': result.blob.type || 'audio/mpeg',
+                [CACHED_AT_HEADER]: String(Date.now())
+              }
+            })
+          );
           cachedClips += 1;
         }
-      } catch {
+      } catch (err) {
+        if (isTtsAuthRequiredError(err)) {
+          // One 401 stops the pack: no repeated quota-burning retries.
+          authRequired = true;
+          promptSignInForTts('practice');
+          onProgress?.(total, total);
+          break;
+        }
         // Non-fatal: continue caching remaining items
       }
       onProgress?.(i + 1, total);
@@ -197,11 +254,14 @@ export async function downloadOfflineStudyPack(
   }
 
   return {
-    isReady: true,
+    // Partial packs are labelled partial by the count, never "ready".
+    isReady: cachedClips >= total,
     accent,
     cachedDecksCount: packRecord.cachedDecksCount,
     cachedAudioClipsCount: cachedClips,
-    updatedAt: now
+    totalAudioClipsCount: total,
+    updatedAt: now,
+    authRequired
   };
 }
 
@@ -213,6 +273,9 @@ export async function clearOfflineStudyPack(): Promise<void> {
     }
     if (typeof caches !== 'undefined') {
       await caches.delete(AUDIO_CACHE_NAME);
+      for (const legacy of LEGACY_AUDIO_CACHE_NAMES) {
+        await caches.delete(legacy);
+      }
     }
   } catch {
     // ignore

@@ -6,6 +6,7 @@ import {
   OfficialIELTSAccent,
   ACCENT_METADATA,
   IELTS_ACCENTS,
+  getStudioVoiceDisclosure,
   PROFESSIONAL_STUDIO_VOICES,
   setPreferredAccent,
   getPreferredAccent,
@@ -141,7 +142,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                 </h3>
               </div>
               <p className="text-xs text-[#566664] dark:text-slate-400">
-                Live studio-mastered neural voices across all {IELTS_ACCENTS.length} official IELTS accents. Audition and lock your examiner voice.
+                Computer-voice personas across all {IELTS_ACCENTS.length} official IELTS accents (Edge locale voices first; shared/fallback voices are disclosed on each card). Audition and lock your examiner voice.
               </p>
             </div>
 
@@ -239,6 +240,9 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
 
                   <p className="text-xs italic text-[#566664] dark:text-slate-300 leading-relaxed">
                     &ldquo;{voice.sampleLine}&rdquo;
+                  </p>
+                  <p className="text-[10px] text-[#566664] dark:text-slate-500 leading-snug">
+                    {getStudioVoiceDisclosure(voice).summary}
                   </p>
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#D3DDDA]/60 dark:border-[#1F8A70]/20">

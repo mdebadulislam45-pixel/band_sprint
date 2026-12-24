@@ -906,9 +906,16 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
 }
 
 function sendWsJson(ws: WebSocket, payload: Record<string, any>) {
-  if (ws.readyState === ws.OPEN) {
-    ws.send(JSON.stringify(payload));
+  if (ws.readyState !== ws.OPEN) return;
+  const buffered = (ws as any).bufferedAmount as number | undefined;
+  if (typeof buffered === 'number' && buffered > WS_MAX_BUFFERED_BYTES) {
+    if (payload.type === 'audio') return; // drop stale audio, keep control frames
+    if (buffered > WS_MAX_BUFFERED_BYTES * 4) {
+      try { ws.terminate(); } catch {}
+      return;
+    }
   }
+  ws.send(JSON.stringify(payload));
 }
 
 // ---------------------------------------------------------------------------
@@ -936,6 +943,53 @@ export const WS_MAX_PAYLOAD_BYTES = 64 * 1024;
 export const WS_AUTH_TIMEOUT_MS = 5_000;
 export const WS_MAX_SESSION_MS = 30 * 60_000;
 export const WS_UNAUTHENTICATED_CLOSE_CODE = 4401;
+export const WS_HEARTBEAT_MS = 30_000;
+export const WS_IDLE_TIMEOUT_MS = 90_000;
+export const WS_UPSTREAM_CONNECT_TIMEOUT_MS = 15_000;
+export const WS_MAX_AUDIO_FRAMES_PER_SEC = 25;
+export const WS_MAX_TEXT_PER_MIN = 30;
+export const WS_MAX_SESSION_AUDIO_BYTES = 64 * 1024 * 1024;
+export const WS_MAX_BUFFERED_BYTES = 1024 * 1024;
+export const WS_MAX_PENDING_FRAMES = 20;
+
+/** PCM16 base64 frame validation: charset, size, even decoded length. */
+export function isValidPcm16Base64Frame(data: unknown): boolean {
+  if (typeof data !== 'string' || data.length === 0 || data.length > 48_000) return false;
+  if (data.length % 4 === 1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return false;
+  try {
+    const decoded = Buffer.from(data, 'base64');
+    return decoded.length > 0 && decoded.length % 2 === 0 && decoded.length <= 36_000;
+  } catch {
+    return false;
+  }
+}
+
+/** Sliding-window frame quota for one live session. */
+export class LiveFrameQuota {
+  private audioStamps: number[] = [];
+  private textStamps: number[] = [];
+  private audioBytes = 0;
+
+  allowAudio(byteLength: number, now: number = Date.now()): boolean {
+    this.audioStamps = this.audioStamps.filter((t) => now - t < 1000);
+    if (this.audioStamps.length >= WS_MAX_AUDIO_FRAMES_PER_SEC) return false;
+    if (this.audioBytes + byteLength > WS_MAX_SESSION_AUDIO_BYTES) return false;
+    this.audioStamps.push(now);
+    this.audioBytes += byteLength;
+    return true;
+  }
+
+  allowText(now: number = Date.now()): boolean {
+    this.textStamps = this.textStamps.filter((t) => now - t < 60_000);
+    if (this.textStamps.length >= WS_MAX_TEXT_PER_MIN) return false;
+    this.textStamps.push(now);
+    return true;
+  }
+
+  get totalAudioBytes(): number {
+    return this.audioBytes;
+  }
+}
 
 const WS_DEV_ORIGINS = [
   'http://localhost:3000',
@@ -1168,15 +1222,37 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     let userId: string | null = null;
     let released = false;
     let sessionTimer: NodeJS.Timeout | null = null;
+    let heartbeatTimer: NodeJS.Timeout | null = null;
+    let lastActivityAt = Date.now();
+    let pongPending = false;
 
     const releaseAll = () => {
       if (released) return;
       released = true;
       if (sessionTimer) clearTimeout(sessionTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
       gate.releaseIp(context.ip);
       if (userId) gate.releaseUser(userId);
     };
     clientWs.on('close', releaseAll);
+    clientWs.on('pong', () => {
+      pongPending = false;
+      lastActivityAt = Date.now();
+    });
+    clientWs.on('message', () => {
+      lastActivityAt = Date.now();
+    });
+    // Heartbeat + idle timeout: dead peers must not hold paid sessions.
+    heartbeatTimer = setInterval(() => {
+      if (clientWs.readyState !== clientWs.OPEN) return;
+      if (pongPending || Date.now() - lastActivityAt > WS_IDLE_TIMEOUT_MS) {
+        try { clientWs.terminate(); } catch {}
+        return;
+      }
+      pongPending = true;
+      try { clientWs.ping(); } catch {}
+    }, WS_HEARTBEAT_MS);
+    heartbeatTimer.unref?.();
 
     const begin = (authedUserId: string) => {
       if (!gate.tryAcquireUser(authedUserId)) {
@@ -1304,6 +1380,19 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       }
     });
 
+    const quota = new LiveFrameQuota();
+    let pendingFrames = 0;
+    let sessionReady = false;
+    sessionPromise.then(() => { sessionReady = true; }).catch(() => {});
+    const connectTimer = setTimeout(() => {
+      if (!sessionReady && !closed) {
+        sendWsJson(clientWs, { type: 'error', message: 'Live session timed out connecting. Try again.' });
+        if (clientWs.readyState === clientWs.OPEN) clientWs.close(1011, 'Upstream connect timeout');
+      }
+    }, WS_UPSTREAM_CONNECT_TIMEOUT_MS);
+    connectTimer.unref?.();
+    sessionPromise.then(() => clearTimeout(connectTimer)).catch(() => clearTimeout(connectTimer));
+
     clientWs.on('message', (raw) => {
       let msg: any;
       try {
@@ -1311,19 +1400,38 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       } catch {
         return;
       }
-
+      if (msg?.type === 'ping') {
+        sendWsJson(clientWs, { type: 'pong' });
+        return;
+      }
+      const isAudio = typeof msg?.audio === 'string';
+      if (isAudio) {
+        if (!isValidPcm16Base64Frame(msg.audio)) return;
+        if (!quota.allowAudio(Math.floor(msg.audio.length * 0.75))) return;
+      } else if (typeof msg?.text === 'string' && msg.text.trim().length > 0) {
+        if (!quota.allowText()) {
+          sendWsJson(clientWs, { type: 'error', message: 'Too many text prompts. Pause briefly and try again.' });
+          return;
+        }
+      } else {
+        return;
+      }
+      if (!sessionReady && pendingFrames >= WS_MAX_PENDING_FRAMES) return;
+      pendingFrames += 1;
       sessionPromise
         .then((session) => {
+          pendingFrames -= 1;
           if (closed) return;
-          if (typeof msg?.audio === 'string' && msg.audio.length > 0 && msg.audio.length <= 48_000) {
+          if (isAudio) {
             session.sendRealtimeInput({
               audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
             });
-          } else if (typeof msg?.text === 'string' && msg.text.trim().length > 0) {
+          } else {
             session.sendRealtimeInput({ text: msg.text.trim().slice(0, 4000) });
           }
         })
         .catch((err) => {
+          pendingFrames -= 1;
           console.warn('[LiveVoiceWS] Failed to forward client message:', err?.message || err);
         });
     });
@@ -1415,6 +1523,19 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       }
     });
 
+    const quota = new LiveFrameQuota();
+    let pendingFrames = 0;
+    let sessionReady = false;
+    sessionPromise.then(() => { sessionReady = true; }).catch(() => {});
+    const connectTimer = setTimeout(() => {
+      if (!sessionReady && !closed) {
+        sendWsJson(clientWs, { type: 'error', message: 'Live translation timed out connecting. Try again.' });
+        if (clientWs.readyState === clientWs.OPEN) clientWs.close(1011, 'Upstream connect timeout');
+      }
+    }, WS_UPSTREAM_CONNECT_TIMEOUT_MS);
+    connectTimer.unref?.();
+    sessionPromise.then(() => clearTimeout(connectTimer)).catch(() => clearTimeout(connectTimer));
+
     clientWs.on('message', (raw) => {
       let msg: any;
       try {
@@ -1422,18 +1543,25 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       } catch {
         return;
       }
-
+      if (msg?.type === 'ping') {
+        sendWsJson(clientWs, { type: 'pong' });
+        return;
+      }
+      // gemini-4-live-translate only supports 16kHz PCM audio input (no text/video/tools)
+      if (!isValidPcm16Base64Frame(msg?.audio)) return;
+      if (!quota.allowAudio(Math.floor(msg.audio.length * 0.75))) return;
+      if (!sessionReady && pendingFrames >= WS_MAX_PENDING_FRAMES) return;
+      pendingFrames += 1;
       sessionPromise
         .then((session) => {
+          pendingFrames -= 1;
           if (closed) return;
-          // gemini-4-live-translate only supports 16kHz PCM audio input (no text/video/tools)
-          if (typeof msg?.audio === 'string' && msg.audio.length > 0 && msg.audio.length <= 48_000) {
-            session.sendRealtimeInput({
-              audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
-            });
-          }
+          session.sendRealtimeInput({
+            audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
+          });
         })
         .catch((err) => {
+          pendingFrames -= 1;
           console.warn('[LiveTranslateWS] Failed to forward audio frame:', err?.message || err);
         });
     });

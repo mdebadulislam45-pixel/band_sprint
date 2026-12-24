@@ -69,7 +69,8 @@ import {
   completeListeningSectionAudioState,
   skipListeningPreReadState,
   advanceListeningSectionState,
-  submitListeningExamOnce
+  submitListeningExamOnce,
+  resolveListeningResumeState
 } from '../../utils/cdieltsEvaluationEngine';
 
 export {
@@ -107,6 +108,8 @@ import {
   resolveExamDeadline,
   resolveExamRoomMode,
   resolveScoredSkills,
+  sliceDialogueFromElapsed,
+  sliceScriptFromElapsed,
   switchSkillTime,
   type ExamRoomMode,
   type SkillTimeLedger
@@ -335,7 +338,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     message: string;
     isUnavailable: boolean;
     canRetry?: boolean;
+    /** Interruption position: retry resumes here, never replays the part. */
+    resumeFromSec?: number;
   } | null>(null);
+  const audioPlaybackSecRef = useRef(0);
+  audioPlaybackSecRef.current = audioPlaybackSec;
   const activePlaybackTokenRef = useRef<number>(0);
   const audioRetryCountRef = useRef<Record<number, number>>({});
 
@@ -373,52 +380,29 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         hasHydratedAudioStateRef.current = true;
         return;
       }
-      const validPart = ([1, 2, 3, 4].includes(saved.partIndex) ? saved.partIndex : 1) as 1 | 2 | 3 | 4;
-      setListeningSection(validPart);
-      setViewedListeningPart(validPart);
-      const completed = { ...(saved.completedParts || {}) };
-      // Completed sections stay locked — refresh/exit never grants a
-      // replay. A section interrupted mid-play ('playing' on fresh
-      // mount) is consumed: it moves to section check, never replays.
-      let hydratedPhase: ListeningAudioPhase = saved.phase;
-      let hydratedCountdown =
-        saved.phaseRemainingSeconds > 0 ? saved.phaseRemainingSeconds : CDIELTS_PRE_READ_SECONDS;
-      let hydratedAudioPos = saved.audioPlaybackPositionSec || 0;
-      if (saved.phase === 'completed') {
-        hydratedPhase = 'completed';
-        hydratedCountdown = 0;
-        hydratedAudioPos = 0;
+      // Absolute deadline + phase clock both kept running during the
+      // absence: resolveListeningResumeState deducts elapsed time
+      // through the phase sequence, consumes missed audio (never a
+      // replay), and locks the test when the deadline has expired.
+      const resumed = resolveListeningResumeState(saved, Date.now(), currentExamAudioDurations);
+      setListeningSection(resumed.section);
+      setViewedListeningPart(resumed.section);
+      setListeningPhase(resumed.phase);
+      setPhaseCountdownSec(resumed.phaseCountdownSec);
+      setAudioPlaybackSec(resumed.audioPlaybackSec);
+      setCompletedListeningParts(resumed.completedParts);
+      if (resumed.expired) {
         setIsListeningLocked(true);
-      } else if (saved.phase === 'playing' || completed[validPart]) {
-        completed[validPart] = completed[validPart] || saved.updatedAt || Date.now();
-        hydratedPhase = validPart === 4 ? 'end_of_test_buffer' : 'section_check';
-        hydratedCountdown =
-          validPart === 4 ? CDIELTS_FINAL_CHECK_SECONDS : CDIELTS_SECTION_REVIEW_SECONDS;
-        hydratedAudioPos = 0;
       }
-      setListeningPhase(hydratedPhase);
-      setPhaseCountdownSec(hydratedCountdown);
-      setAudioPlaybackSec(hydratedAudioPos);
-      setCompletedListeningParts(completed);
       if (activeSkill === 'listening') {
-        const syncedSec = calculateSynchronizedListeningRemainingSec({
-          section: validPart,
-          phase: hydratedPhase,
-          phaseCountdownSec: hydratedCountdown,
-          audioPlaybackSec: hydratedAudioPos,
-          sectionAudioDurations: currentExamAudioDurations
-        });
-        // Absolute deadline: time away counts. Remaining is the lesser
-        // of the phase-synced clock and the persisted deadline.
-        const deadlineRemaining =
+        setTimeRemainingSec(resumed.remainingSec);
+        // Keep the original absolute deadline when one was persisted;
+        // never mint a later one on refresh.
+        endTimeRef.current =
           typeof saved.deadlineAt === 'number' && saved.deadlineAt > 0
-            ? remainingSecFromDeadline(saved.deadlineAt, Date.now())
-            : syncedSec;
-        const remaining = Math.min(syncedSec, deadlineRemaining);
-        setTimeRemainingSec(remaining);
-        endTimeRef.current = Date.now() + remaining * 1000;
-        if (remaining <= 0 && hydratedPhase !== 'completed') {
-          setIsListeningLocked(true);
+            ? saved.deadlineAt
+            : Date.now() + resumed.remainingSec * 1000;
+        if (resumed.expired) {
           window.setTimeout(() => expireActiveSkillRef.current(), 0);
         }
       }
@@ -566,7 +550,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
   // Audio Playback trigger using multi-speaker sequential dialogue and British RP voices
   // Enforces failure safety: playback failure NEVER marks section completed or advances examination
-  const startListeningPlayback = useCallback((sectionNum: 1 | 2 | 3 | 4) => {
+  const startListeningPlayback = useCallback((sectionNum: 1 | 2 | 3 | 4, resumeFromSec = 0) => {
     // A completed section is locked forever: audio plays once, no replay.
     if (completedListeningPartsRef.current[sectionNum]) return;
     const playbackToken = ++activePlaybackTokenRef.current;
@@ -642,12 +626,17 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         setIsAudioPlaying(false);
         const retryCount = audioRetryCountRef.current[sectionNum] || 0;
         const canRetry = retryCount < 2;
+        // Resume point: furthest known playback position. A retry
+        // plays only the remaining portion — never the full part.
+        const svcPos = audioService.getState().currentTime || 0;
+        const resumePos = Math.max(resumeFromSec, audioPlaybackSecRef.current || 0, svcPos);
 
         setListeningAudioError({
           sectionNum,
-          message: errorMessage || `Playback encountered an error during Section ${sectionNum}. You may retry or continue without audio.`,
+          message: errorMessage || `Playback encountered an error during Section ${sectionNum}. Resume continues from the interruption point only.`,
           isUnavailable: false,
-          canRetry
+          canRetry,
+          resumeFromSec: resumePos
         });
         setCurrentSpokenLine(`Section ${sectionNum} Playback Interrupted`);
         soundManager.playBeep(320, 0.15);
@@ -671,16 +660,26 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       }
 
       if (parsedDialogue.length >= 2) {
-        const fullDialogue = [
-          {
-            speakerId: 'speaker_04',
-            speakerName: 'Announcer (Arthur)',
-            gender: 'male' as const,
-            text: `Section ${sectionNum}.`,
-            pauseAfterMs: 400
-          },
-          ...parsedDialogue
-        ];
+        const remainingDialogue =
+          resumeFromSec > 0
+            ? sliceDialogueFromElapsed(parsedDialogue, resumeFromSec).lines
+            : parsedDialogue;
+        if (remainingDialogue.length === 0) {
+          handleSectionAudioSuccess();
+          return;
+        }
+        const fullDialogue = resumeFromSec > 0
+          ? remainingDialogue
+          : [
+              {
+                speakerId: 'speaker_04',
+                speakerName: 'Announcer (Arthur)',
+                gender: 'male' as const,
+                text: `Section ${sectionNum}.`,
+                pauseAfterMs: 400
+              },
+              ...remainingDialogue
+            ];
 
         audioService.playDialogueSequentially(fullDialogue, {
           rate: 1.0,
@@ -703,9 +702,18 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         return;
       }
 
-      const textToSpeak = sectionText.toLowerCase().includes(`section ${sectionNum}`)
-        ? sectionText
-        : `Section ${sectionNum}. ${sectionText}`;
+      const remainingText =
+        resumeFromSec > 0 ? sliceScriptFromElapsed(sectionText, resumeFromSec) : sectionText;
+      if (!remainingText) {
+        handleSectionAudioSuccess();
+        return;
+      }
+      const textToSpeak =
+        resumeFromSec > 0
+          ? remainingText
+          : sectionText.toLowerCase().includes(`section ${sectionNum}`)
+            ? sectionText
+            : `Section ${sectionNum}. ${sectionText}`;
 
       audioService.speakText(textToSpeak, 'speaker_04', {
         rate: 1.0,
@@ -741,7 +749,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           sectionNum,
           message: e?.message || 'Could not start audio playback.',
           isUnavailable: false,
-          canRetry: true
+          canRetry: true,
+          resumeFromSec
         });
       }
     }
@@ -955,9 +964,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           setIsAudioPlaying(false);
           setListeningAudioError({
             sectionNum: listeningSection,
-            message: 'Audio playback was paused because the examination tab was minimized or hidden.',
+            message: 'Audio playback was interrupted because the examination tab was minimized or hidden. Resume continues from the interruption point only.',
             isUnavailable: false,
-            canRetry: true
+            canRetry: true,
+            resumeFromSec: Math.max(
+              audioPlaybackSecRef.current || 0,
+              audioService.getState().currentTime || 0
+            )
           });
         }
       }
@@ -1024,10 +1037,21 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       setListeningPhase(next.phase);
       setPhaseCountdownSec(next.phaseCountdownSec);
       setAudioPlaybackSec(next.audioPlaybackSec);
-      setTimeRemainingSec(next.timeRemainingSec);
-      // Persisted absolute deadline tracks the phase clock while live;
-      // on refresh, absence is deducted from it (see hydration).
-      endTimeRef.current = Date.now() + next.timeRemainingSec * 1000;
+      // Absolute deadline: never re-minted by the phase clock, an
+      // audio error, or a stall. Remaining is the lesser of the
+      // phase clock and the persisted deadline; expiry locks.
+      const deadlineRemaining = remainingSecFromDeadline(endTimeRef.current, Date.now());
+      const remaining = Math.min(next.timeRemainingSec, deadlineRemaining);
+      setTimeRemainingSec(remaining);
+      if (deadlineRemaining <= 0 && next.phase !== 'completed') {
+        clearInterval(tick);
+        setIsListeningLocked(true);
+        audioService.stop();
+        setIsAudioPlaying(false);
+        onShowToast('Listening time expired. Answers are locked.');
+        expireActiveSkillRef.current();
+        return;
+      }
 
       if (next.timeRemainingSec === 600 && !hasShown10mWarning) {
         setHasShown10mWarning(true);
@@ -2569,12 +2593,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     onClick={() => {
                       const count = audioRetryCountRef.current[listeningSection] || 0;
                       audioRetryCountRef.current[listeningSection] = count + 1;
+                      const resumeFromSec = listeningAudioError.resumeFromSec || 0;
                       setListeningAudioError(null);
-                      startListeningPlayback(listeningSection);
+                      startListeningPlayback(listeningSection, resumeFromSec);
                     }}
                     className="min-h-11 px-2.5 py-1 rounded bg-[#1E293B] text-white font-semibold text-[11px] cursor-pointer"
                   >
-                    Retry Audio
+                    Resume from interruption
                   </button>
                 )}
                 <button

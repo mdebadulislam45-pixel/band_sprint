@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { RecognitionRestartGuard, TranscriptAccumulator, loadSttLanguage, recognitionResultsFromEvent } from '../../utils/micCapture';
+import { micStreamConstraints } from '../../utils/micCapture';
 import {
   Volume2,
   Mic,
@@ -465,7 +467,7 @@ export const PronunciationDrillStudio: React.FC<PronunciationDrillStudioProps> =
     }
     let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
       streamRef.current = stream;
       audioChunksRef.current = [];
       const chunks = audioChunksRef.current;
@@ -519,21 +521,31 @@ export const PronunciationDrillStudio: React.FC<PronunciationDrillStudioProps> =
         recognitionRef.current = rec;
         rec.continuous = true;
         rec.interimResults = true;
-        rec.lang = 'en-GB';
-        let finalStr = '';
+        rec.lang = loadSttLanguage();
+        const accumulator = new TranscriptAccumulator();
+        const restartGuard = new RecognitionRestartGuard();
         rec.onresult = (e: any) => {
-          let interim = '';
-          for (let i = e.resultIndex; i < e.results.length; i++) {
-            const chunk = e.results[i][0].transcript;
-            if (e.results[i].isFinal) finalStr += ' ' + chunk;
-            else interim += chunk;
-          }
-          setSpokenTranscript((finalStr + ' ' + interim).trim());
+          const { fullText } = accumulator.ingest(recognitionResultsFromEvent(e));
+          restartGuard.noteResult();
+          setSpokenTranscript(fullText);
         };
         rec.onerror = (event: any) => {
           const info = mapSpeechRecognitionError(event?.error);
           if (info.message) onShowToast(info.message);
-          if (info.fatal) setIsRecording(false);
+          if (info.fatal) {
+            restartGuard.markFatal();
+            setIsRecording(false);
+          }
+        };
+        rec.onend = () => {
+          accumulator.commitSession();
+          if (mediaRecorderRef.current && recognitionRef.current === rec) {
+            restartGuard.scheduleRestart(() => {
+              if (mediaRecorderRef.current && recognitionRef.current === rec) {
+                try { rec.start(); } catch {}
+              }
+            });
+          }
         };
         rec.start();
       } catch {}
@@ -543,10 +555,11 @@ export const PronunciationDrillStudio: React.FC<PronunciationDrillStudioProps> =
   const handleStopRecord = () => {
     if (!isRecording) return;
     setIsRecording(false);
-    soundManager.playBeep(660, 0.05);
 
     try {
-      recognitionRef.current?.stop();
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      rec?.stop();
     } catch {}
     try {
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {

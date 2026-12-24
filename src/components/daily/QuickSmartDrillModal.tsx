@@ -467,7 +467,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                 Adaptive Daily Warm-Up
               </div>
               <h2 className="font-display text-base sm:text-lg font-bold truncate">
-                5-Minute Quick Smart Drill
+                5-Minute Quick Smart Drill (6-card mix: up to 2 vault + 2 spelling + TFNG — not a due count)
               </h2>
             </div>
           </div>

@@ -173,7 +173,7 @@ export default defineConfig({
           {
             // Listening MP3s: cache on first play so replays and offline
             // review work. rangeRequests lets <audio> seek from cache.
-            urlPattern: /\.mp3(?:\?.*)?$/i,
+            urlPattern: /^(?!.*\/api\/tts\/).*\.mp3(?:\?.*)?$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'listening-audio-mp3',
@@ -183,16 +183,12 @@ export default defineConfig({
             }
           },
           {
-            // Generated TTS audio (same text+voice URL = same audio):
-            // cache-first so a replayed section does not re-synthesise.
-            urlPattern: /\/api\/tts\/stream\?.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'tts-audio-stream',
-              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 7 },
-              cacheableResponse: { statuses: [200] },
-              rangeRequests: true
-            }
+            // Generated TTS audio is never service-worker cached:
+            // synthesis is POST (text in body, not URL), 401s must
+            // surface, and degraded fallback audio must not be
+            // replayed from cache as if it were studio audio.
+            urlPattern: /\/api\/tts(?:\/|$|\?)/i,
+            handler: 'NetworkOnly'
           },
           {
             urlPattern: /\/api\/questions\/public-exams/i,

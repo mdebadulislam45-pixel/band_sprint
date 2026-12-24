@@ -17,6 +17,7 @@ import {
   getPreferredVoiceGender,
   IELTS_ACCENTS,
   OfficialIELTSAccent,
+  getStudioVoiceDisclosure,
   PROFESSIONAL_STUDIO_VOICES,
   setPreferredAccent,
   setPreferredStudioSpeakerId,
@@ -60,6 +61,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
     accent: null,
     cachedDecksCount: 0,
     cachedAudioClipsCount: 0,
+    totalAudioClipsCount: 6,
     updatedAt: null,
   });
   const [isCachingPack, setIsCachingPack] = useState(false);
@@ -174,10 +176,16 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         setCacheProgress({ done, total });
       });
       setPackStatus(result);
-      soundManager.playSuccess();
-      onShowToast(
-        `Offline PWA pack cached (${result.cachedDecksCount} drills & ${result.cachedAudioClipsCount} ${selectedAccent} audio clips).`
-      );
+      if (result.authRequired) {
+        onShowToast('Sign in for studio voices before downloading the offline audio pack.');
+      } else {
+        soundManager.playSuccess();
+        onShowToast(
+          result.isReady
+            ? `Offline pack ready: all ${result.cachedAudioClipsCount} clips readable offline.`
+            : `Partial pack: ${result.cachedAudioClipsCount}/${result.totalAudioClipsCount} clips saved — not ready offline yet.`
+        );
+      }
     } catch {
       onShowToast('Offline caching could not complete—check browser storage settings.');
     } finally {
@@ -330,7 +338,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
                     isActive ? 'text-[#F4A62A]' : 'text-[#566664] dark:text-slate-400'
                   }`}
                 >
-                  {voiceCount} studio voices
+                  {voiceCount} personas
                 </div>
               </button>
             );
@@ -343,11 +351,11 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         <div className="flex items-center justify-between gap-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
             {voiceFilter === 'elder'
-              ? '2. Deep Grandpa & Distinguished Elder Studio Voices (Warm Bass Baritone)'
+              ? '2. Elder Personas (pitch-shifted shared voices, disclosed per card)'
               : `2. Studio Examiner & Lecturer Voices (${ACCENT_METADATA[selectedAccent].label})`}
           </div>
           <span className="text-[11px] text-[#566664] dark:text-slate-400">
-            24kHz broadcast mastered · {PROFESSIONAL_STUDIO_VOICES.length} total voices (incl. {elderVoices.length} elder)
+            Edge locale voices first, labelled fallbacks · {PROFESSIONAL_STUDIO_VOICES.length} personas (incl. {elderVoices.length} elder; some share a base voice)
           </span>
         </div>
 
@@ -414,6 +422,9 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
                 <p className="text-[11px] italic text-[#566664] dark:text-slate-400 line-clamp-2">
                   &ldquo;{voice.sampleLine}&rdquo;
                 </p>
+                <p className="text-[10px] text-[#566664] dark:text-slate-500 leading-snug">
+                  {getStudioVoiceDisclosure(voice).summary}
+                </p>
               </div>
             );
           })}
@@ -438,9 +449,15 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
                 {packStatus.cachedAudioClipsCount} {packStatus.accent || selectedAccent} audio clips
                 ready offline).
               </>
+            ) : packStatus.cachedAudioClipsCount > 0 ? (
+              <>
+                Partial pack: {packStatus.cachedAudioClipsCount}/
+                {packStatus.totalAudioClipsCount} clips readable — download again to finish it
+                before relying on it offline.
+              </>
             ) : (
               <>
-                Cache Daily Sprint drills and {ACCENT_METADATA[selectedAccent].label} studio audio in
+                Cache Daily Sprint drills and {ACCENT_METADATA[selectedAccent].label} studio audio
                 on this device for zero-signal mobile commuting.
               </>
             )}
@@ -470,7 +487,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
             )}
           </button>
 
-          {packStatus.isReady && (
+          {packStatus.cachedAudioClipsCount > 0 && (
             <button
               type="button"
               onClick={handleClearOfflinePack}

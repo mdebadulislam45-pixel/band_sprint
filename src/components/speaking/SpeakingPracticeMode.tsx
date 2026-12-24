@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  RecognitionRestartGuard,
+  TranscriptAccumulator,
+  loadSttLanguage,
+  micStreamConstraints,
+  recognitionResultsFromEvent,
+  saveSttLanguage,
+  type SttLanguage
+} from '../../utils/micCapture';
+import {
   AlertCircle,
   ArrowLeft,
   BookOpen,
@@ -196,6 +205,11 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   const recognitionRef = useRef<any>(null);
   const acousticMonitorRef = useRef<SpeakingAcousticMonitor | null>(null);
   const micStartingRef = useRef<boolean>(false);
+  const transcriptAccumulatorRef = useRef(new TranscriptAccumulator());
+  const recognitionGuardRef = useRef(new RecognitionRestartGuard());
+  const micGenerationRef = useRef(0);
+  const [sttLanguage, setSttLanguage] = useState<SttLanguage>(() => loadSttLanguage());
+  const [micLevelRms, setMicLevelRms] = useState(0);
   const captureFailedRef = useRef<boolean>(false);
   const { overlayClassName } = useFullScreenSection(true);
 
@@ -397,6 +411,9 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   }, [isRecording]);
 
   const stopPracticeCapture = useCallback(async () => {
+    micGenerationRef.current += 1;
+    recognitionGuardRef.current.cancelPending();
+    setMicLevelRms(0);
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -465,6 +482,9 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
   useEffect(() => {
     return () => {
+      micGenerationRef.current += 1;
+      recognitionGuardRef.current.cancelPending();
+      acousticMonitorRef.current?.stop();
       stopSpeech();
       if (recognitionRef.current) {
         try {
@@ -504,6 +524,9 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   const handleStartPracticeRecording = async () => {
     if (micStartingRef.current || mediaRecorderRef.current) return;
     micStartingRef.current = true;
+    const micGeneration = ++micGenerationRef.current;
+    transcriptAccumulatorRef.current.reset();
+    recognitionGuardRef.current.reset();
     captureFailedRef.current = false;
     stopSpeech();
     setIsExaminerSpeaking(false);
@@ -529,9 +552,16 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
 
     let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
+      if (micGeneration !== micGenerationRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        micStartingRef.current = false;
+        return;
+      }
       mediaStreamRef.current = stream;
-      acousticMonitorRef.current = startSpeakingAcousticMonitor(stream);
+      acousticMonitorRef.current = startSpeakingAcousticMonitor(stream, {
+        onLevel: (level) => setMicLevelRms(level)
+      });
       const recorder = createSpeakingMediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
@@ -553,21 +583,31 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
             const rec = new SpeechRec();
             rec.continuous = true;
             rec.interimResults = true;
-            rec.lang = 'en-GB';
+            rec.lang = sttLanguage;
             rec.onresult = (event: any) => {
-              let full = '';
-              for (let i = 0; i < event.results.length; i++) {
-                full += event.results[i][0].transcript + ' ';
-              }
-              const cleaned = full.trim();
-              if (cleaned) {
-                liveTranscriptRef.current = cleaned;
-                setLiveTranscript(cleaned);
+              const { fullText } = transcriptAccumulatorRef.current.ingest(
+                recognitionResultsFromEvent(event)
+              );
+              recognitionGuardRef.current.noteResult();
+              if (fullText) {
+                liveTranscriptRef.current = fullText;
+                setLiveTranscript(fullText);
               }
             };
             rec.onerror = (event: any) => {
               const info = mapSpeechRecognitionError(event?.error);
               if (info.message) setMicError(info.message);
+              if (info.fatal) recognitionGuardRef.current.markFatal();
+            };
+            rec.onend = () => {
+              transcriptAccumulatorRef.current.commitSession();
+              if (mediaRecorderRef.current) {
+                recognitionGuardRef.current.scheduleRestart(() => {
+                  if (mediaRecorderRef.current) {
+                    try { rec.start(); } catch {}
+                  }
+                });
+              }
             };
             rec.start();
             recognitionRef.current = rec;
@@ -1318,6 +1358,20 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="stt-language-toggle"
+                        disabled={isRecording}
+                        onClick={() =>
+                          setSttLanguage((prev) =>
+                            saveSttLanguage(prev === 'en-GB' ? 'bn-BD' : 'en-GB')
+                          )
+                        }
+                        className="min-h-[36px] px-2.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                        title="Speech recognition language: English (en-GB) or Bangla/Banglish (bn-BD) practice"
+                      >
+                        STT: {sttLanguage === 'bn-BD' ? 'বাংলা/Banglish' : 'EN-GB'}
+                      </button>
                       {!isRecording && !currentAttempt && (
                         <button
                           type="button"
@@ -1370,6 +1424,19 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {isRecording && (
+                    <div
+                      data-testid="real-mic-meter"
+                      aria-label={`Microphone level ${micLevelRms} percent`}
+                      className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                    >
+                      <div
+                        className="h-full bg-emerald-500 transition-all duration-100"
+                        style={{ width: `${micLevelRms}%` }}
+                      />
+                    </div>
+                  )}
 
                   {micError && (
                     <div

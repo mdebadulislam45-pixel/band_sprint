@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { RecognitionRestartGuard, TranscriptAccumulator, loadSttLanguage, recognitionResultsFromEvent } from '../../utils/micCapture';
 import {
   ArrowLeft,
   Mic,
@@ -489,21 +490,33 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = 'en-GB';
+        recognition.lang = loadSttLanguage();
+        const accumulator = new TranscriptAccumulator();
+        const restartGuard = new RecognitionRestartGuard();
         recognition.onresult = (event: any) => {
-          let full = '';
-          for (let i = 0; i < event.results.length; i++) {
-            full += event.results[i][0].transcript + ' ';
-          }
-          const cleaned = full.trim();
+          const { fullText: cleaned } = accumulator.ingest(
+            recognitionResultsFromEvent(event)
+          );
+          restartGuard.noteResult();
           customSourceRef.current = 'spoken';
           customTranscriptRef.current = cleaned;
           setCustomTranscript(cleaned);
         };
         recognition.onerror = (e: any) => {
           if (e?.error === 'not-allowed') {
+            restartGuard.markFatal();
             void stopCustomRecording();
             onShowToast('Microphone access blocked. Typed notes stay unscored.');
+          }
+        };
+        recognition.onend = () => {
+          accumulator.commitSession();
+          if (customRecognitionRef.current === recognition) {
+            restartGuard.scheduleRestart(() => {
+              if (customRecognitionRef.current === recognition) {
+                try { recognition.start(); } catch {}
+              }
+            });
           }
         };
         recognition.start();

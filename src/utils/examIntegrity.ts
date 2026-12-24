@@ -312,3 +312,65 @@ export function resolveEffectiveVolume(volume: number, muted: boolean): number {
   if (!Number.isFinite(volume)) return 1;
   return Math.max(0, Math.min(1, volume));
 }
+
+/* ------------------------------------------------------------------ */
+/* Listening mid-play error resume: a retry may only play the        */
+/* remaining portion from the interruption position — never a full   */
+/* part replay. Dialogue lines / script sentences already heard are  */
+/* dropped; the interrupted line restarts at its own beginning only. */
+/* ------------------------------------------------------------------ */
+
+export interface ResumableDialogueLine {
+  text: string;
+  pauseAfterMs?: number;
+}
+
+/** Estimated spoken duration of one line at exam delivery pace. */
+export function estimateLineDurationSec(text: string, pauseAfterMs = 0): number {
+  const words = (text || '').trim() ? (text || '').trim().split(/\s+/).length : 0;
+  // ~150 wpm exam delivery = 2.5 words/sec.
+  return words / 2.5 + Math.max(0, pauseAfterMs) / 1000;
+}
+
+export function sliceDialogueFromElapsed<T extends ResumableDialogueLine>(
+  lines: readonly T[],
+  elapsedSec: number
+): { lines: T[]; startIndex: number; resumedFromSec: number } {
+  const elapsed = Math.max(0, Number.isFinite(elapsedSec) ? elapsedSec : 0);
+  if (elapsed <= 0 || lines.length === 0) {
+    return { lines: [...lines], startIndex: 0, resumedFromSec: 0 };
+  }
+  let accumulated = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const dur = estimateLineDurationSec(lines[i].text, lines[i].pauseAfterMs ?? 0);
+    if (accumulated + dur > elapsed) {
+      // Interrupted inside line i: resume at that line only.
+      return { lines: lines.slice(i), startIndex: i, resumedFromSec: accumulated };
+    }
+    accumulated += dur;
+  }
+  return { lines: [], startIndex: lines.length, resumedFromSec: accumulated };
+}
+
+/** Remaining script text from an elapsed position (sentence granularity). */
+export function sliceScriptFromElapsed(
+  script: string,
+  elapsedSec: number,
+  totalDurationSec?: number | null
+): string {
+  const text = (script || '').trim();
+  const elapsed = Math.max(0, Number.isFinite(elapsedSec) ? elapsedSec : 0);
+  if (!text || elapsed <= 0) return text;
+  const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => s.trim().length > 0);
+  if (sentences.length <= 1) return text;
+  const total =
+    typeof totalDurationSec === 'number' && totalDurationSec > 0
+      ? totalDurationSec
+      : sentences.reduce((sum, s) => sum + estimateLineDurationSec(s), 0);
+  if (elapsed >= total) return '';
+  const sliced = sliceDialogueFromElapsed(
+    sentences.map((s) => ({ text: s })),
+    elapsed
+  );
+  return sliced.lines.map((l) => l.text).join(' ');
+}

@@ -362,11 +362,11 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
           </div>
           <div className="text-sm sm:text-base font-bold">
             {dueMistakes.length > 0
-              ? `${dueMistakes.length} Weak Item${dueMistakes.length > 1 ? 's' : ''} Due for Active Recall Now`
+              ? `${dueMistakes.length} Vault Item${dueMistakes.length > 1 ? 's' : ''} Due Now (Vault review schedule)`
               : 'All Scheduled Reviews Up to Date'}
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
-            <span>Due Now: {dueMistakes.length}</span>
+            <span>Vault Due Now: {dueMistakes.length}</span>
             <span aria-hidden="true">·</span>
             <span>Unresolved: {unresolvedCount}</span>
             <span aria-hidden="true">·</span>
@@ -611,7 +611,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto scrollbar-none">
         {[
           { id: 'unresolved', label: `All Unresolved (${unresolvedCount})`, icon: AlertTriangle },
-          { id: 'sm2_due', label: `Due Now (${dueMistakes.length})`, icon: Clock },
+          { id: 'sm2_due', label: `Vault Due Now (${dueMistakes.length})`, icon: Clock },
           { id: 'listening', label: `Listening (${listeningTrapsCount})`, icon: Zap },
           { id: 'reading', label: `Reading (${readingTrapsCount})`, icon: BookOpen },
           { id: 'writing_speaking', label: `Writing & Speaking (${writingSpeakingCount})`, icon: PenTool },

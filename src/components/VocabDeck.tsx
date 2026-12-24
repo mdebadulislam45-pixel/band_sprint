@@ -1998,7 +1998,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                         height={28}
                         barCount={20}
                         showLabel={true}
-                        label={audioPlaybackState.isLoading ? 'Buffering Pronunciation...' : 'British RP Voice'}
+                        label={audioPlaybackState.isLoading ? 'Buffering Pronunciation...' : audioPlaybackState.activeVoiceLabel || 'Device voice'}
                       />
                     </div>
                   )}
@@ -2116,7 +2116,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                         height={26}
                         barCount={18}
                         showLabel={true}
-                        label={audioPlaybackState.isLoading ? 'Buffering Example...' : 'British Audio Example'}
+                        label={audioPlaybackState.isLoading ? 'Buffering Example...' : audioPlaybackState.activeVoiceLabel || 'Device voice'}
                       />
                     </div>
                   )}

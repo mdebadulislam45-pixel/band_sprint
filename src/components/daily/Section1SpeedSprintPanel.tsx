@@ -15,6 +15,7 @@ import {
 } from '../../data/dictationAndConfusionData';
 import { soundManager } from '../../utils/audioEffects';
 import { recordSm2Review } from '../../utils/sm2Scheduler';
+import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 
 interface Section1SpeedSprintPanelProps {
   onShowToast?: (msg: string) => void;
@@ -48,27 +49,17 @@ export const Section1SpeedSprintPanel: React.FC<Section1SpeedSprintPanelProps> =
   const currentItem = SECTION1_SPEED_SPRINT_ITEMS[idx % SECTION1_SPEED_SPRINT_ITEMS.length];
 
   const speakItem = (item: SpeedSprintItem) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(item.spokenText);
-      utter.lang = item.accent;
-      utter.rate = 0.96;
-      const voices = window.speechSynthesis.getVoices();
-      const exact = voices.find((v) => v.lang.toLowerCase() === item.accent.toLowerCase());
-      const prefix = voices.find((v) =>
-        v.lang.toLowerCase().startsWith(item.accent.split('-')[0].toLowerCase())
-      );
-      if (exact) utter.voice = exact;
-      else if (prefix) utter.voice = prefix;
-      utter.onstart = () => setIsSpeaking(true);
-      utter.onend = () => setIsSpeaking(false);
-      utter.onerror = () => setIsSpeaking(false);
-      setIsSpeaking(true);
-      window.speechSynthesis.speak(utter);
-    } catch {
-      setIsSpeaking(false);
-    }
+    // Device pronunciation through the arbiter: preferred gender,
+    // item accent locale, never overlaps/kills exam audio.
+    setIsSpeaking(true);
+    speakWithWebSpeech(item.spokenText, {
+      owner: 'practice',
+      accent: item.accent,
+      rate: 0.96,
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+      onError: () => setIsSpeaking(false)
+    });
   };
 
   useEffect(() => {
@@ -78,9 +69,7 @@ export const Section1SpeedSprintPanel: React.FC<Section1SpeedSprintPanelProps> =
         if (prev <= 1) {
           setStatus('done');
           soundManager.playChimeTimeUp();
-          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-          }
+          stopSpeech('practice');
           setIsSpeaking(false);
           return 0;
         }
@@ -92,9 +81,7 @@ export const Section1SpeedSprintPanel: React.FC<Section1SpeedSprintPanelProps> =
 
   useEffect(() => {
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeech('practice');
     };
   }, []);
 

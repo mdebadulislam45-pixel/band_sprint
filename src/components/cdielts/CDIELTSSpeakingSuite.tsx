@@ -1,4 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  RecognitionRestartGuard,
+  TranscriptAccumulator,
+  micStreamConstraints,
+  recognitionResultsFromEvent
+} from '../../utils/micCapture';
+import {
+  startSpeakingAcousticMonitor,
+  type SpeakingAcousticMonitor
+} from '../../utils/speakingAudioAnalyzer';
 import { useExamDialogFocusTrap } from '../../hooks/useExamDialogFocusTrap';
 import {
   Mic,
@@ -612,6 +622,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   const canRepeatCurrentQuestion = canRepeatSpeakingQuestion(repeatsUsedForCurrent);
   const showLiveTranscript = shouldShowLiveSpeakingTranscript('cd_exam');
   const handleRepeatQuestion = (questionText: string) => {
+    // Disabled while recording: the repeat would bleed into the capture.
+    if (isRecording || isExaminerSpeaking) return;
     if (!canRepeatSpeakingQuestion(repeatsUsedForCurrent)) return;
     setQuestionRepeatsUsed((prev) => ({
       ...prev,
@@ -627,6 +639,11 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   const captureFailedRef = useRef<boolean>(false);
   const stopRecordingPromiseRef = useRef<Promise<Blob | null> | null>(null);
   const recognitionRef = useRef<any>(null);
+  const transcriptAccumulatorRef = useRef(new TranscriptAccumulator());
+  const recognitionGuardRef = useRef(new RecognitionRestartGuard());
+  const acousticMonitorRef = useRef<SpeakingAcousticMonitor | null>(null);
+  const micGenerationRef = useRef(0);
+  const [micLevelRms, setMicLevelRms] = useState(0);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordedBlobRef = useRef<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -746,6 +763,10 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
         window.dispatchEvent(new Event('barnaby-float-show'));
       }
       stopSpeech();
+      micGenerationRef.current += 1;
+      recognitionGuardRef.current.cancelPending();
+      acousticMonitorRef.current?.stop();
+      acousticMonitorRef.current = null;
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -852,8 +873,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     setActiveSpokenPrompt(text);
     setIsExaminerSpeaking(true);
     speakBritish(text, {
+      owner: 'examiner',
       rate: 0.96,
-      speakerId: examinerGender === 'female' ? 'speaker_05' : 'speaker_04',
       gender: examinerGender,
       onStart: () => setIsExaminerSpeaking(true),
       onEnd: () => setIsExaminerSpeaking(false),
@@ -881,6 +902,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       return;
     }
     micStartingRef.current = true;
+    const micGeneration = ++micGenerationRef.current;
+    transcriptAccumulatorRef.current.seed(spokenTranscriptRef.current);
+    recognitionGuardRef.current.reset();
     captureFailedRef.current = false;
     stopRecordingPromiseRef.current = null;
     stopSpeech();
@@ -918,8 +942,17 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
     let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
+      if (micGeneration !== micGenerationRef.current) {
+        // Unmounted/stopped while permission was pending: release mic.
+        stream.getTracks().forEach((t) => t.stop());
+        micStartingRef.current = false;
+        return;
+      }
       mediaStreamRef.current = stream;
+      acousticMonitorRef.current = startSpeakingAcousticMonitor(stream, {
+        onLevel: (level) => setMicLevelRms(level)
+      });
       const recorder = createSpeakingMediaRecorder(stream);
       mediaRecorderRef.current = recorder;
       const chunks = recordedChunksRef.current;
@@ -929,6 +962,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       };
 
       recorder.onerror = () => {
+        acousticMonitorRef.current?.stop();
+        acousticMonitorRef.current = null;
+        setMicLevelRms(0);
         captureFailedRef.current = true;
         setIsRecording(false);
         setMicError(
@@ -940,6 +976,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       };
 
       recorder.onstop = () => {
+        acousticMonitorRef.current?.stop();
+        acousticMonitorRef.current = null;
+        setMicLevelRms(0);
         const type = recorder.mimeType || chunks[0]?.type || '';
         const blob = new Blob(chunks, type ? { type } : undefined);
         const assessment = assessRecordedAudioBlob(
@@ -974,31 +1013,34 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             rec.interimResults = true;
             rec.lang = 'en-GB';
             rec.onresult = (event: any) => {
-              let finalChunk = '';
-              for (let i = event.resultIndex; i < event.results.length; i++) {
-                if (event.results[i].isFinal) {
-                  finalChunk += event.results[i][0].transcript + ' ';
-                }
-              }
-              if (finalChunk.trim()) {
-                setSpokenTranscript((prev) => (prev + ' ' + finalChunk).trim());
-              }
+              // Accumulator survives Chrome restarts without wiping or
+              // duplicating finals; strict exam stays en-GB.
+              const { fullText } = transcriptAccumulatorRef.current.ingest(
+                recognitionResultsFromEvent(event)
+              );
+              recognitionGuardRef.current.noteResult();
+              if (fullText) setSpokenTranscript(fullText);
             };
             rec.onerror = (event: any) => {
               const info = mapSpeechRecognitionError(event?.error);
               if (info.message) setMicError(info.message);
-              if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
-                captureRef.current = captureRef.current; // keep capture; no restart loop
+              if (info.fatal) {
+                recognitionGuardRef.current.markFatal();
                 rec.onend = null;
               }
             };
-            // Browsers end recognition on pauses: restart while this
-            // capture is still recording so the transcript matches it.
+            // Browsers end recognition on pauses: bounded restart with
+            // backoff while this capture is still recording.
             rec.onend = () => {
+              transcriptAccumulatorRef.current.commitSession();
               if (captureRef.current && mediaRecorderRef.current) {
-                try {
-                  rec.start();
-                } catch {}
+                recognitionGuardRef.current.scheduleRestart(() => {
+                  if (captureRef.current && mediaRecorderRef.current) {
+                    try {
+                      rec.start();
+                    } catch {}
+                  }
+                });
               }
             };
             rec.start();
@@ -1008,7 +1050,6 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       }
 
       recorder.start(250);
-      soundManager.playSuccess();
       setIsRecording(true);
       captureRef.current = {
         turnKey,
@@ -1059,8 +1100,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       recognitionRef.current = null;
     }
     const recorder = mediaRecorderRef.current;
+    recognitionGuardRef.current.cancelPending();
     setIsRecording(false);
-    soundManager.playBeep(440, 0.1);
+    setMicLevelRms(0);
     if (!recorder || recorder.state === 'inactive') {
       return Promise.resolve(recordedBlobRef.current);
     }
@@ -1160,13 +1202,13 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
     // Evidence comes only from locked turns: each turn's own blob,
     // transcript slice and duration. Typed notes never count.
-    const turns = Object.values(lockedTurnsRef.current);
-    const combinedText = turns
-      .map((turn) => turn.transcript)
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-    const words = combinedText ? combinedText.split(/\s+/).filter(Boolean).length : 0;
+    // Scope (VOICE WAVE1): the audio evidence is the Part 2 long turn
+    // only, so the transcript, duration and word count submitted with
+    // it are Part 2 only — never Part 1+2+3 combined against Part 2
+    // audio. Parts 1 and 3 are not assessed by this evaluation.
+    const part2TurnForScope = lockedTurnsRef.current['part2_speak-0'];
+    const part2Transcript = (part2TurnForScope?.transcript || '').trim();
+    const words = part2Transcript ? part2Transcript.split(/\s+/).filter(Boolean).length : 0;
 
     if (words < 5) {
       setEvaluation(buildCDIELTSInsufficientEvaluation(words));
@@ -1179,8 +1221,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       const token = getStoredSessionToken();
       const headers = buildCDIELTSAuthHeaders(token);
       const durationSec = Math.max(
-        10,
-        Math.round(turns.reduce((sum, turn) => sum + turn.durationSec, 0))
+        1,
+        Math.round(part2TurnForScope?.durationSec || 0)
       );
       const wordsPerMinute = Math.round((words / durationSec) * 60);
 
@@ -1200,7 +1242,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
           part: 2,
           question: part2CueCard.title,
           cueCardBulletPoints: part2CueCard.cues,
-          transcript: combinedText,
+          transcript: part2Transcript,
           durationSec,
           wordsPerMinute,
           evidence: audioEvidence || undefined
@@ -1739,6 +1781,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       soundManager.playBeep(520, 0.04);
                       stopSpeech();
                       speakBritish('Good day. I am Doctor Clara Sterling, your IELTS Speaking examiner.', {
+                        owner: 'examiner',
                         speakerId: 'speaker_05',
                         gender: 'female',
                         rate: 0.96,
@@ -1783,6 +1826,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       soundManager.playBeep(520, 0.04);
                       stopSpeech();
                       speakBritish('Good day. I am Professor Arthur Pendelton, your IELTS Speaking examiner.', {
+                        owner: 'examiner',
                         speakerId: 'speaker_04',
                         gender: 'male',
                         rate: 0.96,
@@ -1920,7 +1964,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   isSpeaking={isExaminerSpeaking}
                   isListening={isRecording}
                   spokenText={activeSpokenPrompt || part1Questions[part1QuestionIdx]}
-                  candidateVolumeRms={isRecording ? 50 : 0}
+                  candidateVolumeRms={isRecording ? micLevelRms : 0}
                   activePartLabel="Part 1: Introduction"
                   studioTheme="slate"
                   compact={true}
@@ -1933,7 +1977,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   <button
                     type="button"
                     data-testid="speaking-question-repeat-btn"
-                    disabled={isExaminerSpeaking || !canRepeatCurrentQuestion}
+                    disabled={isExaminerSpeaking || isRecording || !canRepeatCurrentQuestion}
                     onClick={() => handleRepeatQuestion(part1Questions[part1QuestionIdx])}
                     className={`px-2.5 py-1 rounded border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard
@@ -2207,7 +2251,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     gender={examinerGender}
                     isSpeaking={false}
                     isListening={isRecording}
-                    candidateVolumeRms={isRecording ? 60 : 0}
+                    candidateVolumeRms={isRecording ? micLevelRms : 0}
                     activePartLabel="Part 2: 2-Min Long Turn"
                     studioTheme="slate"
                     compact={true}
@@ -2375,7 +2419,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   isSpeaking={isExaminerSpeaking}
                   isListening={isRecording}
                   spokenText={activeSpokenPrompt || part3Questions[part3QuestionIdx]}
-                  candidateVolumeRms={isRecording ? 50 : 0}
+                  candidateVolumeRms={isRecording ? micLevelRms : 0}
                   activePartLabel="Part 3: Discussion"
                   studioTheme="slate"
                   compact={true}
@@ -2388,7 +2432,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   <button
                     type="button"
                     data-testid="speaking-question-repeat-btn"
-                    disabled={isExaminerSpeaking || !canRepeatCurrentQuestion}
+                    disabled={isExaminerSpeaking || isRecording || !canRepeatCurrentQuestion}
                     onClick={() => handleRepeatQuestion(part3Questions[part3QuestionIdx])}
                     className={`px-2.5 py-1 rounded border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                       isStandard

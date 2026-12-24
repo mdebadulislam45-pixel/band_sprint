@@ -21,6 +21,7 @@ import {
   SpeakingPart,
   GrammarObservation
 } from '../types/speakingTypes';
+import { tokenizeMixedText } from '../utils/micCapture';
 import {
   analyzeTextQualitySignals,
   roundOfficialIELTSBand
@@ -186,11 +187,10 @@ export function computeSpeakingAnalytics(answers: SpeakingAnswerRecord[]): Speak
       }
     }
 
-    const words = (ans.transcript || '')
-      .toLowerCase()
-      .replace(/[^a-z\s']/g, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length > 1);
+    // Mixed Bangla+English transcripts keep their Bangla words.
+    const words = tokenizeMixedText(ans.transcript || '').filter(
+      (w) => w.length > 1 || /[^\x00-\x7F]/.test(w)
+    );
     allWords.push(...words);
   }
 

@@ -50,7 +50,7 @@ describe('Wave 4B — labels tell one story', () => {
     assert.match(learn, /separate from your Mistake Vault count/);
     assert.match(learn, /countsBySource\.spelling/);
     const session = read('src/components/daily/MistakeRescueSession.tsx');
-    assert.match(session, /separate review queue \(not your Mistake Vault count\)/);
+    assert.match(session, /Rescue scope only — not your Mistake Vault due count/);
   });
 
   it('vocabulary streak/today are labelled as vocabulary-only', () => {

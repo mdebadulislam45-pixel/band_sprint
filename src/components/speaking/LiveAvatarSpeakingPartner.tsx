@@ -2528,7 +2528,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
                 </span>
                 <span>·</span>
                 <span className="font-mono text-[10px] text-slate-700 dark:text-slate-300 tabular-nums">
-                  Intonation:{' '}
+                  Mic variation proxy:{' '}
                   <strong>
                     {typeof liveAcoustic.pitchVarianceHz === 'number'
                       ? `${liveAcoustic.pitchVarianceHz} Hz`

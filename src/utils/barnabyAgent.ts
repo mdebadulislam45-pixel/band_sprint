@@ -59,6 +59,9 @@ export interface BarnabyGrounding {
   topMistakeSummary?: string | null;
   vocabMastered: number;
   vocabSaved: number;
+  /** Breakdown so Daily Sprint's 20 and the deck count never disagree silently. */
+  vocabMasteredDeck?: number;
+  vocabMasteredDaily?: number;
   /** Null = no exam date set. Negative = date has passed. */
   daysUntilExam: number | null;
   examDate?: string | null;
@@ -197,6 +200,45 @@ export function deriveWeakestSkill(
   return weakest;
 }
 
+/** ALL skills tied at the lowest assessed band (never hide a tie). */
+export function deriveWeakestSkills(
+  skillBands: Record<BarnabySkill, number | null>
+): BarnabySkill[] {
+  let lowest = Infinity;
+  for (const skill of BARNABY_SKILLS) {
+    const band = skillBands[skill];
+    if (typeof band === 'number' && Number.isFinite(band) && band < lowest) {
+      lowest = band;
+    }
+  }
+  if (!Number.isFinite(lowest)) return [];
+  return BARNABY_SKILLS.filter((skill) => skillBands[skill] === lowest);
+}
+
+/** "Reading and Speaking (tied at Band 5.5)" / "Reading (Band 5.5)" / null. */
+export function weakestSkillsLabel(g: BarnabyGrounding): string | null {
+  const tied = deriveWeakestSkills(g.skillBands);
+  if (tied.length === 0) return null;
+  const band = g.skillBands[tied[0]]!;
+  const names = tied.map((skill) => SKILL_LABEL[skill]);
+  const joined =
+    names.length === 1
+      ? names[0]
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return tied.length > 1
+    ? `${joined} (tied weakest at Band ${band.toFixed(1)})`
+    : `${joined} (Band ${band.toFixed(1)})`;
+}
+
+/** Overall/target state in one clause, e.g. "overall Band 6.5, target 7.5". */
+export function overallTargetLabel(g: BarnabyGrounding): string {
+  const overall =
+    g.overallBand === null ? 'overall not assessed yet' : `overall Band ${g.overallBand.toFixed(1)}`;
+  const target =
+    g.targetBand === null ? 'no target set' : `target Band ${g.targetBand.toFixed(1)}`;
+  return `${overall}, ${target}`;
+}
+
 export function normalizeBarnabyTerm(term: string): string {
   return (term || '')
     .toLowerCase()
@@ -314,7 +356,9 @@ export function detectBarnabyIntent(
   if (/\b(mistake|mistakes|vault|wrong answers|review due|due for review)\b/.test(lower)) {
     return { intent: 'mistakes', skill, term: null };
   }
-  if (/\b(vocab|vocabulary|deck|words? (mastered|saved|due|left)|idioms?|collocations?|phrases?)\b/.test(lower) &&
+  if ((/\b(vocab|vocabulary|deck|idioms?|collocations?|phrases?)\b/.test(lower) ||
+       /\bwords?\b[^.]*\b(mastered|saved|due|left)\b/.test(lower) ||
+       /\b(mastered|saved)\b[^.]*\bwords?\b/.test(lower)) &&
       /\b(how many|due|mastered|saved|status|left|review|which deck|deck helps)\b/.test(lower)) {
     return { intent: 'vocab_status', skill, term: null };
   }
@@ -575,7 +619,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
             ? `Your target is Band ${g.targetBand.toFixed(1)} — the diagnostic tells us how far the climb really is.`
             : g.overallBand >= g.targetBand
               ? `That already meets your Band ${g.targetBand.toFixed(1)} target on tracked work. A full mock under timed conditions is how we prove it holds.`
-              : `Your target is Band ${g.targetBand.toFixed(1)}, so the gap is ${(g.targetBand - g.overallBand).toFixed(1)} band${g.targetBand - g.overallBand === 1 ? '' : 's'}${weakest ? `, and ${SKILL_LABEL[weakest]} is where most of it sits` : ''}.`
+              : `Your target is Band ${g.targetBand.toFixed(1)}, so the gap is ${(g.targetBand - g.overallBand).toFixed(1)} band${g.targetBand - g.overallBand === 1 ? '' : 's'}${weakestSkillsLabel(g) ? `, and ${weakestSkillsLabel(g)} is where most of it sits` : ''}.`
         );
         facts.push(`targetBand=${g.targetBand.toFixed(1)}`);
       } else {
@@ -608,12 +652,12 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
       const gap = Number((g.targetBand - g.overallBand).toFixed(1));
       facts.push(`overallBand=${g.overallBand.toFixed(1)}`, `targetBand=${g.targetBand.toFixed(1)}`, `gap=${gap}`);
       const days = g.daysUntilExam !== null && g.daysUntilExam >= 0
-        ? ` With ${g.daysUntilExam} day${g.daysUntilExam === 1 ? '' : 's'} to your exam, that means ${weakest ? `${SKILL_LABEL[weakest]} first, every session` : 'your weakest skill first, every session'}.`
+        ? ` With ${g.daysUntilExam} day${g.daysUntilExam === 1 ? '' : 's'} to your exam, that means ${weakestSkillsLabel(g) ? `${weakestSkillsLabel(g)} first, every session` : 'your weakest skill first, every session'}.`
         : ' Add your exam date and I will turn that gap into a weekly pace.';
       return finish(intent,
         gap <= 0
           ? `On tracked work you are at ${fmtBand(g.overallBand)} against a ${g.targetBand.toFixed(1)} target — the gap is closed on paper. The remaining job is proving it under timed mock conditions.${days}`
-          : `You are tracking at ${fmtBand(g.overallBand)} against a Band ${g.targetBand.toFixed(1)} target — a ${gap.toFixed(1)}-band gap.${weakest ? ` ${SKILL_LABEL[weakest]} (${g.skillBands[weakest]!.toFixed(1)}) is holding most of it.` : ''}${days}`,
+          : `You are tracking at ${fmtBand(g.overallBand)} against a Band ${g.targetBand.toFixed(1)} target — a ${gap.toFixed(1)}-band gap.${weakestSkillsLabel(g) ? ` ${weakestSkillsLabel(g)} is holding most of it.` : ''}${days}`,
         [practiceAction(weakest), action('Open study plan', '/learn/study-plan', 'plan')],
         { skill: weakest, topic: 'band_gap' });
     }
@@ -628,9 +672,18 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
       }
       const band = g.skillBands[focus];
       facts.push(`focusSkill=${focus}`, `focusBand=${band === null ? 'not assessed' : band.toFixed(1)}`);
+      const tied = deriveWeakestSkills(g.skillBands);
+      if (!skill && tied.length > 1) {
+        facts.push(`weakestTied=${tied.join('+')}`, `state=${overallTargetLabel(g)}`);
+        const tip = SKILL_TIPS[focus][memory.turnCount % SKILL_TIPS[focus].length];
+        return finish(intent,
+          `Your state: ${overallTargetLabel(g)}. The weakest skills are tied — ${weakestSkillsLabel(g)} — so neither one alone is "the" problem; alternate them session by session. ${tip} Short daily sets on each, then review every mistake the same day — that loop is how a half band actually moves.`,
+          tied.map((t) => practiceAction(t)),
+          { skill: focus, topic: `weak_${focus}` });
+      }
       const tip = SKILL_TIPS[focus][memory.turnCount % SKILL_TIPS[focus].length];
       return finish(intent,
-        `${SKILL_LABEL[focus]} is the one to move${band !== null ? ` — it is tracking at Band ${band.toFixed(1)}${g.targetBand !== null ? ` against your ${g.targetBand.toFixed(1)} target` : ''}` : ', though it has not been assessed yet'}. ${tip} Short daily sets on ${SKILL_LABEL[focus]}, then review every mistake the same day — that loop is how a half band actually moves.`,
+        `Your state: ${overallTargetLabel(g)}. ${SKILL_LABEL[focus]} is the one to move${band !== null ? ` — it is tracking at Band ${band.toFixed(1)}${g.targetBand !== null ? ` against your ${g.targetBand.toFixed(1)} target` : ''}` : ', though it has not been assessed yet'}. ${tip} Short daily sets on ${SKILL_LABEL[focus]}, then review every mistake the same day — that loop is how a half band actually moves.`,
         [practiceAction(focus), action('Review mistakes', '/progress/mistakes', 'review')],
         { skill: focus, topic: `weak_${focus}` });
     }
@@ -668,8 +721,12 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
 
     case 'vocab_status': {
       facts.push(`vocabMastered=${g.vocabMastered}`, `vocabSaved=${g.vocabSaved}`);
+      const breakdown =
+        typeof g.vocabMasteredDeck === 'number' && typeof g.vocabMasteredDaily === 'number'
+          ? ` (${g.vocabMasteredDeck} in the vocabulary deck + ${g.vocabMasteredDaily} in Daily Sprint — the same total the Daily page shows)`
+          : '';
       return finish(intent,
-        `You have mastered ${g.vocabMastered} word${g.vocabMastered === 1 ? '' : 's'} and saved ${g.vocabSaved} to revisit. Honest note: the deck does not keep per-card due dates, so I will not invent a "due today" number — your saved-but-not-mastered words are the real review queue. Learn each one inside a collocation, not on its own, and it will survive into Writing and Speaking.`,
+        `You have mastered ${g.vocabMastered} word${g.vocabMastered === 1 ? '' : 's'}${breakdown} and saved ${g.vocabSaved} to revisit. Honest note: the deck does not keep per-card due dates, so I will not invent a "due today" number — your saved-but-not-mastered words are the real review queue. Learn each one inside a collocation, not on its own, and it will survive into Writing and Speaking.`,
         [
           action('Vocabulary deck', '/learn/vocabulary', 'learn'),
           action('Idioms', '/learn/idioms', 'learn'),
@@ -680,7 +737,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
 
     case 'study_plan': {
       const opener = pickOpener(OPENERS.plan, message, memory);
-      const focusLabel = weakest ? SKILL_LABEL[weakest] : g.topWeaknessLabel || null;
+      const focusLabel = weakestSkillsLabel(g) || g.topWeaknessLabel || null;
       const lines = [opener.text];
       if (g.daysUntilExam === null) {
         lines.push('You have no exam date set, so I will pace this weekly rather than pretend a countdown exists. Set the date in your profile and I will sharpen it.');
@@ -699,7 +756,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
       lines.push(phase);
       lines.push(
         focusLabel
-          ? `Weight it toward ${focusLabel}${weakest && g.skillBands[weakest] !== null ? ` (Band ${g.skillBands[weakest]!.toFixed(1)}, your lowest assessed skill)` : ''} — roughly half your practice time until it stops being the lowest.`
+          ? `Weight it toward ${focusLabel} — roughly half your practice time until it stops being the lowest.`
           : 'Once a diagnostic gives us real skill bands, I will weight the plan toward your lowest skill automatically.'
       );
       if (g.mistakesDue > 0) {
@@ -725,7 +782,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
         steps.push(`${steps.length + 1}. Take the 10-minute diagnostic so we coach from real bands, not guesses.`);
         actions.push(action('Take the diagnostic', '/learn/diagnostic', 'learn'));
       } else if (weakest) {
-        steps.push(`${steps.length + 1}. One focused ${SKILL_LABEL[weakest]} set — it is your lowest assessed skill at Band ${g.skillBands[weakest]!.toFixed(1)}.`);
+        steps.push(`${steps.length + 1}. One focused set on ${weakestSkillsLabel(g)} — your lowest assessed skill${deriveWeakestSkills(g.skillBands).length > 1 ? 's, tied' : ''} (${overallTargetLabel(g)}).`);
         actions.push(practiceAction(weakest));
         facts.push(`weakest=${weakest}`);
       }
@@ -937,11 +994,11 @@ export function buildBarnabyAgentContextForAi(
     `- Overall band: ${g.overallBand === null ? 'not assessed yet' : g.overallBand.toFixed(1)}${g.basisLabel ? ` (${g.basisLabel})` : ''}`,
     `- Skill bands: ${skillBandLines(g)}`,
     `- Target band: ${g.targetBand === null ? 'not set' : g.targetBand.toFixed(1)}`,
-    `- Weakest assessed skill: ${weakest ? SKILL_LABEL[weakest] : 'none assessed yet'}${g.topWeaknessLabel ? `; recorded focus: ${g.topWeaknessLabel}` : ''}`,
+    `- Weakest assessed skill(s): ${weakestSkillsLabel(g) || 'none assessed yet'}${deriveWeakestSkills(g.skillBands).length > 1 ? ' — name the tie, never pick one silently' : ''}${g.topWeaknessLabel ? `; recorded focus: ${g.topWeaknessLabel}` : ''}`,
     `- Exam countdown: ${g.daysUntilExam === null ? 'no exam date set' : `${g.daysUntilExam} days`}`,
     `- Streak: ${g.streakDays} days; active today: ${g.activeToday ? 'yes' : 'no'}; minutes logged today: ${g.todayMinutes}; weekly XP: ${g.weeklyXp}`,
     `- Mistake Vault: ${g.mistakesDue} due now, ${g.mistakesUnmastered} unmastered${g.topMistakeSummary ? `; recent patterns: ${g.topMistakeSummary}` : ''}`,
-    `- Vocabulary: ${g.vocabMastered} mastered, ${g.vocabSaved} saved (no per-card due dates exist — never invent a vocab due count)`,
+    `- Vocabulary: ${g.vocabMastered} mastered${typeof g.vocabMasteredDaily === 'number' ? ` (${g.vocabMasteredDeck ?? 0} deck + ${g.vocabMasteredDaily} Daily Sprint)` : ''}, ${g.vocabSaved} saved (no per-card due dates exist — never invent a vocab due count)`,
     `- Full mocks completed: ${g.completedFullMocks}`,
     `- Current route: ${g.route}`,
   ];

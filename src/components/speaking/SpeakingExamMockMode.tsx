@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  RecognitionRestartGuard,
+  TranscriptAccumulator,
+  micStreamConstraints,
+  recognitionResultsFromEvent
+} from '../../utils/micCapture';
+import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
@@ -161,6 +167,10 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
   const recognitionRef = useRef<any>(null);
   const acousticMonitorRef = useRef<SpeakingAcousticMonitor | null>(null);
   const micStartingRef = useRef<boolean>(false);
+  const transcriptAccumulatorRef = useRef(new TranscriptAccumulator());
+  const recognitionGuardRef = useRef(new RecognitionRestartGuard());
+  const micGenerationRef = useRef(0);
+  const [micLevelRms, setMicLevelRms] = useState(0);
   const captureFailedRef = useRef<boolean>(false);
   const isMountedRef = useRef<boolean>(true);
   const prepExpiredRef = useRef<boolean>(false);
@@ -203,6 +213,9 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
     audioBlob: Blob | null;
     acoustic: LiveAcousticSnapshot;
   }> => {
+    micGenerationRef.current += 1;
+    recognitionGuardRef.current.cancelPending();
+    setMicLevelRms(0);
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -333,6 +346,9 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
   const startVoiceCapture = useCallback(async () => {
     if (micStartingRef.current || mediaRecorderRef.current) return;
     micStartingRef.current = true;
+    const micGeneration = ++micGenerationRef.current;
+    transcriptAccumulatorRef.current.reset();
+    recognitionGuardRef.current.reset();
     captureFailedRef.current = false;
     stopSpeech();
     setIsExaminerSpeaking(false);
@@ -362,9 +378,16 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
 
     let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
+      if (micGeneration !== micGenerationRef.current || !isMountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        micStartingRef.current = false;
+        return;
+      }
       mediaStreamRef.current = stream;
-      acousticMonitorRef.current = startSpeakingAcousticMonitor(stream);
+      acousticMonitorRef.current = startSpeakingAcousticMonitor(stream, {
+        onLevel: (level) => setMicLevelRms(level)
+      });
       setMicPermission('granted');
 
       const recorder = createSpeakingMediaRecorder(stream);
@@ -394,19 +417,29 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
             rec.interimResults = true;
             rec.lang = 'en-GB';
             rec.onresult = (event: any) => {
-              let accumulated = '';
-              for (let i = 0; i < event.results.length; i++) {
-                accumulated += event.results[i][0].transcript + ' ';
-              }
-              const cleaned = accumulated.trim();
-              if (cleaned) {
-                liveTranscriptRef.current = cleaned;
-                setLiveTranscript(cleaned);
+              const { fullText } = transcriptAccumulatorRef.current.ingest(
+                recognitionResultsFromEvent(event)
+              );
+              recognitionGuardRef.current.noteResult();
+              if (fullText) {
+                liveTranscriptRef.current = fullText;
+                setLiveTranscript(fullText);
               }
             };
             rec.onerror = (event: any) => {
               const info = mapSpeechRecognitionError(event?.error);
               if (info.message) setMicError(info.message);
+              if (info.fatal) recognitionGuardRef.current.markFatal();
+            };
+            rec.onend = () => {
+              transcriptAccumulatorRef.current.commitSession();
+              if (mediaRecorderRef.current) {
+                recognitionGuardRef.current.scheduleRestart(() => {
+                  if (mediaRecorderRef.current) {
+                    try { rec.start(); } catch {}
+                  }
+                });
+              }
             };
             rec.start();
             recognitionRef.current = rec;
@@ -455,7 +488,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
       stream.getTracks().forEach((t) => t.stop());
       setMicPermission('granted');
     } catch (err) {
@@ -1339,8 +1372,9 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
                     <button
                       type="button"
                       data-testid="speaking-question-repeat-btn"
-                      disabled={isExaminerSpeaking || !canRepeatCurrentQuestion}
+                      disabled={isExaminerSpeaking || isRecording || !canRepeatCurrentQuestion}
                       onClick={() => {
+                        if (isRecording || isExaminerSpeaking) return;
                         if (!canRepeatSpeakingQuestion(repeatsUsedForCurrent)) return;
                         const q =
                           stage === 'part1'

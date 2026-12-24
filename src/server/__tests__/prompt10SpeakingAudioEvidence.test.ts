@@ -14,13 +14,15 @@ const TRANSCRIPT =
 const RECORDED_AUDIO_EVIDENCE = {
   audioBase64: Buffer.concat([
     Buffer.from([0x1a, 0x45, 0xdf, 0xa3]),
-    Buffer.alloc(4096, 0x2a),
+    Buffer.from(Array.from({ length: 16384 }, (_, i) => (i * 37 + ((i >> 3) * 11)) % 256)),
   ]).toString('base64'),
   mimeType: 'audio/webm',
 };
 
 function makeValidSpeakingEvalJson() {
   return JSON.stringify({
+    heardTranscript: TRANSCRIPT,
+    transcriptMatchesAudio: true,
     estimatedBands: { fluency: 7.5, lexical: 7.5, grammar: 7.0, pronunciation: 7.5, overall: 7.5 },
     evidenceSummary: 'Coherent recorded response with natural linking.',
     grammaticalErrors: [],

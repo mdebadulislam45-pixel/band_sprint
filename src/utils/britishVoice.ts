@@ -1,10 +1,10 @@
 import { audioService, IELTS_SPEAKERS, SpeakerDefinition, DialogueLine } from '../services/audioService';
 import { audioManager } from '../services/AudioManager';
 import {
-  selectBestDeviceMaleVoice,
-  selectBestDeviceFemaleVoice,
+  selectBestDeviceVoice,
   getPreferredVoiceGender,
   getPreferredAccent,
+  getPreferredAccentLocale,
   getPreferredStudioSpeakerId,
   resolveSpeakerForAccentAndGender,
   OfficialIELTSAccent,
@@ -12,6 +12,13 @@ import {
   resolveRegionalExaminerSpeaker
 } from '../config/voiceConfig';
 import { SpeechDeliveryProfileId, inferSpeechDeliveryProfile } from '../config/speechDirection';
+import {
+  acquirePlayback,
+  getActivePlaybackOwner,
+  stopPlaybackOwner,
+  type PlaybackOwner
+} from '../services/playbackArbiter';
+import { inferGenderFromLabel } from '../config/voiceTruth';
 
 export { IELTS_SPEAKERS, audioService };
 export type { SpeakerDefinition, DialogueLine, BritishRegionalAccent };
@@ -20,10 +27,11 @@ export type { SpeakerDefinition, DialogueLine, BritishRegionalAccent };
  * Returns the globally cached natural British voice
  */
 export function getBestBritishVoice(): SpeechSynthesisVoice | null {
-  return selectBestDeviceMaleVoice().voice;
+  return selectBestDeviceVoice(getPreferredVoiceGender(), getPreferredAccentLocale()).voice;
 }
 
 export interface SpeakOptions {
+  owner?: PlaybackOwner;
   rate?: number;
   pitch?: number;
   gender?: 'male' | 'female';
@@ -49,26 +57,52 @@ export function isWebSpeechSupported(): boolean {
 }
 
 /**
- * Stops any ongoing speech or audio playback immediately
+ * Owner-scoped stop. With no owner it stops examiner/practice/Bangla/
+ * device/Barnaby playback but never exam-locked audio — a vocab stop
+ * button cannot kill a listening exam. Exam teardown passes 'exam'.
  */
-export function stopSpeech(): void {
-  audioManager.stopAll();
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
-      }
-      window.speechSynthesis.cancel();
-    } catch {
-      // Ignore browser speechSynthesis cancel quirks
+export function stopSpeech(owner?: PlaybackOwner): void {
+  if (owner) {
+    if (!audioService.stopOwner(owner)) {
+      stopPlaybackOwner(owner);
     }
+    return;
   }
+  const active = getActivePlaybackOwner();
+  if (active === 'exam') return;
+  if (active) {
+    if (!audioService.stopOwner(active)) {
+      stopPlaybackOwner(active);
+    }
+    return;
+  }
+  // No arbiter owner: only this service's own idle state to reset.
+  if (audioService.getActiveOwner() !== 'exam') {
+    audioService.stop();
+  }
+  audioManager.stopAll();
 }
 
+const ACCENT_LOCALES: Record<string, string> = {
+  British: 'en-GB',
+  Australian: 'en-AU',
+  American: 'en-US',
+  Canadian: 'en-CA',
+  'New Zealand': 'en-NZ',
+  Irish: 'en-IE',
+  'en-GB': 'en-GB',
+  'en-AU': 'en-AU',
+  'en-US': 'en-US',
+  'en-CA': 'en-CA',
+  'en-NZ': 'en-NZ',
+  'en-IE': 'en-IE'
+};
+
 /**
- * Speaks a word or short phrase directly using the browser's Web Speech API
- * (`window.speechSynthesis` + `SpeechSynthesisUtterance`), preferring British `en-GB`
- * voices and falling back to studio TTS only when Web Speech API is unavailable.
+ * Speaks a word or short phrase directly using the browser's Web Speech
+ * API, applying the one preferred gender and preferred accent locale
+ * (vocab/idioms/Daily Sprint pronunciation). Labelled as device voice;
+ * arbitrated so it never overlaps or kills exam audio.
  */
 export function speakWithWebSpeech(text: string, options: SpeakOptions = {}): boolean {
   const cleanText = text.replace(/[\u0980-\u09FF]+/g, '').trim();
@@ -82,47 +116,60 @@ export function speakWithWebSpeech(text: string, options: SpeakOptions = {}): bo
     return false;
   }
 
-  audioManager.stopAll();
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  const owner: PlaybackOwner = options.owner || 'device';
+  let settled = false;
+  let safetyTimer: number | null = null;
+  const lease = acquirePlayback(owner, () => {
+    // Preempted by a later owner (e.g. examiner stops practice/Barnaby).
+    if (settled) return;
+    settled = true;
+    if (safetyTimer !== null) window.clearTimeout(safetyTimer);
     try {
-      const synth = window.speechSynthesis;
-      if (synth.speaking || synth.pending || synth.paused) {
-        if (synth.paused) {
-          synth.resume();
-        }
-        synth.cancel();
-      }
-    } catch {
-      // Ignore browser speechSynthesis cancel quirks
-    }
+      window.speechSynthesis.cancel();
+    } catch {}
+    audioService.noteDeviceVoicePlayback('Device voice', cleanText, false);
+    options.onEnd?.();
+  });
+  if (!lease) {
+    options.onError?.(new Error('Exam audio is playing and cannot be interrupted right now.'));
+    return false;
   }
 
   const gender = options.gender || getPreferredVoiceGender();
-  const selection =
-    gender === 'female' ? selectBestDeviceFemaleVoice() : selectBestDeviceMaleVoice();
+  const locale =
+    (options.accent && ACCENT_LOCALES[options.accent]) || getPreferredAccentLocale();
+  const selection = selectBestDeviceVoice(gender, locale);
   const chosenVoice = selection.voice;
 
   const utterance = new SpeechSynthesisUtterance(cleanText);
   if (chosenVoice) {
     utterance.voice = chosenVoice;
-    utterance.lang = chosenVoice.lang || 'en-GB';
+    utterance.lang = chosenVoice.lang || locale;
   } else {
-    utterance.lang = 'en-GB';
+    utterance.lang = locale;
   }
 
   const requestedRate = typeof options.rate === 'number' && isFinite(options.rate)
-    ? Math.max(0.55, Math.min(1.3, options.rate))
+    ? Math.max(0.5, Math.min(2.0, options.rate))
     : 0.94;
   utterance.rate = requestedRate;
   utterance.pitch =
-    typeof options.pitch === 'number' && isFinite(options.pitch) ? options.pitch : 1.0;
+    typeof options.pitch === 'number' && isFinite(options.pitch)
+      ? Math.max(0, Math.min(2.0, options.pitch))
+      : 1.0;
 
-  let settled = false;
+  const deviceLabel = chosenVoice
+    ? `Device voice (${chosenVoice.name}) — sign in for studio voices`
+    : 'Device voice — sign in for studio voices';
+  audioService.noteDeviceVoicePlayback(deviceLabel, cleanText, true);
+
   const wordCount = cleanText.split(/\s+/).length;
   const safetyTimeoutMs = Math.max(4500, wordCount * 900 + 2500);
-  const safetyTimer = window.setTimeout(() => {
+  safetyTimer = window.setTimeout(() => {
     if (!settled) {
       settled = true;
+      lease.release();
+      audioService.noteDeviceVoicePlayback(deviceLabel, cleanText, false);
       options.onEnd?.();
     }
   }, safetyTimeoutMs);
@@ -130,7 +177,9 @@ export function speakWithWebSpeech(text: string, options: SpeakOptions = {}): bo
   const finish = (cb?: () => void) => {
     if (settled) return;
     settled = true;
-    window.clearTimeout(safetyTimer);
+    if (safetyTimer !== null) window.clearTimeout(safetyTimer);
+    lease.release();
+    audioService.noteDeviceVoicePlayback(deviceLabel, cleanText, false);
     cb?.();
   };
 
@@ -227,7 +276,11 @@ export function speakBritish(text: string, options: SpeakOptions = {}): void {
 
   audioService
     .speakText(cleanText, targetSpeakerId, {
+      owner: options.owner,
       rate: options.rate,
+      // Pitch reaches the device-voice fallback; studio audio keeps the
+      // persona's own pitch (disclosed on the persona card).
+      pitch: options.pitch,
       gender: resolvedGender,
       accent: options.accent || options.regionalAccent || speakerDef?.accent || preferredAccent,
       deliveryProfile: inferredProfile,
@@ -254,6 +307,7 @@ export function speakDialogue(
     deliveryProfile?: SpeechDeliveryProfileId;
   }>,
   options: {
+    owner?: PlaybackOwner;
     onLineChange?: (index: number, speaker: string) => void;
     onEnd?: () => void;
     onError?: () => void;
@@ -263,13 +317,8 @@ export function speakDialogue(
     const inferredGender: 'male' | 'female' =
       line.gender ||
       (line.speakerId && IELTS_SPEAKERS[line.speakerId]?.gender) ||
-      (/clara|charlotte|sonia|libby|female|woman|sarah|emily|natasha|molly|alice|beatrice/i.test(line.speaker)
-        ? 'female'
-        : /arthur|thomas|oliver|ryan|william|liam|connor|mitchell|male|man|george|professor|officer/i.test(line.speaker)
-        ? 'male'
-        : index % 2 === 0
-        ? 'male'
-        : 'female');
+      inferGenderFromLabel(line.speaker) ||
+      (index % 2 === 0 ? 'male' : 'female');
 
     const preferredAccent = getPreferredAccent();
     const resolvedSpeakerId =
@@ -293,6 +342,7 @@ export function speakDialogue(
 
   audioService
     .playDialogueSequentially(mappedLines, {
+      owner: options.owner,
       onLineStart: (idx, line) => {
         options.onLineChange?.(idx, line.speakerName || 'Examiner');
       },

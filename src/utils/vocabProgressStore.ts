@@ -45,7 +45,7 @@ export function sanitizeVocabProgress(raw: unknown): VocabProgressState {
   if (!raw || typeof raw !== 'object') {
     return {
       masteredVocabIds: [],
-      savedVocabIds: ['vc_w1', 'vc_w2', 'vc_w3', 'vc_w4', 'vc_w5'],
+      savedVocabIds: [],
       c1MasteredIds: [],
       masteredAtById: {},
       updatedAt: 0
@@ -62,7 +62,7 @@ export function sanitizeVocabProgress(raw: unknown): VocabProgressState {
 
   return {
     masteredVocabIds,
-    savedVocabIds: savedVocabIds.length > 0 ? savedVocabIds : ['vc_w1', 'vc_w2', 'vc_w3', 'vc_w4', 'vc_w5'],
+    savedVocabIds,
     c1MasteredIds,
     masteredAtById: sanitizeMasteredAt(obj.masteredAtById),
     updatedAt
@@ -71,7 +71,7 @@ export function sanitizeVocabProgress(raw: unknown): VocabProgressState {
 
 function hydrateFromLegacyKeys(): VocabProgressState {
   let masteredVocabIds: string[] = [];
-  let savedVocabIds: string[] = ['vc_w1', 'vc_w2', 'vc_w3', 'vc_w4', 'vc_w5'];
+  let savedVocabIds: string[] = [];
   let c1MasteredIds: string[] = [];
 
   if (typeof localStorage !== 'undefined') {

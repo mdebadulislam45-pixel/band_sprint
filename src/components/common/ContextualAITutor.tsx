@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { micStreamConstraints } from '../../utils/micCapture';
 import {
   X,
   Send,
@@ -253,7 +254,7 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
       audioChunksRef.current = [];
       const recorder = new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
@@ -289,12 +290,12 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
             })
           });
 
-          if (res.ok) {
-            const data = await res.json();
-            if (data.transcript) {
-              setInputMessage(data.transcript);
-              onShowToast('Audio transcribed!');
-            }
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && !data.error && data.isAiPowered === true && data.transcript) {
+            setInputMessage(data.transcript);
+            onShowToast('Audio transcribed!');
+          } else {
+            onShowToast(data.error || 'Could not transcribe audio clip. No transcript was generated.');
           }
         } catch {
           onShowToast('Could not transcribe audio clip.');

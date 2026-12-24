@@ -7,13 +7,15 @@
  * - Desktop Chrome, Edge, Firefox, Safari
  *
  * Key Architectural Guarantees:
- * 1. Synchronous User-Gesture Media Playback:
- *    Uses a persistent singleton HTMLAudioElement (`sharedAudio`) and sets
- *    `sharedAudio.src = '/api/tts/stream?...'` + `sharedAudio.play()` synchronously
- *    on the exact same call stack as the user's tap (zero `await` before `.play()`).
- * 2. Zero Quota Limits & Zero Mid-Stream Voice Shifts:
- *    Every utterance and every dialogue line is synthesized by the server's quota-free
- *    British English (en-GB) MP3 engine (`Arthur` UK Male RP Baritone & `Charlotte` UK Female RP).
+ * 1. POST synthesis (VOICE WAVE3): utterance text is sent in a POST body
+ *    via ttsClient, never in a GET URL. The returned blob plays on a
+ *    persistent singleton HTMLAudioElement (`sharedAudio`); ownership is
+ *    arbitrated by playbackArbiter so Barnaby can never stop exam audio
+ *    and voices never overlap.
+ * 2. Voice truth (VOICE WAVE2): the server synthesizes with Edge neural locale
+ *    voices first (real en-GB/en-AU/en-IE... accents), Gemini shared voices as
+ *    a labelled fallback, and degraded Translate TTS last. Personas sharing a
+ *    base voice disclose it; response headers carry the actual provider/voice.
  * 3. Lookahead Pre-warming for Multi-Line Dialogues:
  *    While line N plays on the unlocked `sharedAudio` element, lines N+1 and N+2 are
  *    pre-generated on the server so transitions are instant and seamless.
@@ -24,8 +26,10 @@
 
 import {
   getPreferredAccent,
+  getPreferredAccentLocale,
   getPreferredStudioSpeakerId,
   getPreferredVoiceGender,
+  selectBestDeviceVoice,
   IELTS_ACCENTS,
   OfficialIELTSAccent,
   resolveSpeakerForAccentAndGender,
@@ -37,6 +41,29 @@ import {
   isBarnabyCompanionVoice
 } from '../config/voiceConfig';
 import { SpeechDeliveryProfileId } from '../config/speechDirection';
+import {
+  buildVoiceDisclosure,
+  hasGenderWord,
+  inferGenderFromLabel,
+  type PersonaVoiceFacts,
+  type VoiceDisclosure
+} from '../config/voiceTruth';
+import {
+  acquirePlayback,
+  getActivePlaybackOwner,
+  stopPlaybackOwner,
+  type PlaybackLease,
+  type PlaybackOwner
+} from './playbackArbiter';
+import {
+  buildTtsCacheKey,
+  fetchTtsAudio,
+  isDegradedTtsTelemetry,
+  isTtsAuthRequiredError,
+  isTtsCacheEntryFresh,
+  promptSignInForTts,
+  type TtsSynthesisRequest
+} from './ttsClient';
 import {
   decodeAudioRmsEnvelope,
   emitBarnabyAudioRms,
@@ -79,9 +106,13 @@ export interface SpeakerDefinition {
   role: string;
   accent: string;
   gender: 'male' | 'female';
+  /** Real Edge base voice (primary provider); may be shared - see disclosure. */
+  edgeVoiceName: string;
+  /** Gemini fallback base voice, shared across personas; accent approximate. */
   geminiVoiceName: string;
   defaultRate: number;
   defaultPitch: number;
+  voiceDisclosure?: VoiceDisclosure;
 }
 
 export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
@@ -92,6 +123,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Senior British Male Examiner (RP)',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
+    edgeVoiceName: 'en-GB-RyanNeural',
     geminiVoiceName: 'Charon',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -102,6 +134,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Senior British Female Examiner (RP)',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'female',
+    edgeVoiceName: 'en-GB-SoniaNeural',
     geminiVoiceName: 'Aoede',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -112,6 +145,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'British Male Academic Presenter & Campus Officer (RP)',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
+    edgeVoiceName: 'en-GB-ThomasNeural',
     geminiVoiceName: 'Orus',
     defaultRate: 1.0,
     defaultPitch: 1.0
@@ -122,6 +156,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'British Female Academic Officer (RP)',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'female',
+    edgeVoiceName: 'en-GB-LibbyNeural',
     geminiVoiceName: 'Kore',
     defaultRate: 1.0,
     defaultPitch: 1.0
@@ -132,6 +167,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Senior Sprint Academic Examiner & Chair (RP)',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
+    edgeVoiceName: 'en-GB-ThomasNeural',
     geminiVoiceName: 'Fenrir',
     defaultRate: 1.0,
     defaultPitch: 1.0
@@ -144,6 +180,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Australian Male · Academic & Environmental Sciences Lecturer',
     accent: 'Australian English (en-AU)',
     gender: 'male',
+    edgeVoiceName: 'en-AU-WilliamNeural',
     geminiVoiceName: 'Fenrir',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -154,6 +191,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Australian Female · Community Projects & Public Tour Guide',
     accent: 'Australian English (en-AU)',
     gender: 'female',
+    edgeVoiceName: 'en-AU-NatashaNeural',
     geminiVoiceName: 'Aoede',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -164,7 +202,8 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Postgraduate Candidate & Field Assistant',
     accent: 'Commonwealth English (en-ZA)',
     gender: 'male',
-    geminiVoiceName: 'Puck',
+    edgeVoiceName: 'en-ZA-LukeNeural',
+    geminiVoiceName: 'Orus',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -176,7 +215,8 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'American Male · Economics & Social Policy Visiting Fellow',
     accent: 'American English (en-US)',
     gender: 'male',
-    geminiVoiceName: 'Puck',
+    edgeVoiceName: 'en-US-ChristopherNeural',
+    geminiVoiceName: 'Charon',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -186,7 +226,8 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'American Female · University Exchange Student & Study Group Lead',
     accent: 'American English (en-US)',
     gender: 'female',
-    geminiVoiceName: 'Aoede',
+    edgeVoiceName: 'en-US-JennyNeural',
+    geminiVoiceName: 'Kore',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -198,7 +239,8 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Canadian Male · Ecology Researcher & Fieldwork Director',
     accent: 'Canadian English (en-CA)',
     gender: 'male',
-    geminiVoiceName: 'Charon',
+    edgeVoiceName: 'en-CA-LiamNeural',
+    geminiVoiceName: 'Orus',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -208,6 +250,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Canadian Female · Admissions Officer & Academic Registrar',
     accent: 'Canadian English (en-CA)',
     gender: 'female',
+    edgeVoiceName: 'en-CA-ClaraNeural',
     geminiVoiceName: 'Aoede',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -220,6 +263,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'New Zealand Male · Island Wildlife Conservationist',
     accent: 'New Zealand English (en-NZ)',
     gender: 'male',
+    edgeVoiceName: 'en-NZ-MitchellNeural',
     geminiVoiceName: 'Fenrir',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -230,7 +274,8 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'New Zealand Female · Student Union Representative',
     accent: 'New Zealand English (en-NZ)',
     gender: 'female',
-    geminiVoiceName: 'Aoede',
+    edgeVoiceName: 'en-NZ-MollyNeural',
+    geminiVoiceName: 'Kore',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -242,7 +287,8 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Irish Male · Museum Archivist & Cultural Historian',
     accent: 'Irish English (en-IE)',
     gender: 'male',
-    geminiVoiceName: 'Puck',
+    edgeVoiceName: 'en-IE-ConnorNeural',
+    geminiVoiceName: 'Orus',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -252,6 +298,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Irish Female · Applied Linguistics Researcher',
     accent: 'Irish English (en-IE)',
     gender: 'female',
+    edgeVoiceName: 'en-IE-EmilyNeural',
     geminiVoiceName: 'Aoede',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -262,6 +309,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Warm, articulate, encouraging British English IELTS mentor and study companion',
     accent: 'British English (en-GB · Mentor)',
     gender: 'male',
+    edgeVoiceName: 'en-GB-ThomasNeural',
     geminiVoiceName: 'Puck',
     defaultRate: 1.02,
     defaultPitch: 1.03
@@ -271,29 +319,32 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   speaker_uk_northern_m: {
     id: 'speaker_uk_northern_m',
     name: 'Prof. Arthur Pendelton (Northern UK)',
-    role: 'Sprint Speaking Assessor · Manchester & Yorkshire Cadence',
-    accent: 'Northern British English (en-GB)',
+    role: 'Sprint Speaking Assessor · Northern persona (standard en-GB voice approximation)',
+    accent: 'Northern British persona (approximation - standard en-GB voice)',
     gender: 'male',
-    geminiVoiceName: 'Puck',
+    edgeVoiceName: 'en-GB-ThomasNeural',
+    geminiVoiceName: 'Orus',
     defaultRate: 0.97,
     defaultPitch: 1.0
   },
   speaker_uk_northern_f: {
     id: 'speaker_uk_northern_f',
     name: 'Dr. Clara Sterling (Northern UK)',
-    role: 'Sprint Speaking Assessor · Manchester & Yorkshire Cadence',
-    accent: 'Northern British English (en-GB)',
+    role: 'Sprint Speaking Assessor · Northern persona (standard en-GB voice approximation)',
+    accent: 'Northern British persona (approximation - standard en-GB voice)',
     gender: 'female',
-    geminiVoiceName: 'Aoede',
+    edgeVoiceName: 'en-GB-LibbyNeural',
+    geminiVoiceName: 'Kore',
     defaultRate: 0.97,
     defaultPitch: 1.0
   },
   speaker_uk_scottish_m: {
     id: 'speaker_uk_scottish_m',
     name: 'Prof. Arthur Pendelton (Scottish)',
-    role: 'Sprint Speaking Assessor · Edinburgh & Glasgow Standard',
-    accent: 'Scottish Standard English (en-GB)',
+    role: 'Sprint Speaking Assessor · Scottish persona (Irish en-IE voice approximation)',
+    accent: 'Scottish persona (approximation - Irish en-IE voice)',
     gender: 'male',
+    edgeVoiceName: 'en-IE-ConnorNeural',
     geminiVoiceName: 'Fenrir',
     defaultRate: 0.96,
     defaultPitch: 1.0
@@ -301,9 +352,10 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   speaker_uk_scottish_f: {
     id: 'speaker_uk_scottish_f',
     name: 'Dr. Clara Sterling (Scottish)',
-    role: 'Sprint Speaking Assessor · Edinburgh & Glasgow Standard',
-    accent: 'Scottish Standard English (en-GB)',
+    role: 'Sprint Speaking Assessor · Scottish persona (Irish en-IE voice approximation)',
+    accent: 'Scottish persona (approximation - Irish en-IE voice)',
     gender: 'female',
+    edgeVoiceName: 'en-IE-EmilyNeural',
     geminiVoiceName: 'Aoede',
     defaultRate: 0.96,
     defaultPitch: 1.0
@@ -314,6 +366,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'BBC-Style British Broadcast Academic & Part 4 Narrator',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
+    edgeVoiceName: 'en-GB-ThomasNeural',
     geminiVoiceName: 'Orus',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -324,6 +377,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Oxbridge Tutorial Fellow & Seminar Moderator',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'female',
+    edgeVoiceName: 'en-GB-LibbyNeural',
     geminiVoiceName: 'Kore',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -334,6 +388,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'American Senior Professor & Part 4 Lecturer',
     accent: 'American English (en-US)',
     gender: 'male',
+    edgeVoiceName: 'en-US-GuyNeural',
     geminiVoiceName: 'Fenrir',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -344,6 +399,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'North American Studio Interviewer & Assessor',
     accent: 'American English (en-US)',
     gender: 'female',
+    edgeVoiceName: 'en-US-AriaNeural',
     geminiVoiceName: 'Aoede',
     defaultRate: 0.99,
     defaultPitch: 1.0
@@ -354,6 +410,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Australian University Lecturer & Environmental Coordinator',
     accent: 'Australian English (en-AU)',
     gender: 'female',
+    edgeVoiceName: 'en-AU-NatashaNeural',
     geminiVoiceName: 'Kore',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -364,6 +421,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'North American Broadcast & Listening Section Narrator',
     accent: 'American English (en-US)',
     gender: 'male',
+    edgeVoiceName: 'en-US-SteffanNeural',
     geminiVoiceName: 'Charon',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -371,9 +429,10 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   speaker_23: {
     id: 'speaker_23',
     name: 'Grandpa Reginald Whitmore (UK Deep Elder)',
-    role: 'Deep British Elder & Emeritus IELTS Chair',
+    role: 'British elder persona (pitch-shifted shared Ryan voice) & Emeritus IELTS Chair',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
+    edgeVoiceName: 'en-GB-RyanNeural',
     geminiVoiceName: 'Charon',
     defaultRate: 0.92,
     defaultPitch: 0.85
@@ -381,9 +440,10 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   speaker_24: {
     id: 'speaker_24',
     name: 'Grandpa Roger Holloway (US Deep Elder)',
-    role: 'Deep American Elder & Retired University Dean',
+    role: 'American elder persona (pitch-shifted Roger voice) & Retired University Dean',
     accent: 'American English (en-US)',
     gender: 'male',
+    edgeVoiceName: 'en-US-RogerNeural',
     geminiVoiceName: 'Fenrir',
     defaultRate: 0.92,
     defaultPitch: 0.86
@@ -391,9 +451,10 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   speaker_25: {
     id: 'speaker_25',
     name: 'Uncle Graham Reid (AU Deep Elder)',
-    role: 'Deep Australian Elder Historian',
+    role: 'Australian elder persona (pitch-shifted shared William voice) & Historian',
     accent: 'Australian English (en-AU)',
     gender: 'male',
+    edgeVoiceName: 'en-AU-WilliamNeural',
     geminiVoiceName: 'Fenrir',
     defaultRate: 0.93,
     defaultPitch: 0.86
@@ -401,14 +462,39 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   speaker_26: {
     id: 'speaker_26',
     name: 'Grandpa Seamus Doyle (Irish Deep Elder)',
-    role: 'Deep Irish Elder Storyteller',
+    role: 'Irish elder persona (pitch-shifted shared Connor voice) & Storyteller',
     accent: 'Irish English (en-IE)',
     gender: 'male',
+    edgeVoiceName: 'en-IE-ConnorNeural',
     geminiVoiceName: 'Orus',
     defaultRate: 0.93,
     defaultPitch: 0.86
   }
 };
+
+// VOICE WAVE2: attach shared-base-voice / approximation disclosure to every
+// client persona, mirroring the server roster.
+{
+  const pitchHz: Record<string, number> = {
+    speaker_23: -16, speaker_24: -14, speaker_25: -14, speaker_26: -14
+  };
+  const claimed = (sp: SpeakerDefinition): string =>
+    sp.id.includes('scottish') ? 'Scottish'
+    : sp.id.includes('northern') ? 'Northern'
+    : sp.accent.split(' English')[0].split(' Received')[0];
+  const facts: PersonaVoiceFacts[] = Object.values(IELTS_SPEAKERS).map((sp) => ({
+    speakerId: sp.id,
+    personaName: sp.name,
+    gender: sp.gender,
+    claimedAccent: claimed(sp),
+    edgeVoice: sp.edgeVoiceName,
+    geminiVoice: sp.geminiVoiceName,
+    pitchShiftHz: pitchHz[sp.id] || 0
+  }));
+  for (const sp of Object.values(IELTS_SPEAKERS)) {
+    sp.voiceDisclosure = buildVoiceDisclosure(facts.find((f) => f.speakerId === sp.id)!, facts);
+  }
+}
 
 /**
  * Safely identifies harmless browser audio aborts/interruptions when switching tracks or pausing.
@@ -540,6 +626,13 @@ export interface AudioVoiceTelemetry {
   isConfirmed: boolean;
   requestedVoice?: string;
   isCached?: boolean;
+  /** VOICE WAVE2 truth fields from response headers / device selection. */
+  providerOrder?: string;
+  voiceDisclosure?: string;
+  accentApproximation?: string;
+  stylePromptStatus?: string;
+  pitchShiftDisclosure?: string;
+  genderVerified?: boolean;
 }
 
 export interface CachedAudioEntry {
@@ -547,7 +640,11 @@ export interface CachedAudioEntry {
   telemetry: AudioVoiceTelemetry;
   voiceLabel: string;
   timestamp: number;
+  /** Degraded fallback audio: short in-memory TTL, never canonical. */
+  degraded?: boolean;
 }
+
+export type { PlaybackOwner };
 
 export function formatVoiceIdentifier(rawVoice: string): string {
   if (!rawVoice) return 'Unknown';
@@ -596,10 +693,21 @@ export function formatAudioVoiceLabel(
   if (
     fallbackStatus === 'degraded-translate-fallback' ||
     provider === 'translate-tts-fallback' ||
-    actualVoice.startsWith('translate-tts') ||
+    actualVoice.startsWith('translate-tts')
+  ) {
+    return telemetry.pitchShiftDisclosure
+      ? 'Practice audio uses a degraded fallback computer voice (pitch-shifted), not real exam recordings.'
+      : 'Practice audio uses a degraded fallback computer voice, not real exam recordings.';
+  }
+  if (
+    provider === 'gemini-neural-tts' ||
+    fallbackStatus === 'gemini-shared-voice-fallback' ||
     fallbackStatus === 'sibling-neural-fallback'
   ) {
-    return 'Practice audio uses computer voices (fallback voice), not real exam recordings.';
+    return 'Practice audio uses a shared fallback computer voice (accent may be approximate), not real exam recordings.';
+  }
+  if (telemetry.accentApproximation) {
+    return 'Practice audio uses computer voices (accent approximation), not real exam recordings.';
   }
   if (provider === 'browser-speech-synthesis' || actualVoice.startsWith('browser-')) {
     return 'Practice audio uses computer voices (browser voice), not real exam recordings.';
@@ -630,6 +738,8 @@ export interface AudioPlaybackState {
 }
 
 export interface SpeakOptions {
+  /** Arbiter owner; inferred (barnaby/examiner/practice) when omitted. */
+  owner?: PlaybackOwner;
   speakerId?: string;
   speakerName?: string;
   speaker?: string;
@@ -647,6 +757,8 @@ export interface SpeakOptions {
 }
 
 export interface DialoguePlaybackOptions {
+  /** Arbiter owner; dialogue defaults to exam-locked playback. */
+  owner?: PlaybackOwner;
   testId?: string;
   examId?: string;
   recordingId?: string;
@@ -679,6 +791,17 @@ class AudioService {
   private dialoguePauseResolver: (() => void) | null = null;
   private loadTimeoutMs = 25000;
   private audioUnlocked = false;
+  /** Arbiter lease for the current generation; null when silent. */
+  private playbackLease: PlaybackLease | null = null;
+  private currentOwner: PlaybackOwner | null = null;
+  /** Aborts in-flight synthesis when playback is stopped/preempted. */
+  private synthesisAbort: AbortController | null = null;
+  /** Pause pressed while synthesis/loading: do not start until resume. */
+  private pausedDuringLoad = false;
+  private fetchImplForTesting: typeof fetch | null = null;
+  /** Set on dialogue 401: remaining lines use device voice, no re-POST. */
+  private dialogueAuthRequired = false;
+  private dialogueActiveGeneration = -1;
 
   private state: AudioPlaybackState = {
     isPlaying: false,
@@ -735,18 +858,37 @@ class AudioService {
   }
 
   private audioResponseCache = new Map<string, CachedAudioEntry>();
+  private inflightSynthesis = new Map<
+    string,
+    Promise<{ audioSrc: string; telemetry: AudioVoiceTelemetry; voiceLabel: string; authRequired?: boolean; error?: unknown }>
+  >();
 
-  public getCachedAudio(streamUrl: string): CachedAudioEntry | undefined {
-    return this.audioResponseCache.get(streamUrl);
+  /** Test hook: inject a fetch implementation for POST /api/tts. */
+  public setFetchForTesting(fetchImpl: typeof fetch | null): void {
+    this.fetchImplForTesting = fetchImpl;
+  }
+
+  public getCachedAudio(cacheKey: string): CachedAudioEntry | undefined {
+    const entry = this.audioResponseCache.get(cacheKey);
+    if (!entry) return undefined;
+    if (!isTtsCacheEntryFresh(entry.timestamp, Boolean(entry.degraded))) {
+      this.evictCachedAudio(cacheKey);
+      return undefined;
+    }
+    return entry;
+  }
+
+  private evictCachedAudio(cacheKey: string): void {
+    const entry = this.audioResponseCache.get(cacheKey);
+    if (entry?.audioSrc.startsWith('blob:') && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+      try { URL.revokeObjectURL(entry.audioSrc); } catch {}
+    }
+    this.audioResponseCache.delete(cacheKey);
   }
 
   public clearAudioCache(): void {
-    if (typeof URL !== 'undefined' && URL.revokeObjectURL) {
-      for (const entry of this.audioResponseCache.values()) {
-        if (entry.audioSrc.startsWith('blob:')) {
-          try { URL.revokeObjectURL(entry.audioSrc); } catch {}
-        }
-      }
+    for (const key of Array.from(this.audioResponseCache.keys())) {
+      this.evictCachedAudio(key);
     }
     this.audioResponseCache.clear();
   }
@@ -758,15 +900,48 @@ class AudioService {
     );
   }
 
+  public getActiveOwner(): PlaybackOwner | null {
+    return this.currentOwner;
+  }
+
   /**
-   * Fetches audio stream, extracts genuine voice telemetry headers from the exact synthesis response,
-   * converts to an in-memory blob URL, and caches the result so replays never re-generate audio.
+   * Label/state for device-voice playback owned outside this service
+   * (vocab/idiom pronunciation), so UI never claims a studio/British
+   * voice for browser speech synthesis.
+   */
+  public noteDeviceVoicePlayback(label: string, activeText: string, isPlaying: boolean): void {
+    this.updateState({
+      activeVoiceLabel: label,
+      activeSynthesisProvider: 'browser-speech-synthesis',
+      activeText,
+      isPlaying,
+      isLoading: false,
+      isPaused: false
+    });
+  }
+
+  /**
+   * Synthesizes via POST (text in body, never a GET URL), extracts voice
+   * telemetry from the exact response, and caches the blob in memory
+   * with a TTL (degraded audio expires in 10 minutes). On 401 the
+   * sign-in prompt is surfaced once and `authRequired` is returned so
+   * the caller uses the labelled device fallback — the same request is
+   * never retried. Other failures return an empty audioSrc; callers
+   * must not fall back to a stream URL.
    */
   public async fetchAudioWithTelemetry(
-    streamUrl: string,
-    requestedAccent: string = 'British English'
-  ): Promise<{ audioSrc: string; telemetry: AudioVoiceTelemetry; voiceLabel: string }> {
-    const cached = this.audioResponseCache.get(streamUrl);
+    request: TtsSynthesisRequest,
+    requestedAccent: string = 'British English',
+    options?: { signal?: AbortSignal; owner?: PlaybackOwner }
+  ): Promise<{
+    audioSrc: string;
+    telemetry: AudioVoiceTelemetry;
+    voiceLabel: string;
+    authRequired?: boolean;
+    error?: unknown;
+  }> {
+    const cacheKey = buildTtsCacheKey(request);
+    const cached = this.getCachedAudio(cacheKey);
     if (cached) {
       return {
         audioSrc: cached.audioSrc,
@@ -774,97 +949,98 @@ class AudioService {
         voiceLabel: cached.voiceLabel
       };
     }
+    const inflight = this.inflightSynthesis.get(cacheKey);
+    if (inflight) return inflight;
 
-    const unconfirmedLabel = formatAudioVoiceLabel(null, requestedAccent);
-    const fallbackResult = {
-      audioSrc: streamUrl,
-      telemetry: {
-        isConfirmed: false,
-        requestedVoice: requestedAccent
-      },
-      voiceLabel: unconfirmedLabel
-    };
-
-    if (typeof fetch !== 'function') {
-      return fallbackResult;
-    }
-
-    let absoluteUrl = streamUrl;
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      absoluteUrl = streamUrl.startsWith('http') ? streamUrl : `${window.location.origin}${streamUrl}`;
-    } else if (typeof process !== 'undefined' && process.env?.TEST_SERVER_URL) {
-      absoluteUrl = streamUrl.startsWith('http') ? streamUrl : `${process.env.TEST_SERVER_URL}${streamUrl}`;
-    } else if (!streamUrl.startsWith('http')) {
-      // In mocked or offline Node tests without server origin, return fallback gracefully
-      return fallbackResult;
-    }
-
-    try {
-      const res = await fetch(absoluteUrl);
-      if (!res.ok) {
-        return fallbackResult;
-      }
-
-      const actualVoice = res.headers.get('x-actual-voice') || undefined;
-      const provider = res.headers.get('x-audio-provider') || undefined;
-      const fallbackStatus = res.headers.get('x-fallback-status') || undefined;
-      const characterName = res.headers.get('x-character-name') || undefined;
-      const characterAccent = res.headers.get('x-character-accent') || requestedAccent;
-
-      const isConfirmed = Boolean(actualVoice);
-      const telemetry: AudioVoiceTelemetry = {
-        actualVoice,
-        provider,
-        fallbackStatus,
-        characterName,
-        characterAccent,
-        isConfirmed,
-        requestedVoice: requestedAccent,
-        isCached: false
-      };
-
-      const voiceLabel = formatAudioVoiceLabel(telemetry, requestedAccent);
-
-      const ctype = (res.headers.get('content-type') || '').toLowerCase();
-      if (!ctype.includes('audio') && !ctype.includes('octet-stream')) {
-        return fallbackResult;
-      }
-
-      let audioSrc = streamUrl;
+    const job = (async () => {
       try {
-        const blob = await res.blob();
-        if (blob.size < 256) {
-          return fallbackResult;
+        const origin =
+          typeof window !== 'undefined' && window.location?.origin
+            ? window.location.origin
+            : typeof process !== 'undefined' && process.env?.TEST_SERVER_URL
+              ? process.env.TEST_SERVER_URL
+              : undefined;
+        if (!origin && !this.fetchImplForTesting) {
+          return {
+            audioSrc: '',
+            telemetry: { isConfirmed: false, requestedVoice: requestedAccent },
+            voiceLabel: formatAudioVoiceLabel(null, requestedAccent),
+            error: new Error('Audio synthesis origin unavailable')
+          };
         }
-        if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-          audioSrc = URL.createObjectURL(blob);
+        const result = await fetchTtsAudio(request, {
+          signal: options?.signal,
+          fetchImpl: this.fetchImplForTesting || undefined,
+          origin
+        });
+        const h = result.headers;
+        const telemetry: AudioVoiceTelemetry = {
+          actualVoice: result.actualVoice,
+          provider: result.provider,
+          fallbackStatus: result.fallbackStatus,
+          characterName: h.get('x-character-name') || undefined,
+          characterAccent: h.get('x-character-accent') || requestedAccent,
+          isConfirmed: Boolean(result.actualVoice),
+          requestedVoice: requestedAccent,
+          isCached: false,
+          providerOrder: h.get('x-voice-provider-order') || undefined,
+          voiceDisclosure: h.get('x-voice-disclosure') || undefined,
+          accentApproximation: h.get('x-accent-approximation') || undefined,
+          stylePromptStatus: h.get('x-style-prompt-status') || undefined,
+          pitchShiftDisclosure: h.get('x-pitch-shift-disclosure') || undefined
+        };
+        const voiceLabel = formatAudioVoiceLabel(telemetry, requestedAccent);
+        const audioSrc =
+          typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+            ? URL.createObjectURL(result.blob)
+            : '';
+        if (!audioSrc) {
+          return { audioSrc: '', telemetry, voiceLabel, error: new Error('Blob URLs unavailable') };
         }
-      } catch {
-        audioSrc = streamUrl;
+        if (this.audioResponseCache.size > 200) {
+          const oldestKey = this.audioResponseCache.keys().next().value;
+          if (oldestKey) this.evictCachedAudio(oldestKey);
+        }
+        this.audioResponseCache.set(cacheKey, {
+          audioSrc,
+          telemetry,
+          voiceLabel,
+          timestamp: Date.now(),
+          degraded: result.degraded || isDegradedTtsTelemetry(telemetry)
+        });
+        return { audioSrc, telemetry, voiceLabel };
+      } catch (err) {
+        if (isTtsAuthRequiredError(err)) {
+          promptSignInForTts(options?.owner || this.currentOwner || 'practice');
+          return {
+            audioSrc: '',
+            telemetry: {
+              isConfirmed: false,
+              requestedVoice: requestedAccent,
+              fallbackStatus: 'auth-required'
+            },
+            voiceLabel:
+              'Sign in for studio voices — using your device voice for now.',
+            authRequired: true,
+            error: err
+          };
+        }
+        return {
+          audioSrc: '',
+          telemetry: { isConfirmed: false, requestedVoice: requestedAccent },
+          voiceLabel: formatAudioVoiceLabel(null, requestedAccent),
+          error: err
+        };
       }
+    })();
 
-      const entry: CachedAudioEntry = {
-        audioSrc,
-        telemetry,
-        voiceLabel,
-        timestamp: Date.now()
-      };
-
-      if (this.audioResponseCache.size > 200) {
-        const oldestKey = this.audioResponseCache.keys().next().value;
-        if (oldestKey) {
-          const oldEntry = this.audioResponseCache.get(oldestKey);
-          if (oldEntry && oldEntry.audioSrc.startsWith('blob:') && typeof URL !== 'undefined' && URL.revokeObjectURL) {
-            try { URL.revokeObjectURL(oldEntry.audioSrc); } catch {}
-          }
-          this.audioResponseCache.delete(oldestKey);
-        }
+    this.inflightSynthesis.set(cacheKey, job);
+    try {
+      return await job;
+    } finally {
+      if (this.inflightSynthesis.get(cacheKey) === job) {
+        this.inflightSynthesis.delete(cacheKey);
       }
-
-      this.audioResponseCache.set(streamUrl, entry);
-      return { audioSrc, telemetry, voiceLabel };
-    } catch {
-      return fallbackResult;
     }
   }
 
@@ -1220,10 +1396,12 @@ class AudioService {
   }
 
   /**
-   * Builds the direct `/api/tts/stream` URL for synchronous HTML5 <audio> streaming
-   * Includes recording identity, exam ID, content version, and voice configuration for strict cache isolation.
+   * Builds the POST synthesis request for an utterance. Text travels in
+   * the request body via ttsClient — never in a GET URL. Recording
+   * identity, exam ID, content version and voice configuration keep
+   * cache isolation strict.
    */
-  public buildStreamUrl(
+  public buildTtsRequest(
     text: string,
     speakerId: string = 'speaker_04',
     genderOverride?: 'male' | 'female',
@@ -1235,42 +1413,51 @@ class AudioService {
       accent?: string;
       deliveryProfile?: SpeechDeliveryProfileId;
     }
-  ): string {
+  ): TtsSynthesisRequest {
     const clean = cleanSpeechText(text);
     const spDef = IELTS_SPEAKERS[speakerId];
-    const resolvedGender = genderOverride || spDef?.gender || getPreferredVoiceGender();
+    // Barnaby's persona gender is locked male on every path, including
+    // the signed-out device fallback; a stray gender override must not
+    // flip him. Other speakers follow the explicit/preferred gender.
     const isBarnaby = isBarnabyCompanionVoice(speakerId) || meta?.deliveryProfile === 'barnaby_companion';
+    const resolvedGender = isBarnaby
+      ? BARNABY_VOICE_PROFILE.gender
+      : genderOverride || spDef?.gender || getPreferredVoiceGender();
     const defaultVersion = isBarnaby ? 'barnaby_v2_mentor' : 'v24';
-    const params = new URLSearchParams({
+    let accent = meta?.accent;
+    if (!accent && spDef?.accent) {
+      const lower = spDef.accent.toLowerCase();
+      if (lower.includes('australian')) accent = 'australian';
+      else if (lower.includes('canadian')) accent = 'canadian';
+      else if (lower.includes('american')) accent = 'american';
+      else if (lower.includes('new zealand')) accent = 'new zealand';
+      else if (lower.includes('irish')) accent = 'irish';
+      else if (lower.includes('commonwealth')) accent = 'commonwealth';
+      else if (lower.includes('bengali') || lower.includes('bangla')) accent = 'bengali';
+      else accent = 'british';
+    }
+    return {
       text: clean,
       speakerId,
       gender: resolvedGender,
-      speed: String(speed || this.state.playbackRate || 1.0),
-      v: meta?.contentVersion || defaultVersion
-    });
-    if (meta?.accent) {
-      params.set('accent', meta.accent);
-    } else if (spDef?.accent) {
-      const lower = spDef.accent.toLowerCase();
-      if (lower.includes('australian')) params.set('accent', 'australian');
-      else if (lower.includes('canadian')) params.set('accent', 'canadian');
-      else if (lower.includes('american')) params.set('accent', 'american');
-      else if (lower.includes('new zealand')) params.set('accent', 'new zealand');
-      else if (lower.includes('irish')) params.set('accent', 'irish');
-      else if (lower.includes('commonwealth')) params.set('accent', 'commonwealth');
-      else if (lower.includes('bengali') || lower.includes('bangla')) params.set('accent', 'bengali');
-      else params.set('accent', 'british');
-    } else {
-      params.set('accent', 'british');
-    }
-    if (meta?.examId) params.set('examId', meta.examId);
-    if (meta?.recordingId) params.set('recId', meta.recordingId);
-    if (meta?.deliveryProfile) {
-      params.set('profile', meta.deliveryProfile);
-    } else if (isBarnaby) {
-      params.set('profile', 'barnaby_companion');
-    }
-    return `/api/tts/stream?${params.toString()}`;
+      speed: speed || this.state.playbackRate || 1.0,
+      accent: accent || 'british',
+      examId: meta?.examId,
+      recId: meta?.recordingId,
+      contentVersion: meta?.contentVersion || defaultVersion,
+      deliveryProfile: meta?.deliveryProfile || (isBarnaby ? 'barnaby_companion' : undefined)
+    };
+  }
+
+  /** Cache key for a request (hash only; safe to store/log). */
+  public buildTtsCacheKeyFor(
+    text: string,
+    speakerId: string = 'speaker_04',
+    genderOverride?: 'male' | 'female',
+    speed: number = 1.0,
+    meta?: Parameters<AudioService['buildTtsRequest']>[4]
+  ): string {
+    return buildTtsCacheKey(this.buildTtsRequest(text, speakerId, genderOverride, speed, meta));
   }
 
   /**
@@ -1278,6 +1465,11 @@ class AudioService {
    * preserving full duration, seekability, and complete playback.
    */
   public playAuthorizedAudioUrl(url: string, options?: SpeakOptions): Promise<void> {
+    const owner: PlaybackOwner = options?.owner || 'exam';
+    if (!this.acquireForPlayback(owner)) {
+      options?.onError?.(this.playbackLockedError(owner));
+      return Promise.resolve();
+    }
     this.unlockAudio();
     const myGen = this.stopActiveSync();
     this.isDialogueCancelled = false;
@@ -1289,6 +1481,7 @@ class AudioService {
 
     const audio = this.ensureSharedAudioElement();
     if (!audio || !url) {
+      this.releasePlaybackLease();
       options?.onError?.(new Error('Audio element or URL unavailable'));
       return Promise.resolve();
     }
@@ -1339,6 +1532,7 @@ class AudioService {
           this.detachAudioHandlers(audio);
           this.stopTimeUpdater();
           this.stopRoomTone();
+          this.releasePlaybackLease();
           this.updateState({
             isPlaying: false,
             isPaused: false,
@@ -1369,11 +1563,18 @@ class AudioService {
         settlePromise();
       };
 
-      loadTimer = setTimeout(() => {
-        if (!settled && this.playbackGeneration === myGen) {
+      const armAuthorizedLoadTimer = () => {
+        clearLoadTimer();
+        loadTimer = setTimeout(() => {
+          if (settled || this.playbackGeneration !== myGen) return;
+          if (this.state.isPaused || this.pausedDuringLoad) {
+            armAuthorizedLoadTimer();
+            return;
+          }
           failPlayback(new Error('Audio load timeout'));
-        }
-      }, this.loadTimeoutMs);
+        }, this.loadTimeoutMs);
+      };
+      armAuthorizedLoadTimer();
 
       audio.onloadedmetadata = () => {
         if (this.playbackGeneration !== myGen || settled) return;
@@ -1471,12 +1672,12 @@ class AudioService {
   ): Promise<string | null> {
     const clean = cleanSpeechText(text);
     if (!clean) return null;
-    const url = this.buildStreamUrl(clean, speakerId, genderOverride, this.state.playbackRate);
+    const request = this.buildTtsRequest(clean, speakerId, genderOverride, this.state.playbackRate);
     // Fetch once through the telemetry path: the blob + voice label are
     // cached, so playback reuses this exact response instead of firing a
-    // second TTS request.
-    void this.fetchAudioWithTelemetry(url).catch(() => {});
-    return url;
+    // second TTS request. Returns the cache key, never a text URL.
+    void this.fetchAudioWithTelemetry(request).catch(() => {});
+    return buildTtsCacheKey(request);
   }
 
   public async preloadTexts(
@@ -1484,8 +1685,8 @@ class AudioService {
   ): Promise<void> {
     for (const item of items.slice(0, 4)) {
       if (item.text) {
-        const url = this.buildStreamUrl(item.text, item.speakerId || 'speaker_04', item.gender);
-        void this.fetchAudioWithTelemetry(url).catch(() => {});
+        const request = this.buildTtsRequest(item.text, item.speakerId || 'speaker_04', item.gender);
+        void this.fetchAudioWithTelemetry(request).catch(() => {});
       }
     }
   }
@@ -1581,13 +1782,73 @@ class AudioService {
   }
 
   /**
-   * Synchronously stops active playback without async delay so subsequent `.play()`
-   * calls remain inside the browser's synchronous user-gesture call stack!
+   * Acquire arbiter ownership for a new playback generation. Returns
+   * false when exam audio is locked against this owner — caller stays
+   * silent instead of overlapping or killing the exam.
    */
-  private stopActiveSync(): number {
+  private acquireForPlayback(owner: PlaybackOwner): boolean {
+    let leaseToken = -1;
+    const lease = acquirePlayback(owner, () => {
+      // Preempted by a later owner: stop our element/synthesis without
+      // touching the new owner's lease.
+      if (this.playbackLease && this.playbackLease.token === leaseToken) {
+        this.playbackLease = null;
+        this.currentOwner = null;
+        this.stopActiveSync({ cancelSynthesis: true });
+        this.updateState({ isPlaying: false, isPaused: false, isLoading: false });
+      }
+    });
+    if (!lease) return false;
+    leaseToken = lease.token;
+    this.playbackLease = lease;
+    this.currentOwner = owner;
+    return true;
+  }
+
+  private releasePlaybackLease(): void {
+    if (this.playbackLease) {
+      this.playbackLease.release();
+      this.playbackLease = null;
+    }
+    this.currentOwner = null;
+  }
+
+  private inferOwner(speakerId: string, options?: SpeakOptions): PlaybackOwner {
+    if (options?.owner) return options.owner;
+    if (
+      isBarnabyCompanionVoice(speakerId) ||
+      options?.deliveryProfile === 'barnaby_companion'
+    ) {
+      return 'barnaby';
+    }
+    if (options?.examId || options?.recordingId) return 'exam';
+    return 'examiner';
+  }
+
+  private playbackLockedError(owner: PlaybackOwner): Error {
+    const err = new Error(
+      owner === 'barnaby'
+        ? 'Exam audio is playing, so Barnaby will stay quiet until it finishes.'
+        : 'Exam audio is playing and cannot be interrupted right now.'
+    );
+    err.name = 'PlaybackLockedError';
+    return err;
+  }
+
+  /**
+   * Synchronously stops this service's active playback. Speech
+   * synthesis is cancelled only when this service owns playback (or
+   * nobody does) — never while another owner (exam) is speaking.
+   */
+  private stopActiveSync(options?: { cancelSynthesis?: boolean }): number {
     this.playbackGeneration += 1;
     const gen = this.playbackGeneration;
     this.isDialogueCancelled = true;
+    this.pausedDuringLoad = false;
+    if (this.synthesisAbort) {
+      try { this.synthesisAbort.abort(); } catch {}
+      this.synthesisAbort = null;
+    }
     this.stopBarnabyRmsMonitor();
     this.clearDialoguePauseTimer();
     this.clearActivePlaybackResolver();
@@ -1604,7 +1865,12 @@ class AudioService {
       } catch {}
     }
 
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    const arbiterOwner = getActivePlaybackOwner();
+    if (
+      (options?.cancelSynthesis || !arbiterOwner || arbiterOwner === this.currentOwner) &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window
+    ) {
       try {
         if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
           window.speechSynthesis.cancel();
@@ -1616,10 +1882,12 @@ class AudioService {
   }
 
   /**
-   * Synchronously stops all audio playback and resets playback state
+   * Stops this service's playback and releases arbiter ownership.
+   * Callers that must not kill exam audio use stopOwner() instead.
    */
   public stop(): void {
     this.stopActiveSync();
+    this.releasePlaybackLease();
     this.updateState({
       isPlaying: false,
       isPaused: false,
@@ -1627,6 +1895,21 @@ class AudioService {
       currentTime: 0,
       error: null
     });
+  }
+
+  /**
+   * Owner-scoped stop: stops only when this service currently plays
+   * for `owner`. Barnaby's stop therefore cannot kill exam audio, and
+   * an examiner stop cannot kill Barnaby unless it preempts by playing.
+   */
+  public stopOwner(owner: PlaybackOwner): boolean {
+    if (this.currentOwner !== owner) {
+      // Another component may own playback for this owner (e.g. the
+      // Barnaby hook's own element); let the arbiter stop that.
+      return stopPlaybackOwner(owner);
+    }
+    this.stop();
+    return true;
   }
 
   public async stopAllAudio(): Promise<void> {
@@ -1700,21 +1983,16 @@ class AudioService {
     let alternateCount = 0;
 
     const inferGender = (label: string): 'male' | 'female' => {
-      const lower = label.toLowerCase();
-      if (
-        /\b(ms|mrs|miss|woman|female|girl|lady|clara|sarah|elena|charlotte|eleanor|fiona|claire|hannah|rachel|emily|sophia|natasha|libby|sonia|maisie|molly|beatrice|receptionist|librarian|nurse)\b/.test(
-          lower
-        )
-      ) {
-        return 'female';
-      }
-      if (
-        /\b(mr|man|male|boy|arthur|oliver|liam|david|george|julian|marcus|tariq|daniel|thomas|james|william|connor|mitchell|alistair|officer|professor|director)\b/.test(
-          lower
-        )
-      ) {
-        return 'male';
-      }
+      // Word-boundary matching: "female" contains "male", "woman" contains
+      // "man" - substring checks misclassify female speakers.
+      const inferred =
+        inferGenderFromLabel(label) ||
+        (/\b(receptionist|librarian|nurse)\b/i.test(label)
+          ? 'female'
+          : /\b(officer|professor|director)\b/i.test(label)
+            ? 'male'
+            : null);
+      if (inferred) return inferred;
       alternateCount++;
       return alternateCount % 2 === 0 ? 'female' : 'male';
     };
@@ -1769,8 +2047,11 @@ class AudioService {
   }
 
   /**
-   * Plays a single text passage using synchronous HTML5 <audio> streaming from `/api/tts/stream`,
-   * automatically segmenting multi-speaker or very long passages so playback never truncates or cuts off.
+   * Plays a single text passage via POST synthesis + blob playback,
+   * automatically segmenting multi-speaker or very long passages so
+   * playback never truncates or cuts off. Ownership is arbitrated:
+   * Barnaby/practice cannot interrupt exam audio; examiner preempts
+   * Barnaby. Pause during synthesis holds playback until resume.
    */
   public async speakText(
     text: string,
@@ -1804,10 +2085,12 @@ class AudioService {
     }
 
     const speakerMeta = IELTS_SPEAKERS[resolvedSpeakerId];
-    const resolvedGender: 'male' | 'female' =
-      options?.gender ||
-      speakerMeta?.gender ||
-      preferredGender;
+    const isBarnabySpeaker =
+      isBarnabyCompanionVoice(resolvedSpeakerId) ||
+      options?.deliveryProfile === 'barnaby_companion';
+    const resolvedGender: 'male' | 'female' = isBarnabySpeaker
+      ? BARNABY_VOICE_PROFILE.gender
+      : options?.gender || speakerMeta?.gender || preferredGender;
     const activeAccent = options?.accent || speakerMeta?.accent || preferredAccent;
 
     // Automatically segment multi-speaker transcripts or very long scripts (>850 chars) into sequential turns
@@ -1815,6 +2098,7 @@ class AudioService {
     const multiTurns = this.parseLongOrMultiSpeakerScript(text, resolvedSpeakerId, resolvedGender);
     if (multiTurns && multiTurns.length > 1) {
       return this.playDialogueSequentially(multiTurns, {
+        owner: options?.owner || (isBarnabySpeaker ? 'barnaby' : undefined),
         examId: options?.examId,
         recordingId: options?.recordingId,
         contentVersion: options?.contentVersion,
@@ -1827,15 +2111,22 @@ class AudioService {
       });
     }
 
-    this.unlockAudio();
-    const myGen = this.stopActiveSync();
-    this.isDialogueCancelled = false;
-
     const clean = cleanSpeechText(text);
     if (!clean) {
       options?.onEnd?.();
       return Promise.resolve();
     }
+    const owner = this.inferOwner(resolvedSpeakerId, options);
+    if (!this.acquireForPlayback(owner)) {
+      options?.onError?.(this.playbackLockedError(owner));
+      return Promise.resolve();
+    }
+    this.unlockAudio();
+    const myGen = this.stopActiveSync();
+    this.isDialogueCancelled = false;
+    this.currentPlaylist = [];
+    this.currentPlaylistOptions = null;
+    this.playlistIndex = 0;
 
     const wordCount = clean.split(/\s+/).length;
     const estimatedDuration = Math.max(2, Math.ceil(wordCount / 2.5));
@@ -1858,7 +2149,7 @@ class AudioService {
       return this.speakWithBrowserFallback(clean, resolvedGender, myGen, options);
     }
 
-    const streamUrl = this.buildStreamUrl(
+    const request = this.buildTtsRequest(
       clean,
       resolvedSpeakerId,
       resolvedGender,
@@ -1872,26 +2163,28 @@ class AudioService {
       }
     );
 
-    let audioSrc = streamUrl;
-    let confirmedLabel = formatAudioVoiceLabel(null, activeAccent);
-    let confirmedTelemetry: AudioVoiceTelemetry = {
-      isConfirmed: false,
-      requestedVoice: activeAccent
-    };
-
-    const cached = this.audioResponseCache.get(streamUrl);
-    if (cached) {
-      audioSrc = cached.audioSrc;
-      confirmedLabel = cached.voiceLabel;
-      confirmedTelemetry = { ...cached.telemetry, isCached: true };
-    } else {
-      const fetched = await this.fetchAudioWithTelemetry(streamUrl, activeAccent);
-      if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
-        return;
-      }
-      audioSrc = fetched.audioSrc;
-      confirmedLabel = fetched.voiceLabel;
-      confirmedTelemetry = fetched.telemetry;
+    this.synthesisAbort = new AbortController();
+    const fetched = await this.fetchAudioWithTelemetry(request, activeAccent, {
+      signal: this.synthesisAbort.signal,
+      owner
+    });
+    if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
+      return;
+    }
+    const audioSrc = fetched.audioSrc;
+    const confirmedLabel = fetched.voiceLabel;
+    const confirmedTelemetry = fetched.telemetry;
+    if (!audioSrc) {
+      // 401 (sign-in prompt already surfaced) or synthesis failure:
+      // labelled device fallback, never a same-URL retry.
+      return this.speakWithBrowserFallback(
+        clean,
+        resolvedGender,
+        myGen,
+        options,
+        fetched.error instanceof Error ? fetched.error : undefined,
+        fetched.authRequired ? fetched.voiceLabel : undefined
+      );
     }
 
     const isBarnabyVoice =
@@ -1943,6 +2236,7 @@ class AudioService {
           this.detachAudioHandlers(audio);
           this.stopTimeUpdater();
           this.stopRoomTone();
+          this.releasePlaybackLease();
           this.updateState({
             isPlaying: false,
             isPaused: false,
@@ -1973,13 +2267,21 @@ class AudioService {
         ).then(settlePromise);
       };
 
-      // Startup watchdog: only fires if audio fails to load or start within loadTimeoutMs.
-      // Cleared immediately once metadata/play/timeupdate arrives so active playback always waits for real `ended`.
-      loadTimer = setTimeout(() => {
-        if (!settled && this.playbackGeneration === myGen) {
-          fallbackToSynthesis(new Error('Audio stream load timeout'));
-        }
-      }, this.loadTimeoutMs);
+      // Startup watchdog (hung-loading recovery): if the blob element
+      // never starts, fall back to device voice instead of spinning
+      // forever. Paused-during-load re-arms instead of firing.
+      const armLoadTimer = () => {
+        clearLoadTimer();
+        loadTimer = setTimeout(() => {
+          if (settled || this.playbackGeneration !== myGen) return;
+          if (this.state.isPaused || this.pausedDuringLoad) {
+            armLoadTimer();
+            return;
+          }
+          fallbackToSynthesis(new Error('Audio load timeout'));
+        }, this.loadTimeoutMs);
+      };
+      armLoadTimer();
 
       audio.onloadedmetadata = () => {
         if (this.playbackGeneration !== myGen || settled) return;
@@ -2050,18 +2352,24 @@ class AudioService {
         fallbackToSynthesis(err || new Error('HTMLAudioElement error event'));
       };
 
-      // SYNCHRONOUS assignment and .play() on the exact user-gesture tick!
       try {
         if (!audio.paused) {
           try { audio.pause(); } catch {}
         }
-        // Server stream URL already includes `speed`, which is calibrated via server-side rubberband/atempo.
-        // Keep client HTMLAudioElement playbackRate at 1.0 to prevent double rate compounding and phase artifacts.
+        // Synthesis speed is calibrated server-side; keep the element at
+        // 1.0 to avoid double rate compounding.
         audio.muted = false;
         audio.defaultPlaybackRate = 1.0;
         audio.volume = Math.max(0, Math.min(1, this.state.volume));
         audio.src = audioSrc;
         audio.playbackRate = 1.0;
+        if (this.state.isPaused || this.pausedDuringLoad) {
+          // Pause was pressed while synthesis was loading: hold here.
+          // resume() plays the loaded element; the watchdog re-arms
+          // while paused so this cannot hang or start late by itself.
+          this.updateState({ isLoading: false, isPlaying: false, isPaused: true });
+          return;
+        }
         const playPromise = audio.play();
         if (playPromise !== undefined) {
           this.activePlayPromise = playPromise;
@@ -2103,6 +2411,7 @@ class AudioService {
       accent?: string;
       deliveryProfile?: SpeechDeliveryProfileId;
       rate?: number;
+      owner?: PlaybackOwner;
       onFirstPlay?: () => void;
       onMetadataLoaded?: (durationSec: number) => void;
       onLineCompleted?: (playedSec: number) => void;
@@ -2125,29 +2434,69 @@ class AudioService {
     }
 
     const effectiveRate = meta?.rate || this.state.playbackRate || 1.0;
-    const streamUrl = this.buildStreamUrl(clean, speakerId, gender, effectiveRate, meta);
     const requestedAccent = meta?.accent || 'British English';
 
-    let audioSrc = streamUrl;
-    let confirmedLabel = formatAudioVoiceLabel(null, requestedAccent);
-    let confirmedTelemetry: AudioVoiceTelemetry = {
-      isConfirmed: false,
-      requestedVoice: requestedAccent
-    };
+    if (this.dialogueAuthRequired) {
+      // Signed out: prompt already surfaced; labelled device voice for
+      // the rest of the dialogue without another synthesis request.
+      return this.speakWithBrowserFallback(
+        clean,
+        gender,
+        myGen,
+        {
+          speakerId,
+          deliveryProfile: meta?.deliveryProfile,
+          rate: meta?.rate,
+          onStart: meta?.onFirstPlay,
+          onEnd: () => meta?.onLineCompleted?.(0),
+          onError: meta?.onError
+        },
+        undefined,
+        'Sign in for studio voices — using your device voice for now.'
+      );
+    }
 
-    const cached = this.audioResponseCache.get(streamUrl);
-    if (cached) {
-      audioSrc = cached.audioSrc;
-      confirmedLabel = cached.voiceLabel;
-      confirmedTelemetry = { ...cached.telemetry, isCached: true };
-    } else {
-      const fetched = await this.fetchAudioWithTelemetry(streamUrl, requestedAccent);
-      if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
-        return Promise.resolve();
-      }
-      audioSrc = fetched.audioSrc;
-      confirmedLabel = fetched.voiceLabel;
-      confirmedTelemetry = fetched.telemetry;
+    const request = this.buildTtsRequest(clean, speakerId, gender, effectiveRate, meta);
+    this.synthesisAbort = new AbortController();
+    const fetched = await this.fetchAudioWithTelemetry(request, requestedAccent, {
+      signal: this.synthesisAbort.signal,
+      owner: meta?.owner || this.currentOwner || 'exam'
+    });
+    if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
+      return Promise.resolve();
+    }
+    if (!fetched.audioSrc) {
+      if (fetched.authRequired) this.dialogueAuthRequired = true;
+      return this.speakWithBrowserFallback(
+        clean,
+        gender,
+        myGen,
+        {
+          speakerId,
+          deliveryProfile: meta?.deliveryProfile,
+          rate: meta?.rate,
+          onStart: meta?.onFirstPlay,
+          onEnd: () => meta?.onLineCompleted?.(0),
+          onError: meta?.onError
+        },
+        fetched.error instanceof Error ? fetched.error : undefined,
+        fetched.authRequired ? fetched.voiceLabel : undefined
+      );
+    }
+    const audioSrc = fetched.audioSrc;
+    const confirmedLabel = fetched.voiceLabel;
+    const confirmedTelemetry = fetched.telemetry;
+
+    // Pause pressed while this line was synthesizing: hold until resume.
+    while (
+      (this.state.isPaused || this.pausedDuringLoad) &&
+      !this.isDialogueCancelled &&
+      this.playbackGeneration === myGen
+    ) {
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
+      return Promise.resolve();
     }
 
     const isBarnabyLine =
@@ -2247,13 +2596,20 @@ class AudioService {
         ).then(resolve);
       };
 
-      // Startup watchdog: prevents dialogue from hanging indefinitely if a line's audio fails to load or never starts.
-      // Cleared immediately once metadata/play/timeupdate fires so normal playback strictly waits for `onended`.
-      loadTimer = setTimeout(() => {
-        if (!done && this.playbackGeneration === myGen && !this.isDialogueCancelled) {
+      // Startup watchdog (hung-loading recovery): a line that never
+      // starts falls back to device voice; paused lines re-arm.
+      const armLineLoadTimer = () => {
+        clearLoadTimer();
+        loadTimer = setTimeout(() => {
+          if (done || this.playbackGeneration !== myGen || this.isDialogueCancelled) return;
+          if (this.state.isPaused || this.pausedDuringLoad) {
+            armLineLoadTimer();
+            return;
+          }
           handleLineFailure(new Error('Dialogue line load timeout'));
-        }
-      }, this.loadTimeoutMs);
+        }, this.loadTimeoutMs);
+      };
+      armLineLoadTimer();
 
       audio.onloadedmetadata = () => {
         if (this.playbackGeneration !== myGen || done) return;
@@ -2395,16 +2751,22 @@ class AudioService {
     lines: DialogueLine[],
     options?: DialoguePlaybackOptions
   ): Promise<void> {
-    this.unlockAudio();
-    const myGen = this.stopActiveSync();
-    this.isDialogueCancelled = false;
-    this.skippedDialogueTurns = [];
-
     if (!lines || lines.length === 0) {
       options?.onComplete?.();
       options?.onEnd?.();
       return;
     }
+    const owner: PlaybackOwner = options?.owner || 'exam';
+    if (!this.acquireForPlayback(owner)) {
+      options?.onError?.(this.playbackLockedError(owner));
+      return;
+    }
+    this.unlockAudio();
+    const myGen = this.stopActiveSync();
+    this.isDialogueCancelled = false;
+    this.dialogueActiveGeneration = myGen;
+    this.dialogueAuthRequired = false;
+    this.skippedDialogueTurns = [];
 
     const startIndex = options?.startIndex || 0;
     const defaultGender = getPreferredVoiceGender();
@@ -2437,7 +2799,7 @@ class AudioService {
         /\b(au|en-au)\b/.test(acText) ||
         acText.includes('australian')
       ) {
-        if (line.gender === 'female' || spText.includes('natasha') || spText.includes('female')) {
+        if (line.gender === 'female' || spText.includes('natasha') || hasGenderWord(spText, 'female')) {
           const sp = IELTS_SPEAKERS['speaker_07'];
           return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: 'female' };
         }
@@ -2452,7 +2814,7 @@ class AudioService {
         /\b(ca|en-ca)\b/.test(acText) ||
         acText.includes('canadian')
       ) {
-        if (line.gender === 'female' || spText.includes('clara') || spText.includes('female')) {
+        if (line.gender === 'female' || spText.includes('clara') || hasGenderWord(spText, 'female')) {
           const sp = IELTS_SPEAKERS['speaker_12'];
           return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: 'female' };
         }
@@ -2468,7 +2830,7 @@ class AudioService {
         /\b(us|en-us)\b/.test(acText) ||
         acText.includes('american')
       ) {
-        if (line.gender === 'female' || spText.includes('jenny') || spText.includes('female')) {
+        if (line.gender === 'female' || spText.includes('jenny') || hasGenderWord(spText, 'female')) {
           const sp = IELTS_SPEAKERS['speaker_10'];
           return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: 'female' };
         }
@@ -2484,7 +2846,7 @@ class AudioService {
         spText.includes('molly') ||
         /\b(nz|en-nz)\b/.test(acText)
       ) {
-        if (line.gender === 'female' || spText.includes('molly') || spText.includes('female')) {
+        if (line.gender === 'female' || spText.includes('molly') || hasGenderWord(spText, 'female')) {
           const sp = IELTS_SPEAKERS['speaker_14'];
           return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: 'female' };
         }
@@ -2499,7 +2861,7 @@ class AudioService {
         spText.includes('emily') ||
         /\b(ie|en-ie)\b/.test(acText)
       ) {
-        if (line.gender === 'female' || spText.includes('emily') || spText.includes('female')) {
+        if (line.gender === 'female' || spText.includes('emily') || hasGenderWord(spText, 'female')) {
           const sp = IELTS_SPEAKERS['speaker_16'];
           return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: 'female' };
         }
@@ -2522,7 +2884,7 @@ class AudioService {
         spText.includes('student') ||
         spText.includes('applicant')
       ) {
-        let spKey = 'speaker_05'; // Dr. Clara / Charlotte
+        let spKey = 'speaker_05'; // Dr. Clara (Sonia)
         if (spText.includes('libby') || spText.includes('librarian') || spText.includes('receptionist') || spText.includes('student') || spText.includes('applicant') || spText.includes('support')) {
           spKey = 'speaker_02'; // Libby (Conversational British Female)
         } else if (spText.includes('emily') || spText.includes('irish')) {
@@ -2663,6 +3025,7 @@ class AudioService {
           accent: lv.accent,
           deliveryProfile: line.deliveryProfile || options?.deliveryProfile,
           rate: effectiveRate,
+          owner,
           onMetadataLoaded: (realDurSec) => {
             if (this.playbackGeneration === myGen && realDurSec > 0) {
               this.playlistDurations[i] = realDurSec + pauseSec;
@@ -2683,7 +3046,7 @@ class AudioService {
               setTimeout(() => {
                 if (this.playbackGeneration === myGen && !this.isDialogueCancelled) {
                   const lookaheadLv = resolveLineVoice(lines[i + 1]);
-                  const lookaheadUrl = this.buildStreamUrl(
+                  const lookaheadRequest = this.buildTtsRequest(
                     lines[i + 1].text,
                     lookaheadLv.speakerId,
                     lookaheadLv.gender,
@@ -2696,7 +3059,11 @@ class AudioService {
                       deliveryProfile: lines[i + 1].deliveryProfile || options?.deliveryProfile
                     }
                   );
-                  this.fetchAudioWithTelemetry(lookaheadUrl, lookaheadLv.accent).catch(() => {});
+                  void this.fetchAudioWithTelemetry(lookaheadRequest, lookaheadLv.accent, {
+                    owner
+                  }).then((r) => {
+                    if (r.authRequired) this.dialogueAuthRequired = true;
+                  }).catch(() => {});
                 }
               }, 1200);
             }
@@ -2731,6 +3098,12 @@ class AudioService {
           fatalLineError = lineErrorOccurred;
           break;
         }
+        if (errName === 'TtsAuthRequiredError' || errName === 'PlaybackLockedError') {
+          // Never retry a 401/locked line: that would re-POST the same
+          // utterance (double quota) after the prompt already surfaced.
+          fatalLineError = lineErrorOccurred;
+          break;
+        }
 
         // Bounded retry: attempt at most one retry for transient line failures
         if (!this.isDialogueCancelled && this.playbackGeneration === myGen) {
@@ -2762,6 +3135,7 @@ class AudioService {
               accent: lv.accent,
               deliveryProfile: line.deliveryProfile || options?.deliveryProfile,
               rate: effectiveRate,
+              owner,
               onMetadataLoaded: (realDurSec) => {
                 if (this.playbackGeneration === myGen && realDurSec > 0) {
                   this.playlistDurations[i] = realDurSec + pauseSec;
@@ -2844,6 +3218,8 @@ class AudioService {
     if (!this.isDialogueCancelled && this.playbackGeneration === myGen) {
       this.stopTimeUpdater();
       this.stopRoomTone();
+      this.dialogueActiveGeneration = -1;
+      this.releasePlaybackLease();
       const allowSkippedLines = options?.requireAllLinesComplete === false;
       const hasFatalFailure =
         fatalLineError !== null ||
@@ -2888,7 +3264,8 @@ class AudioService {
     gender: 'male' | 'female',
     myGen: number,
     options?: SpeakOptions,
-    fromMediaError?: any
+    fromMediaError?: any,
+    fallbackLabel?: string
   ): Promise<void> {
     return new Promise((resolve) => {
       let settled = false;
@@ -2896,6 +3273,9 @@ class AudioService {
         if (settled) return;
         settled = true;
         this.stopBarnabyRmsMonitor();
+        if (this.playbackGeneration === myGen && this.dialogueActiveGeneration !== myGen) {
+          this.releasePlaybackLease();
+        }
         if (this.activePlaybackResolver === cancelFallback) {
           this.activePlaybackResolver = null;
         }
@@ -2949,9 +3329,14 @@ class AudioService {
         isBarnabyCompanionVoice(options?.speakerId) ||
         isBarnabyCompanionVoice(this.state.currentSpeakerId) ||
         options?.deliveryProfile === 'barnaby_companion';
-      const persona = resolveExaminerVoiceProfile(gender);
-      const selection =
-        gender === 'female' ? selectBestDeviceFemaleVoice() : selectBestDeviceMaleVoice();
+      // Barnaby stays male on the device fallback too (signed-out flip fix);
+      // other speakers use the preferred gender + accent locale.
+      const effectiveGender = isBarnaby ? BARNABY_VOICE_PROFILE.gender : gender;
+      const persona = resolveExaminerVoiceProfile(effectiveGender);
+      const selection = selectBestDeviceVoice(
+        effectiveGender,
+        isBarnaby ? BARNABY_VOICE_PROFILE.locale : getPreferredAccentLocale()
+      );
       const chosenVoice = selection.voice;
 
       // Clearly distinguish browser speech synthesis fallback from cloud neural TTS
@@ -2959,17 +3344,21 @@ class AudioService {
       this.updateState({
         activeSynthesisProvider: 'browser-speech-synthesis',
         activeVoiceId: fallbackVoiceName,
-        activeVoiceLabel: formatAudioVoiceLabel({
-          isConfirmed: true,
-          actualVoice: 'browser-speech-synthesis',
-          provider: 'browser-speech-synthesis'
-        }),
+        activeVoiceLabel:
+          fallbackLabel ||
+          formatAudioVoiceLabel({
+            isConfirmed: true,
+            actualVoice: 'browser-speech-synthesis',
+            provider: 'browser-speech-synthesis'
+          }),
         voiceTelemetry: {
           actualVoice: fallbackVoiceName,
           provider: 'browser-speech-synthesis',
           fallbackStatus: 'browser-fallback',
           isConfirmed: true,
-          requestedVoice: options?.accent || 'British English'
+          requestedVoice: options?.accent || 'British English',
+          voiceDisclosure: selection.disclosure,
+          genderVerified: selection.genderVerified
         }
       });
 
@@ -2980,12 +3369,19 @@ class AudioService {
         ? BARNABY_VOICE_PROFILE.pitchPreference
         : persona.pitchPreference || 1.0;
 
-      // Apply conservative browser speaking rate preference per persona (~0.92-0.94 for examiners, 0.98 for Barnaby)
+      // The requested rate is applied as-is (clamped only to the safe
+      // speechSynthesis range); it is no longer silently capped at the
+      // persona preference, which made speed controls lie.
       const requestedRate = options?.rate || this.state.playbackRate;
       const safeBrowserRate =
-        requestedRate && isFinite(requestedRate) && requestedRate > 0.5 && requestedRate <= 1.25
-          ? Math.min(requestedRate, targetBrowserRatePref)
+        requestedRate && isFinite(requestedRate) && requestedRate > 0
+          ? Math.max(0.5, Math.min(2.0, requestedRate))
           : targetBrowserRatePref;
+      // Requested pitch is actually applied on the device voice.
+      const safeBrowserPitch =
+        typeof options?.pitch === 'number' && isFinite(options.pitch)
+          ? Math.max(0, Math.min(2.0, options.pitch))
+          : targetBrowserPitchPref;
 
       let idx = 0;
       const speakNext = () => {
@@ -3013,7 +3409,7 @@ class AudioService {
           utt.lang = persona.locale || 'en-GB';
         }
         utt.rate = safeBrowserRate;
-        utt.pitch = targetBrowserPitchPref;
+        utt.pitch = safeBrowserPitch;
         utt.volume = Math.max(0, Math.min(1, this.state.volume));
 
         let done = false;
@@ -3129,13 +3525,24 @@ class AudioService {
   }
 
   public pause(): void {
+    // Owner-scoped: pausing must not touch another owner's exam audio.
+    const arbiterOwner = getActivePlaybackOwner();
+    if (arbiterOwner && arbiterOwner !== this.currentOwner) return;
+    if (this.state.isLoading) {
+      // Pause during synthesis/load: hold playback until resume.
+      this.pausedDuringLoad = true;
+    }
     this.stopBarnabyRmsMonitor();
     if (this.sharedAudio && !this.sharedAudio.paused) {
       try {
         this.sharedAudio.pause();
       } catch {}
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    if (
+      this.currentOwner &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window
+    ) {
       try {
         window.speechSynthesis.pause();
       } catch {}
@@ -3148,7 +3555,41 @@ class AudioService {
     return this.playlistIndex;
   }
 
+  /** Resume a suspended AudioContext (autoplay policy) before playback. */
+  public async resumeAudioContext(): Promise<void> {
+    try {
+      const AudioContextClass =
+        typeof window !== 'undefined'
+          ? window.AudioContext || (window as any).webkitAudioContext
+          : undefined;
+      if (!this.audioCtx && AudioContextClass) {
+        this.audioCtx = new AudioContextClass();
+      }
+      if (this.audioCtx && this.audioCtx.state === 'suspended') {
+        await this.audioCtx.resume();
+      }
+    } catch {}
+  }
+
   public resume(): void {
+    const arbiterOwner = getActivePlaybackOwner();
+    if (arbiterOwner && arbiterOwner !== this.currentOwner) return;
+    void this.resumeAudioContext();
+    // Pause-during-load: synthesis/line loop is holding; just release it.
+    if (this.pausedDuringLoad) {
+      this.pausedDuringLoad = false;
+      this.updateState({ isPlaying: true, isPaused: false, error: null });
+      if (
+        this.currentPlaylist.length === 0 &&
+        this.sharedAudio &&
+        this.sharedAudio.paused &&
+        !this.sharedAudio.ended &&
+        this.sharedAudio.src
+      ) {
+        this.sharedAudio.play().catch(() => {});
+      }
+      return;
+    }
     // If a playlist has already completed all lines, never replay or restart it on resume().
     if (this.currentPlaylist.length > 0 && this.playlistIndex >= this.currentPlaylist.length) {
       return;
@@ -3183,7 +3624,11 @@ class AudioService {
         this.sharedAudio.play().catch(() => {});
       } catch {}
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    if (
+      this.currentOwner &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window
+    ) {
       try {
         window.speechSynthesis.resume();
       } catch {}

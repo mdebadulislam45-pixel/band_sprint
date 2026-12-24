@@ -14,6 +14,19 @@
 
 import { audioService } from './audioService';
 import { speakBritish } from '../utils/britishVoice';
+import {
+  getPreferredAccent,
+  getPreferredStudioSpeakerId,
+  getPreferredVoiceGender
+} from '../config/voiceConfig';
+import type { PlaybackOwner } from './playbackArbiter';
+
+/** Completion watchdog scaled to the text: long speech is not cut. */
+export function completionWatchdogMs(text: string, configuredMs: number): number {
+  if (configuredMs <= 0) return 0;
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(configuredMs, Math.ceil((words / 1.8) * 1000) + 10_000);
+}
 
 export type AudioEngineState =
   | 'idle'
@@ -35,6 +48,9 @@ export interface PlayAudioOptions {
   type: AudioOperationType;
   text?: string;
   speakerId?: string;
+  gender?: 'male' | 'female';
+  accent?: string;
+  owner?: PlaybackOwner;
   speed?: number;
   deliveryProfile?: string;
   customStreamUrl?: string;
@@ -75,6 +91,7 @@ export class IELTSAudioEngineService {
   private state: AudioEngineState = 'idle';
   private activeOperationId: string | null = null;
   private activeType: AudioOperationType | null = null;
+  private activeOwner: PlaybackOwner = 'examiner';
   private errorMessage: string | null = null;
   private operationToken: number = 0;
 
@@ -145,7 +162,7 @@ export class IELTSAudioEngineService {
     this.clearTimers();
     this.operationToken += 1;
     if (this.state !== 'idle' && this.state !== 'completed' && this.state !== 'cancelled') {
-      audioService.stop();
+      audioService.stopOwner(this.activeOwner);
       this.setState('cancelled');
     }
     this.activeOperationId = null;
@@ -166,7 +183,7 @@ export class IELTSAudioEngineService {
     const text =
       options?.sampleText ||
       'This is a sound check for the IELTS Listening test. Please adjust your headphones for clear audio.';
-    const speakerId = options?.speakerId || 'speaker_04';
+    const speakerId = options?.speakerId || getPreferredStudioSpeakerId();
 
     return this.playAudio({
       type: 'sound_check',
@@ -192,6 +209,7 @@ export class IELTSAudioEngineService {
     const opId = `op_${options.type}_${currentToken}_${Date.now()}`;
     this.activeOperationId = opId;
     this.activeType = options.type;
+    this.activeOwner = options.owner || 'examiner';
 
     const defaultConfig = DEFAULT_WATCHDOG_CONFIGS[options.type] || DEFAULT_WATCHDOG_CONFIGS.utterance;
     const watchdog: WatchdogConfig = {
@@ -214,7 +232,7 @@ export class IELTSAudioEngineService {
       this.startupTimer = setTimeout(() => {
         if (!isValid()) return;
         this.clearTimers();
-        audioService.stop();
+        audioService.stopOwner(this.activeOwner);
         const err = new Error(`Audio playback failed to start within ${watchdog.startupTimeoutMs / 1000}s`);
         this.setState('error', err.message);
         if (options.onError) options.onError(err);
@@ -229,16 +247,17 @@ export class IELTSAudioEngineService {
       }
       this.setState('playing');
 
-      // Setup completion watchdog after playback actually begins
-      if (watchdog.completionTimeoutMs > 0) {
+      // Completion watchdog scaled to text length (hung recovery only).
+      const completionMs = completionWatchdogMs(options.text || '', watchdog.completionTimeoutMs);
+      if (completionMs > 0) {
         this.completionTimer = setTimeout(() => {
           if (!isValid()) return;
           this.clearTimers();
-          audioService.stop();
-          const err = new Error(`Audio playback exceeded max completion window (${watchdog.completionTimeoutMs / 1000}s)`);
+          audioService.stopOwner(this.activeOwner);
+          const err = new Error(`Audio playback exceeded max completion window (${Math.round(completionMs / 1000)}s)`);
           this.setState('error', err.message);
           if (options.onError) options.onError(err);
-        }, watchdog.completionTimeoutMs);
+        }, completionMs);
       }
 
       if (options.onStart) options.onStart();
@@ -266,7 +285,10 @@ export class IELTSAudioEngineService {
     try {
       if (options.text) {
         speakBritish(options.text, {
-          speakerId: options.speakerId || 'speaker_04',
+          owner: this.activeOwner,
+          speakerId: options.speakerId || getPreferredStudioSpeakerId(),
+          gender: options.gender || getPreferredVoiceGender(),
+          accent: options.accent || getPreferredAccent(),
           rate: options.speed || 1.0,
           deliveryProfile: options.deliveryProfile as any,
           onStart: onStartCallback,

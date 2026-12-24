@@ -60,6 +60,14 @@ import {
 } from '../utils/speakingRecorder';
 import { audioBlobToEvidence } from '../utils/speakingAudioEvidence';
 import {
+  RecognitionRestartGuard,
+  TranscriptAccumulator,
+  loadSttLanguage,
+  recognitionResultsFromEvent,
+  saveSttLanguage,
+  type SttLanguage
+} from '../utils/micCapture';
+import {
   SpeakingQuestionItem,
   SpeakingAnswerRecord,
   SpeakingEvaluationReport,
@@ -241,6 +249,9 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     getPreferredBritishRegionalAccent()
   );
   const [isExaminerMuted, setIsExaminerMuted] = useState<boolean>(false);
+  const [sttLanguage, setSttLanguage] = useState<SttLanguage>(() => loadSttLanguage());
+  const sttLanguageRef = useRef<SttLanguage>(sttLanguage);
+  sttLanguageRef.current = sttLanguage;
   const [activeSpokenPrompt, setActiveSpokenPrompt] = useState<string>('');
   const [examinerMouthOpen, setExaminerMouthOpen] = useState<number>(0);
 
@@ -292,6 +303,9 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
   const lastSpeechTimeRef = useRef<number>(Date.now());
   const previousTranscriptLengthRef = useRef<number>(0);
   const currentTranscriptRef = useRef<string>('');
+  const transcriptAccumulatorRef = useRef(new TranscriptAccumulator());
+  const recognitionGuardRef = useRef(new RecognitionRestartGuard());
+  const recordingGenerationRef = useRef(0);
   const currentAttemptIdRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
   // Recorded-audio evidence (Phase C5), memory-only. pendingCapture is
@@ -637,34 +651,52 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = 'en-GB';
+        recognition.lang = sttLanguageRef.current;
 
         recognition.onresult = (event: any) => {
-          let fullText = '';
-          for (let i = 0; i < event.results.length; i++) {
-            fullText += event.results[i][0].transcript + ' ';
-          }
-          const cleaned = fullText.trim();
+          if (!isSessionRecordingRef.current) return;
+          // Accumulate across Chrome restarts: a restarted session's
+          // result list starts empty and must not wipe earlier speech.
+          const { fullText } = transcriptAccumulatorRef.current.ingest(
+            recognitionResultsFromEvent(event)
+          );
+          recognitionGuardRef.current.noteResult();
           transcriptSourceRef.current = 'spoken';
-          currentTranscriptRef.current = cleaned;
-          setCandidateTranscript(cleaned);
+          currentTranscriptRef.current = fullText;
+          setCandidateTranscript(fullText);
           lastSpeechTimeRef.current = Date.now();
 
           // Silence countdown reset if new words spoken
-          if (cleaned.length > previousTranscriptLengthRef.current) {
-            previousTranscriptLengthRef.current = cleaned.length;
+          if (fullText.length > previousTranscriptLengthRef.current) {
+            previousTranscriptLengthRef.current = fullText.length;
             setSilenceCountdown(null);
           }
         };
 
         recognition.onend = () => {
-          if (isSessionRecordingRef.current) {
-            try {
-              recognition.start();
-            } catch {}
-          } else {
+          transcriptAccumulatorRef.current.commitSession();
+          currentTranscriptRef.current = transcriptAccumulatorRef.current.fullText();
+          if (!isSessionRecordingRef.current) {
             setIsRecording(false);
+            return;
           }
+          // Bounded restart with backoff, never an immediate loop.
+          recognitionGuardRef.current.scheduleRestart(
+            () => {
+              if (!isSessionRecordingRef.current) return;
+              try {
+                recognition.lang = sttLanguageRef.current;
+                recognition.start();
+              } catch {}
+            },
+            () => {
+              isSessionRecordingRef.current = false;
+              setIsRecording(false);
+              onShowToast(
+                'Speech recognition keeps disconnecting. Check your microphone and connection, then try again.'
+              );
+            }
+          );
         };
 
         recognition.onerror = (e: any) => {
@@ -677,6 +709,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
           }
           if (info.fatal) {
             // Stop instead of auto-restarting into a denied-mic loop.
+            recognitionGuardRef.current.markFatal();
             isSessionRecordingRef.current = false;
             stopRecording();
           }
@@ -693,6 +726,8 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      recordingGenerationRef.current += 1;
+      recognitionGuardRef.current.cancelPending();
       isSessionRecordingRef.current = false;
       examinerPromptTokenRef.current += 1;
       if (recognitionRef.current) {
@@ -761,6 +796,9 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
 
   // Start candidate recording
   const startRecording = useCallback(async () => {
+    const generation = ++recordingGenerationRef.current;
+    transcriptAccumulatorRef.current.reset();
+    recognitionGuardRef.current.reset();
     currentTranscriptRef.current = '';
     setCandidateTranscript('');
     setSpeakingElapsedSec(0);
@@ -768,6 +806,11 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
     lastSpeechTimeRef.current = Date.now();
     setSilenceCountdown(null);
     transcriptSourceRef.current = null;
+    // Cue beep BEFORE the recorder/recognition start, with a gap, so the
+    // beep itself is never recorded or transcribed as candidate speech.
+    soundManager.playBeep(660, 0.08);
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    if (generation !== recordingGenerationRef.current || !isMountedRef.current) return;
 
     // Record real audio alongside recognition for scored turns. ID-check
     // answers are never evaluated, so no audio is captured for them. The
@@ -786,16 +829,20 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
       }
     }
 
+    if (generation !== recordingGenerationRef.current || !isMountedRef.current) {
+      // Stopped/unmounted while permission was pending: release the mic.
+      recorderRef.current?.discard();
+      return;
+    }
     isSessionRecordingRef.current = true;
     setIsRecording(true);
 
     if (recognitionRef.current) {
       try {
+        recognitionRef.current.lang = sttLanguageRef.current;
         recognitionRef.current.start();
       } catch {}
     }
-
-    soundManager.playBeep(660, 0.1);
 
     if (speechTimerRef.current) clearInterval(speechTimerRef.current);
     speechTimerRef.current = setInterval(() => {
@@ -805,6 +852,8 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
 
   // Stop candidate recording & return flushed transcript
   const stopRecording = useCallback((): string => {
+    recordingGenerationRef.current += 1;
+    recognitionGuardRef.current.cancelPending();
     isSessionRecordingRef.current = false;
     setIsRecording(false);
     if (speechTimerRef.current) clearInterval(speechTimerRef.current);
@@ -977,7 +1026,9 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
 
   // Repeat question handler
   const handleRepeatQuestion = useCallback(() => {
-    if (isExaminerSpeaking) return;
+    // Repeat is disabled while recording: replaying the question would
+    // bleed into the capture and restarting would wipe the answer.
+    if (isExaminerSpeaking || isRecording) return;
     clearExaminerTransitionTimeout();
     stopRecording();
 
@@ -992,14 +1043,13 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
 
     if (!currentQText) return;
 
-    soundManager.playBeep(520, 0.08);
     speakExaminerPrompt(`Certainly. ${currentQText}`, () => {
       // Re-enable candidate recording after repeat with natural 650ms floor handover
       schedulePostPromptAction(() => {
         startRecording();
       }, 380);
     });
-  }, [isExaminerSpeaking, clearExaminerTransitionTimeout, schedulePostPromptAction, stage, idCheckStep, activeIdProtocol, part1Questions, part1Index, part3Questions, part3Index, speakExaminerPrompt, startRecording, stopRecording]);
+  }, [isExaminerSpeaking, clearExaminerTransitionTimeout, schedulePostPromptAction, stage, idCheckStep, activeIdProtocol, part1Questions, part1Index, part3Questions, part3Index, speakExaminerPrompt, startRecording, stopRecording, isRecording]);
 
   // ========================================================
   // STATE MACHINE TRANSITIONS
@@ -3009,8 +3059,27 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
             {(isIdCheck || isPart1 || isPart3) && (
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
+                  type="button"
+                  data-testid="stt-language-toggle"
+                  disabled={isRecording}
+                  onClick={() => {
+                    const next: SttLanguage = sttLanguage === 'en-GB' ? 'bn-BD' : 'en-GB';
+                    setSttLanguage(saveSttLanguage(next));
+                    onShowToast(
+                      next === 'bn-BD'
+                        ? 'Speech recognition: Bangla / Banglish (bn-BD) practice mode. Exam rooms stay English (en-GB).'
+                        : 'Speech recognition: English (en-GB) for IELTS Speaking.'
+                    );
+                  }}
+                  className="text-xs text-slate-600 hover:text-slate-900 font-semibold transition disabled:opacity-40 cursor-pointer min-h-[32px] px-2"
+                  title="Toggle speech recognition language: English (en-GB) or Bangla/Banglish (bn-BD) practice"
+                >
+                  STT: {sttLanguage === 'bn-BD' ? 'বাংলা/Banglish' : 'EN-GB'}
+                </button>
+                <button
                   onClick={handleRepeatQuestion}
-                  disabled={isExaminerSpeaking}
+                  disabled={isExaminerSpeaking || isRecording}
+                  data-testid="voice-examiner-repeat-btn"
                   className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold transition flex items-center gap-1 disabled:opacity-40 cursor-pointer min-h-[32px] px-2"
                   title="Ask the examiner to repeat this question"
                 >

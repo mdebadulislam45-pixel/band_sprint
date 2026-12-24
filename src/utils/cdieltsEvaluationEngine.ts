@@ -1303,3 +1303,150 @@ export function submitListeningExamOnce(
   return { nextState, submitted: true };
 }
 
+
+/**
+ * Resolve persisted CD Listening state after a refresh/exit absence.
+ * The absolute deadline and the phase clock both keep running while
+ * the candidate is away: elapsed absence is deducted through the
+ * phase sequence (pre-read -> playing (consumed, never replayed) ->
+ * section check -> next section ... -> final check -> completed).
+ * An expired deadline locks the test (completed) regardless of phase.
+ */
+export interface ResolvedListeningResume {
+  section: 1 | 2 | 3 | 4;
+  phase: CDIELTSListeningPhase;
+  phaseCountdownSec: number;
+  audioPlaybackSec: number;
+  completedParts: Record<number, number>;
+  remainingSec: number;
+  expired: boolean;
+  absenceSec: number;
+}
+
+export function resolveListeningResumeState(
+  saved: PersistedListeningAudioState,
+  now: number,
+  sectionAudioDurations: Record<1 | 2 | 3 | 4, number> = SPRINT_18_PART_AUDIO_SECONDS
+): ResolvedListeningResume {
+  const durations = sectionAudioDurations;
+  const absenceSec =
+    typeof saved.updatedAt === 'number' && saved.updatedAt > 0
+      ? Math.max(0, Math.floor((now - saved.updatedAt) / 1000))
+      : 0;
+  const deadlineRemaining =
+    typeof saved.deadlineAt === 'number' && saved.deadlineAt > 0
+      ? Math.max(0, Math.ceil((saved.deadlineAt - now) / 1000))
+      : null;
+
+  let section = ([1, 2, 3, 4].includes(saved.partIndex) ? saved.partIndex : 1) as 1 | 2 | 3 | 4;
+  let phase: CDIELTSListeningPhase = saved.phase;
+  let countdown = Math.max(0, saved.phaseRemainingSeconds || 0);
+  let audioPos = Math.max(0, saved.audioPlaybackPositionSec || 0);
+  const completed: Record<number, number> = { ...(saved.completedParts || {}) };
+
+  if (phase === 'completed' || deadlineRemaining === 0) {
+    return {
+      section,
+      phase: 'completed',
+      phaseCountdownSec: 0,
+      audioPlaybackSec: 0,
+      completedParts: completed,
+      remainingSec: 0,
+      expired: true,
+      absenceSec,
+    };
+  }
+
+  // Deduct absence through the phase sequence. Audio that would have
+  // played during the absence is consumed: it is never replayed.
+  let remainingAbsence = absenceSec;
+  let guard = 0;
+  while (remainingAbsence > 0 && phase !== 'completed' && guard++ < 40) {
+    if (phase === 'pre_read') {
+      if (remainingAbsence < countdown) {
+        countdown -= remainingAbsence;
+        remainingAbsence = 0;
+      } else {
+        remainingAbsence -= countdown;
+        phase = 'playing';
+        audioPos = 0;
+        countdown = Math.ceil(durations[section]);
+      }
+    } else if (phase === 'playing') {
+      const audioRemaining = Math.max(0, durations[section] - audioPos);
+      completed[section] = completed[section] || saved.updatedAt || now;
+      if (remainingAbsence < audioRemaining) {
+        // Still inside the (consumed) broadcast window: on return the
+        // section moves to check time; the missed audio never replays.
+        remainingAbsence = 0;
+        phase = section === 4 ? 'end_of_test_buffer' : 'section_check';
+        countdown = section === 4 ? CDIELTS_FINAL_CHECK_SECONDS : CDIELTS_SECTION_REVIEW_SECONDS;
+        audioPos = 0;
+      } else {
+        remainingAbsence -= Math.ceil(audioRemaining);
+        phase = section === 4 ? 'end_of_test_buffer' : 'section_check';
+        countdown = section === 4 ? CDIELTS_FINAL_CHECK_SECONDS : CDIELTS_SECTION_REVIEW_SECONDS;
+        audioPos = 0;
+      }
+    } else if (phase === 'section_check') {
+      if (remainingAbsence < countdown) {
+        countdown -= remainingAbsence;
+        remainingAbsence = 0;
+      } else {
+        remainingAbsence -= countdown;
+        if (section < 4) {
+          section = (section + 1) as 1 | 2 | 3 | 4;
+          phase = 'pre_read';
+          countdown = CDIELTS_PRE_READ_SECONDS;
+          audioPos = 0;
+        } else {
+          phase = 'end_of_test_buffer';
+          countdown = CDIELTS_FINAL_CHECK_SECONDS;
+          audioPos = 0;
+        }
+      }
+    } else if (phase === 'end_of_test_buffer') {
+      if (remainingAbsence < countdown) {
+        countdown -= remainingAbsence;
+        remainingAbsence = 0;
+      } else {
+        remainingAbsence = 0;
+        phase = 'completed';
+        countdown = 0;
+        audioPos = 0;
+      }
+    }
+  }
+
+  // A section whose audio already completed (or was interrupted
+  // mid-play before the refresh) never replays on return.
+  if (phase === 'playing' && completed[section]) {
+    phase = section === 4 ? 'end_of_test_buffer' : 'section_check';
+    countdown = section === 4 ? CDIELTS_FINAL_CHECK_SECONDS : CDIELTS_SECTION_REVIEW_SECONDS;
+    audioPos = 0;
+  }
+
+  const syncedSec =
+    phase === 'completed'
+      ? 0
+      : calculateSynchronizedListeningRemainingSec({
+          section,
+          phase,
+          phaseCountdownSec: countdown,
+          audioPlaybackSec: audioPos,
+          sectionAudioDurations: durations,
+        });
+  const remainingSec =
+    deadlineRemaining !== null ? Math.min(syncedSec, deadlineRemaining) : syncedSec;
+  const expired = remainingSec <= 0;
+  return {
+    section,
+    phase: expired ? 'completed' : phase,
+    phaseCountdownSec: expired ? 0 : countdown,
+    audioPlaybackSec: expired ? 0 : audioPos,
+    completedParts: completed,
+    remainingSec,
+    expired,
+    absenceSec,
+  };
+}

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { RecognitionRestartGuard, TranscriptAccumulator, loadSttLanguage, recognitionResultsFromEvent } from '../../utils/micCapture';
 import {
   ArrowRight,
   Clock,
@@ -189,26 +190,45 @@ export const Part23StressTestStudio: React.FC<Part23StressTestStudioProps> = ({ 
     }
     stopSpeech();
     const rec = new SpeechRec();
-    rec.lang = 'en-GB';
+    rec.lang = loadSttLanguage();
     rec.continuous = true;
     rec.interimResults = true;
+    const accumulator = new TranscriptAccumulator();
+    accumulator.seed(target === 'part2' ? part2Transcript : part3Draft);
+    const restartGuard = new RecognitionRestartGuard();
     rec.onresult = (event: any) => {
-      let combined = '';
-      for (let i = 0; i < event.results.length; i++) {
-        combined += event.results[i][0]?.transcript || '';
-      }
+      const { fullText } = accumulator.ingest(recognitionResultsFromEvent(event));
+      restartGuard.noteResult();
       if (target === 'part2') {
-        setPart2Transcript(combined.trim());
+        setPart2Transcript(fullText);
       } else {
-        setPart3Draft(combined.trim());
+        setPart3Draft(fullText);
       }
     };
     rec.onerror = (event: any) => {
-      setIsListeningMic(false);
       const info = mapSpeechRecognitionError(event?.error);
       if (info.message) onShowToast(info.message);
+      if (info.fatal) {
+        restartGuard.markFatal();
+        setIsListeningMic(false);
+      }
     };
-    rec.onend = () => setIsListeningMic(false);
+    rec.onend = () => {
+      accumulator.commitSession();
+      if (recognitionRef.current === rec && !restartGuard.isFatal) {
+        const scheduled = restartGuard.scheduleRestart(
+          () => {
+            if (recognitionRef.current === rec) {
+              try { rec.start(); } catch { setIsListeningMic(false); }
+            }
+          },
+          () => setIsListeningMic(false)
+        );
+        if (!scheduled) setIsListeningMic(false);
+      } else {
+        setIsListeningMic(false);
+      }
+    };
     recognitionRef.current = rec;
     setIsListeningMic(true);
     try {

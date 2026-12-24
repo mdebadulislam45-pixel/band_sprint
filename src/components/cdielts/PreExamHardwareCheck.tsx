@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { assessMicSignal, micStreamConstraints, resumeAudioContext } from '../../utils/micCapture';
 import {
   Volume2,
   VolumeX,
@@ -22,7 +23,8 @@ import {
 import { soundManager } from '../../utils/audioEffects';
 import { speakBritish, stopSpeech, audioService } from '../../utils/britishVoice';
 import { ieltsAudioEngine } from '../../services/IELTSAudioEngine';
-import { getPreferredVoiceGender } from '../../config/voiceConfig';
+import { getPreferredVoiceGender,
+  getPreferredStudioSpeakerId } from '../../config/voiceConfig';
 import {
   CDIELTSColorScheme,
   CDIELTSZoomLevel,
@@ -84,6 +86,9 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
   const animationFrameRef = useRef<number | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+  const micGenerationRef = useRef(0);
+  const micTestStreamRef = useRef<MediaStream | null>(null);
+  const micTestIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Sound check tokenized watchdogs
   const soundCheckTokenRef = useRef<number>(0);
@@ -102,7 +107,26 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
   }, []);
 
   // Cleanup on modal close or unmount
+  const stopMicTestRecording = useCallback(() => {
+    micGenerationRef.current += 1;
+    if (micTestIntervalRef.current) {
+      clearInterval(micTestIntervalRef.current);
+      micTestIntervalRef.current = null;
+    }
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      try { recorder.stop(); } catch {}
+    }
+    micTestStreamRef.current?.getTracks().forEach((t) => t.stop());
+    micTestStreamRef.current = null;
+    setIsRecordingMic(false);
+  }, []);
+
   const stopLiveMicMonitoring = useCallback(() => {
+    micGenerationRef.current += 1;
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
@@ -129,13 +153,15 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
       stopSpeech();
       audioService.stop();
       setIsPlayingAudio(false);
-      setIsRecordingMic(false);
+      stopMicTestRecording();
       stopLiveMicMonitoring();
     }
     return () => {
       clearSoundCheckTimers();
+      stopMicTestRecording();
+      stopLiveMicMonitoring();
     };
-  }, [isOpen, micAudioUrl, stopLiveMicMonitoring, clearSoundCheckTimers]);
+  }, [isOpen, micAudioUrl, stopLiveMicMonitoring, stopMicTestRecording, clearSoundCheckTimers]);
 
   // Handle dynamic mic gain adjustment
   useEffect(() => {
@@ -148,6 +174,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
   const handleStartLiveSoundCheck = async () => {
     setMicError(null);
     stopLiveMicMonitoring();
+    const generation = ++micGenerationRef.current;
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -157,10 +184,15 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
           autoGainControl: true
         }
       });
+      if (generation !== micGenerationRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       micStreamRef.current = stream;
 
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       const ctx = new AudioCtx();
+      await resumeAudioContext(ctx);
       audioContextRef.current = ctx;
 
       const source = ctx.createMediaStreamSource(stream);
@@ -173,8 +205,10 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
       analyser.smoothingTimeConstant = 0.5;
       analyserRef.current = analyser;
 
+      // Measure the RAW microphone signal: software gain must not turn
+      // silence/room tone into a passing "optimal" level.
+      source.connect(analyser);
       source.connect(gainNode);
-      gainNode.connect(analyser);
 
       setIsLiveMicMonitoring(true);
       setMicStatusLabel('Listening... Speak into your microphone');
@@ -221,8 +255,10 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
             soundManager.playSuccess();
           }
         } else if (dB > -8) {
+          streakCount = 0;
           setMicStatusLabel('Too Loud / Clipping Risk! Lower microphone volume or move away');
         } else {
+          streakCount = 0;
           setMicStatusLabel('Detecting room ambient level (Speak louder to test)');
         }
 
@@ -247,8 +283,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
     setIsPlayingAudio(true);
     soundManager.playBeep(440, 0.12);
 
-    const preferredGender = getPreferredVoiceGender();
-    const speakerId = preferredGender === 'female' ? 'speaker_05' : 'speaker_04';
+    const speakerId = getPreferredStudioSpeakerId();
     const sampleText =
       'This is a sound check for the Computer-Delivered IELTS test. You should adjust the volume control until you can hear clearly.';
 
@@ -273,11 +308,12 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
   };
 
   // Dual-Ear Stereo Channel Balance Test (Left & Right Cup Verification)
-  const handleTestChannel = (channel: 'left' | 'right') => {
+  const handleTestChannel = async (channel: 'left' | 'right') => {
     setTestingChannel(channel);
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
@@ -308,8 +344,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
       }, 650);
     } catch {
       setTestingChannel(null);
-      setHasTestedStereo(true);
-      setHasTestedAudio(true);
+      setAudioError('Stereo channel test could not play. Check your headphones and try again.');
     }
   };
 
@@ -318,11 +353,39 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
     setMicError(null);
     setMicAudioUrl(null);
     recordedChunksRef.current = [];
+    const generation = ++micGenerationRef.current;
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
+      if (generation !== micGenerationRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      micTestStreamRef.current = stream;
       const recorder = new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
+
+      // Measure the actual signal while recording: encoded bytes alone
+      // do not prove speech (a muted mic still produces a blob).
+      const frameRms: number[] = [];
+      let analyserCtx: AudioContext | null = null;
+      let analyserTimer: ReturnType<typeof setInterval> | null = null;
+      try {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        analyserCtx = new AudioCtx();
+        await resumeAudioContext(analyserCtx);
+        const source = analyserCtx.createMediaStreamSource(stream);
+        const analyser = analyserCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        const buf = new Float32Array(analyser.fftSize);
+        analyserTimer = setInterval(() => {
+          analyser.getFloatTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+          frameRms.push(Math.sqrt(sum / buf.length));
+        }, 100);
+      } catch {}
 
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) {
@@ -331,29 +394,48 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
       };
 
       recorder.onstop = () => {
-        const audioBlob = new Blob(recordedChunksRef.current, { type: 'audio/webm' });
+        if (analyserTimer) clearInterval(analyserTimer);
+        analyserCtx?.close().catch(() => {});
+        stream.getTracks().forEach((t) => t.stop());
+        if (micTestStreamRef.current === stream) micTestStreamRef.current = null;
+        if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
+        setIsRecordingMic(false);
+        if (generation !== micGenerationRef.current) return;
+        const signal = assessMicSignal(frameRms);
+        if (!signal.usable) {
+          setMicError(signal.message);
+          setHasTestedMic(false);
+          setIsSensitivityVerified(false);
+          return;
+        }
+        const audioBlob = new Blob(recordedChunksRef.current, {
+          type: recorder.mimeType || recordedChunksRef.current[0]?.type || 'audio/webm'
+        });
+        if (audioBlob.size === 0) {
+          setMicError('No audio was captured. Check your microphone and record again.');
+          return;
+        }
         const url = URL.createObjectURL(audioBlob);
         setMicAudioUrl(url);
         setHasTestedMic(true);
         setIsSensitivityVerified(true);
-        stream.getTracks().forEach((t) => t.stop());
         soundManager.playSuccess();
       };
 
-      recorder.start();
+      recorder.start(250);
       setIsRecordingMic(true);
       setMicCountdown(4);
 
       let remaining = 4;
-      const interval = setInterval(() => {
+      micTestIntervalRef.current = setInterval(() => {
         remaining -= 1;
         setMicCountdown(remaining);
         if (remaining <= 0) {
-          clearInterval(interval);
+          if (micTestIntervalRef.current) clearInterval(micTestIntervalRef.current);
+          micTestIntervalRef.current = null;
           if (recorder.state === 'recording') {
             recorder.stop();
           }
-          setIsRecordingMic(false);
         }
       }, 1000);
     } catch (err: any) {
@@ -365,6 +447,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
   };
 
   const handleEnterFullscreenAndStart = () => {
+    stopMicTestRecording();
     stopLiveMicMonitoring();
     soundManager.playSuccess();
     try {
@@ -656,7 +739,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
               {/* Software Mic Gain Boost Slider */}
               <div className="flex items-center gap-2 text-xs font-mono">
                 <Sliders className="w-3.5 h-3.5 opacity-70" />
-                <span>Gain Boost:</span>
+                <span>Meter Gain (display only):</span>
                 <input
                   type="range"
                   min="0.5"
@@ -665,7 +748,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
                   value={micGainMultiplier}
                   onChange={(e) => setMicGainMultiplier(parseFloat(e.target.value))}
                   className="w-24 accent-sky-600 cursor-pointer"
-                  title="Microphone Software Sensitivity Boost"
+                  title="Display gain only — verification uses the raw microphone signal"
                 />
                 <span className="font-bold w-10">{micGainMultiplier.toFixed(1)}x</span>
               </div>

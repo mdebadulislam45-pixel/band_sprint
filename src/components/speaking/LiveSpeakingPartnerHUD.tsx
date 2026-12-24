@@ -591,10 +591,10 @@ export const LiveSpeakingPartnerHUD: React.FC<LiveSpeakingPartnerHUDProps> = ({
               </div>
             </div>
 
-            {/* Metric 4: Voice Intonation */}
+            {/* Metric 4: Mic Variation (proxy) */}
             <div className="p-2.5 rounded-xl bg-[#11201F] border border-[#1E3533] space-y-1.5 min-w-0">
               <div className="flex items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
-                <span className="truncate">TONE</span>
+                <span className="truncate" title="Spectral variation proxy — not a pronunciation score">MIC VARIATION*</span>
                 <span
                   className={`font-bold shrink-0 ${
                     fluencyMetrics.expressivenessScore === null
@@ -607,8 +607,8 @@ export const LiveSpeakingPartnerHUD: React.FC<LiveSpeakingPartnerHUDProps> = ({
                   {fluencyMetrics.expressivenessScore === null
                     ? 'UNMEASURED'
                     : fluencyMetrics.expressivenessScore >= 70
-                    ? 'NATURAL'
-                    : 'FLAT'}
+                    ? 'VARIED'
+                    : 'LOW VARIATION'}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-1 flex-wrap">

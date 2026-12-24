@@ -1,4 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { micStreamConstraints } from '../../utils/micCapture';
+import { createSpeakingMediaRecorder } from '../../utils/speakingRecorder';
 import {
   Radio,
   Mic,
@@ -31,6 +33,8 @@ interface LiveTurnItem {
   text: string;
   bandNote?: string;
   c2Upgrade?: string;
+  isAiPowered?: boolean;
+  modelUsed?: string;
   timestamp: number;
 }
 
@@ -60,13 +64,38 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
       id: 'live_init',
       role: 'examiner',
       text: "Good afternoon. I am Arthur Davies, your IELTS Speaking Examiner. Let's begin Part 1: Could you tell me about your daily study or work routine and what part of the day you find most productive?",
-      bandNote: 'Live audio session ready · Tap the microphone or type below to converse.',
+      bandNote: 'Practice session ready · Tap the microphone or type below to converse.',
       timestamp: Date.now()
     }
   ]);
 
   const liveMediaRecorderRef = useRef<MediaRecorder | null>(null);
   const liveChunksRef = useRef<Blob[]>([]);
+  const recorderCapTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const recorderGenerationRef = useRef(0);
+
+  // Unmount: stop recorders, release mics, cancel caps — no leaked stream.
+  useEffect(() => {
+    return () => {
+      recorderGenerationRef.current += 1;
+      recorderCapTimersRef.current.forEach((t) => clearTimeout(t));
+      recorderCapTimersRef.current = [];
+      for (const ref of [liveMediaRecorderRef]) {
+        const recorder = ref.current;
+        if (recorder) {
+          recorder.ondataavailable = null;
+          recorder.onstop = null;
+          try {
+            recorder.stream.getTracks().forEach((t) => t.stop());
+          } catch {}
+          if (recorder.state !== 'inactive') {
+            try { recorder.stop(); } catch {}
+          }
+          ref.current = null;
+        }
+      }
+    };
+  }, []);
 
   // Plays raw 24kHz 16-bit PCM base64 audio from Gemini Live API if present, else falls back to British neural stream
   const playLiveExaminerResponse = async (text: string, pcmBase64?: string | null, sampleRate = 24000) => {
@@ -87,6 +116,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
 
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
         const ctx = new AudioCtx({ sampleRate });
+        if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
         const buffer = ctx.createBuffer(1, float32.length, sampleRate);
         buffer.getChannelData(0).set(float32);
 
@@ -105,8 +135,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
     }
 
     speakBritish(text, {
-      speakerId: 'speaker_04',
-      gender: 'male',
+      owner: 'practice',
       onEnd: () => onVoiceActivityChange?.(false),
       onError: () => onVoiceActivityChange?.(false)
     });
@@ -138,11 +167,17 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
         'gemini_live_voice'
       );
 
-      const data = await res.json();
-      const userSpoken = data.candidateTranscript || params.text || 'Spoken response';
-      const examinerReply =
-        data.examinerReply ||
-        "That is a compelling perspective. How do you think this trend will evolve over the next decade?";
+      const data = await res.json().catch(() => ({}));
+      // Honesty: a failed/silent turn invents neither a candidate
+      // line nor an examiner reply, and never shows a success toast.
+      if (!res.ok || data.error || !data.candidateTranscript || !data.examinerReply) {
+        onVoiceActivityChange?.(false);
+        onShowToast(data.error || 'Live voice turn failed. No examiner response was generated.');
+        return;
+      }
+      const userSpoken = data.candidateTranscript;
+      const examinerReply = data.examinerReply;
+      const isAiPowered = data.isAiPowered === true;
 
       const userTurn: LiveTurnItem = {
         id: 'usr_' + Date.now(),
@@ -155,30 +190,35 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
         id: 'exm_' + (Date.now() + 1),
         role: 'examiner',
         text: examinerReply,
-        bandNote: data.bandNote,
-        c2Upgrade: data.c2Upgrade,
+        // Band notes / C2 upgrades only exist on real AI turns.
+        bandNote: isAiPowered ? data.bandNote || undefined : undefined,
+        c2Upgrade: isAiPowered ? data.c2Upgrade || undefined : undefined,
+        isAiPowered,
+        modelUsed: data.modelUsed || (isAiPowered ? undefined : 'local-fallback'),
         timestamp: Date.now() + 1
       };
 
       setLiveTurns((prev) => [...prev, userTurn, examinerTurn]);
       setLiveInputText('');
-      soundManager.playSuccess();
-
-      // Persist live voice turn to Firestore
-      firebaseSyncService
-        .saveChatTurnToFirestore({
-          persona: 'examiner_arthur_live',
-          model: 'gemini-4-live',
-          userMessage: userSpoken,
-          aiReply: examinerReply,
-          module: `speaking_part_${livePart}`
-        })
-        .catch(() => {});
+      if (isAiPowered) {
+        soundManager.playSuccess();
+        firebaseSyncService
+          .saveChatTurnToFirestore({
+            persona: 'examiner_arthur_live',
+            model: data.modelUsed || 'unknown',
+            userMessage: userSpoken,
+            aiReply: examinerReply,
+            module: `speaking_part_${livePart}`
+          })
+          .catch(() => {});
+      } else {
+        onShowToast('AI examiner unavailable — showing a generic practice prompt, not an assessment.');
+      }
 
       await playLiveExaminerResponse(examinerReply, data.audioPcmBase64, data.audioSampleRate || 24000);
     } catch {
       onVoiceActivityChange?.(false);
-      onShowToast('Live voice turn completed with calibrated examiner response.');
+      onShowToast('Live voice turn failed. No examiner response was generated.');
     } finally {
       setIsProcessingLive(false);
     }
@@ -195,9 +235,17 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
 
     try {
       stopSpeech();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const generation = ++recorderGenerationRef.current;
+      // Cue before capture so the beep is never recorded.
+      soundManager.playBeep(660, 0.04);
+      await new Promise((r) => setTimeout(r, 120));
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
+      if (generation !== recorderGenerationRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       liveChunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
+      const recorder = createSpeakingMediaRecorder(stream);
       liveMediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (e) => {
@@ -211,6 +259,7 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
         const blob = new Blob(liveChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
         if (blob.size < 100) {
           onVoiceActivityChange?.(false);
+          onShowToast('No speech was recorded. Please speak into the microphone and try again.');
           return;
         }
         const base64Audio = await new Promise<string>((resolve, reject) => {
@@ -222,10 +271,16 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
         await sendLiveVoiceTurn({ audioBase64: base64Audio, mimeType: blob.type || 'audio/webm' });
       };
 
-      recorder.start();
+      recorder.start(250);
+      // Duration cap: a live turn auto-stops at 3 minutes.
+      recorderCapTimersRef.current.push(
+        setTimeout(() => {
+          if (recorder.state !== 'inactive') recorder.stop();
+          setIsRecordingLive(false);
+        }, 3 * 60_000)
+      );
       setIsRecordingLive(true);
       onVoiceActivityChange?.(true);
-      soundManager.playBeep(660, 0.04);
     } catch {
       onShowToast('Microphone permission is required for live voice conversation.');
     }
@@ -245,6 +300,22 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
 
   const transcribeRecorderRef = useRef<MediaRecorder | null>(null);
   const transcribeChunksRef = useRef<Blob[]>([]);
+  useEffect(() => {
+    return () => {
+      const recorder = transcribeRecorderRef.current;
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        try {
+          recorder.stream.getTracks().forEach((t) => t.stop());
+        } catch {}
+        if (recorder.state !== 'inactive') {
+          try { recorder.stop(); } catch {}
+        }
+        transcribeRecorderRef.current = null;
+      }
+    };
+  }, []);
 
   const handleToggleTranscriberMic = async () => {
     if (isRecordingTranscribe) {
@@ -258,9 +329,16 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
 
     try {
       stopSpeech();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const generation = ++recorderGenerationRef.current;
+      soundManager.playBeep(660, 0.04);
+      await new Promise((r) => setTimeout(r, 120));
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
+      if (generation !== recorderGenerationRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       transcribeChunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
+      const recorder = createSpeakingMediaRecorder(stream);
       transcribeRecorderRef.current = recorder;
 
       recorder.ondataavailable = (e) => {
@@ -272,7 +350,10 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(transcribeChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        if (blob.size < 100) return;
+        if (blob.size < 100) {
+          onShowToast('No speech was recorded. Please speak into the microphone and try again.');
+          return;
+        }
 
         setIsTranscribing(true);
         try {
@@ -297,27 +378,37 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
             'gemini_transcribe'
           );
 
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.error || data.isAiPowered !== true || !data.transcript) {
+            setTranscribeResult(null);
+            onShowToast(data.error || 'Transcription failed. No transcript was generated.');
+            return;
+          }
           setTranscribeResult({
-            transcript: data.transcript || 'No speech detected.',
+            transcript: data.transcript,
             band9Upgrade: data.band9Upgrade || '',
             pronunciationTip: data.pronunciationTip || '',
             wordCount: data.wordCount || 0,
-            modelUsed: data.modelUsed || 'gemini-3.5-transcribe'
+            modelUsed: data.modelUsed || 'unknown'
           });
           soundManager.playSuccess();
           onShowToast('Speech transcribed!');
         } catch {
-          onShowToast('Audio transcription completed.');
+          onShowToast('Transcription failed. No transcript was generated.');
         } finally {
           setIsTranscribing(false);
         }
       };
 
-      recorder.start();
+      recorder.start(250);
+      recorderCapTimersRef.current.push(
+        setTimeout(() => {
+          if (recorder.state !== 'inactive') recorder.stop();
+          setIsRecordingTranscribe(false);
+        }, 5 * 60_000)
+      );
       setIsRecordingTranscribe(true);
       onVoiceActivityChange?.(true);
-      soundManager.playBeep(660, 0.04);
     } catch {
       onShowToast('Please allow microphone access to record audio.');
     }
@@ -474,7 +565,11 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[10px] font-mono uppercase font-bold text-slate-400">
-                    {turn.role === 'examiner' ? 'Examiner Arthur · Live Audio' : 'Candidate (You)'}
+                    {turn.role === 'examiner'
+                      ? turn.isAiPowered === false
+                        ? 'Practice Prompt · Not AI / Not an Assessment'
+                        : 'Examiner Arthur · Live Audio'
+                      : 'Candidate (You)'}
                   </span>
                   {turn.role === 'examiner' && (
                     <button

@@ -268,7 +268,7 @@ export const AudioWaveformVisualizer: React.FC<AudioWaveformVisualizerProps> = (
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1 font-semibold text-slate-700">
               <Activity className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
-              <span>Flow Level:</span>
+              <span>Mic Level:</span>
             </span>
             <span
               className={`px-2 py-0.5 rounded-md font-bold text-[10px] uppercase transition-colors ${
@@ -281,7 +281,7 @@ export const AudioWaveformVisualizer: React.FC<AudioWaveformVisualizerProps> = (
                   : 'bg-slate-200 text-slate-600 border border-slate-300'
               }`}
             >
-              {vocalStatus === 'optimal' && 'Optimal Cadence'}
+              {vocalStatus === 'optimal' && 'Good Mic Level'}
               {vocalStatus === 'moderate' && 'Speaking Detected'}
               {vocalStatus === 'loud' && 'High Volume'}
               {vocalStatus === 'silent' && 'Listening (Pause)'}
@@ -295,7 +295,7 @@ export const AudioWaveformVisualizer: React.FC<AudioWaveformVisualizerProps> = (
                 className={`h-full transition-all duration-100 rounded-full ${
                   volumeLevel > 70 ? 'bg-amber-500' : volumeLevel > 20 ? 'bg-emerald-500' : 'bg-slate-400'
                 }`}
-                style={{ width: `${Math.min(100, Math.max(4, volumeLevel))}%` }}
+                style={{ width: `${Math.min(100, volumeLevel)}%` }}
               />
             </div>
             <span className="text-[10px] text-slate-500 w-7 text-right">{volumeLevel}%</span>

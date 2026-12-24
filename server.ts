@@ -7,6 +7,14 @@ import path from 'path';
 import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
 import { SPEECH_DELIVERY_PROFILES, type SpeechDeliveryProfileId } from './src/config/speechDirection.ts';
+import {
+  buildVoiceDisclosure,
+  hasGenderWord,
+  translateFallbackDisclosure,
+  VOICE_PROVIDER_ORDER_LABEL,
+  type PersonaVoiceFacts,
+  type VoiceDisclosure
+} from './src/config/voiceTruth.ts';
 import { serverDb, type ServerUser, type ServerSession, type AIDraftExam } from './src/server/db.ts';
 import {
   analyzeTextQualitySignals,
@@ -14,7 +22,11 @@ import {
   validateWritingAiPayload,
   roundOfficialIELTSBand
 } from './src/utils/scoringIntegrity.ts';
-import { validateRecordedAudioEvidence } from './src/utils/speakingAudioEvidence.ts';
+import {
+  validateRecordedAudioEvidence,
+  checkTranscriptBinding,
+  SPEAKING_EVIDENCE_LIMITATION
+} from './src/utils/speakingAudioEvidence.ts';
 import {
   normalizeLineByLineCorrections,
   repairCorrectedSentence,
@@ -529,8 +541,15 @@ export type ServerTtsProviderId =
 export type ServerTtsFallbackStatus =
   | 'primary'
   | 'sibling-neural-fallback'
+  | 'gemini-shared-voice-fallback'
   | 'vocal-tract-studio-fallback'
   | 'degraded-translate-fallback';
+
+export type StylePromptStatus =
+  | 'applied'
+  | 'embedded-retry'
+  | 'dropped-labelled'
+  | 'not-applicable';
 
 // Bounded in-memory & file audio cache for instant playback with preserved synthesis provenance
 interface AudioMemoryCacheEntry {
@@ -541,6 +560,8 @@ interface AudioMemoryCacheEntry {
   fallbackStatus?: ServerTtsFallbackStatus;
   failureCategory?: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout';
   vocalCalibrationVersion?: string;
+  stylePromptStatus?: StylePromptStatus;
+  pitchShiftDisclosure?: string;
   /** When this entry was stored; bounds short-TTL degraded-fallback reuse. */
   storedAt?: number;
 }
@@ -644,6 +665,8 @@ export interface IELTSCharacterVoice {
   voiceName?: string;
   defaultPitch?: string;
   defaultRateOffset?: number;
+  /** VOICE WAVE2: shared-base-voice / accent-approximation disclosure. */
+  voiceDisclosure?: VoiceDisclosure;
 }
 
 export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
@@ -735,7 +758,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-AU',
     gender: 'male',
     role: 'Australian Marine Biology Lecturer & Field Specialist',
-    personaPrompt: 'Authentic Australian native male voice with characteristic natural cadence.',
+    personaPrompt: 'Australian English male persona (locale Edge voice primary; Gemini fallback voice shared) with characteristic natural cadence.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -749,7 +772,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-AU',
     gender: 'female',
     role: 'Community Project Coordinator & Visitor Guide',
-    personaPrompt: 'Authentic Australian native female voice, warm, clear, and engaging.',
+    personaPrompt: 'Australian English female persona (locale Edge voice primary; Gemini fallback voice shared), warm, clear, and engaging.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -809,7 +832,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-CA',
     gender: 'male',
     role: 'Canadian Environmental Researcher & Field Director',
-    personaPrompt: 'Authentic Canadian native male voice with crisp, natural diction.',
+    personaPrompt: 'Canadian English male persona (locale Edge voice primary; Gemini fallback voice shared) with crisp, natural diction.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -823,7 +846,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-CA',
     gender: 'female',
     role: 'Admissions Officer & University Registrar',
-    personaPrompt: 'Authentic Canadian native female voice with professional, welcoming tone.',
+    personaPrompt: 'Canadian English female persona (locale Edge voice primary; Gemini fallback voice shared) with professional, welcoming tone.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -839,7 +862,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-NZ',
     gender: 'male',
     role: 'Conservation Biologist & Island Reserve Warden',
-    personaPrompt: 'Authentic New Zealand native male voice with distinct Kiwi intonation.',
+    personaPrompt: 'New Zealand English male persona (locale Edge voice primary; Gemini fallback voice shared) with distinct Kiwi intonation.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -853,7 +876,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-NZ',
     gender: 'female',
     role: 'Student Union Officer & Seminar Co-lead',
-    personaPrompt: 'Authentic New Zealand native female voice with friendly, clear tone.',
+    personaPrompt: 'New Zealand English female persona (locale Edge voice primary; Gemini fallback voice shared) with friendly, clear tone.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -869,7 +892,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-IE',
     gender: 'male',
     role: 'Museum Archivist & History Lecturer',
-    personaPrompt: 'Authentic Irish native male voice with melodious natural cadence.',
+    personaPrompt: 'Irish English male persona (locale Edge voice primary; Gemini fallback voice shared) with melodious natural cadence.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -883,7 +906,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-IE',
     gender: 'female',
     role: 'Applied Linguistics Researcher & Seminar Lead',
-    personaPrompt: 'Authentic Irish native female voice with articulate enunciation.',
+    personaPrompt: 'Irish English female persona (locale Edge voice primary; Gemini fallback voice shared) with articulate enunciation.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -905,56 +928,56 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
   speaker_uk_northern_m: {
     id: 'speaker_uk_northern_m',
     name: 'Prof. Arthur Pendelton (Northern UK)',
-    displayName: 'Prof. Arthur Pendelton · Northern UK Speaking Examiner (Manchester & Yorkshire)',
+    displayName: 'Prof. Arthur Pendelton · Northern UK Speaking Examiner (approximation - standard en-GB voice)',
     edgeVoice: 'en-GB-ThomasNeural',
     voiceName: 'Orus',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
     role: 'Sprint Speaking Assessor · Northern UK Cadence',
-    personaPrompt: 'Warm, grounded Northern British male cadence with steady rhythm.',
+    personaPrompt: 'Northern UK examiner persona (approximation: spoken by a standard en-GB voice, not a dedicated Northern voice) with steady rhythm.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
   speaker_uk_northern_f: {
     id: 'speaker_uk_northern_f',
     name: 'Dr. Clara Sterling (Northern UK)',
-    displayName: 'Dr. Clara Sterling · Northern UK Speaking Examiner (Manchester & Yorkshire)',
+    displayName: 'Dr. Clara Sterling · Northern UK Speaking Examiner (approximation - standard en-GB voice)',
     edgeVoice: 'en-GB-LibbyNeural',
     voiceName: 'Kore',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'female',
     role: 'Sprint Speaking Assessor · Northern UK Cadence',
-    personaPrompt: 'Warm, approachable Northern British female cadence with clear diction.',
+    personaPrompt: 'Northern UK examiner persona (approximation: spoken by a standard en-GB voice, not a dedicated Northern voice) with clear diction.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
   speaker_uk_scottish_m: {
     id: 'speaker_uk_scottish_m',
     name: 'Prof. Arthur Pendelton (Scottish)',
-    displayName: 'Prof. Arthur Pendelton · Scottish Standard Speaking Examiner (Edinburgh & Glasgow)',
+    displayName: 'Prof. Arthur Pendelton · Scottish Speaking Examiner (approximation - Irish en-IE voice)',
     edgeVoice: 'en-IE-ConnorNeural',
     voiceName: 'Fenrir',
     accent: 'British',
     accentCode: 'en-IE',
     gender: 'male',
-    role: 'Sprint Speaking Assessor · Scottish Standard English',
-    personaPrompt: 'Articulate Scottish Standard English male voice with crisp rhotic cadence.',
+    role: 'Sprint Speaking Assessor · Scottish persona (Irish-voice approximation)',
+    personaPrompt: 'Scottish examiner persona (approximation: spoken by the Irish en-IE Connor voice, the same base voice as the Irish personas; not a Scottish voice).',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
   speaker_uk_scottish_f: {
     id: 'speaker_uk_scottish_f',
     name: 'Dr. Clara Sterling (Scottish)',
-    displayName: 'Dr. Clara Sterling · Scottish Standard Speaking Examiner (Edinburgh & Glasgow)',
+    displayName: 'Dr. Clara Sterling · Scottish Speaking Examiner (approximation - Irish en-IE voice)',
     edgeVoice: 'en-IE-EmilyNeural',
     voiceName: 'Aoede',
     accent: 'British',
     accentCode: 'en-IE',
     gender: 'female',
-    role: 'Sprint Speaking Assessor · Scottish Standard English',
-    personaPrompt: 'Articulate Scottish Standard English female voice with crisp rhotic cadence.',
+    role: 'Sprint Speaking Assessor · Scottish persona (Irish-voice approximation)',
+    personaPrompt: 'Scottish examiner persona (approximation: spoken by the Irish en-IE Emily voice, the same base voice as the Irish personas; not a Scottish voice).',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -1091,7 +1114,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
-    role: 'Deep British Elder Storyteller & Senior Emeritus IELTS Chair',
+    role: 'British elder persona (pitch-shifted shared Ryan voice) & Senior Emeritus IELTS Chair',
     personaPrompt:
       'Warm, deeply resonant, wise older British gentleman and grandfatherly emeritus professor (late 60s). Speak with rich bass baritone warmth, unhurried dignified BBC storytelling cadence, and reassuring authority.',
     defaultPitch: '-16Hz',
@@ -1106,7 +1129,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'American',
     accentCode: 'en-US',
     gender: 'male',
-    role: 'Deep American Elder Narrator & Retired University Dean',
+    role: 'American elder persona (pitch-shifted Roger voice) & Retired University Dean',
     personaPrompt:
       'Deep, gravelly, grandfatherly American emeritus professor (late 60s). Speak slowly and warmly with low bass resonance, calm wisdom, and crystal-clear articulation.',
     defaultPitch: '-14Hz',
@@ -1121,7 +1144,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'Australian',
     accentCode: 'en-AU',
     gender: 'male',
-    role: 'Deep Australian Elder Historian & Field Narrator',
+    role: 'Australian elder persona (pitch-shifted shared William voice) & Field Narrator',
     personaPrompt:
       'Warm, seasoned, deep-voiced Australian grandfather and retired marine historian. Speak with relaxed, rich baritone cadence and authentic Australian vowels.',
     defaultPitch: '-14Hz',
@@ -1136,13 +1159,39 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'Irish',
     accentCode: 'en-IE',
     gender: 'male',
-    role: 'Deep Irish Elder Literary Archivist & Storyteller',
+    role: 'Irish elder persona (pitch-shifted shared Connor voice) & Literary Archivist',
     personaPrompt:
       'Deep, warm, grandfatherly Irish storyteller and retired Dublin literature professor. Speak with measured melodious Hiberno-English bass resonance and clear phrasing.',
     defaultPitch: '-14Hz',
     defaultRateOffset: -7
   }
 };
+
+// VOICE WAVE2: attach an honest disclosure to every persona - which real base
+// voice speaks it, who else shares that voice, and where the accent is an
+// approximation (Scottish via Irish en-IE, Northern via standard en-GB) or the
+// persona is a pitch-shifted copy of a shared voice (elders).
+{
+  const claimedAccentFor = (c: IELTSCharacterVoice): string =>
+    c.id.includes('scottish')
+      ? 'Scottish'
+      : c.id.includes('northern')
+        ? 'Northern'
+        : c.accent;
+  const facts: PersonaVoiceFacts[] = Object.values(IELTS_CHARACTERS).map((c) => ({
+    speakerId: c.id,
+    personaName: c.name,
+    gender: c.gender,
+    claimedAccent: claimedAccentFor(c),
+    edgeVoice: c.edgeVoice,
+    geminiVoice: c.voiceName || 'Charon',
+    pitchShiftHz: parseInt(c.defaultPitch || '+0Hz', 10) || 0
+  }));
+  for (const character of Object.values(IELTS_CHARACTERS)) {
+    const fact = facts.find((f) => f.speakerId === character.id)!;
+    character.voiceDisclosure = buildVoiceDisclosure(fact, facts);
+  }
+}
 
 // Full voice dictionary maintaining backwards compatibility with any existing consumers
 export const SPEAKER_MAP = IELTS_CHARACTERS;
@@ -1191,21 +1240,21 @@ export function resolveCharacterVoice(
 
   // British Regional Accents (Northern UK, Scottish Standard, Welsh/Celtic)
   if (sLower.includes('northern') || aLower.includes('northern') || aLower === 'northern_uk') {
-    if (genderHint === 'female' || sLower.includes('female') || sLower.includes('clara')) {
+    if (genderHint === 'female' || hasGenderWord(sLower, 'female') || sLower.includes('clara')) {
       return IELTS_CHARACTERS['speaker_uk_northern_f'];
     }
     return IELTS_CHARACTERS['speaker_uk_northern_m'];
   }
 
   if (sLower.includes('scottish') || sLower.includes('scotland') || aLower.includes('scottish') || aLower === 'scotland') {
-    if (genderHint === 'female' || sLower.includes('female') || sLower.includes('clara')) {
+    if (genderHint === 'female' || hasGenderWord(sLower, 'female') || sLower.includes('clara')) {
       return IELTS_CHARACTERS['speaker_uk_scottish_f'];
     }
     return IELTS_CHARACTERS['speaker_uk_scottish_m'];
   }
 
   if (sLower.includes('welsh') || aLower.includes('welsh') || aLower === 'welsh_west') {
-    if (genderHint === 'female' || sLower.includes('female') || sLower.includes('clara')) {
+    if (genderHint === 'female' || hasGenderWord(sLower, 'female') || sLower.includes('clara')) {
       return IELTS_CHARACTERS['speaker_16'];
     }
     return IELTS_CHARACTERS['speaker_15'];
@@ -1252,7 +1301,7 @@ export function resolveCharacterVoice(
     aLower === 'en-au' ||
     aLower === 'au'
   ) {
-    if (genderHint === 'female' || sLower.includes('female') || sLower.includes('natasha')) {
+    if (genderHint === 'female' || hasGenderWord(sLower, 'female') || sLower.includes('natasha')) {
       return IELTS_CHARACTERS['speaker_07'];
     }
     return IELTS_CHARACTERS['speaker_06'];
@@ -1266,7 +1315,7 @@ export function resolveCharacterVoice(
     aLower === 'en-ca' ||
     aLower === 'ca'
   ) {
-    if (genderHint === 'female' || sLower.includes('female') || sLower.includes('clara')) {
+    if (genderHint === 'female' || hasGenderWord(sLower, 'female') || sLower.includes('clara')) {
       return IELTS_CHARACTERS['speaker_12'];
     }
     return IELTS_CHARACTERS['speaker_11'];
@@ -1282,7 +1331,7 @@ export function resolveCharacterVoice(
     aLower === 'en-us' ||
     aLower === 'us'
   ) {
-    if (genderHint === 'female' || sLower.includes('female') || sLower.includes('jenny')) {
+    if (genderHint === 'female' || hasGenderWord(sLower, 'female') || sLower.includes('jenny')) {
       return IELTS_CHARACTERS['speaker_10'];
     }
     return IELTS_CHARACTERS['speaker_09'];
@@ -1298,7 +1347,7 @@ export function resolveCharacterVoice(
     aLower === 'en-nz' ||
     aLower === 'nz'
   ) {
-    if (genderHint === 'female' || sLower.includes('female') || sLower.includes('molly')) {
+    if (genderHint === 'female' || hasGenderWord(sLower, 'female') || sLower.includes('molly')) {
       return IELTS_CHARACTERS['speaker_14'];
     }
     return IELTS_CHARACTERS['speaker_13'];
@@ -1314,7 +1363,7 @@ export function resolveCharacterVoice(
     aLower === 'en-ie' ||
     aLower === 'ie'
   ) {
-    if (genderHint === 'female' || sLower.includes('female') || sLower.includes('emily')) {
+    if (genderHint === 'female' || hasGenderWord(sLower, 'female') || sLower.includes('emily')) {
       return IELTS_CHARACTERS['speaker_16'];
     }
     return IELTS_CHARACTERS['speaker_15'];
@@ -1324,7 +1373,7 @@ export function resolveCharacterVoice(
     return IELTS_CHARACTERS['speaker_02'];
   }
 
-  // British Female Examiner (Dr. Clara Sterling / Charlotte / Sonia)
+  // British Female Examiner (Dr. Clara Sterling / Sonia)
   if (
     sLower.includes('clara') ||
     sLower.includes('charlotte') ||
@@ -1458,7 +1507,6 @@ const execFileAsync = promisify(execFile);
  * Every voice ID listed here has been empirically verified against MsEdgeTTS.getVoices().
  */
 const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
-  'en-US-AnaNeural': ['en-US-JennyNeural', 'en-US-AriaNeural'],
   'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
   'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-IE-ConnorNeural'],
   'en-GB-SoniaNeural': ['en-GB-LibbyNeural', 'en-IE-EmilyNeural'],
@@ -2408,10 +2456,13 @@ function buildConversationalExaminerStyle(
   if (character.accent === 'Bengali') {
     return `${character.personaPrompt} Speak in authentic, warm Bangladeshi Dhaka Bengali (bn-BD) with natural Bengali vowel length, gentle pauses at commas and danda (।), and crisp pronunciation of embedded English IELTS terminology — never with a robotic or foreign cadence.`;
   }
-  const accentLabel =
-    character.accent === 'British'
-      ? 'Standard Southern British English (Received Pronunciation, en-GB)'
-      : `${character.accent} English (${character.accentCode})`;
+  const accentLabel = character.id.includes('scottish')
+    ? 'a Scottish-presented examiner persona (approximation: the base voice is Irish en-IE, shared with the Irish personas; do not claim a native Scottish recording)'
+    : character.id.includes('northern')
+      ? 'a Northern-presented examiner persona (approximation: the base voice is standard en-GB, shared with other British personas; do not claim a native Northern recording)'
+      : character.accent === 'British'
+        ? 'Standard Southern British English (Received Pronunciation, en-GB)'
+        : `${character.accent} English (${character.accentCode})`;
 
   if (deliveryProfileId === 'formal_lecture') {
     return `${character.personaPrompt} Speak in natural ${accentLabel} as a university lecturer presenting an IELTS Listening Part 4 academic lecture. Use measured phrasing, clear emphasis on key terms and numbers, and calm intellectual authority.`;
@@ -2429,9 +2480,12 @@ function buildConversationalExaminerStyle(
 }
 
 /**
- * Primary Server-Side Neural TTS using @google/genai (`gemini-3.8-flash-lite-tts` -> `gemini-3.8-flash-tts`).
- * Synthesizes complete examiner prompts (up to 850 chars) in a single contextual pass so cross-sentence
- * prosody, emphasis, reductions, and question intonation remain completely natural.
+ * Gemini TTS FALLBACK (VOICE WAVE2: Edge locale voices are primary for accent
+ * authenticity; Gemini voices are shared across personas, so this path is a
+ * labelled fallback and its accent is approximate). The style prompt is never
+ * silently dropped: if speechMetadata is rejected, the retry embeds the style
+ * direction in the prompt text, and if that is also rejected the plain retry
+ * is labelled style-dropped in the returned status/headers.
  */
 async function synthesizeWithGeminiNeuralTts(
   humanizedText: string,
@@ -2441,7 +2495,8 @@ async function synthesizeWithGeminiNeuralTts(
 ): Promise<{
   buffer: Buffer;
   actualVoiceId: string;
-  fallbackStatus: 'primary' | 'sibling-neural-fallback';
+  fallbackStatus: 'gemini-shared-voice-fallback' | 'sibling-neural-fallback';
+  stylePromptStatus: StylePromptStatus;
 } | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -2468,6 +2523,7 @@ async function synthesizeWithGeminiNeuralTts(
 
   const wavChunks: Buffer[] = [];
   let usedModel: string = modelsToTry[0];
+  const styleState: { status: StylePromptStatus } = { status: 'applied' };
 
   for (const segment of segments) {
     let segmentWav: Buffer | null = null;
@@ -2508,7 +2564,18 @@ async function synthesizeWithGeminiNeuralTts(
           } catch (innerErr: any) {
             const innerMsg = String(innerErr?.message || innerErr || '');
             if (is38Model && (innerMsg.includes('speechMetadata') || innerMsg.includes('400') || innerMsg.includes('INVALID_ARGUMENT'))) {
-              resp = await runGenerate([{ text: segment }]);
+              // Never silently drop the style prompt: first retry preserves it
+              // as an embedded direction; only if that is also rejected do we
+              // fall back to plain text, labelled as style-dropped.
+              try {
+                resp = await runGenerate([
+                  { text: `Voice direction (do not read aloud): ${stylePrompt}\n\nSay exactly: ${segment}` }
+                ]);
+                styleState.status = styleState.status === 'dropped-labelled' ? 'dropped-labelled' : 'embedded-retry';
+              } catch {
+                resp = await runGenerate([{ text: segment }]);
+                styleState.status = 'dropped-labelled';
+              }
             } else {
               throw innerErr;
             }
@@ -2567,8 +2634,15 @@ async function synthesizeWithGeminiNeuralTts(
 
   return {
     buffer: mp3Buffer,
-    actualVoiceId: `${usedModel}:${voiceName}`,
-    fallbackStatus: usedModel === 'gemini-3.8-flash-lite-tts' ? 'primary' : 'sibling-neural-fallback'
+    actualVoiceId:
+      `${usedModel}:${voiceName}` +
+      (styleState.status === 'dropped-labelled' ? ':style-prompt-dropped' : ''),
+    // Gemini is never 'primary' under Edge-primary ordering.
+    fallbackStatus:
+      usedModel === 'gemini-3.8-flash-lite-tts'
+        ? 'gemini-shared-voice-fallback'
+        : 'sibling-neural-fallback',
+    stylePromptStatus: styleState.status
   };
 }
 
@@ -2706,12 +2780,14 @@ async function synthesizeSingleEdgeStream(
 
 /**
  * Generates studio-grade conversational neural speech for IELTS Examiners (24kHz 128kbps MP3).
- * Priority:
- * 1. Gemini 3.8 Neural TTS (`gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`)
- *    synthesizing full examiner prompts in a single contextual pass with natural British conversational style.
- * 2. MsEdgeTTS (`en-GB-RyanNeural` / `en-GB-SoniaNeural`) when WebSocket egress is available.
- * 3. Native Polly studio voices when reachable.
- * 4. Unwarped fallback stream clearly labeled as `'translate-tts-fallback'` / `'degraded-translate-fallback'`.
+ * Provider order (VOICE WAVE2, accent authenticity first):
+ * 1. MsEdgeTTS locale voice for the persona (en-GB/en-AU/en-IE/...): the only
+ *    provider whose base voice actually carries the persona's locale accent.
+ * 2. Gemini TTS shared base voice, labelled 'gemini-shared-voice-fallback'
+ *    (21+ personas map onto a handful of Gemini voices; accent approximate).
+ * 3. Opt-in community studio voices when explicitly enabled.
+ * 4. Degraded Translate TTS, labelled 'degraded-translate-fallback'; its
+ *    female base voice is pitch-shifted for male personas and disclosed.
  */
 async function generateNativeNeuralEdgeMp3(
   text: string,
@@ -2725,6 +2801,8 @@ async function generateNativeNeuralEdgeMp3(
   actualVoiceId: string;
   fallbackStatus: ServerTtsFallbackStatus;
   failureCategory: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout';
+  stylePromptStatus: StylePromptStatus;
+  pitchShiftDisclosure?: string;
 } | null> {
   const humanizedText = humanizeTextForSpeech(text);
   if (!humanizedText) return null;
@@ -2784,33 +2862,40 @@ async function generateNativeNeuralEdgeMp3(
         return {
           buffer: stitchedEdge,
           providerUsed: 'edge-neural' as const,
-          actualVoiceId: candidateVoice,
+          actualVoiceId: isPrimary
+            ? candidateVoice
+            : `${candidateVoice}:sibling-voice-for-${edgeVoice}`,
           fallbackStatus: (isPrimary ? 'primary' : 'sibling-neural-fallback') as ServerTtsFallbackStatus,
           failureCategory: (isPrimary ? 'none' : 'unsupported_voice') as
             | 'none'
             | 'network_error'
             | 'provider_unavailable'
             | 'unsupported_voice'
-            | 'timeout'
+            | 'timeout',
+          stylePromptStatus: 'not-applicable' as StylePromptStatus,
+          pitchShiftDisclosure:
+            finalPitchHz !== 0
+              ? `Pitch-shifted persona: ${candidateVoice} shifted by ${finalPitchHz}Hz; not a separate recorded voice.`
+              : undefined
         };
       }
     }
     return null;
   };
 
-  // For Bangladeshi Bengali (bn-BD), prioritize dedicated native Dhaka Bengali neural voices
-  // (bn-BD-NabanitaNeural / bn-BD-PradeepNeural) first for authentic phonology and seamless bilingual cadence,
-  // falling back to Gemini Neural TTS if Edge neural is unavailable.
-  if (character.accent === 'Bengali' && forceProvider !== 'translate-tts-fallback') {
-    const nativeBnEdge = await runEdgeNeuralSynthesis();
-    if (nativeBnEdge && nativeBnEdge.buffer.length > 256) {
-      return nativeBnEdge;
+  // 1. PRIMARY: Edge neural locale voice for every persona (including bn-BD).
+  // This is the only provider whose base voice natively carries the claimed
+  // locale accent, so it outranks Gemini's shared voices.
+  if (forceProvider !== 'translate-tts-fallback') {
+    const edgeResult = await runEdgeNeuralSynthesis();
+    if (edgeResult && edgeResult.buffer.length > 256) {
+      return edgeResult;
     }
   }
 
-  // 1. Primary Cloud Neural TTS: Gemini 3.8 Neural TTS (skip only if forceProvider explicitly demands another provider;
-  // for Bengali fallback after Edge failure, allow Gemini Orus/Kore before falling back to female Translate TTS)
-  if (!forceProvider || (forceProvider === 'edge-neural' && character.accent === 'Bengali')) {
+  // 2. FALLBACK: Gemini shared base voice, labelled as such. Skipped when the
+  // caller forces a single provider (dialogue coherence) or Translate.
+  if (!forceProvider) {
     const geminiResult = await synthesizeWithGeminiNeuralTts(
       humanizedText,
       character,
@@ -2823,16 +2908,9 @@ async function generateNativeNeuralEdgeMp3(
         providerUsed: 'gemini-neural-tts',
         actualVoiceId: geminiResult.actualVoiceId,
         fallbackStatus: geminiResult.fallbackStatus,
-        failureCategory: 'none'
+        failureCategory: 'provider_unavailable',
+        stylePromptStatus: geminiResult.stylePromptStatus
       };
-    }
-  }
-
-  // 2. Secondary Neural Provider: MsEdgeTTS (locks a SINGLE voice across all segments of an utterance)
-  if (character.accent !== 'Bengali') {
-    const edgeResult = await runEdgeNeuralSynthesis();
-    if (edgeResult && edgeResult.buffer.length > 256) {
-      return edgeResult;
     }
   }
 
@@ -2860,8 +2938,9 @@ async function generateNativeNeuralEdgeMp3(
         buffer: preservedNative,
         providerUsed: 'neural-vocal-tract-studio',
         actualVoiceId: `polly:${sig.nativePollyVoice}`,
-        fallbackStatus: 'primary',
-        failureCategory: 'none'
+        fallbackStatus: 'vocal-tract-studio-fallback',
+        failureCategory: 'provider_unavailable',
+        stylePromptStatus: 'not-applicable' as StylePromptStatus
       };
     }
 
@@ -2891,8 +2970,9 @@ async function generateNativeNeuralEdgeMp3(
         buffer: preservedUkNeural,
         providerUsed: 'neural-vocal-tract-studio',
         actualVoiceId: `uk-neural:${targetUkVoice}:${sig.signatureId}`,
-        fallbackStatus: 'sibling-neural-fallback',
-        failureCategory: 'none'
+        fallbackStatus: 'vocal-tract-studio-fallback',
+        failureCategory: 'provider_unavailable',
+        stylePromptStatus: 'not-applicable' as StylePromptStatus
       };
     }
   }
@@ -2921,9 +3001,13 @@ async function generateNativeNeuralEdgeMp3(
   return {
     buffer: cleanFallbackBuffer,
     providerUsed: 'translate-tts-fallback',
-    actualVoiceId: `translate-tts:${character.accentCode}:${sig.signatureId}`,
+    actualVoiceId:
+      `translate-tts:${character.accentCode}:${sig.signatureId}:female-base-voice` +
+      (character.gender === 'male' ? ':pitch-shifted-x0.84-for-male-persona' : ''),
     fallbackStatus: 'degraded-translate-fallback',
-    failureCategory: 'provider_unavailable'
+    failureCategory: 'provider_unavailable',
+    stylePromptStatus: 'not-applicable',
+    pitchShiftDisclosure: translateFallbackDisclosure(character.gender)
   };
 }
 
@@ -2987,11 +3071,16 @@ export interface GeneratedAudioArtifact {
   cacheStatus: 'HIT-MEMORY' | 'HIT-DISK' | 'MISS' | 'MISS-EPHEMERAL';
   audioSha256: string;
   estimatedDurationMs: number;
+  /** VOICE WAVE2 truth fields, surfaced as response headers/body. */
+  providerOrder: string;
+  voiceDisclosure?: VoiceDisclosure;
+  stylePromptStatus: StylePromptStatus;
+  pitchShiftDisclosure?: string;
 }
 
 /**
  * Core Audio Generation Service
- * Resolves authentic native speaker character, checks two-tier disk & memory cache with strict
+ * Resolves the persona character, checks two-tier disk & memory cache with strict
  * voice/gender/persona/deliveryProfile isolation, deduplicates concurrent in-flight requests, and synthesizes
  * distinct 24kHz 128kbps MP3 audio with truthful provider/fallback telemetry.
  */
@@ -3023,10 +3112,10 @@ export async function getOrGenerateAudio(
   const versionTag = cacheContext?.contentVersion || 'v24';
   const pitchTag = character.defaultPitch || '+0Hz';
   const profileKey = cacheContext?.deliveryProfile || 'default';
-  const providerTag = cacheContext?.forceProvider || (preserveBangla ? 'edge-neural' : 'auto');
+  const providerTag = cacheContext?.forceProvider || 'edge-primary-v2';
 
   const isBarnaby = character.id === 'speaker_barnaby' || profileKey === 'barnaby_companion';
-  const cacheNamespace = isBarnaby ? 'v4_barnaby_duo_style' : 'v24_studio_neural';
+  const cacheNamespace = isBarnaby ? 'v5_barnaby_edge_primary' : 'v25_edge_primary_neural';
 
   // Strict cache key isolation: Barnaby uses v2_barnaby_mentor while examiners & speakers use v24_studio_neural
   const hash = crypto
@@ -3042,7 +3131,9 @@ export async function getOrGenerateAudio(
     providerUsed: ServerTtsProviderId,
     actualVoiceId: string,
     fallbackStatus: ServerTtsFallbackStatus = 'primary',
-    failureCategory: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout' = 'none'
+    failureCategory: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout' = 'none',
+    stylePromptStatus: StylePromptStatus = 'not-applicable',
+    pitchShiftDisclosure?: string
   ): GeneratedAudioArtifact => {
     const audioSha256 = crypto.createHash('sha256').update(buf).digest('hex');
     const estimatedDurationMs = Math.max(250, Math.round((buf.length / 16000) * 1000));
@@ -3058,7 +3149,15 @@ export async function getOrGenerateAudio(
       deliveryProfile: profileKey,
       cacheStatus,
       audioSha256,
-      estimatedDurationMs
+      estimatedDurationMs,
+      providerOrder: VOICE_PROVIDER_ORDER_LABEL,
+      voiceDisclosure: character.voiceDisclosure,
+      stylePromptStatus,
+      pitchShiftDisclosure:
+        pitchShiftDisclosure ||
+        (providerUsed === 'translate-tts-fallback'
+          ? translateFallbackDisclosure(character.gender)
+          : character.voiceDisclosure?.pitchShiftDisclosure || undefined)
     };
   };
 
@@ -3085,7 +3184,9 @@ export async function getOrGenerateAudio(
         hit.providerUsed || 'edge-neural',
         ensureSignatureInVoiceId(hit.actualVoiceId || character.edgeVoice),
         hit.fallbackStatus || 'primary',
-        hit.failureCategory || 'none'
+        hit.failureCategory || 'none',
+        hit.stylePromptStatus || 'not-applicable',
+        hit.pitchShiftDisclosure
       );
     } else {
       deleteAudioMemoryCache(hash);
@@ -3103,6 +3204,8 @@ export async function getOrGenerateAudio(
       let savedFallback: ServerTtsFallbackStatus = 'primary';
       let savedFailure: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout' =
         'none';
+      let savedStylePromptStatus: StylePromptStatus = 'not-applicable';
+      let savedPitchShiftDisclosure: string | undefined;
       let isLegacyOrDegraded = false;
 
       try {
@@ -3115,6 +3218,8 @@ export async function getOrGenerateAudio(
           if (typeof parsedMeta.actualVoiceId === 'string') savedVoiceId = ensureSignatureInVoiceId(parsedMeta.actualVoiceId);
           if (typeof parsedMeta.fallbackStatus === 'string') savedFallback = parsedMeta.fallbackStatus as ServerTtsFallbackStatus;
           if (typeof parsedMeta.failureCategory === 'string') savedFailure = parsedMeta.failureCategory as typeof savedFailure;
+          if (typeof parsedMeta.stylePromptStatus === 'string') savedStylePromptStatus = parsedMeta.stylePromptStatus as StylePromptStatus;
+          if (typeof parsedMeta.pitchShiftDisclosure === 'string') savedPitchShiftDisclosure = parsedMeta.pitchShiftDisclosure;
 
           if (parsedMeta.vocalCalibrationVersion !== STUDIO_MASTERING_VERSION) {
             isLegacyOrDegraded = true;
@@ -3141,7 +3246,9 @@ export async function getOrGenerateAudio(
           actualVoiceId: ensureSignatureInVoiceId(savedVoiceId),
           fallbackStatus: savedFallback,
           failureCategory: savedFailure,
-          vocalCalibrationVersion: STUDIO_MASTERING_VERSION
+          vocalCalibrationVersion: STUDIO_MASTERING_VERSION,
+          stylePromptStatus: savedStylePromptStatus,
+          pitchShiftDisclosure: savedPitchShiftDisclosure
         };
         setAudioMemoryCache(hash, res);
         return computeMeta(
@@ -3150,7 +3257,9 @@ export async function getOrGenerateAudio(
           savedProvider,
           ensureSignatureInVoiceId(savedVoiceId),
           savedFallback,
-          savedFailure
+          savedFailure,
+          savedStylePromptStatus,
+          savedPitchShiftDisclosure
         );
       }
     }
@@ -3172,7 +3281,7 @@ export async function getOrGenerateAudio(
         character,
         clampedSpeed,
         cacheContext?.deliveryProfile,
-        cacheContext?.forceProvider || (preserveBangla ? 'edge-neural' : undefined)
+        cacheContext?.forceProvider
       );
 
       if (!synthResult || !synthResult.buffer || synthResult.buffer.length < 256) {
@@ -3195,6 +3304,8 @@ export async function getOrGenerateAudio(
           fallbackStatus: synthResult.fallbackStatus,
           failureCategory: synthResult.failureCategory,
           vocalCalibrationVersion: STUDIO_MASTERING_VERSION,
+          stylePromptStatus: synthResult.stylePromptStatus,
+          pitchShiftDisclosure: synthResult.pitchShiftDisclosure,
           storedAt: Date.now()
         });
       }
@@ -3209,7 +3320,9 @@ export async function getOrGenerateAudio(
           actualVoiceId: finalActualVoiceId,
           fallbackStatus: synthResult.fallbackStatus,
           failureCategory: synthResult.failureCategory,
-          vocalCalibrationVersion: STUDIO_MASTERING_VERSION
+          vocalCalibrationVersion: STUDIO_MASTERING_VERSION,
+          stylePromptStatus: synthResult.stylePromptStatus,
+          pitchShiftDisclosure: synthResult.pitchShiftDisclosure
         };
         setAudioMemoryCache(hash, result);
         try {
@@ -3221,6 +3334,10 @@ export async function getOrGenerateAudio(
               actualVoiceId: finalActualVoiceId,
               fallbackStatus: synthResult.fallbackStatus,
               failureCategory: synthResult.failureCategory,
+              stylePromptStatus: synthResult.stylePromptStatus,
+              pitchShiftDisclosure: synthResult.pitchShiftDisclosure,
+              voiceDisclosure: character.voiceDisclosure?.summary,
+              providerOrder: VOICE_PROVIDER_ORDER_LABEL,
               speakerId: character.id,
               gender: character.gender,
               deliveryProfile: profileKey,
@@ -3239,7 +3356,9 @@ export async function getOrGenerateAudio(
         synthResult.providerUsed,
         finalActualVoiceId,
         synthResult.fallbackStatus,
-        synthResult.failureCategory
+        synthResult.failureCategory,
+        synthResult.stylePromptStatus,
+        synthResult.pitchShiftDisclosure
       );
     } finally {
       inFlightAudioSynthesis.delete(hash);
@@ -3387,10 +3506,13 @@ const handleEvaluateSpeakingTurn = async (req: express.Request, res: express.Res
     // the UI or a direct API call — returns Unassessed with no band.
     const evidenceInput =
       req.body?.evidence && typeof req.body.evidence === 'object' ? req.body.evidence : {};
-    const audioEvidence = validateRecordedAudioEvidence({
-      audioBase64: evidenceInput.audioBase64 ?? req.body?.audioBase64,
-      mimeType: evidenceInput.mimeType ?? req.body?.mimeType
-    });
+    const audioEvidence = validateRecordedAudioEvidence(
+      {
+        audioBase64: evidenceInput.audioBase64 ?? req.body?.audioBase64,
+        mimeType: evidenceInput.mimeType ?? req.body?.mimeType
+      },
+      { claimedDurationSec: Number(durationSec) || null }
+    );
     const hasVerifiedAudioEvidence = audioEvidence.valid;
 
     const cleanTranscript = typeof transcript === 'string' ? transcript.trim() : '';
@@ -3423,6 +3545,7 @@ const handleEvaluateSpeakingTurn = async (req: express.Request, res: express.Res
           'Unassessed: valid recorded-audio evidence is required for Speaking evaluation. Typed text cannot earn a Speaking band.',
         errorCode: 'NO_RECORDED_AUDIO_EVIDENCE',
         evidenceReason: audioEvidence.reason,
+        evidenceLimitation: SPEAKING_EVIDENCE_LIMITATION,
         grammaticalErrors: [],
         pronunciation: {
           clarityBand: null,
@@ -3522,7 +3645,7 @@ const handleEvaluateSpeakingTurn = async (req: express.Request, res: express.Res
       serverDb.incrementDailyUsage(auth.user.id, 'speakingEvaluations');
 
       const audioEvidenceNotice =
-        'RECORDED AUDIO ATTACHED: Listen to the actual recording. Score all four criteria from what you hear plus the transcript. If the audio is silent, unintelligible, contains no English speech, or clearly does not match the transcript, set every estimatedBands value to null and explain in evidenceSummary — never award a band for speech you cannot hear.';
+        'RECORDED AUDIO ATTACHED: Listen to the actual recording. Score all four criteria from what you hear plus the transcript. If the audio is silent, unintelligible, contains no English speech, or clearly does not match the transcript, set every estimatedBands value to null and explain in evidenceSummary — never award a band for speech you cannot hear. You MUST also return "heardTranscript": your verbatim transcription of the speech actually heard in the audio, and "transcriptMatchesAudio": true only if that heard speech substantially matches the supplied candidate transcript. The server binds the supplied transcript to heardTranscript and rejects the assessment on mismatch.';
 
       const speakingEvaluatorSystemInstruction = buildEvaluatorSystemInstruction(
         'speaking',
@@ -3555,6 +3678,8 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
 7. Under "barnabySummary", write 1–2 honest, analytical sentences (ZERO emojis, maximum ONE exclamation mark, no generic praise) summarizing the highest-leverage next step.
 8. Return strictly valid JSON matching this schema:
 {
+  "heardTranscript": string,
+  "transcriptMatchesAudio": boolean,
   "estimatedBands": {
     "fluency": number,
     "lexical": number,
@@ -3668,6 +3793,33 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
             estimatedBands: { fluency: null as number | null, lexical: null as number | null, grammar: null as number | null, pronunciation: null as number | null, overall: null as number | null },
             canRetry: true,
             error: 'AI speaking assessment returned malformed data. Please retry.'
+          }
+        };
+      }
+
+      // Transcript binding: a supplied transcript is only scored when
+      // the speech actually heard in the audio matches it (ASR match).
+      const binding = checkTranscriptBinding({
+        suppliedTranscript: cleanTranscript,
+        heardTranscript: parsed?.heardTranscript,
+        transcriptMatchesAudio: parsed?.transcriptMatchesAudio
+      });
+      if (!binding.bound) {
+        return {
+          _httpStatus: 422,
+          payload: {
+            isValidAttempt: false,
+            assessmentStatus: 'insufficient_evidence',
+            evidenceMode: 'audio_and_transcript',
+            pronunciationObservable: false,
+            isPartialAssessment: true,
+            overallBand: null as number | null,
+            partialThreeCriterionIndex: null as number | null,
+            criteria: { fc: null as number | null, lr: null as number | null, gra: null as number | null, pr: null as number | null },
+            estimatedBands: { fluency: null as number | null, lexical: null as number | null, grammar: null as number | null, pronunciation: null as number | null, overall: null as number | null },
+            canRetry: true,
+            error: `Unassessed: ${binding.reason} Please re-record so the audio and transcript come from the same spoken answer.`,
+            evidenceLimitation: SPEAKING_EVIDENCE_LIMITATION
           }
         };
       }
@@ -3816,6 +3968,13 @@ CRITICAL ANTI-INFLATION CALIBRATION RULES:
           ),
           modelUsed: aiOutcome.modelUsed,
           fallbackUsed: aiOutcome.fallbackUsed,
+          evidenceLimitation: SPEAKING_EVIDENCE_LIMITATION,
+          acousticEvidence: {
+            detectedFormat: audioEvidence.detectedFormat,
+            durationSec: audioEvidence.acoustic.durationSec,
+            rms: audioEvidence.acoustic.rms,
+            silenceRatio: audioEvidence.acoustic.silenceRatio
+          },
           isEstimated: true,
           disclaimer: validated.pronunciationObservable
             ? 'AI diagnostic estimate based on public IELTS Speaking descriptors. Not an official IELTS score.'
@@ -4381,9 +4540,10 @@ app.post('/api/evaluate-pronunciation', async (req, res) => {
     // mime (Safari records MP4/AAC, not WebM).
     const audioEvidence = validateRecordedAudioEvidence({ audioBase64, mimeType });
     if (!audioEvidence.valid) {
-      return res.status(400).json({
+      return res.status(422).json({
         ok: false,
-        error: 'A valid microphone recording is required for acoustic pronunciation evaluation.'
+        error: `A valid microphone recording is required for acoustic pronunciation evaluation. ${audioEvidence.reason}`,
+        evidenceLimitation: SPEAKING_EVIDENCE_LIMITATION
       });
     }
     const safeMimeType = audioEvidence.mimeType;
@@ -4429,7 +4589,7 @@ Listen carefully to the actual audio recording for phoneme clarity, consonant cl
 - Score pronunciationBand strictly from 4.0 to 9.0 in 0.5 increments based ONLY on what you actually hear.
 - Score wordStressScore and intonationScore from 0 to 100.
 - In mispronouncedWords, list up to 4 words that were actually spoken with noticeable phoneme/stress issues, providing the exact British RP IPA target (e.g., /ˌsʌbˈstæn.ʃəl/) and a crisp Bengali tip (fixTipBn) for a Bengali-speaking IELTS candidate. If pronunciation was very clean, return the 1–2 highest-leverage words to polish for Band 8.5+.
-- Never fabricate speech if the audio is silent or unintelligible; if silent, set pronunciationBand to 0 and explain in claritySummaryEn/Bn.`
+- Never fabricate speech if the audio is silent or unintelligible; if silent, set pronunciationBand to 0 and explain in claritySummaryEn/Bn.\n- Also return heardTranscript (verbatim transcription of speech actually heard) and transcriptMatchesAudio (true only if heard speech substantially matches the supplied transcript/target).`
             }
           ]
         }
@@ -4439,6 +4599,8 @@ Listen carefully to the actual audio recording for phoneme clarity, consonant cl
         responseSchema: {
           type: Type.OBJECT,
           properties: {
+            heardTranscript: { type: Type.STRING },
+            transcriptMatchesAudio: { type: Type.BOOLEAN },
             pronunciationBand: { type: Type.NUMBER },
             wordStressScore: { type: Type.NUMBER },
             intonationScore: { type: Type.NUMBER },
@@ -4460,6 +4622,8 @@ Listen carefully to the actual audio recording for phoneme clarity, consonant cl
             }
           },
           required: [
+            'heardTranscript',
+            'transcriptMatchesAudio',
             'pronunciationBand',
             'wordStressScore',
             'intonationScore',
@@ -4481,6 +4645,20 @@ Listen carefully to the actual audio recording for phoneme clarity, consonant cl
     }
 
     const parsed = JSON.parse(rawText);
+    if (safeTranscript) {
+      const binding = checkTranscriptBinding({
+        suppliedTranscript: safeTranscript,
+        heardTranscript: parsed?.heardTranscript,
+        transcriptMatchesAudio: parsed?.transcriptMatchesAudio
+      });
+      if (!binding.bound) {
+        return res.status(422).json({
+          ok: false,
+          error: `No pronunciation score was generated: ${binding.reason}`,
+          evidenceLimitation: SPEAKING_EVIDENCE_LIMITATION
+        });
+      }
+    }
     const rawBand = Number(parsed?.pronunciationBand);
     if (!Number.isFinite(rawBand) || rawBand <= 0) {
       return res.status(422).json({
@@ -4509,6 +4687,13 @@ Listen carefully to the actual audio recording for phoneme clarity, consonant cl
     return res.json({
       ok: true,
       acousticEvidenceVerified: true,
+      evidenceLimitation: SPEAKING_EVIDENCE_LIMITATION,
+      acousticEvidence: {
+        detectedFormat: audioEvidence.detectedFormat,
+        durationSec: audioEvidence.acoustic.durationSec,
+        rms: audioEvidence.acoustic.rms,
+        silenceRatio: audioEvidence.acoustic.silenceRatio
+      },
       modelUsed: 'gemini-4-hydrogen',
       pronunciationBand: clampedBand,
       wordStressScore: clampedStress,
@@ -4953,173 +5138,252 @@ Always respond in valid JSON matching this exact schema (obey ZERO emojis and ma
 
 /**
  * POST /api/ai/transcribe
- * Transcribes candidate microphone audio using gemini-3.5-transcribe
- * and returns instant lexical/fluency coaching for the spoken utterance.
+ * Transcribes candidate microphone audio with a verified multimodal
+ * model. Honesty contract (VOICE WAVE1): silence, invalid audio, a
+ * missing API key, an upstream failure or an empty transcript all
+ * return an honest 422/502 error — never a canned transcript, a
+ * fabricated model name, or an invented Band upgrade.
  */
 app.post('/api/ai/transcribe', async (req, res) => {
   try {
     const auth = extractAuthUser(req);
     if (!auth) {
-      return res.status(401).json({ error: 'Authentication required for audio transcription. Please sign in.' });
+      return res.status(401).json({ error: 'Authentication required for audio transcription. Please sign in.', isAiPowered: false });
     }
     if (!checkRateLimit(`ai_transcribe_${auth.user.id}`, evaluationRateLimitMap, 25, 60_000)) {
-      return res.status(429).json({ error: 'Too many transcription requests. Please pause briefly and try again.' });
+      return res.status(429).json({ error: 'Too many transcription requests. Please pause briefly and try again.', isAiPowered: false });
     }
 
     const { audioBase64, mimeType = 'audio/webm', contextPrompt = '' } = req.body || {};
     if (!audioBase64 || typeof audioBase64 !== 'string') {
-      return res.status(400).json({ error: 'audioBase64 payload is required for transcription.' });
+      return res.status(400).json({ error: 'audioBase64 payload is required for transcription.', isAiPowered: false });
     }
 
-    const cleanBase64 = audioBase64.includes(',') ? audioBase64.split(',')[1] : audioBase64;
-    const apiKey = process.env.API_KEY || process.env.GEMINI_API_KEY;
+    const audioEvidence = validateRecordedAudioEvidence(
+      { audioBase64, mimeType },
+      { minBytes: 1024, minDurationSec: 0.5 }
+    );
+    if (!audioEvidence.valid) {
+      return res.status(422).json({
+        error: `No speech could be transcribed: ${audioEvidence.reason}`,
+        isAiPowered: false,
+        transcript: '',
+        band9Upgrade: '',
+        pronunciationTip: ''
+      });
+    }
 
-    if (apiKey) {
-      try {
-        const ai = new GoogleGenAI({
-          apiKey,
-          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-        });
+    const apiKey = (process.env.API_KEY || process.env.GEMINI_API_KEY)?.trim();
+    if (!apiKey) {
+      return res.status(502).json({
+        error: 'Speech transcription is currently unavailable. No transcript was generated.',
+        isAiPowered: false,
+        transcript: '',
+        band9Upgrade: '',
+        pronunciationTip: ''
+      });
+    }
 
-        const transcribeRes = await ai.models.generateContent({
-          model: 'gemini-3.5-transcribe',
-          contents: [
+    const outcome = await generateContentWithFallback({
+      apiKey,
+      contents: [
+        {
+          role: 'user',
+          parts: [
             {
-              role: 'user',
-              parts: [
-                {
-                  inlineData: {
-                    data: cleanBase64,
-                    mimeType: mimeType || 'audio/webm'
-                  }
-                },
-                {
-                  text: `Transcribe this IELTS candidate's spoken English audio accurately verbatim. If there is silence or background noise, return an empty string. Context: ${contextPrompt || 'IELTS Speaking / Academic Practice'}.`
-                }
-              ]
+              inlineData: {
+                data: audioEvidence.cleanBase64,
+                mimeType: audioEvidence.mimeType
+              }
+            },
+            {
+              text: `Transcribe this IELTS candidate's spoken English audio accurately verbatim. Return ONLY the transcript text. If there is silence, background noise only, or no intelligible English speech, return exactly: NO_SPEECH_DETECTED. Context: ${String(contextPrompt || 'IELTS Speaking / Academic Practice').slice(0, 300)}.`
             }
           ]
-        });
+        }
+      ],
+      timeoutMs: 20_000,
+      taskLabel: 'ai_transcribe'
+    });
 
-        const rawTranscript = (
-          transcribeRes.text ||
-          (transcribeRes as any)?.candidates?.[0]?.content?.parts?.[0]?.text ||
-          ''
-        ).trim();
+    if (isGeminiFailure(outcome)) {
+      return res.status(502).json({
+        error: 'Speech transcription failed. No transcript was generated — please try again.',
+        isAiPowered: false,
+        transcript: '',
+        band9Upgrade: '',
+        pronunciationTip: ''
+      });
+    }
 
-        if (rawTranscript) {
-          // Optionally enrich with fast Band 8.5 upgrade using gemini-3.1-flash-lite
-          let band9Upgrade = '';
-          let pronunciationTip = 'Maintain crisp word-final consonants and smooth linking across prepositional phrases.';
-          try {
-            const coachRes = await ai.models.generateContent({
-              model: 'gemini-3.1-flash-lite',
-              contents: `Candidate said: "${rawTranscript}".
+    const rawTranscript = outcome.text.trim();
+    if (!rawTranscript || /^NO_SPEECH_DETECTED\.?$/i.test(rawTranscript)) {
+      return res.status(422).json({
+        error: 'No intelligible speech was detected in the recording. Please speak clearly into the microphone and try again.',
+        isAiPowered: false,
+        transcript: '',
+        band9Upgrade: '',
+        pronunciationTip: ''
+      });
+    }
+
+    // Optional coaching enrichment: only real model output is returned.
+    // If coaching fails, the upgrade/tip stay empty — never fabricated.
+    let band9Upgrade = '';
+    let pronunciationTip = '';
+    const coachOutcome = await generateContentWithFallback({
+      apiKey,
+      contents: `Candidate said: "${rawTranscript}".
 Provide a JSON object with:
 {
   "band9Upgrade": "A natural Band 8.5-9.0 British English upgrade of their statement",
-  "pronunciationTip": "1 concise phonetic or stress tip based on the words they used",
-  "detectedFillers": number
+  "pronunciationTip": "1 concise phonetic or stress tip based on the words they used"
 }`,
-              config: { responseMimeType: 'application/json' }
-            });
-            const coachText = coachRes.text || (coachRes as any)?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (coachText) {
-              const parsedCoach = JSON.parse(coachText);
-              band9Upgrade = parsedCoach.band9Upgrade || '';
-              pronunciationTip = parsedCoach.pronunciationTip || pronunciationTip;
-            }
-          } catch {
-            // Ignore secondary coaching error
-          }
-
-          return res.json({
-            transcript: rawTranscript,
-            modelUsed: 'gemini-3.5-transcribe',
-            band9Upgrade:
-              band9Upgrade ||
-              `From an analytical standpoint, ${rawTranscript.charAt(0).toLowerCase() + rawTranscript.slice(1)}`,
-            pronunciationTip,
-            wordCount: rawTranscript.split(/\s+/).filter(Boolean).length,
-            isAiPowered: true
-          });
-        }
-      } catch (err: any) {
-        console.warn('[AI Transcribe] gemini-3.5-transcribe notice:', err?.message || err);
+      config: { responseMimeType: 'application/json' },
+      timeoutMs: 15_000,
+      taskLabel: 'ai_transcribe_coach'
+    });
+    if (!isGeminiFailure(coachOutcome)) {
+      try {
+        const parsedCoach = JSON.parse(coachOutcome.text);
+        band9Upgrade = typeof parsedCoach.band9Upgrade === 'string' ? parsedCoach.band9Upgrade : '';
+        pronunciationTip =
+          typeof parsedCoach.pronunciationTip === 'string' ? parsedCoach.pronunciationTip : '';
+      } catch {
+        band9Upgrade = '';
+        pronunciationTip = '';
       }
     }
 
     return res.json({
-      transcript: 'I believe that consistent deliberate practice with authentic Sprint materials is the most effective way to achieve Band 8.',
-      modelUsed: 'gemini-3.5-transcribe',
-      band9Upgrade: 'Undoubtedly, sustained deliberate practice alongside authentic Sprint diagnostic materials constitutes the most reliable pathway to Band 8.5.',
-      pronunciationTip: 'Stress the third syllable in "de-LIB-er-ate" (/dɪˈlɪbərət/) and link "most‿effective".',
-      wordCount: 19,
-      isAiPowered: false
+      transcript: rawTranscript,
+      modelUsed: outcome.modelUsed,
+      band9Upgrade,
+      pronunciationTip,
+      wordCount: rawTranscript.split(/\s+/).filter(Boolean).length,
+      isAiPowered: true
     });
   } catch (error: any) {
-    console.error('[AI Transcribe] Error:', error);
-    return res.status(500).json({ error: 'Audio transcription failed.' });
+    console.error('[AI Transcribe] Error:', error?.message || error);
+    return res.status(502).json({
+      error: 'Audio transcription failed. No transcript was generated.',
+      isAiPowered: false,
+      transcript: '',
+      band9Upgrade: '',
+      pronunciationTip: ''
+    });
   }
 });
 
 /**
  * POST /api/ai/live-voice
- * Real-time conversational voice turn powered by Gemini Live API (gemini-4-live).
- * Connects to gemini-4-live, streams the candidate's turn (text or audio), collects the live audio/text response,
- * and returns both the examiner's spoken audio and live transcript.
+ * Conversational voice turn. Honesty contract (VOICE WAVE1):
+ *  - No candidate text and no audio (or silent/unintelligible audio)
+ *    returns 422 — a candidate line is never invented.
+ *  - AI replies carry only model-produced bandNote/c2Upgrade (empty
+ *    when the model did not produce them) and the real model name.
+ *  - The local fallback is a generic practice prompt, clearly
+ *    isAiPowered:false / modelUsed:'local-fallback', with no band
+ *    note, no C2 upgrade and no assessment of the candidate.
  */
 app.post('/api/ai/live-voice', async (req, res) => {
   try {
     const auth = extractAuthUser(req);
     if (!auth) {
-      return res.status(401).json({ error: 'Authentication required for live voice exam turn. Please sign in.' });
+      return res.status(401).json({ error: 'Authentication required for live voice exam turn. Please sign in.', isAiPowered: false });
     }
     if (!checkRateLimit(`ai_live_voice_${auth.user.id}`, evaluationRateLimitMap, 25, 60_000)) {
-      return res.status(429).json({ error: 'Too many live voice requests. Please pause briefly and try again.' });
+      return res.status(429).json({ error: 'Too many live voice requests. Please pause briefly and try again.', isAiPowered: false });
     }
 
     const {
       candidateText = '',
       audioBase64 = '',
-      mimeType = 'audio/pcm;rate=16000',
+      mimeType = 'audio/webm',
       part = 1,
       voiceName = 'Zephyr',
       examinerPersona = 'Arthur Davies (British RP Examiner)',
       history = []
     } = req.body || {};
 
-    const apiKey = process.env.API_KEY || process.env.GEMINI_API_KEY;
-    let transcriptInput = candidateText.trim();
+    const apiKey = (process.env.API_KEY || process.env.GEMINI_API_KEY)?.trim();
+    let transcriptInput = typeof candidateText === 'string' ? candidateText.trim() : '';
 
-    // If audioBase64 was sent without text, transcribe first via gemini-3.5-transcribe
-    if (!transcriptInput && audioBase64 && apiKey) {
-      try {
-        const ai = new GoogleGenAI({
-          apiKey,
-          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    // Audio without text must be transcribed for real; failure or
+    // silence is an honest error, never an invented candidate line.
+    if (!transcriptInput && typeof audioBase64 === 'string' && audioBase64.trim()) {
+      const audioEvidence = validateRecordedAudioEvidence(
+        { audioBase64, mimeType },
+        { minBytes: 1024, minDurationSec: 0.5 }
+      );
+      if (!audioEvidence.valid) {
+        return res.status(422).json({
+          error: `No candidate speech was detected: ${audioEvidence.reason}`,
+          isAiPowered: false,
+          candidateTranscript: '',
+          examinerReply: '',
+          bandNote: '',
+          c2Upgrade: ''
         });
-        const cleanB64 = audioBase64.includes(',') ? audioBase64.split(',')[1] : audioBase64;
-        const trRes = await ai.models.generateContent({
-          model: 'gemini-3.5-transcribe',
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { inlineData: { data: cleanB64, mimeType: mimeType || 'audio/webm' } },
-                { text: 'Transcribe this IELTS Speaking candidate response verbatim.' }
-              ]
-            }
-          ]
+      }
+      if (!apiKey) {
+        return res.status(502).json({
+          error: 'Live voice transcription is currently unavailable. No candidate transcript was generated.',
+          isAiPowered: false,
+          candidateTranscript: '',
+          examinerReply: '',
+          bandNote: '',
+          c2Upgrade: ''
         });
-        transcriptInput = (trRes.text || '').trim();
-      } catch {
-        // Continue
+      }
+      const trOutcome = await generateContentWithFallback({
+        apiKey,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { inlineData: { data: audioEvidence.cleanBase64, mimeType: audioEvidence.mimeType } },
+              {
+                text: 'Transcribe this IELTS Speaking candidate response verbatim. Return ONLY the transcript. If there is silence or no intelligible English speech, return exactly: NO_SPEECH_DETECTED.'
+              }
+            ]
+          }
+        ],
+        timeoutMs: 20_000,
+        taskLabel: 'ai_live_voice_transcribe'
+      });
+      if (isGeminiFailure(trOutcome)) {
+        return res.status(502).json({
+          error: 'Live voice transcription failed. No candidate transcript was generated — please try again.',
+          isAiPowered: false,
+          candidateTranscript: '',
+          examinerReply: '',
+          bandNote: '',
+          c2Upgrade: ''
+        });
+      }
+      transcriptInput = trOutcome.text.trim();
+      if (!transcriptInput || /^NO_SPEECH_DETECTED\.?$/i.test(transcriptInput)) {
+        return res.status(422).json({
+          error: 'No intelligible candidate speech was detected. Please speak clearly and try again.',
+          isAiPowered: false,
+          candidateTranscript: '',
+          examinerReply: '',
+          bandNote: '',
+          c2Upgrade: ''
+        });
       }
     }
 
     if (!transcriptInput) {
-      transcriptInput = 'Good afternoon examiner, I am ready to begin the speaking conversation.';
+      return res.status(422).json({
+        error: 'No candidate speech or text was supplied for this live voice turn.',
+        isAiPowered: false,
+        candidateTranscript: '',
+        examinerReply: '',
+        bandNote: '',
+        c2Upgrade: ''
+      });
     }
 
     if (apiKey) {
@@ -5129,14 +5393,13 @@ app.post('/api/ai/live-voice', async (req, res) => {
           httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
         });
 
-        // Attempt real-time Gemini 4 Live API session turn
+        // Attempt a real Gemini Live API session turn.
         const liveResult = await new Promise<{
           examinerReply: string;
           audioPcmBase64: string | null;
-          bandFeedback: string;
         } | null>(async (resolve) => {
           let settled = false;
-          const finish = (val: { examinerReply: string; audioPcmBase64: string | null; bandFeedback: string } | null) => {
+          const finish = (val: { examinerReply: string; audioPcmBase64: string | null } | null) => {
             if (!settled) {
               settled = true;
               resolve(val);
@@ -5171,8 +5434,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
                     } catch {}
                     finish({
                       examinerReply: textChunks.trim(),
-                      audioPcmBase64: audioChunks.length > 0 ? Buffer.concat(audioChunks.map((b) => Buffer.from(b, 'base64'))).toString('base64') : null,
-                      bandFeedback: 'Live Examiner Turn Complete (gemini-4-live)'
+                      audioPcmBase64: audioChunks.length > 0 ? Buffer.concat(audioChunks.map((b) => Buffer.from(b, 'base64'))).toString('base64') : null
                     });
                   }
                 },
@@ -5185,8 +5447,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
                   if (audioChunks.length > 0 || textChunks.trim()) {
                     finish({
                       examinerReply: textChunks.trim(),
-                      audioPcmBase64: audioChunks.length > 0 ? Buffer.concat(audioChunks.map((b) => Buffer.from(b, 'base64'))).toString('base64') : null,
-                      bandFeedback: 'Live Examiner Turn Complete (gemini-4-live)'
+                      audioPcmBase64: audioChunks.length > 0 ? Buffer.concat(audioChunks.map((b) => Buffer.from(b, 'base64'))).toString('base64') : null
                     });
                   } else {
                     finish(null);
@@ -5203,7 +5464,7 @@ app.post('/api/ai/live-voice', async (req, res) => {
                 systemInstruction: {
                   parts: [
                     {
-                      text: `You are ${examinerPersona}, conducting a real-time IELTS Speaking Part ${part} interview. Respond naturally in 2-3 sentences: briefly react to the candidate's point, offer a quick Band 8.5 phrasing tip if helpful, and ask one engaging follow-up question.`
+                      text: `You are ${examinerPersona}, conducting a real-time IELTS Speaking Part ${part} interview. Respond naturally in 2-3 sentences: briefly react to the candidate's point and ask one engaging follow-up question.`
                     }
                   ]
                 }
@@ -5238,69 +5499,96 @@ app.post('/api/ai/live-voice', async (req, res) => {
           }
         });
 
-        // If gemini-4-live returned audio or text, ensure we also have a crisp text transcript & coaching note
-        let examinerReply = liveResult?.examinerReply || '';
-        let bandNote = '';
-        let c2Upgrade = '';
-
-        if (!examinerReply) {
-          const genRes = await ai.models.generateContent({
-            model: 'gemini-3.5-flash-lite',
-            contents: `You are ${examinerPersona} in a live IELTS Speaking Part ${part} session.
-Candidate just said: "${transcriptInput}"
-Return JSON:
-{
-  "examinerReply": "Your natural 2-3 sentence spoken examiner response + next follow-up question",
-  "bandNote": "Quick 1-sentence Band score observation on their fluency/vocabulary",
-  "c2Upgrade": "A Band 9 rephrasing of one key idea from the candidate's response"
-}`,
-            config: { responseMimeType: 'application/json' }
-          });
-          const txt = genRes.text || (genRes as any)?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (txt) {
-            const parsed = JSON.parse(txt);
-            examinerReply = parsed.examinerReply || '';
-            bandNote = parsed.bandNote || '';
-            c2Upgrade = parsed.c2Upgrade || '';
-          }
-        }
-
-        if (examinerReply) {
+        if (liveResult?.examinerReply) {
+          // Live audio turn: no band note / C2 upgrade was produced by
+          // this model, so none is presented.
           return res.json({
             candidateTranscript: transcriptInput,
-            examinerReply,
-            audioPcmBase64: liveResult?.audioPcmBase64 || null,
+            examinerReply: liveResult.examinerReply,
+            audioPcmBase64: liveResult.audioPcmBase64 || null,
             audioSampleRate: 24000,
-            bandNote: bandNote || 'Strong communicative rhythm; keep expanding subordinate clauses.',
-            c2Upgrade: c2Upgrade || 'Consider incorporating C2 collocations such as "a pivotal juncture" or "inextricably linked".',
+            bandNote: '',
+            c2Upgrade: '',
             modelUsed: 'gemini-4-live',
             isAiPowered: true
           });
         }
+
+        // Text-model examiner turn via the verified model chain.
+        const genOutcome = await generateContentWithFallback({
+          apiKey,
+          contents: `You are ${examinerPersona} in a live IELTS Speaking Part ${part} session.
+Candidate just said: "${transcriptInput}"
+Return JSON:
+{
+  "examinerReply": "Your natural 2-3 sentence spoken examiner response + next follow-up question",
+  "bandNote": "Quick 1-sentence Band score observation on their fluency/vocabulary, based only on the candidate text above",
+  "c2Upgrade": "A Band 9 rephrasing of one key idea from the candidate's response"
+}`,
+          config: { responseMimeType: 'application/json' },
+          timeoutMs: 20_000,
+          taskLabel: 'ai_live_voice_reply'
+        });
+
+        if (!isGeminiFailure(genOutcome)) {
+          let examinerReply = '';
+          let bandNote = '';
+          let c2Upgrade = '';
+          try {
+            const parsed = JSON.parse(genOutcome.text);
+            examinerReply = typeof parsed.examinerReply === 'string' ? parsed.examinerReply.trim() : '';
+            bandNote = typeof parsed.bandNote === 'string' ? parsed.bandNote.trim() : '';
+            c2Upgrade = typeof parsed.c2Upgrade === 'string' ? parsed.c2Upgrade.trim() : '';
+          } catch {
+            examinerReply = '';
+          }
+          if (examinerReply) {
+            return res.json({
+              candidateTranscript: transcriptInput,
+              examinerReply,
+              audioPcmBase64: null,
+              audioSampleRate: 24000,
+              bandNote,
+              c2Upgrade,
+              modelUsed: genOutcome.modelUsed,
+              isAiPowered: true
+            });
+          }
+        }
       } catch (err: any) {
-        console.warn('[Live Voice] gemini-4-live fallback notice:', err?.message || err);
+        console.warn('[Live Voice] AI turn unavailable, using labelled local practice prompt:', err?.message || err);
       }
     }
 
-    const fallbackReplies: Record<number, string> = {
-      1: "That's a very perceptive point about your daily routine. To elevate your lexical resource to Band 8.5, try using phrases like 'strikes an ideal equilibrium'. Now, how do you think people's leisure habits in your country have evolved over the past decade?",
-      2: "Thank you for sharing that vivid personal milestone. You structured the chronology clearly—now let's explore this further: why do you think some individuals thrive under ambitious goals while others find them overwhelming?",
-      3: "That is a nuanced societal observation. Building on that argument, to what extent should governments regulate emerging technologies to protect traditional employment sectors?"
+    // Local fallback: a generic practice prompt only. It does not
+    // assess the candidate, carries no band note or C2 upgrade, and
+    // is never presented as an AI examiner.
+    const practicePrompts: Record<number, string> = {
+      1: 'Practice prompt (not an AI assessment): How do you think people\u2019s leisure habits in your country have evolved over the past decade?',
+      2: 'Practice prompt (not an AI assessment): Why do you think some individuals thrive under ambitious goals while others find them overwhelming?',
+      3: 'Practice prompt (not an AI assessment): To what extent should governments regulate emerging technologies to protect traditional employment sectors?'
     };
 
     return res.json({
       candidateTranscript: transcriptInput,
-      examinerReply: fallbackReplies[Number(part) || 1] || fallbackReplies[1],
+      examinerReply: practicePrompts[Number(part) || 1] || practicePrompts[1],
       audioPcmBase64: null,
       audioSampleRate: 24000,
-      bandNote: 'Clear articulation and coherent thematic progression observed.',
-      c2Upgrade: 'Try framing contrasts with "Notwithstanding the undeniable convenience, one must weigh the long-term ramifications."',
-      modelUsed: 'gemini-4-live',
+      bandNote: '',
+      c2Upgrade: '',
+      modelUsed: 'local-fallback',
       isAiPowered: false
     });
   } catch (error: any) {
-    console.error('[Live Voice] Handler error:', error);
-    return res.status(500).json({ error: 'Live voice session turn failed.' });
+    console.error('[Live Voice] Handler error:', error?.message || error);
+    return res.status(502).json({
+      error: 'Live voice session turn failed. No examiner response was generated.',
+      isAiPowered: false,
+      candidateTranscript: '',
+      examinerReply: '',
+      bandNote: '',
+      c2Upgrade: ''
+    });
   }
 });
 

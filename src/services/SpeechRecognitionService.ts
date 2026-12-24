@@ -15,6 +15,18 @@ import {
   mapSpeakingMicError,
   mapSpeechRecognitionError
 } from '../utils/speakingRecorder';
+import {
+  MAX_RECORDING_MS,
+  RecognitionRestartGuard,
+  TranscriptAccumulator,
+  expressivenessProxyScore,
+  loadSttLanguage,
+  micLevelFromRms,
+  micStreamConstraints,
+  recognitionResultsFromEvent,
+  resumeAudioContext,
+  type SttLanguage
+} from '../utils/micCapture';
 
 export interface SpeechRecognitionCallbacks {
   onInterimResult?: (transcript: string) => void;
@@ -67,7 +79,10 @@ export class SpeechRecognitionService {
   // must be released, never overwrite the newer session's stream.
   private sessionGeneration: number = 0;
   private fatalRecognitionError: boolean = false;
-  private consecutiveRestarts: number = 0;
+  private readonly restartGuard = new RecognitionRestartGuard();
+  private readonly accumulator = new TranscriptAccumulator();
+  private durationCapTimer: ReturnType<typeof setTimeout> | null = null;
+  private sttLanguage: SttLanguage = 'en-GB';
 
   constructor() {
     this.checkSupport();
@@ -136,13 +151,7 @@ export class SpeechRecognitionService {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
-      });
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
 
       if (this.isManuallyStopped || generation !== this.sessionGeneration) {
         stream.getTracks().forEach((t) => t.stop());
@@ -165,6 +174,13 @@ export class SpeechRecognitionService {
             );
           };
           recorder.start(250);
+          if (this.durationCapTimer) clearTimeout(this.durationCapTimer);
+          this.durationCapTimer = setTimeout(() => {
+            this.durationCapTimer = null;
+            if (generation === this.sessionGeneration && !this.isManuallyStopped) {
+              this.stopListening(true);
+            }
+          }, MAX_RECORDING_MS);
         } else {
           this.captureFailed = true;
           this.notifyRecordingError(
@@ -179,6 +195,7 @@ export class SpeechRecognitionService {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       const ctx: AudioContext = new AudioCtx();
       this.audioContext = ctx;
+      await resumeAudioContext(ctx);
 
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
@@ -202,7 +219,7 @@ export class SpeechRecognitionService {
           sumSquares += timeData[i] * timeData[i];
         }
         const rms = Math.sqrt(sumSquares / timeData.length);
-        const volumeRms = Math.min(100, Math.round(rms * 360));
+        const volumeRms = micLevelFromRms(rms);
 
         // Track sudden energy drop-offs mid-utterance
         if (volumeRms >= 28) {
@@ -250,14 +267,10 @@ export class SpeechRecognitionService {
           pitchVarianceHz = Math.round(Math.sqrt(variance));
         }
 
-        // Optimal Sprint intonation variance is ~22-55 Hz std dev; remain null until enough voiced frames exist
+        // Variation proxy only, never floored: monotone delivery scores
+        // near zero; null until enough voiced frames exist.
         const expressivenessScore: number | null =
-          pitchVarianceHz === null
-            ? null
-            : Math.min(
-                98,
-                Math.max(42, Math.round(50 + Math.min(48, pitchVarianceHz * 1.15)))
-              );
+          expressivenessProxyScore(pitchVarianceHz);
 
         this.hasMeasuredAcousticSample = true;
         this.lastAcousticTelemetry = {
@@ -299,6 +312,10 @@ export class SpeechRecognitionService {
   }
 
   private stopAcousticTelemetry(): void {
+    if (this.durationCapTimer) {
+      clearTimeout(this.durationCapTimer);
+      this.durationCapTimer = null;
+    }
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
       const recorder = this.mediaRecorder;
       // Capture by value: a restart before onstop must not contaminate
@@ -392,7 +409,10 @@ export class SpeechRecognitionService {
     return { ...this.lastAcousticTelemetry };
   }
 
-  public startListening(callbacks: SpeechRecognitionCallbacks): boolean {
+  public startListening(
+    callbacks: SpeechRecognitionCallbacks,
+    opts?: { language?: SttLanguage }
+  ): boolean {
     if (!this.checkSupport()) {
       callbacks.onError?.(
         'Speech recognition is not supported in this browser. Try Chrome or Edge to answer aloud — typed text is not scored as Speaking.'
@@ -404,7 +424,9 @@ export class SpeechRecognitionService {
     this.callbacks = callbacks;
     this.isManuallyStopped = false;
     this.fatalRecognitionError = false;
-    this.consecutiveRestarts = 0;
+    this.restartGuard.reset();
+    this.accumulator.reset();
+    this.sttLanguage = opts?.language ?? loadSttLanguage();
     const generation = ++this.sessionGeneration;
     // No stale evidence may survive into this session (see above).
     this.recordedChunks = [];
@@ -426,7 +448,7 @@ export class SpeechRecognitionService {
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.lang = 'en-GB'; // Standard Sprint English recognition
+      recognition.lang = this.sttLanguage; // en-GB IELTS, or bn-BD Bangla/Banglish practice
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
@@ -435,26 +457,19 @@ export class SpeechRecognitionService {
       };
 
       recognition.onresult = (event: any) => {
-        let interim = '';
-        let finalSegment = '';
-
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          const item = event.results[i];
-          if (item.isFinal) {
-            finalSegment += item[0].transcript + ' ';
-          } else {
-            interim += item[0].transcript;
-          }
+        if (generation !== this.sessionGeneration) return;
+        // Accumulator commits finals across Chrome restarts — a fresh
+        // session's result list must never wipe earlier speech.
+        const { finalText, fullText } = this.accumulator.ingest(
+          recognitionResultsFromEvent(event)
+        );
+        this.restartGuard.noteResult();
+        if (finalText !== this.currentTranscript) {
+          this.currentTranscript = finalText;
+          this.callbacks.onFinalResult?.(finalText);
         }
-
-        this.consecutiveRestarts = 0;
-        if (finalSegment) {
-          this.currentTranscript += finalSegment;
-          this.callbacks.onFinalResult?.(this.currentTranscript.trim());
-        }
-
-        this.interimTranscript = interim;
-        this.callbacks.onInterimResult?.((this.currentTranscript + ' ' + interim).trim());
+        this.interimTranscript = fullText.slice(finalText.length).trim();
+        this.callbacks.onInterimResult?.(fullText);
 
         // Refresh candidate silence detector
         this.resetSilenceTimer();
@@ -467,6 +482,7 @@ export class SpeechRecognitionService {
         if (info.fatal) {
           // Denied/no-device must not auto-restart into an error loop.
           this.fatalRecognitionError = true;
+          this.restartGuard.markFatal();
         }
         if (!info.message) return;
         this.callbacks.onError?.(info.message);
@@ -475,28 +491,43 @@ export class SpeechRecognitionService {
 
       recognition.onend = () => {
         this.isListening = false;
-        // If not manually stopped, auto-restart to prevent browser timeout
-        // disconnects — but never after a fatal error (denied/no device)
-        // and never in an unbounded immediate-restart loop.
-        if (
-          !this.isManuallyStopped &&
-          !this.fatalRecognitionError &&
-          this.consecutiveRestarts < 10
-        ) {
-          this.consecutiveRestarts += 1;
-          try {
-            recognition.start();
-            this.isListening = true;
-            this.callbacks.onStatusChange?.('listening');
-          } catch {
-            this.callbacks.onStatusChange?.('stopped');
-          }
-        } else {
-          if (!this.isManuallyStopped && this.consecutiveRestarts >= 10) {
+        if (generation !== this.sessionGeneration) return;
+        // Commit this session's finals before any restart so the next
+        // session's fresh result list cannot wipe them.
+        this.accumulator.commitSession();
+        this.currentTranscript = this.accumulator.finalText();
+        this.interimTranscript = '';
+        if (this.isManuallyStopped || this.fatalRecognitionError) {
+          this.callbacks.onStatusChange?.('stopped');
+          return;
+        }
+        // Bounded restart with exponential backoff — never an immediate
+        // or unbounded loop when recognition keeps ending.
+        const scheduled = this.restartGuard.scheduleRestart(
+          () => {
+            if (
+              this.isManuallyStopped ||
+              this.fatalRecognitionError ||
+              generation !== this.sessionGeneration
+            ) {
+              return;
+            }
+            try {
+              recognition.start();
+              this.isListening = true;
+              this.callbacks.onStatusChange?.('listening');
+            } catch {
+              this.callbacks.onStatusChange?.('stopped');
+            }
+          },
+          () => {
             this.callbacks.onError?.(
               'Speech recognition keeps disconnecting. Check your microphone and connection, then try again.'
             );
+            this.callbacks.onStatusChange?.('stopped');
           }
+        );
+        if (!scheduled && !this.restartGuard.exhausted) {
           this.callbacks.onStatusChange?.('stopped');
         }
       };
@@ -513,6 +544,7 @@ export class SpeechRecognitionService {
 
   public stopListening(preserveTranscript: boolean = false): string {
     this.isManuallyStopped = true;
+    this.restartGuard.cancelPending();
     this.sessionGeneration += 1;
     this.stopAcousticTelemetry();
     if (this.silenceTimer) {
@@ -530,16 +562,23 @@ export class SpeechRecognitionService {
     this.isListening = false;
     this.callbacks.onStatusChange?.('stopped');
 
-    const result = (this.currentTranscript + ' ' + this.interimTranscript).trim();
+    const result = this.accumulator.fullText() ||
+      (this.currentTranscript + ' ' + this.interimTranscript).trim();
     if (!preserveTranscript) {
       this.currentTranscript = '';
       this.interimTranscript = '';
+      this.accumulator.reset();
     }
     return result;
   }
 
   public getTranscript(): string {
-    return (this.currentTranscript + ' ' + this.interimTranscript).trim();
+    return this.accumulator.fullText() ||
+      (this.currentTranscript + ' ' + this.interimTranscript).trim();
+  }
+
+  public getSttLanguage(): SttLanguage {
+    return this.sttLanguage;
   }
 
   public getElapsedTimeSec(): number {

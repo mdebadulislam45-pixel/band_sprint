@@ -8,7 +8,8 @@ import {
   XCircle,
   Sparkles,
 } from 'lucide-react';
-import { stopSpeech } from '../../utils/britishVoice';
+import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { getPreferredVoiceGender } from '../../config/voiceConfig';
 import { soundManager } from '../../utils/audioEffects';
 
 interface AccentTrainerItem {
@@ -25,6 +26,9 @@ interface AccentTrainerItem {
     tip: string;
     rate: number;
     pitch: number;
+    /** Studio TTS persona (Edge locale voice primary); Scottish = approximation. */
+    speakerId: { male: string; female: string };
+    voiceNote: string;
   }>;
 }
 
@@ -37,10 +41,10 @@ const ACCENT_CONTRASTS: AccentTrainerItem[] = [
     noteEn: 'Listening Section 1–2 trap: rhoticity and medial "t" flapping shift dramatically across accents.',
     noteBn: 'লিসেনিংয়ে British "t" স্পষ্ট থাকে, কিন্তু Canadian/Australian-এ দ্রুত "d"-এর মতো শোনায়।',
     variants: [
-      { accent: 'British', lang: 'en-GB', ipaHint: '/ˈwɔːtə/', tip: 'Non-rhotic ending; crisp "t"', rate: 0.94, pitch: 0.98 },
-      { accent: 'Australian', lang: 'en-AU', ipaHint: '/ˈwoːɾə/', tip: 'Rounded vowel; soft tapped "t"', rate: 0.95, pitch: 1.02 },
-      { accent: 'Canadian', lang: 'en-CA', ipaHint: '/ˈwɑːɾɚ/', tip: 'Flapped "t"; clear trailing "r"', rate: 0.95, pitch: 1.0 },
-      { accent: 'Scottish', lang: 'en-GB', ipaHint: '/ˈwɔtər/', tip: 'Short vowel; lightly rolled final "r"', rate: 0.9, pitch: 0.95 },
+      { accent: 'British', lang: 'en-GB', ipaHint: '/ˈwɔːtə/', tip: 'Non-rhotic ending; crisp "t"', rate: 0.94, pitch: 0.98, speakerId: { male: 'speaker_04', female: 'speaker_05' }, voiceNote: 'Studio voice: en-GB Ryan/Sonia (Edge)' },
+      { accent: 'Australian', lang: 'en-AU', ipaHint: '/ˈwoːɾə/', tip: 'Rounded vowel; soft tapped "t"', rate: 0.95, pitch: 1.02, speakerId: { male: 'speaker_06', female: 'speaker_07' }, voiceNote: 'Studio voice: en-AU William/Natasha (Edge)' },
+      { accent: 'Canadian', lang: 'en-CA', ipaHint: '/ˈwɑːɾɚ/', tip: 'Flapped "t"; clear trailing "r"', rate: 0.95, pitch: 1.0, speakerId: { male: 'speaker_11', female: 'speaker_12' }, voiceNote: 'Studio voice: en-CA Liam/Clara (Edge)' },
+      { accent: 'Scottish', lang: 'en-GB', ipaHint: '/ˈwɔtər/', tip: 'Short vowel; lightly rolled final "r"', rate: 0.9, pitch: 0.95, speakerId: { male: 'speaker_uk_scottish_m', female: 'speaker_uk_scottish_f' }, voiceNote: 'Approximation: Irish en-IE Connor/Emily voice, same base voice as the Irish personas - not a Scottish voice' },
     ],
   },
   {
@@ -51,10 +55,10 @@ const ACCENT_CONTRASTS: AccentTrainerItem[] = [
     noteEn: 'British/Australian often open with "sh-", whereas Canadian uses "sk-".',
     noteBn: 'British-এ "শেডিউল", কিন্তু Canadian-এ "স্কেডিউল" উচ্চারিত হয় — দুটিই IELTS-এ আসে।',
     variants: [
-      { accent: 'British', lang: 'en-GB', ipaHint: '/ˈʃedjuːl/', tip: 'Starts with "sh-" sound', rate: 0.92, pitch: 0.98 },
-      { accent: 'Australian', lang: 'en-AU', ipaHint: '/ˈʃedʒuːl/', tip: 'Soft "sh-" opening, clear "-dju"', rate: 0.94, pitch: 1.02 },
-      { accent: 'Canadian', lang: 'en-CA', ipaHint: '/ˈskedʒuːl/', tip: 'Hard "sk-" opening', rate: 0.95, pitch: 1.0 },
-      { accent: 'Scottish', lang: 'en-GB', ipaHint: '/ˈʃɛdjuːl/', tip: 'Crisp "sh-" and tight "e" vowel', rate: 0.89, pitch: 0.94 },
+      { accent: 'British', lang: 'en-GB', ipaHint: '/ˈʃedjuːl/', tip: 'Starts with "sh-" sound', rate: 0.92, pitch: 0.98, speakerId: { male: 'speaker_04', female: 'speaker_05' }, voiceNote: 'Studio voice: en-GB Ryan/Sonia (Edge)' },
+      { accent: 'Australian', lang: 'en-AU', ipaHint: '/ˈʃedʒuːl/', tip: 'Soft "sh-" opening, clear "-dju"', rate: 0.94, pitch: 1.02, speakerId: { male: 'speaker_06', female: 'speaker_07' }, voiceNote: 'Studio voice: en-AU William/Natasha (Edge)' },
+      { accent: 'Canadian', lang: 'en-CA', ipaHint: '/ˈskedʒuːl/', tip: 'Hard "sk-" opening', rate: 0.95, pitch: 1.0, speakerId: { male: 'speaker_11', female: 'speaker_12' }, voiceNote: 'Studio voice: en-CA Liam/Clara (Edge)' },
+      { accent: 'Scottish', lang: 'en-GB', ipaHint: '/ˈʃɛdjuːl/', tip: 'Crisp "sh-" and tight "e" vowel', rate: 0.89, pitch: 0.94, speakerId: { male: 'speaker_uk_scottish_m', female: 'speaker_uk_scottish_f' }, voiceNote: 'Approximation: Irish en-IE Connor/Emily voice, same base voice as the Irish personas - not a Scottish voice' },
     ],
   },
   {
@@ -65,10 +69,10 @@ const ACCENT_CONTRASTS: AccentTrainerItem[] = [
     noteEn: 'Word stress shifts between syllable 2 (UK/AU) and syllable 1 (Canadian).',
     noteBn: 'UK-এ দ্বিতীয় সিলেবলে জোর (/ləˈbɒrətri/), কিন্তু Canada-তে প্রথম সিলেবলে জোর।',
     variants: [
-      { accent: 'British', lang: 'en-GB', ipaHint: '/ləˈbɒrətri/', tip: 'Stress on 2nd syllable; 4 syllables', rate: 0.9, pitch: 0.98 },
-      { accent: 'Australian', lang: 'en-AU', ipaHint: '/ləˈbɔrətri/', tip: 'Compact ending "-tri"', rate: 0.93, pitch: 1.02 },
-      { accent: 'Canadian', lang: 'en-CA', ipaHint: '/ˈlæbrətɔːri/', tip: 'Stress on 1st syllable; clear "-tory"', rate: 0.92, pitch: 1.0 },
-      { accent: 'Scottish', lang: 'en-GB', ipaHint: '/ləˈbɔrətərɪ/', tip: 'Distinct rolled "r" sound', rate: 0.88, pitch: 0.95 },
+      { accent: 'British', lang: 'en-GB', ipaHint: '/ləˈbɒrətri/', tip: 'Stress on 2nd syllable; 4 syllables', rate: 0.9, pitch: 0.98, speakerId: { male: 'speaker_04', female: 'speaker_05' }, voiceNote: 'Studio voice: en-GB Ryan/Sonia (Edge)' },
+      { accent: 'Australian', lang: 'en-AU', ipaHint: '/ləˈbɔrətri/', tip: 'Compact ending "-tri"', rate: 0.93, pitch: 1.02, speakerId: { male: 'speaker_06', female: 'speaker_07' }, voiceNote: 'Studio voice: en-AU William/Natasha (Edge)' },
+      { accent: 'Canadian', lang: 'en-CA', ipaHint: '/ˈlæbrətɔːri/', tip: 'Stress on 1st syllable; clear "-tory"', rate: 0.92, pitch: 1.0, speakerId: { male: 'speaker_11', female: 'speaker_12' }, voiceNote: 'Studio voice: en-CA Liam/Clara (Edge)' },
+      { accent: 'Scottish', lang: 'en-GB', ipaHint: '/ləˈbɔrətərɪ/', tip: 'Distinct rolled "r" sound', rate: 0.88, pitch: 0.95, speakerId: { male: 'speaker_uk_scottish_m', female: 'speaker_uk_scottish_f' }, voiceNote: 'Approximation: Irish en-IE Connor/Emily voice, same base voice as the Irish personas - not a Scottish voice' },
     ],
   },
   {
@@ -79,10 +83,10 @@ const ACCENT_CONTRASTS: AccentTrainerItem[] = [
     noteEn: 'Notice the dramatic stress jump between UK (/ədˈvɜːtɪsmənt/) and CA (/ˌædvərˈtaɪzmənt/).',
     noteBn: 'British-এ "অ্যাড-ভার-টিজ-মেন্ট" এবং Canadian-এ "অ্যাড-ভার-টাইজ-মেন্ট" শোনায়।',
     variants: [
-      { accent: 'British', lang: 'en-GB', ipaHint: '/ədˈvɜːtɪsmənt/', tip: 'Stress on "-VER-", weak "-tis-"', rate: 0.9, pitch: 0.98 },
-      { accent: 'Australian', lang: 'en-AU', ipaHint: '/ədˈvɜːtɪsmənt/', tip: 'Non-rhotic, relaxed ending', rate: 0.92, pitch: 1.02 },
-      { accent: 'Canadian', lang: 'en-CA', ipaHint: '/ˌædvərˈtaɪzmənt/', tip: 'Strong "-TIZE-" vowel', rate: 0.93, pitch: 1.0 },
-      { accent: 'Scottish', lang: 'en-GB', ipaHint: '/ədˈvɛrtɪsmənt/', tip: 'Pronounced "r" in "-ver-"', rate: 0.88, pitch: 0.94 },
+      { accent: 'British', lang: 'en-GB', ipaHint: '/ədˈvɜːtɪsmənt/', tip: 'Stress on "-VER-", weak "-tis-"', rate: 0.9, pitch: 0.98, speakerId: { male: 'speaker_04', female: 'speaker_05' }, voiceNote: 'Studio voice: en-GB Ryan/Sonia (Edge)' },
+      { accent: 'Australian', lang: 'en-AU', ipaHint: '/ədˈvɜːtɪsmənt/', tip: 'Non-rhotic, relaxed ending', rate: 0.92, pitch: 1.02, speakerId: { male: 'speaker_06', female: 'speaker_07' }, voiceNote: 'Studio voice: en-AU William/Natasha (Edge)' },
+      { accent: 'Canadian', lang: 'en-CA', ipaHint: '/ˌædvərˈtaɪzmənt/', tip: 'Strong "-TIZE-" vowel', rate: 0.93, pitch: 1.0, speakerId: { male: 'speaker_11', female: 'speaker_12' }, voiceNote: 'Studio voice: en-CA Liam/Clara (Edge)' },
+      { accent: 'Scottish', lang: 'en-GB', ipaHint: '/ədˈvɛrtɪsmənt/', tip: 'Pronounced "r" in "-ver-"', rate: 0.88, pitch: 0.94, speakerId: { male: 'speaker_uk_scottish_m', female: 'speaker_uk_scottish_f' }, voiceNote: 'Approximation: Irish en-IE Connor/Emily voice, same base voice as the Irish personas - not a Scottish voice' },
     ],
   },
 ];
@@ -105,41 +109,32 @@ export const ListeningAccentTrainer: React.FC<ListeningAccentTrainerProps> = ({
     const key = `${item.id}_${variant.accent}_${speakSentence ? 's' : 'w'}`;
     if (playingKey === key) {
       stopSpeech();
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
       setPlayingKey(null);
       return;
     }
 
     stopSpeech();
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      onShowToast?.('Speech synthesis is not supported in this browser.');
-      return;
-    }
-
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(speakSentence ? item.dictationLine : item.word);
-      utter.lang = variant.lang;
-      utter.rate = variant.rate;
-      utter.pitch = variant.pitch;
-
-      const voices = window.speechSynthesis.getVoices();
-      const exact = voices.find((v) => v.lang.toLowerCase() === variant.lang.toLowerCase());
-      const prefix = voices.find((v) =>
-        v.lang.toLowerCase().startsWith(variant.lang.split('-')[0].toLowerCase())
-      );
-      if (exact) utter.voice = exact;
-      else if (prefix) utter.voice = prefix;
-
-      utter.onend = () => setPlayingKey((cur) => (cur === key ? null : cur));
-      utter.onerror = () => setPlayingKey((cur) => (cur === key ? null : cur));
-      setPlayingKey(key);
-      window.speechSynthesis.speak(utter);
-    } catch {
-      setPlayingKey(null);
-    }
+    // Studio TTS personas (Edge locale voice primary, labelled Gemini/
+    // Translate fallback) instead of an arbitrary device voice whose accent
+    // label was fictional - the old Scottish card played the same en-GB
+    // device voice as the British card. The requested rate is passed through
+    // and applied; pitch is the studio persona's own (the variant pitch only
+    // reaches the device-voice fallback).
+    const gender = getPreferredVoiceGender();
+    setPlayingKey(key);
+    speakBritish(speakSentence ? item.dictationLine : item.word, {
+      speakerId: variant.speakerId[gender],
+      gender,
+      accent: variant.accent === 'Scottish' ? 'Irish' : variant.accent,
+      rate: variant.rate,
+      pitch: variant.pitch,
+      deliveryProfile: 'pronunciation_model',
+      onEnd: () => setPlayingKey((cur) => (cur === key ? null : cur)),
+      onError: () => {
+        setPlayingKey((cur) => (cur === key ? null : cur));
+        onShowToast?.('Studio audio unavailable right now - please try again.');
+      },
+    });
   };
 
   const handleCheckDictation = (e: React.FormEvent) => {
@@ -173,6 +168,8 @@ export const ListeningAccentTrainer: React.FC<ListeningAccentTrainerProps> = ({
           </h3>
           <p className="text-xs text-[#566664] dark:text-slate-400">
             Play all four accents side-by-side, shadow the vowel shift, and verify with a quick blind dictation.
+            Audio uses studio computer voices (Edge locale voices first). Scottish is an approximation
+            spoken by the Irish voice - there is no dedicated Scottish voice - so use its IPA note as the target.
           </p>
         </div>
 
@@ -231,7 +228,7 @@ export const ListeningAccentTrainer: React.FC<ListeningAccentTrainerProps> = ({
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#0E1F1E] dark:text-white">
-                    {v.accent}
+                    {v.accent === 'Scottish' ? 'Scottish (approx.)' : v.accent}
                   </span>
                   <span className="text-[10px] font-mono text-[#566664] dark:text-slate-400">
                     {v.lang}
@@ -242,6 +239,9 @@ export const ListeningAccentTrainer: React.FC<ListeningAccentTrainerProps> = ({
                 </div>
                 <p className="text-[11px] text-[#566664] dark:text-slate-400 leading-snug">
                   {v.tip}
+                </p>
+                <p className="text-[10px] text-[#566664] dark:text-slate-500 leading-snug">
+                  {v.voiceNote}
                 </p>
               </div>
 

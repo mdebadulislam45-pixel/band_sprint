@@ -344,7 +344,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
                     height={28}
                     barCount={20}
                     showLabel={true}
-                    label={audioPlaybackState.isLoading ? 'Processing Pronunciation...' : 'British RP Voice'}
+                    label={audioPlaybackState.isLoading ? 'Processing Pronunciation...' : audioPlaybackState.activeVoiceLabel || 'Device voice'}
                   />
                 </div>
               )}
@@ -410,7 +410,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
                     height={26}
                     barCount={18}
                     showLabel={true}
-                    label={audioPlaybackState.isLoading ? 'Buffering Example...' : 'Sample Speech Output'}
+                    label={audioPlaybackState.isLoading ? 'Buffering Example...' : audioPlaybackState.activeVoiceLabel || 'Device voice'}
                   />
                 </div>
               )}

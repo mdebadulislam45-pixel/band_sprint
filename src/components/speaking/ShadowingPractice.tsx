@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { RecognitionRestartGuard, TranscriptAccumulator, loadSttLanguage, recognitionResultsFromEvent } from '../../utils/micCapture';
+import { micStreamConstraints } from '../../utils/micCapture';
 import {
   Volume2,
   Mic,
@@ -629,7 +631,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
     } else {
       let stream: MediaStream | null = null;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
         mediaStreamRef.current = stream;
         audioChunksRef.current = [];
         const chunks = audioChunksRef.current;
@@ -687,24 +689,20 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
         recognitionRef.current = recognition;
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = 'en-GB';
-
-        let fullSpoken = '';
+        recognition.lang = loadSttLanguage();
+        const accumulator = new TranscriptAccumulator();
+        const restartGuard = new RecognitionRestartGuard();
 
         recognition.onresult = (e: any) => {
-          let interim = '';
           for (let i = e.resultIndex; i < e.results.length; i++) {
-            const piece = e.results[i][0].transcript;
             if (typeof e.results[i][0].confidence === 'number' && e.results[i][0].confidence > 0) {
               recognitionConfidenceRef.current.push(e.results[i][0].confidence);
             }
-            if (e.results[i].isFinal) {
-              fullSpoken += ' ' + piece;
-            } else {
-              interim += piece;
-            }
           }
-          const currentText = (fullSpoken + ' ' + interim).trim();
+          const { fullText: currentText } = accumulator.ingest(
+            recognitionResultsFromEvent(e)
+          );
+          restartGuard.noteResult();
           transcriptRef.current = currentText;
           setTranscript(currentText);
 
@@ -720,9 +718,19 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
           recognitionErrorRef.current = e?.error || 'speech_recognition_error';
           const info = mapSpeechRecognitionError(e?.error);
           if (info.message) onShowToast(info.message);
+          if (info.fatal) restartGuard.markFatal();
         };
 
-        recognition.onend = () => {};
+        recognition.onend = () => {
+          accumulator.commitSession();
+          if (isRecordingRef.current && recognitionRef.current === recognition) {
+            restartGuard.scheduleRestart(() => {
+              if (isRecordingRef.current && recognitionRef.current === recognition) {
+                try { recognition.start(); } catch {}
+              }
+            });
+          }
+        };
         recognition.start();
       } catch (err: any) {
         recognitionErrorRef.current = err?.message || 'speech_recognition_unavailable';
@@ -748,13 +756,14 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
     setActiveWordIndex(null);
     if (!isRecordingRef.current && !isRecording) return;
 
-    soundManager.playBeep(650, 0.05);
     isRecordingRef.current = false;
     setIsRecording(false);
 
     if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
       try {
-        recognitionRef.current.stop();
+        rec.stop();
       } catch {}
     }
 

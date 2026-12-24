@@ -1011,7 +1011,7 @@ export const SPEAKER_EDGE_VOICE_MAP: Record<string, string> = {
   speaker_03: 'en-GB-ThomasNeural',
   speaker_04: 'en-GB-RyanNeural',
   speaker_05: 'en-GB-SoniaNeural',
-  speaker_06: 'en-AU-WilliamMultilingualNeural',
+  speaker_06: 'en-AU-WilliamNeural',
   speaker_07: 'en-AU-NatashaNeural',
   speaker_08: 'en-ZA-LukeNeural',
   speaker_09: 'en-US-ChristopherNeural',
@@ -1026,11 +1026,11 @@ export const SPEAKER_EDGE_VOICE_MAP: Record<string, string> = {
 };
 
 /**
- * Assigns guaranteed-distinct British-first speaker profiles across a Listening section/part:
- * - Part 1 (Everyday conversation): 2 distinct speakers with 100% disjoint neural voices
- * - Part 2 (Social monologue): Consistent single-speaker delivery per monologue scenario
- * - Part 3 (Academic discussion): 2 to 4 distinct speakers with 100% disjoint neural voices
- * - Part 4 (Academic monologue): Consistent single-speaker academic lecturer delivery (en-GB-RyanNeural)
+ * Assigns British-first speaker profiles across a Listening section/part,
+ * preferring distinct base voices where the roster allows. Note some personas
+ * share one Edge base voice (e.g. speaker_01/speaker_03 both ThomasNeural);
+ * that sharing is disclosed via voiceDisclosure, not hidden.
+ * - Part 4 (Academic monologue): Consistent single-speaker delivery (en-GB-RyanNeural)
  */
 export function assignSectionDialogueSpeakers(
   rawLines: Array<{

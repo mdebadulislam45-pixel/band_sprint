@@ -1,4 +1,5 @@
 import { AcousticTelemetry } from '../types/speakingTypes';
+import { expressivenessProxyScore, micLevelFromRms, resumeAudioContext } from './micCapture';
 
 export interface LiveAcousticSnapshot {
   acousticMetrics?: AcousticTelemetry;
@@ -24,7 +25,10 @@ export interface SpeakingAcousticMonitor {
  * above the speech noise floor are detected. Returns empty telemetry when
  * silent or unsupported (never fabricates hardcoded clarity/expressiveness defaults).
  */
-export function startSpeakingAcousticMonitor(stream: MediaStream): SpeakingAcousticMonitor {
+export function startSpeakingAcousticMonitor(
+  stream: MediaStream,
+  opts?: { onLevel?: (levelRms100: number) => void }
+): SpeakingAcousticMonitor {
   let closed = false;
   let audioCtx: AudioContext | null = null;
   let analyser: AnalyserNode | null = null;
@@ -50,6 +54,8 @@ export function startSpeakingAcousticMonitor(stream: MediaStream): SpeakingAcous
         : undefined;
     if (Ctx && stream.getAudioTracks().length > 0) {
       audioCtx = new Ctx();
+      // iOS Safari creates AudioContexts suspended until resumed in a gesture.
+      void resumeAudioContext(audioCtx);
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.5;
@@ -69,6 +75,7 @@ export function startSpeakingAcousticMonitor(stream: MediaStream): SpeakingAcous
           sumSq += timeBuf[i] * timeBuf[i];
         }
         const rms = Math.sqrt(sumSq / timeBuf.length);
+        opts?.onLevel?.(micLevelFromRms(rms));
         const isActive = rms >= VOICE_RMS_THRESHOLD;
 
         if (isActive) {
@@ -116,6 +123,7 @@ export function startSpeakingAcousticMonitor(stream: MediaStream): SpeakingAcous
     stop: (): LiveAcousticSnapshot => {
       if (!closed) {
         closed = true;
+        opts?.onLevel?.(0);
         if (intervalId !== null) {
           window.clearInterval(intervalId);
           intervalId = null;
@@ -153,16 +161,16 @@ export function startSpeakingAcousticMonitor(stream: MediaStream): SpeakingAcous
         pitchVarianceHz = Math.round(Math.sqrt(variance));
       }
 
-      // Spectral-centroid variation proxy only — not a pronunciation measure.
-      const expressivenessScore =
-        pitchVarianceHz !== null
-          ? Math.max(25, Math.min(96, Math.round(45 + pitchVarianceHz / 9)))
-          : null;
+      // Spectral-centroid variation proxy only — not a pronunciation
+      // measure, and never floored: flat delivery scores near zero.
+      const expressivenessScore = expressivenessProxyScore(
+        pitchVarianceHz !== null ? pitchVarianceHz / 9 : null
+      );
 
       // Mic level / clarity estimate: volume steadiness from live vocal frames only.
       // Louder/steadier mic input raises it; it says nothing about how
       // intelligible or well-pronounced the speech was.
-      const volumeStability = Math.max(50, Math.min(96, Math.round(58 + avgVolume * 0.65 - energyDropOffs * 1.4)));
+      const volumeStability = Math.max(0, Math.min(96, Math.round(avgVolume * 0.9 - energyDropOffs * 1.4)));
 
       return {
         clarityScore: volumeStability,
@@ -171,7 +179,8 @@ export function startSpeakingAcousticMonitor(stream: MediaStream): SpeakingAcous
         activeSpeechMs,
         acousticMetrics: {
           volumeRms: Math.round(avgVolume),
-          pitchHz: Math.round(meanCentroid),
+          // Spectral centroid is NOT fundamental pitch — 0 = not measured.
+          pitchHz: 0,
           pitchVarianceHz,
           expressivenessScore,
           energyDropOffs,

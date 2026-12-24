@@ -21,7 +21,7 @@ describe('Phase C4 / Prompt 11 — Listening voice honesty + audio caching', () 
         provider: 'translate-tts-fallback',
         fallbackStatus: 'degraded-translate-fallback',
       }),
-      'Practice audio uses computer voices (fallback voice), not real exam recordings.'
+      'Practice audio uses a degraded fallback computer voice, not real exam recordings.'
     );
     assert.equal(
       formatAudioVoiceLabel({
@@ -42,11 +42,11 @@ describe('Phase C4 / Prompt 11 — Listening voice honesty + audio caching', () 
 
   it('multi-speaker player reads telemetry from the exact response it plays', () => {
     const player = read('src/utils/multiSpeakerAudio.ts');
-    assert.match(player, /x-actual-voice/);
-    assert.match(player, /x-audio-provider/);
-    assert.match(player, /x-fallback-status/);
+    assert.match(player, /result\.actualVoice/);
+    assert.match(player, /result\.provider/);
+    assert.match(player, /result\.fallbackStatus/);
     assert.match(player, /onVoiceLabel/);
-    assert.match(player, /formatAudioVoiceLabel\(this\.turnTelemetryCache\.get\(streamUrl\)/);
+    assert.match(player, /formatAudioVoiceLabel\(this\.turnTelemetryCache\.get\(cacheKey\)/);
   });
 
   it('papers runner shows the honest label, not a requested persona', () => {
@@ -59,7 +59,7 @@ describe('Phase C4 / Prompt 11 — Listening voice honesty + audio caching', () 
   it('audioService prewarm reuses the telemetry fetch instead of a discarded probe', () => {
     const svc = read('src/services/audioService.ts');
     assert.doesNotMatch(svc, /fetch\(url, \{ method: 'GET' \}\)/);
-    assert.match(svc, /void this\.fetchAudioWithTelemetry\(url\)/);
+    assert.match(svc, /void this\.fetchAudioWithTelemetry\(request\)/);
     // onplay voice identity comes from confirmed telemetry only
     assert.match(svc, /activeVoiceId: confirmedTelemetry\.isConfirmed/);
   });

@@ -235,13 +235,14 @@ test('session cookie is SameSite=Lax, set on email login, token never planted fr
 
 // --- PWA / bundle contracts --------------------------------------------------
 
-test('PWA auto-updates (prompt stranded stale clients), caches mp3/TTS, manifest is honest', () => {
+test('PWA auto-updates (prompt stranded stale clients), caches mp3, TTS NetworkOnly, manifest is honest', () => {
   const vite = read('vite.config.ts');
   assert.match(vite, /registerType: 'autoUpdate'/);
   assert.match(vite, /skipWaiting: true/);
   assert.match(vite, /clientsClaim: true/);
   assert.match(vite, /listening-audio-mp3/);
-  assert.match(vite, /tts-audio-stream/);
+  assert.doesNotMatch(vite, /tts-audio-stream/);
+  assert.match(vite, /NetworkOnly/);
   assert.match(vite, /rangeRequests: true/);
   assert.match(vite, /chunkSizeWarningLimit: 500/);
   assert.ok(!vite.includes('authentic British MP3'));

@@ -1,3 +1,12 @@
+import {
+  buildVoiceDisclosure,
+  isChildVoiceName,
+  type PersonaVoiceFacts,
+  type VoiceDisclosure
+} from './voiceTruth';
+
+export { isChildVoiceName, type VoiceDisclosure };
+
 /**
  * BandSprint - Centralized Voice Configuration
  *
@@ -9,8 +18,10 @@
  * - Idioms, Phrases, Grammar & Spelling Drills
  * - Speaking Lab & Live AI Examiner Mock Tests
  *
- * Guarantees that the selected voice NEVER changes, drifts, or switches engines
- * even after running continuously for 30+ minutes.
+ * Provider order (VOICE WAVE2): Edge neural locale voices are primary for
+ * accent authenticity; Gemini voices are shared across personas and are a
+ * labelled fallback only. Personas sharing a base voice disclose it via
+ * getStudioVoiceDisclosure() instead of implying a unique recorded voice.
  */
 
 export interface ExaminerVoiceRegistryEntry {
@@ -51,7 +62,7 @@ export const EXAMINER_VOICE_REGISTRY: Record<'arthur' | 'clara', ExaminerVoiceRe
     gender: 'male',
     locale: 'en-GB',
     accent: 'British',
-    preferredCloudVoiceId: 'gemini-3.8-flash-lite-tts:Charon',
+    preferredCloudVoiceId: 'en-GB-RyanNeural',
     edgeNeuralVoiceId: 'en-GB-RyanNeural',
     preferredBrowserVoiceNames: [
       'Microsoft Ryan Online (Natural) - English (United Kingdom)',
@@ -82,7 +93,7 @@ export const EXAMINER_VOICE_REGISTRY: Record<'arthur' | 'clara', ExaminerVoiceRe
     gender: 'female',
     locale: 'en-GB',
     accent: 'British',
-    preferredCloudVoiceId: 'gemini-3.8-flash-lite-tts:Aoede',
+    preferredCloudVoiceId: 'en-GB-SoniaNeural',
     edgeNeuralVoiceId: 'en-GB-SoniaNeural',
     preferredBrowserVoiceNames: [
       'Microsoft Sonia Online (Natural) - English (United Kingdom)',
@@ -152,6 +163,7 @@ export interface CompanionVoiceProfile {
   locale: 'en-GB';
   accent: 'British';
   preferredCloudVoiceId:
+    | 'en-GB-ThomasNeural'
     | 'gemini-3.8-flash-tts:Aoede'
     | 'gemini-3.8-flash-lite-tts:Aoede'
     | 'gemini-3.8-flash-tts:Puck'
@@ -178,7 +190,7 @@ export const BARNABY_VOICE_PROFILE: CompanionVoiceProfile = {
   gender: 'male',
   locale: 'en-GB',
   accent: 'British',
-  preferredCloudVoiceId: 'gemini-3.8-flash-tts:Puck',
+  preferredCloudVoiceId: 'en-GB-ThomasNeural',
   geminiVoiceName: 'Puck',
   edgeNeuralVoiceId: 'en-GB-ThomasNeural',
   preferredBrowserVoiceNames: [
@@ -286,24 +298,237 @@ export const DEFAULT_MASTER_FEMALE_VOICE: MasterFemaleVoiceProfile = {
 const STORAGE_KEY_VOICE_CONFIG = 'ielts_sprint_master_voice_v2';
 const STORAGE_KEY_GENDER_PREF = 'ielts_sprint_preferred_voice_gender_v2';
 const STORAGE_KEY_EXAMINER_GENDER = 'ielts_selected_examiner_gender_v1';
+const STORAGE_KEY_BANGLA_GENDER_V2 = 'bandsprint_bangla_voice_gender_v2';
+const STORAGE_KEY_BANGLA_GENDER_LEGACY = 'bandsprint_bangla_voice_gender';
+const STORAGE_KEY_LISTENING_ACCENT_LEGACY = 'bandsprint_listening_accent_v1';
+
+/**
+ * VOICE WAVE3 — single source of truth for voice preference.
+ *
+ * One canonical record (`bandsprint_voice_preference_v1`) holds gender,
+ * accent, studio speaker and British regional accent. Every surface
+ * (Daily Sprint, vocab/idioms, AI tools, CD Speaking, hardware check,
+ * Bangla cues) reads through the getters below, so there is exactly one
+ * preferred gender everywhere. Legacy keys are migrated on first read
+ * (examiner gender wins over the generic gender key, which wins over the
+ * Bangla keys) and are still mirrored on write for older builds/tests,
+ * but nothing reads them once the canonical record exists.
+ */
+export const VOICE_PREFERENCE_STORAGE_KEY = 'bandsprint_voice_preference_v1';
+
+export interface VoicePreference {
+  version: 1;
+  gender: 'male' | 'female';
+  accent: OfficialIELTSAccent;
+  studioSpeakerId: string;
+  regionalAccent: BritishRegionalAccent;
+  updatedAt: number;
+}
+
+const VOICE_PREFERENCE_ACCENTS: OfficialIELTSAccent[] = [
+  'British', 'Australian', 'American', 'Canadian', 'New Zealand', 'Irish'
+];
+const VOICE_PREFERENCE_REGIONS: BritishRegionalAccent[] = [
+  'london_rp', 'northern', 'scottish', 'welsh_west'
+];
+
+function isVoiceGender(v: unknown): v is 'male' | 'female' {
+  return v === 'male' || v === 'female';
+}
+
+function listeningAccentLegacyToAccent(raw: string | null): OfficialIELTSAccent | null {
+  if (raw === 'uk') return 'British';
+  if (raw === 'au') return 'Australian';
+  if (raw === 'us') return 'American';
+  return null;
+}
+
+function accentToListeningAccentLegacy(accent: OfficialIELTSAccent): string {
+  if (accent === 'British') return 'uk';
+  if (accent === 'Australian') return 'au';
+  if (accent === 'American') return 'us';
+  return 'mixed';
+}
+
+function mirrorVoicePreferenceToLegacyKeys(pref: VoicePreference): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_GENDER_PREF, pref.gender);
+    localStorage.setItem(STORAGE_KEY_EXAMINER_GENDER, pref.gender);
+    localStorage.setItem(STORAGE_KEY_BANGLA_GENDER_V2, pref.gender);
+    localStorage.setItem(STORAGE_KEY_BANGLA_GENDER_LEGACY, pref.gender);
+    localStorage.setItem('ielts_sprint_preferred_accent_v2', pref.accent);
+    localStorage.setItem('ielts_sprint_preferred_studio_speaker_v1', pref.studioSpeakerId);
+    localStorage.setItem('ielts_speaking_british_regional_accent_v1', pref.regionalAccent);
+    localStorage.setItem(
+      STORAGE_KEY_LISTENING_ACCENT_LEGACY,
+      accentToListeningAccentLegacy(pref.accent)
+    );
+  } catch {}
+}
+
+function persistVoicePreference(pref: VoicePreference): VoicePreference {
+  try {
+    localStorage.setItem(VOICE_PREFERENCE_STORAGE_KEY, JSON.stringify(pref));
+  } catch {}
+  mirrorVoicePreferenceToLegacyKeys(pref);
+  return pref;
+}
+
+/**
+ * Reads the canonical voice preference, migrating legacy keys on first
+ * read. Safe in Node/tests where `window` may be a shim: storage access
+ * is guarded and defaults are returned when unavailable.
+ */
+export function getVoicePreference(): VoicePreference {
+  const fallback: VoicePreference = {
+    version: 1,
+    gender: 'male',
+    accent: 'British',
+    studioSpeakerId: 'speaker_04',
+    regionalAccent: 'london_rp',
+    updatedAt: 0
+  };
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return fallback;
+  }
+  try {
+    const rawCanonical = localStorage.getItem(VOICE_PREFERENCE_STORAGE_KEY);
+    if (rawCanonical) {
+      const parsed = JSON.parse(rawCanonical) as Partial<VoicePreference>;
+      const gender = isVoiceGender(parsed.gender) ? parsed.gender : fallback.gender;
+      const accent =
+        parsed.accent && VOICE_PREFERENCE_ACCENTS.includes(parsed.accent)
+          ? parsed.accent
+          : fallback.accent;
+      const regionalAccent =
+        parsed.regionalAccent && VOICE_PREFERENCE_REGIONS.includes(parsed.regionalAccent)
+          ? parsed.regionalAccent
+          : fallback.regionalAccent;
+      const persona =
+        typeof parsed.studioSpeakerId === 'string'
+          ? PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === parsed.studioSpeakerId)
+          : undefined;
+      const studioSpeakerId =
+        persona && persona.gender === gender
+          ? persona.speakerId
+          : resolveSpeakerForAccentAndGender(accent, gender);
+      return {
+        version: 1,
+        gender,
+        accent,
+        studioSpeakerId,
+        regionalAccent,
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0
+      };
+    }
+
+    // Legacy migration. Priority: examiner gender > generic gender >
+    // Bangla v2 > Bangla legacy; accent key > studio persona accent >
+    // listening-accent legacy key.
+    const legacyGender =
+      [STORAGE_KEY_EXAMINER_GENDER, STORAGE_KEY_GENDER_PREF, STORAGE_KEY_BANGLA_GENDER_V2, STORAGE_KEY_BANGLA_GENDER_LEGACY]
+        .map((k) => localStorage.getItem(k))
+        .find(isVoiceGender) || null;
+    const legacyAccentRaw = localStorage.getItem('ielts_sprint_preferred_accent_v2');
+    const legacySpeakerId = localStorage.getItem('ielts_sprint_preferred_studio_speaker_v1');
+    const legacyPersona = legacySpeakerId
+      ? PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === legacySpeakerId)
+      : undefined;
+    const legacyRegional = localStorage.getItem('ielts_speaking_british_regional_accent_v1');
+    const legacyListeningAccent = listeningAccentLegacyToAccent(
+      localStorage.getItem(STORAGE_KEY_LISTENING_ACCENT_LEGACY)
+    );
+    const hasLegacy =
+      legacyGender !== null ||
+      legacyAccentRaw !== null ||
+      legacySpeakerId !== null ||
+      legacyRegional !== null ||
+      legacyListeningAccent !== null;
+    if (!hasLegacy) return fallback;
+
+    const gender = legacyGender || fallback.gender;
+    const accent =
+      legacyAccentRaw && VOICE_PREFERENCE_ACCENTS.includes(legacyAccentRaw as OfficialIELTSAccent)
+        ? (legacyAccentRaw as OfficialIELTSAccent)
+        : (legacyPersona && legacyPersona.gender === gender ? legacyPersona.accent : undefined) ||
+          legacyListeningAccent ||
+          fallback.accent;
+    const studioSpeakerId =
+      legacyPersona && legacyPersona.gender === gender
+        ? legacyPersona.speakerId
+        : resolveSpeakerForAccentAndGender(accent, gender);
+    const regionalAccent =
+      legacyRegional && VOICE_PREFERENCE_REGIONS.includes(legacyRegional as BritishRegionalAccent)
+        ? (legacyRegional as BritishRegionalAccent)
+        : fallback.regionalAccent;
+    return persistVoicePreference({
+      version: 1,
+      gender,
+      accent,
+      studioSpeakerId,
+      regionalAccent,
+      updatedAt: Date.now()
+    });
+  } catch {
+    return fallback;
+  }
+}
+
+/** Merges a partial update into the canonical preference and mirrors legacy keys. */
+export function updateVoicePreference(partial: Partial<Omit<VoicePreference, 'version'>>): VoicePreference {
+  const current = getVoicePreference();
+  const next: VoicePreference = {
+    ...current,
+    ...partial,
+    version: 1,
+    updatedAt: Date.now()
+  };
+  const persona = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === next.studioSpeakerId);
+  if (!persona || persona.gender !== next.gender) {
+    next.studioSpeakerId = resolveSpeakerForAccentAndGender(next.accent, next.gender);
+  }
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    persistVoicePreference(next);
+  }
+  return next;
+}
+
+/** Locale for the preferred accent, for device-voice selection. */
+export function getPreferredAccentLocale(): string {
+  const accent = getVoicePreference().accent;
+  const persona = PROFESSIONAL_STUDIO_VOICES.find(
+    (v) => v.speakerId === getVoicePreference().studioSpeakerId
+  );
+  if (persona) return persona.locale;
+  switch (accent) {
+    case 'Australian': return 'en-AU';
+    case 'American': return 'en-US';
+    case 'Canadian': return 'en-CA';
+    case 'New Zealand': return 'en-NZ';
+    case 'Irish': return 'en-IE';
+    default: return 'en-GB';
+  }
+}
 
 // Locked voice instance cache so the browser NEVER switches voices mid-test
 let lockedMaleVoiceInstance: SpeechSynthesisVoice | null = null;
 let lockedMaleVoiceCount: number = 0;
 let lockedFemaleVoiceInstance: SpeechSynthesisVoice | null = null;
 let lockedFemaleVoiceCount: number = 0;
+let lockedMaleVoiceLocale: string = 'en-gb';
+let lockedFemaleVoiceLocale: string = 'en-gb';
 
 // Strict blacklist of female voice names and identifiers across browsers, mobile OS, and TTS providers
 export const FORBIDDEN_FEMALE_PATTERNS: RegExp[] = [
-  /female/i,
-  /woman/i,
-  /girl/i,
-  /lady/i,
+  /\bfemale\b/i,
+  /\bwoman\b/i,
+  /\bgirl\b/i,
+  /\blady\b/i,
   /libby/i,
   /sonia/i,
   /serena/i,
   /hazel/i,
-  /kate/i,
+  /\bkate\b/i,
   /katherine/i,
   /catherine/i,
   /victoria/i,
@@ -317,43 +542,46 @@ export const FORBIDDEN_FEMALE_PATTERNS: RegExp[] = [
   /tessa/i,
   /veena/i,
   /yuri/i,
-  /ellen/i,
-  /susan/i,
-  /ava/i,
+  /\bellen\b/i,
+  /\bsusan\b/i,
+  /\bava\b/i,
   /allison/i,
   /joana/i,
-  /alice/i,
+  /\balice\b/i,
   /cathy/i,
-  /clara/i,
-  /amy/i,
-  /jenny/i,
+  /\bclara\b/i,
+  /\bamy\b/i,
+  /\bjenny\b/i,
   /monica/i,
-  /sara/i,
+  /\bsara\b/i,
   /sarah/i,
   /nicky/i,
   /shelley/i,
   /sangeeta/i,
-  /flo/i,
+  /\bflo\b/i,
   /siri/i,
-  /aria/i,
+  /\baria\b/i,
   /natasha/i,
-  /mia/i,
+  /\bmia\b/i,
   /chloe/i,
-  /zoe/i,
-  /lucy/i,
-  /anna/i,
+  /\bzoe\b/i,
+  /\blucy\b/i,
+  /\banna\b/i,
   /olivia/i,
   /charlotte/i,
   /amelia/i,
   /sophia/i,
   /isabella/i,
-  /grace/i,
+  /\bgrace\b/i,
   /hannah/i,
-  /leah/i,
-  /lily/i,
-  /kore/i,
-  /aoede/i,
-  /zephyr/i,
+  /\bleah\b/i,
+  /\blily\b/i,
+  /\bkore\b/i,
+  /\baoede\b/i,
+  /\bzephyr\b/i,
+  /\bmaisie\b/i,
+  /\bfreya\b/i,
+  /\beleanor\b/i,
   /-gba-/i,
   /-gbc-/i,
   /-gbf-/i,
@@ -388,11 +616,11 @@ export const MALE_VOICE_PRIORITY_PATTERNS: RegExp[] = [
   /microsoft ryan/i,
   /microsoft george/i,
   /microsoft oliver/i,
-  /arthur/i,
-  /daniel/i,
-  /oliver/i,
-  /george/i,
-  /ryan/i,
+  /\barthur\b/i,
+  /\bdaniel\b/i,
+  /\boliver\b/i,
+  /\bgeorge\b/i,
+  /\bryan\b/i,
   /google uk english male/i,
   /en-gb-x-rjs/i,
   /en-gb-x-gbb/i,
@@ -401,42 +629,59 @@ export const MALE_VOICE_PRIORITY_PATTERNS: RegExp[] = [
   /-gbb-/i,
   /-gbd-/i,
   /en-gb.*male/i,
-  /david/i,
-  /brian/i,
-  /alex/i,
-  /malcolm/i,
-  /jamie/i,
-  /gordon/i,
-  /aaron/i,
-  /james/i,
-  /mark/i,
-  /william/i,
-  /thomas/i,
-  /charles/i,
-  /henry/i,
-  /edward/i,
+  /\bdavid\b/i,
+  /\bbrian\b/i,
+  /\balex\b/i,
+  /\bmalcolm\b/i,
+  /\bjamie\b/i,
+  /\bgordon\b/i,
+  /\baaron\b/i,
+  /\bjames\b/i,
+  /\bmark\b/i,
+  /\bwilliam\b/i,
+  /\bthomas\b/i,
+  /\bcharles\b/i,
+  /\bhenry\b/i,
+  /\bedward\b/i,
   /\bmale\b/i,
   /\bguy\b/i
 ];
 
 // Voices whose names signal a modern neural / studio-quality engine. These sound
 // professional; old local system voices (David, Zira, Pico, Alex) do not, even
-// though they are installed on the device. Always prefer a premium voice over a
-// local one — the speech engine already skips a dead utterance and moves on, so
-// a remote voice that drops costs one clause, not the exam.
+// though they are installed on the device. Premium is preferred only within
+// the gender-verified adult pool (see pickPremiumVoice): quality never
+// outranks gender/age truth.
 export const PREMIUM_VOICE_SIGNALS: RegExp =
   /natural|online|neural|enhanced|wavenet|studio|premium/i;
 
+/**
+ * Premium (neural/online) voices sound professional, but premium quality must
+ * never outrank gender or age truth: a premium child voice (e.g. Microsoft
+ * Maisie) or a premium opposite-gender voice must not be locked for an adult
+ * examiner persona. Callers pass a gender predicate; child voices are always
+ * excluded here as a second line of defence.
+ */
 export function pickPremiumVoice(
-  candidates: SpeechSynthesisVoice[]
+  candidates: SpeechSynthesisVoice[],
+  predicate?: (voice: SpeechSynthesisVoice) => boolean
 ): SpeechSynthesisVoice | null {
-  return candidates.find((v) => PREMIUM_VOICE_SIGNALS.test(v.name)) || null;
+  return (
+    candidates.find(
+      (v) =>
+        PREMIUM_VOICE_SIGNALS.test(v.name) &&
+        !isChildVoiceName(v.name) &&
+        (!predicate || predicate(v))
+    ) || null
+  );
 }
 
 /**
- * Checks whether a given speech synthesis voice is strictly a male voice
+ * Checks whether a given speech synthesis voice is strictly a male voice.
+ * Child voices are never adult male voices, whatever else the name contains.
  */
 export function isStrictlyMaleVoice(voice: SpeechSynthesisVoice): boolean {
+  if (isChildVoiceName(voice.name)) return false;
   const name = voice.name.toLowerCase();
   for (const pattern of FORBIDDEN_FEMALE_PATTERNS) {
     if (pattern.test(name)) return false;
@@ -447,6 +692,40 @@ export function isStrictlyMaleVoice(voice: SpeechSynthesisVoice): boolean {
   return false;
 }
 
+/** Known-female check with word-boundary gender words (female != male). */
+export function isKnownFemaleVoice(voice: SpeechSynthesisVoice): boolean {
+  if (isChildVoiceName(voice.name)) return false;
+  const name = voice.name.toLowerCase();
+  if (/\bfemale\b/.test(name)) return true;
+  return FORBIDDEN_FEMALE_PATTERNS.some((pattern) => pattern.test(name));
+}
+
+export interface DeviceVoiceSelection {
+  voice: SpeechSynthesisVoice | null;
+  pitchMultiplier: number;
+  /** True only when the voice name itself verifies the requested gender. */
+  genderVerified: boolean;
+  /** Honest label for telemetry/UI; never claims more than the name proves. */
+  disclosure: string;
+}
+
+function deviceSelection(
+  voice: SpeechSynthesisVoice | null,
+  gender: 'male' | 'female',
+  genderVerified: boolean
+): DeviceVoiceSelection {
+  return {
+    voice,
+    pitchMultiplier: 1.0,
+    genderVerified,
+    disclosure: !voice
+      ? 'No device voice available; browser default would be used.'
+      : genderVerified
+        ? `Device voice "${voice.name}" (${voice.lang}); name verifies ${gender} adult voice.`
+        : `Device voice "${voice.name}" (${voice.lang}); gender not verified from its name - closest available ${gender} fallback, not a confirmed ${gender} voice.`
+  };
+}
+
 /**
  * Resets locked voice instances (used when resetting audio system)
  */
@@ -455,130 +734,101 @@ export function resetLockedVoices(): void {
   lockedMaleVoiceCount = 0;
   lockedFemaleVoiceInstance = null;
   lockedFemaleVoiceCount = 0;
+  lockedMaleVoiceLocale = 'en-gb';
+  lockedFemaleVoiceLocale = 'en-gb';
 }
 
+function currentVoiceList(
+  voices?: SpeechSynthesisVoice[]
+): SpeechSynthesisVoice[] {
+  if (voices && voices.length > 0) return voices;
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    return window.speechSynthesis.getVoices() || [];
+  }
+  return voices || [];
+}
+
+const isUkVoice = (v: SpeechSynthesisVoice) =>
+  v.lang.toLowerCase().startsWith('en-gb') ||
+  v.lang.toLowerCase() === 'en_gb' ||
+  /british|united kingdom|great britain|\buk\b/i.test(v.name);
+
+/** Locale matcher for the preferred accent (en-GB default keeps UK name hints). */
+function localeVoiceMatcher(locale?: string): (v: SpeechSynthesisVoice) => boolean {
+  const wanted = (locale || 'en-GB').toLowerCase().replace('_', '-');
+  if (wanted === 'en-gb') return isUkVoice;
+  return (v: SpeechSynthesisVoice) =>
+    v.lang.toLowerCase().replace('_', '-') === wanted ||
+    v.lang.toLowerCase().replace('_', '-').startsWith(`${wanted}-`);
+}
+const isEnglishVoice = (v: SpeechSynthesisVoice) =>
+  v.lang.toLowerCase().startsWith('en');
+
 /**
- * Finds and LOCKS the best available British/international Male voice from the browser's list.
- * Once a verified voice is locked for the current voice list, the exact same SpeechSynthesisVoice
- * instance is returned on every subsequent call so the voice NEVER changes mid-session.
+ * Finds and LOCKS the best available adult male device voice. Premium voices
+ * are preferred only inside the gender-verified adult pool; a known female or
+ * child voice is never locked, and an unknown-gender fallback is labelled
+ * unverified instead of being presented as a confirmed male voice.
  */
 export function selectBestDeviceMaleVoice(
-  voices?: SpeechSynthesisVoice[]
-): { voice: SpeechSynthesisVoice | null; pitchMultiplier: number } {
-  let voiceList = voices;
-  if ((!voiceList || voiceList.length === 0) && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    voiceList = window.speechSynthesis.getVoices();
+  voices?: SpeechSynthesisVoice[],
+  locale?: string
+): DeviceVoiceSelection {
+  const isLocaleVoice = localeVoiceMatcher(locale);
+  const voiceList = currentVoiceList(voices);
+  if (voiceList.length === 0) {
+    return deviceSelection(lockedMaleVoiceInstance, 'male', !!lockedMaleVoiceInstance && isStrictlyMaleVoice(lockedMaleVoiceInstance));
   }
-
-  if (!voiceList || voiceList.length === 0) {
-    return { voice: lockedMaleVoiceInstance, pitchMultiplier: 1.0 };
-  }
-
-  // Return the locked voice if the browser voice list hasn't changed
-  if (lockedMaleVoiceInstance && lockedMaleVoiceCount === voiceList.length) {
+  if (lockedMaleVoiceInstance && lockedMaleVoiceCount === voiceList.length && lockedMaleVoiceLocale === (locale || 'en-GB').toLowerCase()) {
     const stillExists = voiceList.find(
       (v) => v.voiceURI === lockedMaleVoiceInstance?.voiceURI && v.name === lockedMaleVoiceInstance?.name
     );
-    if (stillExists) {
-      return { voice: stillExists, pitchMultiplier: 1.0 };
+    if (stillExists && !isChildVoiceName(stillExists.name) && !isKnownFemaleVoice(stillExists)) {
+      return deviceSelection(stillExists, 'male', isStrictlyMaleVoice(stillExists));
     }
+    resetLockedVoices();
   }
 
-  // 1. Filter out all known female voices completely
-  const nonFemaleVoices = voiceList.filter((v) => {
-    const name = v.name.toLowerCase();
-    for (const pat of FORBIDDEN_FEMALE_PATTERNS) {
-      if (pat.test(name)) return false;
-    }
-    return true;
-  });
-
-  // 2. Look for UK / British Male voices with explicit confirmed male identifiers
-  // Prefer localService voices first when available to avoid remote network voice drops
-  const ukNonFemale = nonFemaleVoices.filter(
-    (v) =>
-      v.lang.toLowerCase().startsWith('en-gb') ||
-      v.lang.toLowerCase() === 'en_gb' ||
-      /british|united kingdom|great britain|\buk\b/i.test(v.name)
+  const adult = voiceList.filter((v) => !isChildVoiceName(v.name));
+  const verifiedMale = adult.filter((v) => isStrictlyMaleVoice(v));
+  const unknownGender = adult.filter(
+    (v) => !isStrictlyMaleVoice(v) && !isKnownFemaleVoice(v)
   );
 
-  let chosen: SpeechSynthesisVoice | null = null;
+  let chosen: SpeechSynthesisVoice | null =
+    pickPremiumVoice(verifiedMale.filter(isLocaleVoice)) ||
+    pickPremiumVoice(verifiedMale.filter(isEnglishVoice));
 
-  // 2a. Premium neural voice first: a remote "Natural / Online" voice sounds like a
-  // professional recording; a local system voice sounds robotic. Take the premium
-  // one even though it is not localService.
-  chosen = pickPremiumVoice(ukNonFemale);
-
-  for (const pattern of MALE_VOICE_PRIORITY_PATTERNS) {
-    if (chosen) break;
-    const localMatch = ukNonFemale.find((v) => pattern.test(v.name) && v.localService);
-    if (localMatch) {
-      chosen = localMatch;
-      break;
-    }
-    const anyMatch = ukNonFemale.find((v) => pattern.test(v.name));
-    if (anyMatch) {
-      chosen = anyMatch;
-      break;
-    }
-  }
-
-  // 3. Look for any English voice with explicit confirmed male identifiers (prefer localService)
   if (!chosen) {
     for (const pattern of MALE_VOICE_PRIORITY_PATTERNS) {
-      const localMatch = nonFemaleVoices.find(
-        (v) => pattern.test(v.name) && v.lang.toLowerCase().startsWith('en') && v.localService
-      );
-      if (localMatch) {
-        chosen = localMatch;
-        break;
-      }
-      const anyMatch = nonFemaleVoices.find(
-        (v) => pattern.test(v.name) && v.lang.toLowerCase().startsWith('en')
-      );
-      if (anyMatch) {
-        chosen = anyMatch;
-        break;
-      }
-    }
-  }
-
-  // 4. Fallback: Take UK non-female voice (premium neural first, then local)
-  if (!chosen && ukNonFemale.length > 0) {
-    chosen =
-      pickPremiumVoice(ukNonFemale) ||
-      ukNonFemale.find((v) => v.localService) ||
-      ukNonFemale[0];
-  }
-
-  // 5. Fallback: Any English non-female voice (premium neural first, then local)
-  if (!chosen) {
-    const englishNonFemale = nonFemaleVoices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-    if (englishNonFemale.length > 0) {
       chosen =
-        pickPremiumVoice(englishNonFemale) ||
-        englishNonFemale.find((v) => v.localService) ||
-        englishNonFemale[0];
+        verifiedMale.find((v) => pattern.test(v.name) && isLocaleVoice(v) && v.localService) ||
+        verifiedMale.find((v) => pattern.test(v.name) && isLocaleVoice(v)) ||
+        verifiedMale.find((v) => pattern.test(v.name) && isEnglishVoice(v) && v.localService) ||
+        verifiedMale.find((v) => pattern.test(v.name) && isEnglishVoice(v)) ||
+        null;
+      if (chosen) break;
     }
   }
+  if (!chosen) chosen = verifiedMale.find(isEnglishVoice) || verifiedMale[0] || null;
 
-  // 6. Absolute fallback: Pick best available English voice
+  let genderVerified = !!chosen;
   if (!chosen) {
-    const anyEnglish = voiceList.filter((v) => v.lang.toLowerCase().startsWith('en'));
-    if (anyEnglish.length > 0) {
-      chosen =
-        pickPremiumVoice(anyEnglish) ||
-        anyEnglish.find((v) => v.localService) ||
-        anyEnglish[0];
-    }
+    // Unknown-gender adult voice only: known female/child voices are excluded
+    // above, and the result is disclosed as unverified.
+    const pool = unknownGender.filter(isLocaleVoice).length > 0
+      ? unknownGender.filter(isLocaleVoice)
+      : unknownGender.filter(isEnglishVoice);
+    chosen = pickPremiumVoice(pool) || pool.find((v) => v.localService) || pool[0] || null;
+    genderVerified = false;
   }
 
   if (chosen) {
     lockedMaleVoiceInstance = chosen;
     lockedMaleVoiceCount = voiceList.length;
+    lockedMaleVoiceLocale = (locale || 'en-GB').toLowerCase();
   }
-
-  return { voice: chosen, pitchMultiplier: 1.0 };
+  return deviceSelection(chosen, 'male', genderVerified);
 }
 
 // Priority list for known verified natural British female voices
@@ -587,129 +837,94 @@ export const FEMALE_BRITISH_VOICE_PATTERNS: RegExp[] = [
   /microsoft libby/i,
   /serena.*natural/i,
   /serena/i,
-  /kate/i,
+  /\bkate\b/i,
   /hazel/i,
   /martha/i,
   /charlotte/i,
-  /clara/i,
+  /\bclara\b/i,
+  /\beleanor\b/i,
+  /\bfreya\b/i,
   /google uk english female/i,
-  /alice/i,
+  /\balice\b/i,
   /victoria/i,
   /samantha/i,
   /fiona/i,
   /moira/i,
   /karen/i,
-  /en-gb.*female/i
+  /\bfemale\b/i
 ];
 
 /**
- * Finds and LOCKS the best available natural British female voice from the browser's list.
- * Strictly excludes known male voices so a browser fallback can NEVER route Dr. Clara to a male voice.
+ * Finds and LOCKS the best available adult female device voice. Premium
+ * voices are preferred only inside the gender-verified adult pool, so a
+ * premium child voice (Maisie) or male voice can never be locked for
+ * Dr. Clara; unknown-gender fallbacks are labelled unverified.
  */
 export function selectBestDeviceFemaleVoice(
-  voices?: SpeechSynthesisVoice[]
-): { voice: SpeechSynthesisVoice | null; pitchMultiplier: number } {
-  let voiceList = voices;
-  if ((!voiceList || voiceList.length === 0) && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    voiceList = window.speechSynthesis.getVoices();
+  voices?: SpeechSynthesisVoice[],
+  locale?: string
+): DeviceVoiceSelection {
+  const isLocaleVoice = localeVoiceMatcher(locale);
+  const voiceList = currentVoiceList(voices);
+  if (voiceList.length === 0) {
+    return deviceSelection(lockedFemaleVoiceInstance, 'female', !!lockedFemaleVoiceInstance && isKnownFemaleVoice(lockedFemaleVoiceInstance));
   }
-
-  if (!voiceList || voiceList.length === 0) {
-    return { voice: lockedFemaleVoiceInstance, pitchMultiplier: 1.0 };
-  }
-
-  if (lockedFemaleVoiceInstance && lockedFemaleVoiceCount === voiceList.length) {
+  if (lockedFemaleVoiceInstance && lockedFemaleVoiceCount === voiceList.length && lockedFemaleVoiceLocale === (locale || 'en-GB').toLowerCase()) {
     const stillExists = voiceList.find(
       (v) => v.voiceURI === lockedFemaleVoiceInstance?.voiceURI && v.name === lockedFemaleVoiceInstance?.name
     );
-    if (stillExists) {
-      return { voice: stillExists, pitchMultiplier: 1.0 };
+    if (stillExists && !isChildVoiceName(stillExists.name) && !isStrictlyMaleVoice(stillExists)) {
+      return deviceSelection(stillExists, 'female', isKnownFemaleVoice(stillExists));
     }
+    lockedFemaleVoiceInstance = null;
+    lockedFemaleVoiceCount = 0;
+    lockedFemaleVoiceLocale = 'en-gb';
   }
 
-  // Filter out strictly male voices so Dr. Clara never receives a male voice
-  const nonMaleVoices = voiceList.filter((v) => {
-    if (lockedMaleVoiceInstance && v.voiceURI === lockedMaleVoiceInstance.voiceURI && v.name === lockedMaleVoiceInstance.name) {
-      return false;
-    }
-    return !MALE_VOICE_PRIORITY_PATTERNS.some((pat) => pat.test(v.name));
-  });
-
-  let chosen: SpeechSynthesisVoice | null = null;
-
-  // 0. Premium neural voice first: a remote "Natural / Online" voice sounds like a
-  // professional recording; a local system voice sounds robotic. Take the premium
-  // one even though it is not localService.
-  chosen = pickPremiumVoice(
-    nonMaleVoices.filter(
-      (v) =>
-        v.lang.toLowerCase().startsWith('en-gb') || v.lang.toLowerCase() === 'en_gb'
-    )
+  const adult = voiceList.filter(
+    (v) =>
+      !isChildVoiceName(v.name) &&
+      !(
+        lockedMaleVoiceInstance &&
+        v.voiceURI === lockedMaleVoiceInstance.voiceURI &&
+        v.name === lockedMaleVoiceInstance.name
+      )
+  );
+  const verifiedFemale = adult.filter((v) => isKnownFemaleVoice(v) && !isStrictlyMaleVoice(v));
+  const unknownGender = adult.filter(
+    (v) => !isKnownFemaleVoice(v) && !isStrictlyMaleVoice(v)
   );
 
-  // 1. Look for confirmed natural British female voices
-  for (const pattern of FEMALE_BRITISH_VOICE_PATTERNS) {
-    if (chosen) break;
-    const match = nonMaleVoices.find(
-      (v) =>
-        pattern.test(v.name) &&
-        (v.lang.toLowerCase().startsWith('en-gb') ||
-          v.lang.toLowerCase() === 'en_gb' ||
-          /british|united kingdom|great britain|\buk\b/i.test(v.name))
-    );
-    if (match) {
-      chosen = match;
-      break;
+  let chosen: SpeechSynthesisVoice | null =
+    pickPremiumVoice(verifiedFemale.filter(isLocaleVoice)) ||
+    pickPremiumVoice(verifiedFemale.filter(isEnglishVoice));
+
+  if (!chosen) {
+    for (const pattern of FEMALE_BRITISH_VOICE_PATTERNS) {
+      chosen =
+        verifiedFemale.find((v) => pattern.test(v.name) && isLocaleVoice(v)) ||
+        verifiedFemale.find((v) => pattern.test(v.name) && isEnglishVoice(v)) ||
+        null;
+      if (chosen) break;
     }
   }
+  if (!chosen) chosen = verifiedFemale.find(isEnglishVoice) || verifiedFemale[0] || null;
 
-  // 2. Look for any British female voice (starts with en-gb)
+  let genderVerified = !!chosen;
   if (!chosen) {
-    const ukFemale = nonMaleVoices.filter((v) => {
-      const isUk = v.lang.toLowerCase().startsWith('en-gb') || v.lang.toLowerCase() === 'en_gb';
-      const isFemale = FORBIDDEN_FEMALE_PATTERNS.some((p) => p.test(v.name));
-      return isUk && isFemale;
-    });
-    if (ukFemale.length > 0) {
-      chosen =
-        pickPremiumVoice(ukFemale) ||
-        ukFemale.find((v) => v.localService) ||
-        ukFemale[0];
-    }
-  }
-
-  // 3. Look for any English female voice across Commonwealth/English locales
-  if (!chosen) {
-    const anyEnFemale = nonMaleVoices.filter((v) => {
-      const isEn = v.lang.toLowerCase().startsWith('en');
-      const isFemale = FORBIDDEN_FEMALE_PATTERNS.some((p) => p.test(v.name));
-      return isEn && isFemale;
-    });
-    if (anyEnFemale.length > 0) {
-      chosen =
-        pickPremiumVoice(anyEnFemale) ||
-        anyEnFemale.find((v) => v.localService) ||
-        anyEnFemale[0];
-    }
-  }
-
-  // 4. Look for any non-male en-GB voice (never selecting a male voice)
-  if (!chosen) {
-    const ukNonMale = nonMaleVoices.filter((v) => v.lang.toLowerCase().startsWith('en-gb'));
-    if (ukNonMale.length > 0) {
-      chosen =
-        pickPremiumVoice(ukNonMale) ||
-        ukNonMale.find((v) => v.localService) ||
-        ukNonMale[0];
-    }
+    const pool = unknownGender.filter(isLocaleVoice).length > 0
+      ? unknownGender.filter(isLocaleVoice)
+      : unknownGender.filter(isEnglishVoice);
+    chosen = pickPremiumVoice(pool) || pool.find((v) => v.localService) || pool[0] || null;
+    genderVerified = false;
   }
 
   if (chosen) {
     lockedFemaleVoiceInstance = chosen;
     lockedFemaleVoiceCount = voiceList.length;
+    lockedFemaleVoiceLocale = (locale || 'en-GB').toLowerCase();
   }
-
-  return { voice: chosen, pitchMultiplier: 1.0 };
+  return deviceSelection(chosen, 'female', genderVerified);
 }
 
 /**
@@ -718,7 +933,7 @@ export function selectBestDeviceFemaleVoice(
 export function selectBestDeviceBritishVoice(
   voices: SpeechSynthesisVoice[],
   preferredGender: 'male' | 'female' = 'male'
-): { voice: SpeechSynthesisVoice | null; pitchMultiplier: number } {
+): DeviceVoiceSelection {
   if (preferredGender === 'female') {
     return selectBestDeviceFemaleVoice(voices);
   }
@@ -726,53 +941,50 @@ export function selectBestDeviceBritishVoice(
 }
 
 /**
- * Returns preferred examiner voice gender ('male' | 'female')
+ * Device voice for a gender + accent locale. Gender truth (adult,
+ * name-verified where possible) still outranks accent: a locale voice of
+ * the wrong/unknown gender never beats a verified-gender voice.
  */
-export function getPreferredVoiceGender(): 'male' | 'female' {
-  if (typeof window === 'undefined') return 'male';
-  try {
-    const examinerPref = localStorage.getItem(STORAGE_KEY_EXAMINER_GENDER);
-    if (examinerPref === 'female' || examinerPref === 'male') return examinerPref;
-    const pref = localStorage.getItem(STORAGE_KEY_GENDER_PREF);
-    if (pref === 'female' || pref === 'male') return pref;
-  } catch {}
-  return 'male';
+export function selectBestDeviceVoice(
+  gender: 'male' | 'female',
+  locale?: string,
+  voices?: SpeechSynthesisVoice[]
+): DeviceVoiceSelection {
+  return gender === 'female'
+    ? selectBestDeviceFemaleVoice(voices, locale)
+    : selectBestDeviceMaleVoice(voices, locale);
 }
 
 /**
- * Sets preferred examiner voice gender and synchronizes across all speaking/listening modules
+ * Returns the one preferred voice gender from the canonical preference.
+ * Every generic surface (examiner, Daily Sprint, vocab/idioms, AI tools,
+ * hardware check, Bangla cues) uses this; named dialogue characters and
+ * the Barnaby persona keep their own locked gender.
+ */
+export function getPreferredVoiceGender(): 'male' | 'female' {
+  return getVoicePreference().gender;
+}
+
+/**
+ * Sets the one preferred voice gender in the canonical preference
+ * (legacy keys are mirrored) and notifies every listening module.
  */
 export function setPreferredVoiceGender(gender: 'male' | 'female'): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY_GENDER_PREF, gender);
-    localStorage.setItem(STORAGE_KEY_EXAMINER_GENDER, gender);
-    localStorage.setItem('bandsprint_bangla_voice_gender_v2', gender);
-    localStorage.setItem('bandsprint_bangla_voice_gender', gender);
-
-    const savedSpeakerId = localStorage.getItem(STORAGE_KEY_STUDIO_SPEAKER);
-    const savedPersona = savedSpeakerId
-      ? PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === savedSpeakerId)
-      : undefined;
-    let resolvedSpeakerId = savedSpeakerId;
-    let studioSpeakerChanged = false;
-    if (!savedPersona || savedPersona.gender !== gender) {
-      resolvedSpeakerId = resolveSpeakerForAccentAndGender(getPreferredAccent(), gender);
-      localStorage.setItem(STORAGE_KEY_STUDIO_SPEAKER, resolvedSpeakerId);
-      studioSpeakerChanged = true;
-    }
-
+    const before = getVoicePreference();
+    const pref = updateVoicePreference({ gender });
     resetLockedVoices();
     window.dispatchEvent(
       new CustomEvent('ielts_voice_gender_changed', {
-        detail: { gender, speakerId: resolvedSpeakerId }
+        detail: { gender, speakerId: pref.studioSpeakerId }
       })
     );
     window.dispatchEvent(new CustomEvent('bandsprint_bangla_voice_changed', { detail: { gender } }));
-    if (studioSpeakerChanged) {
+    if (before.studioSpeakerId !== pref.studioSpeakerId) {
       window.dispatchEvent(
         new CustomEvent('ielts_accent_changed', {
-          detail: { accent: getPreferredAccent(), speakerId: resolvedSpeakerId }
+          detail: { accent: pref.accent, speakerId: pref.studioSpeakerId }
         })
       );
     }
@@ -817,6 +1029,10 @@ export function setGlobalPreferredMaleVoice(profile: Partial<MasterMaleVoiceProf
       pitch: 1.0
     };
     localStorage.setItem(STORAGE_KEY_VOICE_CONFIG, JSON.stringify(updated));
+    const persona = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === updated.id);
+    if (persona && persona.gender === 'male') {
+      updateVoicePreference({ gender: 'male', studioSpeakerId: persona.speakerId, accent: persona.accent });
+    }
     resetLockedVoices();
 
     window.dispatchEvent(
@@ -876,63 +1092,57 @@ export const ACCENT_METADATA: Record<OfficialIELTSAccent, { flag: string; label:
     flag: '🇬🇧',
     label: 'British (RP)',
     maleSpeaker: 'Arthur (RP Examiner)',
-    femaleSpeaker: 'Charlotte (Academic Lecturer)',
-    description: 'Received Pronunciation & Standard Southern British English'
+    femaleSpeaker: 'Clara (Senior Examiner)',
+    description: 'Standard Southern British (en-GB) Edge voices; personas sharing a base voice disclose it on their card'
   },
   Australian: {
     flag: '🇦🇺',
     label: 'Australian',
     maleSpeaker: 'William (Marine Tutor)',
     femaleSpeaker: 'Natasha (Community Guide)',
-    description: 'Authentic Australian native cadence with natural pitch contour'
+    description: 'Australian (en-AU) Edge voices; some personas share one base voice - see each card'
   },
   American: {
     flag: '🇺🇸',
     label: 'North American',
     maleSpeaker: 'Christopher (Visiting Fellow)',
-    femaleSpeaker: 'Jenny (Exchange Student)',
-    description: 'Clear General American accent with articulate diction'
+    femaleSpeaker: 'Aria (Academic Moderator)',
+    description: 'General American (en-US) Edge voices; some personas share one base voice - see each card'
   },
   Canadian: {
     flag: '🇨🇦',
     label: 'Canadian',
     maleSpeaker: 'Liam (Fieldwork Director)',
     femaleSpeaker: 'Clara (University Registrar)',
-    description: 'Standard Canadian English with crisp phonology'
+    description: 'Canadian (en-CA) Edge voices (Liam/Clara)'
   },
   'New Zealand': {
     flag: '🇳🇿',
     label: 'New Zealand',
     maleSpeaker: 'Mitchell (Ecology Warden)',
     femaleSpeaker: 'Molly (Student Officer)',
-    description: 'Authentic Kiwi accent with distinctive intonation'
+    description: 'New Zealand (en-NZ) Edge voices (Mitchell/Molly)'
   },
   Irish: {
     flag: '🇮🇪',
     label: 'Irish',
     maleSpeaker: 'Connor (Heritage Curator)',
     femaleSpeaker: 'Emily (Linguistics Scholar)',
-    description: 'Melodious Hiberno-English with clear enunciation'
+    description: 'Irish (en-IE) Edge voices; the Scottish approximation personas reuse these same voices'
   }
 };
 
-const STORAGE_KEY_ACCENT_PREF = 'ielts_sprint_preferred_accent_v2';
+export const STORAGE_KEY_ACCENT_PREF = 'ielts_sprint_preferred_accent_v2';
 
 export function getPreferredAccent(): OfficialIELTSAccent {
-  if (typeof window === 'undefined') return 'British';
-  try {
-    const pref = localStorage.getItem(STORAGE_KEY_ACCENT_PREF) as OfficialIELTSAccent;
-    if (pref && IELTS_ACCENTS.includes(pref)) return pref;
-  } catch {}
-  return 'British';
+  return getVoicePreference().accent;
 }
 
 export function setPreferredAccent(accent: OfficialIELTSAccent): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY_ACCENT_PREF, accent);
     const matchingSpeaker = resolveSpeakerForAccentAndGender(accent, getPreferredVoiceGender());
-    localStorage.setItem(STORAGE_KEY_STUDIO_SPEAKER, matchingSpeaker);
+    updateVoicePreference({ accent, studioSpeakerId: matchingSpeaker });
     resetLockedVoices();
     window.dispatchEvent(new CustomEvent('ielts_accent_changed', { detail: { accent, speakerId: matchingSpeaker } }));
   } catch {
@@ -949,6 +1159,12 @@ export interface StudioVoicePersona {
   styleTag: string;
   voiceCategory?: 'examiner' | 'lecturer' | 'elder';
   sampleLine: string;
+  /** Real Edge base voice (primary provider). May be shared - see disclosure. */
+  edgeVoice: string;
+  /** Gemini fallback base voice, shared across personas; accent approximate. */
+  geminiVoice: string;
+  /** Non-zero for elder personas: shared base voice pitch-shifted by this Hz. */
+  pitchShiftHz?: number;
 }
 
 export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
@@ -961,7 +1177,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     locale: 'en-GB',
     styleTag: 'Formal RP Baritone',
     voiceCategory: 'examiner',
-    sampleLine: 'Good afternoon. I am Professor Arthur Pendelton, your British Received Pronunciation IELTS examiner.'
+    sampleLine: 'Good afternoon. I am Professor Arthur Pendelton, your British Received Pronunciation IELTS examiner.',
+    edgeVoice: 'en-GB-RyanNeural',
+    geminiVoice: 'Charon'
   },
   {
     speakerId: 'speaker_05',
@@ -972,7 +1190,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     locale: 'en-GB',
     styleTag: 'Articulate RP',
     voiceCategory: 'examiner',
-    sampleLine: 'Welcome to the exam room. I am Doctor Clara Sterling, speaking in standard Southern British English.'
+    sampleLine: 'Welcome to the exam room. I am Doctor Clara Sterling, speaking in standard Southern British English.',
+    edgeVoice: 'en-GB-SoniaNeural',
+    geminiVoice: 'Aoede'
   },
   {
     speakerId: 'speaker_17',
@@ -983,7 +1203,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     locale: 'en-GB',
     styleTag: 'Part 4 Lecture',
     voiceCategory: 'lecturer',
-    sampleLine: 'In Part Four, you will hear a university lecture on urban climate resilience and sustainable architecture.'
+    sampleLine: 'In Part Four, you will hear a university lecture on urban climate resilience and sustainable architecture.',
+    edgeVoice: 'en-GB-ThomasNeural',
+    geminiVoice: 'Orus'
   },
   {
     speakerId: 'speaker_18',
@@ -994,7 +1216,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     locale: 'en-GB',
     styleTag: 'Seminar Clarity',
     voiceCategory: 'lecturer',
-    sampleLine: 'Let us examine how paraphrasing transforms key claims in academic reading passages.'
+    sampleLine: 'Let us examine how paraphrasing transforms key claims in academic reading passages.',
+    edgeVoice: 'en-GB-LibbyNeural',
+    geminiVoice: 'Kore'
   },
   {
     speakerId: 'speaker_06',
@@ -1004,7 +1228,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'male',
     locale: 'en-AU',
     styleTag: 'Sydney Natural',
-    sampleLine: 'G’day and welcome to today’s listening briefing on coastal reef conservation in Queensland.'
+    sampleLine: 'G’day and welcome to today’s listening briefing on coastal reef conservation in Queensland.',
+    edgeVoice: 'en-AU-WilliamNeural',
+    geminiVoice: 'Fenrir'
   },
   {
     speakerId: 'speaker_07',
@@ -1014,7 +1240,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'female',
     locale: 'en-AU',
     styleTag: 'Warm AU Cadence',
-    sampleLine: 'Before we begin the campus orientation tour, please check your timetable and registration details.'
+    sampleLine: 'Before we begin the campus orientation tour, please check your timetable and registration details.',
+    edgeVoice: 'en-AU-NatashaNeural',
+    geminiVoice: 'Aoede'
   },
   {
     speakerId: 'speaker_21',
@@ -1024,7 +1252,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'female',
     locale: 'en-AU',
     styleTag: 'Cultivated AU',
-    sampleLine: 'Recent ecological surveys across southern Australia show a measurable recovery in native wetlands.'
+    sampleLine: 'Recent ecological surveys across southern Australia show a measurable recovery in native wetlands.',
+    edgeVoice: 'en-AU-NatashaNeural',
+    geminiVoice: 'Kore'
   },
   {
     speakerId: 'speaker_09',
@@ -1034,7 +1264,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'male',
     locale: 'en-US',
     styleTag: 'General American',
-    sampleLine: 'Good morning. Let us review the economic data from our metropolitan transport study.'
+    sampleLine: 'Good morning. Let us review the economic data from our metropolitan transport study.',
+    edgeVoice: 'en-US-ChristopherNeural',
+    geminiVoice: 'Charon'
   },
   {
     speakerId: 'speaker_19',
@@ -1044,7 +1276,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'male',
     locale: 'en-US',
     styleTag: 'Academic Lecture',
-    sampleLine: 'Notice how the speaker signals a counterargument before introducing the primary statistical evidence.'
+    sampleLine: 'Notice how the speaker signals a counterargument before introducing the primary statistical evidence.',
+    edgeVoice: 'en-US-GuyNeural',
+    geminiVoice: 'Fenrir'
   },
   {
     speakerId: 'speaker_20',
@@ -1054,7 +1288,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'female',
     locale: 'en-US',
     styleTag: 'Studio Interviewer',
-    sampleLine: 'In Part Three, I would like to ask you a few more abstract questions related to your cue card topic.'
+    sampleLine: 'In Part Three, I would like to ask you a few more abstract questions related to your cue card topic.',
+    edgeVoice: 'en-US-AriaNeural',
+    geminiVoice: 'Aoede'
   },
   {
     speakerId: 'speaker_22',
@@ -1064,7 +1300,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'male',
     locale: 'en-US',
     styleTag: 'Broadcast Studio',
-    sampleLine: 'You now have thirty seconds to check your answers before we move on to the final section.'
+    sampleLine: 'You now have thirty seconds to check your answers before we move on to the final section.',
+    edgeVoice: 'en-US-SteffanNeural',
+    geminiVoice: 'Charon'
   },
   {
     speakerId: 'speaker_11',
@@ -1074,7 +1312,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'male',
     locale: 'en-CA',
     styleTag: 'Standard Canadian',
-    sampleLine: 'Hello from Toronto. Today’s fieldwork seminar covers boreal forest carbon monitoring.'
+    sampleLine: 'Hello from Toronto. Today’s fieldwork seminar covers boreal forest carbon monitoring.',
+    edgeVoice: 'en-CA-LiamNeural',
+    geminiVoice: 'Orus'
   },
   {
     speakerId: 'speaker_12',
@@ -1084,7 +1324,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'female',
     locale: 'en-CA',
     styleTag: 'Crisp Canadian',
-    sampleLine: 'Please confirm your student identification number and preferred accommodation wing.'
+    sampleLine: 'Please confirm your student identification number and preferred accommodation wing.',
+    edgeVoice: 'en-CA-ClaraNeural',
+    geminiVoice: 'Aoede'
   },
   {
     speakerId: 'speaker_13',
@@ -1093,8 +1335,10 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'New Zealand',
     gender: 'male',
     locale: 'en-NZ',
-    styleTag: 'Authentic Kiwi',
-    sampleLine: 'Welcome to the wildlife reserve briefing. We will discuss island habitat restoration.'
+    styleTag: 'Kiwi (en-NZ voice)',
+    sampleLine: 'Welcome to the wildlife reserve briefing. We will discuss island habitat restoration.',
+    edgeVoice: 'en-NZ-MitchellNeural',
+    geminiVoice: 'Fenrir'
   },
   {
     speakerId: 'speaker_14',
@@ -1104,7 +1348,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'female',
     locale: 'en-NZ',
     styleTag: 'Friendly Kiwi',
-    sampleLine: 'The student union workshops run every Wednesday afternoon in the main lecture theatre.'
+    sampleLine: 'The student union workshops run every Wednesday afternoon in the main lecture theatre.',
+    edgeVoice: 'en-NZ-MollyNeural',
+    geminiVoice: 'Kore'
   },
   {
     speakerId: 'speaker_15',
@@ -1114,7 +1360,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     gender: 'male',
     locale: 'en-IE',
     styleTag: 'Dublin Academic',
-    sampleLine: 'Welcome to the cultural archives. Today we trace nineteenth-century maritime trade routes.'
+    sampleLine: 'Welcome to the cultural archives. Today we trace nineteenth-century maritime trade routes.',
+    edgeVoice: 'en-IE-ConnorNeural',
+    geminiVoice: 'Orus'
   },
   {
     speakerId: 'speaker_16',
@@ -1125,7 +1373,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     locale: 'en-IE',
     styleTag: 'Melodious Irish',
     voiceCategory: 'lecturer',
-    sampleLine: 'Pay close attention to connected speech and vowel reductions across regional English accents.'
+    sampleLine: 'Pay close attention to connected speech and vowel reductions across regional English accents.',
+    edgeVoice: 'en-IE-EmilyNeural',
+    geminiVoice: 'Aoede'
   },
   {
     speakerId: 'speaker_23',
@@ -1134,9 +1384,12 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'British',
     gender: 'male',
     locale: 'en-GB',
-    styleTag: 'Deep Grandpa Bass',
+    styleTag: 'Elder persona - pitch-shifted shared voice',
     voiceCategory: 'elder',
-    sampleLine: 'Take a calm breath, my friend. I am Sir Reginald Whitmore—let us walk steadily through your IELTS preparation together.'
+    sampleLine: 'Take a calm breath, my friend. I am Sir Reginald Whitmore—let us walk steadily through your IELTS preparation together.',
+    edgeVoice: 'en-GB-RyanNeural',
+    geminiVoice: 'Charon',
+    pitchShiftHz: -16
   },
   {
     speakerId: 'speaker_24',
@@ -1145,9 +1398,12 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'American',
     gender: 'male',
     locale: 'en-US',
-    styleTag: 'Deep Grandpa Baritone',
+    styleTag: 'Elder persona - pitch-shifted shared voice',
     voiceCategory: 'elder',
-    sampleLine: 'Good evening. Settle in and listen carefully—clear, unhurried structure is the hallmark of a Band Eight speaker.'
+    sampleLine: 'Good evening. Settle in and listen carefully—clear, unhurried structure is the hallmark of a Band Eight speaker.',
+    edgeVoice: 'en-US-RogerNeural',
+    geminiVoice: 'Fenrir',
+    pitchShiftHz: -14
   },
   {
     speakerId: 'speaker_25',
@@ -1156,9 +1412,12 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'Australian',
     gender: 'male',
     locale: 'en-AU',
-    styleTag: 'Deep AU Elder',
+    styleTag: 'Elder persona - pitch-shifted shared voice',
     voiceCategory: 'elder',
-    sampleLine: 'Welcome along. Over forty years in marine research, I have learned that listening for key signposts changes everything.'
+    sampleLine: 'Welcome along. Over forty years in marine research, I have learned that listening for key signposts changes everything.',
+    edgeVoice: 'en-AU-WilliamNeural',
+    geminiVoice: 'Fenrir',
+    pitchShiftHz: -14
   },
   {
     speakerId: 'speaker_26',
@@ -1167,13 +1426,30 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'Irish',
     gender: 'male',
     locale: 'en-IE',
-    styleTag: 'Deep Irish Elder',
+    styleTag: 'Elder persona - pitch-shifted shared voice',
     voiceCategory: 'elder',
-    sampleLine: 'Welcome to the study hall. Take your time with every question, and let the rhythm of natural English guide your ear.'
+    sampleLine: 'Welcome to the study hall. Take your time with every question, and let the rhythm of natural English guide your ear.',
+    edgeVoice: 'en-IE-ConnorNeural',
+    geminiVoice: 'Orus',
+    pitchShiftHz: -14
   }
 ];
 
-const STORAGE_KEY_STUDIO_SPEAKER = 'ielts_sprint_preferred_studio_speaker_v1';
+/** Honest shared-base-voice / approximation disclosure for a studio persona. */
+export function getStudioVoiceDisclosure(persona: StudioVoicePersona): VoiceDisclosure {
+  const toFacts = (v: StudioVoicePersona): PersonaVoiceFacts => ({
+    speakerId: v.speakerId,
+    personaName: v.name,
+    gender: v.gender,
+    claimedAccent: v.accent,
+    edgeVoice: v.edgeVoice,
+    geminiVoice: v.geminiVoice,
+    pitchShiftHz: v.pitchShiftHz
+  });
+  return buildVoiceDisclosure(toFacts(persona), PROFESSIONAL_STUDIO_VOICES.map(toFacts));
+}
+
+export const STORAGE_KEY_STUDIO_SPEAKER = 'ielts_sprint_preferred_studio_speaker_v1';
 
 export function resolveSpeakerForAccentAndGender(
   accent: OfficialIELTSAccent,
@@ -1187,18 +1463,7 @@ export function resolveSpeakerForAccentAndGender(
 }
 
 export function getPreferredStudioSpeakerId(): string {
-  if (typeof window === 'undefined') return 'speaker_04';
-  const preferredGender = getPreferredVoiceGender();
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_STUDIO_SPEAKER);
-    const savedPersona = saved
-      ? PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === saved)
-      : undefined;
-    if (savedPersona && savedPersona.gender === preferredGender) {
-      return savedPersona.speakerId;
-    }
-  } catch {}
-  return resolveSpeakerForAccentAndGender(getPreferredAccent(), preferredGender);
+  return getVoicePreference().studioSpeakerId;
 }
 
 export function setPreferredStudioSpeakerId(speakerId: string): StudioVoicePersona | null {
@@ -1206,9 +1471,18 @@ export function setPreferredStudioSpeakerId(speakerId: string): StudioVoicePerso
   if (!found) return null;
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(STORAGE_KEY_STUDIO_SPEAKER, found.speakerId);
-      localStorage.setItem(STORAGE_KEY_ACCENT_PREF, found.accent);
-      setPreferredVoiceGender(found.gender);
+      updateVoicePreference({
+        studioSpeakerId: found.speakerId,
+        accent: found.accent,
+        gender: found.gender
+      });
+      resetLockedVoices();
+      window.dispatchEvent(
+        new CustomEvent('ielts_voice_gender_changed', {
+          detail: { gender: found.gender, speakerId: found.speakerId }
+        })
+      );
+      window.dispatchEvent(new CustomEvent('bandsprint_bangla_voice_changed', { detail: { gender: found.gender } }));
       window.dispatchEvent(
         new CustomEvent('ielts_accent_changed', {
           detail: { accent: found.accent, speakerId: found.speakerId, persona: found }
@@ -1251,45 +1525,45 @@ export const BRITISH_REGIONAL_ACCENT_METADATA: Record<BritishRegionalAccent, Bri
   },
   northern: {
     id: 'northern',
-    label: 'Northern UK (Standard UK Fallback)',
-    shortLabel: 'Northern (Fallback)',
-    regionName: 'Manchester & Yorkshire · Standard en-GB Voice Fallback',
-    phoneticNote: 'Uses standard British (en-GB) voice fallback when dedicated Northern regional synthesis is unavailable',
+    label: 'Northern UK (approximation - standard en-GB voice)',
+    shortLabel: 'Northern (approx.)',
+    regionName: 'Presented as Manchester & Yorkshire; spoken by a standard en-GB voice shared with other British personas',
+    phoneticNote: 'Accent approximation: no dedicated Northern voice; standard en-GB Thomas/Libby voices are used',
     maleSpeakerId: 'speaker_uk_northern_m',
     femaleSpeakerId: 'speaker_uk_northern_f',
     defaultRate: 1.0,
     sampleGreeting:
-      'Good afternoon. Dedicated Northern regional synthesis is unavailable on this provider, so we are using our standard British voice.',
+      'Good afternoon. This Northern profile is an approximation spoken by our standard British voice, not a dedicated Northern voice.',
     isRegionalVoiceAvailable: false,
-    fallbackDisclosure: 'Uses Standard British (en-GB) voice fallback'
+    fallbackDisclosure: 'Accent approximation: standard en-GB voice (Thomas/Libby), shared with other British personas; not a Northern voice'
   },
   scottish: {
     id: 'scottish',
-    label: 'Scottish (Celtic/UK Fallback)',
-    shortLabel: 'Scottish (Fallback)',
-    regionName: 'Edinburgh & Glasgow · Celtic/Standard Voice Fallback',
-    phoneticNote: 'Uses Celtic/Standard British voice fallback when dedicated Scottish synthesis is unavailable',
+    label: 'Scottish (approximation - Irish en-IE voice)',
+    shortLabel: 'Scottish (approx.)',
+    regionName: 'Presented as Edinburgh & Glasgow; spoken by the Irish en-IE voices, the same base voices as the Irish personas',
+    phoneticNote: 'Accent approximation: no dedicated Scottish voice; Irish en-IE Connor/Emily voices are used',
     maleSpeakerId: 'speaker_uk_scottish_m',
     femaleSpeakerId: 'speaker_uk_scottish_f',
     defaultRate: 1.0,
     sampleGreeting:
-      'Good afternoon. Dedicated Scottish synthesis is unavailable on this provider, so we are using our closest available Celtic/British voice.',
+      'Good afternoon. This Scottish profile is an approximation spoken by our Irish voice, not a dedicated Scottish voice.',
     isRegionalVoiceAvailable: false,
-    fallbackDisclosure: 'Uses Celtic / Standard British voice fallback'
+    fallbackDisclosure: 'Accent approximation: Irish en-IE voice (Connor/Emily), same base voice as the Irish personas; not a Scottish voice'
   },
   welsh_west: {
     id: 'welsh_west',
-    label: 'Welsh & Celtic (en-IE / UK Fallback)',
-    shortLabel: 'Welsh / Celtic',
-    regionName: 'Cardiff & Celtic Isles (Hiberno/Celtic Voice)',
-    phoneticNote: 'Uses Hiberno-English (en-IE) / Standard British voice fallback',
+    label: 'Welsh & Celtic (approximation - Irish en-IE voice)',
+    shortLabel: 'Welsh (approx.)',
+    regionName: 'Presented as Cardiff & Celtic Isles; spoken by the Irish en-IE voices, the same base voices as the Irish personas',
+    phoneticNote: 'Accent approximation: no dedicated Welsh voice; Irish en-IE Connor/Emily voices are used',
     maleSpeakerId: 'speaker_15',
     femaleSpeakerId: 'speaker_16',
     defaultRate: 1.0,
     sampleGreeting:
-      'Welcome to the speaking studio. Today we are practicing with our Celtic Isles voice profile.',
+      'Welcome to the speaking studio. This Welsh profile is an approximation spoken by our Irish voice, not a dedicated Welsh voice.',
     isRegionalVoiceAvailable: false,
-    fallbackDisclosure: 'Uses Hiberno-English (en-IE) / British voice fallback'
+    fallbackDisclosure: 'Accent approximation: Irish en-IE voice (Connor/Emily), same base voice as the Irish personas; not a Welsh voice'
   }
 };
 
@@ -1300,23 +1574,16 @@ export const BRITISH_REGIONAL_ACCENT_LIST: BritishRegionalAccentConfig[] = [
   BRITISH_REGIONAL_ACCENT_METADATA.welsh_west
 ];
 
-const STORAGE_KEY_BRITISH_REGIONAL_ACCENT = 'ielts_speaking_british_regional_accent_v1';
+export const STORAGE_KEY_BRITISH_REGIONAL_ACCENT = 'ielts_speaking_british_regional_accent_v1';
 
 export function getPreferredBritishRegionalAccent(): BritishRegionalAccent {
-  if (typeof window === 'undefined') return 'london_rp';
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_BRITISH_REGIONAL_ACCENT) as BritishRegionalAccent | null;
-    if (saved && saved in BRITISH_REGIONAL_ACCENT_METADATA) {
-      return saved;
-    }
-  } catch {}
-  return 'london_rp';
+  return getVoicePreference().regionalAccent;
 }
 
 export function setPreferredBritishRegionalAccent(accent: BritishRegionalAccent): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY_BRITISH_REGIONAL_ACCENT, accent);
+    updateVoicePreference({ regionalAccent: accent });
     resetLockedVoices();
     window.dispatchEvent(
       new CustomEvent('ielts_british_regional_accent_changed', {

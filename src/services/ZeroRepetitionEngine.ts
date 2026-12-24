@@ -350,13 +350,18 @@ class ZeroRepetitionEngineService {
   public registerAuthorizedOfficialAudio(
     targetId: string,
     audioUrl: string,
-    licenseNote = 'User-provided licensed IELTS audio recording'
+    licenseNote = 'Your own audio file (not verified as official)'
   ): void {
     this.customOfficialAudioUrls.set(targetId, { url: audioUrl, licenseNote });
   }
 
   public getAuthorizedOfficialAudio(targetId: string): { url: string; licenseNote: string } | undefined {
     return this.customOfficialAudioUrls.get(targetId);
+  }
+
+  /** Actually unregister: clear must not resurrect via getAuthorizedOfficialAudio. */
+  public unregisterAuthorizedOfficialAudio(targetId: string): void {
+    this.customOfficialAudioUrls.delete(targetId);
   }
 
   /**

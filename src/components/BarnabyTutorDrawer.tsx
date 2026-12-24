@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { loadDailySprintProgress } from '../utils/dailySprintProgressStore';
+import { TranscriptAccumulator, loadSttLanguage, micStreamConstraints, recognitionResultsFromEvent, resumeAudioContext } from '../utils/micCapture';
 import {
   ArrowRight,
   Award,
@@ -336,12 +338,13 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     stopMicMeter();
     if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
       micStreamRef.current = stream;
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx: AudioContext = new AudioCtx();
       audioCtxRef.current = ctx;
+      await resumeAudioContext(ctx);
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -524,6 +527,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     const activity = deriveActivitySummary({ streakState: getStreakState(), examHistory });
     const vault = deriveVaultCounts(mistakes);
     const vocab = loadVocabProgress();
+    const dailyVocabMastered = loadDailySprintProgress().masteredVocabIds.length;
     return {
       userName,
       overallBand: currentEstimate ?? bands.overallBand,
@@ -540,7 +544,10 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       mistakesDue: vault.due,
       mistakesUnmastered: vault.unmastered,
       topMistakeSummary: mergedContext.mistakeSummary ?? null,
-      vocabMastered: vocab.masteredVocabIds.length,
+      // One total everywhere: deck + Daily Sprint (Daily's 20 counts here).
+      vocabMastered: vocab.masteredVocabIds.length + dailyVocabMastered,
+      vocabMasteredDeck: vocab.masteredVocabIds.length,
+      vocabMasteredDaily: dailyVocabMastered,
       vocabSaved: vocab.savedVocabIds.length,
       daysUntilExam: mergedContext.daysRemaining ?? null,
       examDate: mergedContext.examDate ?? user?.progress?.examDate ?? null,
@@ -776,15 +783,13 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     setSpeechNotice(null);
     lipStop();
     const recognition = new SpeechRec();
-    recognition.lang = 'en-GB';
+    recognition.lang = loadSttLanguage();
     recognition.continuous = false;
     recognition.interimResults = true;
+    const accumulator = new TranscriptAccumulator();
     recognition.onresult = (event: any) => {
-      let transcript = '';
-      for (let i = 0; i < event.results.length; i++) {
-        transcript += event.results[i][0]?.transcript || '';
-      }
-      setWarmupDraft(transcript.trim());
+      const { fullText } = accumulator.ingest(recognitionResultsFromEvent(event));
+      setWarmupDraft(fullText);
     };
     recognition.onerror = () => {
       stopMicMeter();

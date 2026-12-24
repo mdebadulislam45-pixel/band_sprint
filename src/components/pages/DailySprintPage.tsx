@@ -294,7 +294,6 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     return buildMistakeRescueQueue().dueItems.length;
   }, [vaultVersion]);
 
-  const totalDueReviewCount = dueQueueItems.length + rescueQueueDueCount;
 
   const studioTabs: Array<{
     id: StudioWorkspaceTab;
@@ -310,8 +309,10 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     },
     {
       id: 'review',
-      label: 'Mistake Rescue queue',
-      meta: totalDueReviewCount > 0 ? `${totalDueReviewCount} due` : 'Clear',
+      label: 'Review queues',
+      // Separate scopes, never summed: SR = missed Mastery Exam items,
+      // Rescue = spelling traps + due vault fixes. They overlap by design.
+      meta: `SR ${dueQueueItems.length} due · Rescue ${rescueQueueDueCount} due`,
       icon: RefreshCw
     },
     {
@@ -417,7 +418,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
             <div className="px-3.5 py-3 rounded-xl bg-[#0B3833] border border-white/10">
               <div className="text-[11px] text-[#EEF3F1]/75 flex items-center gap-1">
                 <Brain className="w-3.5 h-3.5 text-[#F4A62A]" />
-                <span>SR Queue</span>
+                <span>SR Queue (missed exam items)</span>
               </div>
               <div className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
                 {dueQueueItems.length}
@@ -594,7 +595,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25">
                 <div className="space-y-1">
                   <div className="text-[11px] font-mono uppercase tracking-wider text-[#9B6314] dark:text-[#F4A62A] font-semibold">
-                    Spaced-Repetition Active Recall · {dueQueueItems.length} due today
+                    Spaced-Repetition Active Recall (missed Mastery Exam items only) · {dueQueueItems.length} due today
                   </div>
                   <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
                     Missed-Item Smart Review Queue (মিস হওয়া প্রশ্নগুলোর রিভিশন)

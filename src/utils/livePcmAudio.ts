@@ -4,7 +4,20 @@
  */
 
 function downsampleFloat32(samples: Float32Array, fromRate: number, toRate: number): Float32Array {
-  if (fromRate === toRate || fromRate <= toRate) return samples;
+  if (fromRate === toRate) return samples;
+  if (fromRate < toRate) {
+    // Upsample (e.g. 8kHz Bluetooth mic): never mislabel the rate.
+    const targetLen = Math.max(1, Math.floor((samples.length * toRate) / fromRate));
+    const out = new Float32Array(targetLen);
+    for (let i = 0; i < targetLen; i++) {
+      const pos = (i * fromRate) / toRate;
+      const lo = Math.floor(pos);
+      const hi = Math.min(samples.length - 1, lo + 1);
+      const frac = pos - lo;
+      out[i] = samples[lo] * (1 - frac) + samples[hi] * frac;
+    }
+    return out;
+  }
   const ratio = fromRate / toRate;
   const targetLen = Math.max(1, Math.floor(samples.length / ratio));
   const out = new Float32Array(targetLen);
@@ -27,7 +40,8 @@ export function float32ToPcm16Base64(floatSamples: Float32Array, sourceRate = 16
   const buffer = new ArrayBuffer(mono16k.length * 2);
   const view = new DataView(buffer);
   for (let i = 0; i < mono16k.length; i++) {
-    const clamped = Math.max(-1, Math.min(1, mono16k[i]));
+    const raw = Number.isFinite(mono16k[i]) ? mono16k[i] : 0;
+    const clamped = Math.max(-1, Math.min(1, raw));
     view.setInt16(i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
   }
   const bytes = new Uint8Array(buffer);
@@ -39,8 +53,26 @@ export function float32ToPcm16Base64(floatSamples: Float32Array, sourceRate = 16
   return btoa(binary);
 }
 
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function isValidPcmBase64(base64: unknown, maxChars = 96_000): boolean {
+  return (
+    typeof base64 === 'string' &&
+    base64.length > 0 &&
+    base64.length <= maxChars &&
+    base64.length % 4 !== 1 &&
+    BASE64_RE.test(base64)
+  );
+}
+
 export function base64ToPcmFloat32(base64: string): Float32Array {
-  const binary = atob(base64);
+  if (!isValidPcmBase64(base64, 4_000_000)) return new Float32Array(0);
+  let binary: string;
+  try {
+    binary = atob(base64);
+  } catch {
+    return new Float32Array(0);
+  }
   const byteLen = binary.length - (binary.length % 2);
   const bytes = new Uint8Array(byteLen);
   for (let i = 0; i < byteLen; i++) {
@@ -61,6 +93,7 @@ export interface MicPcmController {
 export async function startMicPcmCapture(options: {
   onChunkBase64: (base64: string) => void;
   onLevel?: (rms: number) => void;
+  onError?: (message: string) => void;
 }): Promise<MicPcmController> {
   const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
   if (!AudioCtx) {
@@ -80,9 +113,21 @@ export async function startMicPcmCapture(options: {
     },
   });
 
-  const ctx = new AudioCtx({ sampleRate: 16000 });
+  let ctx: AudioContext;
+  try {
+    ctx = new AudioCtx({ sampleRate: 16000 });
+  } catch {
+    stream.getTracks().forEach((t) => t.stop());
+    throw new Error('Web Audio API could not start in this browser.');
+  }
   if (ctx.state === 'suspended') {
-    await ctx.resume();
+    // iOS Safari: resume inside the user-gesture call chain.
+    await ctx.resume().catch(() => {});
+  }
+  if (ctx.state !== 'running') {
+    stream.getTracks().forEach((t) => t.stop());
+    await ctx.close().catch(() => {});
+    throw new Error('Microphone audio context is suspended. Tap Start again to allow audio.');
   }
 
   const source = ctx.createMediaStreamSource(stream);
@@ -92,6 +137,11 @@ export async function startMicPcmCapture(options: {
   silentSink.gain.value = 0;
 
   let stopped = false;
+  stream.getAudioTracks().forEach((track) => {
+    track.addEventListener?.('ended', () => {
+      if (!stopped) options.onError?.('Microphone disconnected. Start the live session again.');
+    });
+  });
 
   processor.onaudioprocess = (event: AudioProcessingEvent) => {
     if (stopped) return;
@@ -170,6 +220,9 @@ export function createGaplessPcmPlayer(options?: {
       if (!base64) return;
       const samples = base64ToPcmFloat32(base64);
       if (samples.length === 0) return;
+      // Backpressure: if playback is already >12s behind realtime the
+      // stream is unrecoverable lag — drop stale audio, keep live edge.
+      if (ctx && nextStartTime - ctx.currentTime > 12) return;
 
       const audioCtx = ensureContext();
       const buffer = audioCtx.createBuffer(1, samples.length, 24000);

@@ -26,6 +26,7 @@ import { MobileSidebarDrawer } from './components/navigation/MobileSidebarDrawer
 // Theme Provider
 import { ThemeProvider } from './context/ThemeContext';
 import { audioManager } from './services/AudioManager';
+import { TTS_AUTH_REQUIRED_EVENT } from './services/ttsClient';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
@@ -342,9 +343,27 @@ function AppContent() {
 
   // Stop audio and reset scroll position on path or pre-auth overlay change
   useEffect(() => {
-    audioManager.killAllAudio();
+    audioManager.killAllAudio(null, { force: true });
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [currentPath]);
+
+  // VOICE WAVE3: a TTS 401 surfaces a sign-in prompt (deduped in
+  // ttsClient). During exam-locked playback, toast only so a modal
+  // never interrupts a timed test; device fallback keeps playing.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ owner?: string; message?: string }>).detail;
+      showToast(
+        detail?.message ||
+          'Sign in for studio voices — using your device voice for now.'
+      );
+      if (detail?.owner === 'exam') return;
+      setAuthModalInitialMode('signin');
+      setIsGoogleAuthOpen(true);
+    };
+    window.addEventListener(TTS_AUTH_REQUIRED_EVENT, handler);
+    return () => window.removeEventListener(TTS_AUTH_REQUIRED_EVENT, handler);
+  }, [showToast]);
 
   useEffect(() => {
     if (isPreAuthSurveyOpen || isGoogleAuthOpen) {

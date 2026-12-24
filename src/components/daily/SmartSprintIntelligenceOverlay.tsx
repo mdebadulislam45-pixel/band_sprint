@@ -58,7 +58,7 @@ const DIFFICULTY_OPTIONS: Array<{
 }> = [
   { id: 'auto', label: 'Auto-Calibrate', sublabel: 'Engine adapts live' },
   { id: 'recovery', label: 'Recovery', sublabel: 'Band 7.5–8.0 Core' },
-  { id: 'balanced', label: 'Balanced', sublabel: 'Band 8.0 Standard' },
+  { id: 'balanced', label: 'Balanced', sublabel: 'Band 8.0 material (stretch if your target is below 8.0)' },
   { id: 'stretch', label: 'Stretch', sublabel: 'Band 8.5–9.0 C1/C2' }
 ];
 
@@ -402,7 +402,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
 
                 {intelligence.topErrorClusters.length === 0 ? (
                   <div className="p-3.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 text-xs text-[#566664] dark:text-slate-400">
-                    No Mistake Vault errors logged yet — your sprint uses Band 8+ balanced progression. Save any writing, reading, listening, or speaking mistake to activate frequency-based reordering.
+                    No Mistake Vault errors logged yet — your sprint uses Band 8.0 balanced material (a stretch above a 7.5 target). Save any writing, reading, listening, or speaking mistake to activate frequency-based reordering.
                   </div>
                 ) : (
                   <div className="space-y-2.5">

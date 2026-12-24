@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { RecognitionRestartGuard, TranscriptAccumulator, recognitionResultsFromEvent } from '../utils/micCapture';
+import { micStreamConstraints } from '../utils/micCapture';
 import { useExamDialogFocusTrap } from '../hooks/useExamDialogFocusTrap';
 import {
   Play,
@@ -81,6 +83,11 @@ import {
 } from '../utils/mockExamScoring';
 
 import { QuestionProblemReportModal } from './common/QuestionProblemReportModal';
+import {
+  remainingSecFromDeadline,
+  resolveExamDeadline,
+  sliceScriptFromElapsed
+} from '../utils/examIntegrity';
 import { evaluateSingleWritingTask } from '../utils/cdieltsEvaluationEngine';
 import {
   normalizeLineByLineCorrections,
@@ -202,6 +209,26 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   const [timeLeft, setTimeLeft] = useState(FULL_MOCK_DURATION_SECONDS);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  // Absolute deadlines (VOICE WAVE1): persisted epoch-ms values.
+  // Refresh/exit absence counts against both the full-mock clock and
+  // the Listening window; Listening expiry locks its answers/audio.
+  const LISTENING_DURATION_SECONDS = 32 * 60;
+  const deadlineAtRef = useRef<number | null>(null);
+  const listeningDeadlineAtRef = useRef<number | null>(null);
+  const [listeningExpired, setListeningExpired] = useState(false);
+  const listeningExpiredRef = useRef(false);
+  const [completedListeningSections, setCompletedListeningSections] = useState<number[]>([]);
+  const completedListeningSectionsRef = useRef<number[]>([]);
+  completedListeningSectionsRef.current = completedListeningSections;
+  const listeningResumeRef = useRef<{ section: number; positionSec: number; durationSec: number } | null>(null);
+  const resetMockClockState = () => {
+    deadlineAtRef.current = null;
+    listeningDeadlineAtRef.current = null;
+    listeningExpiredRef.current = false;
+    setListeningExpired(false);
+    setCompletedListeningSections([]);
+    listeningResumeRef.current = null;
+  };
 
   // Candidate answers
   const [answers, setAnswers] = useState<{ [key: number]: string }>({});
@@ -262,11 +289,38 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
           if (saved.meta && saved.meta.speakingDrafts) {
             setSpeakingDrafts(saved.meta.speakingDrafts);
           }
-          if (typeof saved.timeLeftSeconds === 'number' && saved.timeLeftSeconds >= 0) {
-            setTimeLeft(saved.timeLeftSeconds);
+          // Absolute deadline wins over stored remaining seconds:
+          // time away (refresh/exit) counts.
+          const restoredDeadline = resolveExamDeadline({
+            deadlineAt: typeof saved.meta?.deadlineAt === 'number' ? saved.meta.deadlineAt : null,
+            remainingSec: typeof saved.timeLeftSeconds === 'number' ? saved.timeLeftSeconds : null,
+            savedAt: saved.updatedAt || null,
+            durationSec: FULL_MOCK_DURATION_SECONDS,
+            now: Date.now()
+          });
+          deadlineAtRef.current = restoredDeadline.deadlineAt;
+          setTimeLeft(restoredDeadline.remainingSec);
+          if (typeof saved.meta?.listeningDeadlineAt === 'number') {
+            listeningDeadlineAtRef.current = saved.meta.listeningDeadlineAt;
+            if (remainingSecFromDeadline(saved.meta.listeningDeadlineAt, Date.now()) <= 0) {
+              listeningExpiredRef.current = true;
+              setListeningExpired(true);
+            }
+          }
+          if (Array.isArray(saved.meta?.completedListeningSections)) {
+            setCompletedListeningSections(saved.meta.completedListeningSections);
+          }
+          if (saved.meta?.listeningResume) {
+            listeningResumeRef.current = saved.meta.listeningResume;
           }
 
-          if (saved.status === 'active') {
+          if (saved.status === 'active' && restoredDeadline.expired) {
+            // Deadline passed while away: lock into review, never a fresh clock.
+            setSubmissionReason('timer');
+            setExamState('review');
+            setIsTimerRunning(false);
+            onShowToast('⏱ Mock deadline expired while you were away. Answers are locked.');
+          } else if (saved.status === 'active') {
             setExamState('active');
             setIsTimerRunning(true);
             onShowToast('✓ Resumed active mock test from persistent storage.');
@@ -310,7 +364,11 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
         status: examState,
         updatedAt: Date.now(),
         meta: {
-          speakingDrafts
+          speakingDrafts,
+          deadlineAt: deadlineAtRef.current,
+          listeningDeadlineAt: listeningDeadlineAtRef.current,
+          completedListeningSections,
+          listeningResume: listeningResumeRef.current
         }
       });
     } else if (examState === 'review') {
@@ -344,6 +402,10 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
           updatedAt: Date.now(),
           meta: {
             speakingDrafts,
+            deadlineAt: deadlineAtRef.current,
+            listeningDeadlineAt: listeningDeadlineAtRef.current,
+            completedListeningSections,
+            listeningResume: listeningResumeRef.current,
             isCompleteFullMock: false,
             incompleteSections: currentScores.incompleteSections
           }
@@ -363,6 +425,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     submissionReason,
     timeLeft,
     isTimerRunning,
+    completedListeningSections,
     speakingTopicSet
   ]);
 
@@ -403,7 +466,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error('Microphone API not supported on this browser.');
       }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
       // Release test stream immediately
       stream.getTracks().forEach(track => track.stop());
       soundManager.playSuccess();
@@ -430,8 +493,9 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     if (!isTimerRunning && timeLeft > 0) {
       setIsTimerRunning(true);
     }
-    // Attempt audio retry if listening section
-    if (currentSection === 'listening') {
+    // Audio resume only from the interruption position (handlePlayAudio
+    // refuses completed/expired sections and never replays a part).
+    if (currentSection === 'listening' && listeningResumeRef.current) {
       try {
         handlePlayAudio();
       } catch {}
@@ -440,7 +504,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
   // Generate or select a guaranteed-unique exam set with Zero-Repetition Engine
   const handlePickRandomExam = () => {
-    audioManager.reset('mock_test_switch');
+    audioManager.reset('mock_test_switch', { force: true });
     stopSpeech();
     setIsPlayingAudio(false);
     const uniqueRes = zeroRepetitionEngine.getUniqueMockExamSet(selectedExamId);
@@ -456,30 +520,49 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     setSpeakingAnswers([]);
     recorderRef.current?.discard();
     captureByQIdRef.current = {};
+    resetMockClockState();
     testPersistenceService.clearProgress(MOCK_TEST_PERSISTENCE_KEY);
     soundManager.playBeep(650, 0.08);
     onShowToast(uniqueRes.statusMessage);
   };
 
-  // Timer handling
+  // Timer handling: derived from the persisted absolute deadline,
+  // never a decrementing counter a refresh could reset.
   useEffect(() => {
     if (isTimerRunning) {
+      if (!deadlineAtRef.current) {
+        deadlineAtRef.current = Date.now() + timeLeft * 1000;
+      }
+      if (!listeningDeadlineAtRef.current) {
+        listeningDeadlineAtRef.current = Date.now() + LISTENING_DURATION_SECONDS * 1000;
+      }
       timerRef.current = setInterval(() => {
-        setTimeLeft(prev => {
-          if (prev === 600) onShowToast('⏳ 10 minutes remaining in live mock exam!');
-          if (prev === 60) {
+        const remaining = remainingSecFromDeadline(deadlineAtRef.current!, Date.now());
+        setTimeLeft((prev) => {
+          if (prev > 600 && remaining <= 600) onShowToast('⏳ 10 minutes remaining in live mock exam!');
+          if (prev > 60 && remaining <= 60 && remaining > 0) {
             soundManager.playChime10s();
             onShowToast('⚠️ 1 minute remaining! Finalize your answers.');
           }
-          if (prev <= 1) {
-            clearInterval(timerRef.current!);
-            setIsTimerRunning(false);
-            soundManager.playChimeTimeUp();
-            handleSubmitExam('timer');
-            return 0;
-          }
-          return prev - 1;
+          return remaining;
         });
+        if (
+          listeningDeadlineAtRef.current &&
+          !listeningExpiredRef.current &&
+          remainingSecFromDeadline(listeningDeadlineAtRef.current, Date.now()) <= 0
+        ) {
+          listeningExpiredRef.current = true;
+          setListeningExpired(true);
+          audioManager.reset('mock_listening_expired', { force: true });
+          setIsPlayingAudio(false);
+          onShowToast('🎧 Listening time expired. Listening answers and audio are locked.');
+        }
+        if (remaining <= 0) {
+          clearInterval(timerRef.current!);
+          setIsTimerRunning(false);
+          soundManager.playChimeTimeUp();
+          handleSubmitExam('timer');
+        }
       }, 1000);
     } else {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -488,9 +571,18 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
       if (timerRef.current) clearInterval(timerRef.current);
       stopSpeech();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isTimerRunning]);
 
   const handleStartExam = () => {
+    const now = Date.now();
+    deadlineAtRef.current = now + FULL_MOCK_DURATION_SECONDS * 1000;
+    listeningDeadlineAtRef.current = now + LISTENING_DURATION_SECONDS * 1000;
+    listeningExpiredRef.current = false;
+    setListeningExpired(false);
+    setCompletedListeningSections([]);
+    listeningResumeRef.current = null;
+    setTimeLeft(FULL_MOCK_DURATION_SECONDS);
     recordSeenQuestion(currentExam.id);
     recordSeenQuestions(questions.map(q => `${currentExam.id}_q_${q.id}`));
     setExamState('active');
@@ -504,7 +596,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   // Clean up audio on unmount or section changes
   useEffect(() => {
     return () => {
-      audioManager.reset('mock_test_unmount');
+      audioManager.reset('mock_test_unmount', { force: true });
       stopSpeech();
       if (recognitionRef.current) {
         try { recognitionRef.current.stop(); } catch {}
@@ -517,7 +609,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
   useEffect(() => {
     if (currentSection !== 'listening') {
-      audioManager.reset('mock_test_section_change');
+      audioManager.reset('mock_test_section_change', { force: true });
       setIsPlayingAudio(false);
     }
   }, [currentSection]);
@@ -532,36 +624,78 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   const mockAudioId = buildAudioId(`${currentExam.id}_sec${activeSecForAudio}`, activeSecDetail.script || currentExam.listeningScript);
 
   const handlePlayAudio = () => {
-    if (isPlayingAudio) {
-      audioManager.pause();
-      setIsPlayingAudio(false);
+    // Mock/CD Listening locks: no pause, no replay of a completed
+    // section, no playback after Listening expiry. A mid-play error
+    // resumes from the interruption position only.
+    if (isPlayingAudio) return;
+    if (listeningExpiredRef.current) {
+      onShowToast('🎧 Listening time expired. Audio is locked.');
+      return;
+    }
+    if (completedListeningSectionsRef.current.includes(activeSecForAudio)) {
+      onShowToast('🎧 This Listening section already played once and cannot be replayed in mock mode.');
       return;
     }
 
     const sectionDetail = activeSecDetail;
     const sectionScript = sectionDetail.script || currentExam.listeningScript;
     const sectionAudioId = `${currentExam.id}_sec${activeSecForAudio}`;
+    const resume =
+      listeningResumeRef.current?.section === activeSecForAudio
+        ? listeningResumeRef.current
+        : null;
+    const scriptToPlay = resume
+      ? sliceScriptFromElapsed(sectionScript, resume.positionSec, resume.durationSec || null)
+      : sectionScript;
+    if (!scriptToPlay.trim()) {
+      setCompletedListeningSections((prev) =>
+        prev.includes(activeSecForAudio) ? prev : [...prev, activeSecForAudio]
+      );
+      listeningResumeRef.current = null;
+      return;
+    }
 
     setIsPlayingAudio(true);
     soundManager.playBeep(520, 0.1);
-    audioManager.playCustomAudio(sectionAudioId, sectionScript, {
+    audioManager.playCustomAudio(sectionAudioId, scriptToPlay, {
       speakerId: 'speaker_04',
-      allowReplay: true,
-      onEnd: () => setIsPlayingAudio(false),
+      allowReplay: false,
+      onEnd: () => {
+        setIsPlayingAudio(false);
+        listeningResumeRef.current = null;
+        setCompletedListeningSections((prev) =>
+          prev.includes(activeSecForAudio) ? prev : [...prev, activeSecForAudio]
+        );
+      },
       onError: () => {
         setIsPlayingAudio(false);
-        onShowToast('Audio playback encountered an issue.');
+        const state = audioManager.getAudioPlaybackState();
+        const positionSec = Math.max(
+          resume?.positionSec || 0,
+          (resume?.positionSec || 0) + (state.currentTime || 0)
+        );
+        listeningResumeRef.current = {
+          section: activeSecForAudio,
+          positionSec,
+          durationSec: (resume?.positionSec || 0) + (state.duration || 0)
+        };
+        onShowToast('Audio interrupted. Resume continues from the interruption point only.');
         setExamErrorState({
           hasError: true,
           type: 'audio',
           title: 'Audio Playback Interrupted',
-          message: 'The Practice listening audio track could not be loaded due to an audio stream or device issue. Your answers are completely intact.'
+          message: 'Listening audio was interrupted. Resume continues from the interruption point only — the section does not replay. Your answers are intact.'
         });
       }
     });
   };
 
   const handleSelectAnswer = (qId: number, val: string) => {
+    const question = questions.find((q) => q.id === qId);
+    if (question?.section === 'listening' && listeningExpiredRef.current) {
+      onShowToast('🎧 Listening time expired. Listening answers are locked.');
+      return;
+    }
     setAnswers(prev => ({ ...prev, [qId]: val }));
     soundManager.playBeep(650, 0.05);
   };
@@ -706,12 +840,13 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
         recognition.interimResults = true;
         recognition.lang = 'en-GB';
 
+        const accumulator = new TranscriptAccumulator();
+        const restartGuard = new RecognitionRestartGuard();
         recognition.onresult = (event: any) => {
-          let full = '';
-          for (let i = 0; i < event.results.length; i++) {
-            full += event.results[i][0].transcript + ' ';
-          }
-          const text = full.trim();
+          const { fullText: text } = accumulator.ingest(
+            recognitionResultsFromEvent(event)
+          );
+          restartGuard.noteResult();
           lastTranscriptRef.current = text;
           setSpeakingTranscript(text);
           if (activeRecordingQIdRef.current) {
@@ -723,8 +858,20 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
         recognition.onerror = (e: any) => {
           console.warn('Speech recognition warning:', e);
           if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+            restartGuard.markFatal();
             void stopSpeakingRecording();
             onShowToast('Microphone access blocked. Typed notes stay unscored; enable the microphone for a Speaking band.');
+          }
+        };
+
+        recognition.onend = () => {
+          accumulator.commitSession();
+          if (recognitionRef.current === recognition && activeRecordingQIdRef.current) {
+            restartGuard.scheduleRestart(() => {
+              if (recognitionRef.current === recognition && activeRecordingQIdRef.current) {
+                try { recognition.start(); } catch {}
+              }
+            });
           }
         };
 
@@ -1162,7 +1309,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                   <button
                     key={exam.id}
                     onClick={() => {
-                      audioManager.reset('mock_test_select');
+                      audioManager.reset('mock_test_select', { force: true });
                       stopSpeech();
                       setIsPlayingAudio(false);
                       setSelectedExamId(exam.id);
@@ -1172,6 +1319,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                       setTask1Text('');
                       setSpeakingAnswers([]);
                       setTimeLeft(FULL_MOCK_DURATION_SECONDS);
+                      resetMockClockState();
                       testPersistenceService.clearProgress(MOCK_TEST_PERSISTENCE_KEY);
                       soundManager.playBeep(550, 0.05);
                       onShowToast(`Selected: ${exam.title} (${exam.level})`);
@@ -1309,6 +1457,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
             {/* Quick Simulation Button for Testing Timer Auto-Submission */}
             <button
               onClick={() => {
+                deadlineAtRef.current = Date.now() + 3000;
                 setTimeLeft(3);
                 onShowToast('⚡ Timer fast-forwarded: 3 seconds remaining...');
               }}
@@ -1556,8 +1705,8 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                         questionId={currentExam.id}
                         audioId={mockAudioId}
                         isMockExamMode={true}
+                        mode="mock"
                         onPlay={handlePlayAudio}
-                        onPause={() => setIsPlayingAudio(false)}
                         onRetry={handlePlayAudio}
                       />
                     </AudioErrorBoundary>
@@ -1589,6 +1738,11 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                       </div>
                     </div>
 
+                    {listeningExpired && (
+                      <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900" data-testid="listening-expired-lock">
+                        <strong>Listening locked:</strong> the Listening deadline has expired. Answers and audio for this section can no longer be changed or replayed.
+                      </div>
+                    )}
                     <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-blue-900">
                       <strong>Candidate Notice:</strong> In official Computer-Delivered IELTS, headphones are provided. Listen attentively and enter your answers directly into the input fields on the right. Audio speed is locked to 1.0× to maintain test validity.
                     </div>
@@ -2785,6 +2939,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
               setTask1Text('');
               setSpeakingAnswers([]);
               setTimeLeft(FULL_MOCK_DURATION_SECONDS);
+              resetMockClockState();
               testPersistenceService.clearProgress(MOCK_TEST_PERSISTENCE_KEY);
             }}
             className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-300 transition flex items-center gap-1.5"

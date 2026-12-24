@@ -207,7 +207,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
     return () => {
       unsub();
       audioService.stop();
-      audioManager.killAllAudio();
+      audioManager.killAllAudio(null, { force: true });
     };
   }, []);
 
@@ -344,7 +344,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
         if (remaining <= 0) {
           audioService.stop();
           stopSpeech();
-          audioManager.reset('listening_audio_end');
+          audioManager.reset('listening_audio_end', { force: true });
           setIsAudioPlaying(false);
 
           soundManager.playChime30s();
@@ -665,7 +665,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
   const handleConfirmStartFresh = () => {
     audioService.stop();
     stopSpeech();
-    audioManager.reset('start_fresh_exam');
+    audioManager.reset('start_fresh_exam', { force: true });
     try {
       if (typeof window !== 'undefined') {
         localStorage.removeItem(CD_LISTENING_STORAGE_KEY);
@@ -805,7 +805,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
 
       audioService.stop();
       stopSpeech();
-      audioManager.reset('listening_submit');
+      audioManager.reset('listening_submit', { force: true });
       setIsAudioPlaying(false);
 
       let totalCorrect = 0;

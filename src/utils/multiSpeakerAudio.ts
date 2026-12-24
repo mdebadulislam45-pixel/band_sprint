@@ -2,6 +2,23 @@ import {
   formatAudioVoiceLabel,
   type AudioVoiceTelemetry,
 } from '../services/audioService';
+import {
+  selectBestDeviceFemaleVoice,
+  selectBestDeviceMaleVoice,
+} from '../config/voiceConfig';
+import { inferGenderFromLabel } from '../config/voiceTruth';
+import {
+  acquirePlayback,
+  type PlaybackLease
+} from '../services/playbackArbiter';
+import {
+  buildTtsCacheKey,
+  fetchTtsAudio,
+  isTtsAuthRequiredError,
+  isTtsCacheEntryFresh,
+  promptSignInForTts,
+  type TtsSynthesisRequest
+} from '../services/ttsClient';
 
 export interface DialogueTurn {
   index: number;
@@ -19,8 +36,8 @@ const VOICE_PERSONA_LABELS: Record<string, string> = {
   speaker_03: 'Alistair · Senior British Male',
   speaker_17: 'Oliver · UK Broadcast Narrator',
   speaker_18: 'Eleanor · British Academic Female',
-  speaker_uk_northern_m: 'Liam · Northern UK Male',
-  speaker_uk_northern_f: 'Hannah · Northern UK Female',
+  speaker_uk_northern_m: 'Arthur · Northern persona (standard en-GB voice approximation)',
+  speaker_uk_northern_f: 'Clara · Northern persona (standard en-GB voice approximation)',
   speaker_06: 'William · Australian Male',
   speaker_07: 'Natasha · Australian Female',
   speaker_21: 'Freya · Australian Lecturer',
@@ -116,6 +133,8 @@ export function buildOfficialStyleTurns(
 
 /**
  * Assigns contrasting pitch/rate/voice/gender profiles to each unique speaker so dialogues feel distinct.
+ * The pitch offsets are a disclosed device-fallback tweak on a same-gender
+ * voice, not a claim of a distinct recorded speaker.
  */
 export function getSpeakerProfile(
   speaker: string,
@@ -131,15 +150,21 @@ export function getSpeakerProfile(
   }
 
   const idx = Math.max(0, nonNarratorSpeakers.indexOf(speaker));
-  const femaleRoleHints =
-    /(woman|female|girl|mrs|ms|miss|she|receptionist|librarian|coordinator|sarah|clara|anna|emily|libby|molly|natasha|freya|hannah|student\s*a|caller\s*b|applicant\s*b)/i;
-  const maleRoleHints =
-    /(man|male|boy|mr\b|he\b|lecturer|tutor|host|leader|professor|director|guide|manager|dr\.?\s+arthur|thomas|liam|william|connor|mitchell|oliver|christopher)/i;
+  // Word-boundary gender matching: substring hints made "female" match the
+  // male pattern ("male") and "woman" match "man", so female speakers were
+  // treated as ambiguous and alternated into male voices.
+  const inferred =
+    inferGenderFromLabel(speaker) ||
+    (/\b(receptionist|librarian|coordinator|student\s*a|caller\s*b|applicant\s*b)\b/i.test(lower)
+      ? 'female'
+      : /\b(lecturer|tutor|host|leader|professor|director|guide|manager)\b/i.test(lower)
+        ? 'male'
+        : null);
 
-  if (femaleRoleHints.test(lower) && !maleRoleHints.test(lower)) {
+  if (inferred === 'female') {
     return { pitch: 1.04, rateDelta: 0, voiceOffset: idx, gender: 'female' };
   }
-  if (maleRoleHints.test(lower) && !femaleRoleHints.test(lower)) {
+  if (inferred === 'male') {
     return { pitch: 0.92, rateDelta: 0.01, voiceOffset: idx, gender: 'male' };
   }
 
@@ -199,28 +224,26 @@ export function resolveTurnVoiceLabel(
   return VOICE_PERSONA_LABELS[speakerId] || (prof.gender === 'female' ? 'British RP Female' : 'British RP Male');
 }
 
-function buildTurnStreamUrl(
+function buildTurnRequest(
   turn: DialogueTurn,
   speakers: string[],
   accent: 'en-GB' | 'en-AU' | 'en-CA',
   examId: string
-): string {
+): TtsSynthesisRequest {
   const prof = getSpeakerProfile(turn.speaker, speakers);
   const speakerId =
     turn.speakerIdOverride ||
     pickSpeakerIdForTurn(prof.gender, accent, prof.voiceOffset, Boolean(turn.isNarrator));
-  const effectiveAccent = turn.isNarrator ? 'british' : mapAccentToServerCode(accent);
-  const params = new URLSearchParams({
+  return {
     text: turn.text,
     speakerId,
     gender: prof.gender,
-    accent: effectiveAccent,
-    speed: '1',
-    profile: turn.isNarrator ? 'examiner_instruction' : 'listening_dialogue',
+    accent: turn.isNarrator ? 'british' : mapAccentToServerCode(accent),
+    speed: 1,
+    deliveryProfile: turn.isNarrator ? 'examiner_instruction' : 'listening_dialogue',
     examId: examId.slice(0, 60),
-    v: 'v25',
-  });
-  return `/api/tts/stream?${params.toString()}`;
+    contentVersion: 'v25'
+  };
 }
 
 /**
@@ -232,6 +255,9 @@ export function playExamSectionChime(type: 'start' | 'end' = 'start'): void {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
     const now = ctx.currentTime;
     const freqs = type === 'start' ? [523.25, 659.25] : [659.25, 523.25];
     freqs.forEach((freq, idx) => {
@@ -262,11 +288,16 @@ export class MultiSpeakerAudioPlayer {
   private audioEl: HTMLAudioElement | null = null;
   private currentRate = 0.95;
   private fetchAborts = new Set<AbortController>();
-  private turnBlobCache = new Map<string, string>(); // streamUrl -> blob object URL
+  private turnBlobCache = new Map<
+    string,
+    { url: string; storedAt: number; degraded: boolean }
+  >(); // cacheKey -> blob object URL (TTL; degraded expires fast)
   // Voice telemetry read from the exact response that produced each blob, so
-  // the displayed label describes the audio that actually plays (Prompt 11).
+  // the displayed label describes the audio that actually plays.
   private turnTelemetryCache = new Map<string, AudioVoiceTelemetry>();
   private turnInflight = new Map<string, Promise<string | null>>();
+  private lease: PlaybackLease | null = null;
+  private authRequired = false;
 
   private unlocked = false;
 
@@ -316,7 +347,13 @@ export class MultiSpeakerAudioPlayer {
     } catch {}
   }
 
+  /**
+   * Owner-scoped stop: only stops this player's exam playback and
+   * releases its arbiter lease. Speech synthesis is cancelled only
+   * when this player owned playback.
+   */
   public stop(): void {
+    const hadLease = Boolean(this.lease);
     this.cancelled = true;
     this.runGen += 1;
     this.fetchAborts.forEach((ctrl) => {
@@ -340,10 +377,15 @@ export class MultiSpeakerAudioPlayer {
         this.audioEl.currentTime = 0;
       } catch {}
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    if (hadLease && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
       } catch {}
+    }
+    if (this.lease) {
+      const lease = this.lease;
+      this.lease = null;
+      lease.release();
     }
   }
 
@@ -368,9 +410,9 @@ export class MultiSpeakerAudioPlayer {
     }
     this.unlocked = false;
     if (typeof URL !== 'undefined') {
-      this.turnBlobCache.forEach((blobUrl) => {
+      this.turnBlobCache.forEach((entry) => {
         try {
-          URL.revokeObjectURL(blobUrl);
+          URL.revokeObjectURL(entry.url);
         } catch {}
       });
     }
@@ -379,45 +421,70 @@ export class MultiSpeakerAudioPlayer {
     this.turnInflight.clear();
   }
 
-  private prefetchTurnBlob(url: string): Promise<string | null> {
-    if (typeof fetch !== 'function' || typeof URL === 'undefined') {
+  private getCachedTurnBlob(cacheKey: string): string | null {
+    const entry = this.turnBlobCache.get(cacheKey);
+    if (!entry) return null;
+    if (!isTtsCacheEntryFresh(entry.storedAt, entry.degraded)) {
+      try { URL.revokeObjectURL(entry.url); } catch {}
+      this.turnBlobCache.delete(cacheKey);
+      this.turnTelemetryCache.delete(cacheKey);
+      return null;
+    }
+    return entry.url;
+  }
+
+  private prefetchTurnBlob(request: TtsSynthesisRequest): Promise<string | null> {
+    if (typeof URL === 'undefined' || this.authRequired) {
       return Promise.resolve(null);
     }
-    const cached = this.turnBlobCache.get(url);
+    const cacheKey = buildTtsCacheKey(request);
+    const cached = this.getCachedTurnBlob(cacheKey);
     if (cached) return Promise.resolve(cached);
 
-    const inflight = this.turnInflight.get(url);
+    const inflight = this.turnInflight.get(cacheKey);
     if (inflight) return inflight;
 
     const controller = new AbortController();
     this.fetchAborts.add(controller);
 
-    const job: Promise<string | null> = fetch(url, { signal: controller.signal })
-      .then(async (res): Promise<string | null> => {
-        if (!res.ok) return null;
-        const ctype = (res.headers.get('content-type') || '').toLowerCase();
-        if (!ctype.includes('audio') && !ctype.includes('octet-stream')) return null;
-        const actualVoice = res.headers.get('x-actual-voice') || undefined;
+    const job: Promise<string | null> = fetchTtsAudio(request, {
+      signal: controller.signal
+    })
+      .then((result): string | null => {
+        const h = result.headers;
         const telemetry: AudioVoiceTelemetry = {
-          actualVoice,
-          provider: res.headers.get('x-audio-provider') || undefined,
-          fallbackStatus: res.headers.get('x-fallback-status') || undefined,
-          isConfirmed: Boolean(actualVoice),
+          actualVoice: result.actualVoice,
+          provider: result.provider,
+          fallbackStatus: result.fallbackStatus,
+          isConfirmed: Boolean(result.actualVoice),
+          providerOrder: h.get('x-voice-provider-order') || undefined,
+          voiceDisclosure: h.get('x-voice-disclosure') || undefined,
+          accentApproximation: h.get('x-accent-approximation') || undefined,
+          stylePromptStatus: h.get('x-style-prompt-status') || undefined,
+          pitchShiftDisclosure: h.get('x-pitch-shift-disclosure') || undefined,
         };
-        const blob = await res.blob();
-        if (blob.size < 256) return null;
-        const blobUrl = URL.createObjectURL(blob);
-        this.turnBlobCache.set(url, blobUrl);
-        this.turnTelemetryCache.set(url, telemetry);
+        const blobUrl = URL.createObjectURL(result.blob);
+        this.turnBlobCache.set(cacheKey, {
+          url: blobUrl,
+          storedAt: Date.now(),
+          degraded: result.degraded
+        });
+        this.turnTelemetryCache.set(cacheKey, telemetry);
         return blobUrl;
       })
-      .catch((): null => null)
+      .catch((err): null => {
+        if (isTtsAuthRequiredError(err)) {
+          this.authRequired = true;
+          promptSignInForTts('exam');
+        }
+        return null;
+      })
       .finally(() => {
         this.fetchAborts.delete(controller);
-        this.turnInflight.delete(url);
+        this.turnInflight.delete(cacheKey);
       });
 
-    this.turnInflight.set(url, job);
+    this.turnInflight.set(cacheKey, job);
     return job;
   }
 
@@ -434,14 +501,28 @@ export class MultiSpeakerAudioPlayer {
     onError?: (message: string) => void;
     onComplete?: () => void;
   }): void {
-    this.stop();
     const { turns, accent = 'en-GB', baseRate = 0.95 } = params;
     const startIdx = Math.max(0, Math.min(params.startIndex ?? 0, turns.length - 1));
     if (turns.length === 0) {
       params.onComplete?.();
       return;
     }
-
+    // Exam-locked ownership: Barnaby/practice cannot interrupt this,
+    // and acquiring stops Barnaby/examiner speech (no overlap).
+    this.stop();
+    const lease = acquirePlayback('exam', () => {
+      if (this.lease === lease) {
+        this.lease = null;
+        this.stop();
+      }
+    });
+    if (!lease) {
+      params.onError?.('Exam audio is already playing.');
+      return;
+    }
+    this.lease = lease;
+    this.authRequired = false;
+    this.unlock();
     this.cancelled = false;
     this.currentRate = Math.max(0.65, Math.min(1.5, baseRate));
     const myGen = this.runGen;
@@ -451,12 +532,7 @@ export class MultiSpeakerAudioPlayer {
       const speakers = Array.from(new Set(turns.map((t) => t.speaker)));
       const examId = params.cacheKey || `${accent}_paper`;
 
-      // Synchronously start loading Turn 0 inside the click gesture so autoplay stays unlocked
-      const firstUrl = buildTurnStreamUrl(turns[startIdx], speakers, accent, examId);
       params.onProviderChange?.('loading');
-      params.onTurnStart?.(startIdx, turns[startIdx]);
-
-      // Kick off direct audio.src immediately on the user gesture for instant first-turn playback
       this.playTurnsStreaming({
         audioEl,
         turns,
@@ -464,7 +540,6 @@ export class MultiSpeakerAudioPlayer {
         accent,
         examId,
         startIdx,
-        firstUrl,
         myGen,
         onTurnStart: params.onTurnStart,
         onProviderChange: params.onProviderChange,
@@ -496,7 +571,6 @@ export class MultiSpeakerAudioPlayer {
     accent: 'en-GB' | 'en-AU' | 'en-CA';
     examId: string;
     startIdx: number;
-    firstUrl: string;
     myGen: number;
     onTurnStart?: (turnIndex: number, turn: DialogueTurn) => void;
     onProviderChange?: (provider: 'studio' | 'browser' | 'loading') => void;
@@ -509,6 +583,11 @@ export class MultiSpeakerAudioPlayer {
     const scheduleNext = (nextIdx: number) => {
       if (isStale()) return;
       if (nextIdx >= opts.turns.length) {
+        if (this.lease) {
+          const lease = this.lease;
+          this.lease = null;
+          lease.release();
+        }
         opts.onComplete?.();
         return;
       }
@@ -537,36 +616,52 @@ export class MultiSpeakerAudioPlayer {
       }
 
       const turn = opts.turns[idx];
-      const streamUrl =
-        idx === opts.startIdx
-          ? opts.firstUrl
-          : buildTurnStreamUrl(turn, opts.speakers, opts.accent, opts.examId);
+      const request = buildTurnRequest(turn, opts.speakers, opts.accent, opts.examId);
+      const cacheKey = buildTtsCacheKey(request);
 
       opts.onTurnStart?.(idx, turn);
 
-      // Prefetch upcoming turn(s) while this turn plays for gapless transitions
+      // Prefetch upcoming turn while this turn plays for gapless transitions
       if (idx + 1 < opts.turns.length) {
-        const nextUrl = buildTurnStreamUrl(opts.turns[idx + 1], opts.speakers, opts.accent, opts.examId);
-        void this.prefetchTurnBlob(nextUrl);
+        void this.prefetchTurnBlob(
+          buildTurnRequest(opts.turns[idx + 1], opts.speakers, opts.accent, opts.examId)
+        );
       }
 
-      // Use cached Blob URL if prefetched; for the very first turn, assign direct stream URL synchronously
-      const cachedBlobUrl = this.turnBlobCache.get(streamUrl);
-      let resolvedSrc = cachedBlobUrl || streamUrl;
-
-      if (idx !== opts.startIdx && !cachedBlobUrl) {
-        opts.onProviderChange?.('loading');
-        const prefetched = await this.prefetchTurnBlob(streamUrl);
-        if (isStale()) return;
-        if (prefetched) resolvedSrc = prefetched;
+      opts.onProviderChange?.('loading');
+      const resolvedSrc = await this.prefetchTurnBlob(request);
+      if (isStale()) return;
+      if (!resolvedSrc) {
+        // 401 (prompt surfaced, no retry) or synthesis failure:
+        // labelled device voice for this turn.
+        opts.onVoiceLabel?.(
+          this.authRequired
+            ? 'Sign in for studio voices — using your device voice for now.'
+            : formatAudioVoiceLabel({
+                isConfirmed: true,
+                actualVoice: 'browser-speech-synthesis',
+                provider: 'browser-speech-synthesis',
+              })
+        );
+        opts.onProviderChange?.('browser');
+        await new Promise<void>((resolveStep) => {
+          this.speakSingleTurnBrowser(
+            turn,
+            opts.speakers,
+            opts.accent,
+            this.currentRate,
+            opts.myGen,
+            () => resolveStep(),
+            () => resolveStep()
+          );
+        });
+        if (!isStale()) scheduleNext(idx + 1);
+        return;
       }
 
       // Honest label from the telemetry of the exact response being played.
-      // The first turn streams directly (autoplay gesture), so its voice is
-      // unconfirmed and gets the plain unconfirmed disclosure — never a
-      // requested persona name presented as fact.
       opts.onVoiceLabel?.(
-        formatAudioVoiceLabel(this.turnTelemetryCache.get(streamUrl) ?? null)
+        formatAudioVoiceLabel(this.turnTelemetryCache.get(cacheKey) ?? null)
       );
 
       const audio = opts.audioEl;
@@ -754,21 +849,22 @@ export class MultiSpeakerAudioPlayer {
     }
 
     const allVoices = window.speechSynthesis.getVoices() || [];
-    const exactLangVoices = allVoices.filter(
-      (v) => v.lang.toLowerCase() === accent.toLowerCase()
-    );
-    const englishVoices = allVoices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-    const candidateVoices = exactLangVoices.length > 0 ? exactLangVoices : englishVoices;
     const profile = getSpeakerProfile(turn.speaker, speakers);
+    // Gender-verified adult device voice; never an arbitrary list entry that
+    // could be a child or opposite-gender voice.
+    const selection =
+      profile.gender === 'female'
+        ? selectBestDeviceFemaleVoice(allVoices)
+        : selectBestDeviceMaleVoice(allVoices);
 
     try {
       const utter = new SpeechSynthesisUtterance(turn.text);
-      utter.lang = accent;
-      utter.rate = Math.max(0.65, Math.min(1.4, baseRate + profile.rateDelta));
+      utter.lang = selection.voice?.lang || accent;
+      utter.rate = Math.max(0.5, Math.min(2.0, baseRate + profile.rateDelta));
       utter.pitch = profile.pitch;
 
-      if (candidateVoices.length > 0) {
-        utter.voice = candidateVoices[profile.voiceOffset % candidateVoices.length];
+      if (selection.voice) {
+        utter.voice = selection.voice;
       }
 
       utter.onend = () => onDone();
@@ -809,7 +905,14 @@ export class MultiSpeakerAudioPlayer {
 
     const speakStep = (idx: number) => {
       if (this.cancelled || this.runGen !== myGen || idx >= turns.length) {
-        if (!this.cancelled && this.runGen === myGen) onComplete?.();
+        if (!this.cancelled && this.runGen === myGen) {
+          if (this.lease) {
+            const lease = this.lease;
+            this.lease = null;
+            lease.release();
+          }
+          onComplete?.();
+        }
         return;
       }
 

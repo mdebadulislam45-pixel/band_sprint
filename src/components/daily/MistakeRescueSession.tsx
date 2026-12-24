@@ -169,7 +169,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
             Smart Mistake Rescue Queue
           </h2>
           <p className="text-xs text-[#566664] dark:text-[#96B0AC]">
-            A separate review queue (not your Mistake Vault count): missed Spelling traps plus due Reading/Listening and Writing fixes from the Vault, in one 5-minute sprint.
+            Rescue scope only — not your Mistake Vault due count and not the SR missed-exam queue: missed Spelling traps plus due Reading/Listening and Writing fixes, in one 5-minute sprint.
           </p>
         </div>
 
@@ -210,7 +210,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
-              { id: 'all', label: 'All Due', count: activePool.length },
+              { id: 'all', label: 'All Rescue Due', count: activePool.length },
               { id: 'spelling', label: 'Spelling Traps', count: queue.countsBySource.spelling },
               {
                 id: 'reading_listening',

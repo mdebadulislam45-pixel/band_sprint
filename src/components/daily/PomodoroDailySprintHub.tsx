@@ -731,11 +731,17 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     });
     const totalStored = await countOfflineAudioPackClips();
     setOfflineClipsCount(totalStored);
-    setAudioPackStatus(result.cached > 0 ? 'ready' : 'idle');
+    setAudioPackStatus(
+      result.total > 0 && result.cached >= result.total ? 'ready' : 'idle'
+    );
     onShowToast?.(
-      result.cached > 0
-        ? `Offline Audio Commute Pack ready (${result.cached} clips saved for data-free playback).`
-        : 'Offline Audio Pack could not download clips right now — browser Web Speech remains ready offline.'
+      result.authRequired
+        ? 'Sign in for studio voices before downloading the offline audio pack.'
+        : result.total > 0 && result.cached >= result.total
+        ? `Offline Audio Commute Pack ready (all ${result.cached} clips saved for data-free playback).`
+        : result.cached > 0
+        ? `Partial offline pack: ${result.cached}/${result.total} clips saved — not ready yet. Tap again to finish.`
+        : 'Offline Audio Pack could not download clips right now.'
     );
   };
 
@@ -869,10 +875,12 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             <span aria-hidden="true">·</span>
             <span>
               {pools.adaptivePath.difficultyTier === 'stretch'
-                ? 'Stretch Mode (Band 8.5–9.0)'
+                ? 'Stretch Mode (Band 8.5–9.0 material)'
                 : pools.adaptivePath.difficultyTier === 'recovery'
-                ? 'Recovery Mode (Band 7.5–8.0)'
-                : 'Balanced Mode (Band 8.0)'}
+                ? 'Recovery Mode (Band 7.5–8.0 material)'
+                : user?.progress?.targetBand && user.progress.targetBand < 8
+                  ? `Balanced Mode (Band 8.0 material — stretch above your ${user.progress.targetBand.toFixed(1)} target)`
+                  : 'Balanced Mode (Band 8.0 material)'}
             </span>
             {pools.adaptivePath.prioritizedVocabIds.length +
               pools.adaptivePath.prioritizedGrammarIds.length >

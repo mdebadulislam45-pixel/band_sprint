@@ -34,7 +34,9 @@ interface IELTSAudioPlayerProps {
   questionId?: string;
   provenanceBadge?: string;
   isAuthorizedOfficial?: boolean;
-  isMockExamMode?: boolean; // When true, speed is locked to 1.0x per IELTS exam rules
+  isMockExamMode?: boolean; // Mock/CD mode: plays once — scrub, pause, replay/seek, stop, accent restart and file attach are locked
+  /** Explicit mode label; defaults to mock when isMockExamMode, else labelled Practice. */
+  mode?: 'mock' | 'practice';
   onPlay?: () => void;
   onPause?: () => void;
   onRetry?: () => void;
@@ -56,6 +58,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   provenanceBadge,
   isAuthorizedOfficial = false,
   isMockExamMode = false,
+  mode,
   onPlay,
   onPause,
   onRetry,
@@ -74,7 +77,10 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   const [customOfficialFileName, setCustomOfficialFileName] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const isMockLocked = mode ? mode === 'mock' : isMockExamMode;
+
   const handleSelectAccent = (acc: OfficialIELTSAccent) => {
+    if (isMockLocked) return; // accent change would restart the track
     setCurrentAccentPref(acc);
     setPreferredAccent(acc);
     setAccentMenuOpen(false);
@@ -108,6 +114,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   const isOfficialActive = isAuthorizedOfficial || Boolean(customOfficialFileUrl);
 
   const handleAttachLicensedAudio = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isMockLocked) return; // no file attach in mock/CD mode
     const file = e.target.files?.[0];
     if (!file) return;
     if (customOfficialFileUrl && customOfficialFileUrl.startsWith('blob:')) {
@@ -131,11 +138,12 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   const handleTogglePlay = () => {
     audioService.unlockAudio();
     if (state.isPlaying) {
+      if (isMockLocked) return; // pause is locked in mock/CD mode
       audioService.pause();
       onPause?.();
     } else if (state.isPaused) {
       audioService.resume();
-    } else if (customOfficialFileUrl) {
+    } else if (customOfficialFileUrl && !isMockLocked) {
       audioService.playAuthorizedAudioUrl(customOfficialFileUrl);
     } else {
       onPlay?.();
@@ -143,11 +151,13 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isMockLocked) return; // scrub/seek locked in mock/CD mode
     const val = parseFloat(e.target.value);
     audioService.seek(val);
   };
 
   const handleSkip = (seconds: number) => {
+    if (isMockLocked) return;
     const next = Math.max(0, Math.min(state.duration || 0, state.currentTime + seconds));
     audioService.seek(next);
   };
@@ -166,7 +176,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   };
 
   const handleSetSpeed = (rate: number) => {
-    if (isMockExamMode) return;
+    if (isMockLocked) return;
     audioService.setPlaybackRate(rate);
     setSpeedMenuOpen(false);
   };
@@ -230,8 +240,23 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           </div>
         </div>
 
-        {/* Top Controls: Attach Licensed Official File, Ambience, Speed */}
+        <span
+          data-testid={isMockLocked ? 'audio-mode-mock-locked' : 'audio-mode-practice'}
+          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+            isMockLocked
+              ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300/60'
+              : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300/60'
+          }`}
+        >
+          {isMockLocked
+            ? 'Mock/CD locked · plays once · no pause, scrub, replay, seek, stop, accent change or file attach'
+            : 'Practice controls · pause, scrub, replay and seek available'}
+        </span>
+
+        {/* Top Controls: Attach Licensed Official File, Ambience, Speed (Practice only) */}
         <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
+          {!isMockLocked && (
+          <>
           <input
             ref={fileInputRef}
             type="file"
@@ -261,11 +286,14 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               </>
             )}
           </button>
+          </>
+          )}
 
-          {/* Subtle Studio Acoustics Toggle */}
+          {/* Subtle Studio Acoustics Toggle (Practice only) */}
           <button
             type="button"
-            onClick={() => audioService.toggleAmbience()}
+            onClick={() => { if (!isMockLocked) audioService.toggleAmbience(); }}
+            disabled={isMockLocked}
             className={`px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold border transition flex items-center gap-1.5 cursor-pointer ${
               state.isAmbienceEnabled
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
@@ -285,7 +313,9 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           <div className="relative shrink-0">
             <button
               type="button"
+              disabled={isMockLocked}
               onClick={() => {
+                if (isMockLocked) return;
                 setAccentMenuOpen(!accentMenuOpen);
                 setSpeedMenuOpen(false);
               }}
@@ -297,7 +327,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               <span className="sm:hidden">{ACCENT_METADATA[currentAccentPref]?.flag || '🇬🇧'}</span>
             </button>
 
-            {accentMenuOpen && (
+            {accentMenuOpen && !isMockLocked && (
               <div className="absolute right-0 top-8 z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-1.5 flex flex-col gap-1 min-w-[155px] animate-fade-in">
                 <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
                   Select Native Accent
@@ -322,7 +352,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           </div>
 
           {/* Speed button (Practice mode only) */}
-          {!isMockExamMode ? (
+          {!isMockLocked ? (
             <div className="relative shrink-0">
               <button
                 type="button"
@@ -365,7 +395,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
         <div className="my-2 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-3 animate-fade-in">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>Audio stream encountered an issue. Tap retry to reconnect.</span>
+            <span>{isMockLocked ? 'Audio stream interrupted. Resume continues from the interruption point only — the part does not replay.' : 'Audio stream encountered an issue. Tap retry to reconnect.'}</span>
           </div>
           {onRetry && (
             <button
@@ -374,7 +404,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               className="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1 shadow-2xs transition"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Retry</span>
+              <span>{isMockLocked ? 'Resume from interruption' : 'Retry'}</span>
             </button>
           )}
         </div>
@@ -390,9 +420,9 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             step={0.5}
             value={state.currentTime}
             onChange={handleSeek}
-            disabled={state.duration <= 0}
+            disabled={isMockLocked || state.duration <= 0}
             className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            aria-label="Audio scrubber progress"
+            aria-label={isMockLocked ? 'Audio progress (scrubbing locked in mock mode)' : 'Audio scrubber progress'}
           />
         </div>
 
@@ -449,8 +479,8 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
                 ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30'
                 : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/30'
             }`}
-            title={state.isPlaying ? 'Pause Audio' : 'Play Audio'}
-            aria-label={state.isPlaying ? 'Pause Audio' : 'Play Audio'}
+            title={isMockLocked && state.isPlaying ? 'Playing (pause locked in mock mode)' : state.isPlaying ? 'Pause Audio' : 'Play Audio'}
+            aria-label={isMockLocked && state.isPlaying ? 'Playing, pause locked in mock mode' : state.isPlaying ? 'Pause Audio' : 'Play Audio'}
           >
             {state.isLoading ? (
               <RefreshCw className="w-5 h-5 animate-spin" />
@@ -462,7 +492,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           </button>
 
           {/* Quick -10s skip back */}
-          {!isMockExamMode && (
+          {!isMockLocked && (
             <button
               type="button"
               onClick={() => handleSkip(-10)}
@@ -475,7 +505,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           )}
 
           {/* Quick +10s skip forward */}
-          {!isMockExamMode && (
+          {!isMockLocked && (
             <button
               type="button"
               onClick={() => handleSkip(10)}
@@ -487,15 +517,17 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             </button>
           )}
 
+          {!isMockLocked && (
           <button
             type="button"
-            onClick={() => audioManager.stopAll()}
+            onClick={() => audioManager.stopAll({ force: true })}
             className="min-w-[38px] min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center transition cursor-pointer"
             title="Reset / Stop Audio"
             aria-label="Reset Audio"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
+          )}
         </div>
 
         {/* Volume Slider Controls */}

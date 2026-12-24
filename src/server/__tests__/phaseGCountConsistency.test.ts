@@ -72,7 +72,7 @@ describe('Phase G — voice/accent counts derived, never hardcoded', () => {
   it('accent panel and audition modal derive the accent count', () => {
     const panel = read('src/components/profile/AccentAndVoiceStudioPanel.tsx');
     assert.match(panel, /\{IELTS_ACCENTS\.length\} accents/);
-    assert.match(panel, /\{PROFESSIONAL_STUDIO_VOICES\.length\} total voices/);
+    assert.match(panel, /\{PROFESSIONAL_STUDIO_VOICES\.length\} personas/);
     assert.doesNotMatch(panel, /\(\d+ accents\)/);
 
     const modal = read('src/components/audio/AccentAuditionModal.tsx');

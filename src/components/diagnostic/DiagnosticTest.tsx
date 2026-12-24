@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { micStreamConstraints } from '../../utils/micCapture';
 import {
   ArrowLeft,
   ArrowRight,
@@ -308,7 +309,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
   const startRecording = async () => {
     setMicError('');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
       mediaStreamRef.current = stream;
       const rec = new MediaRecorder(stream);
       mediaRecorderRef.current = rec;

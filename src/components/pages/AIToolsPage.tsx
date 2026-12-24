@@ -186,8 +186,8 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
     setExaminerSpeaking(true);
     const prefGender = getPreferredVoiceGender();
     speakBritish(`Let's proceed with Part ${speakingPart}. ${q}`, {
+      owner: 'examiner',
       gender: prefGender,
-      speakerId: prefGender === 'female' ? 'speaker_05' : 'speaker_04',
       onEnd: () => setExaminerSpeaking(false),
       onError: () => setExaminerSpeaking(false)
     });
@@ -622,7 +622,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
     stopSpeech();
     setIsPlayingShadowAudio(true);
     speakBritish(currentShadow.targetSentence, {
-      speakerId: currentShadow.modelVoice || 'speaker_04',
+      owner: 'practice',
       onEnd: () => setIsPlayingShadowAudio(false),
       onError: () => setIsPlayingShadowAudio(false)
     });

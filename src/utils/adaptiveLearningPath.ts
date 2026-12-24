@@ -729,7 +729,7 @@ export function computeSmartSprintIntelligence(
 
   let recommendedDifficulty: AdaptiveDifficultyTier = 'balanced';
   let difficultyRationale =
-    'Steady pace detected — keeping balanced Band 8.0 targets with Mistake Vault items pinned to the top.';
+    'Steady pace detected — keeping balanced Band 8.0 material (a stretch above a 7.5 target) with Mistake Vault items pinned to the top.';
 
   if (
     (examScorePct !== null && examScorePct >= 82) ||
@@ -770,7 +770,7 @@ export function computeSmartSprintIntelligence(
     },
     balanced: {
       label: 'Balanced Mastery',
-      bandFocus: 'Band 8.0 Standard',
+      bandFocus: 'Band 8.0 material (stretch above a 7.5 target)',
       quota: 'standard',
       remainingFactor: 1.0
     },
