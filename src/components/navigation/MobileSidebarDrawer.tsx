@@ -20,6 +20,7 @@ import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { getStreakState } from '../../services/streakService';
 import { deriveActivitySummary } from '../../utils/studentNumbers';
 import { prefetchRoute } from '../../router/useAppRouter';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 import {
   ACTIVE_ACCENT_BAR_VARIANTS,
   ACTIVE_PILL_VARIANTS,
@@ -383,6 +384,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
 
             {/* 3. Pinned Bottom Footer Controls */}
             <div className="p-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 border-t border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1514] space-y-2">
+              <PWAInstallButton variant="drawer" />
               {/* 1-Click Sign Out */}
               {onSignOut && (
                 <button

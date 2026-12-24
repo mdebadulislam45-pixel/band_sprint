@@ -84,7 +84,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
               aria-hidden="true"
             />
           )}
-          <span className="truncate">{label}</span>
+          <span className="truncate">{prompting ? 'Opening install…' : label}</span>
         </span>
         {variant !== 'landing' && (
           <span className="text-[10px] font-mono uppercase opacity-75 shrink-0" aria-hidden="true">

@@ -145,7 +145,7 @@ function detectInitialState(): Partial<PWAInstallState> {
     isInstalled: isStandaloneDisplayMode({
       displayModeStandalone:
         typeof window.matchMedia === 'function' &&
-        window.matchMedia('(display-mode: standalone)').matches,
+        ['standalone','fullscreen','minimal-ui','window-controls-overlay'].some((m) => window.matchMedia(`(display-mode: ${m})`).matches),
       navigatorStandalone: nav.standalone
     })
   };
@@ -170,6 +170,18 @@ if (typeof window !== 'undefined') {
     if (typeof standaloneQuery.addEventListener === 'function') {
       standaloneQuery.addEventListener('change', onStandaloneChange);
     }
+  }
+
+  // Already installed but browsing in a tab: Chrome won't fire
+  // beforeinstallprompt again, so ask getInstalledRelatedApps (needs
+  // related_applications webapp entry in the manifest). Hide Install then.
+  const navAny = window.navigator as Navigator & {
+    getInstalledRelatedApps?: () => Promise<Array<{ platform?: string }>>;
+  };
+  if (typeof navAny.getInstalledRelatedApps === 'function') {
+    navAny.getInstalledRelatedApps()
+      .then((apps) => { if (apps?.length) store.setInstalled(true); })
+      .catch(() => {});
   }
 }
 

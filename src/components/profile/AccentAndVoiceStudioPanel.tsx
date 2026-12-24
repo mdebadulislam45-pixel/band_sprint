@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 import {
   Check,
   Download,
@@ -467,7 +468,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         </details>
       </div>
 
-      {/* Offline study pack (install lives in the top bar only) */}
+      {/* Offline study pack + real install (all surfaces share one prompt) */}
       <div
         data-testid="offline-pwa-pack-card"
         className="pt-4 border-t border-[#D3DDDA]/70 dark:border-[#1F8A70]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -500,6 +501,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="w-full sm:w-auto min-w-[180px]"><PWAInstallButton variant="drawer" /></div>
           <button
             type="button"
             data-testid="download-offline-pack-btn"

@@ -13,6 +13,7 @@ import { AnimatePresence, LayoutGroup, motion, Transition, Variants } from 'fram
 import { audioManager } from '../../services/AudioManager';
 import { BandSprintMark } from '../common/BandSprintMark';
 import { MainDestination, prefetchRoute } from '../../router/useAppRouter';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 
 interface DesktopSidebarProps {
   activeHub: MainDestination;
@@ -372,6 +373,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
       {/* 3. Pinned Bottom Appearance & Account Controls (never scrolls away) */}
       <div className="px-5 py-3.5 shrink-0 border-t border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#EEF3F1] dark:bg-[#11201E] space-y-2">
+        <PWAInstallButton variant="sidebar" />
         {/* 1-Click Sign Out */}
         {onSignOut && (
           <button

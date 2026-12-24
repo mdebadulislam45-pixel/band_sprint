@@ -4,6 +4,9 @@ import App from './App';
 import { ThemeProvider } from './context/ThemeContext';
 import './index.css';
 import './styles/barnabyPhysics.css';
+// Capture beforeinstallprompt at entry: install UI lives in lazy chunks,
+// and Chrome fires the event once — a late listener loses real install.
+import './components/common/pwaInstall';
 
 import { registerSW } from 'virtual:pwa-register';
 import { applyAccessibilityPrefs, loadAccessibilityPrefs } from './utils/community';

@@ -335,15 +335,20 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {!isInstalled && (
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               audioManager.playUiClick('soft');
-              setShowPwaModal(true);
+              // Real install first: native prompt when Chrome offered it;
+              // modal only for iOS/manual steps or a dismissed prompt.
+              if (isInstallable) {
+                const outcome = await promptInstall();
+                if (outcome !== 'accepted') setShowPwaModal(true);
+              } else setShowPwaModal(true);
             }}
-            className="min-h-[44px] px-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs hidden lg:flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
+            className="min-h-[44px] px-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
             title="Install BandSprint for Offline Study"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Install</span>
+            <span className="hidden sm:inline">Install</span>
           </button>
         )}
 

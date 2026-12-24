@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Smartphone, CheckCircle2, X, Sparkles, WifiOff, Share } from 'lucide-react';
 import { BandSprintMark } from './BandSprintMark';
@@ -23,6 +23,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   isInstalled,
   isIOS = false
 }) => {
+  const [installing, setInstalling] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
@@ -52,6 +53,9 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   if (!isOpen) return null;
 
   const handleInstallClick = async () => {
+    if (installing) return;
+    setInstalling(true);
+    try {
     soundManager.playSuccess();
     const outcome = await onInstall();
     // Only close on acceptance; a dismissed native prompt keeps the manual
@@ -59,6 +63,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
     if (outcome === 'accepted' || outcome === true) {
       onClose();
     }
+    } finally { setInstalling(false); }
   };
 
   // Portal to body: callers include the mobile drawer (transformed +
@@ -133,10 +138,11 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
           <button
             type="button"
             onClick={handleInstallClick}
-            className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm transition flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus-visible:ring-offset-2"
+            disabled={installing}
+            className="w-full min-h-[46px] disabled:opacity-60 py-3 px-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm transition flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus-visible:ring-offset-2"
           >
             <Download className="w-4 h-4 text-[#F4A62A]" aria-hidden="true" />
-            <span>Install BandSprint Now</span>
+            <span>{installing ? 'Opening install…' : 'Install BandSprint Now'}</span>
           </button>
         ) : (
           <div className="space-y-2.5 text-xs text-[#384543] dark:text-slate-300">
@@ -148,7 +154,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                 <>
                   <div className="flex items-start gap-2">
                     <Share className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>1. Tap the <strong>Share</strong> icon in Safari&apos;s toolbar.</span>
+                    <span>1. Tap the <strong>Share</strong> icon in your browser toolbar (Safari: bottom bar; iPad: top bar). Apple does not allow websites to install directly.</span>
                   </div>
                   <div className="flex items-start gap-2">
                     <Smartphone className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" aria-hidden="true" />

@@ -44,6 +44,14 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
+        display_override: ['standalone', 'minimal-ui'],
+        lang: 'en',
+        dir: 'ltr',
+        categories: ['education', 'productivity'],
+        prefer_related_applications: false,
+        related_applications: [
+          { platform: 'webapp', url: 'https://band-sprint.onrender.com/manifest.webmanifest' }
+        ],
         background_color: '#F7F9F8',
         theme_color: '#0F4C45',
         icons: [
