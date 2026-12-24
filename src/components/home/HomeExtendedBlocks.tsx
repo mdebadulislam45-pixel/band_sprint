@@ -332,7 +332,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#566664] dark:text-slate-400 truncate">
+                    <p className="text-xs text-[#566664] dark:text-slate-400 leading-snug">
                       {skill.desc}
                     </p>
                   </div>

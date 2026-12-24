@@ -230,7 +230,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               audioManager.playUiClick('soft');
               onBack();
             }}
-            className="min-h-[44px] px-2 sm:px-3 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+            className="min-w-[44px] min-h-[44px] px-2 sm:px-3 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
             title="Go back"
             aria-label="Go back"
           >
@@ -246,7 +246,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             audioManager.playUiClick('soft');
             onNavigate('/');
           }}
-          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-0 text-left focus-visible:outline-none whitespace-nowrap min-h-[44px]"
+          className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-[44px] text-left focus-visible:outline-none whitespace-nowrap min-h-[44px]"
           title="BandSprint Home"
         >
           <BandSprintMark size={32} />
@@ -362,7 +362,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             aria-expanded={showAccountMenu}
             aria-haspopup="menu"
             aria-controls="account-menu"
-            className={`relative min-h-[44px] px-1.5 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
+            className={`relative min-w-[44px] min-h-[44px] px-1.5 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
               user
                 ? 'bg-white dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/35 hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1]'
                 : 'bg-[#0F4C45] text-white border-[#0F4C45]'

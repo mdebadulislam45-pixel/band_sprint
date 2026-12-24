@@ -279,7 +279,7 @@ export const DailyBandTrendChart: React.FC<DailyBandTrendChartProps> = ({
                   soundManager.playBeep(520, 0.025);
                   setRange(opt.id);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[40px] min-w-[44px] px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#0F4C45] text-white'
                     : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'

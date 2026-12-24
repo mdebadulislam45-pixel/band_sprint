@@ -66,10 +66,28 @@ export interface DiagnosticResult {
 
 export const DIAGNOSTIC_STORAGE_KEY = 'bandsprint_diagnostic_result_v1';
 
+const DIAGNOSTIC_SKILLS: DiagnosticSkill[] = ['listening', 'reading', 'writing', 'speaking'];
+
+/** Shape guard: a legacy/corrupt stored record must read as "no diagnostic"
+ *  instead of crashing every page that renders scores.overall / weakest. */
+export function isValidDiagnosticResult(value: unknown): value is DiagnosticResult {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Partial<DiagnosticResult>;
+  const scores = v.scores as Record<string, unknown> | undefined;
+  if (!scores || typeof scores !== 'object') return false;
+  if (![...DIAGNOSTIC_SKILLS, 'overall'].every(
+    (k) => typeof scores[k] === 'number' && Number.isFinite(scores[k] as number)
+  )) return false;
+  if (!v.weakest || !DIAGNOSTIC_SKILLS.includes(v.weakest)) return false;
+  return true;
+}
+
 export function loadDiagnosticResult(): DiagnosticResult | null {
   try {
     const raw = localStorage.getItem(DIAGNOSTIC_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as DiagnosticResult) : null;
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidDiagnosticResult(parsed) ? parsed : null;
   } catch {
     return null;
   }

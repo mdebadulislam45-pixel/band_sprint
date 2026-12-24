@@ -55,15 +55,15 @@ test('docked badge: pure CSS anchor, no drag physics/obstacle/persisted pos', ()
   assert.ok(!badge.includes('dragOffset'));
   assert.ok(!badge.includes('translate3d'));
   assert.ok(!badge.includes('style={{\n        transform'));
-  assert.ok(badge.includes("right: 'calc(8px + env(safe-area-inset-right, 0px))'"));
+  assert.ok(badge.includes("right: 'calc(14px + env(safe-area-inset-right, 0px))'")); // 14px so hide-x overhang never clips
   assert.ok(badge.includes('env(safe-area-inset-bottom, 0px)'));
   assert.ok(badge.includes('clearLegacyBarnabyPositionKeys()'));
   assert.ok(config.includes("localStorage.removeItem(DOCKED_POS_STORAGE_KEY)"));
   assert.ok(config.includes("'barnaby_docked_pos_v1'"));
 });
 
-test('docked dismiss X is inside the box; no motion transform wrapper', () => {
-  assert.ok(badge.includes('absolute top-0 right-0'));
+test('docked dismiss X overhangs 4px with 14px edge clearance; no motion wrapper', () => {
+  assert.ok(badge.includes('absolute -top-1 -right-1'));
   assert.ok(!badge.includes('-top-1.5 -right-1.5'));
   const dockedBranch = floating.slice(
     floating.indexOf('showCollapsedCrest ? ('),

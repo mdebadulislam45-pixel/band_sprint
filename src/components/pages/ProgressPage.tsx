@@ -243,7 +243,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
             Your progress in detail
           </h2>
-          <div className="inline-flex max-w-full overflow-x-auto rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] p-1 border border-[#D3DDDA] dark:border-[#1F8A70]/25">
+          <div className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] p-1 border border-[#D3DDDA] dark:border-[#1F8A70]/25">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (

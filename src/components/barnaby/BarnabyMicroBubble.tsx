@@ -172,6 +172,8 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
     dismissRect,
     minTop: 76,
     bottomClearance: viewport.width < 768 ? 84 : 12,
+    // Narrower on phones so the tip covers less content (390px audit).
+    preferredMaxWidth: viewport.width < 640 ? 208 : 248,
   });
   const screenPos = { x: placed.x, y: placed.y };
 
@@ -340,7 +342,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
         maxWidth: placed.maxWidth,
       }}
       data-barnaby-bubble-obstructing={isObstructing ? 'true' : 'false'}
-      className={`fixed left-0 top-0 max-w-[min(248px,calc(100vw-24px))] z-30 transition-opacity duration-200 ease-out pointer-events-none ${
+      className={`fixed left-0 top-0 max-w-[min(208px,calc(100vw-24px))] sm:max-w-[min(248px,calc(100vw-24px))] z-30 transition-opacity duration-200 ease-out pointer-events-none ${
         showBubble ? 'opacity-100' : 'opacity-0'
       }`}
     >
@@ -379,7 +381,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
                 }}
                 aria-label={isSpeakingCue ? 'Stop Barnaby voice' : 'Listen to Barnaby'}
                 title={isSpeakingCue ? 'Stop Barnaby voice' : 'Tap to hear Barnaby'}
-                className={`p-1 rounded-full transition-colors cursor-pointer shrink-0 ${
+                className={`p-2.5 -my-1.5 rounded-full transition-colors cursor-pointer shrink-0 ${
                   isSpeakingCue
                     ? 'bg-[#134E41]/15 text-[#134E41] dark:bg-[#10B981]/25 dark:text-[#6EE7B7]'
                     : 'text-[#566664] hover:text-[#134E41] dark:hover:text-[#F59E0B]'
@@ -401,7 +403,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
                 }}
                 aria-label="Collapse Barnaby message"
                 title="Collapse message"
-                className="p-1 rounded-full text-[#566664] hover:text-[#0E1F1E] dark:hover:text-white hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer shrink-0"
+                className="p-2.5 -my-1.5 rounded-full text-[#566664] hover:text-[#0E1F1E] dark:hover:text-white hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
