@@ -578,7 +578,15 @@ class FirebaseSyncService {
    * Password Reset Email via Firebase Auth
    */
   public async sendResetPasswordEmail(email: string): Promise<void> {
-    await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+    // Real Firebase reset email. Continue URL returns the student to
+    // BandSprint after setting the new password on Firebase's hosted
+    // page, so App can prompt the one-time confirm that mints the
+    // server session and retries the studio voice.
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    await sendPasswordResetEmail(auth, email.trim().toLowerCase(), origin ? {
+      url: `${origin}/?passwordReset=done`,
+      handleCodeInApp: false
+    } : undefined);
   }
 
   /**

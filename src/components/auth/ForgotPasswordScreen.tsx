@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Mail, ArrowLeft, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { BandSprintLogo } from '../common/BandSprintLogo';
-import { firebaseSyncService } from '../../services/firebaseSyncService';
+import { requestPasswordReset } from '../../services/authService';
 
 interface ForgotPasswordScreenProps {
   onBackToLogin: () => void;
@@ -25,14 +25,12 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ onBa
     }
 
     setIsSubmitting(true);
-    try {
-      await firebaseSyncService.sendResetPasswordEmail(cleanEmail);
-      setIsSubmitted(true);
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to send password reset email. Please check the email address and try again.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    // Honest result: only show "check your email" when Firebase
+    // actually accepted the reset email — never a fake sent state.
+    const res = await requestPasswordReset(cleanEmail);
+    setIsSubmitting(false);
+    if (res.success) setIsSubmitted(true);
+    else setErrorMsg(res.error || 'Unable to send password reset email. Please check the email address and try again.');
   };
 
   return (
@@ -122,7 +120,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ onBa
             <div className="space-y-1">
               <h2 className="text-xl sm:text-2xl font-black text-white">Check your email</h2>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                A password reset email has been dispatched to <span className="font-mono text-blue-400">{email}</span>.
+                A password reset email has been sent to <span className="font-mono text-blue-400">{email}</span>. Check your inbox, then spam / promotions — it can take a minute. After setting your new password you will be brought back to BandSprint to sign in.
               </p>
             </div>
 

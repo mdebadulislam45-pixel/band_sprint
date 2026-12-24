@@ -1065,3 +1065,33 @@ export async function reauthWithGoogleForServerSession(): Promise<AuthResult> {
     return validated.serverAuthenticated ? validated : { success:false, error:'Google verified, but server session could not be restored. Try once more.' };
   } catch (err:any) { return { success:false, error: err?.message || 'Google sign-in failed.' }; }
 }
+
+/**
+ * Forgot-password: sends the REAL Firebase reset email (the only mail
+ * sender this app has — there is no server SMTP). Never claims "sent"
+ * on failure: user-not-found / rate-limit / network map to honest,
+ * actionable copy with the Google alternative. After the student sets
+ * a new password on Firebase's page and returns (?passwordReset=done),
+ * reauthForServerSession(newPassword) mints the server session and the
+ * pending studio voice retries automatically.
+ */
+export function mapPasswordResetError(code: string): string {
+  if (code.includes('user-not-found')) return 'No BandSprint account was found for this email, so no reset email was sent. Check the spelling, or continue with Google if you signed up that way.';
+  if (code.includes('invalid-email')) return 'That email address does not look valid. Check it and try again.';
+  if (code.includes('too-many-requests')) return 'Too many reset emails requested. Wait a few minutes, check spam/promotions for the last one, then try again.';
+  if (code.includes('network')) return 'Network problem — the reset email was not sent. Check your connection and try again.';
+  return 'The reset email could not be sent. Try again, or continue with Google instead.';
+}
+export async function requestPasswordReset(email: string): Promise<{ success: boolean; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { success: false, error: 'Enter a valid email address first.' };
+  }
+  try {
+    const { firebaseSyncService } = await import('./firebaseSyncService');
+    await firebaseSyncService.sendResetPasswordEmail(cleanEmail);
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: mapPasswordResetError(String(err?.code || err?.message || '')) };
+  }
+}

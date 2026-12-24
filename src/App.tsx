@@ -414,6 +414,22 @@ function AppContent() {
     return () => window.removeEventListener(TTS_AUTH_REQUIRED_EVENT, handler);
   }, [showToast]);
 
+  // Return from Firebase password-reset page (?passwordReset=done):
+  // prompt the one-time confirm with the NEW password so the server
+  // session mints and studio voices work again.
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('passwordReset') !== 'done') return;
+      params.delete('passwordReset');
+      const qs = params.toString();
+      window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : ''));
+      showToast('Password reset done — confirm with your new password to restore studio voices.', 'reauth');
+      if (getCurrentUser()?.email) setIsReauthOpen(true);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (isPreAuthSurveyOpen || isGoogleAuthOpen) {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
