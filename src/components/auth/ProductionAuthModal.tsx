@@ -523,8 +523,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
             // the form already required a typed password to get here.
             if (
               localMatch &&
-              (!hasLocalCredential(localMatch) ||
-                verifyLocalPassword(localMatch, password))
+              hasLocalCredential(localMatch) &&
+              verifyLocalPassword(localMatch, password)
             ) {
               setAuthenticatedUser(localMatch);
               setIsLoading(false);

@@ -98,7 +98,7 @@ test('transient synthesis failure retries once (cold start / 503 fallback), then
 
 test('signed-in session-restore prompt is honest; bridge/token recovery hardened', () => {
   const tts = fs.readFileSync(new URL('../../services/ttsClient.ts', import.meta.url), 'utf8');
-  assert.match(tts, /could not be restored for studio voices/);
+  assert.match(tts, /Confirm it is you once to restore studio voices/);
   assert.match(tts, /locallySignedIn/);
   const auth = fs.readFileSync(new URL('../../services/authService.ts', import.meta.url), 'utf8');
   assert.match(auth, /getIdToken\(false\)/, 'cached-token fallback when force-refresh fails');

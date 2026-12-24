@@ -227,6 +227,8 @@ export function buildTtsPersistentCacheUrl(request: TtsSynthesisRequest): string
 }
 
 export const TTS_AUTH_REQUIRED_EVENT = 'bandsprint_tts_auth_required';
+export const SESSION_RESTORED_EVENT = 'bandsprint_session_restored';
+export const SESSION_REAUTH_CANCELLED_EVENT = 'bandsprint_session_reauth_cancelled';
 
 let lastAuthPromptAt = 0;
 const AUTH_PROMPT_DEDUPE_MS = 60_000;
@@ -235,10 +237,10 @@ const AUTH_PROMPT_DEDUPE_MS = 60_000;
  * Surface the sign-in prompt for a 401, deduped so a dialogue of many
  * lines prompts once, not per line. App listens and opens sign-in.
  */
-export function promptSignInForTts(owner?: string): void {
+export function promptSignInForTts(owner?: string, force = false): void {
   if (typeof window === 'undefined') return;
   const now = Date.now();
-  if (now - lastAuthPromptAt < AUTH_PROMPT_DEDUPE_MS) return;
+  if (!force && now - lastAuthPromptAt < AUTH_PROMPT_DEDUPE_MS) return;
   lastAuthPromptAt = now;
   // A locally signed-in profile whose server session could not be restored
   // must not be told to "sign in if you have not already" — say what
@@ -255,7 +257,7 @@ export function promptSignInForTts(owner?: string): void {
           owner: owner || 'practice',
           locallySignedIn,
           message: locallySignedIn
-            ? 'Your signed-in session could not be restored for studio voices — using your device voice for now. Tap sign in once to restore it.'
+            ? 'Confirm it is you once to restore studio voices. Your progress stays exactly as it is.'
             : 'Studio voices need a signed-in session — using your device voice for now. Sign in if you have not already.'
         }
       })
@@ -443,6 +445,16 @@ export async function fetchTtsAudio(
       } else if (recovered) res = await attempt();
     }
 
+    if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery && isLocallySignedInForStudio() && !options.signal?.aborted) {
+      promptSignInForTts('practice', true);
+      const restored = await new Promise<boolean>((resolve) => {
+        const done = (v:boolean)=>{ window.removeEventListener(SESSION_RESTORED_EVENT,onOk); window.removeEventListener(SESSION_REAUTH_CANCELLED_EVENT,onNo); resolve(v); };
+        const onOk=()=>done(true); const onNo=()=>done(false);
+        window.addEventListener(SESSION_RESTORED_EVENT,onOk); window.addEventListener(SESSION_REAUTH_CANCELLED_EVENT,onNo);
+        setTimeout(()=>done(false), 180000);
+      });
+      if (restored && !options.signal?.aborted) res = await attempt();
+    }
     if (res.status === 401) {
       let message: string | undefined;
       try {

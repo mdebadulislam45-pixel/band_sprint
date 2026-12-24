@@ -95,6 +95,7 @@ const HomeDashboard = lazyWithRetry(() => import('./components/HomeDashboard').t
 const FloatingBarnaby = lazyWithRetry(() => import('./components/FloatingBarnaby').then(m => ({ default: m.FloatingBarnaby })));
 const DailyReminderManager = lazyWithRetry(() => import('./components/reminders/DailyReminderManager').then(m => ({ default: m.DailyReminderManager })));
 const PreLoginLanding = lazyWithRetry(() => import('./components/landing/PreLoginLanding').then(m => ({ default: m.PreLoginLanding })));
+const SessionReauthModal = lazyWithRetry(() => import('./components/auth/SessionReauthModal').then(m => ({ default: m.SessionReauthModal })));
 const ProductionAuthModal = lazyWithRetry(() => import('./components/auth/ProductionAuthModal').then(m => ({ default: m.ProductionAuthModal })));
 const GlobalSearchModal = lazyWithRetry(() => import('./components/modals/GlobalSearchModal').then(m => ({ default: m.GlobalSearchModal })));
 const MistakeVault = lazyWithRetry(() => import('./components/MistakeVault').then(m => ({ default: m.MistakeVault })));
@@ -199,6 +200,7 @@ function AppContent() {
   const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [isBandModalOpen, setIsBandModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isReauthOpen, setIsReauthOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isHardwareCheckOpen, setIsHardwareCheckOpen] = useState(false);
   const [preflightModule, setPreflightModule] = useState<'reading' | 'listening' | 'writing' | 'speaking' | 'full_mock'>('full_mock');
@@ -369,6 +371,7 @@ function AppContent() {
           'Studio voices need a signed-in session — using your device voice for now.'
       );
       if (detail?.owner === 'exam') return;
+      if ((detail as any)?.locallySignedIn) { setIsReauthOpen(true); return; }
       setAuthModalInitialMode('signin');
       setIsGoogleAuthOpen(true);
     };
@@ -615,7 +618,13 @@ function AppContent() {
             />
           </Suspense>
         )}
-        {isLegalOpen && (
+        {isReauthOpen && (
+        <Suspense fallback={null}>
+          <SessionReauthModal email={user?.email || getCurrentUser()?.email || ''} name={user?.name || getCurrentUser()?.name} onClose={() => setIsReauthOpen(false)} onShowToast={showToast} />
+        </Suspense>
+      )}
+
+      {isLegalOpen && (
           <Suspense fallback={null}>
             <TermsAndPrivacyModal
               isOpen={isLegalOpen}

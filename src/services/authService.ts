@@ -9,7 +9,9 @@ import {
   clearOwnerlessStudentContext,
   restoreOwnerScopedStudentData,
   createDefaultProgress,
-  checkAndUpdateStreak
+  checkAndUpdateStreak,
+  hasLocalCredential,
+  verifyLocalPassword
 } from '../utils/userStorage';
 
 export const SESSION_TOKEN_KEY = 'ielts_session_token_v2';
@@ -1013,4 +1015,47 @@ export function syncServerUserToClientProfile(serverUser: any, _subscription?: S
   }
 
   return userProfile;
+}
+
+/**
+ * Secure in-place reauth when UI profile survives but server cookie died
+ * (old SESSION_SECRET). Never trusts client claim: server password,
+ * Firebase password (bridged), or local-verifier-proved migration to a
+ * new server account. Marker-less local profiles cannot migrate.
+ */
+export async function reauthForServerSession(email: string, password: string): Promise<AuthResult> {
+  const cleanEmail = email.trim().toLowerCase();
+  const serverRes = await loginCandidateWithServer({ email: cleanEmail, password });
+  if (serverRes.success && serverRes.serverAuthenticated) return serverRes;
+  try {
+    const { firebaseSyncService } = await import('./firebaseSyncService');
+    await firebaseSyncService.loginWithEmail(cleanEmail, password);
+    const validated = await validateCurrentServerSession({ bridgeTimeoutMs: 30000 });
+    if (validated.serverAuthenticated) return validated;
+  } catch {}
+  const localMatch = getAllUsers().find((u) => u.email?.toLowerCase() === cleanEmail);
+  if (localMatch && hasLocalCredential(localMatch) && verifyLocalPassword(localMatch, password)) {
+    const migrated = await registerCandidateWithServer({
+      name: localMatch.name, email: cleanEmail, password,
+      targetBand: localMatch.progress?.targetBand,
+      intendedFormat: localMatch.progress?.intendedFormat,
+      targetCountry: localMatch.progress?.targetCountry
+    });
+    if (migrated.success && migrated.serverAuthenticated) return migrated;
+    if (migrated.errorCode === 'EMAIL_EXISTS') return { success:false, error:'That password does not match the server account for this email. Try Google sign-in or password reset.' };
+    return migrated;
+  }
+  return { success:false, error: serverRes.error && serverRes.error!=='SERVER_UNAVAILABLE' ? serverRes.error : 'Could not verify that password. Try Google sign-in, or reset your password.' };
+}
+export async function reauthWithGoogleForServerSession(): Promise<AuthResult> {
+  try {
+    const { firebaseSyncService } = await import('./firebaseSyncService');
+    const fbUser = await firebaseSyncService.signInWithGoogle();
+    if (!fbUser) return { success:false, error:'Google sign-in did not finish. Try again.' };
+    const idToken = await fbUser.getIdToken(true).catch(() => fbUser.getIdToken(false));
+    const bridged = await bridgeFirebaseSessionWithServer(idToken, { name: fbUser.displayName || undefined, timeoutMs: 30000 });
+    if (bridged.success && bridged.serverAuthenticated) return bridged;
+    const validated = await validateCurrentServerSession({ bridgeTimeoutMs: 30000 });
+    return validated.serverAuthenticated ? validated : { success:false, error:'Google verified, but server session could not be restored. Try once more.' };
+  } catch (err:any) { return { success:false, error: err?.message || 'Google sign-in failed.' }; }
 }
