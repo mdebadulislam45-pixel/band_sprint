@@ -165,7 +165,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
         <button
           type="button"
           onClick={handleSpeakLast}
-          className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition cursor-pointer shrink-0 ${
+          className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border transition cursor-pointer shrink-0 ${
             isPlayingAudio
               ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
               : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#566664] dark:text-[#9AAEA9] hover:text-[#0F4C45] dark:hover:text-[#F4A62A] border-[#D3DDDA] dark:border-[#1E3533]'
@@ -182,7 +182,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
         <button
           type="button"
           onClick={handleWordTreat}
-          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FDF6E7] dark:bg-[#F4A62A]/15 border border-[#F4A62A]/40 hover:bg-[#F4A62A]/25 text-xs font-semibold text-[#8A5A0A] dark:text-[#F4A62A] flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#FDF6E7] dark:bg-[#F4A62A]/15 border border-[#F4A62A]/40 hover:bg-[#F4A62A]/25 text-xs font-semibold text-[#8A5A0A] dark:text-[#F4A62A] flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
         >
           <BookOpen className="w-3.5 h-3.5" />
           <span>Academic Phrase</span>
@@ -190,7 +190,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
         <button
           type="button"
           onClick={handleQuiz}
-          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3533] hover:border-[#0F4C45] text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3533] hover:border-[#0F4C45] text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
         >
           <Zap className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#7CD4C4]" />
           <span>15s Diagnostic Check</span>
@@ -313,7 +313,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
             key={i}
             type="button"
             onClick={() => handleSend(q)}
-            className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] dark:hover:bg-[#172B29] border border-[#D3DDDA] dark:border-[#1E3533] text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] hover:text-[#0F4C45] dark:hover:text-[#F4A62A] text-left transition flex items-center justify-between gap-2 group cursor-pointer"
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] dark:hover:bg-[#172B29] border border-[#D3DDDA] dark:border-[#1E3533] text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] hover:text-[#0F4C45] dark:hover:text-[#F4A62A] text-left transition flex items-center justify-between gap-2 group cursor-pointer"
           >
             <span className="truncate">{q}</span>
             <ChevronRight className="w-4 h-4 text-[#566664] group-hover:text-[#0F4C45] dark:group-hover:text-[#F4A62A] group-hover:translate-x-0.5 transition shrink-0" />

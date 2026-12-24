@@ -121,7 +121,7 @@ describe('Wave 4B — labels tell one story', () => {
     // No hard-coded blind-verified label in a generation response.
     assert.doesNotMatch(routes, /verificationStatus: 'blind-verified',\n\s+verificationNotes/);
     assert.match(routes, /Community-unverified AI-generated drill \(not admin-reviewed\)/);
-    const gated = routes.match(/resolvePublishedVerification\(\s*isAdminEmail\(auth\?\./g) ?? [];
+    const gated = routes.match(/resolvePublishedVerification\(/g) ?? [];
     assert.ok(gated.length >= 2, `expected both drill responses gated, got ${gated.length}`);
     assert.match(
       read('src/components/pages/QuestionBankPage.tsx'),

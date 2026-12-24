@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { nextBlinkDelayMs, shouldBlink } from '../../utils/barnabyPosition';
-import { BarnabyRig } from '../BarnabyRig';
+import { BarnabyCrest } from '../common/BarnabyCrest';
 import {
   BARNABY_BUILD_VERSION,
   clearLegacyBarnabyPositionKeys,
@@ -124,20 +124,9 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
             : 'border-[#F59E0B]/85 shadow-[0_8px_22px_rgba(19,78,65,0.34)] hover:scale-105 hover:border-[#FDE68A] transition-transform'
 } flex items-center justify-center overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]`}
       >
-        <BarnabyRig
-          expression={isFocusModeActive ? 'sleepy' : expression}
-          mode={isFocusModeActive ? 'focus' : mode}
-          isSleeping={isFocusModeActive}
-          hasPerformanceFlair={isFocusModeActive ? false : hasPerformanceFlair}
-          interactive={false}
-          isBlinking={isBlinking}
-          lightweightBadge
-          className="w-full h-full pointer-events-none"
-          canvasClassName="w-full h-full border-0 shadow-none pointer-events-none"
-          ariaLabel={
-            isFocusModeActive ? 'Barnaby sleeping in Focus Mode' : 'Barnaby docked icon'
-          }
-        />
+        <span data-testid="floating-barnaby-docked-crest" className="pointer-events-none flex h-full w-full items-center justify-center">
+          <BarnabyCrest size={34} label={isFocusModeActive ? 'Barnaby sleeping in Focus Mode' : 'Barnaby docked icon'} />
+        </span>
         {/* Eyelid blink overlay (lightweight rig branch has none of its own);
             anchors match the stand pose eye positions in BarnabyRig. */}
         {isBlinking && !isFocusModeActive && (

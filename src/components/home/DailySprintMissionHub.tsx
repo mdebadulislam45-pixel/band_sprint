@@ -256,7 +256,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
             soundManager.playBeep(640, 0.04);
             setIsChallengeOpen(true);
           }}
-          className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#1F8A70]/20 text-[#0F4C45] dark:text-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/35 font-semibold text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#1F8A70]/20 text-[#0F4C45] dark:text-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/35 font-semibold text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Zap className="w-3.5 h-3.5 text-[#F4A62A]" />
           <span>Start 5-Min Blitz</span>

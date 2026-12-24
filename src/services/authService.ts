@@ -71,6 +71,8 @@ export interface AuthResult {
   user?: UserProfile;
   subscription?: ServerSubscriptionInfo;
   sessionToken?: string;
+  /** True only when the SERVER session (cookie/Bearer) is verified — local fallback sign-in is false. */
+  serverAuthenticated?: boolean;
 }
 
 export interface PhoneVerificationStatusResponse {
@@ -457,6 +459,7 @@ export async function bridgeFirebaseSessionWithServer(
     targetBand?: number;
     intendedFormat?: 'Academic' | 'General Training';
     targetCountry?: string;
+    timeoutMs?: number;
   }
 ): Promise<AuthResult> {
   try {
@@ -464,11 +467,12 @@ export async function bridgeFirebaseSessionWithServer(
     // /api/auth/firebase-session 404s. Without a timeout a slow network
     // could stall sign-in for many seconds waiting on a dead endpoint.
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), profileHints?.timeoutMs ?? 15000);
     let res: Response;
     try {
       res = await fetch('/api/auth/firebase-session', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           idToken,
@@ -511,6 +515,7 @@ export async function bridgeFirebaseSessionWithServer(
       user: clientUser,
       subscription: data.subscription,
       sessionToken: data.sessionToken,
+      serverAuthenticated: true,
       message: `Authenticated as ${clientUser.name}`
     };
   } catch (err: any) {
@@ -596,6 +601,7 @@ export async function verifyGoogleCredentialToken(credential: string): Promise<A
       user: clientUser,
       subscription: data.subscription,
       sessionToken: data.sessionToken,
+      serverAuthenticated: true,
       message: `Successfully authenticated with Google as ${clientUser.name}!`
     };
   } catch (err: any) {
@@ -656,6 +662,7 @@ export async function registerCandidateWithServer(details: {
       user: clientUser,
       subscription: data.subscription,
       sessionToken: data.sessionToken,
+      serverAuthenticated: true,
       message: `Account created successfully! Welcome to BandSprint, ${clientUser.name}.`
     };
   } catch (err: any) {
@@ -709,6 +716,7 @@ export async function loginCandidateWithServer(credentials: {
       user: clientUser,
       subscription: data.subscription,
       sessionToken: data.sessionToken,
+      serverAuthenticated: true,
       message: `Welcome back, ${clientUser.name}!`
     };
   } catch (err: any) {
@@ -723,7 +731,7 @@ export async function loginCandidateWithServer(credentials: {
 /**
  * Validates current session against server and retrieves verified profile & subscription
  */
-export async function validateCurrentServerSession(): Promise<AuthResult> {
+export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?: number }): Promise<AuthResult> {
   const token = getStoredSessionToken();
 
   // Wave 1 speed: only download/initialise the Firebase SDK when there is
@@ -752,14 +760,16 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
       const freshIdToken = await auth.currentUser.getIdToken(true);
       if (freshIdToken) {
         const bridgeRes = await bridgeFirebaseSessionWithServer(freshIdToken, {
-          name: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'IELTS Candidate'
+          name: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'IELTS Candidate',
+          timeoutMs: options?.bridgeTimeoutMs
         });
         if (bridgeRes.success && bridgeRes.user) {
           return {
             success: true,
             user: bridgeRes.user,
             subscription: bridgeRes.subscription,
-            sessionToken: bridgeRes.sessionToken
+            sessionToken: bridgeRes.sessionToken,
+            serverAuthenticated: true
           };
         }
       }
@@ -785,14 +795,14 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
             localStorage.setItem(ACTIVE_USER_KEY, clientUser.id);
           }
         } catch {}
-        return { success: true, user: clientUser, subscription: data.subscription };
+        return { success: true, user: clientUser, subscription: data.subscription, serverAuthenticated: true };
       }
     } catch {}
     const existing = getActiveUser();
     if (existing && existing.id && existing.id !== 'default_candidate') {
-      return { success: true, user: existing };
+      return { success: true, user: existing, serverAuthenticated: false };
     }
-    return { success: false, error: 'No active session' };
+    return { success: false, error: 'No active session', serverAuthenticated: false };
   }
 
   try {
@@ -809,13 +819,14 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
         try {
           const freshIdToken = await auth.currentUser.getIdToken(true);
           if (freshIdToken) {
-            const bridgeRes = await bridgeFirebaseSessionWithServer(freshIdToken);
+            const bridgeRes = await bridgeFirebaseSessionWithServer(freshIdToken, { timeoutMs: options?.bridgeTimeoutMs });
             if (bridgeRes.success && bridgeRes.user) {
               return {
                 success: true,
                 user: bridgeRes.user,
                 subscription: bridgeRes.subscription,
-                sessionToken: bridgeRes.sessionToken
+                sessionToken: bridgeRes.sessionToken,
+                serverAuthenticated: true
               };
             }
           }
@@ -825,7 +836,7 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
       // Fallback to local active user if available rather than clearing session
       const existing = getActiveUser();
       if (existing && existing.id && existing.id !== 'default_candidate') {
-        return { success: true, user: existing };
+        return { success: true, user: existing, serverAuthenticated: false };
       }
 
       clearSessionToken();
@@ -849,13 +860,15 @@ export async function validateCurrentServerSession(): Promise<AuthResult> {
       success: true,
       user: clientUser,
       subscription: data.subscription,
-      sessionToken: token
+      sessionToken: token,
+      serverAuthenticated: true
     };
   } catch (err: any) {
     // If network fails temporarily or server restarted, fallback to local active user
     const existing = getActiveUser();
     return {
       success: !!(existing && existing.id !== 'default_candidate'),
+      serverAuthenticated: false,
       user: existing || undefined,
       error: err.message
     };

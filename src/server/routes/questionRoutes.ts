@@ -8,6 +8,8 @@ import {
   generateContentWithFallback,
   isGeminiFailure
 } from '../ai/geminiModelPolicy.ts';
+import { isVerifiedAdminUser } from '../auth.ts';
+import { enforceQuota } from '../quota.ts';
 
 export interface QuestionRouterDeps {
   extractAuthUser: (req: express.Request) => { user: ServerUser; session: ServerSession } | null;
@@ -16,7 +18,8 @@ export interface QuestionRouterDeps {
   parseGeminiJsonSafe: (rawText: string) => any;
 }
 
-/** Same ADMIN_EMAILS allowlist the HTTP admin guard uses. */
+/** ADMIN_EMAILS allowlist membership only — NOT sufficient for admin
+ * privileges (see isVerifiedAdminUser: verified email + provider). */
 export function isAdminEmail(email: string | undefined | null, adminEmailsEnv: string | undefined): boolean {
   const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
   if (!normalized) return false;
@@ -78,6 +81,7 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           error: 'You have generated several fresh drills in the last minute. Please pause 60 seconds and try again.'
         });
       }
+      if (!enforceQuota(req, res, 'ai', { userId: auth?.user?.id ?? null, units: 3, scopes: ['ip', 'user'] })) return;
 
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {
@@ -479,9 +483,9 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           // AI self-audit is not blind verification: only an admin
           // request may carry the 'blind-verified' label.
           verificationStatus: resolvePublishedVerification(
-            isAdminEmail(auth?.user?.email, process.env.ADMIN_EMAILS)
+            isVerifiedAdminUser(auth?.user)
           ).verificationStatus,
-          verificationNotes: isAdminEmail(auth?.user?.email, process.env.ADMIN_EMAILS)
+          verificationNotes: isVerifiedAdminUser(auth?.user)
             ? verificationNotes
             : `Community-unverified AI-generated drill (not admin-reviewed). ${verificationNotes}`.slice(0, 1000),
           reportCount: 0,
@@ -512,6 +516,7 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           error: 'Rate limit reached for PDF conversions. Please wait a minute and try again.'
         });
       }
+      if (!enforceQuota(req, res, 'ai', { userId: auth?.user?.id ?? null, units: 1, scopes: ['ip', 'user'] })) return;
 
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {
@@ -687,7 +692,7 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           .slice(0, 120);
       const nowIso = new Date().toISOString();
       const publisherId = String(auth.user.id).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
-      const isAdmin = isAdminEmail(auth.user.email, process.env.ADMIN_EMAILS);
+      const isAdmin = isVerifiedAdminUser(auth.user);
       const existing = serverDb.getPublicPdfExam(safeId);
       if (!canPublishPublicExam({ existing, publisherId, isAdmin })) {
         return res.status(403).json({
@@ -773,6 +778,7 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           error: 'Rate limit reached for public PDF extraction. Please wait a minute and try again.'
         });
       }
+      if (!enforceQuota(req, res, 'ai', { userId: auth?.user?.id ?? null, units: 1, scopes: ['ip', 'user'] })) return;
 
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {
@@ -929,7 +935,7 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           qualityScore: Math.max(60, Math.min(99, Number(parsed.qualityScore) || 88)),
           // Extraction is not blind verification: admin only.
           verificationStatus: resolvePublishedVerification(
-            isAdminEmail(auth?.user?.email, process.env.ADMIN_EMAILS)
+            isVerifiedAdminUser(auth?.user)
           ).verificationStatus,
           verificationNotes: String(
             parsed.verificationNotes || `Extracted from ${safeFileName} (${safePageRange})`

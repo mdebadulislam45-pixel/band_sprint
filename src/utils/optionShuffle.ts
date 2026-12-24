@@ -83,3 +83,51 @@ export function shuffleLetterKeyedOptions(
   const newCorrectIdx = perm.indexOf(correctIdx);
   return { options: newOptions, correctAnswer: 'ABCD'[newCorrectIdx] };
 }
+
+export interface ShuffledOption {
+  /** Option text relabelled for display position (A/B/C/D prefix rewritten). */
+  display: string;
+  /** Original authored option text (value-based scoring stores this). */
+  original: string;
+  /** Index in the authored options array (index-based scoring stores this). */
+  originalIndex: number;
+  /** Position shown to the student (0 = A). */
+  displayIndex: number;
+  /** Original letter prefix ('A'..'D') or null when not letter-keyed. */
+  originalLetter: string | null;
+  /** Display letter for this position. */
+  displayLetter: string;
+}
+
+/**
+ * Shuffle MCQ options for display while preserving every scoring key:
+ * index-keyed surfaces store `originalIndex`, letter-keyed surfaces store
+ * `originalLetter`, value-keyed surfaces store `original`. Letter prefixes
+ * are rewritten to the display position so students never see C/A/D/B.
+ * TRUE/FALSE/NOT GIVEN and YES/NO/NOT GIVEN keep canonical order, with or
+ * without letter prefixes. Fewer than 3 options are left in authored order.
+ */
+export function shuffleOptionsWithKeys(options: string[], seedKey: string): ShuffledOption[] {
+  const bodies = options.map((o) => o.replace(LETTER_PREFIX, ''));
+  const letterKeyed =
+    options.length <= 4 &&
+    options.every((o, i) => {
+      const m = o.match(LETTER_PREFIX);
+      return Boolean(m) && m![1] === 'ABCD'[i];
+    });
+  // Roman-numeral lists (matching headings) are a reference list, not MCQ.
+  const romanList = options.some((o) => /^(i|ii|iii|iv|v|vi|vii|viii|ix|x)[).]\s/i.test(o));
+  const orderSensitive = isOrderSensitiveOptions(bodies) || romanList;
+  const perm =
+    options.length < 3 || orderSensitive
+      ? options.map((_, i) => i)
+      : seededPermutation(options.length, seedKey);
+  return perm.map((originalIndex, displayIndex) => ({
+    display: letterKeyed ? `${'ABCD'[displayIndex]}) ${bodies[originalIndex]}` : options[originalIndex],
+    original: options[originalIndex],
+    originalIndex,
+    displayIndex,
+    originalLetter: letterKeyed ? 'ABCD'[originalIndex] : null,
+    displayLetter: 'ABCD'[displayIndex] || String(displayIndex + 1),
+  }));
+}

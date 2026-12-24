@@ -1332,7 +1332,10 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
   const idiomCount = cards.filter((c) => c.category === 'idiom').length;
   // No per-card due dates exist, so this is honestly "not mastered yet",
   // not "review due". Today's progress counts words first mastered today.
-  const reviewDueCount = cards.filter((c) => !c.mastered).length;
+  const notMasteredCount = cards.filter((c) => !c.mastered).length;
+  // A review session serves at most 15 cards; that session size — not the
+  // whole unmastered catalogue — is the honest "review" number.
+  const reviewSessionCount = Math.min(15, notMasteredCount);
   const todayTarget = 18;
   const masteredAtById = loadVocabProgress().masteredAtById;
   const todayKey = localTodayKey();
@@ -1351,7 +1354,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
       <VocabSprintHeader
         todayCompleted={todayCompleted}
         todayTarget={todayTarget}
-        reviewDueCount={reviewDueCount}
+        notMasteredCount={notMasteredCount}
+        reviewSessionCount={reviewSessionCount}
         masteredCount={masteredCount}
         totalCards={cards.length}
         streakDays={vocabStreakDays}

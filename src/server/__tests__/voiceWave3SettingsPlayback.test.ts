@@ -302,12 +302,12 @@ describe('VOICE WAVE3 static contracts', () => {
     assert.doesNotMatch(routes, /public, max-age=86400/);
   });
 
-  it('persistent caches check degraded + TTL; settings surfaces not hardcoded', () => {
+  it('persistent caches check non-primary + TTL; settings surfaces not hardcoded', () => {
     for (const rel of ['src/utils/banglaSpeech.ts', 'src/services/offlinePackService.ts']) {
       const src = read(rel);
       // Cached-at header/TTL are single-sourced in ttsClient (WAVE4 cache fix).
       assert.match(src, /OFFLINE_AUDIO_CACHED_AT_HEADER|x-bandsprint-cached-at/, rel);
-      assert.match(src, /degraded/, rel);
+      assert.match(src, /nonPrimary|isNonPrimary/, rel);
       assert.match(src, /PERSISTENT_AUDIO_TTL_MS|isReadableCachedAudioClip/, rel);
     }
     assert.match(read('src/services/ttsClient.ts'), /x-bandsprint-cached-at/);

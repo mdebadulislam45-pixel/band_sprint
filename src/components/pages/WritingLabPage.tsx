@@ -127,7 +127,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
                 <button
                   type="button"
                   onClick={handleExitSubMode}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/40 hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/40 hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Back</span>

@@ -335,7 +335,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
             soundManager.playBeep(540, 0.04);
             onNavigateToModule('/learn/daily-sprint');
           }}
-          className="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          className="shrink-0 min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <span>Open Daily Sprint</span>
           <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />
@@ -391,7 +391,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
               setActiveTab('curriculum');
               soundManager.playBeep(560, 0.04);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
               activeTab === 'curriculum'
                 ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -406,7 +406,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
               setActiveTab('ai-generator');
               soundManager.playBeep(560, 0.04);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
               activeTab === 'ai-generator'
                 ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -421,7 +421,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
               setActiveTab('weekly');
               soundManager.playBeep(560, 0.04);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
               activeTab === 'weekly'
                 ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -499,7 +499,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
                   setSkillFilter(f.id);
                   soundManager.playBeep(600, 0.03);
                 }}
-                className={`min-h-[34px] px-3 py-1 rounded-lg font-bold shrink-0 transition ${
+                className={`min-h-[44px] px-3 py-1 rounded-lg font-bold shrink-0 transition ${
                   skillFilter === f.id
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -679,7 +679,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
                         {task.actionModule && (
                           <button
                             onClick={() => onNavigateToModule(task.actionModule!)}
-                            className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition shrink-0 shadow-2xs"
+                            className="min-h-[44px] px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition shrink-0 shadow-2xs"
                           >
                             <span>Open</span>
                             <ArrowRight className="w-3.5 h-3.5 text-slate-500" />

@@ -367,6 +367,7 @@ export const Beginner101: React.FC<Beginner101Props> = ({ onNavigate }) => {
                 type="text"
                 value={glossarySearch}
                 onChange={(e) => setGlossarySearch(e.target.value)}
+                aria-label="Search acronyms or rules"
                 placeholder="Search acronyms or rules..."
                 className="pl-9 pr-4 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 w-full sm:w-64"
               />

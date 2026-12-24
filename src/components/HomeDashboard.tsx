@@ -90,6 +90,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
 
   const examDateSnapshot = useExamDate(user);
   const targetBand = diagnostic?.targetBand || user?.progress?.targetBand || survey?.targetBand || 7.5;
+  const targetSourceLabel = diagnostic?.targetBand
+    ? 'Diagnostic goal'
+    : user?.progress?.targetBand
+      ? 'Profile goal'
+      : survey?.targetBand
+        ? 'Survey goal'
+        : 'Default goal';
   const activeSession = user?.progress?.activeSession;
   const intendedFormat =
     examMode || diagnostic?.examType || user?.progress?.intendedFormat || survey?.examTrack || 'Academic';
@@ -276,7 +283,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                   <AnimatedNumber value={targetBand} decimals={1} />
                 </div>
-                <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap">Tap to set</div>
+                <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap">{targetSourceLabel} · tap to set</div>
               </button>
             </StaggerItem>
 

@@ -416,7 +416,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
                       resetTurn();
                       setQuizMode(m.id);
                     }}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
+                    className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
                       active
                         ? 'bg-white dark:bg-[#11201E] text-[#0F4C45] dark:text-[#6EE7B7] border border-[#D3DDDA]/80 dark:border-[#1F8A70]/40'
                         : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -487,7 +487,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
                 <button
                   type="button"
                   onClick={() => onSpeakEnglish(currentItem.term)}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
                 >
                   <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
                   <span>Hear UK</span>
@@ -509,7 +509,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
                 <button
                   type="button"
                   onClick={() => onSpeakEnglish(currentItem.term)}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
                 >
                   <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
                   <span>Listen Audio Clue</span>
@@ -519,7 +519,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
                   onClick={() =>
                     onSpeakBangla(currentItem.banglaMeaning, currentItem.definition)
                   }
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>বাংলা অডিও</span>
@@ -662,7 +662,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
               <button
                 type="button"
                 onClick={handleSaveToDeck}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
                   savedDeckIds[currentItem.id]
                     ? 'bg-emerald-100 dark:bg-emerald-950/50 border-emerald-300 text-emerald-800 dark:text-emerald-300'
                     : 'bg-white dark:bg-[#11201E] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7]'
@@ -744,7 +744,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
           <button
             type="button"
             onClick={() => setBankViewMode((m) => (m === 'masked' ? 'study' : 'masked'))}
-            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
           >
             {bankViewMode === 'masked' ? (
               <>

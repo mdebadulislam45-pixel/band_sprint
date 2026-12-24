@@ -24,9 +24,9 @@ export const Task1Visualizer: React.FC<Task1VisualizerProps> = ({ onShowToast })
           <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#9B6314] dark:text-[#F4A62A]">
             Band 8.0+ Structural Blueprint
           </div>
-          <h3 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1] mt-0.5">
+          <h1 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1] mt-0.5">
             The 4-Paragraph Academic Task 1 Architecture
-          </h3>
+          </h1>
           <p className="text-xs text-[#566664] dark:text-slate-400">
             Follow this exact four-paragraph sequence for charts, tables, before/after maps, and process diagrams.
           </p>

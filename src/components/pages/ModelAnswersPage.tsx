@@ -97,7 +97,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Learn</span>
@@ -105,7 +105,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
 
         <div className="text-right">
           <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">MODEL ANSWERS</div>
-          <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">Color-Coded Examiner Analysis</div>
+          <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">Color-Coded Criteria Analysis (not examiner-marked)</div>
         </div>
       </div>
 
@@ -124,7 +124,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
           Model Answer Bank
         </h1>
         <p className="text-xs sm:text-sm text-white/80 mt-1.5 max-w-2xl leading-relaxed">
-          Study sample essays with color-coded annotations for Lexical Resource, Grammar, Cohesion, and Task Response. Samples below the task word minimum are labelled shortened; Task 1 prompts need their chart/diagram, which is not reproduced here.
+          Study original BandSprint sample essays, written to a Band 9 target and not marked by an IELTS examiner, with color-coded annotations for Lexical Resource, Grammar, Cohesion, and Task Response. Samples below the task word minimum are labelled shortened; Task 1 prompts need their chart/diagram, which is not reproduced here.
         </p>
       </div>
 
@@ -161,6 +161,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search topic or chart type"
             placeholder="Search topic or chart type..."
             className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-2xs"
           />

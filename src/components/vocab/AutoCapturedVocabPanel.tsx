@@ -91,7 +91,7 @@ export const AutoCapturedVocabPanel: React.FC<AutoCapturedVocabPanelProps> = ({
           type="button"
           data-testid="scan-mistake-vault-vocab-btn"
           onClick={handleScanVault}
-          className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
         >
           <BookmarkPlus className="w-3.5 h-3.5 text-[#F4A62A]" />
           <span>Scan Mistake Vault</span>
@@ -140,7 +140,7 @@ export const AutoCapturedVocabPanel: React.FC<AutoCapturedVocabPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handlePlayWord(card)}
-                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
                 >
                   {playingId === card.id ? (
                     <>

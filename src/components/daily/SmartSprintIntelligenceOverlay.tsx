@@ -177,7 +177,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                   onClose();
                 }}
                 aria-label="Close Smart Sprint Intelligence"
-                className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition shrink-0"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -298,7 +298,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                     type="button"
                     data-testid="apply-recommended-calibration-btn"
                     onClick={() => handleApplyRecommendedQuota(intelligence.recommendedQuotaTier)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#F4A62A]" />
                     <span>Apply Recommended Plan</span>
@@ -495,7 +495,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                   onClose();
                   onNavigate?.('/learn/daily-sprint');
                 }}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[#F4A62A]" />
                 <span>Launch Calibrated Sprint</span>

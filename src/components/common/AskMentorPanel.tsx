@@ -216,7 +216,7 @@ export const AskMentorContextualWidget: React.FC<AskMentorContextProps> = ({
           className={`inline-flex items-center gap-1.5 font-bold transition cursor-pointer active:scale-95 ${
             compact
               ? 'px-2.5 py-1 rounded-lg text-[11px]'
-              : 'min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs'
+              : 'min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs'
           } ${
             isOpen
               ? 'bg-[#0F172A] text-amber-300 border border-slate-700 shadow-xs'

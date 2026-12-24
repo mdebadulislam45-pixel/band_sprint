@@ -72,6 +72,7 @@ import { PhoneticConfusionDrillPanel } from './PhoneticConfusionDrillPanel';
 import { SentenceDictationReplayPanel } from './SentenceDictationReplayPanel';
 import { WeakSpotWarmupPanel } from './WeakSpotWarmupPanel';
 import { UserProfile } from '../../types';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 
 export type DailySprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar';
 
@@ -919,7 +920,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 { speaker: next }
               );
             }}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer transition"
+            className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer transition"
             title="Switch Bangladeshi Bangla Coach Voice (Nabanita / Pradeep)"
           >
             <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
@@ -931,7 +932,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             data-testid="save-offline-audio-pack-btn"
             onClick={handleSaveOfflineAudioPack}
             disabled={audioPackStatus === 'caching'}
-            className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
               audioPackStatus === 'ready' || offlineClipsCount > 0
                 ? 'bg-[#EEF3F1] dark:bg-[#0F4C45]/35 border-[#1F8A70]/45 text-[#0F4C45] dark:text-[#6EE7B7]'
                 : 'bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7]'
@@ -952,7 +953,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             type="button"
             data-testid="sprint-next-rotation-btn"
             onClick={handleNextCycle}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer transition"
+            className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer transition"
             title="Switch to next curated word/idiom set"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1284,7 +1285,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={`Filter ${activeTab} (English or বাংলা)...`}
                 aria-label={`Filter ${activeTab}`}
-                className="w-full min-h-[38px] pl-8 pr-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:ring-2 focus:ring-[#0F4C45]"
+                className="w-full min-h-[44px] pl-8 pr-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:ring-2 focus:ring-[#0F4C45]"
               />
             </div>
 
@@ -1294,7 +1295,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 audioManager.playUiClick('toggle');
                 setPendingOnly((v) => !v);
               }}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
                 pendingOnly
                   ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                   : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#566664] dark:text-slate-300 border-[#D3DDDA] dark:border-[#1F8A70]/30'
@@ -1350,7 +1351,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               type="button"
               data-testid="mark-category-complete-btn"
               onClick={() => markCategoryAllDone(activeTab)}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Mark All Reviewed</span>
@@ -1483,7 +1484,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                     audioManager.playUiClick('toggle');
                     setSpellingLabMode(lab.id);
                   }}
-                  className={`flex-1 min-w-[140px] min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
+                  className={`flex-1 min-w-[140px] min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
                     active
                       ? 'bg-[#0F4C45] text-white'
                       : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -1682,7 +1683,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                           Quick Practice Check: {rule.quickCheck.question}
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {rule.quickCheck.options.map((opt, optIdx) => {
+                          {shuffleOptionsWithKeys(rule.quickCheck.options, rule.id).map((shuffled) => {
+                            const opt = shuffled.display;
+                            const optIdx = shuffled.originalIndex;
                             const isChosen = selectedAnswer === optIdx;
                             const isRightOption = optIdx === rule.quickCheck.correctIndex;
                             return (
@@ -1770,7 +1773,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   type="button"
                   onClick={handleToggleUiSounds}
                   aria-label={uiSoundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                  className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
                 >
                   {uiSoundEnabled ? (
                     <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
@@ -1784,7 +1787,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   type="button"
                   data-testid="pomodoro-exit-fullscreen-btn"
                   onClick={toggleFullscreenFocus}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+                  className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
                 >
                   <Minimize2 className="w-3.5 h-3.5 text-[#F4A62A]" />
                   <span>Exit Full Screen</span>

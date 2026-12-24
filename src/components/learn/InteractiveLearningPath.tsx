@@ -263,7 +263,7 @@ export function computeLearningPathNodes(
     {
       id: 'model-answers',
       stepNumber: 6,
-      title: 'Band 9 Model Answers',
+      title: 'Model Answers (Band 9 target)',
       shortTitle: 'Models',
       bandMilestone: '7.5+',
       path: '/learn/model-answers',
@@ -767,7 +767,7 @@ export const InteractiveLearningPath: React.FC<InteractiveLearningPathProps> = (
                   type="button"
                   data-testid="learning-path-toggle-complete"
                   onClick={() => handleToggleManualComplete(selectedNode)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] hover:border-[#0F4C45] dark:hover:border-[#F4A62A] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] hover:border-[#0F4C45] dark:hover:border-[#F4A62A] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
                   <span>
@@ -785,7 +785,7 @@ export const InteractiveLearningPath: React.FC<InteractiveLearningPathProps> = (
                   audioManager.playUiClick('check');
                   onNavigate(selectedNode.path);
                 }}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <span>{selectedNode.actionLabel}</span>
                 <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />

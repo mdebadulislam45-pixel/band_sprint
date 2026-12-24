@@ -278,6 +278,10 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
     onShowToast?.('Learner Board rankings synced with your current mastered vocabulary cards.');
   };
 
+  // Rank is only meaningful with someone to rank against and at least
+  // one mastered card on the board; a solo 0-card "#1" is theatre.
+  const showRank = learners.length >= 2 && sortedLearners.some((l) => l.masteredCount > 0);
+
   const maxMasteredOnBoard = Math.max(
     totalCards || 60,
     sortedLearners[0]?.masteredCount || 1
@@ -324,7 +328,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
             <button
               type="button"
               onClick={handleStartEditName}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
               title="Edit your display name on the Learner Board"
             >
               <Edit3 className="w-3.5 h-3.5 text-slate-500" />
@@ -343,7 +347,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
               />
               <button
                 type="submit"
-                className="p-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+                className="min-h-[44px] min-w-[44px] p-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
                 title="Save Name"
               >
                 <Check className="w-3.5 h-3.5" />
@@ -351,7 +355,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
               <button
                 type="button"
                 onClick={() => setIsEditingName(false)}
-                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition cursor-pointer"
+                className="min-h-[44px] min-w-[44px] p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition cursor-pointer"
                 title="Cancel"
               >
                 <X className="w-3.5 h-3.5" />
@@ -365,7 +369,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
               setShowAddLearnerForm((prev) => !prev);
               soundManager.playBeep(600, 0.04);
             }}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
           >
             <UserPlus className="w-3.5 h-3.5 text-indigo-600" />
             <span>{showAddLearnerForm ? 'Close Profile Form' : 'Add / Switch Learner'}</span>
@@ -374,7 +378,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
           <button
             type="button"
             onClick={() => setIsCollapsed((prev) => !prev)}
-            className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
             aria-expanded={!isCollapsed}
           >
             <span>{isCollapsed ? 'Show Board' : 'Hide'}</span>
@@ -446,7 +450,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
                   key={learner.id}
                   type="button"
                   onClick={() => handleSwitchLearner(learner.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] px-3 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
                     isSelected
                       ? 'bg-slate-900 text-white'
                       : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -466,7 +470,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200/70">
             <div className="flex items-center gap-2.5 text-xs text-slate-700">
               <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
-              {nextRankTarget ? (
+              {showRank && nextRankTarget ? (
                 <span>
                   Master{' '}
                   <strong className="font-black text-slate-900">
@@ -475,9 +479,15 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
                   to overtake <strong className="font-bold text-slate-900">{nextRankTarget.nameAbove}</strong> for{' '}
                   <strong className="font-bold text-indigo-700">Rank #{nextRankTarget.rankAbove}</strong>!
                 </span>
-              ) : (
+              ) : showRank ? (
                 <span className="font-semibold text-emerald-800">
-                  You are #1 on the Local Learner Board with {activeLearner.masteredCount} mastered vocabulary cards!
+                  You are #1 on the Local Learner Board with {activeLearner.masteredCount} mastered vocabulary card{activeLearner.masteredCount === 1 ? '' : 's'}!
+                </span>
+              ) : (
+                <span className="font-semibold text-slate-700">
+                  {activeLearner.masteredCount > 0
+                    ? `${activeLearner.masteredCount} mastered so far — add a learner to compare and unlock ranks.`
+                    : 'Master your first card to start the board — ranks appear once a second learner joins.'}
                 </span>
               )}
             </div>
@@ -487,7 +497,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
                 <button
                   type="button"
                   onClick={onStartQuiz}
-                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Award className="w-3.5 h-3.5 text-amber-300" />
                   <span>C1/C2 Quiz Boost</span>
@@ -497,7 +507,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
                 <button
                   type="button"
                   onClick={onStartSprint}
-                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold transition cursor-pointer"
+                  className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold transition cursor-pointer"
                 >
                   Daily Sprint
                 </button>
@@ -513,7 +523,9 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
               const { tier, bandEstimate } = getCefrMasteryLabel(learner.masteredCount);
               const progressPct = Math.min(
                 100,
-                Math.max(4, Math.round((learner.masteredCount / maxMasteredOnBoard) * 100))
+                learner.masteredCount > 0
+                  ? Math.max(4, Math.round((learner.masteredCount / maxMasteredOnBoard) * 100))
+                  : 0
               );
 
               const rankStyle =
@@ -536,9 +548,9 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
                   <div className="flex items-center gap-3.5 min-w-0 flex-1">
                     <div
                       className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-mono shrink-0 ${rankStyle}`}
-                      title={`Rank #${rank}`}
+                      title={showRank ? `Rank #${rank}` : 'Rank unlocks with a second learner'}
                     >
-                      #{rank}
+                      {showRank ? `#${rank}` : '—'}
                     </div>
 
                     <div className="min-w-0 flex-1">
@@ -606,7 +618,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
           </div>
 
           {/* If the active learner is currently ranked #6 or lower, show their pinned row */}
-          {activeLearnerRank > 5 && (
+          {showRank && activeLearnerRank > 5 && (
             <div className="p-3.5 sm:px-5 sm:py-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xs font-mono font-black shrink-0">

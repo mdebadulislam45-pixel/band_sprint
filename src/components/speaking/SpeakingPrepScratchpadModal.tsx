@@ -183,7 +183,7 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
     setQuadrant3(currentTopic.sensoryVocab.join(', '));
     setQuadrant4(currentTopic.reflectionIdioms.join(' | '));
     soundManager.playSuccess();
-    onShowToast('Band 9 model notes loaded into 4 quadrants!');
+    onShowToast('Model notes (Band 9 target) loaded into 4 quadrants!');
   };
 
   const handleTransitionToSpeaking = () => {
@@ -384,7 +384,7 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
                   className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Load Band 9 Model Notes</span>
+                  <span>Load Model Notes (Band 9 target)</span>
                 </button>
               </div>
 
@@ -580,7 +580,7 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5 uppercase tracking-wide">
                   <Award className="w-4 h-4 text-emerald-600" />
-                  Band 9 Model Monologue Benchmark
+                  Model Monologue (Band 9 target, not examiner-verified)
                 </span>
                 <button
                   type="button"

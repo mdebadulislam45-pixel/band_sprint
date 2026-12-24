@@ -8,6 +8,7 @@ import {
   sanitizeRejectionReason
 } from '../ai/questionFactory.ts';
 import { analyticsService } from '../analytics.ts';
+import { enforceVerifiedAdmin } from '../auth.ts';
 
 type AdminAuthFn = (req: express.Request, res: express.Response) => { user: ServerUser; session: ServerSession } | null;
 
@@ -21,7 +22,12 @@ export function configureAdminDraftAuth(fn: AdminAuthFn) {
 }
 
 function requireAdminAuth(req: express.Request, res: express.Response) {
-  return _requireAdminAuth(req, res);
+  const auth = _requireAdminAuth(req, res);
+  if (!auth) return null;
+  // P0: allowlisted email alone is not admin — verified email + linked
+  // Google/Firebase provider required (password squat defence).
+  if (!enforceVerifiedAdmin(auth.user, res)) return null;
+  return auth;
 }
 
 // ==========================================

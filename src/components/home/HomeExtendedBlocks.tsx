@@ -476,7 +476,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
             soundManager.playBeep(520, 0.04);
             onNavigate('/progress/mistakes');
           }}
-          className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] dark:hover:bg-[#1F8A70]/20 border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+          className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] dark:hover:bg-[#1F8A70]/20 border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <span>Open Mistake Vault</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -512,7 +512,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
               speakBritish(wordOfTheDay.word);
               onShowToast(`Pronouncing "${wordOfTheDay.word}"`);
             }}
-            className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span>Listen</span>
@@ -523,7 +523,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
               soundManager.playBeep(480, 0.04);
               onNavigate('/learn/vocabulary');
             }}
-            className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs transition flex items-center justify-center gap-1 cursor-pointer"
+            className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs transition flex items-center justify-center gap-1 cursor-pointer"
           >
             <span>Vocab Deck</span>
             <ArrowRight className="w-3.5 h-3.5" />

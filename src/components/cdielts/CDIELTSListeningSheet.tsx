@@ -3,6 +3,7 @@ import { Flag } from 'lucide-react';
 import type { QuestionItem } from '../../data/mockExams';
 import type { ColorScheme, ZoomLevel } from './CDIELTSExamMode';
 import { CDIELTSSVGMap } from './CDIELTSInteractiveVisuals';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 
 interface CDIELTSListeningSheetProps {
   listeningSection: 1 | 2 | 3 | 4;
@@ -449,12 +450,16 @@ export const CDIELTSListeningSheet: React.FC<CDIELTSListeningSheetProps> = ({
 
                           {question.options && question.options.length > 0 && (
                             <div className="pl-9 space-y-1.5">
-                              {question.options.map((opt) => {
-                                const optionLetter = opt.split(/[).]/)[0]?.trim() || opt;
+                              {shuffleOptionsWithKeys(question.options, String(question.id)).map((shuffled) => {
+                                const opt = shuffled.original;
+                                // Display letter is relabelled; the stored
+                                // answer keeps the original letter key.
+                                const optionLetter = shuffled.originalLetter || opt.split(/[).]/)[0]?.trim() || opt;
+                                const displayLetter = shuffled.originalLetter ? shuffled.displayLetter : optionLetter;
                                 const isSelected =
                                   userAnswers[question.id] === opt ||
                                   userAnswers[question.id] === optionLetter;
-                                const optionText = opt.replace(/^[A-Z][).]\s*/, '');
+                                const optionText = shuffled.display.replace(/^[A-Z][).]\s*/, '');
 
                                 return (
                                   <label
@@ -473,13 +478,13 @@ export const CDIELTSListeningSheet: React.FC<CDIELTSListeningSheetProps> = ({
                                       type="radio"
                                       name={`listening_q_${question.id}`}
                                       disabled={isLocked}
-                                      aria-label={`Question ${displayNum} answer ${optionLetter}`}
+                                      aria-label={`Question ${displayNum} answer ${displayLetter}`}
                                       checked={isSelected}
                                       onChange={() => {}}
                                       className="w-4 h-4 accent-[#0066CC] cursor-pointer shrink-0"
                                     />
                                     <span className="font-bold text-xs w-5 shrink-0">
-                                      {optionLetter}
+                                      {displayLetter}
                                     </span>
                                     <span className="text-sm leading-snug">{optionText}</span>
                                   </label>

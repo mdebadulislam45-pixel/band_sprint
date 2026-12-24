@@ -1,18 +1,22 @@
 /**
- * VOICE WAVE2 — voice truth.
+ * Voice truth — ONE provider story for every surface.
  *
  * Pure helpers shared by the server TTS pipeline, the client voice config and
- * the studio UI so every surface tells the same story about which real base
- * voice sits behind a persona:
+ * the studio UI so no surface invents its own provider order or disclosure:
  *
- * - Edge neural voices are primary because they carry a real locale accent
- *   (en-AU, en-IE, ...). Gemini TTS voices (Charon/Aoede/Kore/Fenrir/Orus/
- *   Puck) are shared across many personas and do not by themselves guarantee
- *   the persona's accent, so Gemini is a labelled fallback, never primary.
+ * - Gemini AI Studio TTS is PRIMARY: a distinct prebuilt voice per persona
+ *   (the only sharing is the elder personas, who reuse a younger persona's
+ *   Gemini voice with elder style direction) plus accent style direction.
+ *   Gemini audio is therefore 'primary', never a "shared fallback" — except
+ *   elder personas, whose status is 'gemini-shared-elder-voice'.
+ * - Edge neural locale voices are the FALLBACK. Accent approximations
+ *   (Scottish via an Irish en-IE voice, Northern via standard en-GB) and
+ *   elder pitch-shifting are properties of that Edge fallback, not of the
+ *   Gemini primary, and are disclosed per provider.
  * - Google Translate TTS is a degraded last resort with a single female base
  *   voice per locale; pitch-shifting it for a male persona is disclosed.
- * - Personas that share one base voice, or whose accent is an approximation
- *   (Scottish via an Irish voice, Northern via standard en-GB), say so.
+ * - Non-primary audio (Edge / community / Translate) is short-TTL cache
+ *   only, so a transient Gemini outage never becomes the canonical voice.
  */
 
 export const VOICE_PROVIDER_ORDER = [
@@ -24,14 +28,76 @@ export const VOICE_PROVIDER_ORDER = [
 export type VoiceProviderId = (typeof VOICE_PROVIDER_ORDER)[number] | 'neural-vocal-tract-studio';
 
 export const VOICE_PROVIDER_ORDER_LABEL =
-  'Gemini AI Studio voice (unique per persona, accent-directed) first; Edge locale voice fallback; degraded Translate TTS last resort';
+  'Gemini AI Studio voice first (distinct per persona, accent-directed; elder personas share a younger persona voice); Edge locale voice fallback; degraded Translate TTS last resort';
+
+/** The primary provider. Everything else is non-primary (short-TTL cache). */
+export const PRIMARY_VOICE_PROVIDER = 'gemini-neural-tts';
+
+export function isPrimaryVoiceProvider(provider: string | undefined | null): boolean {
+  return provider === PRIMARY_VOICE_PROVIDER;
+}
+
+/**
+ * Fallback-status vocabulary (single source; server + routes + client):
+ * - 'primary': Gemini primary voice for a non-elder persona.
+ * - 'gemini-shared-elder-voice': Gemini primary, but this elder persona
+ *   shares its Gemini base voice with a younger persona.
+ * - 'edge-fallback': Edge locale voice because Gemini was unavailable.
+ * - 'sibling-neural-fallback': Edge sibling voice for the persona's Edge voice.
+ * - 'vocal-tract-studio-fallback': opt-in community studio voice.
+ * - 'degraded-translate-fallback': degraded Translate TTS last resort.
+ * Legacy cached 'gemini-shared-voice-fallback' means Gemini primary audio
+ * mislabelled by the old ordering; readers must normalise it, never display
+ * it as a fallback.
+ */
+export type VoiceFallbackStatus =
+  | 'primary'
+  | 'gemini-shared-elder-voice'
+  | 'edge-fallback'
+  | 'sibling-neural-fallback'
+  | 'vocal-tract-studio-fallback'
+  | 'degraded-translate-fallback';
+
+export function normalizeVoiceFallbackStatus(
+  provider: string | undefined | null,
+  status: string | undefined | null
+): VoiceFallbackStatus {
+  if (status === 'gemini-shared-voice-fallback') return 'primary';
+  if (
+    status === 'primary' ||
+    status === 'gemini-shared-elder-voice' ||
+    status === 'edge-fallback' ||
+    status === 'sibling-neural-fallback' ||
+    status === 'vocal-tract-studio-fallback' ||
+    status === 'degraded-translate-fallback'
+  ) {
+    return status;
+  }
+  if (provider === 'gemini-neural-tts') return 'primary';
+  if (provider === 'edge-neural') return 'edge-fallback';
+  if (provider === 'translate-tts-fallback') return 'degraded-translate-fallback';
+  if (provider === 'neural-vocal-tract-studio') return 'vocal-tract-studio-fallback';
+  return 'primary';
+}
+
+/** Short TTL for every non-primary provider's cached audio. */
+export const NON_PRIMARY_AUDIO_CACHE_TTL_MS = 10 * 60 * 1000;
+
+export function isNonPrimaryCacheEntryFresh(
+  provider: string | undefined | null,
+  storedAt: number | undefined | null,
+  now: number = Date.now()
+): boolean {
+  if (isPrimaryVoiceProvider(provider)) return true;
+  return typeof storedAt === 'number' && now - storedAt < NON_PRIMARY_AUDIO_CACHE_TTL_MS;
+}
 
 export function describeVoiceProvider(provider: string | undefined | null): string {
   switch (provider) {
     case 'edge-neural':
       return 'Edge neural locale voice (fallback)';
     case 'gemini-neural-tts':
-      return 'Gemini AI Studio voice (primary; unique per persona, accent-directed)';
+      return 'Gemini AI Studio voice (primary; distinct per persona, accent-directed; elders share)';
     case 'translate-tts-fallback':
       return 'Degraded Translate TTS fallback (single female base voice per locale)';
     case 'neural-vocal-tract-studio':
@@ -43,6 +109,13 @@ export function describeVoiceProvider(provider: string | undefined | null): stri
   }
 }
 
+/** Elder personas: shared Gemini voice + pitch-shifted Edge fallback. */
+export const ELDER_SPEAKER_IDS = ['speaker_23', 'speaker_24', 'speaker_25', 'speaker_26'] as const;
+
+export function isElderSpeakerId(speakerId: string | undefined | null): boolean {
+  return Boolean(speakerId) && (ELDER_SPEAKER_IDS as readonly string[]).includes(speakerId as string);
+}
+
 export interface PersonaVoiceFacts {
   speakerId: string;
   personaName: string;
@@ -51,8 +124,10 @@ export interface PersonaVoiceFacts {
   claimedAccent: string;
   edgeVoice: string;
   geminiVoice: string;
-  /** Non-zero when the persona is the shared base voice pitch-shifted (Hz). */
+  /** Edge-fallback pitch offset (Hz); large negative for elder personas. */
   pitchShiftHz?: number;
+  /** Elder persona: shares its Gemini voice; Edge fallback is pitch-shifted. */
+  isElderPersona?: boolean;
 }
 
 export interface VoiceDisclosure {
@@ -63,12 +138,36 @@ export interface VoiceDisclosure {
   sharedEdgeVoiceWith: string[];
   /** Other persona names using the exact same Gemini base voice. */
   sharedGeminiVoiceWith: string[];
-  /** Set when the base voice does not natively carry the claimed accent. */
+  /**
+   * Set when the EDGE FALLBACK voice does not natively carry the claimed
+   * accent (Scottish via Irish en-IE, Northern via standard en-GB). The
+   * Gemini primary is accent-directed instead; never apply this to it.
+   */
   accentApproximation: string | null;
-  /** Set when this persona is a pitch-shifted copy of a shared base voice. */
+  /** Edge-fallback pitch shift (elder personas); not a Gemini property. */
   pitchShiftDisclosure: string | null;
-  /** One honest sentence for UI cards and response headers. */
+  isElderPersona: boolean;
+  /** True only for elder personas sharing a Gemini base voice. */
+  geminiSharedElderVoice: boolean;
+  /** The ONE disclosure for UI cards (both providers, labelled). */
   summary: string;
+  /** Disclosure for audio actually served by the Gemini primary. */
+  geminiSummary: string;
+  /** Disclosure for audio actually served by the Edge fallback. */
+  edgeSummary: string;
+}
+
+/** The one disclosure sentence for the provider that actually served audio. */
+export function disclosureForProvider(
+  disclosure: VoiceDisclosure,
+  provider: string | undefined | null
+): string {
+  if (provider === 'gemini-neural-tts') return disclosure.geminiSummary;
+  if (provider === 'edge-neural') return disclosure.edgeSummary;
+  if (provider === 'translate-tts-fallback') {
+    return 'Degraded Translate TTS fallback: single female base voice for this locale; accent and persona identity are approximate.';
+  }
+  return disclosure.summary;
 }
 
 /**
@@ -77,13 +176,13 @@ export interface VoiceDisclosure {
  */
 export const ACCENT_APPROXIMATIONS: Record<string, string> = {
   speaker_uk_scottish_m:
-    'Accent approximation: no dedicated Scottish voice is used; this persona speaks with the Irish en-IE voice (en-IE-ConnorNeural), the same base voice as the Irish personas.',
+    'Edge fallback accent approximation: no dedicated Scottish Edge voice is used; the fallback speaks with the Irish en-IE voice (en-IE-ConnorNeural), the same base voice as the Irish personas; not a Scottish voice. The Gemini primary is accent-directed toward Scottish.',
   speaker_uk_scottish_f:
-    'Accent approximation: no dedicated Scottish voice is used; this persona speaks with the Irish en-IE voice (en-IE-EmilyNeural), the same base voice as the Irish personas.',
+    'Edge fallback accent approximation: no dedicated Scottish Edge voice is used; the fallback speaks with the Irish en-IE voice (en-IE-EmilyNeural), the same base voice as the Irish personas; not a Scottish voice. The Gemini primary is accent-directed toward Scottish.',
   speaker_uk_northern_m:
-    'Accent approximation: no dedicated Northern English voice is used; this persona speaks with a standard en-GB voice (en-GB-ThomasNeural) shared with other British personas.',
+    'Edge fallback accent approximation: no dedicated Northern English Edge voice is used; the fallback speaks with a standard en-GB voice (en-GB-ThomasNeural) shared with other British personas; not a Northern voice. The Gemini primary is accent-directed toward Northern English.',
   speaker_uk_northern_f:
-    'Accent approximation: no dedicated Northern English voice is used; this persona speaks with a standard en-GB voice (en-GB-LibbyNeural) shared with other British personas.'
+    'Edge fallback accent approximation: no dedicated Northern English Edge voice is used; the fallback speaks with a standard en-GB voice (en-GB-LibbyNeural) shared with other British personas; not a Northern voice. The Gemini primary is accent-directed toward Northern English.'
 };
 
 const ACCENT_EXPECTED_LOCALE: Record<string, string> = {
@@ -123,29 +222,37 @@ export function buildVoiceDisclosure(
     const actual = edgeVoiceLocale(facts.edgeVoice);
     if (expected && actual && expected !== actual) {
       accentApproximation =
-        `Accent approximation: presented as ${facts.claimedAccent}, but the base voice is ` +
-        `${facts.edgeVoice} (${actual}), not a native ${facts.claimedAccent} voice.`;
+        `Edge fallback accent approximation: presented as ${facts.claimedAccent}, but the fallback base voice is ` +
+        `${facts.edgeVoice} (${actual}), not a native ${facts.claimedAccent} voice. The Gemini primary is accent-directed.`;
     }
   }
 
+  const isElderPersona = Boolean(facts.isElderPersona);
+  const geminiSharedElderVoice = isElderPersona && sharedGeminiVoiceWith.length > 0;
+  // Pitch-shifting is an Edge-fallback property (elders -14/-16Hz; small
+  // offsets elsewhere). Gemini elder audio is style-directed, not Hz-shifted.
   const pitchShiftDisclosure =
     facts.pitchShiftHz && facts.pitchShiftHz !== 0
-      ? `Pitch-shifted persona: the shared base voice ${facts.edgeVoice} is shifted by ${facts.pitchShiftHz}Hz; it is not a separate recorded elder voice.`
+      ? isElderPersona
+        ? `Edge fallback pitch-shifted elder persona: ${facts.edgeVoice} shifted by ${facts.pitchShiftHz}Hz; it is not a separate recorded elder voice.`
+        : `Edge fallback pitch offset: ${facts.edgeVoice} shifted by ${facts.pitchShiftHz}Hz.`
       : null;
 
-  const parts: string[] = [
-    `Base voice: ${facts.edgeVoice} (Edge, fallback)` +
-      (sharedEdgeVoiceWith.length > 0
-        ? `, shared with ${sharedEdgeVoiceWith.join(', ')}`
-        : ', unique to this persona') +
-      '.',
-    `Gemini studio voice (primary): ${facts.geminiVoice}` +
-      (sharedGeminiVoiceWith.length > 0
-        ? `, shared with ${sharedGeminiVoiceWith.join(', ')} (pitch-shifted elder persona).`
-        : ', unique to this persona.')
-  ];
-  if (accentApproximation) parts.push(accentApproximation);
-  if (pitchShiftDisclosure) parts.push(pitchShiftDisclosure);
+  const geminiSummary =
+    `Gemini studio voice (primary): ${facts.geminiVoice}, accent-directed toward ${facts.claimedAccent}` +
+    (geminiSharedElderVoice
+      ? `, shared with ${sharedGeminiVoiceWith.join(', ')} as an elder persona (elder style direction, not a separate recorded elder voice).`
+      : sharedGeminiVoiceWith.length > 0
+        ? `; the same Gemini voice is also used, elder-directed, for ${sharedGeminiVoiceWith.join(', ')}.`
+        : ', unique to this persona.');
+  const edgeSummary =
+    `Edge locale voice (fallback): ${facts.edgeVoice}` +
+    (sharedEdgeVoiceWith.length > 0
+      ? `, shared with ${sharedEdgeVoiceWith.join(', ')}`
+      : ', unique to this persona') +
+    '.' +
+    (accentApproximation ? ` ${accentApproximation}` : '') +
+    (pitchShiftDisclosure ? ` ${pitchShiftDisclosure}` : '');
 
   return {
     speakerId: facts.speakerId,
@@ -155,7 +262,11 @@ export function buildVoiceDisclosure(
     sharedGeminiVoiceWith,
     accentApproximation,
     pitchShiftDisclosure,
-    summary: parts.join(' ')
+    isElderPersona,
+    geminiSharedElderVoice,
+    summary: `${geminiSummary} ${edgeSummary}`,
+    geminiSummary,
+    edgeSummary
   };
 }
 

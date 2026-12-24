@@ -3287,7 +3287,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                         Task-Matched Exemplar
                       </span>
                       <h3 className="text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-white">
-                        Band 9.0 Exemplar Model Response (Task {diagnosticResult.taskType})
+                        AI Model Response (Band 9 target, not examiner-verified) (Task {diagnosticResult.taskType})
                       </h3>
                     </div>
                     <span className="text-[11px] font-mono font-semibold text-[#566664] dark:text-slate-400">

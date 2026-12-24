@@ -294,6 +294,7 @@ export const VocabFlashcardTrainer: React.FC = () => {
               setSearchQuery(e.target.value);
               setCurrentIndex(0);
             }}
+            aria-label="Search academic vocabulary"
             placeholder="Search academic vocabulary..."
             className="w-full pl-9 pr-3 py-2 rounded-2xl bg-white dark:bg-[#101B32] border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
           />

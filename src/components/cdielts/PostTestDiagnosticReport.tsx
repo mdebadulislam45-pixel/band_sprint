@@ -1033,7 +1033,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
           </div>
         )}
 
-        {/* Band 9.0 Exemplar Model Answer Card (Task-Matched Only — Hidden If Unavailable or Off-Topic) */}
+        {/* AI Model Answer (Band 9 target, not examiner-verified) Card (Task-Matched Only — Hidden If Unavailable or Off-Topic) */}
         {resolvedExemplarEssay && (
           <div
             data-testid="mock-writing-band9-model-section"
@@ -1043,7 +1043,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-emerald-400" />
                 <h4 className="text-base font-black text-white">
-                  Band 9.0 Exemplar Model Response · Task {selectedAuditTask}
+                  AI Model Response (Band 9 target, not examiner-verified) · Task {selectedAuditTask}
                 </h4>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-bold">

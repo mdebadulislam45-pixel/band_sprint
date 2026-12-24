@@ -351,11 +351,11 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         <div className="flex items-center justify-between gap-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
             {voiceFilter === 'elder'
-              ? '2. Elder Personas (pitch-shifted shared voices, disclosed per card)'
+              ? '2. Elder Personas (shared Gemini voice; pitch-shifted Edge fallback, disclosed per card)'
               : `2. Studio Examiner & Lecturer Voices (${ACCENT_METADATA[selectedAccent].label})`}
           </div>
           <span className="text-[11px] text-[#566664] dark:text-slate-400">
-            Gemini AI Studio voices first — unique voice per persona, same studio audio on every device · {PROFESSIONAL_STUDIO_VOICES.length} personas (incl. {elderVoices.length} elder)
+            Gemini AI Studio voices first — distinct voice per persona (elders share), Edge fallback disclosed per card · {PROFESSIONAL_STUDIO_VOICES.length} personas (incl. {elderVoices.length} elder)
           </span>
         </div>
 

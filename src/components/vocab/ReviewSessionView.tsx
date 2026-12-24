@@ -153,16 +153,16 @@ export const ReviewSessionView: React.FC<ReviewSessionViewProps> = ({
 
         <div className="grid grid-cols-4 gap-2 text-center text-xs">
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
-            <div className="font-mono text-slate-400 text-[10px] font-bold">○ NEW</div>
+            <div className="font-mono text-slate-400 text-[10px] font-bold">○ NOT MASTERED</div>
             <div className="font-mono font-bold text-slate-700">{unmastered}</div>
           </div>
           <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 space-y-0.5">
-            <div className="font-mono text-blue-500 text-[10px] font-bold">◔ LEARNING</div>
+            <div className="font-mono text-blue-500 text-[10px] font-bold">◔ THIS SESSION</div>
             <div className="font-mono font-bold text-blue-900">{reviewQueue.length}</div>
           </div>
           <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-0.5">
-            <div className="font-mono text-indigo-500 text-[10px] font-bold">◑ FAMILIAR</div>
-            <div className="font-mono font-bold text-indigo-900">{Math.round(mastered * 0.4)}</div>
+            <div className="font-mono text-indigo-500 text-[10px] font-bold">◑ REVIEWED</div>
+            <div className="font-mono font-bold text-indigo-900">{reviewedItems.length}</div>
           </div>
           <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-0.5">
             <div className="font-mono text-emerald-600 text-[10px] font-bold">★ MASTERED</div>
@@ -248,7 +248,7 @@ export const ReviewSessionView: React.FC<ReviewSessionViewProps> = ({
         <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-2">
           <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
           <h4 className="text-base font-bold text-slate-800">You're all caught up!</h4>
-          <p className="text-xs text-slate-500">No vocabulary items currently due for review.</p>
+          <p className="text-xs text-slate-500">Nothing left unmastered — there is no due-date queue to clear.</p>
         </div>
       )}
     </div>

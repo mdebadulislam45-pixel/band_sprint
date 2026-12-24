@@ -28,6 +28,7 @@ import {
   type SpeakingRatingKey
 } from '../../services/diagnosticResultStore';
 import { getSavedExamDate, setSavedExamDate } from '../../services/examDateStore';
+import { loadExamSetup, saveExamSetup } from '../../services/examSetupService';
 import type {
   DiagnosticResult,
   DiagnosticSkill,
@@ -373,6 +374,11 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
         (writingScore.words > 0 ? 1 : 0),
     };
     saveDiagnosticResult(res);
+    // Single-source write-through: profile + saved exam setup adopt the
+    // goal confirmed here, so Practice/Home/Progress cannot diverge.
+    try {
+      saveExamSetup({ ...loadExamSetup(), targetBand, examDate, examMode: examType });
+    } catch { /* storage unavailable */ }
     if (examDate) {
       setSavedExamDate(examDate);
     }

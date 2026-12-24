@@ -385,7 +385,9 @@ describe('Phase 5.5H.12E — Admin AI Factory Operational Analytics & Multi-Fact
       const adminUser = {
         id: 'usr_admin_authorized_01',
         email: '   MDEbadulIslam45@Gmail.Com   ', // mixed case and leading/trailing whitespace
-        name: 'Authorized Administrator'
+        name: 'Authorized Administrator',
+        emailVerified: true,
+        googleId: 'test-admin-google-sub'
       };
       serverDb.saveUser(adminUser as any);
       const session = serverDb.createSession(adminUser.id);
@@ -1196,7 +1198,9 @@ describe('Phase 5.5H.12E — Admin AI Factory Operational Analytics & Multi-Fact
           const adminUser = {
             id: 'usr_admin_stats_ok',
             email: '  MDEbadulIslam45@gmail.com  ',
-            name: 'Allowlisted Admin'
+            name: 'Allowlisted Admin',
+            emailVerified: true,
+            googleId: 'test-admin-google-sub'
           };
           serverDb.saveUser(adminUser as any);
           const session = serverDb.createSession(adminUser.id);
@@ -1333,7 +1337,9 @@ describe('Phase 5.5H.12E — Admin AI Factory Operational Analytics & Multi-Fact
           const adminUser = {
             id: 'usr_zip_admin_allowlisted',
             email: adminEmail,
-            name: 'Authorized Admin'
+            name: 'Authorized Admin',
+            emailVerified: true,
+            googleId: 'test-admin-google-sub'
           };
           serverDb.saveUser(adminUser as any);
           const session = serverDb.createSession(adminUser.id);

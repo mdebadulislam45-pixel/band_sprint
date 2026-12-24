@@ -9,7 +9,7 @@ import {
 } from './services/authService';
 
 // Router & Common UI
-import { useAppRouter } from './router/useAppRouter';
+import { useAppRouter, postAuthDestination, routeDocumentTitle } from './router/useAppRouter';
 import { useFullScreenSection } from './hooks/useFullScreenSection';
 import { Breadcrumbs } from './components/common/Breadcrumbs';
 import { NotFoundPage } from './components/common/NotFoundPage';
@@ -183,7 +183,11 @@ function AppContent() {
   const [isGoogleAuthOpen, setIsGoogleAuthOpen] = useState(false);
   const [isPreAuthSurveyOpen, setIsPreAuthSurveyOpen] = useState(false);
   const [authModalInitialMode, setAuthModalInitialMode] = useState<'signin' | 'register'>('signin');
-  const [pendingPostAuthRoute, setPendingPostAuthRoute] = useState<string | null>(null);
+  // Signed-out deep link: remember the requested known route so sign-in
+  // lands there instead of silently dropping the student on Home.
+  const [pendingPostAuthRoute, setPendingPostAuthRoute] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? postAuthDestination(window.location.pathname) : null
+  );
 
   // Modal States
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -259,12 +263,13 @@ function AppContent() {
     return () => window.removeEventListener('sign_out_candidate', handleSignOutEvent);
   }, [handleSignOut]);
 
-  // Sync canonical document title
+  // Route title: every page (and a real 404) names itself in the tab /
+  // screen-reader page announcement instead of one static title.
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.title = 'BandSprint — AI IELTS Preparation';
+      document.title = routeDocumentTitle(currentPath);
     }
-  }, []);
+  }, [currentPath]);
 
   // Sync session on startup
   useEffect(() => {
@@ -508,6 +513,24 @@ function AppContent() {
       ? 'register'
       : 'signin';
 
+    // Real 404 when signed out too: an unknown URL is not the landing
+    // page in disguise. Known deep links keep the landing + preserved
+    // post-auth destination above.
+    if (isNotFound && !isDirectLoginRoute && !isDirectSignupRoute) {
+      return (
+        <div className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans">
+          <NotFoundPage
+            onNavigateHome={() => navigate('/')}
+            onGoBack={goBack}
+            currentPath={currentPath}
+          />
+          <div aria-live="polite" aria-atomic="true">
+            {toastMessage && <div role="status" className="sr-only">{toastMessage}</div>}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] selection:text-white">
         <ErrorBoundary label="landing page">
@@ -515,12 +538,16 @@ function AppContent() {
             <PreLoginLanding
               onOpenGoogleAuth={(mode = 'signin', targetRoute?: string) => {
                 setAuthModalInitialMode(mode);
-                setPendingPostAuthRoute(targetRoute || '/');
+                setPendingPostAuthRoute(
+                  targetRoute ? postAuthDestination(targetRoute) : pendingPostAuthRoute || postAuthDestination(currentPath)
+                );
                 setIsPreAuthSurveyOpen(false);
                 setIsGoogleAuthOpen(true);
               }}
               onStartOnboardingSurvey={(targetRoute?: string) => {
-                setPendingPostAuthRoute(targetRoute || '/');
+                setPendingPostAuthRoute(
+                  targetRoute ? postAuthDestination(targetRoute) : pendingPostAuthRoute || postAuthDestination(currentPath)
+                );
                 setIsGoogleAuthOpen(false);
                 setIsPreAuthSurveyOpen(true);
               }}
@@ -577,12 +604,7 @@ function AppContent() {
               onSuccess={() => {
                 const active = getCurrentUser();
                 setUser(active);
-                const destination =
-                  pendingPostAuthRoute &&
-                  pendingPostAuthRoute !== '/login' &&
-                  pendingPostAuthRoute !== '/signup'
-                    ? pendingPostAuthRoute
-                    : '/';
+                const destination = postAuthDestination(pendingPostAuthRoute || currentPath);
                 setPendingPostAuthRoute(null);
                 navigate(destination);
               }}
@@ -607,11 +629,13 @@ function AppContent() {
             />
           </Suspense>
         )}
-        {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50 bg-[#0E1F1E] text-white border border-[#1F8A70]/40 px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-xs font-semibold">
-            <span>{toastMessage}</span>
-          </div>
-        )}
+        <div aria-live="polite" aria-atomic="true">
+          {toastMessage && (
+            <div role="status" className="fixed bottom-6 right-6 z-50 bg-[#0E1F1E] text-white border border-[#1F8A70]/40 px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-xs font-semibold">
+              <span>{toastMessage}</span>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -1142,6 +1166,9 @@ function AppContent() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.7 }}
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
             className="fixed bottom-20 md:bottom-6 right-6 z-50 bg-[#0F4C45] dark:bg-[#EEF3F1] text-white dark:text-[#0E1F1E] border border-[#1F8A70]/60 dark:border-[#D3DDDA] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-semibold select-none max-w-sm"
           >
             <span className="w-2 h-2 rounded-full bg-[#F4A62A] shrink-0" />
@@ -1166,7 +1193,9 @@ function AppContent() {
         </Suspense>
       )}
 
-      {/* Root-Level Persistent Draggable Floating 3D Barnaby Companion (Auto-unmounts in timed exams) */}
+      {/* Floating Barnaby: not even mounted (no chunk, hooks or listeners)
+          on CD exam routes — a timed room gets no companion at all. */}
+      {!currentPath.endsWith('/exam') && (
       <Suspense fallback={null}>
         <FloatingBarnaby
           currentPath={currentPath}
@@ -1176,6 +1205,7 @@ function AppContent() {
           isLoading={isDashboardLoading}
         />
       </Suspense>
+      )}
     </>
   );
 }

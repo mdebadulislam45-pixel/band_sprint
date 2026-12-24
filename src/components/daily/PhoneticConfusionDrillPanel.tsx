@@ -80,7 +80,7 @@ export const PhoneticConfusionDrillPanel: React.FC<PhoneticConfusionDrillPanelPr
           <button
             type="button"
             onClick={() => speakBritish(item.fullSentence, { rate: 0.9 })}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Volume2 className="w-4 h-4 text-[#F4A62A]" />
             <span>Listen to Sentence (UK)</span>
@@ -146,7 +146,7 @@ export const PhoneticConfusionDrillPanel: React.FC<PhoneticConfusionDrillPanelPr
                 setPicked(null);
                 setIdx((prev) => (prev + 1) % PHONETIC_CONFUSION_PAIRS.length);
               }}
-              className="min-h-[38px] px-4 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#e1961f] text-[#0E1F1E] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <span>Next Pair</span>
               <ChevronRight className="w-4 h-4" />

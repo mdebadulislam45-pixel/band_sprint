@@ -2,7 +2,7 @@
  * BandSprint — Offline-First Mobile PWA Study & Audio Pack Service
  * Uses IndexedDB (`idb`) for Daily Sprint decks + Cache Storage
  * (shared OFFLINE_AUDIO_CACHE_NAME, hash-keyed, TTL-stamped,
- * degraded-excluded) for pre-cached neural MP3 warm-up clips.
+ * non-primary-excluded) for pre-cached neural MP3 warm-up clips.
  * Synthesis is POST-only: utterance text never enters a URL.
  */
 
@@ -19,7 +19,8 @@ import {
   OFFLINE_AUDIO_CACHED_AT_HEADER,
   buildTtsPersistentCacheUrl,
   fetchTtsAudio,
-  isDegradedTtsHeaders,
+  isNonPrimaryTtsHeaders,
+  OFFLINE_AUDIO_PROVIDER_HEADER,
   isReadableCachedAudioClip,
   isTtsAuthRequiredError,
   promptSignInForTts
@@ -181,7 +182,7 @@ export async function downloadOfflineStudyPack(
   let cachedClips = 0;
 
   // 1. Pre-cache neural MP3 clips (POST synthesis, hash cache keys,
-  // degraded clips excluded by header check, TTL stamp stored).
+  // non-primary clips excluded by header check, TTL+provider stamps stored).
   let authRequired = false;
   if (typeof caches !== 'undefined') {
     for (const legacy of LEGACY_AUDIO_CACHE_NAMES) {
@@ -201,8 +202,8 @@ export async function downloadOfflineStudyPack(
       try {
         const result = await fetchTtsAudio(request);
         if (
-          !result.degraded &&
-          !isDegradedTtsHeaders(result.headers) &&
+          !result.nonPrimary &&
+          !isNonPrimaryTtsHeaders(result.headers) &&
           result.blob.size >= 256
         ) {
           await cache.put(
@@ -210,7 +211,8 @@ export async function downloadOfflineStudyPack(
             new Response(result.blob, {
               headers: {
                 'Content-Type': result.blob.type || 'audio/mpeg',
-                [CACHED_AT_HEADER]: String(Date.now())
+                [CACHED_AT_HEADER]: String(Date.now()),
+                [OFFLINE_AUDIO_PROVIDER_HEADER]: result.provider || ''
               }
             })
           );

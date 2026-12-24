@@ -65,6 +65,88 @@ export function isMockAuthAllowedInCurrentEnv(): boolean {
   return process.env.NODE_ENV === 'test' && process.env.ALLOW_TEST_FIREBASE_TOKEN === 'true';
 }
 
+// ============================================================================
+// ADMIN IDENTITY (P0 impersonation fix)
+// An ADMIN_EMAILS address alone never grants admin: password registration
+// cannot prove mailbox ownership, so anyone could previously register the
+// admin's email with their own password and become admin. Admin requires
+// (1) allowlisted email, (2) provider-verified email, and (3) a linked
+// non-password provider identity (Google sub or Firebase UID).
+// ============================================================================
+
+export function parseAdminEmails(adminEmailsEnv: string | undefined = process.env.ADMIN_EMAILS): string[] {
+  return (adminEmailsEnv || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isReservedAdminEmail(
+  email: string | undefined | null,
+  adminEmailsEnv: string | undefined = process.env.ADMIN_EMAILS
+): boolean {
+  const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!normalized) return false;
+  return parseAdminEmails(adminEmailsEnv).includes(normalized);
+}
+
+export function hasNonPasswordProvider(user: Pick<ServerUser, 'googleId' | 'firebaseUid'>): boolean {
+  return Boolean(
+    (typeof user.googleId === 'string' && user.googleId.trim()) ||
+      (typeof user.firebaseUid === 'string' && user.firebaseUid.trim())
+  );
+}
+
+export function isVerifiedAdminUser(
+  user: Pick<ServerUser, 'email' | 'emailVerified' | 'googleId' | 'firebaseUid'> | null | undefined,
+  adminEmailsEnv: string | undefined = process.env.ADMIN_EMAILS
+): boolean {
+  if (!user) return false;
+  return (
+    isReservedAdminEmail(user.email, adminEmailsEnv) &&
+    user.emailVerified === true &&
+    hasNonPasswordProvider(user)
+  );
+}
+
+interface MinimalJsonResponse {
+  status(code: number): { json(body: unknown): unknown };
+}
+
+/**
+ * Second admin gate for routers that receive requireAdminAuth from
+ * server.ts: even if that guard only checks the allowlist, admin routes
+ * additionally require a verified, provider-linked identity.
+ * Returns true when the caller may proceed.
+ */
+export function enforceVerifiedAdmin(
+  user: ServerUser | null | undefined,
+  res: MinimalJsonResponse
+): boolean {
+  if (isVerifiedAdminUser(user)) return true;
+  res.status(403).json({
+    error:
+      'Access denied. Administrator access requires a verified email linked to a Google/Firebase sign-in, not a password account.',
+    code: 'ADMIN_VERIFIED_PROVIDER_REQUIRED'
+  });
+  return false;
+}
+
+/**
+ * Revoke password credential + every existing session when a verified
+ * provider identity links to a pre-existing account. Without this, an
+ * attacker who pre-registered (squatted) the victim's email would keep
+ * password/session access to the now-linked account.
+ */
+function revokePasswordAndSessionsOnLink(user: ServerUser): void {
+  if (user.passwordHash || user.passwordSalt || user.passwordIterations) {
+    user.passwordHash = undefined;
+    user.passwordSalt = undefined;
+    user.passwordIterations = undefined;
+  }
+  serverDb.deleteSessionsForUser(user.id);
+}
+
 export const GOOGLE_OAUTH_SCOPES = ['openid', 'email', 'profile'] as const;
 
 interface PendingOAuthState {
@@ -266,17 +348,26 @@ export function findOrCreateGoogleUser(googleUser: VerifiedGoogleProfile): Serve
     if (googleUser.picture && !user.avatarUrl) {
       user.avatarUrl = googleUser.picture;
     }
-    if (googleUser.email_verified) {
+    if (googleUser.email_verified === true) {
       user.emailVerified = true;
     }
     serverDb.saveUser(user);
     return user;
   }
 
-  // Only link by email if Google explicitly verified the email address
-  if (googleUser.email && googleUser.email_verified !== false) {
+  // Link by email ONLY when Google explicitly verified the address
+  // (email_verified === true; absent/false never links). Linking revokes
+  // any pre-existing password credential and sessions on that account,
+  // so a squatted registration cannot survive the real owner's sign-in.
+  if (googleUser.email) {
     user = serverDb.findUserByEmail(googleUser.email);
     if (user) {
+      if (googleUser.email_verified !== true) {
+        throw new Error(
+          'An account with this email already exists. Please verify your email address before linking providers.'
+        );
+      }
+      revokePasswordAndSessionsOnLink(user);
       user.googleId = googleUser.sub;
       user.emailVerified = true;
       if (googleUser.picture && !user.avatarUrl) {
@@ -287,13 +378,18 @@ export function findOrCreateGoogleUser(googleUser: VerifiedGoogleProfile): Serve
     }
   }
 
+  // Reserved admin emails may only be claimed with a verified address.
+  if (isReservedAdminEmail(googleUser.email) && googleUser.email_verified !== true) {
+    throw new Error('This email is reserved. Sign in with a verified Google account to continue.');
+  }
+
   const newUser: ServerUser = {
     id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
     email: googleUser.email,
     name: googleUser.name,
     avatarUrl: googleUser.picture,
     googleId: googleUser.sub,
-    emailVerified: googleUser.email_verified !== false,
+    emailVerified: googleUser.email_verified === true,
     targetBand: 7.5,
     intendedFormat: 'Academic',
     targetCountry: 'United Kingdom / Canada / Australia',
@@ -570,16 +666,23 @@ export function findOrCreateFirebaseUser(
   }
 
   // 3. Safe account linking by email ONLY when email is verified by the provider
+  let linkedExistingAccount = false;
   if (!user && verified.email) {
     const existingByEmail = serverDb.findUserByEmail(verified.email);
     if (existingByEmail) {
-      if (!verified.emailVerified) {
+      if (verified.emailVerified !== true) {
         throw new Error(
           'An account with this email already exists. Please verify your email address before linking providers.'
         );
       }
       user = existingByEmail;
+      linkedExistingAccount = true;
     }
+  }
+
+  // Reserved admin emails may only be claimed with a verified address.
+  if (!user && isReservedAdminEmail(verified.email) && verified.emailVerified !== true) {
+    throw new Error('This email is reserved. Sign in with a verified Google account to continue.');
   }
 
   const resolvedName =
@@ -589,6 +692,14 @@ export function findOrCreateFirebaseUser(
     verified.email.split('@')[0];
 
   if (user) {
+    // First time this verified provider identity attaches to a
+    // pre-existing account: revoke its password credential and sessions
+    // (squatted-registration defence). Repeat sign-ins do not revoke.
+    const isFirstProviderLink =
+      linkedExistingAccount || (user.firebaseUid !== verified.uid && !user.firebaseUid && Boolean(user.passwordHash));
+    if (isFirstProviderLink && verified.emailVerified === true) {
+      revokePasswordAndSessionsOnLink(user);
+    }
     user.firebaseUid = verified.uid;
     if (verified.googleSub && !user.googleId) {
       user.googleId = verified.googleSub;
@@ -1068,13 +1179,46 @@ export function verifyPhoneOtpChallenge(
   };
 }
 
-export function hashPassword(password: string): { hash: string; salt: string } {
+/**
+ * PBKDF2-HMAC-SHA512 iteration count for new password hashes
+ * (OWASP-recommended order of magnitude for SHA-512). The count is stored
+ * per user (passwordIterations) so it can be raised again later; records
+ * without a stored count are legacy 10,000-iteration hashes and still
+ * verify, then get transparently rehashed on next successful login.
+ */
+export const PASSWORD_PBKDF2_ITERATIONS = 210_000;
+export const LEGACY_PASSWORD_PBKDF2_ITERATIONS = 10_000;
+const MAX_PBKDF2_ITERATIONS = 2_000_000;
+
+export function hashPassword(password: string): { hash: string; salt: string; iterations: number } {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.pbkdf2Sync(password, salt, 10000, 64, 'sha512').toString('hex');
-  return { hash, salt };
+  const iterations = PASSWORD_PBKDF2_ITERATIONS;
+  const hash = crypto.pbkdf2Sync(password, salt, iterations, 64, 'sha512').toString('hex');
+  return { hash, salt, iterations };
 }
 
-export function verifyPassword(password: string, hash: string, salt: string): boolean {
-  const testHash = crypto.pbkdf2Sync(password, salt, 10000, 64, 'sha512').toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(testHash, 'hex'));
+export function verifyPassword(
+  password: string,
+  hash: string,
+  salt: string,
+  iterations?: number
+): boolean {
+  const effectiveIterations =
+    typeof iterations === 'number' && Number.isFinite(iterations) && iterations > 0
+      ? Math.floor(iterations)
+      : LEGACY_PASSWORD_PBKDF2_ITERATIONS;
+  if (effectiveIterations > MAX_PBKDF2_ITERATIONS) return false;
+  if (!hash || !salt) return false;
+  const expected = Buffer.from(hash, 'hex');
+  if (expected.length !== 64) return false;
+  const testHash = crypto.pbkdf2Sync(password, salt, effectiveIterations, 64, 'sha512');
+  return crypto.timingSafeEqual(expected, testHash);
+}
+
+export function needsPasswordRehash(iterations?: number): boolean {
+  return !(
+    typeof iterations === 'number' &&
+    Number.isFinite(iterations) &&
+    iterations >= PASSWORD_PBKDF2_ITERATIONS
+  );
 }

@@ -1,8 +1,8 @@
 /**
  * VOICE WAVE2 — voice truth.
  *
- * Edge locale voices are primary for accent authenticity; Gemini shared voices
- * and degraded Translate TTS are labelled fallbacks. Personas sharing a base
+ * Gemini studio voices are primary (elders share); Edge locale voices and
+ * degraded Translate TTS are labelled fallbacks. Personas sharing a base
  * voice (or approximating an accent, or pitch-shifted) disclose it. Gender
  * matching is word-boundary, premium device voices are chosen only within the
  * gender-verified adult pool, and child voices are never locked for adults.
@@ -55,9 +55,9 @@ describe('VOICE WAVE2 — provider order', () => {
       'edge-neural',
       'translate-tts-fallback'
     ]);
-    assert.equal(EXAMINER_VOICE_REGISTRY.arthur.preferredCloudVoiceId, 'en-GB-RyanNeural');
-    assert.equal(EXAMINER_VOICE_REGISTRY.clara.preferredCloudVoiceId, 'en-GB-SoniaNeural');
-    assert.equal(BARNABY_VOICE_PROFILE.preferredCloudVoiceId, 'en-GB-ThomasNeural');
+    assert.equal(EXAMINER_VOICE_REGISTRY.arthur.preferredCloudVoiceId, 'gemini-2.5-flash-preview-tts:Charon');
+    assert.equal(EXAMINER_VOICE_REGISTRY.clara.preferredCloudVoiceId, 'gemini-2.5-flash-preview-tts:Aoede');
+    assert.equal(BARNABY_VOICE_PROFILE.preferredCloudVoiceId, 'gemini-2.5-flash-preview-tts:Puck');
   });
 
   it('server tries Gemini studio before Edge and labels fallbacks', () => {
@@ -104,7 +104,7 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
       assert.ok(persona.edgeVoice.includes('Neural'), persona.speakerId);
       assert.ok(persona.geminiVoice.length > 0, persona.speakerId);
       const d = getStudioVoiceDisclosure(persona);
-      assert.match(d.summary, /Base voice:/);
+      assert.match(d.summary, /Edge locale voice \(fallback\):/);
       assert.match(d.summary, /Gemini studio voice \(primary\):/);
     }
     // Oliver's Gemini voice is unique; Natasha (Edge) shared by Freya; Ryan by Reginald.
@@ -126,16 +126,16 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
   });
 
   it('Scottish/Northern/Welsh approximations are named, not hidden', () => {
-    assert.match(BRITISH_REGIONAL_ACCENT_METADATA.scottish.label, /approximation - Irish en-IE/);
-    assert.match(BRITISH_REGIONAL_ACCENT_METADATA.scottish.fallbackDisclosure || '', /not a Scottish voice/);
-    assert.match(BRITISH_REGIONAL_ACCENT_METADATA.northern.fallbackDisclosure || '', /not a Northern voice/);
+    assert.match(BRITISH_REGIONAL_ACCENT_METADATA.scottish.label, /Gemini accent-directed; Edge fallback Irish en-IE/);
+    assert.match(BRITISH_REGIONAL_ACCENT_METADATA.scottish.fallbackDisclosure || '', /Edge fallback accent approximation.*not a Scottish voice/);
+    assert.match(BRITISH_REGIONAL_ACCENT_METADATA.northern.fallbackDisclosure || '', /Edge fallback accent approximation.*not a Northern voice/);
     assert.match(BRITISH_REGIONAL_ACCENT_METADATA.welsh_west.fallbackDisclosure || '', /not a Welsh voice/);
-    assert.equal(BRITISH_REGIONAL_ACCENT_METADATA.scottish.isRegionalVoiceAvailable, false);
+    assert.equal(BRITISH_REGIONAL_ACCENT_METADATA.scottish.isRegionalVoiceAvailable, true);
 
     const scottish = IELTS_CHARACTERS['speaker_uk_scottish_m'];
     assert.equal(scottish.edgeVoice, IELTS_CHARACTERS['speaker_15'].edgeVoice);
     assert.match(scottish.voiceDisclosure?.accentApproximation || '', /Irish en-IE/);
-    assert.match(scottish.displayName, /approximation/);
+    assert.match(scottish.displayName, /Gemini accent-directed; Edge fallback Irish/);
     const northern = IELTS_CHARACTERS['speaker_uk_northern_f'];
     assert.match(northern.voiceDisclosure?.accentApproximation || '', /standard en-GB/);
   });
@@ -252,8 +252,8 @@ describe('VOICE WAVE2 — accent trainer and labels', () => {
     const trainer = read('src/components/audio/ListeningAccentTrainer.tsx');
     assert.match(trainer, /speakBritish/);
     assert.match(trainer, /speaker_uk_scottish_m/);
-    assert.match(trainer, /Scottish \(approx\.\)/);
-    assert.match(trainer, /not a Scottish voice/);
+    assert.match(trainer, /accent-directed toward Scottish/);
+    assert.match(trainer, /Edge fallback approximation: Irish en-IE/);
     assert.ok(!trainer.includes('speechSynthesis.getVoices'),
       'trainer must not pick an arbitrary device voice');
     assert.match(trainer, /rate: variant\.rate/);
@@ -269,14 +269,24 @@ describe('VOICE WAVE2 — accent trainer and labels', () => {
   });
 
   it('voice label discloses shared/degraded/approximation states', () => {
-    assert.match(
+    // Gemini primary is never a shared fallback (legacy status normalised).
+    assert.equal(
       formatAudioVoiceLabel({
         isConfirmed: true,
-        actualVoice: 'gemini-3.8-flash-lite-tts:Charon',
+        actualVoice: 'gemini-2.5-flash-preview-tts:Charon',
         provider: 'gemini-neural-tts',
         fallbackStatus: 'gemini-shared-voice-fallback'
       }),
-      /shared fallback computer voice/
+      'Practice audio uses computer voices, not real exam recordings.'
+    );
+    assert.match(
+      formatAudioVoiceLabel({
+        isConfirmed: true,
+        actualVoice: 'gemini-2.5-flash-preview-tts:Charon',
+        provider: 'gemini-neural-tts',
+        fallbackStatus: 'gemini-shared-elder-voice'
+      }),
+      /elder persona sharing a studio voice/
     );
     assert.match(
       formatAudioVoiceLabel({
@@ -293,7 +303,7 @@ describe('VOICE WAVE2 — accent trainer and labels', () => {
         isConfirmed: true,
         actualVoice: 'en-IE-ConnorNeural',
         provider: 'edge-neural',
-        fallbackStatus: 'primary',
+        fallbackStatus: 'edge-fallback',
         accentApproximation: 'Accent approximation: Irish voice'
       }),
       /accent approximation/

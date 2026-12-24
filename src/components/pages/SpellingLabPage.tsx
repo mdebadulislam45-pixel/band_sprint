@@ -853,7 +853,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
-                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   deckMode === 'listening1200'
                     ? 'bg-[#F4A62A] text-[#0E1F1E]'
                     : 'text-[#EEF3F1]/80 hover:text-white'
@@ -874,7 +874,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
-                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   deckMode === 'all'
                     ? 'bg-[#F4A62A] text-[#0E1F1E]'
                     : 'text-[#EEF3F1]/80 hover:text-white'
@@ -895,7 +895,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                   setBrowserPage(0);
                   selectWordAt(0);
                 }}
-                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   deckMode === 'core'
                     ? 'bg-[#F4A62A] text-[#0E1F1E]'
                     : 'text-[#EEF3F1]/80 hover:text-white'
@@ -966,6 +966,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                 setShowHint(false);
                 setUserSpellingInput('');
               }}
+              aria-label="Search any English word, বাংলা অর্থ, or topic"
               placeholder="Search any English word, বাংলা অর্থ, or topic..."
               className="w-full min-h-[44px] pl-10 pr-9 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-sm text-[#0E1F1E] dark:text-[#EEF3F1] placeholder:text-[#566664] focus:outline-none focus:border-[#0F4C45]"
             />
@@ -1026,7 +1027,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                   selectWordAt(0);
                 }}
                 aria-label="Filter by IELTS Listening category"
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45] cursor-pointer"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45] cursor-pointer"
               >
                 <option value="All">All {LISTENING_1200_CATEGORIES.length} Listening Categories ({LISTENING_1200_TRAPS_COUNT.toLocaleString()})</option>
                 {LISTENING_1200_CATEGORIES.map((topicName) => (
@@ -1511,7 +1512,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                   type="button"
                   data-testid="spelling-save-vocab-btn"
                   onClick={handleSaveCurrentToVocab}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
+                  className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
                     savedVocabMap[currentWord.id]
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
                       : 'bg-white dark:bg-[#11201E] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] hover:border-[#0F4C45]'
@@ -1558,7 +1559,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                     <button
                       type="button"
                       onClick={() => handlePlayShadowSentence(currentWord.dictationSentence)}
-                      className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                      className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                         isSpeakingShadowModel
                           ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                           : 'bg-[#EEF3F1] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] hover:border-[#0F4C45]'
@@ -1580,7 +1581,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                     <button
                       type="button"
                       onClick={() => handleToggleInlineShadowRecord(currentWord.dictationSentence)}
-                      className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                      className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                         isShadowRecording
                           ? 'bg-rose-600 text-white'
                           : 'bg-[#0F4C45] hover:bg-[#0B3833] text-white'
@@ -1609,7 +1610,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                           currentWord.topic || currentWord.category
                         )
                       }
-                      className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold text-[#0F4C45] dark:text-[#F4A62A] inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3 py-1.5 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/35 bg-[#F7F9F8] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold text-[#0F4C45] dark:text-[#F4A62A] inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
                     >
                       <Headphones className="w-3.5 h-3.5" />
                       <span>Open Full Shadow Studio →</span>

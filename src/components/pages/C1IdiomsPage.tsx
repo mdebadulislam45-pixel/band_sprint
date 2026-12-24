@@ -382,7 +382,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setActiveTab('browse')}
-            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'browse'
                 ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -397,7 +397,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
               setCardIndex(0);
               setIsFlipped(false);
             }}
-            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'flashcards'
                 ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -411,7 +411,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
               setActiveTab('quiz');
               resetQuiz();
             }}
-            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'quiz'
                 ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -466,6 +466,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
+                aria-label="Search English idiom, Bangla meaning, or sentence"
                 placeholder="Search English idiom, Bangla meaning, or sentence..."
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />

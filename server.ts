@@ -10,10 +10,16 @@ import { SPEECH_DELIVERY_PROFILES, type SpeechDeliveryProfileId } from './src/co
 import {
   buildVoiceDisclosure,
   hasGenderWord,
+  isElderSpeakerId,
+  isNonPrimaryCacheEntryFresh,
+  isPrimaryVoiceProvider,
+  NON_PRIMARY_AUDIO_CACHE_TTL_MS,
+  normalizeVoiceFallbackStatus,
   translateFallbackDisclosure,
   VOICE_PROVIDER_ORDER_LABEL,
   type PersonaVoiceFacts,
-  type VoiceDisclosure
+  type VoiceDisclosure,
+  type VoiceFallbackStatus
 } from './src/config/voiceTruth.ts';
 import { serverDb, type ServerUser, type ServerSession, type AIDraftExam } from './src/server/db.ts';
 import {
@@ -48,7 +54,8 @@ import {
   enforceBarnabyCompanionConstraints,
   scrubAnswerFromUnrevealedHint
 } from './src/prompts/barnabySystem.ts';
-import { isGoogleOAuthConfigured } from './src/server/auth.ts';
+import { isGoogleOAuthConfigured, enforceVerifiedAdmin } from './src/server/auth.ts';
+import { ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quota.ts';
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
 import { createAuthRouter } from './src/server/routes/authRoutes.ts';
@@ -401,18 +408,20 @@ function parseCookieToken(cookieHeader: string | undefined, name: string): strin
 // Helper to authenticate requests via Authorization Bearer header or HttpOnly session cookie (never query params)
 function extractAuthUser(req: express.Request): { user: ServerUser; session: ServerSession } | null {
   const authHeader = req.headers.authorization;
-  let token: string | undefined;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.substring(7).trim();
-  } else {
-    token = parseCookieToken(req.headers.cookie, 'bandsprint_session');
+  // Try Bearer first, then cookie: a stale stored Bearer must not shadow
+  // a valid HttpOnly cookie session (signed-in user, TTS 401 bug).
+  const candidates: string[] = [];
+  if (authHeader && authHeader.startsWith('Bearer ')) candidates.push(authHeader.slice('Bearer '.length).trim());
+  const cookieToken = parseCookieToken(req.headers.cookie, 'bandsprint_session');
+  if (cookieToken && !candidates.includes(cookieToken)) candidates.push(cookieToken);
+  for (const token of candidates) {
+    if (!token) continue;
+    const session = serverDb.getSession(token);
+    if (!session) continue;
+    const user = serverDb.findUserById(session.userId);
+    if (user) return { user, session };
   }
-  if (!token) return null;
-  const session = serverDb.getSession(token);
-  if (!session) return null;
-  const user = serverDb.findUserById(session.userId);
-  if (!user) return null;
-  return { user, session };
+  return null;
 }
 
 // Canonical Administrator Session & Allowlist Authorization Helper (DEF-AUTH-01 & Phase 12F.1)
@@ -441,6 +450,9 @@ export function requireAdminAuth(
     res.status(403).json({ error: 'Access denied. Administrator privileges required.' });
     return null;
   }
+  // Verified-provider gate: a password-registered squat on an admin
+  // email must never pass, even with a live session.
+  if (!enforceVerifiedAdmin(auth.user, res)) return null;
 
   return auth;
 }
@@ -539,12 +551,8 @@ export type ServerTtsProviderId =
   | 'neural-vocal-tract-studio'
   | 'translate-tts-fallback';
 
-export type ServerTtsFallbackStatus =
-  | 'primary'
-  | 'sibling-neural-fallback'
-  | 'gemini-shared-voice-fallback'
-  | 'vocal-tract-studio-fallback'
-  | 'degraded-translate-fallback';
+/** Single status vocabulary from voiceTruth (Gemini primary, elders shared). */
+export type ServerTtsFallbackStatus = VoiceFallbackStatus;
 
 export type StylePromptStatus =
   | 'applied'
@@ -568,12 +576,14 @@ interface AudioMemoryCacheEntry {
 }
 
 /**
- * Degraded fallback audio is never written to the canonical disk cache (the
- * preferred voice must be able to recover), but replaying a section within
- * this window reuses the in-memory copy instead of regenerating it.
- * Telemetry stays truthful: cached degraded audio is still labelled degraded.
+ * Non-primary audio (Edge/community/Translate fallback) is never written
+ * to the canonical disk cache (the Gemini primary must be able to
+ * recover), but replaying within this window reuses the in-memory copy.
+ * Telemetry stays truthful: cached fallback audio is still labelled so.
  */
-export const DEGRADED_AUDIO_CACHE_TTL_MS = 10 * 60 * 1000;
+export const NON_PRIMARY_AUDIO_CACHE_TTL_MS_SERVER = NON_PRIMARY_AUDIO_CACHE_TTL_MS;
+/** @deprecated alias: short TTL now covers every non-primary provider. */
+export const DEGRADED_AUDIO_CACHE_TTL_MS = NON_PRIMARY_AUDIO_CACHE_TTL_MS;
 
 const MAX_AUDIO_CACHE_ENTRIES = 120;
 const MAX_AUDIO_CACHE_BYTES = 40 * 1024 * 1024; // 40 MB
@@ -759,7 +769,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-AU',
     gender: 'male',
     role: 'Australian Marine Biology Lecturer & Field Specialist',
-    personaPrompt: 'Australian English male persona (locale Edge voice primary; Gemini fallback voice shared) with characteristic natural cadence.',
+    personaPrompt: 'Australian English male persona with characteristic natural cadence.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -773,7 +783,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-AU',
     gender: 'female',
     role: 'Community Project Coordinator & Visitor Guide',
-    personaPrompt: 'Australian English female persona (locale Edge voice primary; Gemini fallback voice shared), warm, clear, and engaging.',
+    personaPrompt: 'Australian English female persona, warm, clear, and engaging.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -833,7 +843,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-CA',
     gender: 'male',
     role: 'Canadian Environmental Researcher & Field Director',
-    personaPrompt: 'Canadian English male persona (locale Edge voice primary; Gemini fallback voice shared) with crisp, natural diction.',
+    personaPrompt: 'Canadian English male persona with crisp, natural diction.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -847,7 +857,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-CA',
     gender: 'female',
     role: 'Admissions Officer & University Registrar',
-    personaPrompt: 'Canadian English female persona (locale Edge voice primary; Gemini fallback voice shared) with professional, welcoming tone.',
+    personaPrompt: 'Canadian English female persona with professional, welcoming tone.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -863,7 +873,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-NZ',
     gender: 'male',
     role: 'Conservation Biologist & Island Reserve Warden',
-    personaPrompt: 'New Zealand English male persona (locale Edge voice primary; Gemini fallback voice shared) with distinct Kiwi intonation.',
+    personaPrompt: 'New Zealand English male persona with distinct Kiwi intonation.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -877,7 +887,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-NZ',
     gender: 'female',
     role: 'Student Union Officer & Seminar Co-lead',
-    personaPrompt: 'New Zealand English female persona (locale Edge voice primary; Gemini fallback voice shared) with friendly, clear tone.',
+    personaPrompt: 'New Zealand English female persona with friendly, clear tone.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -893,7 +903,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-IE',
     gender: 'male',
     role: 'Museum Archivist & History Lecturer',
-    personaPrompt: 'Irish English male persona (locale Edge voice primary; Gemini fallback voice shared) with melodious natural cadence.',
+    personaPrompt: 'Irish English male persona with melodious natural cadence.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -907,7 +917,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accentCode: 'en-IE',
     gender: 'female',
     role: 'Applied Linguistics Researcher & Seminar Lead',
-    personaPrompt: 'Irish English female persona (locale Edge voice primary; Gemini fallback voice shared) with articulate enunciation.',
+    personaPrompt: 'Irish English female persona with articulate enunciation.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -929,56 +939,56 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
   speaker_uk_northern_m: {
     id: 'speaker_uk_northern_m',
     name: 'Prof. Arthur Pendelton (Northern UK)',
-    displayName: 'Prof. Arthur Pendelton · Northern UK Speaking Examiner (approximation - standard en-GB voice)',
+    displayName: 'Prof. Arthur Pendelton · Northern UK Speaking Examiner (Gemini accent-directed; Edge fallback standard en-GB)',
     edgeVoice: 'en-GB-ThomasNeural',
     voiceName: 'Rasalgethi',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
     role: 'Sprint Speaking Assessor · Northern UK Cadence',
-    personaPrompt: 'Northern UK examiner persona (approximation: spoken by a standard en-GB voice, not a dedicated Northern voice) with steady rhythm.',
+    personaPrompt: 'Northern English examiner persona with steady rhythm and clear Northern vowel colouring.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
   speaker_uk_northern_f: {
     id: 'speaker_uk_northern_f',
     name: 'Dr. Clara Sterling (Northern UK)',
-    displayName: 'Dr. Clara Sterling · Northern UK Speaking Examiner (approximation - standard en-GB voice)',
+    displayName: 'Dr. Clara Sterling · Northern UK Speaking Examiner (Gemini accent-directed; Edge fallback standard en-GB)',
     edgeVoice: 'en-GB-LibbyNeural',
     voiceName: 'Despina',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'female',
     role: 'Sprint Speaking Assessor · Northern UK Cadence',
-    personaPrompt: 'Northern UK examiner persona (approximation: spoken by a standard en-GB voice, not a dedicated Northern voice) with clear diction.',
+    personaPrompt: 'Northern English examiner persona with clear diction and natural Northern cadence.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
   speaker_uk_scottish_m: {
     id: 'speaker_uk_scottish_m',
     name: 'Prof. Arthur Pendelton (Scottish)',
-    displayName: 'Prof. Arthur Pendelton · Scottish Speaking Examiner (approximation - Irish en-IE voice)',
+    displayName: 'Prof. Arthur Pendelton · Scottish Speaking Examiner (Gemini accent-directed; Edge fallback Irish en-IE)',
     edgeVoice: 'en-IE-ConnorNeural',
     voiceName: 'Algenib',
     accent: 'British',
     accentCode: 'en-IE',
     gender: 'male',
-    role: 'Sprint Speaking Assessor · Scottish persona (Irish-voice approximation)',
-    personaPrompt: 'Scottish examiner persona (approximation: spoken by the Irish en-IE Connor voice, the same base voice as the Irish personas; not a Scottish voice).',
+    role: 'Sprint Speaking Assessor · Scottish persona (Gemini accent-directed; Edge fallback Irish voice)',
+    personaPrompt: 'Scottish examiner persona with clear Scottish vowel colouring, lightly rolled r sounds and measured academic pacing.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
   speaker_uk_scottish_f: {
     id: 'speaker_uk_scottish_f',
     name: 'Dr. Clara Sterling (Scottish)',
-    displayName: 'Dr. Clara Sterling · Scottish Speaking Examiner (approximation - Irish en-IE voice)',
+    displayName: 'Dr. Clara Sterling · Scottish Speaking Examiner (Gemini accent-directed; Edge fallback Irish en-IE)',
     edgeVoice: 'en-IE-EmilyNeural',
     voiceName: 'Laomedeia',
     accent: 'British',
     accentCode: 'en-IE',
     gender: 'female',
-    role: 'Sprint Speaking Assessor · Scottish persona (Irish-voice approximation)',
-    personaPrompt: 'Scottish examiner persona (approximation: spoken by the Irish en-IE Emily voice, the same base voice as the Irish personas; not a Scottish voice).',
+    role: 'Sprint Speaking Assessor · Scottish persona (Gemini accent-directed; Edge fallback Irish voice)',
+    personaPrompt: 'Scottish examiner persona with clear diction, Scottish vowel colouring and warm academic cadence.',
     defaultPitch: '+0Hz',
     defaultRateOffset: 0
   },
@@ -1115,7 +1125,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
-    role: 'British elder persona (pitch-shifted shared Ryan voice) & Senior Emeritus IELTS Chair',
+    role: 'British elder persona (shared Gemini voice; Edge fallback pitch-shifted shared Ryan voice) & Senior Emeritus IELTS Chair',
     personaPrompt:
       'Warm, deeply resonant, wise older British gentleman and grandfatherly emeritus professor (late 60s). Speak with rich bass baritone warmth, unhurried dignified BBC storytelling cadence, and reassuring authority.',
     defaultPitch: '-16Hz',
@@ -1130,7 +1140,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'American',
     accentCode: 'en-US',
     gender: 'male',
-    role: 'American elder persona (pitch-shifted Roger voice) & Retired University Dean',
+    role: 'American elder persona (shared Gemini voice; Edge fallback pitch-shifted Roger voice) & Retired University Dean',
     personaPrompt:
       'Deep, gravelly, grandfatherly American emeritus professor (late 60s). Speak slowly and warmly with low bass resonance, calm wisdom, and crystal-clear articulation.',
     defaultPitch: '-14Hz',
@@ -1145,7 +1155,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'Australian',
     accentCode: 'en-AU',
     gender: 'male',
-    role: 'Australian elder persona (pitch-shifted shared William voice) & Field Narrator',
+    role: 'Australian elder persona (shared Gemini voice; Edge fallback pitch-shifted shared William voice) & Field Narrator',
     personaPrompt:
       'Warm, seasoned, deep-voiced Australian grandfather and retired marine historian. Speak with relaxed, rich baritone cadence and authentic Australian vowels.',
     defaultPitch: '-14Hz',
@@ -1160,7 +1170,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'Irish',
     accentCode: 'en-IE',
     gender: 'male',
-    role: 'Irish elder persona (pitch-shifted shared Connor voice) & Literary Archivist',
+    role: 'Irish elder persona (shared Gemini voice; Edge fallback pitch-shifted shared Connor voice) & Literary Archivist',
     personaPrompt:
       'Deep, warm, grandfatherly Irish storyteller and retired Dublin literature professor. Speak with measured melodious Hiberno-English bass resonance and clear phrasing.',
     defaultPitch: '-14Hz',
@@ -1168,10 +1178,10 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
   }
 };
 
-// VOICE WAVE2: attach an honest disclosure to every persona - which real base
-// voice speaks it, who else shares that voice, and where the accent is an
-// approximation (Scottish via Irish en-IE, Northern via standard en-GB) or the
-// persona is a pitch-shifted copy of a shared voice (elders).
+// Attach the ONE disclosure to every persona: Gemini primary voice
+// (elders share), Edge fallback voice and sharing, Edge-only accent
+// approximations (Scottish via Irish en-IE, Northern via standard en-GB)
+// and Edge elder pitch-shifting.
 {
   const claimedAccentFor = (c: IELTSCharacterVoice): string =>
     c.id.includes('scottish')
@@ -1186,7 +1196,8 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     claimedAccent: claimedAccentFor(c),
     edgeVoice: c.edgeVoice,
     geminiVoice: c.voiceName || 'Charon',
-    pitchShiftHz: parseInt(c.defaultPitch || '+0Hz', 10) || 0
+    pitchShiftHz: parseInt(c.defaultPitch || '+0Hz', 10) || 0,
+    isElderPersona: isElderSpeakerId(c.id)
   }));
   for (const character of Object.values(IELTS_CHARACTERS)) {
     const fact = facts.find((f) => f.speakerId === character.id)!;
@@ -2225,7 +2236,7 @@ async function stitchAndPreserveMp3Segments(
       tmpOut
     );
 
-    await execFileAsync('ffmpeg', ffmpegArgs);
+    await ffmpegLimiter.run(() => execFileAsync('ffmpeg', ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS });
     try {
       const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
@@ -2315,7 +2326,7 @@ async function stitchDialogueMp3Segments(
       tmpOut
     );
 
-    await execFileAsync('ffmpeg', ffmpegArgs);
+    await ffmpegLimiter.run(() => execFileAsync('ffmpeg', ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS });
     try {
       const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
@@ -2378,6 +2389,8 @@ async function convertWavBuffersToCleanMp3(
     args.push('-ar', '24000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', 'pipe:1');
 
     const ff = spawn('ffmpeg', args);
+    const ffKillTimer = setTimeout(() => { try { ff.kill('SIGKILL'); } catch {} }, FFMPEG_TIMEOUT_MS);
+    ff.on('close', () => clearTimeout(ffKillTimer));
     const outChunks: Buffer[] = [];
     ff.stdout.on('data', (d) => outChunks.push(Buffer.from(d)));
     ff.on('error', () => resolve(combinedWav));
@@ -2458,9 +2471,9 @@ function buildConversationalExaminerStyle(
     return `${character.personaPrompt} Speak in authentic, warm Bangladeshi Dhaka Bengali (bn-BD) with natural Bengali vowel length, gentle pauses at commas and danda (।), and crisp pronunciation of embedded English IELTS terminology — never with a robotic or foreign cadence.`;
   }
   const accentLabel = character.id.includes('scottish')
-    ? 'a Scottish-presented examiner persona (approximation: the base voice is Irish en-IE, shared with the Irish personas; do not claim a native Scottish recording)'
+    ? 'Scottish English with clear Scottish vowel colouring and lightly rolled r sounds'
     : character.id.includes('northern')
-      ? 'a Northern-presented examiner persona (approximation: the base voice is standard en-GB, shared with other British personas; do not claim a native Northern recording)'
+      ? 'Northern English with natural Northern vowel colouring and cadence'
       : character.accent === 'British'
         ? 'Standard Southern British English (Received Pronunciation, en-GB)'
         : `${character.accent} English (${character.accentCode})`;
@@ -2481,9 +2494,9 @@ function buildConversationalExaminerStyle(
 }
 
 /**
- * Gemini TTS FALLBACK (VOICE WAVE2: Edge locale voices are primary for accent
- * authenticity; Gemini voices are shared across personas, so this path is a
- * labelled fallback and its accent is approximate). The style prompt is never
+ * Gemini TTS PRIMARY: distinct prebuilt voice per persona (elder personas
+ * share a younger persona's voice) with accent style direction. The style
+ * prompt is never
  * silently dropped: if speechMetadata is rejected, the retry embeds the style
  * direction in the prompt text, and if that is also rejected the plain retry
  * is labelled style-dropped in the returned status/headers.
@@ -2496,7 +2509,7 @@ async function synthesizeWithGeminiNeuralTts(
 ): Promise<{
   buffer: Buffer;
   actualVoiceId: string;
-  fallbackStatus: 'gemini-shared-voice-fallback' | 'sibling-neural-fallback';
+  fallbackStatus: 'primary' | 'gemini-shared-elder-voice';
   stylePromptStatus: StylePromptStatus;
 } | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -2640,9 +2653,10 @@ async function synthesizeWithGeminiNeuralTts(
     actualVoiceId:
       `${usedModel}:${voiceName}` +
       (styleState.status === 'dropped-labelled' ? ':style-prompt-dropped' : ''),
-    // Gemini is never 'primary' under Edge-primary ordering.
-    fallbackStatus:
-      'gemini-shared-voice-fallback',
+    // Gemini is primary; only elder personas share its base voice.
+    fallbackStatus: character.voiceDisclosure?.geminiSharedElderVoice
+      ? 'gemini-shared-elder-voice'
+      : 'primary',
     stylePromptStatus: styleState.status
   };
 }
@@ -2781,21 +2795,22 @@ async function synthesizeSingleEdgeStream(
 
 /**
  * Generates studio-grade conversational neural speech for IELTS Examiners (24kHz 128kbps MP3).
- * Provider order (VOICE WAVE2, accent authenticity first):
- * 1. MsEdgeTTS locale voice for the persona (en-GB/en-AU/en-IE/...): the only
- *    provider whose base voice actually carries the persona's locale accent.
- * 2. Gemini TTS shared base voice, labelled 'gemini-shared-voice-fallback'
- *    (21+ personas map onto a handful of Gemini voices; accent approximate).
+ * Provider order (voiceTruth.ts is the single source):
+ * 1. Gemini AI Studio TTS, distinct voice per persona + accent direction,
+ *    labelled 'primary' (elder personas 'gemini-shared-elder-voice').
+ * 2. MsEdgeTTS locale voice fallback, labelled 'edge-fallback'
+ *    ('sibling-neural-fallback' for a sibling voice).
  * 3. Opt-in community studio voices when explicitly enabled.
  * 4. Degraded Translate TTS, labelled 'degraded-translate-fallback'; its
  *    female base voice is pitch-shifted for male personas and disclosed.
+ * Partial segment audio is a failure (null), never served as complete.
  */
 async function generateNativeNeuralEdgeMp3(
   text: string,
   character: IELTSCharacterVoice,
   speed: number = 1.0,
   deliveryProfileId?: string,
-  forceProvider?: 'edge-neural' | 'translate-tts-fallback'
+  forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback'
 ): Promise<{
   buffer: Buffer;
   providerUsed: ServerTtsProviderId;
@@ -2866,8 +2881,8 @@ async function generateNativeNeuralEdgeMp3(
           actualVoiceId: isPrimary
             ? candidateVoice
             : `${candidateVoice}:sibling-voice-for-${edgeVoice}`,
-          fallbackStatus: (isPrimary ? 'primary' : 'sibling-neural-fallback') as ServerTtsFallbackStatus,
-          failureCategory: (isPrimary ? 'none' : 'unsupported_voice') as
+          fallbackStatus: (isPrimary ? 'edge-fallback' : 'sibling-neural-fallback') as ServerTtsFallbackStatus,
+          failureCategory: (isPrimary ? 'provider_unavailable' : 'unsupported_voice') as
             | 'none'
             | 'network_error'
             | 'provider_unavailable'
@@ -2887,7 +2902,7 @@ async function generateNativeNeuralEdgeMp3(
   // 1. PRIMARY: Gemini AI Studio TTS — unique prebuilt voice per persona +
   // accent style direction, server-generated and cached so every device
   // hears identical studio audio (no device-voice dependence).
-  if (!forceProvider) {
+  if (!forceProvider || forceProvider === 'gemini-neural-tts') {
     const geminiResult = await synthesizeWithGeminiNeuralTts(
       humanizedText,
       character,
@@ -2906,6 +2921,10 @@ async function generateNativeNeuralEdgeMp3(
     }
   }
 
+  if (forceProvider === 'gemini-neural-tts') {
+    return null; // forced primary unavailable: fail, never silently downgrade
+  }
+
   // 2. FALLBACK: Edge neural locale voice (real locale accent) when Gemini
   // quota/model is unavailable.
   if (forceProvider !== 'translate-tts-fallback') {
@@ -2918,7 +2937,7 @@ async function generateNativeNeuralEdgeMp3(
   // 3 & 3B. Unofficial third-party community TTS proxies (ttsmp3.com / ottsy.weilbyte.dev)
   // Disabled by default in production to prevent transmitting learner prompts or exam content to
   // undocumented third-party endpoints without a DPA/SLA. Can only be enabled via explicit env opt-in.
-  if (process.env.ENABLE_UNOFFICIAL_COMMUNITY_TTS_FALLBACK === 'true') {
+  if (!forceProvider && process.env.ENABLE_UNOFFICIAL_COMMUNITY_TTS_FALLBACK === 'true') {
     const studioSegments = splitTextIntoSegments(humanizedText, 1800);
     const nativePollyChunks: Buffer[] = [];
     let allPollySucceeded = true;
@@ -2978,6 +2997,10 @@ async function generateNativeNeuralEdgeMp3(
     }
   }
 
+  if (forceProvider === 'edge-neural') {
+    return null; // forced Edge unavailable: fail, never silently downgrade
+  }
+
   // 4. Last-resort degraded fallback: unwarped stream with truthful degraded fallback headers
   const segments = splitTextIntoSegments(humanizedText, 190);
   const rawChunks: Buffer[] = [];
@@ -2988,7 +3011,8 @@ async function generateNativeNeuralEdgeMp3(
     }
   }
 
-  if (rawChunks.length === 0) {
+  if (rawChunks.length !== segments.length) {
+    // Partial audio must never be served as a complete utterance.
     return null;
   }
 
@@ -3096,7 +3120,7 @@ export async function getOrGenerateAudio(
     contentVersion?: string;
     accent?: string;
     deliveryProfile?: string;
-    forceProvider?: 'edge-neural' | 'translate-tts-fallback';
+    forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback';
   }
 ): Promise<GeneratedAudioArtifact | null> {
   const character = resolveCharacterVoice(speakerId, genderOverride, cacheContext?.accent);
@@ -3154,11 +3178,14 @@ export async function getOrGenerateAudio(
       providerOrder: VOICE_PROVIDER_ORDER_LABEL,
       voiceDisclosure: character.voiceDisclosure,
       stylePromptStatus,
+      // Pitch shift belongs to Edge/Translate only, never Gemini primary.
       pitchShiftDisclosure:
-        pitchShiftDisclosure ||
-        (providerUsed === 'translate-tts-fallback'
-          ? translateFallbackDisclosure(character.gender)
-          : character.voiceDisclosure?.pitchShiftDisclosure || undefined)
+        providerUsed === 'gemini-neural-tts'
+          ? undefined
+          : pitchShiftDisclosure ||
+            (providerUsed === 'translate-tts-fallback'
+              ? translateFallbackDisclosure(character.gender)
+              : character.voiceDisclosure?.pitchShiftDisclosure || undefined)
     };
   };
 
@@ -3170,13 +3197,10 @@ export async function getOrGenerateAudio(
   // 1. In-memory cache (<1ms) — preserves exact providerUsed & actualVoiceId from original generation
   if (audioMemoryCache.has(hash)) {
     const hit = audioMemoryCache.get(hash)!;
-    const isDegraded = hit.providerUsed === 'translate-tts-fallback' || hit.fallbackStatus === 'degraded-translate-fallback';
     const isLegacy = hit.vocalCalibrationVersion !== STUDIO_MASTERING_VERSION;
-    const degradedWithinTtl =
-      isDegraded &&
-      typeof hit.storedAt === 'number' &&
-      Date.now() - hit.storedAt < DEGRADED_AUDIO_CACHE_TTL_MS;
-    if ((!isDegraded || degradedWithinTtl) && !isLegacy) {
+    // Every non-primary provider is short-TTL in memory.
+    const nonPrimaryWithinTtl = isNonPrimaryCacheEntryFresh(hit.providerUsed, hit.storedAt);
+    if (nonPrimaryWithinTtl && !isLegacy) {
       // Refresh LRU insertion order
       setAudioMemoryCache(hash, hit);
       return computeMeta(
@@ -3184,7 +3208,7 @@ export async function getOrGenerateAudio(
         'HIT-MEMORY',
         hit.providerUsed || 'edge-neural',
         ensureSignatureInVoiceId(hit.actualVoiceId || character.edgeVoice),
-        hit.fallbackStatus || 'primary',
+        normalizeVoiceFallbackStatus(hit.providerUsed, hit.fallbackStatus),
         hit.failureCategory || 'none',
         hit.stylePromptStatus || 'not-applicable',
         hit.pitchShiftDisclosure
@@ -3217,7 +3241,7 @@ export async function getOrGenerateAudio(
         } else {
           if (typeof parsedMeta.providerUsed === 'string') savedProvider = parsedMeta.providerUsed as ServerTtsProviderId;
           if (typeof parsedMeta.actualVoiceId === 'string') savedVoiceId = ensureSignatureInVoiceId(parsedMeta.actualVoiceId);
-          if (typeof parsedMeta.fallbackStatus === 'string') savedFallback = parsedMeta.fallbackStatus as ServerTtsFallbackStatus;
+          savedFallback = normalizeVoiceFallbackStatus(savedProvider, parsedMeta.fallbackStatus);
           if (typeof parsedMeta.failureCategory === 'string') savedFailure = parsedMeta.failureCategory as typeof savedFailure;
           if (typeof parsedMeta.stylePromptStatus === 'string') savedStylePromptStatus = parsedMeta.stylePromptStatus as StylePromptStatus;
           if (typeof parsedMeta.pitchShiftDisclosure === 'string') savedPitchShiftDisclosure = parsedMeta.pitchShiftDisclosure;
@@ -3230,7 +3254,8 @@ export async function getOrGenerateAudio(
         isLegacyOrDegraded = true;
       }
 
-      if (savedProvider === 'translate-tts-fallback' || savedFallback === 'degraded-translate-fallback') {
+      if (!isPrimaryVoiceProvider(savedProvider)) {
+        // Non-primary audio on disk is never canonical.
         isLegacyOrDegraded = true;
       }
 
@@ -3293,10 +3318,11 @@ export async function getOrGenerateAudio(
       const isDegradedResult =
         synthResult.providerUsed === 'translate-tts-fallback' ||
         synthResult.fallbackStatus === 'degraded-translate-fallback';
+      const isNonPrimaryResult = !isPrimaryVoiceProvider(synthResult.providerUsed);
 
-      if (isDegradedResult) {
-        // Memory-only, short-TTL reuse so section replays do not regenerate
-        // degraded audio; never written to the canonical disk cache.
+      if (isNonPrimaryResult) {
+        // Memory-only, short-TTL reuse so replays do not regenerate
+        // fallback audio; never written to the canonical disk cache.
         setAudioMemoryCache(hash, {
           buffer: synthResult.buffer,
           mimeType: 'audio/mpeg',
@@ -3311,8 +3337,8 @@ export async function getOrGenerateAudio(
         });
       }
 
-      // Never store or serve degraded Translate TTS fallback audio as canonical neural cache
-      if (!isDegradedResult) {
+      // Only Gemini-primary audio enters the canonical disk cache.
+      if (!isNonPrimaryResult) {
         const isWavBuffer = synthResult.buffer.length >= 4 && synthResult.buffer.subarray(0, 4).toString('ascii') === 'RIFF';
         const result = {
           buffer: synthResult.buffer,
@@ -3353,7 +3379,7 @@ export async function getOrGenerateAudio(
 
       return computeMeta(
         synthResult.buffer,
-        isDegradedResult ? 'MISS-EPHEMERAL' : 'MISS',
+        isNonPrimaryResult ? 'MISS-EPHEMERAL' : 'MISS',
         synthResult.providerUsed,
         finalActualVoiceId,
         synthResult.fallbackStatus,

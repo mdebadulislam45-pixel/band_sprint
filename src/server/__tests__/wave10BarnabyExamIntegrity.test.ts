@@ -343,7 +343,7 @@ test('answer inputs have aria-labels; exam buttons min-h-11 (44px)', () => {
   const listeningSheet = read('src/components/cdielts/CDIELTSListeningSheet.tsx');
   const readingSheet = read('src/components/cdielts/CDIELTSReadingSheet.tsx');
   assert.ok(listeningSheet.includes('aria-label={`Question ${displayNum} answer`}'));
-  assert.ok(listeningSheet.includes('answer ${optionLetter}'));
+  assert.ok(listeningSheet.includes('answer ${displayLetter}'));
   assert.ok(readingSheet.includes('aria-label={`Question ${displayNum} answer`}'));
   assert.ok(readingSheet.includes('disabled={isLocked}'));
   for (const src of [cdExam, writingRoom, speaking, listeningMock, readingMock]) {

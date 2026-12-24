@@ -66,9 +66,9 @@ export const BanglaIELTSGuide: React.FC<BanglaIELTSGuideProps> = ({
             <span>বাংলাদেশী শিক্ষার্থীদের জন্য বিশেষায়িত মাস্টারগাইড</span>
           </div>
 
-          <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
             IELTS A-Z: বাংলাদেশীদের জন্য সম্পূর্ণ গাইড ও প্রস্তুতি নির্দেশিকা
-          </h2>
+          </h1>
 
           <p className="text-xs sm:text-sm text-emerald-100 leading-relaxed">
             ব্রিটিশ কাউন্সিল ও আইডিপি বাংলাদেশের পরীক্ষার নিয়ম, পাসপোর্ট বাধ্যবাধকতা, কম্পিউটার বনাম পেপার টেস্টের আসল সত্য, মুখস্থ টেমপ্লেটের ফাঁদ থেকে মুক্তি এবং Band 7.5+ অর্জনের কার্যকর বাংলা রূপরেখা।

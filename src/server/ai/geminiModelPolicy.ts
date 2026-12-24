@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { consumeQuota } from '../quota.ts';
 
 /**
  * Verified active free-tier text models compatible with @google/genai@^3.6.1.
@@ -364,6 +365,23 @@ export async function generateContentWithFallback(params: {
     taskLabel = 'gemini_text',
     generateFn
   } = params;
+
+  // Global AI quota (per-minute + daily): this layer is the one chokepoint
+  // every text-generation caller passes through, including server.ts
+  // endpoints, so total shared-quota burn is bounded here. Per-IP /
+  // per-user caps are enforced at the route layer where identity exists.
+  const globalQuota = consumeQuota('ai', {}, { scopes: ['global'] });
+  if (!globalQuota.allowed) {
+    return {
+      ok: false,
+      errorCategory: 'quota_exhausted',
+      httpStatus: 429,
+      canRetry: true,
+      userMessage:
+        'AI service daily limit reached. Please try again later — your work is saved.',
+      attemptedModels: []
+    };
+  }
 
   const plan = resolveTextModelCandidates({ requestedModel, envModel });
   const attemptedModels: string[] = [];

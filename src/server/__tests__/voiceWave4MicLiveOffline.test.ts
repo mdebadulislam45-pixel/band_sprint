@@ -198,7 +198,7 @@ describe('live WS client and server guards', () => {
 
 describe('offline honesty and official audio', () => {
   it('one shared cache name across pack writer and playback reader', () => {
-    assert.equal(tts.OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v3');
+    assert.equal(tts.OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v4');
     assert.match(read('src/services/offlinePackService.ts'), /OFFLINE_AUDIO_CACHE_NAME/);
     assert.doesNotMatch(read('src/services/offlinePackService.ts'),
       /const AUDIO_CACHE_NAME = 'bandsprint-offline-study/);
@@ -207,9 +207,20 @@ describe('offline honesty and official audio', () => {
 
   it('readable clip check rejects missing/stale/degraded/tiny', async () => {
     const fresh = new Response(new Uint8Array(1024), {
-      headers: { [tts.OFFLINE_AUDIO_CACHED_AT_HEADER]: String(Date.now()) },
+      headers: {
+        [tts.OFFLINE_AUDIO_CACHED_AT_HEADER]: String(Date.now()),
+        [tts.OFFLINE_AUDIO_PROVIDER_HEADER]: 'gemini-neural-tts',
+      },
     });
     assert.equal(await tts.isReadableCachedAudioClip(fresh), true);
+    // Non-primary (Edge fallback) clips are never readable from persistent cache.
+    const edgeClip = new Response(new Uint8Array(1024), {
+      headers: {
+        [tts.OFFLINE_AUDIO_CACHED_AT_HEADER]: String(Date.now()),
+        [tts.OFFLINE_AUDIO_PROVIDER_HEADER]: 'edge-neural',
+      },
+    });
+    assert.equal(await tts.isReadableCachedAudioClip(edgeClip), false);
     assert.equal(await tts.isReadableCachedAudioClip(null), false);
     const tiny = new Response(new Uint8Array(10), {
       headers: { [tts.OFFLINE_AUDIO_CACHED_AT_HEADER]: String(Date.now()) },

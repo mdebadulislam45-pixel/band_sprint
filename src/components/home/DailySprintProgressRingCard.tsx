@@ -274,7 +274,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
               audioManager.playUiClick('check');
               triggerRingConfetti();
             }}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FEF6E8] dark:bg-[#F4A62A]/15 border border-[#F4A62A]/50 text-[#9B6314] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition hover:brightness-95"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FEF6E8] dark:bg-[#F4A62A]/15 border border-[#F4A62A]/50 text-[#9B6314] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition hover:brightness-95"
           >
             <PartyPopper className="w-3.5 h-3.5" />
             <span>Goal Reached</span>
@@ -286,7 +286,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
               audioManager.playUiClick('soft');
               onNavigate('/learn/daily-sprint');
             }}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
           >
             <span>Continue today's tasks</span>
             <ArrowUpRight className="w-3.5 h-3.5 text-[#F4A62A]" />
@@ -428,7 +428,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
                   }}
                   aria-label={`Open ${task.label}`}
                   title={`Open ${task.label}`}
-                  className="min-h-[38px] min-w-[38px] rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#0F4C45] dark:text-[#6EE7B7] flex items-center justify-center shrink-0 cursor-pointer transition"
+                  className="min-h-[44px] min-w-[44px] rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] text-[#0F4C45] dark:text-[#6EE7B7] flex items-center justify-center shrink-0 cursor-pointer transition"
                 >
                   {isDone ? (
                     <CheckCircle2 className="w-4 h-4 text-[#1F8A70]" />
@@ -473,7 +473,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
               audioManager.playUiClick('soft');
               setIsReminderPanelOpen((v) => !v);
             }}
-            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold whitespace-nowrap cursor-pointer transition shrink-0"
+            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold whitespace-nowrap cursor-pointer transition shrink-0"
           >
             {isReminderPanelOpen
               ? 'Done'

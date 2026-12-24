@@ -230,7 +230,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setSourceFilter(tab.id)}
-                className={`min-h-[40px] px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                className={`min-h-[44px] px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
                   isActive
                     ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                     : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
@@ -250,7 +250,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
             <button
               type="button"
               onClick={() => setIncludeUpcoming((v) => !v)}
-              className="min-h-[36px] px-3 py-1 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3330] text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold cursor-pointer"
+              className="min-h-[44px] px-3 py-1 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3330] text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold cursor-pointer"
             >
               {includeUpcoming
                 ? `Due Now Only (${queue.dueItems.length})`

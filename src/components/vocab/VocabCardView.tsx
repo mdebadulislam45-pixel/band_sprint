@@ -135,7 +135,7 @@ export const VocabCardView: React.FC<VocabCardViewProps> = ({
                   type="button"
                   onClick={(e) => handlePronounce(card.item, e)}
                   aria-label="Listen to pronunciation"
-                  className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition active:scale-95 flex items-center justify-center shadow-2xs cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition active:scale-95 flex items-center justify-center shadow-2xs cursor-pointer"
                   title="Listen to British Audio"
                 >
                   <Volume2 className="w-4 h-4" />
@@ -145,7 +145,7 @@ export const VocabCardView: React.FC<VocabCardViewProps> = ({
                   type="button"
                   onClick={(e) => onCopy(card, e)}
                   aria-label="Copy word and meaning"
-                  className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition active:scale-95 flex items-center justify-center shadow-2xs cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition active:scale-95 flex items-center justify-center shadow-2xs cursor-pointer"
                   title="Copy word"
                 >
                   {copiedId === card.id ? (

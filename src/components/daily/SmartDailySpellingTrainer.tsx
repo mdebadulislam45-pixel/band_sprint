@@ -464,7 +464,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                 setCurrentIdx(0);
                 onSourceModeChange('daily');
               }}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
                 sourceMode === 'daily'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -480,7 +480,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                 setCurrentIdx(0);
                 onSourceModeChange('listening1200');
               }}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
                 sourceMode === 'listening1200'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -499,7 +499,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                 onListening1200CategoryChange(e.target.value);
               }}
               aria-label="Filter IELTS Listening category"
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer"
             >
               <option value="All">All 37 Listening Topics</option>
               {listening1200Categories.map((cat) => (
@@ -626,7 +626,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                     setDrillMode(m.id);
                     if (m.id === 'scramble') setScrambleSeed((s) => s + 1);
                   }}
-                  className={`flex-1 min-w-[125px] min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
+                  className={`flex-1 min-w-[125px] min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
                     active
                       ? 'bg-white dark:bg-[#11201E] text-[#0F4C45] dark:text-[#6EE7B7] shadow-xs border border-[#D3DDDA]/80 dark:border-[#1F8A70]/40'
                       : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -854,7 +854,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                   type="button"
                   disabled={pickedTileIds.length === 0 || feedback !== 'idle'}
                   onClick={() => setPickedTileIds((prev) => prev.slice(0, -1))}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#566664] dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#566664] dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <Delete className="w-3.5 h-3.5" />
                   <span>Backspace</span>
@@ -866,7 +866,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                     setPickedTileIds([]);
                     setScrambleSeed((s) => s + 1);
                   }}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#566664] dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#566664] dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reshuffle</span>
@@ -1062,7 +1062,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
               <button
                 type="button"
                 onClick={handleSaveToVocab}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition ${
                   savedVocabIds[currentItem.id]
                     ? 'bg-emerald-100 dark:bg-emerald-950/50 border-emerald-300 text-emerald-800 dark:text-emerald-300'
                     : 'bg-white dark:bg-[#11201E] border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7]'
@@ -1172,7 +1172,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
             type="button"
             data-testid="toggle-bank-spoiler-btn"
             onClick={() => setBankViewMode((m) => (m === 'masked' ? 'study' : 'masked'))}
-            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition self-start sm:self-auto"
+            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition self-start sm:self-auto"
           >
             {bankViewMode === 'masked' ? (
               <>

@@ -721,14 +721,14 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                           <button
                             type="button"
                             onClick={() => playTrapWord(currentItem.trap.word, 0.72)}
-                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] cursor-pointer transition"
+                            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] cursor-pointer transition"
                           >
                             0.7× Slow
                           </button>
                           <button
                             type="button"
                             onClick={() => playTrapWord(currentItem.trap.word, 0.96)}
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+                            className="min-h-[44px] px-3.5 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
                           >
                             {isSpeakingTrap ? (
                               <SoundWaveIndicator active size="sm" tone="gold" />

@@ -231,7 +231,7 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
                   <button
                     type="button"
                     onClick={() => previewGreeting(persona)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                    className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
                     aria-label={`Hear ${persona.name}'s greeting`}
                   >
                     <Volume2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -240,7 +240,7 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEnterStudio(persona)}
-                    className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 min-h-[44px] px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Mic className="w-3.5 h-3.5" />
                     <span>Start with {persona.name.split(' ')[0]}</span>
@@ -259,7 +259,7 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
           <button
             type="button"
             onClick={() => handleEnterStudio(activePersona)}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs shadow-xs transition flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs shadow-xs transition flex items-center gap-2 cursor-pointer whitespace-nowrap"
           >
             <span>Start Speaking Practice</span>
             <ArrowRight className="w-3.5 h-3.5" />

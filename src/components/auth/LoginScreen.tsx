@@ -296,7 +296,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   Practice Audio & Real-time AI
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  1-on-1 Voice Examiner · Multi-Speaker Dialogues · Band 9 Model Answers
+                  1-on-1 Voice Examiner · Multi-Speaker Dialogues · Model Answers (Band 9 target)
                 </div>
               </div>
             </div>

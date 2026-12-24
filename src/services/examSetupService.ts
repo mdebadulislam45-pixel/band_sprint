@@ -55,7 +55,9 @@ export function correctAnswersNeeded(band: number): string {
 }
 
 export const DEFAULT_EXAM_SETUP: ExamSetup = {
-  targetBand: 7.0,
+  // Same fallback every other surface uses (Home/Progress/Barnaby: 7.5),
+  // so Practice never shows a different target by default.
+  targetBand: 7.5,
   examDate: null,
   examMode: 'Academic',
   mockSetId: 'practice-16',
@@ -75,6 +77,40 @@ const KNOWN_MOCK_SET_IDS = new Set([
   'practice-18',
   'bc-practice-3',
 ]);
+
+/** A band is only evidence when it is a real half-band in range. */
+export function validTargetBand(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 4 && value <= 9
+    ? Math.round(value * 2) / 2
+    : null;
+}
+
+/**
+ * THE target-band precedence, shared by Practice/Home/Progress/Barnaby:
+ * diagnostic (the goal the student last confirmed in a test setup) ->
+ * profile -> saved exam setup -> survey -> 7.5 default. Every writer
+ * (ExamSetup, diagnostic finish, survey) writes through saveExamSetup,
+ * which mirrors into the profile, so the sources converge instead of
+ * each page picking its own.
+ */
+export function resolveTargetBand(sources: {
+  diagnosticTargetBand?: number | null;
+  profileTargetBand?: number | null;
+  savedTargetBand?: number | null;
+  surveyTargetBand?: number | null;
+}): { targetBand: number; source: 'diagnostic' | 'profile' | 'saved-setup' | 'survey' | 'default' } {
+  const order = [
+    ['diagnostic', sources.diagnosticTargetBand],
+    ['profile', sources.profileTargetBand],
+    ['saved-setup', sources.savedTargetBand],
+    ['survey', sources.surveyTargetBand],
+  ] as const;
+  for (const [source, value] of order) {
+    const band = validTargetBand(value);
+    if (band !== null) return { targetBand: band, source };
+  }
+  return { targetBand: DEFAULT_EXAM_SETUP.targetBand, source: 'default' };
+}
 
 function sanitiseSetup(raw: unknown): ExamSetup {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<ExamSetup>;
@@ -99,30 +135,46 @@ export function getUnifiedExamDate(): string | null {
  * band, exam date and exam type from the unified source of truth or diagnostic result.
  */
 export function loadExamSetup(): ExamSetup {
+  let saved: ExamSetup | null = null;
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(EXAM_SETUP_STORAGE_KEY) : null;
-    if (raw) {
-      return sanitiseSetup(JSON.parse(raw));
-    }
+    if (raw) saved = sanitiseSetup(JSON.parse(raw));
   } catch {
     // fall through
   }
 
   const unifiedDate = getSavedExamDate();
   const diag = typeof localStorage !== 'undefined' ? loadDiagnosticResult() : null;
-  const targetExamDate = unifiedDate || (isValidExamDateString(diag?.examDate) ? diag.examDate : null);
+  let profileTargetBand: number | null = null;
+  try {
+    const user = getActiveUser();
+    if (user && user.id && user.id !== 'default_candidate') {
+      profileTargetBand = validTargetBand(user.progress?.targetBand);
+    }
+  } catch {
+    // storage unavailable
+  }
+  // Never let a stale saved setup outrank the diagnostic/profile goal:
+  // Practice previously showed the saved/default band while Home and
+  // Progress showed the profile/diagnostic one.
+  const { targetBand } = resolveTargetBand({
+    diagnosticTargetBand: diag?.targetBand,
+    profileTargetBand,
+    savedTargetBand: saved?.targetBand,
+  });
 
-  if (targetExamDate || diag) {
-    return sanitiseSetup({
-      targetBand: diag?.targetBand ?? DEFAULT_EXAM_SETUP.targetBand,
-      examDate: targetExamDate,
-      examMode: diag?.examType ?? DEFAULT_EXAM_SETUP.examMode,
-      mockSetId: diag?.examType === 'General Training' ? 'gt-test-1' : 'practice-16',
-      scope: 'full',
-    });
+  if (saved) {
+    return { ...saved, targetBand, examDate: unifiedDate ?? saved.examDate };
   }
 
-  return { ...DEFAULT_EXAM_SETUP };
+  const targetExamDate = unifiedDate || (isValidExamDateString(diag?.examDate) ? diag.examDate : null);
+  return sanitiseSetup({
+    targetBand,
+    examDate: targetExamDate,
+    examMode: diag?.examType ?? DEFAULT_EXAM_SETUP.examMode,
+    mockSetId: diag?.examType === 'General Training' ? 'gt-test-1' : 'practice-16',
+    scope: 'full',
+  });
 }
 
 export function saveExamSetup(
@@ -134,8 +186,11 @@ export function saveExamSetup(
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(EXAM_SETUP_STORAGE_KEY, JSON.stringify(clean));
       const user = getActiveUser();
-      if (user && user.progress) {
+      if (user && user.id && user.id !== 'default_candidate' && user.progress) {
+        // Write-through: the profile is the same single source, so Home,
+        // Progress and Barnaby move with an ExamSetup/diagnostic change.
         user.progress.examDate = clean.examDate || undefined;
+        user.progress.targetBand = clean.targetBand;
         saveUser(user);
       }
     }

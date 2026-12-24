@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { RecognitionRestartGuard, TranscriptAccumulator, recognitionResultsFromEvent } from '../utils/micCapture';
 import { micStreamConstraints } from '../utils/micCapture';
 import { useExamDialogFocusTrap } from '../hooks/useExamDialogFocusTrap';
+import { shuffleOptionsWithKeys } from '../utils/optionShuffle';
 import {
   Play,
   Pause,
@@ -1820,11 +1821,12 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                 {/* Answer Options / Text Input */}
                 <div className="space-y-2">
                   {currentQ.options ? (
-                    currentQ.options.map((opt, optIdx) => {
+                    shuffleOptionsWithKeys(currentQ.options, String(currentQ.id)).map((shuffled) => {
+                      const opt = shuffled.original;
                       const isSelected = answers[currentQ.id] === opt;
                       return (
                         <button
-                          key={optIdx}
+                          key={shuffled.originalIndex}
                           onClick={() => handleSelectAnswer(currentQ.id, opt)}
                           className={`w-full p-3.5 rounded-2xl border text-xs sm:text-sm font-medium text-left transition flex items-center justify-between min-h-[44px] ${
                             isSelected
@@ -1832,7 +1834,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                           }`}
                         >
-                          <span>{opt}</span>
+                          <span>{shuffled.display}</span>
                           <span className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected ? 'border-white bg-white/20' : 'border-slate-300'}`}>
                             {isSelected && <span className="w-2 h-2 rounded-full bg-white"></span>}
                           </span>
@@ -2083,7 +2085,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                 {writingInstantFeedback.modelBand8 && (
                   <div className="space-y-2 pt-1">
                     <span className="text-xs font-bold text-slate-800 uppercase block">
-                      Band 9.0 Exemplar Model Response
+                      AI Model Response (Band 9 target, not examiner-verified)
                     </span>
                     <div className="p-3.5 rounded-xl bg-white border border-purple-200 text-xs font-serif text-slate-800 leading-relaxed whitespace-pre-wrap">
                       {writingInstantFeedback.modelBand8}
@@ -2713,7 +2715,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     navigator.clipboard.writeText(task1ModelAnswer);
     setCopiedTask1Model(true);
     soundManager.playSuccess();
-    onShowToast('Band 9.0 Task 1 Model Answer copied to clipboard!');
+    onShowToast('AI Task 1 model answer (Band 9 target) copied to clipboard!');
     setTimeout(() => setCopiedTask1Model(false), 2000);
   };
 
@@ -2732,7 +2734,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
     navigator.clipboard.writeText(writingModelEssay);
     setCopiedModelEssay(true);
     soundManager.playSuccess();
-    onShowToast('Band 9.0 Model Essay copied to clipboard!');
+    onShowToast('AI model essay (Band 9 target) copied to clipboard!');
     setTimeout(() => setCopiedModelEssay(false), 2000);
   };
 
@@ -2779,7 +2781,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
             </div>
             <h2 className="text-2xl sm:text-3xl font-black">Official Test Diagnostic Review</h2>
             <p className="text-xs sm:text-sm text-blue-200 mt-1 max-w-xl">
-              Inspect your submitted responses side-by-side with Practice recommended model answers, examine quoted evidence, and review the Band 9.0 benchmark essay.
+              Inspect your submitted responses side-by-side with Practice recommended model answers, examine quoted evidence, and review the AI model essay (Band 9 target, not examiner-verified).
             </p>
             {!results.isCompleteFullMock && results.incompleteSections.length > 0 && (
               <div className="mt-3 p-3 rounded-2xl bg-amber-950/70 border border-amber-500/40 text-amber-200 text-xs space-y-1 max-w-2xl">
@@ -3153,7 +3155,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                     Writing Task 1 · {currentExam.format === 'General Training' ? 'Letter' : 'Data Report'}
                   </span>
                   <h3 className="text-lg font-bold text-slate-900 mt-0.5">
-                    Submitted Task 1 vs. Band 9.0 Model Response
+                    Submitted Task 1 vs. AI Model Response (Band 9 target)
                   </h3>
                   <p className="text-xs text-slate-500">
                     Compare key feature reporting, factual accuracy, and paragraph organization against an official examiner model.
@@ -3201,7 +3203,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                     <div className="p-8 text-center text-slate-500 italic text-xs space-y-2">
                       <p className="font-bold text-slate-700">No response was submitted for Writing Task 1.</p>
                       <p className="text-[11px] text-slate-400 leading-relaxed max-w-sm mx-auto">
-                        Review the Band 9.0 benchmark model response on the right to master standard 3-4 paragraph structure.
+                        Review the AI model response (Band 9 target, not examiner-verified) on the right to master standard 3-4 paragraph structure.
                       </p>
                     </div>
                   )}
@@ -3211,11 +3213,11 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                   <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-50/70 to-indigo-50/70 border border-purple-200 space-y-3">
                     <div className="flex items-center justify-between border-b border-purple-200 pb-2">
                       <div>
-                        <span className="text-xs font-bold text-purple-900 uppercase block">Recommended Band 9.0 Model</span>
+                        <span className="text-xs font-bold text-purple-900 uppercase block">Recommended AI Model (Band 9 target)</span>
                         <span className="text-[11px] text-purple-700">Official Practice Examiner Benchmark</span>
                       </div>
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-purple-700 text-white shadow-xs">
-                        Band 9.0 · {task1ModelAnswer.trim().split(/\s+/).filter(Boolean).length} Words
+                        Band 9 target · {task1ModelAnswer.trim().split(/\s+/).filter(Boolean).length} Words
                       </span>
                     </div>
 
@@ -3239,12 +3241,12 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                 </span>
                 <h3 className="text-lg font-bold text-slate-900 mt-0.5">
                   {writingModelEssay
-                    ? 'Submitted Essay vs. Band 9.0 Exemplar Model Response'
+                    ? 'Submitted Essay vs. AI Model Response (Band 9 target, not examiner-verified)'
                     : 'Your Submitted Writing Task 2 Response'}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {writingModelEssay
-                    ? 'Compare your paragraph development, cohesive devices, and lexical density against a task-matched Band 9.0 response.'
+                    ? 'Compare your paragraph development, cohesive devices, and lexical density against a task-matched AI model response written to a Band 9 target (not examiner-verified).'
                     : 'Run Instant AI Feedback inside Writing to generate line-by-line corrections and a task-matched exemplar response.'}
                 </p>
               </div>
@@ -3255,7 +3257,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                   className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 self-start sm:self-auto shrink-0"
                 >
                   {copiedModelEssay ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedModelEssay ? 'Copied Model Essay' : 'Copy Band 9.0 Essay'}</span>
+                  <span>{copiedModelEssay ? 'Copied Model Essay' : 'Copy AI Model Essay'}</span>
                 </button>
               )}
             </div>
@@ -3298,16 +3300,16 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                 )}
               </div>
 
-              {/* Right Column: Task-Matched Band 9.0 Exemplar Model Essay (Hidden if absent or mismatched) */}
+              {/* Right Column: Task-Matched AI Model Essay (Band 9 target, not examiner-verified) (Hidden if absent or mismatched) */}
               {writingModelEssay && (
                 <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-50/70 to-blue-50/70 border border-indigo-200 space-y-3">
                   <div className="flex items-center justify-between border-b border-indigo-200 pb-2">
                     <div>
-                      <span className="text-xs font-bold text-indigo-900 uppercase block">Recommended Band 9.0 Model Essay</span>
+                      <span className="text-xs font-bold text-indigo-900 uppercase block">Recommended AI Model Essay (Band 9 target)</span>
                       <span className="text-[11px] text-indigo-700">Official Practice Examiner Benchmark</span>
                     </div>
                     <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-indigo-700 text-white shadow-xs">
-                      Band 9.0 · {writingModelEssay.trim().split(/\s+/).filter(Boolean).length} Words
+                      Band 9 target · {writingModelEssay.trim().split(/\s+/).filter(Boolean).length} Words
                     </span>
                   </div>
 

@@ -169,7 +169,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/learn/collocations') return 'Academic Collocations';
     if (clean === '/learn/grammar') return 'Grammar';
     if (clean === '/learn/shadowing') return 'Shadowing & Pronunciation';
-    if (clean === '/learn/model-answers') return 'Band 9 Model Answers';
+    if (clean === '/learn/model-answers') return 'Model Answers (Band 9 target)';
     if (clean === '/learn/band-descriptors') return 'Band Descriptors';
     if (clean === '/learn/bangla-guide') return 'Bangla IELTS Guide';
     if (clean === '/learn/beginner-101') return 'Beginner 101';

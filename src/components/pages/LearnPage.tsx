@@ -46,6 +46,18 @@ const LEARN_CARD_ELEVATION_CLASS =
 export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
   // Derived from the actual combined deck, lazy-loaded so Learn stays lean.
   const [vocabItemCount, setVocabItemCount] = useState<number | null>(null);
+  const [collocationCount, setCollocationCount] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    import('../../data/collocationsData')
+      .then((m) => {
+        if (!cancelled) setCollocationCount(m.ACADEMIC_COLLOCATIONS.length);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     let cancelled = false;
     import('../VocabDeck')
@@ -113,7 +125,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       path: '/learn/idioms',
       title: 'Idioms (B1–C2)',
       shortName: 'Idioms',
-      description: 'Natural English idiomatic expressions calibrated for Speaking Parts 2 & 3.',
+      description: 'Natural English idiomatic expressions for Speaking Parts 2 & 3. Some also appear in the Vocabulary deck — counts overlap.',
       icon: Lightbulb,
       meta: 'B1–C2 Idioms'
     },
@@ -124,7 +136,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       shortName: 'Collocations',
       description: 'Natural verb-noun and adjective-noun pairings to lift your vocabulary score.',
       icon: Sparkles,
-      meta: 'Word Pairs'
+      meta: collocationCount !== null ? `${collocationCount} pairings` : 'Word pairs'
     },
     {
       id: 'grammar',
@@ -159,7 +171,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'model-answers',
       path: '/learn/model-answers',
-      title: 'Band 9 Model Answers',
+      title: 'Model Answers (Band 9 target)',
       shortName: 'Model Answers',
       description: 'Annotated high-band sample responses for Writing Task 1, Task 2, and Speaking.',
       icon: Award,

@@ -185,7 +185,7 @@ export const Section1SpeedSprintPanel: React.FC<Section1SpeedSprintPanelProps> =
             <button
               type="button"
               onClick={() => speakItem(currentItem)}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               {isSpeaking ? <VolumeX className="w-4 h-4 text-[#F4A62A]" /> : <Volume2 className="w-4 h-4 text-[#F4A62A]" />}
               <span>{isSpeaking ? 'Speaking...' : 'Replay Audio'}</span>
@@ -240,7 +240,7 @@ export const Section1SpeedSprintPanel: React.FC<Section1SpeedSprintPanelProps> =
             <button
               type="button"
               onClick={handleStart}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-[#F4A62A]" />
               <span>Run Again</span>

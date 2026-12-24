@@ -4,6 +4,8 @@ import path from 'path';
 import type { ServerUser, ServerSession } from '../db.ts';
 import { analyticsService } from '../analytics.ts';
 import { logger } from '../utils/logger.ts';
+import { enforceVerifiedAdmin } from '../auth.ts';
+import { enforceQuota } from '../quota.ts';
 
 export interface AnalyticsData {
   totalVisits: number;
@@ -81,7 +83,13 @@ export interface AnalyticsRouterDeps {
 
 export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
   const router = express.Router();
-  const { analyticsState, saveAnalytics, extractAuthUser, requireAdminAuth } = deps;
+  const { analyticsState, saveAnalytics, extractAuthUser } = deps;
+  const requireAdminAuth: AnalyticsRouterDeps['requireAdminAuth'] = (req, res) => {
+    const auth = deps.requireAdminAuth(req, res);
+    if (!auth) return null;
+    if (!enforceVerifiedAdmin(auth.user, res)) return null;
+    return auth;
+  };
   const visitRateMap = new Map<string, number[]>();
   const uniqueVisitorSet = new Set<string>(analyticsState.uniqueVisitors);
   const MAX_UNIQUE_VISITORS = 50000;
@@ -141,6 +149,7 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
   }
 
   router.post('/visit', (req, res) => {
+    if (!enforceQuota(req, res, 'analytics', { scopes: ['global'] })) return;
     try {
       const clientIp = (req.ip || 'unknown').toString();
       const now = Date.now();
@@ -190,6 +199,7 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
       if (!auth) {
         return res.status(401).json({ error: 'Authentication required for telemetry login.' });
       }
+      if (!enforceQuota(req, res, 'analytics', { userId: auth.user.id })) return;
 
       const { userId } = req.body || {};
       const effectiveUserId = auth.user.id;
@@ -247,6 +257,8 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
     if (req.body && req.body.userId && req.body.userId !== auth.user.id) {
       return res.status(403).json({ error: 'Client-supplied userId mismatch. Ownership must derive from verified session.' });
     }
+
+    if (!enforceQuota(req, res, 'analytics', { userId: auth.user.id })) return;
 
     const result = analyticsService.recordCandidateEvent({
       userId: auth.user.id,

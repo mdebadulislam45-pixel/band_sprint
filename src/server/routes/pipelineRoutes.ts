@@ -4,6 +4,7 @@ import { serverDb, type ServerUser, type ServerSession, type AIDraftExam, type Q
 import { contentPipelineService, DAILY_ADMIN_GENERATION_CAP } from '../contentPipeline/pipelineService.ts';
 import { TOPIC_BANK } from '../contentPipeline/topics.ts';
 import { logger } from '../utils/logger.ts';
+import { enforceVerifiedAdmin } from '../auth.ts';
 
 export interface PipelineRouterDeps {
   extractAuthUser: (req: express.Request) => { user: ServerUser; session: ServerSession } | null;
@@ -13,7 +14,13 @@ export interface PipelineRouterDeps {
 
 export function createPipelineRouter(deps: PipelineRouterDeps) {
   const router = express.Router();
-  const { extractAuthUser, requireAdminAuth, sanitizeAdminDraftDetail } = deps;
+  const { extractAuthUser, sanitizeAdminDraftDetail } = deps;
+  const requireAdminAuth: PipelineRouterDeps['requireAdminAuth'] = (req, res) => {
+    const auth = deps.requireAdminAuth(req, res);
+    if (!auth) return null;
+    if (!enforceVerifiedAdmin(auth.user, res)) return null;
+    return auth;
+  };
   const reportRateLimit = new Map<string, number[]>();
 
   router.get('/admin/pipeline/quota', (req, res) => {

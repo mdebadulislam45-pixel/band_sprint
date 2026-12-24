@@ -182,7 +182,7 @@ export const AIWeaknessDetector: React.FC<AIWeaknessDetectorProps> = ({
                     <button
                       type="button"
                       onClick={() => handleLaunchDrill(trap)}
-                      className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span>{trap.drillTitle}</span>
                       <ArrowRight className="w-3.5 h-3.5" />

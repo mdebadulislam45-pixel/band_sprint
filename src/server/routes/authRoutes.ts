@@ -19,7 +19,10 @@ import {
   verifyPhoneOtpChallenge,
   normalizeBangladeshPhone,
   hashPassword,
-  verifyPassword
+  verifyPassword,
+  needsPasswordRehash,
+  isReservedAdminEmail,
+  isVerifiedAdminUser
 } from '../auth.ts';
 import { isStripeConfigured } from '../billing.ts';
 
@@ -429,6 +432,15 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       }
 
       const cleanEmail = email.trim().toLowerCase();
+      // P0: admin emails are reserved — password registration cannot prove
+      // mailbox ownership, so it must never claim an ADMIN_EMAILS address.
+      // The real admin signs in via verified Google/Firebase instead.
+      if (isReservedAdminEmail(cleanEmail)) {
+        return res.status(403).json({
+          error: 'This email is reserved. Please sign in with Google instead.',
+          code: 'ADMIN_EMAIL_RESERVED'
+        });
+      }
       const existing = serverDb.findUserByEmail(cleanEmail);
       if (existing) {
         return res.status(409).json({ error: 'This email already has an account — log in instead.', code: 'EMAIL_EXISTS' });
@@ -449,13 +461,14 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         normalizedPhone = normalized.e164;
       }
 
-      const { hash, salt } = hashPassword(password);
+      const { hash, salt, iterations } = hashPassword(password);
       const newUser: ServerUser = {
         id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
         email: cleanEmail,
         name: name.trim(),
         passwordHash: hash,
         passwordSalt: salt,
+        passwordIterations: iterations,
         phone: normalizedPhone,
         isPhoneVerified: false,
         phoneConsentAt: normalizedPhone ? Date.now() : undefined,
@@ -523,9 +536,33 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
-      const isMatch = verifyPassword(String(password), user.passwordHash, user.passwordSalt);
+      // P0: a password credential on a reserved admin email (e.g. squatted
+      // before this fix) never authenticates as admin. Verified
+      // Google/Firebase sign-in links the account and revokes the password.
+      if (isReservedAdminEmail(user.email) && !isVerifiedAdminUser(user)) {
+        return res.status(403).json({
+          error: 'This email is reserved. Please sign in with Google instead.',
+          code: 'ADMIN_EMAIL_RESERVED'
+        });
+      }
+
+      const isMatch = verifyPassword(
+        String(password),
+        user.passwordHash,
+        user.passwordSalt,
+        user.passwordIterations
+      );
       if (!isMatch) {
         return res.status(401).json({ error: 'Invalid email or password.' });
+      }
+
+      // Transparent PBKDF2 upgrade for legacy-iteration hashes.
+      if (needsPasswordRehash(user.passwordIterations)) {
+        const upgraded = hashPassword(String(password));
+        user.passwordHash = upgraded.hash;
+        user.passwordSalt = upgraded.salt;
+        user.passwordIterations = upgraded.iterations;
+        serverDb.saveUser(user);
       }
 
       const session = serverDb.createSession(

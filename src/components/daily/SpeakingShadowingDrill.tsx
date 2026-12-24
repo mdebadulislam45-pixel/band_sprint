@@ -446,7 +446,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
               type="button"
               data-testid="shadowing-stop-btn"
               onClick={stopRecording}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span className="font-mono tabular-nums">Stop ({elapsedSec}s)</span>
@@ -457,7 +457,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
               data-testid="shadowing-record-btn"
               onClick={startRecording}
               disabled={!canRecord}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5 text-[#F4A62A]" />
               <span>{combinedText || recordedAudioUrl ? 'Re-Record Shadowing' : '1-Tap Record & Check'}</span>
@@ -479,7 +479,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
                   setRecordedAudioUrl(null);
                 }
               }}
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#566664] dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#566664] dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
               aria-label="Reset speaking drill"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -522,7 +522,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
               data-testid="run-pronunciation-audit-btn"
               onClick={handleRunPronunciationAudit}
               disabled={isAuditingPronunciation}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] disabled:opacity-60 text-[#0E1F1E] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] disabled:opacity-60 text-[#0E1F1E] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isAuditingPronunciation ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -722,7 +722,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
               <button
                 type="button"
                 onClick={() => speakBanglaCue(analysis.banglaFeedback)}
-                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 title="বাংলা কোচের ফিডব্যাক শুনুন"
                 aria-label="Listen to Bangla Coach feedback"
               >
@@ -733,7 +733,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
                 type="button"
                 onClick={handleSaveFluencyGap}
                 disabled={savedTrap}
-                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] disabled:opacity-60 text-[#0F4C45] dark:text-[#6EE7B7] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] disabled:opacity-60 text-[#0F4C45] dark:text-[#6EE7B7] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 {savedTrap ? <Check className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
                 <span>{savedTrap ? 'Queued in Daily Sprint' : 'Save to Daily Sprint'}</span>

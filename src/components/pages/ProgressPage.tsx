@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { soundManager } from '../../utils/audioEffects';
 import { UserProfile } from '../../types';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { useExamDate } from '../../services/examDateStore';
 import { PrintablePracticeReportModal } from '../reports/PrintablePracticeReportModal';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
@@ -108,11 +109,23 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const agg = aggregateExamHistory(examHistory);
 
   const normDiagnostic = normalizeCompletedDiagnosticScores(diagnostic);
+  // Same derivation as Home (diagnostic -> profile -> survey): Progress
+  // previously ignored the survey, so a survey-only goal showed 7.5 here
+  // and the survey band on Home.
+  const survey = loadOnboardingSurvey();
   const derivedBands = deriveSkillBands({
     examHistory,
     diagnostic,
-    profileTargetBand: user?.progress?.targetBand
+    profileTargetBand: user?.progress?.targetBand,
+    surveyTargetBand: survey?.targetBand
   });
+  const targetSourceLabel = diagnostic?.targetBand
+    ? 'from your diagnostic'
+    : user?.progress?.targetBand
+      ? 'from your profile'
+      : survey?.targetBand
+        ? 'from your signup survey'
+        : 'default — tap Update to set yours';
   const targetBand = derivedBands.targetBand;
   const overallBand = derivedBands.overallBand;
   const overallSourceLabel =
@@ -202,6 +215,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             <div className="font-mono font-bold text-base text-[#F4A62A] tabular-nums">
               <AnimatedNumber value={targetBand} decimals={1} />
             </div>
+            <div className="text-[10px] text-[#EEF3F1]/65">{targetSourceLabel}</div>
           </div>
 
           <div>

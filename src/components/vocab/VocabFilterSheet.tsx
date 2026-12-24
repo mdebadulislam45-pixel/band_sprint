@@ -70,7 +70,7 @@ export const VocabFilterSheet: React.FC<VocabFilterSheetProps> = ({
                 soundManager.playBeep(600, 0.03);
                 onSelectCategory(c.id);
               }}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
                 isSelected
                   ? 'bg-slate-900 text-white shadow-2xs font-black'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -99,7 +99,7 @@ export const VocabFilterSheet: React.FC<VocabFilterSheetProps> = ({
                   soundManager.playBeep(600, 0.03);
                   onSelectLevel(lvl);
                 }}
-                className={`min-h-[32px] px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition border ${
+                className={`min-h-[44px] px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition border ${
                   isSelected
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -128,7 +128,7 @@ export const VocabFilterSheet: React.FC<VocabFilterSheetProps> = ({
                   soundManager.playBeep(600, 0.03);
                   onSelectTopic(t);
                 }}
-                className={`min-h-[32px] px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition border ${
+                className={`min-h-[44px] px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition border ${
                   isSelected
                     ? 'bg-indigo-900 text-white border-indigo-900'
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'

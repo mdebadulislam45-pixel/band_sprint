@@ -37,7 +37,7 @@ function getGuaranteedDefinition(phrase: VocabCard): string {
   if (phrase.definition && phrase.definition.trim().length > 3 && !phrase.definition.includes('পরিস্থিতি')) {
     return phrase.definition;
   }
-  return `An authentic Band 7.5–9 academic collocation/discourse device used to express sophisticated nuances in ${phrase.topic || 'IELTS Speaking and Writing'}.`;
+  return `A discourse phrase for ${phrase.topic || 'IELTS Speaking and Writing'} — study the example sentence for how it is used.`;
 }
 
 function getGuaranteedIeltsUsage(phrase: VocabCard): string {
@@ -57,19 +57,13 @@ function getGuaranteedIeltsUsage(phrase: VocabCard): string {
   return 'Speaking Part 1, 2 & 3 / Academic Writing: Elevates Lexical Resource and Grammatical Range without awkward hesitation.';
 }
 
-function getGuaranteedCollocations(phrase: VocabCard): string[] {
-  if (phrase.collocations && phrase.collocations.length > 0) {
-    return phrase.collocations;
-  }
-  const words = phrase.item.split(' ').filter((w) => w.length > 3);
-  if (words.length >= 2) {
-    return [
-      `adopt a ${words[words.length - 1]} stance`,
-      `profound ${words[0]} impact`,
-      `consistently ${words.slice(0, 2).join(' ')}`
-    ];
-  }
-  return ['highly recommended in Task 2', 'natural conversational stress', 'examiner-approved collocation'];
+/**
+ * Authored collocations only. Never fabricate collocations from the
+ * phrase's words — invented combinations teach wrong English. When a
+ * phrase has none authored, the section is hidden.
+ */
+function getAuthoredCollocations(phrase: VocabCard): string[] {
+  return (phrase.collocations || []).filter((c) => c && c.trim().length > 0);
 }
 
 function getGuaranteedMistake(phrase: VocabCard): string {
@@ -340,6 +334,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search phrases by English or Bangla (e.g. In my opinion, মুদ্রা, intriguing)"
             placeholder="Search phrases by English or Bangla (e.g. In my opinion, মুদ্রা, intriguing)..."
             className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-[#0F4C45] bg-[#F7F9F8] dark:bg-[#0B1716] text-[#0E1F1E] dark:text-[#EEF3F1]"
           />
@@ -360,7 +355,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                   setSelectedObjective(obj);
                   soundManager.playBeep(600, 0.03);
                 }}
-                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
                   isSelected
                     ? 'bg-[#0F4C45] text-white border-[#0F4C45] shadow-2xs font-black'
                     : 'bg-slate-100 dark:bg-[#0B1716] text-slate-600 dark:text-[#96B0AC] border-slate-200 dark:border-[#1E3330] hover:bg-slate-200 dark:hover:bg-[#162926]'
@@ -386,7 +381,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
             const isExpanded = expandedPhraseId === phrase.id;
             const definition = getGuaranteedDefinition(phrase);
             const ieltsUsage = getGuaranteedIeltsUsage(phrase);
-            const collocations = getGuaranteedCollocations(phrase);
+            const collocations = getAuthoredCollocations(phrase);
             const commonMistakes = getGuaranteedMistake(phrase);
             const upgradeText = getGuaranteedUpgrade(phrase);
 
@@ -432,7 +427,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                       type="button"
                       onClick={(e) => handlePronounce(`${phrase.item}. For example: ${phrase.exampleSentence}`, phrase.id, e)}
                       aria-label="Listen to phrase"
-                      className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
+                      className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
                       title="Listen to British Audio"
                     >
                       <Volume2 className="w-4 h-4" />
@@ -442,7 +437,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                       type="button"
                       onClick={(e) => onCopy(phrase, e)}
                       aria-label="Copy phrase"
-                      className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
+                      className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
                       title="Copy phrase"
                     >
                       {copiedId === phrase.id ? (
@@ -460,7 +455,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                         soundManager.playBeep(640, 0.04);
                       }}
                       aria-label="Inspect phrase modal"
-                      className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
+                      className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
                       title="Open full detailed dialog"
                     >
                       <Maximize2 className="w-4 h-4" />
@@ -469,7 +464,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                     <button
                       type="button"
                       onClick={(e) => onToggleMastery(phrase.id, e)}
-                      className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 border flex items-center gap-1 ${
+                      className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 border flex items-center gap-1 ${
                         phrase.mastered
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold'
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -535,7 +530,8 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                       {definition}
                     </div>
 
-                    {/* Collocations */}
+                    {/* Collocations (authored only; hidden when none) */}
+                    {collocations.length > 0 && (
                     <div className="space-y-1">
                       <span className="text-[10px] font-mono font-bold uppercase text-slate-500 block">
                         Frequent Collocations:
@@ -551,6 +547,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                         ))}
                       </div>
                     </div>
+                    )}
 
                     {/* IELTS Usage */}
                     <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 leading-relaxed">

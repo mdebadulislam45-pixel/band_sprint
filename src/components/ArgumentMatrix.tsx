@@ -125,9 +125,9 @@ export const ArgumentMatrix: React.FC<ArgumentMatrixProps> = ({ onTransferToMock
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-purple-50 border border-purple-200 text-purple-700 text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5" /> Practice Argument Generation Engine
           </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
             Module 8: Task 2 Essay Argument Generator — idea lenses (PESTLE)
-          </h2>
+          </h1>
           <p className="text-xs sm:text-sm text-slate-500">
             Never stare at a blank page. PESTLE means six idea lenses: Political, Economic, Social, Technological, Legal and Environmental.
           </p>

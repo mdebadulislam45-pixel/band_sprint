@@ -558,6 +558,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Search prompt, topic, or question type (e.g. True/False/Not Given, Chart, AI)"
                   placeholder="Search prompt, topic, or question type (e.g. True/False/Not Given, Chart, AI)..."
                   className="w-full min-h-[44px] pl-9 pr-4 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45]"
                 />
@@ -602,7 +603,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                       setSelectedModule(mod);
                       soundManager.playBeep(600, 0.03);
                     }}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition border cursor-pointer ${
+                    className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition border cursor-pointer ${
                       isActive
                         ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                         : 'bg-white dark:bg-[#11201E] text-[#566664] dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
@@ -629,7 +630,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                       setSelectedTopic(top);
                       soundManager.playBeep(620, 0.03);
                     }}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition border cursor-pointer ${
+                    className={`min-h-[44px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition border cursor-pointer ${
                       isActive
                         ? 'bg-[#0E1F1E] dark:bg-[#F4A62A] text-white dark:text-[#0E1F1E] border-[#0E1F1E] dark:border-[#F4A62A]'
                         : 'bg-[#F7F9F8] dark:bg-[#0B1716] text-[#566664] dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
@@ -855,7 +856,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                   <button
                     type="button"
                     onClick={() => setShowModelAnswer((prev) => !prev)}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                   >
                     <Award className="w-3.5 h-3.5 text-[#F4A62A]" />
                     <span>{showModelAnswer ? 'Hide Model Answer' : 'View Model Answer'}</span>
@@ -865,7 +866,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                     type="button"
                     disabled={reportingCuratedId === activeQuestion.id}
                     onClick={() => handleQuickReportCurated(activeQuestion)}
-                    className="min-h-[40px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-[#566664] hover:text-rose-600 hover:border-rose-300 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-[#566664] hover:text-rose-600 hover:border-rose-300 text-xs font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Flag className="w-3.5 h-3.5" />
                     <span>Report</span>
@@ -874,7 +875,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                   <button
                     type="button"
                     onClick={() => setActiveQuestion(null)}
-                    className="min-h-[40px] px-2.5 py-2 rounded-xl text-[#566664] hover:text-[#0E1F1E] cursor-pointer"
+                    className="min-h-[44px] px-2.5 py-2 rounded-xl text-[#566664] hover:text-[#0E1F1E] cursor-pointer"
                     aria-label="Close prompt workspace"
                   >
                     <X className="w-4 h-4" />
@@ -947,7 +948,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                     <button
                       type="button"
                       onClick={() => setAnswerTab('type')}
-                      className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                         answerTab === 'type'
                           ? 'bg-[#0F4C45] text-white'
                           : 'bg-[#F7F9F8] dark:bg-[#0B1716] text-[#566664] dark:text-[#96B0AC]'
@@ -960,7 +961,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                     <button
                       type="button"
                       onClick={() => setAnswerTab('photo')}
-                      className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                         answerTab === 'photo'
                           ? 'bg-[#0F4C45] text-white'
                           : 'bg-[#F7F9F8] dark:bg-[#0B1716] text-[#566664] dark:text-[#96B0AC]'
@@ -1074,7 +1075,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                       <button
                         type="button"
                         onClick={handlePlayModelAudio}
-                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                       >
                         {isPlayingModelAudio ? (
                           <VolumeX className="w-3.5 h-3.5 text-[#F4A62A]" />
@@ -1086,7 +1087,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                       <button
                         type="button"
                         onClick={handleCopyModel}
-                        className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white transition cursor-pointer"
+                        className="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white transition cursor-pointer"
                         title="Copy model answer"
                       >
                         {copiedModel ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
@@ -1343,7 +1344,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
               <button
                 type="button"
                 onClick={() => setActiveViewTab('bank')}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white font-bold text-xs cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white font-bold text-xs cursor-pointer"
               >
                 Browse Question Bank
               </button>

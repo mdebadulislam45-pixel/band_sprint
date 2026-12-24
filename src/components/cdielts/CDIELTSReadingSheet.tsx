@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Flag } from 'lucide-react';
 import type { QuestionItem } from '../../data/mockExams';
 import type { ColorScheme, ZoomLevel } from './CDIELTSExamMode';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 
 interface CDIELTSReadingSheetProps {
   readingPart: 1 | 2 | 3;
@@ -539,13 +540,15 @@ export const CDIELTSReadingSheet: React.FC<CDIELTSReadingSheetProps> = ({
                                   : 'pl-9 space-y-1.5'
                               }
                             >
-                              {question.options.map((opt) => {
-                                const parsed = parseReadingOption(opt);
+                              {shuffleOptionsWithKeys(question.options, String(question.id)).map((shuffled) => {
+                                const opt = shuffled.original;
+                                const parsed = parseReadingOption(shuffled.display);
+                                const originalParsed = parseReadingOption(opt);
                                 const storedAns = (userAnswers[question.id] || '').trim();
                                 const isSelected =
                                   storedAns === opt ||
-                                  (parsed.badge.length > 0 &&
-                                    storedAns.toLowerCase() === parsed.badge.toLowerCase());
+                                  (originalParsed.badge.length > 0 &&
+                                    storedAns.toLowerCase() === originalParsed.badge.toLowerCase());
 
                                 return (
                                   <label

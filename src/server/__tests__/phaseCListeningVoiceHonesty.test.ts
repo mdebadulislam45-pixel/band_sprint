@@ -64,12 +64,13 @@ describe('Phase C4 / Prompt 11 — Listening voice honesty + audio caching', () 
     assert.match(svc, /activeVoiceId: confirmedTelemetry\.isConfirmed/);
   });
 
-  it('degraded audio is memory-cached short-TTL only, never disk-canonical', () => {
+  it('non-primary audio is memory-cached short-TTL only, never disk-canonical', () => {
     const server = read('server.ts');
-    assert.match(server, /DEGRADED_AUDIO_CACHE_TTL_MS = 10 \* 60 \* 1000/);
-    assert.match(server, /degradedWithinTtl/);
+    assert.match(server, /NON_PRIMARY_AUDIO_CACHE_TTL_MS/);
+    assert.match(server, /isNonPrimaryCacheEntryFresh\(hit\.providerUsed, hit\.storedAt\)/);
+    assert.match(server, /Only Gemini-primary audio enters the canonical disk cache/);
     const routes = read('src/server/routes/ttsRoutes.ts');
-    assert.match(routes, /DEGRADED_DIALOGUE_CACHE_TTL_MS = 10 \* 60 \* 1000/);
-    assert.match(routes, /degradedWithinTtl/);
+    assert.match(routes, /NON_PRIMARY_DIALOGUE_CACHE_TTL_MS = NON_PRIMARY_AUDIO_CACHE_TTL_MS/);
+    assert.match(routes, /isNonPrimaryCacheEntryFresh/);
   });
 });

@@ -142,7 +142,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
       <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white p-6 sm:p-7 rounded-2xl shadow-md border border-blue-800/40">
         <div className="flex flex-wrap items-center gap-2 mb-2 text-xs font-mono">
           <span className="text-blue-300 font-bold uppercase tracking-wider">
-            STARTER SET — MORE PAIRINGS IN VOCABULARY
+            {ACADEMIC_COLLOCATIONS.length} PAIRINGS IN THIS LAB
           </span>
           <span className="text-white/40">·</span>
           <span className="text-blue-200">
@@ -150,10 +150,10 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
           </span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
-          Academic Collocations — Starter Set
+          Academic Collocations ({ACADEMIC_COLLOCATIONS.length})
         </h1>
         <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
-          Examiners reward natural word pairings (e.g. <em>"pose a threat"</em> instead of <em>"make a danger"</em>). This lab has {ACADEMIC_COLLOCATIONS.length} authored pairings. More collocations live on each Vocabulary card.
+          Examiners reward natural word pairings (e.g. <em>"pose a threat"</em> instead of <em>"make a danger"</em>). This lab's {ACADEMIC_COLLOCATIONS.length} pairings are counted once, here; extra collocations on Vocabulary cards are separate examples, not added to this count.
         </p>
       </div>
 
@@ -184,6 +184,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search collocation or meaning (e.g. pose a threat, stark contrast, deeply ingrained)"
               placeholder="Search collocation or meaning (e.g. pose a threat, stark contrast, deeply ingrained)..."
               className="w-full min-h-[44px] pl-9 pr-9 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -213,7 +214,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
                       setSelectedType(type);
                       soundManager.playBeep(600, 0.04);
                     }}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
+                    className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
                       isActive
                         ? 'bg-blue-700 text-white border-blue-700 shadow-2xs'
                         : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
@@ -239,7 +240,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
             <div className="rounded-2xl border border-dashed border-[#D3DDDA] dark:border-[#1E3330] p-8 text-center space-y-2">
               <h3 className="text-sm font-bold text-slate-800 dark:text-[#EEF3F1]">No collocations match</h3>
               <p className="text-xs text-slate-500">Try a different search or type filter — this lab has {ACADEMIC_COLLOCATIONS.length} pairings in total.</p>
-              <button type="button" onClick={() => { setSearchQuery(''); setSelectedType('All'); setSelectedTopic('All'); }} className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold cursor-pointer">Clear filters</button>
+              <button type="button" onClick={() => { setSearchQuery(''); setSelectedType('All'); setSelectedTopic('All'); }} className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold cursor-pointer">Clear filters</button>
             </div>
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -287,7 +288,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
                 <div className="pt-3 border-t border-slate-100 dark:border-[#1E3330] flex items-center justify-between">
                   <button
                     onClick={() => handlePlayVoice(item)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#0B1716] hover:bg-blue-100 dark:hover:bg-[#162926] text-slate-700 dark:text-[#EEF3F1] hover:text-blue-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#0B1716] hover:bg-blue-100 dark:hover:bg-[#162926] text-slate-700 dark:text-[#EEF3F1] hover:text-blue-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                   >
                     {playingId === item.id ? (
                       <VolumeX className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
@@ -299,7 +300,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
 
                   <button
                     onClick={() => handleCopy(item.phrase, item.id)}
-                    className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-slate-100 dark:bg-[#0B1716] hover:bg-slate-200 dark:hover:bg-[#162926] text-slate-700 dark:text-[#EEF3F1] transition flex items-center justify-center cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] p-2 rounded-xl bg-slate-100 dark:bg-[#0B1716] hover:bg-slate-200 dark:hover:bg-[#162926] text-slate-700 dark:text-[#EEF3F1] transition flex items-center justify-center cursor-pointer"
                     title="Copy collocation"
                   >
                     {copiedId === item.id ? (

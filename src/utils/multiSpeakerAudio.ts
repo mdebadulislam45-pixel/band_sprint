@@ -342,8 +342,8 @@ export class MultiSpeakerAudioPlayer {
   private fetchAborts = new Set<AbortController>();
   private turnBlobCache = new Map<
     string,
-    { url: string; storedAt: number; degraded: boolean }
-  >(); // cacheKey -> blob object URL (TTL; degraded expires fast)
+    { url: string; storedAt: number; shortTtl: boolean }
+  >(); // cacheKey -> blob object URL (TTL; non-primary expires fast)
   // Voice telemetry read from the exact response that produced each blob, so
   // the displayed label describes the audio that actually plays.
   private turnTelemetryCache = new Map<string, AudioVoiceTelemetry>();
@@ -476,7 +476,7 @@ export class MultiSpeakerAudioPlayer {
   private getCachedTurnBlob(cacheKey: string): string | null {
     const entry = this.turnBlobCache.get(cacheKey);
     if (!entry) return null;
-    if (!isTtsCacheEntryFresh(entry.storedAt, entry.degraded)) {
+    if (!isTtsCacheEntryFresh(entry.storedAt, entry.shortTtl)) {
       try { URL.revokeObjectURL(entry.url); } catch {}
       this.turnBlobCache.delete(cacheKey);
       this.turnTelemetryCache.delete(cacheKey);
@@ -519,7 +519,7 @@ export class MultiSpeakerAudioPlayer {
         this.turnBlobCache.set(cacheKey, {
           url: blobUrl,
           storedAt: Date.now(),
-          degraded: result.degraded
+          shortTtl: result.nonPrimary
         });
         this.turnTelemetryCache.set(cacheKey, telemetry);
         return blobUrl;

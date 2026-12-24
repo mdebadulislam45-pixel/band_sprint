@@ -126,7 +126,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
           <span>Back</span>
         </button>
 
-        {/* Clean 2-Tab Switcher: Interactive Shadowing vs Band 9 Model Audio Vault */}
+        {/* Clean 2-Tab Switcher: Interactive Shadowing vs Model Audio Vault (Band 9 target) */}
         <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330]">
           <button
             type="button"
@@ -136,7 +136,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
               setActiveWorkspace('studio');
               soundManager.playBeep(600, 0.03);
             }}
-            className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-4 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeWorkspace === 'studio'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-white'
@@ -152,14 +152,14 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
               setActiveWorkspace('vault');
               soundManager.playBeep(640, 0.03);
             }}
-            className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-4 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeWorkspace === 'vault'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-white'
             }`}
           >
             <BookOpen className="w-4 h-4" />
-            <span>Band 9 Model Audio Vault</span>
+            <span>Model Audio Vault (Band 9 target)</span>
           </button>
         </div>
       </div>
@@ -174,10 +174,10 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
               NATIVE BRITISH FLUENCY &amp; CADENCE · PARTS 1, 2 &amp; 3
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              IELTS Speaking Band 9 Audio Vault
+              IELTS Speaking Model Audio Vault (Band 9 target)
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/85 max-w-2xl leading-relaxed">
-              Listen to full Band 9 candidate answers with natural discourse markers and academic collocations — or send any answer straight into the interactive Shadowing Studio.
+              Listen to full model candidate answers written to a Band 9 target (not examiner-verified) with natural discourse markers and academic collocations — or send any answer straight into the interactive Shadowing Studio.
             </p>
           </div>
 
@@ -193,7 +193,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
                     setSelectedPart(part);
                     soundManager.playBeep(600, 0.04);
                   }}
-                  className={`min-h-[42px] px-4 py-2 rounded-lg text-xs font-bold transition-colors border cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold transition-colors border cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                       : 'bg-white dark:bg-[#11201E] text-[#354745] dark:text-[#C5D6D3] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
@@ -242,7 +242,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
                       <button
                         type="button"
                         onClick={() => handlePlayVoice(item)}
-                        className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
                           isPlaying
                             ? 'bg-[#F4A62A] text-[#0E1F1E]'
                             : 'bg-[#0F4C45] hover:bg-[#145E55] text-white'
@@ -257,7 +257,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
                         ) : (
                           <>
                             <Volume2 className="w-4 h-4" />
-                            <span>Play Band 9 Audio</span>
+                            <span>Play Model Audio</span>
                           </>
                         )}
                       </button>
@@ -265,7 +265,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
                       <button
                         type="button"
                         onClick={() => handleShadowExcerpt(item)}
-                        className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#FEF6E6] dark:bg-[#231D10] hover:bg-[#F4A62A] text-[#9A5B06] dark:text-[#F4A62A] hover:text-[#0E1F1E] border border-[#F4A62A]/50 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#FEF6E6] dark:bg-[#231D10] hover:bg-[#F4A62A] text-[#9A5B06] dark:text-[#F4A62A] hover:text-[#0E1F1E] border border-[#F4A62A]/50 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         title="Send the opening sentences directly into the Shadowing Studio"
                       >
                         <Headphones className="w-3.5 h-3.5" />
@@ -276,7 +276,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
                       <button
                         type="button"
                         onClick={() => handleCopy(item.modelAnswerTranscript, item.id)}
-                        className="min-h-[40px] min-w-[40px] p-2 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#DFE8E5] dark:hover:bg-[#182D2A] border border-[#D3DDDA] dark:border-[#1E3330] text-[#354745] dark:text-[#C5D6D3] transition-colors flex items-center justify-center cursor-pointer"
+                        className="min-h-[44px] min-w-[44px] p-2 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#DFE8E5] dark:hover:bg-[#182D2A] border border-[#D3DDDA] dark:border-[#1E3330] text-[#354745] dark:text-[#C5D6D3] transition-colors flex items-center justify-center cursor-pointer"
                         title="Copy transcript"
                       >
                         {copiedId === item.id ? (
@@ -317,7 +317,7 @@ export const SpeakingVaultPage: React.FC<SpeakingVaultPageProps> = ({ onBack, on
                   {/* High-Band Lexical Highlights */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     <span className="text-[10px] font-mono text-[#566664] dark:text-[#96B0AC] uppercase font-bold mr-1">
-                      Band 9 Collocations:
+                      Model-answer collocations:
                     </span>
                     {item.highBandPhrases.map((p, idx) => (
                       <span

@@ -782,7 +782,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
               setShowBanglaHelp(!showBanglaHelp);
               onShowToast(showBanglaHelp ? 'English-only interface active' : 'Bangla hints & translations enabled!');
             }}
-            className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
               showBanglaHelp
                 ? 'bg-amber-100 dark:bg-amber-950 border-amber-300 text-amber-900 dark:text-amber-200 shadow-2xs'
                 : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -800,7 +800,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                 stopSpeech();
                 setActiveView('overview');
               }}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>All AI Tools</span>
@@ -1021,7 +1021,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setCategoryFilter('all')}
-                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer ${
                   categoryFilter === 'all'
                     ? 'bg-[#0F4C45] text-white'
                     : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
@@ -1032,7 +1032,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setCategoryFilter('exam')}
-                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer ${
                   categoryFilter === 'exam'
                     ? 'bg-[#0F4C45] text-white'
                     : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
@@ -1043,7 +1043,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setCategoryFilter('english')}
-                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer ${
                   categoryFilter === 'english'
                     ? 'bg-[#0F4C45] text-white'
                     : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
@@ -1054,7 +1054,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setCategoryFilter('coaching')}
-                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer ${
                   categoryFilter === 'coaching'
                     ? 'bg-[#0F4C45] text-white'
                     : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E]'
@@ -1070,8 +1070,9 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search AI Studio tools"
                 placeholder="Search AI Studio tools..."
-                className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] text-xs text-[#0E1F1E] dark:text-[#EEF3F1] placeholder:text-[#566664] focus:outline-none focus:border-[#0F4C45]"
+                className="w-full min-h-[44px] pl-9 pr-3 py-1.5 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] text-xs text-[#0E1F1E] dark:text-[#EEF3F1] placeholder:text-[#566664] focus:outline-none focus:border-[#0F4C45]"
               />
             </div>
           </div>
@@ -1308,7 +1309,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                   <button
                     type="button"
                     onClick={handleNextSpeakingPrompt}
-                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer"
+                    className="min-h-[44px] px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer"
                   >
                     Try Again
                   </button>
@@ -1353,7 +1354,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                       <button
                         type="button"
                         onClick={handleNextSpeakingPrompt}
-                        className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 flex items-center gap-1 cursor-pointer shrink-0"
+                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Try Another Prompt</span>
@@ -1678,7 +1679,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                       {(writingResult.modelAnswerBand9 || writingResult.betterAnswerBand8) && (
                         <div className="p-3.5 rounded-xl bg-white dark:bg-[#101B32] border border-purple-200 space-y-2">
                           <span className="text-xs font-bold text-purple-700 dark:text-purple-400 font-mono block">
-                            Band 9.0 Exemplar Model Response:
+                            AI Model Response (Band 9 target, not examiner-verified):
                           </span>
                           <p className="text-xs font-serif text-slate-800 dark:text-slate-200 leading-relaxed max-h-56 overflow-y-auto whitespace-pre-line">
                             {writingResult.modelAnswerBand9 || writingResult.betterAnswerBand8}
@@ -1964,7 +1965,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                           type="button"
                           onClick={() => handleSaveWordToDeck(item, idx)}
                           disabled={item.saved}
-                          className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
+                          className={`min-h-[44px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
                             item.saved
                               ? 'bg-emerald-100 text-emerald-800'
                               : 'bg-indigo-600 hover:bg-indigo-700 text-white'
@@ -2159,7 +2160,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                   type="button"
                   onClick={() => setShadowItemIndex((i) => Math.max(0, i - 1))}
                   disabled={shadowItemIndex === 0}
-                  className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
                 >
                   Prev
                 </button>
@@ -2170,7 +2171,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                   type="button"
                   onClick={() => setShadowItemIndex((i) => Math.min(SHADOWING_ITEMS.length - 1, i + 1))}
                   disabled={shadowItemIndex === SHADOWING_ITEMS.length - 1}
-                  className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
                 >
                   Next
                 </button>

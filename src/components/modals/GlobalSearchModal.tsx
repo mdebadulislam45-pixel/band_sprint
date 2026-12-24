@@ -24,6 +24,7 @@ import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { useTheme } from '../../context/ThemeContext';
 import { getMistakes } from '../../utils/vaultStorage';
+import { ALL_ROUTES } from '../../router/useAppRouter';
 
 let cachedCombinedVocab: VocabCard[] | null = null;
 
@@ -197,7 +198,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     },
     {
       id: 'cmd_modelanswers',
-      title: 'Band 9 Model Answers',
+      title: 'Model Answers (Band 9 target)',
       sub: 'Official examiner samples for Task 1 and Task 2',
       icon: BookOpen,
       action: () => {
@@ -219,8 +220,27 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     }
   ];
 
+  // Every real route is searchable — coverage comes from the router's
+  // own map, so a new page can never be missing from search again.
+  const coveredPaths = new Set([
+    '/practice/listening', '/learn/coaches', '/progress/community',
+    '/profile/settings', '/practice/reading', '/practice/speaking',
+    '/practice/writing', '/learn/shadowing', '/learn/model-answers',
+    '/learn/study-plan', '/home'
+  ]);
+  const routeCommands = ALL_ROUTES.filter((r) => !coveredPaths.has(r.path)).map((r) => ({
+    id: `route_${r.path}`,
+    title: r.title,
+    sub: `${r.hub.charAt(0).toUpperCase()}${r.hub.slice(1)} · ${r.path}`,
+    icon: BookOpen,
+    action: () => { onNavigate(r.path); onClose(); },
+    category: r.hub.charAt(0).toUpperCase() + r.hub.slice(1),
+    badge: undefined as string | undefined
+  }));
+  const allCommands = [...quickCommands, ...routeCommands];
+
   // Filter commands
-  const filteredCommands = quickCommands.filter(
+  const filteredCommands = (q ? allCommands : quickCommands).filter(
     (c) =>
       !q ||
       c.title.toLowerCase().includes(q) ||
@@ -274,15 +294,28 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 pt-16 sm:pt-24 overflow-y-auto animate-fade-in select-none"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search BandSprint"
         onClick={(e) => e.stopPropagation()}
         className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-4 sm:p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 animate-fade-in text-slate-900 dark:text-slate-100"
       >
         {/* Search Input Bar */}
         <div className="relative">
           <Search className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
+          <label htmlFor="global-search-input" className="sr-only">
+            Search pages, tools and vocabulary
+          </label>
           <input
+            id="global-search-input"
+            aria-label="Search pages, tools and vocabulary"
             ref={inputRef}
-            type="text"
+            type="search"
+            role="combobox"
+            aria-expanded={allItemsCount > 0}
+            aria-controls="global-search-results"
+            aria-activedescendant={allItemsCount > 0 ? `global-search-option-${selectedIndex}` : undefined}
+            autoComplete="off"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -297,8 +330,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               ESC
             </kbd>
             <button
+              type="button"
               onClick={onClose}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              aria-label="Close search"
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -306,7 +341,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
 
         {/* Results Container */}
-        <div className="max-h-[60vh] overflow-y-auto space-y-4 pr-1">
+        <div id="global-search-results" role="listbox" aria-label="Search results" className="max-h-[60vh] overflow-y-auto space-y-4 pr-1">
           {/* Quick Action Commands */}
           {filteredCommands.length > 0 && (
             <div className="space-y-1">
@@ -323,6 +358,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                   return (
                     <button
                       key={cmd.id}
+                      id={`global-search-option-${idx}`}
+                      role="option"
+                      aria-selected={isSelected}
                       onClick={() => {
                         soundManager.playBeep(600, 0.04);
                         cmd.action();
@@ -389,6 +427,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                   return (
                     <button
                       key={item.id}
+                      id={`global-search-option-${globalIdx}`}
+                      role="option"
+                      aria-selected={isSelected}
                       onClick={() => {
                         soundManager.playBeep(600, 0.04);
                         if (item.category === 'phrase') onNavigate('phrases');

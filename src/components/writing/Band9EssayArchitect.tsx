@@ -1293,7 +1293,7 @@ export const Band9EssayArchitect: React.FC = () => {
                 {aiEvalStatus === 'evaluated' && aiModelAnswerBand9 && (
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#134E41] dark:text-emerald-300">
-                      Band 9.0 Exemplar Model Response
+                      AI Model Response (Band 9 target, not examiner-verified)
                     </div>
                     <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-[11px] font-serif leading-relaxed text-slate-800 dark:text-slate-200 max-h-48 overflow-y-auto whitespace-pre-line">
                       {aiModelAnswerBand9}

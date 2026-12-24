@@ -18,7 +18,8 @@ import { soundManager } from '../../utils/audioEffects';
 interface VocabSprintHeaderProps {
   todayCompleted: number;
   todayTarget: number;
-  reviewDueCount: number;
+  notMasteredCount: number;
+  reviewSessionCount: number;
   masteredCount: number;
   totalCards: number;
   streakDays?: number;
@@ -32,7 +33,8 @@ interface VocabSprintHeaderProps {
 export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
   todayCompleted,
   todayTarget = 10,
-  reviewDueCount = 0,
+  notMasteredCount = 0,
+  reviewSessionCount = 0,
   masteredCount = 0,
   totalCards = 100,
   streakDays = 0,
@@ -102,23 +104,23 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
                 soundManager.playBeep(620, 0.06);
                 onSelectTab('quiz');
               }}
-              className="min-h-[42px] w-full px-4 py-2.5 rounded-2xl bg-indigo-500/30 hover:bg-indigo-500/40 text-white font-bold text-xs border border-indigo-400/40 transition active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] w-full px-4 py-2.5 rounded-2xl bg-indigo-500/30 hover:bg-indigo-500/40 text-white font-bold text-xs border border-indigo-400/40 transition active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Award className="w-3.5 h-3.5 text-amber-300" />
               <span>C1/C2 Flashcard Quiz</span>
             </button>
 
-            {reviewDueCount > 0 && (
+            {notMasteredCount > 0 && (
               <button
                 type="button"
                 onClick={() => {
                   soundManager.playBeep(550, 0.05);
                   onStartReview();
                 }}
-                className="min-h-[42px] w-full px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 transition active:scale-95 flex items-center justify-center gap-1.5"
+                className="min-h-[44px] w-full px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 transition active:scale-95 flex items-center justify-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
-                <span>Review not-mastered ({reviewDueCount.toLocaleString()})</span>
+                <span>Review {reviewSessionCount} not-mastered cards</span>
               </button>
             )}
           </div>
@@ -147,9 +149,9 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
           </div>
 
           <div className="space-y-0.5">
-            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Review Queue</div>
+            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Not mastered yet</div>
             <div className="text-sm font-black text-amber-300 font-mono">
-              {reviewDueCount.toLocaleString()} not mastered yet
+              {notMasteredCount.toLocaleString()} cards · no due dates, review any time
             </div>
           </div>
 
@@ -172,7 +174,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
           { id: 'quiz' as const, label: 'C1/C2 Quiz', icon: Award, badge: 'C1/C2' },
           { id: 'idioms' as const, label: 'Idioms', icon: Lightbulb, badge: 'Speaking' },
           { id: 'phrases' as const, label: 'Phrase bank', icon: Sparkles, badge: 'Vocabulary' },
-          { id: 'review' as const, label: 'Review & Mastery', icon: RotateCcw, badge: reviewDueCount > 0 ? `${reviewDueCount}` : undefined }
+          { id: 'review' as const, label: 'Review & Mastery', icon: RotateCcw, badge: reviewSessionCount > 0 ? `${reviewSessionCount}/session` : undefined }
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -184,7 +186,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
                 soundManager.playBeep(600, 0.04);
                 onSelectTab(tab.id);
               }}
-              className={`min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 flex-1 justify-center ${
+              className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 flex-1 justify-center ${
                 isActive
                   ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80 font-black'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
@@ -201,7 +203,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
                   className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono shrink-0 ${
                     isActive
                       ? 'bg-indigo-100 text-indigo-800 font-bold'
-                      : tab.id === 'review' && reviewDueCount > 0
+                      : tab.id === 'review' && reviewSessionCount > 0
                       ? 'bg-amber-100 text-amber-800 font-bold'
                       : 'bg-slate-200 text-slate-600'
                   }`}

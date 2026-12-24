@@ -114,7 +114,7 @@ export const SentenceDictationReplayPanel: React.FC<SentenceDictationReplayPanel
           <button
             type="button"
             onClick={() => speakBritish(item.sentence, { rate: 0.92 })}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Volume2 className="w-4 h-4 text-[#F4A62A]" />
             <span>Play Sentence (1.0x)</span>
@@ -122,7 +122,7 @@ export const SentenceDictationReplayPanel: React.FC<SentenceDictationReplayPanel
           <button
             type="button"
             onClick={() => speakBritish(item.sentence, { rate: 0.7 })}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0E1F1E] dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0E1F1E] dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5 text-[#F4A62A]" />
             <span>Slow Replay (0.7x)</span>

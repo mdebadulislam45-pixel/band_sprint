@@ -8,8 +8,9 @@
  * - HTTP 401 is a typed error: callers surface a sign-in prompt and use
  *   the labelled device-voice fallback. They must not retry the same
  *   request (double quota / prompt spam); the prompt itself is deduped.
- * - Degraded fallback audio is identified from response headers so
- *   caches can exclude it or expire it quickly.
+ * - Non-primary audio (Edge/community/Translate fallback, Gemini is
+ *   primary) is identified from response headers so caches expire it
+ *   quickly and never persist it as the canonical voice.
  */
 
 export interface TtsSynthesisRequest {
@@ -27,7 +28,10 @@ export interface TtsSynthesisRequest {
 export interface TtsSynthesisResult {
   blob: Blob;
   headers: Headers;
+  /** Degraded Translate fallback only (label semantics). */
   degraded: boolean;
+  /** Any non-primary provider (cache semantics: short TTL, never persisted). */
+  nonPrimary: boolean;
   provider?: string;
   fallbackStatus?: string;
   actualVoice?: string;
@@ -92,22 +96,45 @@ export function isDegradedTtsTelemetry(telemetry?: {
 }
 
 /**
- * In-memory cache TTLs. Degraded audio expires quickly so the preferred
- * voice can recover; normal audio is session-scoped, never permanent.
+ * Non-primary = served by anything other than the Gemini primary
+ * (Edge fallback, sibling voice, community studio, degraded Translate).
+ * Unknown provider is treated as non-primary: unproven audio must not
+ * become canonical cache.
+ */
+export function isNonPrimaryTtsHeaders(headers: {
+  get(name: string): string | null;
+}): boolean {
+  return headers.get('x-audio-provider') !== 'gemini-neural-tts';
+}
+
+export function isNonPrimaryTtsTelemetry(telemetry?: {
+  provider?: string;
+  fallbackStatus?: string;
+} | null): boolean {
+  if (!telemetry) return true;
+  return telemetry.provider !== 'gemini-neural-tts';
+}
+
+/**
+ * In-memory cache TTLs. Non-primary audio (any fallback provider, not
+ * only degraded Translate) expires quickly so the Gemini primary voice
+ * can recover; primary audio is session-scoped, never permanent.
+ * The boolean is "short-TTL" (degraded OR non-primary).
  */
 export const TTS_DEGRADED_CACHE_TTL_MS = 10 * 60 * 1000;
+export const TTS_NON_PRIMARY_CACHE_TTL_MS = TTS_DEGRADED_CACHE_TTL_MS;
 export const TTS_AUDIO_CACHE_TTL_MS = 60 * 60 * 1000;
 
-export function ttsCacheTtlMs(degraded: boolean): number {
-  return degraded ? TTS_DEGRADED_CACHE_TTL_MS : TTS_AUDIO_CACHE_TTL_MS;
+export function ttsCacheTtlMs(shortTtl: boolean): number {
+  return shortTtl ? TTS_NON_PRIMARY_CACHE_TTL_MS : TTS_AUDIO_CACHE_TTL_MS;
 }
 
 export function isTtsCacheEntryFresh(
   storedAt: number,
-  degraded: boolean,
+  shortTtl: boolean,
   now: number = Date.now()
 ): boolean {
-  return now - storedAt < ttsCacheTtlMs(degraded);
+  return now - storedAt < ttsCacheTtlMs(shortTtl);
 }
 
 /**
@@ -151,26 +178,31 @@ export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
 }
 
 /** THE offline audio Cache Storage name — every writer/reader must use it. */
-export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v3';
+// v4: v3 entries carry no provider stamp, so Edge-fallback clips cached
+// during a Gemini outage are indistinguishable from primary audio.
+export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v4';
 export const LEGACY_OFFLINE_AUDIO_CACHE_NAMES = [
+  'bandsprint-audio-pack-v3',
   'bandsprint-audio-pack-v2',
   'bandsprint-audio-pack-v1',
   'bandsprint-offline-study-audio-v2',
 ] as const;
 export const OFFLINE_AUDIO_CACHED_AT_HEADER = 'x-bandsprint-cached-at';
+export const OFFLINE_AUDIO_PROVIDER_HEADER = 'x-audio-provider';
 export const OFFLINE_AUDIO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MIN_READABLE_AUDIO_CLIP_BYTES = 256;
 
 /**
- * A cached clip counts only when present, fresh, non-degraded and
- * actually readable as audio bytes — a key alone proves nothing.
+ * A cached clip counts only when present, fresh, stamped as Gemini
+ * primary (non-primary audio is never persisted) and actually readable
+ * as audio bytes — a key alone proves nothing.
  */
 export async function isReadableCachedAudioClip(
   response: Response | undefined | null,
   now: number = Date.now()
 ): Promise<boolean> {
   if (!response) return false;
-  if (isDegradedTtsHeaders(response.headers)) return false;
+  if (isNonPrimaryTtsHeaders(response.headers)) return false;
   const cachedAt = Number(response.headers.get(OFFLINE_AUDIO_CACHED_AT_HEADER) || 0);
   if (!cachedAt || now - cachedAt > OFFLINE_AUDIO_TTL_MS) return false;
   try {
@@ -223,6 +255,41 @@ export interface FetchTtsOptions {
   fetchImpl?: typeof fetch;
   /** Absolute origin for Node/tests; defaults to same-origin relative. */
   origin?: string;
+  /** Test hook: skip the 401 session-recovery retry. */
+  disableAuthRecovery?: boolean;
+  /** Test hook: injected session recovery (returns true if server session restored). */
+  recoverSession?: () => Promise<boolean>;
+  /** Test hook: injected Bearer token provider. */
+  getBearerToken?: () => string | null | Promise<string | null>;
+}
+
+/**
+ * Signed-in UI state can outlive the server session (Render restart /
+ * redeploy wipes the session store; the app keeps the local profile so
+ * progress is never lost). A TTS 401 therefore does NOT prove the user
+ * is signed out: first restore the server session (Firebase bridge /
+ * cookie check, generous timeout for cold starts), then retry once.
+ * Only a 401 after failed recovery is a real sign-in prompt.
+ */
+async function recoverServerSession(): Promise<boolean> {
+  try {
+    const auth = await import('./authService');
+    const res = await auth.validateCurrentServerSession({ bridgeTimeoutMs: 30_000 });
+    return Boolean(res.serverAuthenticated);
+  } catch {
+    return false;
+  }
+}
+
+async function currentBearerToken(options: FetchTtsOptions): Promise<string | null> {
+  try {
+    if (options.getBearerToken) return await options.getBearerToken();
+    if (typeof window === 'undefined') return null;
+    const auth = await import('./authService');
+    return auth.getStoredSessionToken();
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -239,30 +306,36 @@ export async function fetchTtsAudio(
     throw new TtsHttpError(0, 'Audio synthesis is unavailable in this browser.');
   }
   const timeoutMs = options.timeoutMs ?? estimateSynthesisTimeoutMs(request.text);
-  const controller = new AbortController();
   let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    try {
-      controller.abort();
-    } catch {}
-  }, timeoutMs);
-  const onExternalAbort = () => {
-    try {
-      controller.abort();
-    } catch {}
-  };
+  let activeController: AbortController | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const onExternalAbort = () => { try { activeController?.abort(); } catch {} };
   if (options.signal) {
     if (options.signal.aborted) onExternalAbort();
     else options.signal.addEventListener('abort', onExternalAbort, { once: true });
   }
+  // Fresh controller + timer per attempt: session recovery may take
+  // longer than a short clip's synthesis timeout (cold start), and the
+  // retry must not inherit an aborted signal.
+  const beginAttempt = (): AbortSignal => {
+    if (timer) clearTimeout(timer);
+    timedOut = false;
+    activeController = new AbortController();
+    if (options.signal?.aborted) activeController.abort();
+    timer = setTimeout(() => { timedOut = true; try { activeController?.abort(); } catch {} }, timeoutMs);
+    return activeController.signal;
+  };
 
-  try {
+  const attempt = async (): Promise<Response> => {
     const url = options.origin ? `${options.origin}/api/tts` : '/api/tts';
-    const res = await fetchImpl(url, {
+    const bearer = await currentBearerToken(options);
+    return fetchImpl(url, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {})
+      },
       body: JSON.stringify({
         text: request.text,
         speakerId: request.speakerId,
@@ -274,8 +347,20 @@ export async function fetchTtsAudio(
         contentVersion: request.contentVersion,
         deliveryProfile: request.deliveryProfile
       }),
-      signal: controller.signal
+      signal: beginAttempt()
     });
+  };
+
+  try {
+    let res = await attempt();
+    if (res.status === 401 && !options.disableAuthRecovery && (options.recoverSession || !options.fetchImpl)) {
+      const recovered = options.recoverSession
+        ? await options.recoverSession().catch(() => false)
+        : typeof window !== 'undefined'
+          ? await recoverServerSession()
+          : false;
+      if (recovered) res = await attempt();
+    }
 
     if (res.status === 401) {
       let message: string | undefined;
@@ -301,6 +386,7 @@ export async function fetchTtsAudio(
       blob,
       headers: res.headers,
       degraded: isDegradedTtsHeaders(res.headers),
+      nonPrimary: isNonPrimaryTtsHeaders(res.headers),
       provider: res.headers.get('x-audio-provider') || undefined,
       fallbackStatus: res.headers.get('x-fallback-status') || undefined,
       actualVoice: res.headers.get('x-actual-voice') || undefined
@@ -309,7 +395,7 @@ export async function fetchTtsAudio(
     if (timedOut) throw new TtsSynthesisTimeoutError(timeoutMs);
     throw err;
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
     if (options.signal) {
       try {
         options.signal.removeEventListener('abort', onExternalAbort);

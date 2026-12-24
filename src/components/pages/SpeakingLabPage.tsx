@@ -720,7 +720,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
           <button
             type="button"
             onClick={() => setShowPracticeLabs(false)}
-            className="min-h-[40px] px-3 py-1.5 rounded-md bg-[#0F4C45] hover:bg-[#145E55] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            className="min-h-[44px] px-3 py-1.5 rounded-md bg-[#0F4C45] hover:bg-[#145E55] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>CD-IELTS Speaking Exam</span>
@@ -728,7 +728,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[40px] min-w-[40px] px-3 py-1.5 rounded-md bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-md bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <span className="hidden sm:inline">Practice</span>
             <span className="sm:hidden">Exit</span>
@@ -742,7 +742,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
               setActiveTab('interview');
               soundManager.playBeep(600, 0.04);
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
               activeTab === 'interview'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-[#EEF3F1]'
@@ -758,7 +758,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
               setActiveTab('stress_test');
               soundManager.playBeep(640, 0.04);
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
               activeTab === 'stress_test'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-[#EEF3F1]'
@@ -774,7 +774,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
               setActiveTab('avatar_partner');
               soundManager.playBeep(620, 0.04);
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
               activeTab === 'avatar_partner'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-[#EEF3F1]'
@@ -790,7 +790,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
               setActiveTab('feedback');
               soundManager.playBeep(600, 0.04);
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
               activeTab === 'feedback'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-[#EEF3F1]'
@@ -806,7 +806,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
               setActiveTab('shadowing');
               soundManager.playBeep(600, 0.04);
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
               activeTab === 'shadowing'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-[#EEF3F1]'
@@ -822,7 +822,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
               setActiveTab('cuecard');
               soundManager.playBeep(600, 0.04);
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
               activeTab === 'cuecard'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-[#EEF3F1]'
@@ -838,7 +838,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
               setActiveTab('ai_pilots');
               soundManager.playBeep(640, 0.04);
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
               activeTab === 'ai_pilots'
                 ? 'bg-[#0F4C45] text-white'
                 : 'text-[#0F4C45] dark:text-[#4DB6A4] hover:text-[#0B3833]'
@@ -1277,7 +1277,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
                         : activePreset.id
                     ]
                   }
-                  className={`w-full min-h-[42px] px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
                     savedUpgradeIds[
                       selectedPresetId === 'live_session' && liveEvaluation
                         ? `live_${liveEvaluation.questionId}`

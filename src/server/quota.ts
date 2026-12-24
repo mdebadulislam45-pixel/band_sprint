@@ -1,0 +1,411 @@
+import fs from 'fs';
+import path from 'path';
+
+/**
+ * SECURITY WAVE — abuse quotas for paid / shared resources.
+ *
+ * Existing per-user-per-minute rate limits bound bursts from one account,
+ * but nothing bounded (a) many accounts from one IP, (b) total daily burn
+ * of the shared Gemini/TTS quota, or (c) analytics ingest volume. This
+ * module adds global + per-IP + per-user-daily caps on top.
+ *
+ * Single-instance in-memory counters (same deployment assumption as the
+ * existing rate-limit maps). Limits are env-tunable; set a cap to 0 to
+ * disable that one cap. Defaults are deliberately generous for legit
+ * students — they exist to stop quota exhaustion / disk fill, not to
+ * ration normal study.
+ */
+
+export type QuotaBucket = 'ai' | 'tts' | 'analytics';
+export type QuotaScope = 'global' | 'ip' | 'user';
+
+export interface QuotaLimits {
+  globalPerMinute: number;
+  globalPerDay: number;
+  ipPerMinute: number;
+  ipPerDay: number;
+  userPerDay: number;
+}
+
+const DEFAULT_LIMITS: Record<QuotaBucket, QuotaLimits> = {
+  ai: {
+    globalPerMinute: 600,
+    globalPerDay: 10_000,
+    ipPerMinute: 120,
+    ipPerDay: 1_000,
+    userPerDay: 500
+  },
+  tts: {
+    globalPerMinute: 900,
+    globalPerDay: 60_000,
+    ipPerMinute: 300,
+    ipPerDay: 6_000,
+    userPerDay: 3_000
+  },
+  analytics: {
+    globalPerMinute: 3_000,
+    globalPerDay: 500_000,
+    ipPerMinute: 120,
+    ipPerDay: 10_000,
+    userPerDay: 5_000
+  }
+};
+
+function envCap(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+  return Math.floor(parsed);
+}
+
+export function quotaLimits(bucket: QuotaBucket): QuotaLimits {
+  const prefix = bucket.toUpperCase();
+  const d = DEFAULT_LIMITS[bucket];
+  return {
+    globalPerMinute: envCap(`${prefix}_GLOBAL_PER_MINUTE_CAP`, d.globalPerMinute),
+    globalPerDay: envCap(`${prefix}_GLOBAL_DAILY_CAP`, d.globalPerDay),
+    ipPerMinute: envCap(`${prefix}_IP_PER_MINUTE_CAP`, d.ipPerMinute),
+    ipPerDay: envCap(`${prefix}_IP_DAILY_CAP`, d.ipPerDay),
+    userPerDay: envCap(`${prefix}_USER_DAILY_CAP`, d.userPerDay)
+  };
+}
+
+interface WindowCounter {
+  windowStart: number;
+  count: number;
+}
+
+// key -> counter, for minute and day windows separately.
+const minuteCounters = new Map<string, WindowCounter>();
+const dayCounters = new Map<string, WindowCounter>();
+const MAX_COUNTER_KEYS = 20_000;
+
+function pruneCounters(map: Map<string, WindowCounter>, windowMs: number, now: number): void {
+  if (map.size <= MAX_COUNTER_KEYS) return;
+  for (const [key, counter] of map.entries()) {
+    if (now - counter.windowStart >= windowMs) map.delete(key);
+  }
+  // Still oversized (active flood of distinct keys): drop oldest windows.
+  if (map.size > MAX_COUNTER_KEYS) {
+    const oldestFirst = [...map.entries()].sort((a, b) => a[1].windowStart - b[1].windowStart);
+    for (const [key] of oldestFirst.slice(0, map.size - MAX_COUNTER_KEYS)) {
+      map.delete(key);
+    }
+  }
+}
+
+function peekCount(
+  map: Map<string, WindowCounter>,
+  key: string,
+  windowMs: number,
+  now: number
+): number {
+  const counter = map.get(key);
+  if (!counter || now - counter.windowStart >= windowMs) return 0;
+  return counter.count;
+}
+
+function addCount(
+  map: Map<string, WindowCounter>,
+  key: string,
+  windowMs: number,
+  now: number,
+  units: number
+): void {
+  const counter = map.get(key);
+  if (!counter || now - counter.windowStart >= windowMs) {
+    map.set(key, { windowStart: now, count: units });
+  } else {
+    counter.count += units;
+  }
+  pruneCounters(map, windowMs, now);
+}
+
+export interface QuotaDecision {
+  allowed: boolean;
+  /** Which cap tripped, e.g. 'ai:global-daily'. */
+  reason?: string;
+  retryAfterSec: number;
+}
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * Check-and-consume `units` against the bucket caps. All caps are checked
+ * before any counter is incremented, so a rejected request consumes
+ * nothing. `scopes` lets a caller that is already counted elsewhere skip
+ * a scope (e.g. route handlers skip 'global' because the Gemini model
+ * layer counts global usage for every AI call, including server.ts ones).
+ */
+export function consumeQuota(
+  bucket: QuotaBucket,
+  identity: { ip?: string | null; userId?: string | null },
+  options: { units?: number; scopes?: QuotaScope[]; now?: number } = {}
+): QuotaDecision {
+  const now = options.now ?? Date.now();
+  const units = Math.max(1, Math.floor(options.units ?? 1));
+  const scopes = options.scopes ?? ['global', 'ip', 'user'];
+  const limits = quotaLimits(bucket);
+
+  const checks: Array<{
+    reason: string;
+    map: Map<string, WindowCounter>;
+    key: string;
+    windowMs: number;
+    cap: number;
+  }> = [];
+
+  if (scopes.includes('global')) {
+    checks.push(
+      { reason: `${bucket}:global-minute`, map: minuteCounters, key: `${bucket}:global`, windowMs: MINUTE_MS, cap: limits.globalPerMinute },
+      { reason: `${bucket}:global-daily`, map: dayCounters, key: `${bucket}:global`, windowMs: DAY_MS, cap: limits.globalPerDay }
+    );
+  }
+  if (scopes.includes('ip') && identity.ip) {
+    checks.push(
+      { reason: `${bucket}:ip-minute`, map: minuteCounters, key: `${bucket}:ip:${identity.ip}`, windowMs: MINUTE_MS, cap: limits.ipPerMinute },
+      { reason: `${bucket}:ip-daily`, map: dayCounters, key: `${bucket}:ip:${identity.ip}`, windowMs: DAY_MS, cap: limits.ipPerDay }
+    );
+  }
+  if (scopes.includes('user') && identity.userId) {
+    checks.push({
+      reason: `${bucket}:user-daily`,
+      map: dayCounters,
+      key: `${bucket}:user:${identity.userId}`,
+      windowMs: DAY_MS,
+      cap: limits.userPerDay
+    });
+  }
+
+  for (const check of checks) {
+    if (check.cap <= 0) continue; // 0 disables this cap
+    if (peekCount(check.map, check.key, check.windowMs, now) + units > check.cap) {
+      const counter = check.map.get(check.key);
+      const resetInMs = counter ? check.windowMs - (now - counter.windowStart) : check.windowMs;
+      return {
+        allowed: false,
+        reason: check.reason,
+        retryAfterSec: Math.max(1, Math.ceil(resetInMs / 1000))
+      };
+    }
+  }
+
+  for (const check of checks) {
+    if (check.cap <= 0) continue;
+    addCount(check.map, check.key, check.windowMs, now, units);
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+interface MinimalRequest {
+  ip?: string;
+  socket?: { remoteAddress?: string };
+}
+interface MinimalResponse {
+  setHeader(name: string, value: string): unknown;
+  status(code: number): { json(body: unknown): unknown };
+}
+
+/**
+ * Express-shaped guard: returns true when the request may proceed;
+ * otherwise writes a 429 JSON response and returns false.
+ */
+export function enforceQuota(
+  req: MinimalRequest,
+  res: MinimalResponse,
+  bucket: QuotaBucket,
+  options: { userId?: string | null; units?: number; scopes?: QuotaScope[]; message?: string } = {}
+): boolean {
+  const decision = consumeQuota(
+    bucket,
+    { ip: req.ip || req.socket?.remoteAddress || null, userId: options.userId ?? null },
+    { units: options.units, scopes: options.scopes }
+  );
+  if (decision.allowed) return true;
+  res.setHeader('Retry-After', String(decision.retryAfterSec));
+  res.status(429).json({
+    error:
+      options.message ||
+      'Daily usage limit reached for this service. Please try again later.',
+    code: 'QUOTA_EXCEEDED',
+    quota: decision.reason,
+    retryAfter: decision.retryAfterSec
+  });
+  return false;
+}
+
+/** Test hook: clear all in-memory quota counters. */
+export function resetQuotaCountersForTests(): void {
+  minuteCounters.clear();
+  dayCounters.clear();
+}
+
+// ============================================================================
+// TTS disk-cache size cap
+// ============================================================================
+
+export const TTS_DISK_CACHE_MAX_BYTES_DEFAULT = 512 * 1024 * 1024; // 512 MB
+
+export function ttsDiskCacheMaxBytes(): number {
+  const mb = envCap('TTS_DISK_CACHE_MAX_MB', TTS_DISK_CACHE_MAX_BYTES_DEFAULT / (1024 * 1024));
+  return mb * 1024 * 1024;
+}
+
+export interface DiskCachePruneResult {
+  filesScanned: number;
+  filesDeleted: number;
+  bytesBefore: number;
+  bytesAfter: number;
+}
+
+/**
+ * Enforce a total-size cap on the TTS audio disk cache: oldest (.mp3 /
+ * .meta.json) files are evicted first until the cache fits. Only audio
+ * cache files directly inside `cacheDir` are touched — the developer
+ * analytics store that shares the directory is never deleted.
+ */
+export async function pruneDiskCacheToSizeCap(
+  cacheDir: string,
+  maxBytes: number = ttsDiskCacheMaxBytes()
+): Promise<DiskCachePruneResult> {
+  const result: DiskCachePruneResult = { filesScanned: 0, filesDeleted: 0, bytesBefore: 0, bytesAfter: 0 };
+  if (maxBytes <= 0) return result;
+  let entries: string[];
+  try {
+    entries = await fs.promises.readdir(cacheDir);
+  } catch {
+    return result;
+  }
+
+  const files: Array<{ fullPath: string; size: number; mtimeMs: number }> = [];
+  for (const fileName of entries) {
+    if (fileName === 'developer_analytics.json') continue;
+    if (!fileName.endsWith('.mp3') && !fileName.endsWith('.meta.json')) continue;
+    const fullPath = path.join(cacheDir, fileName);
+    try {
+      const stat = await fs.promises.stat(fullPath);
+      if (!stat.isFile()) continue;
+      files.push({ fullPath, size: stat.size, mtimeMs: stat.mtimeMs });
+      result.bytesBefore += stat.size;
+    } catch {
+      // Vanished mid-scan; ignore.
+    }
+  }
+  result.filesScanned = files.length;
+  result.bytesAfter = result.bytesBefore;
+  if (result.bytesBefore <= maxBytes) return result;
+
+  files.sort((a, b) => a.mtimeMs - b.mtimeMs); // oldest first
+  for (const file of files) {
+    if (result.bytesAfter <= maxBytes) break;
+    try {
+      await fs.promises.unlink(file.fullPath);
+      result.bytesAfter -= file.size;
+      result.filesDeleted += 1;
+    } catch {
+      // Already gone or locked; keep going.
+    }
+  }
+  return result;
+}
+
+let lastDiskPruneAt = 0;
+const DISK_PRUNE_MIN_INTERVAL_MS = 10 * 60_000;
+
+/** Fire-and-forget, throttled size-cap prune for request paths. */
+export function maybePruneTtsDiskCache(cacheDir: string, now: number = Date.now()): void {
+  if (now - lastDiskPruneAt < DISK_PRUNE_MIN_INTERVAL_MS) return;
+  lastDiskPruneAt = now;
+  void pruneDiskCacheToSizeCap(cacheDir).catch(() => {});
+}
+
+// ============================================================================
+// Bounded subprocess work (ffmpeg): concurrency + timeout
+// ============================================================================
+
+export class ConcurrencyLimitError extends Error {
+  readonly code = 'CONCURRENCY_LIMIT';
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConcurrencyLimitError';
+  }
+}
+
+export interface ConcurrencyLimiter {
+  run<T>(task: () => Promise<T>, options?: { timeoutMs?: number }): Promise<T>;
+  readonly active: number;
+  readonly queued: number;
+}
+
+/**
+ * Semaphore with a bounded queue and per-task timeout. Used to bound
+ * ffmpeg stitching (server.ts) so a burst of TTS requests cannot spawn
+ * unbounded subprocesses or hang forever on a stuck encode. Note the
+ * timeout rejects the caller; the underlying task should also pass a
+ * matching timeout to execFile/spawn so the child is actually killed.
+ */
+export function createConcurrencyLimiter(maxConcurrent: number, maxQueued: number): ConcurrencyLimiter {
+  let active = 0;
+  const queue: Array<() => void> = [];
+
+  async function acquire(): Promise<void> {
+    if (active < maxConcurrent) {
+      active += 1;
+      return;
+    }
+    if (queue.length >= maxQueued) {
+      throw new ConcurrencyLimitError('Too many audio processing jobs in progress. Please retry shortly.');
+    }
+    await new Promise<void>((resolve) => queue.push(resolve));
+    active += 1;
+  }
+
+  function release(): void {
+    active = Math.max(0, active - 1);
+    const next = queue.shift();
+    if (next) next();
+  }
+
+  return {
+    get active() {
+      return active;
+    },
+    get queued() {
+      return queue.length;
+    },
+    async run<T>(task: () => Promise<T>, options: { timeoutMs?: number } = {}): Promise<T> {
+      await acquire();
+      try {
+        if (!options.timeoutMs || options.timeoutMs <= 0) {
+          return await task();
+        }
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        try {
+          return await Promise.race([
+            task(),
+            new Promise<never>((_resolve, reject) => {
+              timer = setTimeout(
+                () => reject(new Error(`Audio processing timed out after ${options.timeoutMs}ms`)),
+                options.timeoutMs
+              );
+            })
+          ]);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      } finally {
+        release();
+      }
+    }
+  };
+}
+
+/** Shared limiter for ffmpeg stitch/convert work: 2 encodes at a time. */
+export const ffmpegLimiter = createConcurrencyLimiter(
+  envCap('FFMPEG_MAX_CONCURRENT', 2) || 2,
+  envCap('FFMPEG_MAX_QUEUED', 16)
+);
+
+export const FFMPEG_TIMEOUT_MS = envCap('FFMPEG_TIMEOUT_MS', 30_000) || 30_000;

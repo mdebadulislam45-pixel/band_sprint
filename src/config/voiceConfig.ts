@@ -1,6 +1,7 @@
 import {
   buildVoiceDisclosure,
   isChildVoiceName,
+  isElderSpeakerId,
   type PersonaVoiceFacts,
   type VoiceDisclosure
 } from './voiceTruth';
@@ -18,10 +19,12 @@ export { isChildVoiceName, type VoiceDisclosure };
  * - Idioms, Phrases, Grammar & Spelling Drills
  * - Speaking Lab & Live AI Examiner Mock Tests
  *
- * Provider order (VOICE WAVE2): Edge neural locale voices are primary for
- * accent authenticity; Gemini voices are shared across personas and are a
- * labelled fallback only. Personas sharing a base voice disclose it via
- * getStudioVoiceDisclosure() instead of implying a unique recorded voice.
+ * Provider order: Gemini AI Studio voices are primary (distinct per
+ * persona, accent-directed; elder personas share a younger persona's
+ * voice), Edge locale voices are the labelled fallback, degraded
+ * Translate TTS last. One disclosure per persona via
+ * getStudioVoiceDisclosure() (voiceTruth.ts) — no other surface invents
+ * its own provider story.
  */
 
 export interface ExaminerVoiceRegistryEntry {
@@ -62,7 +65,7 @@ export const EXAMINER_VOICE_REGISTRY: Record<'arthur' | 'clara', ExaminerVoiceRe
     gender: 'male',
     locale: 'en-GB',
     accent: 'British',
-    preferredCloudVoiceId: 'en-GB-RyanNeural',
+    preferredCloudVoiceId: 'gemini-2.5-flash-preview-tts:Charon',
     edgeNeuralVoiceId: 'en-GB-RyanNeural',
     preferredBrowserVoiceNames: [
       'Microsoft Ryan Online (Natural) - English (United Kingdom)',
@@ -93,7 +96,7 @@ export const EXAMINER_VOICE_REGISTRY: Record<'arthur' | 'clara', ExaminerVoiceRe
     gender: 'female',
     locale: 'en-GB',
     accent: 'British',
-    preferredCloudVoiceId: 'en-GB-SoniaNeural',
+    preferredCloudVoiceId: 'gemini-2.5-flash-preview-tts:Aoede',
     edgeNeuralVoiceId: 'en-GB-SoniaNeural',
     preferredBrowserVoiceNames: [
       'Microsoft Sonia Online (Natural) - English (United Kingdom)',
@@ -190,7 +193,7 @@ export const BARNABY_VOICE_PROFILE: CompanionVoiceProfile = {
   gender: 'male',
   locale: 'en-GB',
   accent: 'British',
-  preferredCloudVoiceId: 'en-GB-ThomasNeural',
+  preferredCloudVoiceId: 'gemini-2.5-flash-preview-tts:Puck',
   geminiVoiceName: 'Puck',
   edgeNeuralVoiceId: 'en-GB-ThomasNeural',
   preferredBrowserVoiceNames: [
@@ -1159,11 +1162,11 @@ export interface StudioVoicePersona {
   styleTag: string;
   voiceCategory?: 'examiner' | 'lecturer' | 'elder';
   sampleLine: string;
-  /** Real Edge base voice (primary provider). May be shared - see disclosure. */
+  /** Edge fallback base voice. May be shared - see disclosure. */
   edgeVoice: string;
-  /** Gemini fallback base voice, shared across personas; accent approximate. */
+  /** Gemini primary base voice (distinct per persona; elders share). */
   geminiVoice: string;
-  /** Non-zero for elder personas: shared base voice pitch-shifted by this Hz. */
+  /** Elder personas: Edge fallback pitch shift (Hz); Gemini voice is shared. */
   pitchShiftHz?: number;
 }
 
@@ -1384,7 +1387,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'British',
     gender: 'male',
     locale: 'en-GB',
-    styleTag: 'Elder persona - pitch-shifted shared voice',
+    styleTag: 'Elder persona - shared Gemini voice; pitch-shifted Edge fallback',
     voiceCategory: 'elder',
     sampleLine: 'Take a calm breath, my friend. I am Sir Reginald Whitmore—let us walk steadily through your IELTS preparation together.',
     edgeVoice: 'en-GB-RyanNeural',
@@ -1398,7 +1401,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'American',
     gender: 'male',
     locale: 'en-US',
-    styleTag: 'Elder persona - pitch-shifted shared voice',
+    styleTag: 'Elder persona - shared Gemini voice; pitch-shifted Edge fallback',
     voiceCategory: 'elder',
     sampleLine: 'Good evening. Settle in and listen carefully—clear, unhurried structure is the hallmark of a Band Eight speaker.',
     edgeVoice: 'en-US-RogerNeural',
@@ -1412,7 +1415,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'Australian',
     gender: 'male',
     locale: 'en-AU',
-    styleTag: 'Elder persona - pitch-shifted shared voice',
+    styleTag: 'Elder persona - shared Gemini voice; pitch-shifted Edge fallback',
     voiceCategory: 'elder',
     sampleLine: 'Welcome along. Over forty years in marine research, I have learned that listening for key signposts changes everything.',
     edgeVoice: 'en-AU-WilliamNeural',
@@ -1426,7 +1429,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'Irish',
     gender: 'male',
     locale: 'en-IE',
-    styleTag: 'Elder persona - pitch-shifted shared voice',
+    styleTag: 'Elder persona - shared Gemini voice; pitch-shifted Edge fallback',
     voiceCategory: 'elder',
     sampleLine: 'Welcome to the study hall. Take your time with every question, and let the rhythm of natural English guide your ear.',
     edgeVoice: 'en-IE-ConnorNeural',
@@ -1435,7 +1438,28 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
   }
 ];
 
-/** Honest shared-base-voice / approximation disclosure for a studio persona. */
+/**
+ * Personas outside the studio grid that still share base voices with grid
+ * personas (e.g. elder Graham's Gemini Orus is also Thomas speaker_01).
+ * Disclosure must be computed against the FULL roster, or sharing is
+ * under-reported. Mirror of server IELTS_CHARACTERS / IELTS_SPEAKERS.
+ */
+const NON_STUDIO_PERSONA_FACTS: PersonaVoiceFacts[] = [
+  { speakerId: 'speaker_01', personaName: 'Thomas', gender: 'male', claimedAccent: 'British', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Orus' },
+  { speakerId: 'speaker_02', personaName: 'Libby', gender: 'female', claimedAccent: 'British', edgeVoice: 'en-GB-LibbyNeural', geminiVoice: 'Kore' },
+  { speakerId: 'speaker_03', personaName: 'Dr. Alistair Sterling', gender: 'male', claimedAccent: 'British', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Schedar' },
+  { speakerId: 'speaker_08', personaName: 'Callum', gender: 'male', claimedAccent: 'Commonwealth', edgeVoice: 'en-ZA-LukeNeural', geminiVoice: 'Iapetus' },
+  { speakerId: 'speaker_10', personaName: 'Jenny', gender: 'female', claimedAccent: 'American', edgeVoice: 'en-US-JennyNeural', geminiVoice: 'Zephyr' },
+  { speakerId: 'speaker_barnaby', personaName: 'Barnaby', gender: 'male', claimedAccent: 'British', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Puck' },
+  { speakerId: 'speaker_uk_northern_m', personaName: 'Prof. Arthur Pendelton (Northern UK)', gender: 'male', claimedAccent: 'Northern', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Rasalgethi' },
+  { speakerId: 'speaker_uk_northern_f', personaName: 'Dr. Clara Sterling (Northern UK)', gender: 'female', claimedAccent: 'Northern', edgeVoice: 'en-GB-LibbyNeural', geminiVoice: 'Despina' },
+  { speakerId: 'speaker_uk_scottish_m', personaName: 'Prof. Arthur Pendelton (Scottish)', gender: 'male', claimedAccent: 'Scottish', edgeVoice: 'en-IE-ConnorNeural', geminiVoice: 'Algenib' },
+  { speakerId: 'speaker_uk_scottish_f', personaName: 'Dr. Clara Sterling (Scottish)', gender: 'female', claimedAccent: 'Scottish', edgeVoice: 'en-IE-EmilyNeural', geminiVoice: 'Laomedeia' },
+  { speakerId: 'speaker_bn_f', personaName: 'Nabanita', gender: 'female', claimedAccent: 'Bengali', edgeVoice: 'bn-BD-NabanitaNeural', geminiVoice: 'Sulafat' },
+  { speakerId: 'speaker_bn_m', personaName: 'Pradeep', gender: 'male', claimedAccent: 'Bengali', edgeVoice: 'bn-BD-PradeepNeural', geminiVoice: 'Sadaltager' }
+];
+
+/** The one disclosure for a studio persona (full-roster sharing). */
 export function getStudioVoiceDisclosure(persona: StudioVoicePersona): VoiceDisclosure {
   const toFacts = (v: StudioVoicePersona): PersonaVoiceFacts => ({
     speakerId: v.speakerId,
@@ -1444,9 +1468,13 @@ export function getStudioVoiceDisclosure(persona: StudioVoicePersona): VoiceDisc
     claimedAccent: v.accent,
     edgeVoice: v.edgeVoice,
     geminiVoice: v.geminiVoice,
-    pitchShiftHz: v.pitchShiftHz
+    pitchShiftHz: v.pitchShiftHz,
+    isElderPersona: v.voiceCategory === 'elder' || isElderSpeakerId(v.speakerId)
   });
-  return buildVoiceDisclosure(toFacts(persona), PROFESSIONAL_STUDIO_VOICES.map(toFacts));
+  return buildVoiceDisclosure(toFacts(persona), [
+    ...PROFESSIONAL_STUDIO_VOICES.map(toFacts),
+    ...NON_STUDIO_PERSONA_FACTS
+  ]);
 }
 
 export const STORAGE_KEY_STUDIO_SPEAKER = 'ielts_sprint_preferred_studio_speaker_v1';
@@ -1525,45 +1553,45 @@ export const BRITISH_REGIONAL_ACCENT_METADATA: Record<BritishRegionalAccent, Bri
   },
   northern: {
     id: 'northern',
-    label: 'Northern UK (approximation - standard en-GB voice)',
-    shortLabel: 'Northern (approx.)',
-    regionName: 'Presented as Manchester & Yorkshire; spoken by a standard en-GB voice shared with other British personas',
-    phoneticNote: 'Accent approximation: no dedicated Northern voice; standard en-GB Thomas/Libby voices are used',
+    label: 'Northern UK (Gemini accent-directed; Edge fallback standard en-GB)',
+    shortLabel: 'Northern',
+    regionName: 'Presented as Manchester & Yorkshire; Gemini primary is accent-directed, Edge fallback is a standard en-GB voice shared with other British personas',
+    phoneticNote: 'Gemini primary accent-directed toward Northern English; Edge fallback approximation: standard en-GB Thomas/Libby voices',
     maleSpeakerId: 'speaker_uk_northern_m',
     femaleSpeakerId: 'speaker_uk_northern_f',
     defaultRate: 1.0,
     sampleGreeting:
-      'Good afternoon. This Northern profile is an approximation spoken by our standard British voice, not a dedicated Northern voice.',
-    isRegionalVoiceAvailable: false,
-    fallbackDisclosure: 'Accent approximation: standard en-GB voice (Thomas/Libby), shared with other British personas; not a Northern voice'
+      'Good afternoon. This Northern profile uses an accent-directed studio voice; if the fallback voice plays, it is our standard British voice, not a dedicated Northern voice.',
+    isRegionalVoiceAvailable: true,
+    fallbackDisclosure: 'Edge fallback accent approximation: standard en-GB voice (Thomas/Libby), shared with other British personas; not a Northern voice. Gemini primary is accent-directed toward Northern English.'
   },
   scottish: {
     id: 'scottish',
-    label: 'Scottish (approximation - Irish en-IE voice)',
-    shortLabel: 'Scottish (approx.)',
-    regionName: 'Presented as Edinburgh & Glasgow; spoken by the Irish en-IE voices, the same base voices as the Irish personas',
-    phoneticNote: 'Accent approximation: no dedicated Scottish voice; Irish en-IE Connor/Emily voices are used',
+    label: 'Scottish (Gemini accent-directed; Edge fallback Irish en-IE)',
+    shortLabel: 'Scottish',
+    regionName: 'Presented as Edinburgh & Glasgow; Gemini primary is accent-directed, Edge fallback uses the Irish en-IE voices, the same base voices as the Irish personas',
+    phoneticNote: 'Gemini primary accent-directed toward Scottish; Edge fallback approximation: Irish en-IE Connor/Emily voices',
     maleSpeakerId: 'speaker_uk_scottish_m',
     femaleSpeakerId: 'speaker_uk_scottish_f',
     defaultRate: 1.0,
     sampleGreeting:
-      'Good afternoon. This Scottish profile is an approximation spoken by our Irish voice, not a dedicated Scottish voice.',
-    isRegionalVoiceAvailable: false,
-    fallbackDisclosure: 'Accent approximation: Irish en-IE voice (Connor/Emily), same base voice as the Irish personas; not a Scottish voice'
+      'Good afternoon. This Scottish profile uses an accent-directed studio voice; if the fallback voice plays, it is our Irish voice, not a dedicated Scottish voice.',
+    isRegionalVoiceAvailable: true,
+    fallbackDisclosure: 'Edge fallback accent approximation: Irish en-IE voice (Connor/Emily), same base voice as the Irish personas; not a Scottish voice. Gemini primary is accent-directed toward Scottish.'
   },
   welsh_west: {
     id: 'welsh_west',
-    label: 'Welsh & Celtic (approximation - Irish en-IE voice)',
+    label: 'Welsh & Celtic (approximation - Irish personas on both providers)',
     shortLabel: 'Welsh (approx.)',
-    regionName: 'Presented as Cardiff & Celtic Isles; spoken by the Irish en-IE voices, the same base voices as the Irish personas',
-    phoneticNote: 'Accent approximation: no dedicated Welsh voice; Irish en-IE Connor/Emily voices are used',
+    regionName: 'Presented as Cardiff & Celtic Isles; spoken by the Irish personas (Gemini Algieba/Erinome, Edge en-IE Connor/Emily), not dedicated Welsh voices',
+    phoneticNote: 'Accent approximation on both providers: Irish persona voices are used; no dedicated Welsh voice',
     maleSpeakerId: 'speaker_15',
     femaleSpeakerId: 'speaker_16',
     defaultRate: 1.0,
     sampleGreeting:
       'Welcome to the speaking studio. This Welsh profile is an approximation spoken by our Irish voice, not a dedicated Welsh voice.',
     isRegionalVoiceAvailable: false,
-    fallbackDisclosure: 'Accent approximation: Irish en-IE voice (Connor/Emily), same base voice as the Irish personas; not a Welsh voice'
+    fallbackDisclosure: 'Accent approximation: Irish personas on both providers (Gemini Algieba/Erinome; Edge en-IE Connor/Emily), same base voices as the Irish personas; not a Welsh voice'
   }
 };
 

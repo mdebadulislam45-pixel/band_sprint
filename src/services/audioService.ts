@@ -12,10 +12,10 @@
  *    persistent singleton HTMLAudioElement (`sharedAudio`); ownership is
  *    arbitrated by playbackArbiter so Barnaby can never stop exam audio
  *    and voices never overlap.
- * 2. Voice truth (VOICE WAVE2): the server synthesizes with Edge neural locale
- *    voices first (real en-GB/en-AU/en-IE... accents), Gemini shared voices as
- *    a labelled fallback, and degraded Translate TTS last. Personas sharing a
- *    base voice disclose it; response headers carry the actual provider/voice.
+ * 2. Voice truth: the server synthesizes with Gemini AI Studio voices first
+ *    (distinct per persona, accent-directed; elders share), Edge locale
+ *    voices as labelled fallback, degraded Translate TTS last. One
+ *    disclosure per persona/provider; headers carry the actual provider.
  * 3. Lookahead Pre-warming for Multi-Line Dialogues:
  *    While line N plays on the unlocked `sharedAudio` element, lines N+1 and N+2 are
  *    pre-generated on the server so transitions are instant and seamless.
@@ -45,6 +45,8 @@ import {
   buildVoiceDisclosure,
   hasGenderWord,
   inferGenderFromLabel,
+  isElderSpeakerId,
+  normalizeVoiceFallbackStatus,
   type PersonaVoiceFacts,
   type VoiceDisclosure
 } from '../config/voiceTruth';
@@ -106,9 +108,9 @@ export interface SpeakerDefinition {
   role: string;
   accent: string;
   gender: 'male' | 'female';
-  /** Real Edge base voice (primary provider); may be shared - see disclosure. */
+  /** Edge fallback base voice; may be shared - see disclosure. */
   edgeVoiceName: string;
-  /** Gemini fallback base voice, shared across personas; accent approximate. */
+  /** Gemini primary base voice (distinct per persona; elders share). */
   geminiVoiceName: string;
   defaultRate: number;
   defaultPitch: number;
@@ -489,7 +491,8 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     claimedAccent: claimed(sp),
     edgeVoice: sp.edgeVoiceName,
     geminiVoice: sp.geminiVoiceName,
-    pitchShiftHz: pitchHz[sp.id] || 0
+    pitchShiftHz: pitchHz[sp.id] || 0,
+    isElderPersona: isElderSpeakerId(sp.id)
   }));
   for (const sp of Object.values(IELTS_SPEAKERS)) {
     sp.voiceDisclosure = buildVoiceDisclosure(facts.find((f) => f.speakerId === sp.id)!, facts);
@@ -640,8 +643,9 @@ export interface CachedAudioEntry {
   telemetry: AudioVoiceTelemetry;
   voiceLabel: string;
   timestamp: number;
-  /** Degraded fallback audio: short in-memory TTL, never canonical. */
+  /** Non-primary/degraded audio: short in-memory TTL, never canonical. */
   degraded?: boolean;
+  nonPrimary?: boolean;
 }
 
 export type { PlaybackOwner };
@@ -689,7 +693,8 @@ export function formatAudioVoiceLabel(
   if (!telemetry || !telemetry.isConfirmed || !telemetry.actualVoice) {
     return base;
   }
-  const { actualVoice, provider, fallbackStatus } = telemetry;
+  const { actualVoice, provider } = telemetry;
+  const fallbackStatus = normalizeVoiceFallbackStatus(provider, telemetry.fallbackStatus);
   if (
     fallbackStatus === 'degraded-translate-fallback' ||
     provider === 'translate-tts-fallback' ||
@@ -699,15 +704,19 @@ export function formatAudioVoiceLabel(
       ? 'Practice audio uses a degraded fallback computer voice (pitch-shifted), not real exam recordings.'
       : 'Practice audio uses a degraded fallback computer voice, not real exam recordings.';
   }
-  if (
-    provider === 'gemini-neural-tts' ||
-    fallbackStatus === 'gemini-shared-voice-fallback' ||
-    fallbackStatus === 'sibling-neural-fallback'
-  ) {
+  if (provider === 'gemini-neural-tts') {
+    // Primary studio voice. Only elder personas share a Gemini base voice.
+    return fallbackStatus === 'gemini-shared-elder-voice'
+      ? 'Practice audio uses a computer elder persona sharing a studio voice, not real exam recordings.'
+      : base;
+  }
+  if (fallbackStatus === 'sibling-neural-fallback') {
     return 'Practice audio uses a shared fallback computer voice (accent may be approximate), not real exam recordings.';
   }
-  if (telemetry.accentApproximation) {
-    return 'Practice audio uses computer voices (accent approximation), not real exam recordings.';
+  if (provider === 'edge-neural') {
+    return telemetry.accentApproximation
+      ? 'Practice audio uses a fallback computer voice (accent approximation), not real exam recordings.'
+      : 'Practice audio uses a fallback computer voice, not real exam recordings.';
   }
   if (provider === 'browser-speech-synthesis' || actualVoice.startsWith('browser-')) {
     return 'Practice audio uses computer voices (browser voice), not real exam recordings.';
@@ -871,7 +880,7 @@ class AudioService {
   public getCachedAudio(cacheKey: string): CachedAudioEntry | undefined {
     const entry = this.audioResponseCache.get(cacheKey);
     if (!entry) return undefined;
-    if (!isTtsCacheEntryFresh(entry.timestamp, Boolean(entry.degraded))) {
+    if (!isTtsCacheEntryFresh(entry.timestamp, Boolean(entry.degraded || entry.nonPrimary))) {
       this.evictCachedAudio(cacheKey);
       return undefined;
     }
@@ -923,7 +932,7 @@ class AudioService {
   /**
    * Synthesizes via POST (text in body, never a GET URL), extracts voice
    * telemetry from the exact response, and caches the blob in memory
-   * with a TTL (degraded audio expires in 10 minutes). On 401 the
+   * with a TTL (non-primary audio expires in 10 minutes). On 401 the
    * sign-in prompt is surfaced once and `authRequired` is returned so
    * the caller uses the labelled device fallback — the same request is
    * never retried. Other failures return an empty audioSrc; callers
@@ -1006,7 +1015,8 @@ class AudioService {
           telemetry,
           voiceLabel,
           timestamp: Date.now(),
-          degraded: result.degraded || isDegradedTtsTelemetry(telemetry)
+          degraded: result.degraded || isDegradedTtsTelemetry(telemetry),
+          nonPrimary: result.nonPrimary
         });
         return { audioSrc, telemetry, voiceLabel };
       } catch (err) {

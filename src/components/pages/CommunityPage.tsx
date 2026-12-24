@@ -11,6 +11,7 @@ import {
 } from '../../utils/community';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { getStreakState } from '../../services/streakService';
+import { deriveActivitySummary, plural } from '../../utils/studentNumbers';
 import { getExamDateSnapshot } from '../../services/examDateStore';
 import { exportAnalyticsReportPdf, exportScorecardPdf } from '../../utils/pdfExport';
 import { useTheme, ThemeMode } from '../../context/ThemeContext';
@@ -56,7 +57,30 @@ export const CommunityPage: React.FC<Props> = ({ user, onNavigate, onShowToast }
 
   const history = user?.progress?.examHistory || [];
   const agg = useMemo(() => aggregateExamHistory(history), [history]);
-  const streak = useMemo(() => getStreakState(), []);
+  // Single streak source: the same derivation Barnaby/Home/Progress use,
+  // refreshed live when study activity lands — not a raw mount-time read
+  // of the stored counter that could disagree with every other page.
+  const [streakTick, setStreakTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setStreakTick((n) => n + 1);
+    window.addEventListener('bandsprint_streak_updated', bump);
+    window.addEventListener('focus', bump);
+    return () => {
+      window.removeEventListener('bandsprint_streak_updated', bump);
+      window.removeEventListener('focus', bump);
+    };
+  }, []);
+  const streak = useMemo(() => {
+    void streakTick;
+    const state = getStreakState();
+    return {
+      ...state,
+      currentStreak: deriveActivitySummary({
+        streakState: state,
+        examHistory: user?.progress?.examHistory
+      }).streakDays
+    };
+  }, [streakTick, user?.progress?.examHistory]);
   const examSnap = getExamDateSnapshot(user);
   const latestFullMock = useMemo(
     () => [...agg.evaluatedRecords].filter((r) => r.isCompletedFullMock)
@@ -141,7 +165,7 @@ export const CommunityPage: React.FC<Props> = ({ user, onNavigate, onShowToast }
           { label: 'Writing', band: r.writingBand },
           { label: 'Speaking', band: r.speakingBand }
         ],
-        summaryText: `Completed full mocks so far: ${agg.completedFullMockCount}. Best overall: ${agg.overall.best?.toFixed(1) ?? '—'}. Streak: ${streak.currentStreak} days.`,
+        summaryText: `Completed full mocks so far: ${agg.completedFullMockCount}. Best overall: ${agg.overall.best?.toFixed(1) ?? '—'}. Streak: ${plural(streak.currentStreak, 'day')}.`,
         recentAttempts: agg.evaluatedRecords.slice(-8).reverse().map((rec) => ({
           date: new Date(rec.record.timestamp).toLocaleDateString('en-GB'),
           title: rec.isCompletedFullMock ? 'Full CD mock' : rec.classification.replace(/_/g, ' '),
@@ -253,9 +277,9 @@ export const CommunityPage: React.FC<Props> = ({ user, onNavigate, onShowToast }
             <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">
               Latest {sharedView.latestOverallBand?.toFixed(1) ?? '—'} · Best {sharedView.bestOverallBand?.toFixed(1) ?? '—'}
             </span>
-            <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{sharedView.completedFullMocks} {t.mocks}</span>
+            <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{a11y.uiLanguage === 'en' ? plural(sharedView.completedFullMocks, 'full mock completed', 'full mocks completed') : `${sharedView.completedFullMocks} ${t.mocks}`}</span>
             {sharedView.targetBand && <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{t.target} {sharedView.targetBand.toFixed(1)}</span>}
-            {sharedView.daysUntilExam !== null && <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{t.examIn} {sharedView.daysUntilExam} {t.days}</span>}
+            {sharedView.daysUntilExam !== null && <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{t.examIn} {a11y.uiLanguage === 'en' ? plural(sharedView.daysUntilExam, 'day') : `${sharedView.daysUntilExam} ${t.days}`}</span>}
           </div>
         </section>
       )}
@@ -302,7 +326,7 @@ export const CommunityPage: React.FC<Props> = ({ user, onNavigate, onShowToast }
                   {row.name}{row.isSelf && ' (you)'}
                 </span>
                 <span className="block text-xs text-slate-500">
-                  {row.streakDays} {t.streak} · {row.completedFullMocks} {t.mocks}
+                  {row.streakDays} {t.streak} · {a11y.uiLanguage === 'en' ? plural(row.completedFullMocks, 'full mock completed', 'full mocks completed') : `${row.completedFullMocks} ${t.mocks}`}
                   {row.bestOverallBand !== null && ` · best ${row.bestOverallBand.toFixed(1)}`}
                 </span>
               </span>

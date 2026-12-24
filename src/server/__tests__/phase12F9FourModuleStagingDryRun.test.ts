@@ -344,6 +344,8 @@ describe('Phase 5.5H.12F.9 — Four-Module Admin Staging Review & Non-Mutating C
     serverDb.data.users[ADMIN_ID] = {
       id: ADMIN_ID,
       email: 'mdebadulislam45@gmail.com',
+      emailVerified: true,
+      googleId: 'test-admin-google-sub',
       name: 'Sprint Staging Administrator',
       createdAt: now,
       updatedAt: now,

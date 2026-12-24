@@ -95,7 +95,7 @@ describe('SP-3 — Barnaby 2.5D Dragon Companion & Intelligent IELTS Mentor', ()
       const studioSrc = readSrc('src/components/speaking/CuteChubbyExaminerAvatar.tsx');
       const registrySrc = readSrc('src/config/avatarReferenceRegistry.ts');
 
-      assert.match(floatingSrc, /import\s*\{\s*BarnabyRig\s*\}\s*from\s*'\.\/BarnabyRig'/);
+      assert.match(floatingSrc, /React\.lazy\(\(\) =>\s*import\('\.\/BarnabyRig'\)/);
       // Widget shows crest only; the single character lives in FloatingBarnaby
       assert.match(widgetSrc, /BarnabyCrest/);
       assert.doesNotMatch(widgetSrc, /BarnabyDragonAvatar/);

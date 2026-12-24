@@ -9,6 +9,7 @@ import {
   type LiveServerMessage,
 } from '@google/genai';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { enforceQuota } from '../quota.ts';
 
 const TELEMETRY_HEADERS = {
   'User-Agent': 'aistudio-build',
@@ -561,6 +562,7 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
       res.setHeader('Retry-After', '60');
       return res.status(429).json({ error: 'Too many AI chat requests. Please pause briefly and try again.', retryAfter: 60 });
     }
+    if (!enforceQuota(req, res, 'ai', { userId: auth.user.id })) return;
 
     const {
       message,
@@ -788,6 +790,7 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
       res.setHeader('Retry-After', '60');
       return res.status(429).json({ error: 'Too many rubric evaluation requests. Please pause briefly and try again.', retryAfter: 60 });
     }
+    if (!enforceQuota(req, res, 'ai', { userId: auth.user.id })) return;
 
     const { preset = 'writing_rubric_check', input, customQuestions } = req.body || {};
 

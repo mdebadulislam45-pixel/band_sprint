@@ -1063,7 +1063,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                             <button
                               type="button"
                               onClick={handleForgotPassword}
-                              className="text-xs font-semibold text-[#0F4C45] hover:underline cursor-pointer"
+                              className="min-h-[44px] inline-flex items-center px-2 -mr-2 text-xs font-semibold text-[#0F4C45] hover:underline cursor-pointer"
                             >
                               Forgot password?
                             </button>
@@ -1163,7 +1163,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                               setAuthError('');
                               setAuthNotice('');
                             }}
-                            className="font-bold text-[#0F4C45] hover:underline cursor-pointer"
+                            className="min-h-[44px] inline-flex items-center px-2 font-bold text-[#0F4C45] hover:underline cursor-pointer"
                           >
                             Create a free account
                           </button>
@@ -1178,7 +1178,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                               setAuthError('');
                               setAuthNotice('');
                             }}
-                            className="font-bold text-[#0F4C45] hover:underline cursor-pointer"
+                            className="min-h-[44px] inline-flex items-center px-2 font-bold text-[#0F4C45] hover:underline cursor-pointer"
                           >
                             Log in
                           </button>

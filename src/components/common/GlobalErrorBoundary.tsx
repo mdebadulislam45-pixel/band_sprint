@@ -114,7 +114,7 @@ export class GlobalErrorBoundary extends Component<Props, State> {
                 <button
                   type="button"
                   onClick={() => this.setState((prev) => ({ showDetails: !prev.showDetails }))}
-                  className="min-h-[36px] w-full flex items-center justify-between text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition py-1"
+                  className="min-h-[44px] w-full flex items-center justify-between text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition py-1"
                 >
                   <span>Technical Diagnostic Details</span>
                   {this.state.showDetails ? (

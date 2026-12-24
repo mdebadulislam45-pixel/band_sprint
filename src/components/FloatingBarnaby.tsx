@@ -121,7 +121,11 @@ import { getDueMistakes, getHighestFrequencyErrorCategory } from '../utils/vault
 import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
 import { useBarnabyDragPhysics } from '../hooks/useBarnabyDragPhysics';
 import { BARNABY_VOICE_LABEL_EVENT } from '../hooks/useBarnabyLipSync';
-import { BarnabyRig } from './BarnabyRig';
+// Rig is heavy (3D canvas + pose art): load it only when Barnaby is
+// expanded. The docked badge renders a static crest and never pulls it.
+const BarnabyRig = React.lazy(() =>
+  import('./BarnabyRig').then((m) => ({ default: m.BarnabyRig }))
+);
 import type { BarnabyGazeRefValue } from './Barnaby3DCanvas';
 import { BarnabyPawDustEmitter } from './BarnabyPawDustEmitter';
 import { BarnabyDrawerTab, BarnabyTutorDrawer } from './BarnabyTutorDrawer';
@@ -3034,7 +3038,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                             : ''
                         }`}
                       >
-                        <BarnabyRig
+                        <React.Suspense fallback={<div aria-hidden="true" className="w-full h-full" data-testid="floating-barnaby-rig-loading" />}>
+<BarnabyRig
                           expression={expression}
                           mode={mode}
                           felineBehavior={
@@ -3089,6 +3094,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           className="relative w-full h-full bg-transparent"
                           canvasClassName="w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] pointer-events-none select-none bg-transparent"
                         />
+                        </React.Suspense>
                       </div>
                     </div>
                   </div>

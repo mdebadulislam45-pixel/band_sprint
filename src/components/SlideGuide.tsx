@@ -54,7 +54,7 @@ export const SlideGuide: React.FC<SlideGuideProps> = ({ onNavigate }) => {
             </span>
             <span className="text-xs text-slate-500 font-mono">Use Keyboard ← / →</span>
           </div>
-          <h2 className="text-lg font-bold text-slate-900 mt-1">
+          <h1 className="text-lg font-bold text-slate-900 mt-1">
             Slide {currentSlide + 1} of {totalSlides}: {
               [
                 'Global Test Framework & Timings',
@@ -64,7 +64,7 @@ export const SlideGuide: React.FC<SlideGuideProps> = ({ onNavigate }) => {
                 'Speaking 3-Part Architecture & Monologue Prep'
               ][currentSlide]
             }
-          </h2>
+          </h1>
         </div>
 
         {/* Navigation Buttons and Dots */}
@@ -73,22 +73,26 @@ export const SlideGuide: React.FC<SlideGuideProps> = ({ onNavigate }) => {
             {Array.from({ length: totalSlides }).map((_, idx) => (
               <button
                 key={idx}
+                type="button"
                 onClick={() => setCurrentSlide(idx)}
-                className={`h-2.5 rounded-full transition-all ${idx === currentSlide ? 'w-8 bg-blue-700' : 'w-2.5 bg-slate-300 hover:bg-slate-400'}`}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center cursor-pointer"
                 aria-label={`Go to slide ${idx + 1}`}
-              />
+                aria-current={idx === currentSlide ? 'true' : undefined}
+              >
+                <span aria-hidden="true" className={`h-2.5 rounded-full transition-all ${idx === currentSlide ? 'w-8 bg-blue-700' : 'w-2.5 bg-slate-300'}`} />
+              </button>
             ))}
           </div>
           <button
             onClick={prevSlide}
-            className="p-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 transition"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 transition"
             aria-label="Previous slide"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
           <button
             onClick={nextSlide}
-            className="p-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white transition shadow-sm"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white transition shadow-sm"
             aria-label="Next slide"
           >
             <ChevronRight className="w-5 h-5" />

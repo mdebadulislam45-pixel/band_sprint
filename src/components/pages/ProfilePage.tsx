@@ -417,7 +417,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAccentModalOpen(true)}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Globe className="w-3.5 h-3.5 text-[#F4A62A]" />
                 <span>Full Accent Audition</span>
@@ -675,7 +675,7 @@ const StreakSoundToggleCard: React.FC<StreakSoundToggleCardProps> = ({ onShowToa
         <button
           type="button"
           onClick={handlePreview}
-          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
         >
           Preview Sound
         </button>

@@ -227,7 +227,7 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
       <button
         type="button"
         onClick={() => onNavigate(digest.weakest.route)}
-        className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
       >
         <span>Target {digest.weakest.label} Now</span>
         <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />

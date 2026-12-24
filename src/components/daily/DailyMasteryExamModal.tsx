@@ -16,6 +16,7 @@ import {
   MasteryExamSectionId
 } from '../../data/dailyBanglaSprintData';
 import { audioManager } from '../../services/AudioManager';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import { triggerBarnabyCelebration } from '../../utils/barnabyStateEngine';
 import { recordDailyChallengeComplete } from '../../services/streakService';
 import {
@@ -381,13 +382,15 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                 </h3>
 
                 <div className="space-y-2.5">
-                  {activeQuestion.options.map((opt, optIdx) => {
+                  {shuffleOptionsWithKeys(activeQuestion.options, activeQuestion.id).map((shuffled) => {
+                    const opt = shuffled.display;
+                    const optIdx = shuffled.originalIndex;
                     const isSelected = answers[activeQuestion.id] === optIdx;
                     return (
                       <button
                         key={optIdx}
                         type="button"
-                        data-testid={`mastery-exam-option-${optIdx}`}
+                        data-testid={`mastery-exam-option-${shuffled.displayIndex}`}
                         onClick={() => {
                           audioManager.playUiClick('soft');
                           setAnswers((prev) => ({ ...prev, [activeQuestion.id]: optIdx }));
@@ -405,7 +408,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                               : 'bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#6EE7B7]'
                           }`}
                         >
-                          {String.fromCharCode(65 + optIdx)}
+                          {shuffled.displayLetter}
                         </span>
                         <span className="leading-snug">{opt}</span>
                       </button>
@@ -582,7 +585,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                             </div>
                           )}
                           <div className="text-emerald-800 dark:text-emerald-300">
-                            <strong>Correct Band 8+ Answer:</strong> {q.options[q.correctIndex]}
+                            <strong>Correct Answer:</strong> {q.options[q.correctIndex]}
                           </div>
                           <div className="text-[#384543] dark:text-slate-300 pt-0.5">
                             <strong>English Explanation:</strong> {q.explanationEnglish}

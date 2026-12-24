@@ -9,7 +9,7 @@
  *   stops exam audio, and examiner speech preempts it.
  * - 401 surfaces the sign-in prompt once and uses the labelled device
  *   voice; the same request is never retried.
- * - Degraded fallback audio is excluded from persistent cache and
+ * - Non-primary fallback audio is excluded from persistent cache and
  *   expires quickly in memory; persistent entries carry a TTL stamp.
  */
 
@@ -33,7 +33,8 @@ import {
   buildTtsPersistentCacheUrl,
   fetchTtsAudio,
   isReadableCachedAudioClip,
-  isDegradedTtsHeaders,
+  isNonPrimaryTtsHeaders,
+  OFFLINE_AUDIO_PROVIDER_HEADER,
   isTtsAuthRequiredError,
   isTtsCacheEntryFresh,
   promptSignInForTts,
@@ -55,7 +56,8 @@ export interface BanglaSpeakOptions {
 interface ClientCacheEntry {
   url: string;
   storedAt: number;
-  degraded: boolean;
+  /** Short-TTL flag: degraded or any non-primary provider. */
+  shortTtl: boolean;
 }
 
 const clientAudioCache = new Map<string, ClientCacheEntry>();
@@ -392,7 +394,7 @@ async function openOfflineAudioCache(): Promise<Cache | null> {
   if (typeof window === 'undefined' || !('caches' in window)) return null;
   try {
     // Legacy caches keyed entries by text-bearing GET URLs and may hold
-    // degraded audio: delete them rather than migrating entries.
+    // non-primary audio: delete them rather than migrating entries.
     for (const legacy of LEGACY_OFFLINE_AUDIO_CACHE_NAMES) {
       await caches.delete(legacy).catch(() => false);
     }
@@ -409,8 +411,8 @@ async function getBlobUrlFromPersistentCache(request: TtsSynthesisRequest): Prom
     const key = buildTtsPersistentCacheUrl(request);
     const matched = await cache.match(key);
     if (!matched) return null;
-    // Header check + TTL: degraded or stale entries are evicted, never played.
-    if (isDegradedTtsHeaders(matched.headers)) {
+    // Header check + TTL: non-primary or stale entries are evicted, never played.
+    if (isNonPrimaryTtsHeaders(matched.headers)) {
       await cache.delete(key).catch(() => false);
       return null;
     }
@@ -430,15 +432,16 @@ async function getBlobUrlFromPersistentCache(request: TtsSynthesisRequest): Prom
 async function storeBlobInPersistentCache(
   request: TtsSynthesisRequest,
   blob: Blob,
-  degraded: boolean
+  nonPrimary: boolean
 ): Promise<void> {
-  if (degraded) return; // degraded audio never enters persistent cache
+  if (nonPrimary) return; // non-primary audio never enters persistent cache
   const cache = await openOfflineAudioCache();
   if (!cache) return;
   try {
     const headers = new Headers({
       'Content-Type': blob.type || 'audio/mpeg',
-      [CACHED_AT_HEADER]: String(Date.now())
+      [CACHED_AT_HEADER]: String(Date.now()),
+      [OFFLINE_AUDIO_PROVIDER_HEADER]: 'gemini-neural-tts'
     });
     await cache.put(
       buildTtsPersistentCacheUrl(request),
@@ -450,7 +453,7 @@ async function storeBlobInPersistentCache(
 function getClientCachedUrl(cacheKey: string): string | null {
   const entry = clientAudioCache.get(cacheKey);
   if (!entry) return null;
-  if (!isTtsCacheEntryFresh(entry.storedAt, entry.degraded)) {
+  if (!isTtsCacheEntryFresh(entry.storedAt, entry.shortTtl)) {
     try { URL.revokeObjectURL(entry.url); } catch {}
     clientAudioCache.delete(cacheKey);
     return null;
@@ -458,7 +461,7 @@ function getClientCachedUrl(cacheKey: string): string | null {
   return entry.url;
 }
 
-function setClientCachedUrl(cacheKey: string, url: string, degraded: boolean): void {
+function setClientCachedUrl(cacheKey: string, url: string, shortTtl: boolean): void {
   if (clientAudioCache.size > 80) {
     const firstKey = clientAudioCache.keys().next().value;
     if (firstKey) {
@@ -469,7 +472,7 @@ function setClientCachedUrl(cacheKey: string, url: string, degraded: boolean): v
       clientAudioCache.delete(firstKey);
     }
   }
-  clientAudioCache.set(cacheKey, { url, storedAt: Date.now(), degraded });
+  clientAudioCache.set(cacheKey, { url, storedAt: Date.now(), shortTtl });
 }
 
 async function playSynthesized(
@@ -499,8 +502,8 @@ async function playSynthesized(
         const result = await fetchTtsAudio(request, { signal: activeAbort.signal });
         if (!lease.isCurrent()) return;
         playUrl = URL.createObjectURL(result.blob);
-        setClientCachedUrl(cacheKey, playUrl, result.degraded);
-        void storeBlobInPersistentCache(request, result.blob, result.degraded);
+        setClientCachedUrl(cacheKey, playUrl, result.nonPrimary);
+        void storeBlobInPersistentCache(request, result.blob, result.nonPrimary);
       }
     }
     if (!lease.isCurrent()) return;
@@ -615,8 +618,8 @@ export async function precacheDailyAudioPack(
             return;
           }
           const result = await fetchTtsAudio(request);
-          if (result.degraded) {
-            // Header check: degraded clips are not stored offline.
+          if (result.nonPrimary) {
+            // Header check: non-primary clips are not stored offline.
             return;
           }
           await storeBlobInPersistentCache(request, result.blob, false);

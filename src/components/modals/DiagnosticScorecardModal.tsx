@@ -10,7 +10,6 @@ import {
   Calendar,
   User,
   ExternalLink,
-  QrCode,
   Copy,
   Check,
   Loader2
@@ -69,9 +68,8 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
   const candidateName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
   const targetBand = user?.progress?.targetBand || 7.5;
 
-  const candidateId = `IS-${Math.abs(
-    (user?.id || 'candidate').split('').reduce((acc, c) => acc + c.charCodeAt(0), 1000) * 73
-  ).toString().slice(0, 7)}`;
+  // No candidate/certificate ID: BandSprint has no verification registry,
+  // so inventing an IS- number and a verification URL would be theatre.
 
   const todayFormatted = new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
@@ -98,20 +96,19 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
     soundManager.playSuccess();
     try {
       const savedFile = await exportScorecardPdf({
-        reportTitle: 'IELTS Diagnostic Scorecard & Certificate',
-        subtitle: `Certificate ID: ${candidateId} | Assessed ${todayFormatted}`,
-        referenceId: candidateId,
+        reportTitle: 'BandSprint Practice Scorecard',
+        subtitle: `Practice estimate — not an official IELTS result | Generated ${todayFormatted}`,
         generatedDate: todayFormatted,
         candidateName,
-        candidateEmailOrId: user?.email || candidateId,
+        candidateEmailOrId: user?.email || undefined,
         examMode,
         targetBand,
         overallBand: scores.overall,
         cefrLabel: getCefrLevel(scores.overall),
         summaryText:
           scores.overall !== null
-            ? `Demonstrates ${getCefrLevel(scores.overall)} proficiency across verified BandSprint diagnostic assessments.`
-            : 'Take an assessment in Listening, Reading, Writing, or Speaking to generate your verified diagnostic scorecard.',
+            ? `Practice estimate (${getCefrLevel(scores.overall)}) from your BandSprint diagnostic assessments — not an official IELTS result.`
+            : 'Take an assessment in Listening, Reading, Writing, or Speaking to generate your practice scorecard.',
         skills: [
           { label: 'Listening', band: scores.listening, allowZero: true, note: 'Section 1-4 Audio' },
           { label: 'Reading', band: scores.reading, allowZero: true, note: 'Passages 1-3' },
@@ -129,7 +126,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
 
   const handleShare = async () => {
     if (!hasAttempts || scores.overall === null) {
-      onShowToast?.('Complete at least one evaluated test to share your verified scorecard!');
+      onShowToast?.('Complete at least one evaluated test to share your practice scorecard!');
       return;
     }
     const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://band-sprint.onrender.com';
@@ -169,8 +166,8 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
               <Award className="w-5 h-5" />
             </span>
             <div>
-              <span className="text-[10px] font-mono font-bold uppercase text-slate-400 block">Official Assessment</span>
-              <h3 className="text-sm font-black text-slate-900">Diagnostic Scorecard & Certificate</h3>
+              <span className="text-[10px] font-mono font-bold uppercase text-slate-400 block">Practice estimate</span>
+              <h3 className="text-sm font-black text-slate-900">Diagnostic Practice Scorecard</h3>
             </div>
           </div>
 
@@ -217,15 +214,15 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
           </div>
         </div>
 
-        {/* ================= OFFICIAL CERTIFICATE CANVAS ================= */}
+        {/* Practice scorecard (not a certificate) */}
         <div
           ref={printAreaRef}
           className="p-5 sm:p-7 rounded-2xl bg-gradient-to-b from-slate-50/60 to-white border-2 border-slate-300 relative space-y-6 shadow-xs overflow-hidden"
         >
-          {/* Decorative Corner Seals */}
+          {/* Decorative corner wash */}
           <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-bl from-blue-600/10 via-transparent to-transparent pointer-events-none" />
 
-          {/* Certificate Header Banner */}
+          {/* Scorecard header banner */}
           <div className="flex items-center justify-between border-b-2 border-slate-800 pb-4 gap-4">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
@@ -242,8 +239,8 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
             </div>
 
             <div className="text-right">
-              <div className="text-[10px] font-mono text-slate-400">CERTIFICATE ID</div>
-              <div className="font-mono text-xs font-black text-slate-800">{candidateId}</div>
+              <div className="text-[10px] font-mono text-slate-400">GENERATED</div>
+              <div className="font-mono text-xs font-black text-slate-800">{todayFormatted}</div>
             </div>
           </div>
 
@@ -271,15 +268,15 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
           <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-950 to-slate-900 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-300">
-                {scores.overall !== null ? 'Verified Practice Band Score' : 'Diagnostic Status'}
+                {scores.overall !== null ? 'Practice Band Estimate' : 'Diagnostic Status'}
               </span>
               <h2 className="text-lg sm:text-xl font-black text-white">
                 {scores.overall !== null ? `Band ${scores.overall.toFixed(1)} Overall Trajectory` : 'No Evaluated Exam History'}
               </h2>
               <p className="text-xs text-blue-200/80 max-w-sm">
                 {scores.overall !== null
-                  ? `Demonstrates ${getCefrLevel(scores.overall)} proficiency with strong capacity for academic discourse and professional international study.`
-                  : 'Take an assessment in Listening, Reading, Writing, or Speaking to generate your authentic verified scorecard.'}
+                  ? `Practice estimate at ${getCefrLevel(scores.overall)} level, from your BandSprint assessments only.`
+                  : 'Take an assessment in Listening, Reading, Writing, or Speaking to generate your practice scorecard.'}
               </p>
             </div>
 
@@ -322,19 +319,16 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
             ))}
           </div>
 
-          {/* Official Verification Sign-off & QR */}
+          {/* Honest sign-off: no verification registry exists */}
           <div className="flex items-center justify-between pt-3 border-t border-slate-200 gap-3 text-[10px] text-slate-500">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
-                Verified by <strong>BandSprint AI Diagnostic Engine</strong> · 100% Zero-Repetition Calibrated
+                BandSprint practice estimate — <strong>not an official IELTS result</strong> and not verifiable in any registry.
               </span>
             </div>
 
-            <div className="flex items-center gap-1 font-mono text-[9px] text-slate-400">
-              <QrCode className="w-3.5 h-3.5 text-slate-500" />
-              <span>{(typeof window !== 'undefined' ? window.location.origin : 'https://band-sprint.onrender.com')}/verify/{candidateId}</span>
-            </div>
+            <span className="font-mono text-[9px] text-slate-400">No certificate ID — practice only</span>
           </div>
         </div>
 

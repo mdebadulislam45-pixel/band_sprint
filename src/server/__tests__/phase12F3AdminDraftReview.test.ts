@@ -327,6 +327,11 @@ describe('Phase 5.5H.12F.3 — Admin AI Draft Review, Validation & Explicit Appr
         id,
         email,
         name,
+        // Admin fixture is a verified provider-linked identity (security
+        // wave: allowlisted email alone no longer grants admin).
+        ...(id === ADMIN_USER_ID
+          ? { emailVerified: true, googleId: 'test-admin-google-sub' }
+          : {}),
         createdAt: now,
         updatedAt: now
       };

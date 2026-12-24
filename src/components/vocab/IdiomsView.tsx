@@ -242,6 +242,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
               setSearchQuery(e.target.value);
               setActiveIdiomIndex(0);
             }}
+            aria-label="Search idioms or meanings (e.g. break the ice, blue moon)"
             placeholder="Search idioms or meanings (e.g. break the ice, blue moon)..."
             className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-[#0F4C45] bg-[#F7F9F8] dark:bg-[#0B1716] text-[#0E1F1E] dark:text-[#EEF3F1]"
           />
@@ -294,7 +295,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
                   type="button"
                   onClick={(e) => handlePronounce(activeIdiom.item, e)}
                   aria-label="Listen to pronunciation"
-                  className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
+                  className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
                   title="Hear British Pronunciation"
                 >
                   <Volume2 className="w-4 h-4" />
@@ -304,7 +305,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
                   type="button"
                   onClick={(e) => onCopy(activeIdiom, e)}
                   aria-label="Copy idiom"
-                  className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
+                  className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
                   title="Copy idiom text"
                 >
                   {copiedId === activeIdiom.id ? (
@@ -318,7 +319,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
                   type="button"
                   onClick={(e) => onSendToVault(activeIdiom, e)}
                   aria-label="Save to review vault"
-                  className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
+                  className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
                   title="Add to Review Vault"
                 >
                   <Archive className="w-4 h-4" />

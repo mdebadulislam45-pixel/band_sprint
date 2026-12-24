@@ -9,6 +9,8 @@ export interface ServerUser {
   name: string;
   passwordHash?: string;
   passwordSalt?: string;
+  /** PBKDF2 iteration count used for passwordHash; absent = legacy 10,000. */
+  passwordIterations?: number;
   avatarUrl?: string;
   googleId?: string;
   firebaseUid?: string;
@@ -422,6 +424,7 @@ class DatabaseStore {
 
   constructor() {
     this.init();
+    this.pruneExpiredSessions();
     const flushOnExit = () => {
       if (this.saveTimeout) {
         clearTimeout(this.saveTimeout);
@@ -605,9 +608,47 @@ class DatabaseStore {
     return user;
   }
 
+  /** Remove every expired session; returns how many were pruned. */
+  public pruneExpiredSessions(now: number = Date.now()): number {
+    let pruned = 0;
+    for (const [token, session] of Object.entries(this.data.sessions)) {
+      if (!session || typeof session.expiresAt !== 'number' || now > session.expiresAt) {
+        delete this.data.sessions[token];
+        pruned += 1;
+      }
+    }
+    if (pruned > 0) this.scheduleSave();
+    return pruned;
+  }
+
+  /** Revoke all sessions for a user (provider linking, credential reset). */
+  public deleteSessionsForUser(userId: string, exceptToken?: string): number {
+    let deleted = 0;
+    for (const [token, session] of Object.entries(this.data.sessions)) {
+      if (session?.userId === userId && token !== exceptToken) {
+        delete this.data.sessions[token];
+        deleted += 1;
+      }
+    }
+    if (deleted > 0) this.scheduleSave();
+    return deleted;
+  }
+
   public createSession(userId: string, userAgent?: string, ip?: string): ServerSession {
     const token = crypto.randomBytes(32).toString('hex');
     const now = Date.now();
+    // Session hygiene: expired sessions never accumulate, and one account
+    // cannot hold an unbounded pile of live sessions (oldest evicted).
+    this.pruneExpiredSessions(now);
+    const MAX_SESSIONS_PER_USER = 20;
+    const ownSessions = Object.values(this.data.sessions)
+      .filter((s) => s.userId === userId)
+      .sort((a, b) => a.createdAt - b.createdAt);
+    while (ownSessions.length >= MAX_SESSIONS_PER_USER) {
+      const oldest = ownSessions.shift();
+      if (!oldest) break;
+      delete this.data.sessions[oldest.token];
+    }
     const session: ServerSession = {
       token,
       userId,

@@ -306,6 +306,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
+          aria-label="Search phrase in English or Bengali (e.g. In the long run, তীব্র বৈপরীত্যে, In my opinion)"
           placeholder="Search phrase in English or Bengali (e.g. In the long run, তীব্র বৈপরীত্যে, In my opinion)..."
           className="w-full min-h-[44px] pl-9 pr-9 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0F4C45] bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1]"
         />
@@ -336,7 +337,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                     setSelectedCategory(cat);
                     soundManager.playBeep(600, 0.04);
                   }}
-                  className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
+                  className={`min-h-[44px] px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
                     isActive
                       ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
                       : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'

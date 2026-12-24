@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { IELTS_GRAMMAR_DATA, GRAMMAR_CATEGORIES, GrammarRule } from '../../data/grammarData';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import { soundManager } from '../../utils/audioEffects';
 import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
 
@@ -143,6 +144,7 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
+          aria-label="Search rule, formula, or trick (e.g. Although, Inversion, Uncountable, The number of, Cleft)"
           placeholder="Search rule, formula, or trick (e.g. Although, Inversion, Uncountable, The number of, Cleft)..."
           className="w-full pl-9 pr-9 py-2.5 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white shadow-2xs"
         />
@@ -373,7 +375,9 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
                     </p>
 
                     <div className="space-y-1.5">
-                      {rule.practiceQuestion.options.map((opt, optIdx) => {
+                      {shuffleOptionsWithKeys(rule.practiceQuestion.options, rule.id).map((shuffled) => {
+                        const opt = shuffled.display;
+                        const optIdx = shuffled.originalIndex;
                         const isSelected = userSelectedIdx === optIdx;
                         const isCorrect =
                           hasAnswered && optIdx === rule.practiceQuestion.correctIndex;

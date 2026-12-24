@@ -161,6 +161,38 @@ const ROUTE_PATH_ALIASES: Record<string, string> = {
   '/daily-sprint': '/learn/daily-sprint'
 };
 
+/** Every real route, for global search coverage and route titles. */
+export const ALL_ROUTES: RouteInfo[] = Object.values(ROUTE_MAP).filter(
+  (r, i, all) => all.findIndex((x) => x.path === r.path) === i
+);
+
+export function isKnownRoute(raw: string): boolean {
+  return Boolean(ROUTE_MAP[normalizeRoutePath(raw)]);
+}
+
+/** Document title for a path: page title first, brand last; real 404s say so. */
+export function routeDocumentTitle(raw: string): string {
+  const path = normalizeRoutePath(raw);
+  if (path === '/login' || path === '/signin') return 'Sign in · BandSprint';
+  if (path === '/signup' || path === '/register') return 'Create your free account · BandSprint';
+  const info = ROUTE_MAP[path];
+  if (!info) return 'Page not found (404) · BandSprint';
+  return info.path === '/' || info.path === '/home'
+    ? 'BandSprint — AI IELTS Preparation'
+    : `${info.title} · BandSprint`;
+}
+
+/**
+ * Where a signed-out deep link should land after sign-in: the requested
+ * known route itself, never silently Home; unknown/auth paths go Home.
+ */
+export function postAuthDestination(raw: string | null | undefined): string {
+  if (!raw) return '/';
+  const path = normalizeRoutePath(raw);
+  if (['/login', '/signin', '/signup', '/register'].includes(path)) return '/';
+  return ROUTE_MAP[path] ? path : '/';
+}
+
 export function normalizeRoutePath(raw: string): string {
   if (!raw) return '/';
   const withoutQueryOrHash = raw.split('?')[0].split('#')[0].trim();

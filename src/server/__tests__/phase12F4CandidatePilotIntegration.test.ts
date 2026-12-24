@@ -431,6 +431,8 @@ describe('Phase 5.5H.12F.4 — Candidate AI Pilot Integration, Approval-Status U
     serverDb.data.users[ADMIN_ID] = {
       id: ADMIN_ID,
       email: 'mdebadulislam45@gmail.com',
+      emailVerified: true,
+      googleId: 'test-admin-google-sub',
       name: 'Sprint Admin Reviewer',
       createdAt: now,
       updatedAt: now,

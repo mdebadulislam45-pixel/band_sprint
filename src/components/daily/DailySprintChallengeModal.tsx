@@ -22,6 +22,7 @@ import { SHADOWING_ITEMS } from '../../data/shadowingSentences';
 import { getTodayDateKey } from '../../utils/dailySprintProgressStore';
 import { getDailyRotationSlice, getDhakaDateKey } from '../../utils/dailySprintRotation';
 import { recordDailyChallengeComplete } from '../../services/streakService';
+import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 
 interface DailySprintChallengeModalProps {
   userId?: string | null;
@@ -156,8 +157,8 @@ const GRAMMAR_POOL: Omit<QuestionItem, 'id'>[] = [
   {
     skill: 'Grammar',
     title: 'Question 4: Inverted Conditional',
-    badge: 'Grammar Range & Accuracy · Band 9 Inversion',
-    prompt: 'Which sentence demonstrates flawless Band 9 inverted conditional syntax?',
+    badge: 'Grammar Range & Accuracy · Inversion (Band 9 target structure)',
+    prompt: 'Which sentence correctly uses inverted conditional syntax?',
     options: [
       'A) Had the government intervened sooner, the economic recession would have been mitigated.',
       'B) If had the government intervened sooner, the recession would be mitigated.',
@@ -221,7 +222,7 @@ function buildDailySprintQuestions(roundOffset: number, userId?: string | null):
         skill: 'Speaking',
         title: `Question 5: Pronunciation & Fluency (${shadowItem.topic})`,
         badge: `Speaking · ${shadowItem.bandTarget} Shadowing Turn`,
-        prompt: 'Speak this IELTS Band 8.5+ sentence clearly into your microphone with natural British intonation:',
+        prompt: 'Speak this IELTS-style sentence clearly into your microphone with natural British intonation:',
         targetSpeakingPhrase: shadowItem.targetSentence,
         correctAnswer: 'speaking',
         explanation: `${shadowItem.focusTip} Key phonetic focus: ${shadowItem.phoneticKeyWords.join(', ')}.`
@@ -230,7 +231,7 @@ function buildDailySprintQuestions(roundOffset: number, userId?: string | null):
         skill: 'Speaking',
         title: 'Question 5: Pronunciation & Fluency Rapid Turn',
         badge: 'Speaking · Intonation & Stress',
-        prompt: 'Speak this Band 9 academic sentence into your microphone clearly with natural British intonation:',
+        prompt: 'Speak this academic sentence into your microphone clearly with natural British intonation:',
         targetSpeakingPhrase: 'The university comprehensively substantiated the socioeconomic disparity with empirical evidence.',
         correctAnswer: 'speaking',
         explanation: 'Key stress points: com-pre-HEN-sive-ly, sub-STAN-ti-a-ted, so-ci-o-ec-o-NOM-ic, dis-PAR-i-ty, em-PIR-i-cal.'
@@ -501,7 +502,9 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
             {/* Answer Options for Multiple Choice */}
             {q.options && (
               <div className="space-y-2">
-                {q.options.map((opt, oIdx) => {
+                {shuffleOptionsWithKeys(q.options, String(q.id)).map((shuffled) => {
+                  const opt = shuffled.display;
+                  const oIdx = shuffled.originalIndex;
                   const isSelected = selectedAnswers[q.id] === oIdx;
                   const isCorrect = q.correctAnswer === oIdx;
 

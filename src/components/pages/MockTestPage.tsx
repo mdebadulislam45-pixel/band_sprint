@@ -532,7 +532,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
                 soundManager.playBeep(560, 0.03);
                 setWorkspaceTab(tab.id);
               }}
-              className={`flex-1 min-w-[148px] min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
+              className={`flex-1 min-w-[148px] min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
                 active
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -648,7 +648,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/practice/question-bank')}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
             >
               Open PDF Importer
             </button>
@@ -688,7 +688,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
                       soundManager.playBeep(560, 0.035);
                       setActivePublicDrill(drill);
                     }}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Launch Timed Set</span>

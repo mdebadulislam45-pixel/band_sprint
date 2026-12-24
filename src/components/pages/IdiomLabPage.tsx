@@ -328,6 +328,9 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
         <p className="text-xs sm:text-sm text-amber-100/90 mt-1 max-w-xl">
           Natural idiomatic expressions for Speaking Parts 1, 2, and 3 with clear warnings to protect your Academic Writing score.
         </p>
+        <p className="text-[11px] text-amber-100/75 mt-2 max-w-xl">
+          Note: some of these {allIdioms.length} idioms also appear in the Vocabulary deck's idiom tab — the two counts overlap, so don't add them together.
+        </p>
       </div>
 
       {isPackBrowserView ? (
@@ -352,6 +355,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search idiom or Bangla meaning (e.g. Break the ice, কদাচিৎ, Piece of cake)"
             placeholder="Search idiom or Bangla meaning (e.g. Break the ice, কদাচিৎ, Piece of cake)..."
             className="w-full min-h-[44px] pl-9 pr-9 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-[#EEF3F1]"
           />
@@ -377,7 +381,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
                     setSelectedDifficulty(diff);
                     soundManager.playBeep(600, 0.04);
                   }}
-                  className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
+                  className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border cursor-pointer ${
                     isActive
                       ? 'bg-amber-400 text-slate-950 font-black border-amber-500 shadow-2xs'
                       : 'bg-white dark:bg-[#11201E] text-slate-600 dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'

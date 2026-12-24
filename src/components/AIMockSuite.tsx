@@ -1570,7 +1570,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
               </div>
             )}
 
-          {/* Task-Matched Band 9.0 Exemplar Model Answer (Hidden if unavailable or mismatched) */}
+          {/* Task-Matched AI Model Answer (Band 9 target, not examiner-verified) (Hidden if unavailable or mismatched) */}
           {(evaluation.modelAnswerBand9 || evaluation.betterAnswerBand8) && (
             <div
               data-testid="aimock-band9-model-section"
@@ -1580,15 +1580,15 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold font-mono uppercase">
-                      Band 9.0 Exemplar
+                      Band 9 target
                     </span>
                     <span className="text-xs text-blue-200 font-mono">Task-Matched Senior Examiner Model</span>
                   </div>
                   <h4 className="text-lg sm:text-xl font-extrabold text-white mt-1">
-                    Band 9.0 Exemplar Model Response
+                    AI Model Response (Band 9 target, not examiner-verified)
                   </h4>
                   <p className="text-xs text-slate-300">
-                    Written directly for this exact task prompt to demonstrate Band 9.0 coherence, lexical precision, and grammatical control.
+                    Written by AI for this exact task prompt to a Band 9 target; it has not been marked or verified by an IELTS examiner.
                   </p>
                 </div>
 
