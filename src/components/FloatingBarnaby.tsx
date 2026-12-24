@@ -49,9 +49,12 @@ import type { BarnabyPoint } from '../services/barnabyRoamEngine';
 import { BarnabyDockedBadge } from './barnaby/BarnabyDockedBadge';
 import {
   bubbleMatchesRoute,
+  collectExtraObstacles,
   getRouteBubbleTips,
   hasOpenAppModal,
   isCdExamPath,
+  isInteractiveObstructed,
+  pickSafeParkSpot,
 } from './barnaby/barnabyGuard';
 import {
   BARNABY_MIN_TOP,
@@ -1838,10 +1841,50 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     toggleMinimized,
   ]);
 
-  // No obstacle-avoidance movement: expanded Barnaby is corner-anchored
-  // and auto-docks on route change / 60s idle instead of parking or
-  // traversing over content. The bubble alone waits out interactive
-  // obstruction (pause/requeue in showMicroBubble).
+  // Obstacle avoidance: expanded Barnaby must never settle covering a
+  // real control (screenshot: 5-Min Warm-Up button). On route/scroll/
+  // resize + a slow tick, if his footprint overlaps a critical
+  // interactive rect, move to nearest safe spot; if none, dock badge.
+  useEffect(() => {
+    if (typeof window === 'undefined' || isMinimized || isFocusModeActive || isDrawerOpen || isDragging) return;
+    let raf = 0;
+    const check = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        try {
+          if (hasOpenAppModal()) return;
+          const viewport = readVisualViewport();
+          const size = getBarnabyFootprint(viewport.width);
+          const cur = livePosRef.current;
+          const obstacles = collectExtraObstacles();
+          if (!isInteractiveObstructed(cur, size, obstacles)) return;
+          const spot = pickSafeParkSpot({
+            current: cur, size, viewport, obstacles,
+            insets: readSafeAreaInsets(), edgeMargin: 10,
+            minTop: BARNABY_MIN_TOP,
+            bottomClearance: viewport.width < 768 ? 96 : 12,
+          });
+          if (spot && (Math.abs(spot.x - cur.x) > 4 || Math.abs(spot.y - cur.y) > 4)) {
+            livePosRef.current = spot;
+            syncRootTransform(spot.x, spot.y);
+            setPosition(spot, false);
+          } else if (!spot) {
+            toggleMinimized(true);
+          }
+        } catch {}
+      });
+    };
+    const t = window.setTimeout(check, 350);
+    const iv = window.setInterval(check, 4000);
+    window.addEventListener('scroll', check, { passive: true, capture: true });
+    window.addEventListener('resize', check);
+    return () => {
+      window.clearTimeout(t); window.clearInterval(iv);
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', check, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', check);
+    };
+  }, [isMinimized, isFocusModeActive, isDrawerOpen, isDragging, normalizedPath, setPosition, syncRootTransform, toggleMinimized]);
 
   useEffect(() => {
     const timeouts = activeParticleTimeoutsRef.current;

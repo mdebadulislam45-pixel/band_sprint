@@ -332,7 +332,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </button>
         )}
 
-        {!isInstalled && (
+        {isInstalled ? (
+          <span className="min-h-[44px] px-2.5 rounded-xl bg-[#0F4C45]/10 text-[#0F4C45] dark:text-[#EEF3F1] font-semibold text-xs hidden sm:flex items-center gap-1.5 shrink-0 whitespace-nowrap" title="BandSprint is installed on this device" aria-label="BandSprint app installed">
+            <Download className="w-3.5 h-3.5" /> Installed ✓
+          </span>
+        ) : (
           <button
             type="button"
             onClick={async () => {

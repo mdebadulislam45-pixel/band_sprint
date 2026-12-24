@@ -28,6 +28,7 @@ import { MobileSidebarDrawer } from './components/navigation/MobileSidebarDrawer
 import { ThemeProvider } from './context/ThemeContext';
 import { audioManager } from './services/AudioManager';
 import { TTS_AUTH_REQUIRED_EVENT } from './services/ttsClient';
+import { SessionReauthModal } from './components/auth/SessionReauthModal';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
@@ -95,7 +96,6 @@ const HomeDashboard = lazyWithRetry(() => import('./components/HomeDashboard').t
 const FloatingBarnaby = lazyWithRetry(() => import('./components/FloatingBarnaby').then(m => ({ default: m.FloatingBarnaby })));
 const DailyReminderManager = lazyWithRetry(() => import('./components/reminders/DailyReminderManager').then(m => ({ default: m.DailyReminderManager })));
 const PreLoginLanding = lazyWithRetry(() => import('./components/landing/PreLoginLanding').then(m => ({ default: m.PreLoginLanding })));
-const SessionReauthModal = lazyWithRetry(() => import('./components/auth/SessionReauthModal').then(m => ({ default: m.SessionReauthModal })));
 const ProductionAuthModal = lazyWithRetry(() => import('./components/auth/ProductionAuthModal').then(m => ({ default: m.ProductionAuthModal })));
 const GlobalSearchModal = lazyWithRetry(() => import('./components/modals/GlobalSearchModal').then(m => ({ default: m.GlobalSearchModal })));
 const MistakeVault = lazyWithRetry(() => import('./components/MistakeVault').then(m => ({ default: m.MistakeVault })));
@@ -171,19 +171,21 @@ function AppContent() {
 
   // Toast Notification State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<'reauth' | null>(null);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, action?: 'reauth') => {
     setTimeout(() => {
+      setToastAction(action ?? null);
       setToastMessage(msg);
     }, 0);
   }, []);
 
   useEffect(() => {
     if (toastMessage) {
-      const timer = setTimeout(() => setToastMessage(null), 3200);
+      const timer = setTimeout(() => { setToastMessage(null); setToastAction(null); }, toastAction === 'reauth' ? 15000 : 3200);
       return () => clearTimeout(timer);
     }
-  }, [toastMessage]);
+  }, [toastMessage, toastAction]);
 
   const [isGoogleAuthOpen, setIsGoogleAuthOpen] = useState(false);
   const [isPreAuthSurveyOpen, setIsPreAuthSurveyOpen] = useState(false);
@@ -366,12 +368,14 @@ function AppContent() {
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ owner?: string; message?: string }>).detail;
+      const locallySignedIn = Boolean((detail as any)?.locallySignedIn);
       showToast(
         detail?.message ||
-          'Studio voices need a signed-in session — using your device voice for now.'
+          'Studio voices need a signed-in session — using your device voice for now.',
+        locallySignedIn && detail?.owner !== 'exam' ? 'reauth' : undefined
       );
       if (detail?.owner === 'exam') return;
-      if ((detail as any)?.locallySignedIn) { setIsReauthOpen(true); return; }
+      if (locallySignedIn) { setIsReauthOpen(true); return; }
       setAuthModalInitialMode('signin');
       setIsGoogleAuthOpen(true);
     };
@@ -619,10 +623,8 @@ function AppContent() {
           </Suspense>
         )}
         {isReauthOpen && (
-        <Suspense fallback={null}>
           <SessionReauthModal email={user?.email || getCurrentUser()?.email || ''} name={user?.name || getCurrentUser()?.name} onClose={() => setIsReauthOpen(false)} onShowToast={showToast} />
-        </Suspense>
-      )}
+        )}
 
       {isLegalOpen && (
           <Suspense fallback={null}>
@@ -646,6 +648,7 @@ function AppContent() {
           {toastMessage && (
             <div role="status" className="fixed bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0E1F1E] text-white border border-[#1F8A70]/40 px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-xs font-semibold">
               <span>{toastMessage}</span>
+              {toastAction === 'reauth' && <button type="button" onClick={() => { setToastMessage(null); setToastAction(null); setIsReauthOpen(true); }} className="shrink-0 rounded-lg bg-[#F4A62A] px-3 py-2 font-black text-[#0E1F1E]">Confirm now</button>}
             </div>
           )}
         </div>
@@ -1170,6 +1173,10 @@ function AppContent() {
         </Suspense>
       )}
 
+      {isReauthOpen && (
+        <SessionReauthModal email={user?.email || getCurrentUser()?.email || ''} name={user?.name || getCurrentUser()?.name} onClose={() => setIsReauthOpen(false)} onShowToast={showToast} />
+      )}
+
       {/* Toast Notification Container */}
       <AnimatePresence>
         {toastMessage && (
@@ -1186,6 +1193,11 @@ function AppContent() {
           >
             <span className="w-2 h-2 rounded-full bg-[#F4A62A] shrink-0" />
             <span>{toastMessage}</span>
+            {toastAction === 'reauth' && (
+              <button type="button" onClick={() => { setToastMessage(null); setToastAction(null); setIsReauthOpen(true); }} className="shrink-0 rounded-lg bg-[#F4A62A] px-3 py-2 font-black text-[#0E1F1E] cursor-pointer">
+                Confirm now
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

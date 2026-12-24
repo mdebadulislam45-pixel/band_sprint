@@ -21,8 +21,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
   const [modalOpen, setModalOpen] = useState(false);
   const [prompting, setPrompting] = useState(false);
 
-  // Already running as the installed app: no install control at all.
-  if (isInstalled) return null;
+  // Already installed: say so instead of vanishing (user screenshot:
+  // missing Install button read as broken). Landing stays clean.
+  if (isInstalled) {
+    if (variant === 'landing') return null;
+    return (
+      <div className="w-full p-2.5 rounded-xl bg-[#0F4C45]/10 text-[#0F4C45] dark:text-[#EEF3F1] border border-[#0F4C45]/25 text-left text-xs font-semibold flex items-center justify-between min-h-[44px]" aria-label="BandSprint app installed">
+        <span className="flex items-center gap-2"><Download className="w-4 h-4" /> App installed ✓</span>
+        <span className="text-[10px] font-mono uppercase opacity-75">PWA</span>
+      </div>
+    );
+  }
 
   const action = decideInstallAction({ isInstallable, isInstalled, isIOS });
 
