@@ -33,10 +33,47 @@ declare global {
   var __DEV_SESSION_SECRET__: string | undefined;
 }
 
-function resolveSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
+/**
+ * Persistent env secrets already configured on the host (Render dashboard
+ * env, not blueprint-synced) can anchor session signing when
+ * SESSION_SECRET itself was never synced: render.yaml generateValue
+ * only applies on blueprint sync, so a dashboard-created service can
+ * run production with no SESSION_SECRET and every deploy randomized
+ * the secret, killing signed cookies while the client stayed signed
+ * in (drawer Listen device-fallback live). Deriving via domain-
+ * separated HMAC from an existing persistent secret is deterministic
+ * across deploys/restarts and never exposes that secret; rotating it
+ * invalidates sessions, which bridge/sign-in then restores. An
+ * explicit SESSION_SECRET always wins.
+ */
+const DERIVATION_ENV_KEYS = [
+  'GEMINI_API_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'GOOGLE_API_KEY',
+  'FIREBASE_API_KEY',
+] as const;
+
+export function sessionSecretSource(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.SESSION_SECRET && env.SESSION_SECRET.length >= 32) return 'SESSION_SECRET';
+  for (const key of DERIVATION_ENV_KEYS) {
+    if (env[key] && String(env[key]).length >= 16) return `derived:${key}`;
+  }
+  return 'ephemeral-dev';
+}
+
+export function resolveSessionSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const secret = env.SESSION_SECRET;
   if (secret && secret.length >= 32) return secret;
-  if (process.env.NODE_ENV === 'production' && process.env.REQUIRE_PERSISTENT_SESSION_SECRET === 'true') {
+  for (const key of DERIVATION_ENV_KEYS) {
+    const material = env[key];
+    if (material && String(material).length >= 16) {
+      return crypto
+        .createHmac('sha256', String(material))
+        .update('bandsprint-session-signing-v1')
+        .digest('hex');
+    }
+  }
+  if (env.NODE_ENV === 'production' && env.REQUIRE_PERSISTENT_SESSION_SECRET === 'true') {
     throw new Error(
       '[SECURITY FATAL] SESSION_SECRET must be set to at least 32 characters in production (configure it in render.yaml / environment variables).'
     );

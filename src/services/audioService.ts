@@ -2472,6 +2472,11 @@ class AudioService {
     const effectiveRate = meta?.rate || this.state.playbackRate || 1.0;
     const requestedAccent = meta?.accent || 'British English';
 
+    if (this.dialogueAuthRequired && isLocallySignedInForStudio()) {
+      meta?.onError?.(new Error('Studio session restore failed'));
+      meta?.onLineCompleted?.(0);
+      return Promise.resolve();
+    }
     if (this.dialogueAuthRequired) {
       // Signed out: prompt already surfaced; labelled device voice for
       // the rest of the dialogue without another synthesis request.
@@ -2502,6 +2507,12 @@ class AudioService {
       return Promise.resolve();
     }
     if (!fetched.audioSrc) {
+      if (fetched.authRequired && isLocallySignedInForStudio()) {
+        this.updateState({ isLoading:false, isPlaying:false, error:'Studio session restore failed. Tap sign in once, then try again.' });
+        meta?.onError?.(fetched.error instanceof Error ? fetched.error : new Error('Studio session restore failed'));
+        meta?.onLineCompleted?.(0);
+        return Promise.resolve();
+      }
       if (fetched.authRequired) this.dialogueAuthRequired = true;
       return this.speakWithBrowserFallback(
         clean,

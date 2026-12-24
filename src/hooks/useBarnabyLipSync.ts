@@ -10,7 +10,7 @@ import {
   stopPlaybackOwner,
   type PlaybackLease
 } from '../services/playbackArbiter';
-import { buildTtsCacheKey } from '../services/ttsClient';
+import { buildTtsCacheKey, isLocallySignedInForStudio } from '../services/ttsClient';
 
 /**
  * Safety stop for a Barnaby reply, scaled to the reply itself: a long
@@ -222,9 +222,12 @@ export interface BarnabyLipSyncState {
   syllableStress: number;
 }
 
+export type BarnabyVoiceState = 'idle' | 'loading' | 'playing' | 'error';
+
 export interface UseBarnabyLipSyncOptions {
   onSpeakingChange?: (isSpeaking: boolean) => void;
   onLipSyncChange?: (state: BarnabyLipSyncState) => void;
+  onVoiceStateChange?: (state: BarnabyVoiceState, label: string | null) => void;
 }
 
 export interface UseBarnabyLipSyncResult {
@@ -232,6 +235,7 @@ export interface UseBarnabyLipSyncResult {
   speak: (text: string) => void;
   stop: () => void;
   voiceLabel: string | null;
+  voiceState: BarnabyVoiceState;
 }
 
 // Audio RMS and voice-label event constants/emitters are imported & re-exported above.
@@ -368,10 +372,11 @@ export function stopAllBarnabyVoices(): void {
 export function useBarnabyLipSync(
   options: UseBarnabyLipSyncOptions = {}
 ): UseBarnabyLipSyncResult {
-  const { onSpeakingChange, onLipSyncChange } = options;
+  const { onSpeakingChange, onLipSyncChange, onVoiceStateChange } = options;
 
   const [lipSync, setLipSync] = useState<BarnabyLipSyncState>(INITIAL_LIP_SYNC_STATE);
   const [voiceLabel, setVoiceLabel] = useState<string | null>(null);
+  const [voiceState, setVoiceState] = useState<BarnabyVoiceState>('idle');
   const voiceLabelRef = useRef<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -386,8 +391,13 @@ export function useBarnabyLipSync(
   const abortRef = useRef<AbortController | null>(null);
   const usingDeviceFallbackRef = useRef(false);
 
-  const callbacksRef = useRef({ onSpeakingChange, onLipSyncChange });
-  callbacksRef.current = { onSpeakingChange, onLipSyncChange };
+  const callbacksRef = useRef({ onSpeakingChange, onLipSyncChange, onVoiceStateChange });
+  callbacksRef.current = { onSpeakingChange, onLipSyncChange, onVoiceStateChange };
+  const setVoice = useCallback((state: BarnabyVoiceState, label: string | null) => {
+    setVoiceState(state);
+    if (label !== null) { voiceLabelRef.current = label; setVoiceLabel(label); }
+    callbacksRef.current.onVoiceStateChange?.(state, label);
+  }, []);
 
   // Dynamic articulation state inside animation loop
   const synthStateRef = useRef({
@@ -478,6 +488,7 @@ export function useBarnabyLipSync(
       safetyTimerRef.current = null;
     }
     emitBarnabyVoiceLabel(voiceLabelRef.current, false);
+    setVoiceState((prev) => (prev === 'error' ? prev : 'idle'));
     callbacksRef.current.onSpeakingChange?.(false);
   }, [stopLoop]);
 
@@ -709,6 +720,7 @@ export function useBarnabyLipSync(
       }
       leaseRef.current = lease;
       activeBarnabyGlobalStop = stopLocalOnly;
+      setVoice('loading', 'Loading Barnaby studio voice…');
 
       const mySessionId = sessionIdRef.current;
       let fallbackUsed = false;
@@ -720,8 +732,25 @@ export function useBarnabyLipSync(
         }, barnabySafetyTimeoutMs(cleaned, durationSec));
       };
 
+      const failStudio = (label: string) => {
+        if (mySessionId !== sessionIdRef.current) return;
+        setVoice('error', label);
+        emitBarnabyVoiceLabel(label, false);
+        callbacksRef.current.onSpeakingChange?.(false);
+        stop();
+        // stop() preserves error state; re-assert label for drawer/bubble.
+        setVoice('error', label);
+      };
+
       const fallbackToWebSpeech = (labelOverride?: string) => {
         if (mySessionId !== sessionIdRef.current || fallbackUsed) return;
+        // Signed-in Barnaby NEVER device-falls-back (drawer/chat/bubble/
+        // warm-up all share this hook): auth recovery already ran inside
+        // fetchTtsAudio; surface the restore error instead of a wrong voice.
+        if (isLocallySignedInForStudio()) {
+          failStudio('Barnaby studio voice could not be restored — tap sign in once, then Listen again.');
+          return;
+        }
         fallbackUsed = true;
 
         // Guarantee HTML5 audio is completely silenced before falling back to Web Speech
@@ -762,8 +791,7 @@ export function useBarnabyLipSync(
 
           utterance.onstart = () => {
             if (mySessionId !== sessionIdRef.current) return;
-            voiceLabelRef.current = fbLabel;
-            setVoiceLabel(fbLabel);
+            setVoice('playing', fbLabel);
             emitBarnabyVoiceLabel(fbLabel, true);
 
             const s = synthStateRef.current;
@@ -882,8 +910,7 @@ export function useBarnabyLipSync(
           }
         });
 
-        voiceLabelRef.current = resolvedVoiceLabel;
-        setVoiceLabel(resolvedVoiceLabel);
+        setVoice('loading', resolvedVoiceLabel);
         emitBarnabyVoiceLabel(resolvedVoiceLabel, true);
 
         audio.src = audioSrc;
@@ -899,8 +926,7 @@ export function useBarnabyLipSync(
           if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
             void audioCtxRef.current.resume().catch(() => {});
           }
-          voiceLabelRef.current = resolvedVoiceLabel;
-          setVoiceLabel(resolvedVoiceLabel);
+          setVoice('playing', resolvedVoiceLabel);
           emitBarnabyVoiceLabel(resolvedVoiceLabel, true);
 
           synthStateRef.current.stressBoost = 0.72;
@@ -968,13 +994,19 @@ export function useBarnabyLipSync(
         );
         if (mySessionId !== sessionIdRef.current) return;
         if (!fetched.audioSrc) {
+          if (isLocallySignedInForStudio()) {
+            failStudio(fetched.authRequired
+              ? 'Barnaby studio voice could not be restored — tap sign in once, then Listen again.'
+              : 'Could not stream Barnaby studio voice right now — tap Listen again.');
+            return;
+          }
           fallbackToWebSpeech(fetched.authRequired ? fetched.voiceLabel : undefined);
           return;
         }
         playResolvedAudio(fetched.audioSrc, fetched.voiceLabel);
       })();
     },
-    [startLoop, stop, stopLocalOnly, stopLoop]
+    [setVoice, startLoop, stop, stopLocalOnly, stopLoop]
   );
 
   useEffect(() => {
@@ -991,5 +1023,6 @@ export function useBarnabyLipSync(
     speak,
     stop,
     voiceLabel,
+    voiceState,
   };
 }

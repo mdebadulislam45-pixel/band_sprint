@@ -419,7 +419,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
             {voiceLabel && (
               <div
                 data-testid="barnaby-bubble-voice-label"
-                className="text-[10px] font-mono text-[#566664] dark:text-slate-400 truncate"
+                className="text-[10px] font-mono text-[#566664] dark:text-slate-400 break-words"
               >
                 {voiceLabel}
               </div>

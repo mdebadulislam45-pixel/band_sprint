@@ -49,7 +49,7 @@ export const ZERO_INSETS: BarnabyInsets = { top: 0, right: 0, bottom: 0, left: 0
 export const BARNABY_DRAG_THRESHOLD_PX = 6;
 
 /** Height reserved under the character for the hover utility strip. */
-export const BARNABY_UTILITY_STRIP_HEIGHT = 28;
+export const BARNABY_UTILITY_STRIP_HEIGHT = 48; // 44px quick-action targets + bottom inset; 28 clipped them
 
 /** Header clearance so Barnaby never parks under the app header. */
 export const BARNABY_MIN_TOP = 76;

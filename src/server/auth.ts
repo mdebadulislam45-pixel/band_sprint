@@ -3,30 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { serverDb, type ServerUser, type PhoneOtpChallenge } from './db.ts';
 
-declare global {
-  var __DEV_SESSION_SECRET__: string | undefined;
-}
-
-function resolveSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  if (secret && secret.length >= 32) {
-    return secret;
-  }
-  if (process.env.NODE_ENV === 'production') {
-    if (process.env.REQUIRE_PERSISTENT_SESSION_SECRET === 'true') {
-      throw new Error(
-        '[SECURITY FATAL] SESSION_SECRET must be set to at least 32 characters in production (configure it in render.yaml / environment variables).'
-      );
-    }
-    console.warn(
-      '[SECURITY WARNING] SESSION_SECRET environment variable is missing or shorter than 32 characters in production. Set SESSION_SECRET (>=32 chars) so sessions survive restarts.'
-    );
-  }
-  if (!globalThis.__DEV_SESSION_SECRET__) {
-    globalThis.__DEV_SESSION_SECRET__ = crypto.randomBytes(32).toString('hex');
-  }
-  return globalThis.__DEV_SESSION_SECRET__;
-}
+import { resolveSessionSecret } from './sessionToken.ts';
 
 export const SESSION_SECRET = resolveSessionSecret();
 

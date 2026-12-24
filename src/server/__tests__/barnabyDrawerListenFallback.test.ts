@@ -1,0 +1,74 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  resolveSessionSecret,
+  sessionSecretSource,
+  issueSignedSessionToken,
+  verifySignedSessionToken,
+} from '../sessionToken.ts';
+import { getBarnabyFootprint, BARNABY_UTILITY_STRIP_HEIGHT } from '../../utils/barnabyPosition.ts';
+
+const read = (p: string) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+
+describe('Barnaby drawer Listen fallback', () => {
+  it('derived secret is deterministic across deploys when SESSION_SECRET unsynced', () => {
+    const env = { NODE_ENV: 'production', GEMINI_API_KEY: 'persistent-host-secret-123456' } as any;
+    assert.equal(sessionSecretSource(env), 'derived:GEMINI_API_KEY');
+    assert.equal(resolveSessionSecret(env), resolveSessionSecret({ ...env }));
+    assert.notEqual(resolveSessionSecret(env), env.GEMINI_API_KEY);
+    const explicit = { SESSION_SECRET: 'x'.repeat(40), GEMINI_API_KEY: env.GEMINI_API_KEY } as any;
+    assert.equal(sessionSecretSource(explicit), 'SESSION_SECRET');
+    assert.equal(resolveSessionSecret(explicit), 'x'.repeat(40));
+  });
+
+  it('signed token verifies under derived secret (restart simulation)', () => {
+    const prev = process.env.SESSION_SECRET;
+    const prevGemini = process.env.GEMINI_API_KEY;
+    delete process.env.SESSION_SECRET;
+    process.env.GEMINI_API_KEY = 'persistent-host-secret-123456';
+    try {
+      const { token } = issueSignedSessionToken({ id: 'u1', email: 'a@b.c', name: 'Imran' } as any);
+      // Simulate redeploy: same env, fresh verify — must still pass.
+      assert.equal(verifySignedSessionToken(token)?.sub, 'u1');
+    } finally {
+      if (prev === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = prev;
+      if (prevGemini === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prevGemini;
+    }
+  });
+
+  it('auth.ts shares the one secret resolver', () => {
+    const auth = read('../auth.ts');
+    assert.match(auth, /import \{ resolveSessionSecret \} from '\.\/sessionToken\.ts'/);
+    assert.doesNotMatch(auth, /randomBytes\(32\)\.toString\('hex'\)/);
+  });
+
+  it('lip-sync hook never device-falls-back signed-in, exposes loading/playing/error', () => {
+    const hook = read('../../hooks/useBarnabyLipSync.ts');
+    assert.match(hook, /isLocallySignedInForStudio\(\)/);
+    assert.match(hook, /failStudio\('Barnaby studio voice could not be restored/);
+    assert.match(hook, /setVoice\('loading', 'Loading Barnaby studio voice…'\)/);
+    assert.match(hook, /setVoice\('playing', resolvedVoiceLabel\)/);
+    assert.match(hook, /voiceState/);
+  });
+
+  it('dialogue path also refuses signed-in device fallback', () => {
+    const svc = read('../../services/audioService.ts');
+    assert.match(svc, /dialogueAuthRequired && isLocallySignedInForStudio\(\)/);
+    assert.match(svc, /fetched\.authRequired && isLocallySignedInForStudio\(\)/);
+  });
+
+  it('drawer Listen states + header/notice wrap, bubble label wraps', () => {
+    const drawer = read('../../components/BarnabyTutorDrawer.tsx');
+    assert.match(drawer, /Loading Barnaby…/);
+    assert.match(drawer, /drawerVoiceState === 'loading'/);
+    assert.doesNotMatch(drawer, /<span className="truncate">\{drawerVoiceLabel\}<\/span>/);
+    const bubble = read('../../components/barnaby/BarnabyMicroBubble.tsx');
+    assert.doesNotMatch(bubble, /barnaby-bubble-voice-label"[\s\S]{0,120}truncate/);
+  });
+
+  it('dock footprint reserves full 44px quick-action strip', () => {
+    assert.ok(BARNABY_UTILITY_STRIP_HEIGHT >= 48);
+    assert.equal(getBarnabyFootprint(390).height, 76 + BARNABY_UTILITY_STRIP_HEIGHT);
+  });
+});

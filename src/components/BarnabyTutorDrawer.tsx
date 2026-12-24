@@ -218,6 +218,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     speak: lipSpeak,
     stop: lipStop,
     voiceLabel: drawerVoiceLabel,
+    voiceState: drawerVoiceState,
   } = useBarnabyLipSync({
     onSpeakingChange: (speaking) => {
       setIsAvatarSpeaking(speaking);
@@ -411,7 +412,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   }, []);
 
   const handleToggleMessageAudio = (msgId: string, text: string) => {
-    if (isAvatarSpeaking && spokenMessageId === msgId) {
+    if ((isAvatarSpeaking || drawerVoiceState === 'loading') && spokenMessageId === msgId) {
       lipStop();
       setSpokenMessageId(null);
       return;
@@ -894,17 +895,17 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
               <BarnabyCrest size={26} animated={pose === 'celebrating'} />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="font-display text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1] truncate">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h2 className="font-display text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
                   Ask Barnaby
                 </h2>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B45309] dark:text-[#FBBF24] whitespace-nowrap">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B45309] dark:text-[#FBBF24]">
                   <span>
                     Stage {progression.stage} · {progression.title}
                   </span>
                 </span>
               </div>
-              <p className="text-[11px] text-[#566664] dark:text-slate-400 truncate mt-0.5">
+              <p className="text-[11px] text-[#566664] dark:text-slate-400 break-words mt-0.5">
                 Context: {mergedContext.screenTitle}
                 {mergedContext.topWeakness ? ` · Focus: ${mergedContext.topWeakness}` : ''}
               </p>
@@ -1034,7 +1035,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                   className="text-[10px] font-mono text-[#566664] dark:text-slate-400 flex items-center gap-1.5"
                 >
                   <Volume2 className="w-3 h-3 text-[#134E41] dark:text-[#6EE7B7] shrink-0" />
-                  <span className="truncate">{drawerVoiceLabel}</span>
+                  <span className="min-w-0 break-words">{drawerVoiceLabel}</span>
                 </div>
               )}
             </div>
@@ -1081,14 +1082,22 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => handleToggleMessageAudio(msg.id, msg.text)}
+                          aria-busy={drawerVoiceState === 'loading' && spokenMessageId === msg.id}
                           aria-label={
-                            isAvatarSpeaking && spokenMessageId === msg.id
+                            drawerVoiceState === 'loading' && spokenMessageId === msg.id
+                              ? 'Loading Barnaby studio voice, tap to stop'
+                              : isAvatarSpeaking && spokenMessageId === msg.id
                               ? 'Stop reading'
                               : 'Read reply aloud'
                           }
                           className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#566664] hover:text-[#134E41] dark:text-slate-400 dark:hover:text-[#6EE7B7] transition-colors cursor-pointer"
                         >
-                          {isAvatarSpeaking && spokenMessageId === msg.id ? (
+                          {drawerVoiceState === 'loading' && spokenMessageId === msg.id ? (
+                            <>
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>Loading Barnaby…</span>
+                            </>
+                          ) : isAvatarSpeaking && spokenMessageId === msg.id ? (
                             <>
                               <VolumeX className="w-3 h-3" />
                               <span>Stop</span>
@@ -1246,7 +1255,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                   className="text-[10px] font-mono text-[#566664] dark:text-slate-400 flex items-center gap-1.5"
                 >
                   <Volume2 className="w-3 h-3 text-[#134E41] dark:text-[#6EE7B7] shrink-0" />
-                  <span className="truncate">{drawerVoiceLabel}</span>
+                  <span className="min-w-0 break-words">{drawerVoiceLabel}</span>
                 </div>
               )}
 
