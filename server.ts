@@ -250,7 +250,7 @@ export const CSP_REPORT_ONLY_POLICY = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.googleusercontent.com https://images.unsplash.com",
-  "connect-src 'self' https://translate.googleapis.com https://translate.google.com https://accounts.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://*.googleapis.com https://*.firebaseio.com https://fonts.googleapis.com https://fonts.gstatic.com https://api.stripe.com wss://*.firebaseio.com",
+  "connect-src 'self' https://translate.googleapis.com https://translate.google.com https://accounts.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://*.googleapis.com https://*.firebaseio.com https://fonts.googleapis.com https://fonts.gstatic.com https://api.stripe.com https://*.supabase.co wss://*.firebaseio.com",
   "media-src 'self' data: blob: https://*.googleapis.com https://translate.google.com",
   `frame-src 'self' https://accounts.google.com ${configuredFirebaseFrameOrigin} https://js.stripe.com`,
   "object-src 'none'",

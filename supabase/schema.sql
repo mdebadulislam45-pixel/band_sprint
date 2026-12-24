@@ -213,3 +213,64 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+
+-- ===========================================================================
+-- Supabase Auth migration (2026-12-25, project "band sprint")
+-- auth.users is the identity source; public.profiles / public.progress_sync
+-- are per-user rows the browser may access directly under RLS (auth.uid()).
+-- public.users stays server-only (service_role) as the app account record,
+-- linked by supabase_uid. Local device data is never deleted by migration;
+-- the client dual-runs Firebase fallback until Supabase session is proven.
+-- ===========================================================================
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS supabase_uid UUID UNIQUE;
+
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email TEXT,
+  display_name TEXT,
+  target_band NUMERIC(2,1) CHECK (target_band >= 0 AND target_band <= 9.0),
+  exam_date DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.progress_sync (
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  sync_key TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, sync_key)
+);
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.progress_sync ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS profiles_own_row ON public.profiles;
+CREATE POLICY profiles_own_row ON public.profiles
+  FOR ALL TO authenticated
+  USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+
+DROP POLICY IF EXISTS progress_sync_own_rows ON public.progress_sync;
+CREATE POLICY progress_sync_own_rows ON public.progress_sync
+  FOR ALL TO authenticated
+  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+REVOKE ALL ON public.profiles FROM anon;
+REVOKE ALL ON public.progress_sync FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.progress_sync TO authenticated;
+
+-- Auto-create a profile row when a Supabase Auth user signs up.
+CREATE OR REPLACE FUNCTION public.handle_new_supabase_user()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO public.profiles (id, email, display_name)
+  VALUES (NEW.id, NEW.email, COALESCE(NEW.raw_user_meta_data->>'name', NEW.raw_user_meta_data->>'full_name'))
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_supabase_user();

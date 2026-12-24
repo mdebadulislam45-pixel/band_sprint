@@ -419,6 +419,16 @@ function AppContent() {
   // session mints and studio voices work again.
   useEffect(() => {
     try {
+      // Supabase recovery link returns tokens in the hash: stash them so
+      // the Confirm modal's new password updates Supabase first.
+      import('./lib/supabaseAuth').then((sb) => {
+        const rec = sb.captureSupabaseRecoveryTokens();
+        if (rec) {
+          try { sessionStorage.setItem('bandsprint_supabase_recovery', JSON.stringify(rec)); } catch {}
+          showToast('Set your new password to finish resetting and restore studio voices.', 'reauth');
+          setIsReauthOpen(true);
+        }
+      }).catch(() => {});
       const params = new URLSearchParams(window.location.search);
       if (params.get('passwordReset') !== 'done') return;
       params.delete('passwordReset');

@@ -27,8 +27,17 @@ services:
       # whole store (users/sessions/subscriptions) across restarts.
       # Leave unset to rely on restart-proof signed session cookies.
       - key: SUPABASE_URL
-        sync: false
+        value: https://xtlbcammykhqftvsiyjl.supabase.co
       - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # Supabase Auth (project "band sprint", xtlbcammykhqftvsiyjl).
+      # VITE_* are build-time: set them BEFORE deploying so the bundle
+      # embeds the public URL + anon key. Server keys stay secret.
+      - key: VITE_SUPABASE_URL
+        value: https://xtlbcammykhqftvsiyjl.supabase.co
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_ANON_KEY
         sync: false
       # Or uncomment below when attaching a Render Persistent Disk (Starter+ plan)
       # - key: DATA_DIR

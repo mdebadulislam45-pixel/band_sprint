@@ -75,6 +75,8 @@ export interface AuthResult {
   sessionToken?: string;
   /** True only when the SERVER session (cookie/Bearer) is verified — local fallback sign-in is false. */
   serverAuthenticated?: boolean;
+  /** Supabase signup created but email confirmation still pending. */
+  needsEmailConfirm?: boolean;
 }
 
 export interface PhoneVerificationStatusResponse {
@@ -539,6 +541,40 @@ export async function bridgeFirebaseSessionWithServer(
   }
 }
 
+
+/** Bridge a Supabase access token to the signed server session cookie. */
+export async function bridgeSupabaseSessionWithServer(accessToken: string, hints?: { name?: string; targetBand?: number; intendedFormat?: 'Academic' | 'General Training'; targetCountry?: string }): Promise<AuthResult> {
+  try {
+    const res = await fetch('/api/auth/supabase-session', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken, ...hints })
+    });
+    const data = await readJsonSafely(res);
+    if (!res.ok || !data?.success) return { success: false, error: data?.error || 'Could not establish server session from Supabase token.', errorCode: data?.code };
+    if (data.subscription && typeof localStorage !== 'undefined') localStorage.setItem(ACTIVE_SUBSCRIPTION_KEY, JSON.stringify(data.subscription));
+    const clientUser = syncServerUserToClientProfile(data.user, data.subscription);
+    return { success: true, user: clientUser, subscription: data.subscription, serverAuthenticated: true, message: `Authenticated as ${clientUser.name}` };
+  } catch {
+    return { success: false, error: 'Server session is not available on this site.' };
+  }
+}
+
+/** Supabase-first email sign-in; null = not configured / not a Supabase
+ *  account yet, caller falls back to Firebase/server (dual-run). Local
+ *  device data is preserved either way — profile sync merges by email. */
+export async function trySupabaseSignIn(email: string, password: string): Promise<AuthResult | null> {
+  const sb = await import('../lib/supabaseAuth');
+  if (!sb.isSupabaseAuthConfigured()) return null;
+  try {
+    const session = await sb.supabaseSignIn(email, password);
+    return await bridgeSupabaseSessionWithServer(session.accessToken, { name: session.user.name });
+  } catch (err: any) {
+    if (String(err?.code || '').includes('invalid_credentials') || err?.status === 400) return null;
+    return null; // dual-run: never block legacy sign-in on Supabase errors
+  }
+}
+
 /**
  * Initiate real Google OAuth 2.0 redirect flow (explicit cross-domain origin binding)
  */
@@ -640,6 +676,22 @@ export async function registerCandidateWithServer(details: {
   phone?: string;
   phoneConsent?: boolean;
 }): Promise<AuthResult> {
+  if (details.password) {
+    const sb = await import('../lib/supabaseAuth');
+    if (sb.isSupabaseAuthConfigured()) {
+      try {
+        const { session, needsEmailConfirm } = await sb.supabaseSignUp(details.email.trim().toLowerCase(), details.password, details.name);
+        if (needsEmailConfirm) return { success: true, needsEmailConfirm: true, message: 'Account created — check your email (and spam) to confirm, then sign in.' };
+        if (session) {
+          const bridged = await bridgeSupabaseSessionWithServer(session.accessToken, { name: details.name, targetBand: details.targetBand, intendedFormat: details.intendedFormat, targetCountry: details.targetCountry });
+          if (bridged.success) return bridged;
+        }
+      } catch (err: any) {
+        if (String(err?.message || '').toLowerCase().includes('already registered')) return { success: false, error: 'This email already has an account — log in instead.', errorCode: 'EMAIL_EXISTS' };
+        // fall through to legacy server registration (dual-run)
+      }
+    }
+  }
   try {
     const res = await fetch('/api/auth/register', {
       method: 'POST',
@@ -696,6 +748,10 @@ export async function loginCandidateWithServer(credentials: {
   email: string;
   password?: string;
 }): Promise<AuthResult> {
+  if (credentials.password) {
+    const sbRes = await trySupabaseSignIn(credentials.email.trim().toLowerCase(), credentials.password);
+    if (sbRes?.success && sbRes.serverAuthenticated) return sbRes;
+  }
   try {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
@@ -756,6 +812,16 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
   // ~571 KB firebase-vendor chunk. Signed-in behaviour is unchanged:
   // every real sign-in flow stores a token and/or the active user locally.
   const cachedActiveUser = getActiveUser();
+  try {
+    const sb = await import('../lib/supabaseAuth');
+    if (sb.isSupabaseAuthConfigured() && sb.getStoredSupabaseSession()) {
+      const session = await sb.supabaseRefreshSession();
+      if (session) {
+        const bridged = await bridgeSupabaseSessionWithServer(session.accessToken, { name: session.user.name });
+        if (bridged.success && bridged.serverAuthenticated) return bridged;
+      }
+    }
+  } catch {}
   const hasLocalSessionHint = Boolean(
     token ||
       (cachedActiveUser && cachedActiveUser.id && cachedActiveUser.id !== 'default_candidate') ||
@@ -1031,6 +1097,21 @@ export function syncServerUserToClientProfile(serverUser: any, _subscription?: S
  */
 export async function reauthForServerSession(email: string, password: string): Promise<AuthResult> {
   const cleanEmail = email.trim().toLowerCase();
+  // Supabase recovery: the password typed here is the NEW password —
+  // apply it with the recovery token, then sign in + bridge (voice retries).
+  try {
+    const recRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('bandsprint_supabase_recovery') : null;
+    if (recRaw) {
+      const rec = JSON.parse(recRaw);
+      const sb = await import('../lib/supabaseAuth');
+      await sb.supabaseUpdatePassword(rec.accessToken, password);
+      sessionStorage.removeItem('bandsprint_supabase_recovery');
+      const sbRes = await trySupabaseSignIn(cleanEmail, password);
+      if (sbRes?.success && sbRes.serverAuthenticated) return sbRes;
+    }
+  } catch (err: any) {
+    return { success: false, error: 'That new password could not be set — the reset link may have expired. Request a fresh reset email.' };
+  }
   const serverRes = await loginCandidateWithServer({ email: cleanEmail, password });
   if (serverRes.success && serverRes.serverAuthenticated) return serverRes;
   try {
@@ -1086,6 +1167,16 @@ export async function requestPasswordReset(email: string): Promise<{ success: bo
   const cleanEmail = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return { success: false, error: 'Enter a valid email address first.' };
+  }
+  const sb = await import('../lib/supabaseAuth');
+  if (sb.isSupabaseAuthConfigured()) {
+    try {
+      await sb.supabaseRequestPasswordReset(cleanEmail);
+      return { success: true };
+    } catch (err: any) {
+      if (err?.status === 429) return { success: false, error: mapPasswordResetError('too-many-requests') };
+      // fall through to Firebase reset (dual-run legacy accounts)
+    }
   }
   try {
     const { firebaseSyncService } = await import('./firebaseSyncService');

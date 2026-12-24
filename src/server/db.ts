@@ -14,6 +14,7 @@ export interface ServerUser {
   avatarUrl?: string;
   googleId?: string;
   firebaseUid?: string;
+  supabaseUid?: string;
   emailVerified?: boolean;
   phone?: string;
   isPhoneVerified?: boolean;
@@ -583,6 +584,11 @@ class DatabaseStore {
     if (!firebaseUid) return null;
     if (this.data.users[firebaseUid]) return this.data.users[firebaseUid];
     return Object.values(this.data.users).find((u) => u.firebaseUid === firebaseUid) || null;
+  }
+
+  public findUserBySupabaseUid(supabaseUid: string): ServerUser | null {
+    if (!supabaseUid) return null;
+    return Object.values(this.data.users).find((u) => u.supabaseUid === supabaseUid) || null;
   }
 
   public findUserByEmail(email: string): ServerUser | null {

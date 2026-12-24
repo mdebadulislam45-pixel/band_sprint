@@ -27,6 +27,7 @@ import {
 } from '../auth.ts';
 import { isStripeConfigured } from '../billing.ts';
 import { issueSignedSessionToken, verifySignedSessionToken } from '../sessionToken.ts';
+import { verifySupabaseAccessToken, findOrCreateSupabaseUser, isSupabaseAuthServerConfigured } from '../supabaseAuth.ts';
 
 export interface AuthRouterDeps {
   extractAuthUser: (req: express.Request) => { user: ServerUser; session: ServerSession } | null;
@@ -108,6 +109,7 @@ function serializeAuthUser(user: ServerUser) {
   return {
     id: user.id,
     firebaseUid: user.firebaseUid,
+    supabaseUid: user.supabaseUid,
     name: user.name,
     email: user.email,
     emailVerified: Boolean(user.emailVerified),
@@ -143,6 +145,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       callbackUrl: `${baseUrl}/api/auth/google/callback`,
       scopes: fbMeta.scopes,
       stripeConfigured: isStripeConfigured(),
+      supabaseAuthConfigured: isSupabaseAuthServerConfigured(),
       smsProviderConfigured: isSmsProviderConfigured()
     });
   });
@@ -296,6 +299,41 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       res.status(401).json({
         error: 'Failed to verify Firebase authentication token.'
       });
+    }
+  });
+
+
+  /**
+   * Supabase Auth bridge (primary since 2026-12-25): verify the Supabase
+   * access token server-side, link-or-create the app account by verified
+   * email, and mint the signed BandSprint session cookie (TTS/AI auth).
+   * Firebase bridge below remains as dual-run fallback.
+   */
+  router.post('/supabase-session', async (req, res) => {
+    try {
+      const clientIp = req.ip || 'unknown';
+      if (!checkRateLimit(`sb_session_ip_${clientIp}`, authRateLimitMap, 180, 15 * 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many session requests. Please wait before trying again.' });
+      }
+      if (!isSupabaseAuthServerConfigured()) {
+        return res.status(503).json({ error: 'Supabase auth is not configured on the server yet.', code: 'SUPABASE_NOT_CONFIGURED' });
+      }
+      const { accessToken, name, targetBand, intendedFormat, targetCountry } = req.body || {};
+      if (!accessToken || typeof accessToken !== 'string') {
+        return res.status(400).json({ error: 'A valid Supabase access token is required.' });
+      }
+      const verified = await verifySupabaseAccessToken(accessToken);
+      const user = findOrCreateSupabaseUser(verified, {
+        name: typeof name === 'string' ? name.slice(0, 120) : undefined,
+        targetBand: typeof targetBand === 'number' && targetBand >= 4 && targetBand <= 9 ? targetBand : undefined,
+        intendedFormat: intendedFormat === 'Academic' || intendedFormat === 'General Training' ? intendedFormat : undefined,
+        targetCountry: typeof targetCountry === 'string' ? targetCountry.slice(0, 120) : undefined
+      });
+      issueSession(req, res, user);
+      res.json({ success: true, user: serializeAuthUser(user), subscription: serverDb.getSubscription(user.id) });
+    } catch (err: any) {
+      console.error('[Supabase Session Bridge] Verification failed:', err?.message || err);
+      res.status(401).json({ error: 'Failed to verify Supabase authentication token.' });
     }
   });
 
