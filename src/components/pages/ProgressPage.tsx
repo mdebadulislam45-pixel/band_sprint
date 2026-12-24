@@ -157,8 +157,8 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     <div className="w-full space-y-6 animate-fade-in pb-16">
       {/* Unified BandSprint Pine Header */}
       <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-5 overflow-visible min-w-0">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5 max-w-2xl">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="space-y-1.5 max-w-2xl flex-1 min-w-0">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
               Progress · {examMode}
             </div>
@@ -170,7 +170,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 shrink-0 w-full md:w-auto">
+          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 min-w-0 w-full xl:w-auto">
             <button
               type="button"
               onClick={() => {

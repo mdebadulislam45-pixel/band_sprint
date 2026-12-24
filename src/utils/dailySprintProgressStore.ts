@@ -215,6 +215,9 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
   if (!isTodayDateKey(storedDateKey)) {
     return {
       ...createDefaultDailySprintProgress(quotaTier),
+      // Mastered vocab is permanent learning, not a daily counter —
+      // preserving it stops mastered 8 -> 0 at day rollover.
+      masteredVocabIds: sanitizeIdArray(r.masteredVocabIds, 500),
       reviewQueueIds,
       reviewSchedule,
       lastExamSummary: examForToday

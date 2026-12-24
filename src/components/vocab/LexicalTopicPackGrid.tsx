@@ -183,6 +183,13 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
   iconKey: LexicalIconKey;
 } {
   const lower = rawTitle.toLowerCase();
+  // Exact pack titles first — substring traps made Media match "ai" in
+  // Entertainment and Food match Health via "nutrition".
+  if (lower.includes('media')) return { description: 'Journalism, cinema, museums, traditions, and creative expression.', iconKey: 'media' };
+  if (lower.includes('food')) return { description: 'Diet, agriculture, culinary habits, restaurants, and sustainable nutrition.', iconKey: 'food' };
+  if (lower.includes('everyday')) return { description: 'Daily routines, shopping, home life, and natural conversational fluency.', iconKey: 'lifestyle' };
+  if (lower.includes('lifestyle')) return { description: 'Well-being, leisure, hobbies, crafts, and balanced living.', iconKey: 'lifestyle' };
+  if (lower.includes('c2') || lower.includes('band-9') || lower.includes('band 9')) return { description: 'Rare, precise C2 expressions for Band 9 lexical range.', iconKey: 'academic' };
 
   if (lower.includes('listening traps')) {
     return {
@@ -346,7 +353,7 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
       iconKey: 'places'
     };
   }
-  if (lower.includes('tech') || lower.includes('ai')) {
+  if (lower.includes('tech') || /\bai\b/.test(lower)) {
     return {
       description: 'Automation, digital innovation, online privacy, and modern engineering.',
       iconKey: 'tech'

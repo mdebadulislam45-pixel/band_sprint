@@ -3,6 +3,7 @@ import { MotionConfig, motion, AnimatePresence } from 'framer-motion';
 import { UserProfile } from './types';
 import { getCurrentUser, saveUser, hasGuestData, claimGuestData, discardGuestData } from './utils/userStorage';
 import { getMistakes } from './utils/vaultStorage';
+import { deriveVaultCounts } from './utils/studentNumbers';
 import {
   validateCurrentServerSession,
   logoutCandidate
@@ -159,7 +160,7 @@ function AppContent() {
   const [user, setUser] = useState<UserProfile | null>(() => getCurrentUser());
   const [mistakeCount, setMistakeCount] = useState<number>(() => {
     try {
-      return getMistakes().filter((m) => !m.mastered).length;
+      return deriveVaultCounts(getMistakes()).unmastered;
     } catch {
       return 0;
     }
@@ -406,13 +407,13 @@ function AppContent() {
     } else {
       setUser((prev) => (prev === null ? prev : null));
     }
-    const nextCount = getMistakes().filter((m) => !m.mastered).length;
+    const nextCount = deriveVaultCounts(getMistakes()).unmastered;
     setMistakeCount((prev) => (prev === nextCount ? prev : nextCount));
   }, []);
 
   useEffect(() => {
     const handleVault = () => {
-      const nextCount = getMistakes().filter((m) => !m.mastered).length;
+      const nextCount = deriveVaultCounts(getMistakes()).unmastered;
       setMistakeCount((prev) => (prev === nextCount ? prev : nextCount));
     };
 

@@ -43,12 +43,14 @@ export const PageLoader: React.FC<{ label?: string }> = ({
     const timer = window.setTimeout(() => setVisible(true), PAGE_LOADER_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, []);
-  if (!visible) return <div aria-hidden="true" className="min-h-[60vh]" />;
-
+  // Hooks must run unconditionally — this effect previously sat after the
+  // early return below, crashing (React #310) any route whose chunk took
+  // longer than PAGE_LOADER_DELAY_MS, looping the error boundary on reload.
   useEffect(() => {
     const timer = window.setTimeout(() => setIsTakingLong(true), PAGE_LOADER_SLOW_MS);
     return () => window.clearTimeout(timer);
   }, []);
+  if (!visible) return <div aria-hidden="true" className="min-h-[60vh]" />;
 
   return (
     <div

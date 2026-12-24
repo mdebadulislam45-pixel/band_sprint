@@ -13,6 +13,7 @@ import { StreakCounterBadge } from '../common/StreakCounterBadge';
 import { UserProfile, VocabCard } from '../../types';
 import { DiagnosticResult, DiagnosticSkill } from '../../services/diagnosticResultStore';
 import { getMistakes } from '../../utils/vaultStorage';
+import { deriveVaultCounts } from '../../utils/studentNumbers';
 import { speakBritish } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import {
@@ -60,7 +61,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
   );
   const [mistakeCount, setMistakeCount] = useState<number>(() => {
     try {
-      return getMistakes().filter((m) => !m.mastered).length;
+      return deriveVaultCounts(getMistakes()).unmastered;
     } catch {
       return 0;
     }
@@ -71,7 +72,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       setStreakState(getStreakState());
       setPomodoroMinutesToday(loadDailySprintProgress().pomodoroFocusMinutesLogged);
       try {
-        setMistakeCount(getMistakes().filter((m) => !m.mastered).length);
+        setMistakeCount(deriveVaultCounts(getMistakes()).unmastered);
       } catch {
         // ignore storage errors
       }

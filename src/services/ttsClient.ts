@@ -246,7 +246,7 @@ export function promptSignInForTts(owner?: string): void {
         detail: {
           owner: owner || 'practice',
           message:
-            'Sign in for studio voices — using your device voice for now. Studio audio is free for signed-in accounts.'
+            'Studio voice session expired — sign in again for studio voices. Using your device voice for now.'
         }
       })
     );

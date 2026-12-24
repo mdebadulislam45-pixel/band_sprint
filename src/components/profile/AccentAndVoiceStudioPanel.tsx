@@ -22,6 +22,7 @@ import {
   setPreferredAccent,
   setPreferredStudioSpeakerId,
   setPreferredVoiceGender,
+  resolveSpeakerForAccentAndGender,
   StudioVoicePersona,
 } from '../../config/voiceConfig';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
@@ -202,6 +203,12 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
   const activePersona =
     PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === selectedSpeakerId) ||
     PROFESSIONAL_STUDIO_VOICES[0];
+  // Test Voice auditions the PREVIEWED accent/gender, not the saved voice
+  // (reaudit: previewing Australian played British Prof. Arthur).
+  const previewPersona =
+    PROFESSIONAL_STUDIO_VOICES.find(
+      (v) => v.speakerId === resolveSpeakerForAccentAndGender(selectedAccent, voiceGender)
+    ) || activePersona;
 
   return (
     <section
@@ -228,17 +235,17 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
 
         <button
           type="button"
-          disabled={loadingSpeakerId === activePersona.speakerId}
-          aria-busy={loadingSpeakerId === activePersona.speakerId}
-          onClick={() => handleAuditionVoice(activePersona)}
+          disabled={loadingSpeakerId === previewPersona.speakerId}
+          aria-busy={loadingSpeakerId === previewPersona.speakerId}
+          onClick={() => handleAuditionVoice(previewPersona)}
           className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition"
         >
-          {loadingSpeakerId === activePersona.speakerId ? (
+          {loadingSpeakerId === previewPersona.speakerId ? (
             <>
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F4A62A]" />
               <span>Loading voice…</span>
             </>
-          ) : playingSpeakerId === activePersona.speakerId ? (
+          ) : playingSpeakerId === previewPersona.speakerId ? (
             <>
               <VolumeX className="w-3.5 h-3.5 text-[#F4A62A]" />
               <span>Stop Preview</span>
@@ -246,7 +253,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
           ) : (
             <>
               <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
-              <span>Test Voice</span>
+              <span>Test {ACCENT_METADATA[selectedAccent].label} preview</span>
             </>
           )}
         </button>

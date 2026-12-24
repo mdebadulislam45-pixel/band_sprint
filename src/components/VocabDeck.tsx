@@ -1394,7 +1394,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         todayTarget={todayTarget}
         notMasteredCount={notMasteredCount}
         reviewSessionCount={reviewSessionCount}
-        masteredCount={masteredCount}
+        masteredCount={vocabMasteredUnion.total}
         totalCards={cards.length}
         streakDays={vocabStreakDays}
         weakAreaNote="Academic Collocations & Linking Fillers"
@@ -1414,7 +1414,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
       {/* Local Top 5 Learner Board (Persisted in localStorage) */}
       <VocabLearnerBoard
-        masteredCount={masteredCount}
+        masteredCount={vocabMasteredUnion.total}
         c1c2MasteredCount={c1c2MasteredCount}
         totalCards={cards.length}
         onStartQuiz={() => setActiveTab('quiz')}

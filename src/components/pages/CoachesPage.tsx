@@ -9,12 +9,13 @@ import {
   alignWords, analyzeSpeakingTranscript, analyzeWritingDraft, buildAdaptivePlan,
   DICTATION_SENTENCES, LISTENING_MAP_TRAINER, orderVaultQueue, PRONUNCIATION_TARGETS,
   READING_HEADINGS_TRAINER, READING_SPEED_PASSAGE, SHADOWING_SENTENCES,
-  SPEAKING_PARTNER_PROMPTS, SPEAKING_SIMULATOR, tokenize
+  SPEAKING_SIMULATOR, tokenize
 } from '../../utils/coachTrainers';
 import { getDueMistakes, recordSM2Review } from '../../utils/vaultStorage';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { getExamDateSnapshot } from '../../services/examDateStore';
 import { getStoredSessionToken } from '../../services/authService';
+import { SpeakingPartnersPanel } from '../coaches/SpeakingPartnersPanel';
 
 interface Props {
   user?: UserProfile | null;
@@ -112,13 +113,6 @@ function Heatmap({ target, heard }: { target: string; heard: string }) {
 
 export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) => {
   const [tab, setTab] = useState<TabId>('speaking');
-
-  // Speaking partner
-  const [promptIdx, setPromptIdx] = useState(0);
-  const [transcript, setTranscript] = useState('');
-  const [duration, setDuration] = useState<number | undefined>(undefined);
-  const partnerMic = useSpeechCapture((text, secs) => { setTranscript(text); setDuration(secs); });
-  const speaking = useMemo(() => (transcript.trim() ? analyzeSpeakingTranscript(transcript, duration) : null), [transcript, duration]);
 
   // Pronunciation
   const [targetIdx, setTargetIdx] = useState(0);
@@ -250,44 +244,7 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
         ))}
       </nav>
 
-      {tab === 'speaking' && (
-        <section className={card} aria-labelledby="partner-h">
-          <h2 id="partner-h" className="font-bold text-slate-900 dark:text-white">AI Speaking Partner</h2>
-          <p className="text-base font-semibold text-[#0F4C45] dark:text-[#F4A62A]">{SPEAKING_PARTNER_PROMPTS[promptIdx]}</p>
-          <div className="flex flex-wrap gap-2">
-            {micButton(partnerMic, 'Answer by voice')}
-            <button type="button" className={btnGhost} onClick={() => speak(SPEAKING_PARTNER_PROMPTS[promptIdx])}>
-              <Volume2 className="w-4 h-4" aria-hidden /> Hear question
-            </button>
-            <button type="button" className={btnGhost} onClick={() => { setPromptIdx((i) => (i + 1) % SPEAKING_PARTNER_PROMPTS.length); setTranscript(''); setDuration(undefined); }}>
-              Next question
-            </button>
-          </div>
-          {partnerMic.error && <p className="text-xs text-rose-600" role="alert">{partnerMic.error}</p>}
-          {!partnerMic.supported && <p className="text-xs text-slate-500">Voice capture is not supported in this browser — type your answer below for the same analysis.</p>}
-          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-            Your answer transcript
-            <textarea className={`${input} mt-1 min-h-[96px]`} value={transcript}
-              onChange={(e) => { setTranscript(e.target.value); setDuration(undefined); }}
-              placeholder="Speak or type your answer…" />
-          </label>
-          {speaking && (
-            <div className="space-y-2 text-sm text-slate-700 dark:text-slate-200">
-              <div className="flex flex-wrap gap-2 text-xs font-bold">
-                <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{speaking.wordCount} words</span>
-                <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">Diversity {Math.round(speaking.lexicalDiversity * 100)}%</span>
-                <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">Fillers {speaking.fillersPer100}/100 words</span>
-                <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">Avg sentence {speaking.avgSentenceWords} words</span>
-                {speaking.wordsPerMinute !== null && <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{speaking.wordsPerMinute} wpm</span>}
-              </div>
-              <ul className="list-disc pl-5 space-y-1 text-xs leading-relaxed">
-                {speaking.tips.map((t, i) => <li key={i}>{t}</li>)}
-              </ul>
-              <p className="text-[11px] text-slate-400">Analysis is from the transcript only — no pronunciation band is claimed here.</p>
-            </div>
-          )}
-        </section>
-      )}
+      {tab === 'speaking' && <SpeakingPartnersPanel onShowToast={onShowToast} />}
 
       {tab === 'pronunciation' && (
         <section className={card} aria-labelledby="pron-h">

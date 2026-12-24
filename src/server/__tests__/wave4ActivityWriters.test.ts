@@ -258,7 +258,9 @@ describe('Wave 4C — daily-sprint local date keys', () => {
       lastExamSummary: null
     });
     assert.equal(state.dateKey, getTodayDateKey());
-    assert.deepEqual(state.masteredVocabIds, []);
+    // Mastered vocab is permanent learning — preserved across rollover
+    // (reaudit: mastered 8 -> 0 overnight).
+    assert.deepEqual(state.masteredVocabIds, ['v1']);
   });
 });
 
