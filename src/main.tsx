@@ -10,52 +10,33 @@ import { registerSW } from 'virtual:pwa-register';
 if (typeof window !== 'undefined') {
   if (import.meta.env.PROD) {
     try {
-      // Wave 10-3 update prompt: a new deploy never reloads the page by
-      // itself (that could destroy an in-progress exam). The banner is
-      // suppressed on exam routes and re-checked until the student is on
-      // a safe page; only their tap applies the update.
+      // REGRESSION FIX (2026-12-24): registerType is autoUpdate with
+      // skipWaiting/clientsClaim (vite.config.ts). The previous 'prompt'
+      // mode stranded existing clients on the old precached shell forever
+      // (new SW stuck in 'waiting', banner code in the never-loaded new
+      // bundle), and every lazy route fetched deleted chunk hashes.
+      // Exam safety is kept here instead: onNeedReload defers the reload
+      // while an exam route is open and applies it once the student
+      // leaves, so a deploy never destroys an in-progress exam.
       const EXAM_ROUTE = /(\/exam(\/|$)|mock-tests|cdielts|live-mock|full-mock)/i;
-      let pendingUpdate: (() => Promise<void>) | null = null;
-      let updateBanner: HTMLDivElement | null = null;
-      const maybeShowUpdateBanner = () => {
-        if (!pendingUpdate || updateBanner) return;
-        if (EXAM_ROUTE.test(window.location.pathname)) return;
-        updateBanner = document.createElement('div');
-        updateBanner.setAttribute('role', 'status');
-        updateBanner.style.cssText =
-          'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:120;' +
-          'display:flex;gap:10px;align-items:center;justify-content:space-between;' +
-          'background:#0F4C45;color:#fff;border-radius:14px;padding:12px 14px;' +
-          'font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)';
-        const label = document.createElement('span');
-        label.textContent = 'A new version of BandSprint is ready.';
-        const actions = document.createElement('span');
-        actions.style.cssText = 'display:flex;gap:8px;flex-shrink:0';
-        const applyBtn = document.createElement('button');
-        applyBtn.type = 'button';
-        applyBtn.textContent = 'Update now';
-        applyBtn.style.cssText =
-          'min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#F4A62A;color:#0E1F1E;font-weight:800;cursor:pointer';
-        applyBtn.onclick = () => { void pendingUpdate?.(); };
-        const laterBtn = document.createElement('button');
-        laterBtn.type = 'button';
-        laterBtn.textContent = 'Later';
-        laterBtn.style.cssText =
-          'min-height:44px;padding:0 12px;border:1px solid rgba(255,255,255,.5);border-radius:10px;background:transparent;color:#fff;font-weight:700;cursor:pointer';
-        laterBtn.onclick = () => { updateBanner?.remove(); updateBanner = null; };
-        actions.append(applyBtn, laterBtn);
-        updateBanner.append(label, actions);
-        document.body.appendChild(updateBanner);
+      let reloadDeferred = false;
+      const applyReloadWhenSafe = () => {
+        if (!EXAM_ROUTE.test(window.location.pathname)) {
+          window.location.reload();
+          return;
+        }
+        if (reloadDeferred) return;
+        reloadDeferred = true;
+        const timer = window.setInterval(() => {
+          if (!EXAM_ROUTE.test(window.location.pathname)) {
+            window.clearInterval(timer);
+            window.location.reload();
+          }
+        }, 5000);
       };
-      const updateSW = registerSW({
+      registerSW({
         immediate: true,
-        onNeedRefresh() {
-          pendingUpdate = () => updateSW(true);
-          maybeShowUpdateBanner();
-          // Re-check as the student navigates (SPA route changes do not
-          // reload): the banner appears once they leave an exam route.
-          window.setInterval(maybeShowUpdateBanner, 5000);
-        },
+        onNeedReload: applyReloadWhenSafe,
         onOfflineReady() {
           window.dispatchEvent(new CustomEvent('bandsprint_pwa_offline_ready'));
         },
@@ -97,4 +78,3 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </ThemeProvider>
   </React.StrictMode>
 );
-

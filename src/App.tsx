@@ -46,7 +46,9 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
     const msg = lastError instanceof Error ? lastError.message : String(lastError || '');
     const isDynamicImportError =
       msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('error loading dynamically imported module') ||
       msg.includes('Importing a module script failed') ||
+      msg.includes('Failed to load module script') ||
       (lastError instanceof Error && lastError.name === 'ChunkLoadError');
     if (
       isDynamicImportError &&
@@ -58,6 +60,20 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
         const lastReload = Number(sessionStorage.getItem(key) || '0');
         if (!Number.isFinite(lastReload) || Date.now() - lastReload > 30000) {
           sessionStorage.setItem(key, String(Date.now()));
+          // REGRESSION FIX (2026-12-24): a plain reload can serve the same
+          // stale precached shell that referenced the deleted chunk.
+          // Purge SW caches and unregister before reloading so the fresh
+          // shell and chunk hashes are fetched from the network.
+          try {
+            if ('caches' in window) {
+              const names = await caches.keys();
+              await Promise.all(names.map((n) => caches.delete(n)));
+            }
+            if ('serviceWorker' in navigator) {
+              const regs = await navigator.serviceWorker.getRegistrations();
+              await Promise.all(regs.map((r) => r.unregister()));
+            }
+          } catch {}
           window.location.reload();
           return new Promise<{ default: T }>(() => {});
         }

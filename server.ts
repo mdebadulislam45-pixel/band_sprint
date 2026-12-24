@@ -63,6 +63,7 @@ import {
   createStaticCompressionMiddleware,
   cacheControlForStaticPath
 } from './src/server/compression.ts';
+import { isAssetLikePath } from './src/server/spaFallback.ts';
 let msEdgeTtsModulePromise: Promise<typeof import('msedge-tts')> | null = null;
 function loadMsEdgeTts() {
   if (!msEdgeTtsModulePromise) {
@@ -7416,6 +7417,13 @@ async function startServer() {
       app.get('*', (req, res) => {
         if (req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/__') || req.originalUrl.startsWith('/dev/')) {
           return res.status(404).json({ error: 'Endpoint not found' });
+        }
+        // REGRESSION FIX (2026-12-24): a missing hashed chunk (stale shell
+        // after a deploy) must 404. Returning index.html (200 text/html)
+        // made dynamic import() fail with a MIME error and every lazy
+        // route landed on the error boundary.
+        if (isAssetLikePath(req.path)) {
+          return res.status(404).json({ error: 'Asset not found' });
         }
         if (fs.existsSync(distIndexPath)) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');

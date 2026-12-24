@@ -19,10 +19,14 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // Wave 10-3: prompt, never auto-reload. An autoUpdate service worker
-      // could reload the page mid-exam; main.tsx shows an update banner
-      // that is suppressed on exam routes until the student leaves.
-      registerType: 'prompt',
+      // REGRESSION FIX (2026-12-24): 'prompt' + skipWaiting:false stranded
+      // every existing autoUpdate client on the old precached shell: the
+      // new SW sat in 'waiting' forever, the banner code lived in the new
+      // bundle those clients never loaded, and lazy routes fetched deleted
+      // chunk hashes. autoUpdate + skipWaiting/clientsClaim lets the new
+      // SW activate and reload stale clients; main.tsx onNeedReload still
+      // defers that reload while an exam route is open.
+      registerType: 'autoUpdate',
       manifestFilename: 'manifest.webmanifest',
       includeAssets: [
         'favicon.svg',
@@ -88,8 +92,8 @@ export default defineConfig({
       },
       workbox: {
         mode: 'production',
-        clientsClaim: false,
-        skipWaiting: false,
+        clientsClaim: true,
+        skipWaiting: true,
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         // Wave 1 speed: precache only the app shell + the five hub page

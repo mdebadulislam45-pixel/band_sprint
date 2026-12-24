@@ -235,10 +235,11 @@ test('session cookie is SameSite=Lax, set on email login, token never planted fr
 
 // --- PWA / bundle contracts --------------------------------------------------
 
-test('PWA prompts instead of auto-reloading, caches mp3/TTS, manifest is honest', () => {
+test('PWA auto-updates (prompt stranded stale clients), caches mp3/TTS, manifest is honest', () => {
   const vite = read('vite.config.ts');
-  assert.match(vite, /registerType: 'prompt'/);
-  assert.match(vite, /skipWaiting: false/);
+  assert.match(vite, /registerType: 'autoUpdate'/);
+  assert.match(vite, /skipWaiting: true/);
+  assert.match(vite, /clientsClaim: true/);
   assert.match(vite, /listening-audio-mp3/);
   assert.match(vite, /tts-audio-stream/);
   assert.match(vite, /rangeRequests: true/);
@@ -247,7 +248,7 @@ test('PWA prompts instead of auto-reloading, caches mp3/TTS, manifest is honest'
   assert.ok(!vite.includes('combo multiplier'));
   assert.ok(!vite.includes('offline study packs'));
   const main = read('src/main.tsx');
-  assert.match(main, /onNeedRefresh/);
+  assert.match(main, /onNeedReload/);
   assert.match(main, /EXAM_ROUTE/);
   const manifest = read('public/manifest.webmanifest');
   assert.ok(!manifest.includes('offline study packs'));
