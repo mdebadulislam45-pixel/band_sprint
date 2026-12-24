@@ -49,10 +49,10 @@ function fakeVoice(name: string, lang = 'en-GB', localService = false): SpeechSy
 }
 
 describe('VOICE WAVE2 — provider order', () => {
-  it('Edge is primary, Gemini fallback, Translate degraded last', () => {
+  it('Gemini studio is primary, Edge fallback, Translate degraded last', () => {
     assert.deepEqual([...VOICE_PROVIDER_ORDER], [
-      'edge-neural',
       'gemini-neural-tts',
+      'edge-neural',
       'translate-tts-fallback'
     ]);
     assert.equal(EXAMINER_VOICE_REGISTRY.arthur.preferredCloudVoiceId, 'en-GB-RyanNeural');
@@ -60,19 +60,18 @@ describe('VOICE WAVE2 — provider order', () => {
     assert.equal(BARNABY_VOICE_PROFILE.preferredCloudVoiceId, 'en-GB-ThomasNeural');
   });
 
-  it('server tries Edge before Gemini and labels Gemini/Translate fallbacks', () => {
+  it('server tries Gemini studio before Edge and labels fallbacks', () => {
     const server = read('server.ts');
     const gen = server.slice(server.indexOf('async function generateNativeNeuralEdgeMp3'));
     const edgeIdx = gen.indexOf('runEdgeNeuralSynthesis()');
     const geminiIdx = gen.indexOf('synthesizeWithGeminiNeuralTts(');
     const translateIdx = gen.indexOf("'degraded-translate-fallback'");
-    assert.ok(edgeIdx > -1 && geminiIdx > edgeIdx, 'Edge must be attempted before Gemini');
-    assert.ok(translateIdx > geminiIdx, 'Translate must be last');
-    assert.match(server, /gemini-shared-voice-fallback/);
-    assert.ok(!server.includes("fallbackStatus: usedModel === 'gemini-3.8-flash-lite-tts' ? 'primary'"),
-      'Gemini must never be labelled primary');
-    // Cache namespace changed so Gemini-era audio is not served as Edge-primary.
-    assert.match(server, /edge-primary-v2/);
+    assert.ok(geminiIdx > -1 && edgeIdx > geminiIdx, 'Gemini studio must be attempted before Edge');
+    assert.ok(translateIdx > edgeIdx, 'Translate must be last');
+    assert.match(server, /PRIMARY: Gemini AI Studio TTS/);
+    assert.ok(!server.includes('gemini-3.8-flash'), 'invented Gemini model must never return');
+    // Cache namespace changed so Edge-era audio is not served as Gemini-primary.
+    assert.match(server, /v26_gemini_studio_unique/);
   });
 
   it('style prompt is preserved on retry or labelled dropped, never silent', () => {
@@ -106,11 +105,11 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
       assert.ok(persona.geminiVoice.length > 0, persona.speakerId);
       const d = getStudioVoiceDisclosure(persona);
       assert.match(d.summary, /Base voice:/);
-      assert.match(d.summary, /Gemini fallback voice:/);
+      assert.match(d.summary, /Gemini studio voice \(primary\):/);
     }
-    // Thomas voice shared by Oliver; Natasha shared by Freya; Ryan by Reginald.
+    // Oliver's Gemini voice is unique; Natasha (Edge) shared by Freya; Ryan by Reginald.
     const oliver = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_17')!;
-    assert.ok(getStudioVoiceDisclosure(oliver).sharedGeminiVoiceWith.length > 0);
+    assert.equal(getStudioVoiceDisclosure(oliver).sharedGeminiVoiceWith.length, 0);
     const freya = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_21')!;
     assert.ok(
       getStudioVoiceDisclosure(freya).sharedEdgeVoiceWith.some((n) => n.includes('Natasha'))
@@ -121,9 +120,9 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
     assert.match(rd.pitchShiftDisclosure || '', /-16Hz/);
   });
 
-  it('Gemini voices are shared: 21 personas map onto a handful of voices', () => {
+  it('Gemini voices are distinct per studio persona', () => {
     const gemini = new Set(PROFESSIONAL_STUDIO_VOICES.map((v) => v.geminiVoice));
-    assert.ok(gemini.size <= 6, `expected <=6 shared Gemini voices, got ${gemini.size}`);
+    assert.ok(gemini.size >= 18, `expected >=18 distinct Gemini voices, got ${gemini.size}`);
   });
 
   it('Scottish/Northern/Welsh approximations are named, not hidden', () => {

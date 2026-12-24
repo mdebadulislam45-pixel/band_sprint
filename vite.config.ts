@@ -95,6 +95,10 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         cleanupOutdatedCaches: true,
+        // Real Web Push handlers (push + notificationclick) live in a
+        // static script imported by the generated SW; payloads only
+        // arrive when server VAPID keys are configured.
+        importScripts: ['/push-handler.js'],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         // Wave 1 speed: precache only the app shell + the five hub page
         // chunks. Everything else (labs, study-data chunks, heavy vendor

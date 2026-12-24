@@ -15,6 +15,12 @@ import {
   STREAK_REMINDER_UPDATED_EVENT
 } from '../../utils/streakReminderService';
 import { audioManager } from '../../services/AudioManager';
+import {
+  buildBarnabyReminder,
+  loadNotificationPrefs,
+  recordReminderSent
+} from '../../utils/notificationCenter';
+import { getExamDateSnapshot } from '../../services/examDateStore';
 
 interface DailyReminderManagerProps {
   currentPath: string;
@@ -54,7 +60,18 @@ export const DailyReminderManager: React.FC<DailyReminderManagerProps> = ({
       const now = new Date();
       const snapshot = getDailySprintCompletionSnapshot();
 
+      const prefs = loadNotificationPrefs();
+      const barnaby = buildBarnabyReminder(prefs, {
+        streakDays: snapshot.currentStreak,
+        remainingTasks: snapshot.remainingTasks,
+        totalTasks: snapshot.totalTasks,
+        dueReviewCount: snapshot.dueReviewCount,
+        daysUntilExam: getExamDateSnapshot(user).daysRemaining,
+        targetBand
+      }, now);
+
       if (
+        barnaby &&
         isDailyReminderDueNow(settings, snapshot.focusMinutesLogged, now, {
           allTasksCompleted: snapshot.allTasksCompleted
         })
@@ -72,8 +89,10 @@ export const DailyReminderManager: React.FC<DailyReminderManagerProps> = ({
         const delivery = await deliverDailyReminderNotification({
           snapshot,
           targetBand,
-          onNavigate
+          onNavigate,
+          override: { title: barnaby.title, body: barnaby.body, url: barnaby.url }
         });
+        recordReminderSent(prefs, now);
 
         // Show clean in-app reminder banner when not inside a timed mock exam
         if (!isInTimedExam) {
@@ -95,7 +114,7 @@ export const DailyReminderManager: React.FC<DailyReminderManagerProps> = ({
     } finally {
       isCheckingRef.current = false;
     }
-  }, [isInTimedExam, onNavigate, targetBand]);
+  }, [isInTimedExam, onNavigate, targetBand, user]);
 
   // Recurring timer + tab visibility / focus wakeup + settings update re-arm
   useEffect(() => {
@@ -157,7 +176,7 @@ export const DailyReminderManager: React.FC<DailyReminderManagerProps> = ({
   const handleStartSprint = () => {
     audioManager.playUiClick('check');
     setActiveReminder(null);
-    onNavigate('/learn/daily-sprint');
+    onNavigate(activeReminder?.url || '/learn/daily-sprint');
   };
 
   const handleSnooze = () => {

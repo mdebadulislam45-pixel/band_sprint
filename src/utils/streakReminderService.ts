@@ -479,8 +479,12 @@ export async function deliverDailyReminderNotification(options?: {
   snapshot?: DailySprintTaskSnapshot;
   targetBand?: number;
   onNavigate?: (path: string) => void;
+  override?: { title: string; body: string; url: string };
 }): Promise<ReminderDeliveryResult> {
-  const payload = buildReminderPayload(options);
+  const basePayload = buildReminderPayload(options);
+  const payload = options?.override && !options?.isTest
+    ? { ...basePayload, title: options.override.title, body: options.override.body, url: options.override.url }
+    : basePayload;
   const permission = getBrowserNotificationStatus();
   let browserDelivered = false;
 

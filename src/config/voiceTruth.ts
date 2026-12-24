@@ -16,22 +16,22 @@
  */
 
 export const VOICE_PROVIDER_ORDER = [
-  'edge-neural',
   'gemini-neural-tts',
+  'edge-neural',
   'translate-tts-fallback'
 ] as const;
 
 export type VoiceProviderId = (typeof VOICE_PROVIDER_ORDER)[number] | 'neural-vocal-tract-studio';
 
 export const VOICE_PROVIDER_ORDER_LABEL =
-  'Edge neural (locale accent voice) first; Gemini shared voice fallback; degraded Translate TTS last resort';
+  'Gemini AI Studio voice (unique per persona, accent-directed) first; Edge locale voice fallback; degraded Translate TTS last resort';
 
 export function describeVoiceProvider(provider: string | undefined | null): string {
   switch (provider) {
     case 'edge-neural':
-      return 'Edge neural locale voice (primary)';
+      return 'Edge neural locale voice (fallback)';
     case 'gemini-neural-tts':
-      return 'Gemini shared base voice (fallback; accent is approximate)';
+      return 'Gemini AI Studio voice (primary; unique per persona, accent-directed)';
     case 'translate-tts-fallback':
       return 'Degraded Translate TTS fallback (single female base voice per locale)';
     case 'neural-vocal-tract-studio':
@@ -134,15 +134,15 @@ export function buildVoiceDisclosure(
       : null;
 
   const parts: string[] = [
-    `Base voice: ${facts.edgeVoice} (Edge, primary)` +
+    `Base voice: ${facts.edgeVoice} (Edge, fallback)` +
       (sharedEdgeVoiceWith.length > 0
         ? `, shared with ${sharedEdgeVoiceWith.join(', ')}`
         : ', unique to this persona') +
       '.',
-    `Gemini fallback voice: ${facts.geminiVoice}` +
+    `Gemini studio voice (primary): ${facts.geminiVoice}` +
       (sharedGeminiVoiceWith.length > 0
-        ? `, shared with ${sharedGeminiVoiceWith.join(', ')}; accent approximate on fallback.`
-        : '.')
+        ? `, shared with ${sharedGeminiVoiceWith.join(', ')} (pitch-shifted elder persona).`
+        : ', unique to this persona.')
   ];
   if (accentApproximation) parts.push(accentApproximation);
   if (pitchShiftDisclosure) parts.push(pitchShiftDisclosure);

@@ -52,6 +52,7 @@ import { isGoogleOAuthConfigured } from './src/server/auth.ts';
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
 import { createAuthRouter } from './src/server/routes/authRoutes.ts';
+import { createPushRouter } from './src/server/routes/pushRoutes.ts';
 import { createBillingRouter } from './src/server/routes/billingRoutes.ts';
 import { createDidRouter } from './src/server/routes/didRoutes.ts';
 import { createAnalyticsRouter, createAnalyticsStateStore } from './src/server/routes/analyticsRoutes.ts';
@@ -736,7 +737,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Dr. Alistair Sterling (Senior Professor)',
     displayName: 'Dr. Alistair Sterling · Senior British Academic Lecturer (RP)',
     edgeVoice: 'en-GB-ThomasNeural',
-    voiceName: 'Fenrir',
+    voiceName: 'Schedar',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
@@ -767,7 +768,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Natasha (Australian Community Coordinator)',
     displayName: 'Natasha · Australian Community Coordinator',
     edgeVoice: 'en-AU-NatashaNeural',
-    voiceName: 'Aoede',
+    voiceName: 'Callirrhoe',
     accent: 'Australian',
     accentCode: 'en-AU',
     gender: 'female',
@@ -781,7 +782,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Callum (Graduate Researcher)',
     displayName: 'Callum · Postgraduate Research Candidate',
     edgeVoice: 'en-ZA-LukeNeural',
-    voiceName: 'Orus',
+    voiceName: 'Iapetus',
     accent: 'Commonwealth',
     accentCode: 'en-ZA',
     gender: 'male',
@@ -797,7 +798,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Christopher (American Visiting Scholar)',
     displayName: 'Christopher · American Visiting Scholar',
     edgeVoice: 'en-US-ChristopherNeural',
-    voiceName: 'Charon',
+    voiceName: 'Alnilam',
     accent: 'American',
     accentCode: 'en-US',
     gender: 'male',
@@ -811,7 +812,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Jenny (American Exchange Student)',
     displayName: 'Jenny · American Exchange Student',
     edgeVoice: 'en-US-JennyNeural',
-    voiceName: 'Kore',
+    voiceName: 'Zephyr',
     accent: 'American',
     accentCode: 'en-US',
     gender: 'female',
@@ -827,7 +828,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Liam (Canadian Environmental Scientist)',
     displayName: 'Liam · Canadian Fieldwork Director',
     edgeVoice: 'en-CA-LiamNeural',
-    voiceName: 'Orus',
+    voiceName: 'Umbriel',
     accent: 'Canadian',
     accentCode: 'en-CA',
     gender: 'male',
@@ -841,7 +842,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Clara (Canadian Academic Officer)',
     displayName: 'Clara · Canadian University Registrar',
     edgeVoice: 'en-CA-ClaraNeural',
-    voiceName: 'Aoede',
+    voiceName: 'Autonoe',
     accent: 'Canadian',
     accentCode: 'en-CA',
     gender: 'female',
@@ -857,7 +858,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Mitchell (New Zealand Ecology Specialist)',
     displayName: 'Mitchell · New Zealand Ecology Specialist',
     edgeVoice: 'en-NZ-MitchellNeural',
-    voiceName: 'Fenrir',
+    voiceName: 'Achird',
     accent: 'New Zealand',
     accentCode: 'en-NZ',
     gender: 'male',
@@ -871,7 +872,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Molly (New Zealand Student Representative)',
     displayName: 'Molly · New Zealand Student Representative',
     edgeVoice: 'en-NZ-MollyNeural',
-    voiceName: 'Kore',
+    voiceName: 'Leda',
     accent: 'New Zealand',
     accentCode: 'en-NZ',
     gender: 'female',
@@ -887,7 +888,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Connor (Irish Cultural Heritage Curator)',
     displayName: 'Connor · Irish Cultural Heritage Curator',
     edgeVoice: 'en-IE-ConnorNeural',
-    voiceName: 'Orus',
+    voiceName: 'Algieba',
     accent: 'Irish',
     accentCode: 'en-IE',
     gender: 'male',
@@ -901,7 +902,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Emily (Irish Linguistics Scholar)',
     displayName: 'Emily · Irish Applied Linguistics Scholar',
     edgeVoice: 'en-IE-EmilyNeural',
-    voiceName: 'Aoede',
+    voiceName: 'Erinome',
     accent: 'Irish',
     accentCode: 'en-IE',
     gender: 'female',
@@ -930,7 +931,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Prof. Arthur Pendelton (Northern UK)',
     displayName: 'Prof. Arthur Pendelton · Northern UK Speaking Examiner (approximation - standard en-GB voice)',
     edgeVoice: 'en-GB-ThomasNeural',
-    voiceName: 'Orus',
+    voiceName: 'Rasalgethi',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
@@ -944,7 +945,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Dr. Clara Sterling (Northern UK)',
     displayName: 'Dr. Clara Sterling · Northern UK Speaking Examiner (approximation - standard en-GB voice)',
     edgeVoice: 'en-GB-LibbyNeural',
-    voiceName: 'Kore',
+    voiceName: 'Despina',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'female',
@@ -958,7 +959,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Prof. Arthur Pendelton (Scottish)',
     displayName: 'Prof. Arthur Pendelton · Scottish Speaking Examiner (approximation - Irish en-IE voice)',
     edgeVoice: 'en-IE-ConnorNeural',
-    voiceName: 'Fenrir',
+    voiceName: 'Algenib',
     accent: 'British',
     accentCode: 'en-IE',
     gender: 'male',
@@ -972,7 +973,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Dr. Clara Sterling (Scottish)',
     displayName: 'Dr. Clara Sterling · Scottish Speaking Examiner (approximation - Irish en-IE voice)',
     edgeVoice: 'en-IE-EmilyNeural',
-    voiceName: 'Aoede',
+    voiceName: 'Laomedeia',
     accent: 'British',
     accentCode: 'en-IE',
     gender: 'female',
@@ -986,7 +987,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Nabanita (Bangladeshi IELTS Coach)',
     displayName: 'Nabanita · Bangladeshi IELTS Coach (bn-BD)',
     edgeVoice: 'bn-BD-NabanitaNeural',
-    voiceName: 'Kore',
+    voiceName: 'Sulafat',
     accent: 'Bengali',
     accentCode: 'bn-BD',
     gender: 'female',
@@ -1001,7 +1002,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Pradeep (Bangladeshi IELTS Coach)',
     displayName: 'Pradeep · Bangladeshi IELTS Coach (bn-BD)',
     edgeVoice: 'bn-BD-PradeepNeural',
-    voiceName: 'Orus',
+    voiceName: 'Sadaltager',
     accent: 'Bengali',
     accentCode: 'bn-BD',
     gender: 'male',
@@ -1018,7 +1019,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Oliver (UK Broadcast Academic)',
     displayName: 'Oliver · BBC-Style British Studio Broadcaster (en-GB)',
     edgeVoice: 'en-GB-ThomasNeural',
-    voiceName: 'Orus',
+    voiceName: 'Enceladus',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
@@ -1033,7 +1034,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Dr. Eleanor Vance (UK Oxbridge Fellow)',
     displayName: 'Dr. Eleanor · British Oxbridge Academic Fellow (en-GB)',
     edgeVoice: 'en-GB-LibbyNeural',
-    voiceName: 'Kore',
+    voiceName: 'Gacrux',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'female',
@@ -1048,7 +1049,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Guy (US Ivy League Professor)',
     displayName: 'Guy · American Senior Professor (en-US)',
     edgeVoice: 'en-US-GuyNeural',
-    voiceName: 'Fenrir',
+    voiceName: 'Zubenelgenubi',
     accent: 'American',
     accentCode: 'en-US',
     gender: 'male',
@@ -1063,7 +1064,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Aria (US Academic Moderator)',
     displayName: 'Aria · American Studio Interviewer (en-US)',
     edgeVoice: 'en-US-AriaNeural',
-    voiceName: 'Aoede',
+    voiceName: 'Pulcherrima',
     accent: 'American',
     accentCode: 'en-US',
     gender: 'female',
@@ -1078,7 +1079,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Freya (AU Melbourne Lecturer)',
     displayName: 'Freya · Australian University Lecturer (en-AU)',
     edgeVoice: 'en-AU-NatashaNeural',
-    voiceName: 'Kore',
+    voiceName: 'Vindemiatrix',
     accent: 'Australian',
     accentCode: 'en-AU',
     gender: 'female',
@@ -1093,7 +1094,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Andrew (US Studio Narrator)',
     displayName: 'Andrew · North American Studio Narrator (en-US)',
     edgeVoice: 'en-US-SteffanNeural',
-    voiceName: 'Charon',
+    voiceName: 'Sadachbia',
     accent: 'American',
     accentCode: 'en-US',
     gender: 'male',
@@ -1140,7 +1141,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Uncle Graham (AU Deep Elder)',
     displayName: 'Elder Graham Reid · Deep Australian Grandpa & Historian (en-AU)',
     edgeVoice: 'en-AU-WilliamNeural',
-    voiceName: 'Fenrir',
+    voiceName: 'Orus',
     accent: 'Australian',
     accentCode: 'en-AU',
     gender: 'male',
@@ -1155,7 +1156,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Grandpa Seamus (Irish Deep Elder)',
     displayName: 'Elder Seamus Doyle · Deep Irish Grandpa Storyteller (en-IE)',
     edgeVoice: 'en-IE-ConnorNeural',
-    voiceName: 'Orus',
+    voiceName: 'Algenib',
     accent: 'Irish',
     accentCode: 'en-IE',
     gender: 'male',
@@ -2516,9 +2517,11 @@ async function synthesizeWithGeminiNeuralTts(
   const stylePrompt = buildConversationalExaminerStyle(character, humanizedText, deliveryProfileId);
   // Keep entire examiner turns (up to 850 chars) in a single contextual pass
   const segments = splitTextIntoSegments(humanizedText, 850);
+  // Real AI Studio TTS models (gemini-3.8-*-tts never existed — that bug
+  // silently killed the studio path and left same-voice fallbacks).
   const modelsToTry = [
-    'gemini-3.8-flash-lite-tts',
-    'gemini-3.8-flash-tts'
+    process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
+    'gemini-2.5-pro-preview-tts'
   ] as const;
 
   const wavChunks: Buffer[] = [];
@@ -2538,8 +2541,8 @@ async function synthesizeWithGeminiNeuralTts(
           return null;
         }
         try {
-          const is38Model = modelName.startsWith('gemini-3.8');
-          const partPayload: Record<string, any> = { text: segment };
+          const is38Model = false;
+          const partPayload: Record<string, any> = { text: `Read aloud with this voice direction (do not read the direction): ${stylePrompt}\n\nTranscript: ${segment}` };
           if (is38Model) {
             partPayload.speechMetadata = { style: stylePrompt };
           }
@@ -2639,9 +2642,7 @@ async function synthesizeWithGeminiNeuralTts(
       (styleState.status === 'dropped-labelled' ? ':style-prompt-dropped' : ''),
     // Gemini is never 'primary' under Edge-primary ordering.
     fallbackStatus:
-      usedModel === 'gemini-3.8-flash-lite-tts'
-        ? 'gemini-shared-voice-fallback'
-        : 'sibling-neural-fallback',
+      'gemini-shared-voice-fallback',
     stylePromptStatus: styleState.status
   };
 }
@@ -2883,18 +2884,9 @@ async function generateNativeNeuralEdgeMp3(
     return null;
   };
 
-  // 1. PRIMARY: Edge neural locale voice for every persona (including bn-BD).
-  // This is the only provider whose base voice natively carries the claimed
-  // locale accent, so it outranks Gemini's shared voices.
-  if (forceProvider !== 'translate-tts-fallback') {
-    const edgeResult = await runEdgeNeuralSynthesis();
-    if (edgeResult && edgeResult.buffer.length > 256) {
-      return edgeResult;
-    }
-  }
-
-  // 2. FALLBACK: Gemini shared base voice, labelled as such. Skipped when the
-  // caller forces a single provider (dialogue coherence) or Translate.
+  // 1. PRIMARY: Gemini AI Studio TTS — unique prebuilt voice per persona +
+  // accent style direction, server-generated and cached so every device
+  // hears identical studio audio (no device-voice dependence).
   if (!forceProvider) {
     const geminiResult = await synthesizeWithGeminiNeuralTts(
       humanizedText,
@@ -2908,9 +2900,18 @@ async function generateNativeNeuralEdgeMp3(
         providerUsed: 'gemini-neural-tts',
         actualVoiceId: geminiResult.actualVoiceId,
         fallbackStatus: geminiResult.fallbackStatus,
-        failureCategory: 'provider_unavailable',
+        failureCategory: 'none',
         stylePromptStatus: geminiResult.stylePromptStatus
       };
+    }
+  }
+
+  // 2. FALLBACK: Edge neural locale voice (real locale accent) when Gemini
+  // quota/model is unavailable.
+  if (forceProvider !== 'translate-tts-fallback') {
+    const edgeResult = await runEdgeNeuralSynthesis();
+    if (edgeResult && edgeResult.buffer.length > 256) {
+      return edgeResult;
     }
   }
 
@@ -3112,10 +3113,10 @@ export async function getOrGenerateAudio(
   const versionTag = cacheContext?.contentVersion || 'v24';
   const pitchTag = character.defaultPitch || '+0Hz';
   const profileKey = cacheContext?.deliveryProfile || 'default';
-  const providerTag = cacheContext?.forceProvider || 'edge-primary-v2';
+  const providerTag = cacheContext?.forceProvider || 'gemini-studio-unique-v3';
 
   const isBarnaby = character.id === 'speaker_barnaby' || profileKey === 'barnaby_companion';
-  const cacheNamespace = isBarnaby ? 'v5_barnaby_edge_primary' : 'v25_edge_primary_neural';
+  const cacheNamespace = isBarnaby ? 'v6_barnaby_gemini_studio' : 'v26_gemini_studio_unique';
 
   // Strict cache key isolation: Barnaby uses v2_barnaby_mentor while examiners & speakers use v24_studio_neural
   const hash = crypto
@@ -5743,6 +5744,8 @@ app.use(
     devOrigins: DEV_ORIGINS
   })
 );
+
+app.use('/api/push', createPushRouter({ extractAuthUser }));
 
 app.use(
   '/api',

@@ -48,6 +48,7 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/learn/band-descriptors': { path: '/learn/band-descriptors', hub: 'learn', subpage: 'band-descriptors', title: 'Band Descriptors', isHub: false },
   '/learn/diagnostic': { path: '/learn/diagnostic', hub: 'learn', subpage: 'diagnostic', title: '10-Minute Diagnostic', isHub: false },
   '/learn/study-plan': { path: '/learn/study-plan', hub: 'learn', subpage: 'study-plan', title: '30-Day Study Plan', isHub: false },
+  '/learn/coaches': { path: '/learn/coaches', hub: 'learn', subpage: 'coaches', title: 'Coaches & Trainers', isHub: false },
   '/learn/bangla-guide': { path: '/learn/bangla-guide', hub: 'learn', subpage: 'bangla-guide', title: 'Bangla IELTS Guide', isHub: false },
   '/learn/beginner-101': { path: '/learn/beginner-101', hub: 'learn', subpage: 'beginner-101', title: 'Beginner 101', isHub: false },
   '/learn/slide-guide': { path: '/learn/slide-guide', hub: 'learn', subpage: 'slide-guide', title: 'Visual Slide Guide', isHub: false },
@@ -62,6 +63,7 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/progress/mistakes': { path: '/progress/mistakes', hub: 'progress', subpage: 'saved', title: 'Mistake Vault', isHub: false },
   '/progress/calendar': { path: '/progress/calendar', hub: 'progress', subpage: 'calendar', title: 'Sprint Calendar', isHub: false },
   '/progress/badges': { path: '/progress/badges', hub: 'progress', subpage: 'badges', title: 'Badges & Rewards', isHub: false },
+  '/progress/community': { path: '/progress/community', hub: 'progress', subpage: 'community', title: 'Report, Friends & Sharing', isHub: false },
   '/progress/admin-analytics': { path: '/progress/admin-analytics', hub: 'progress', subpage: 'admin-analytics', title: 'Operational Analytics', isHub: false },
 
   // Profile & Subpages
@@ -121,6 +123,8 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'bandcalculator': '/progress',
   'diagnostic': '/learn/diagnostic',
   'study-plan': '/learn/study-plan',
+  'coaches': '/learn/coaches',
+  'trainers': '/learn/coaches',
   'studyplan': '/learn/study-plan',
   'bangla-guide': '/learn/bangla-guide',
   'beginner-101': '/learn/beginner-101',
@@ -138,6 +142,9 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'vault': '/progress/mistakes',
   'calendar': '/progress/calendar',
   'badges': '/progress/badges',
+  'community': '/progress/community',
+  'leaderboard': '/progress/community',
+  'friends': '/progress/community',
   'admin-analytics': '/progress/admin-analytics',
   'profile': '/profile',
   'details': '/profile/details',
@@ -187,6 +194,7 @@ const ROUTE_PREFETCH_LOADERS: Record<string, RouteLoader> = {
   '/learn': () => import('../components/pages/LearnPage'),
   '/progress': () => import('../components/pages/ProgressPage'),
   '/progress/badges': () => import('../components/pages/ProgressPage'),
+  '/progress/community': () => import('../components/pages/CommunityPage'),
   '/profile': () => import('../components/pages/ProfilePage'),
   // Heaviest subpages: exam mode, AI tools (3D), labs, diagnostic + plan
   '/practice/mock-tests': () => import('../components/pages/MockTestPage'),
@@ -209,6 +217,7 @@ const ROUTE_PREFETCH_LOADERS: Record<string, RouteLoader> = {
   '/learn/daily-sprint': () => import('../components/pages/DailySprintPage'),
   '/learn/diagnostic': () => import('../components/pages/DiagnosticTestPage'),
   '/learn/study-plan': () => import('../components/pages/StudyPlanPage'),
+  '/learn/coaches': () => import('../components/pages/CoachesPage'),
   '/learn/vocabulary': () => import('../components/VocabDeck'),
   '/learn/idioms': () => import('../components/pages/IdiomLabPage')
 };

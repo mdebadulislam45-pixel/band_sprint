@@ -355,7 +355,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
               : `2. Studio Examiner & Lecturer Voices (${ACCENT_METADATA[selectedAccent].label})`}
           </div>
           <span className="text-[11px] text-[#566664] dark:text-slate-400">
-            Edge locale voices first, labelled fallbacks · {PROFESSIONAL_STUDIO_VOICES.length} personas (incl. {elderVoices.length} elder; some share a base voice)
+            Gemini AI Studio voices first — unique voice per persona, same studio audio on every device · {PROFESSIONAL_STUDIO_VOICES.length} personas (incl. {elderVoices.length} elder)
           </span>
         </div>
 

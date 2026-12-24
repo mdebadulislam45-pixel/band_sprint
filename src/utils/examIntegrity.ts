@@ -374,3 +374,85 @@ export function sliceScriptFromElapsed(
   );
   return sliced.lines.map((l) => l.text).join(' ');
 }
+
+/* ------------------------------------------------------------------ */
+/* Authentic CD section sequencing: on test day sections run in a    */
+/* fixed order. Once a section is finished you cannot return to it,  */
+/* and you cannot jump ahead to a later section early. Practice is   */
+/* free navigation (labelled, untimed).                              */
+/* ------------------------------------------------------------------ */
+
+export const CD_SECTION_ORDER: readonly CdSkill[] = ['listening', 'reading', 'writing'];
+
+export function canSwitchToSection(params: {
+  mode: ExamRoomMode;
+  standaloneSkill: boolean;
+  current: CdSkill;
+  target: CdSkill;
+  completedSections: readonly string[];
+}): { allowed: boolean; reason: string | null } {
+  const { mode, standaloneSkill, current, target, completedSections } = params;
+  if (target === current) return { allowed: true, reason: null };
+  if (mode === 'practice' || standaloneSkill) return { allowed: true, reason: null };
+  if (completedSections.includes(target)) {
+    return { allowed: false, reason: 'That section is finished. In the real CD test you cannot return to a completed section.' };
+  }
+  const currentIdx = CD_SECTION_ORDER.indexOf(current);
+  const targetIdx = CD_SECTION_ORDER.indexOf(target);
+  if (targetIdx < currentIdx) {
+    return { allowed: false, reason: 'Sections run in order on test day — you cannot go back.' };
+  }
+  if (targetIdx > currentIdx) {
+    return { allowed: false, reason: 'Finish this section first. The next section starts when this one ends.' };
+  }
+  return { allowed: true, reason: null };
+}
+
+export interface SectionInstructions {
+  skill: CdSkill;
+  title: string;
+  timing: string;
+  questions: string;
+  answerBehaviour: string;
+  tools: string;
+}
+
+export const CD_SECTION_INSTRUCTIONS: Record<CdSkill, SectionInstructions> = {
+  listening: {
+    skill: 'listening',
+    title: 'Listening — Instructions',
+    timing: 'About 30 minutes. The recording plays once, in four parts, with time to read each set of questions first and a short check at the end of each part.',
+    questions: '40 questions. Answer as you listen — there is no replay, pause or rewind in CD Exam Mock.',
+    answerBehaviour: 'Type answers exactly as instructed (word limits matter). Spelling counts. You may change answers during the check time; once a part ends you cannot return to it.',
+    tools: 'Use the question palette below to see answered (filled), unanswered (outline) and flagged (amber circle) questions. Flag (Alt+R) anything to revisit in check time. Volume is in the top bar.'
+  },
+  reading: {
+    skill: 'reading',
+    title: 'Reading — Instructions',
+    timing: '60 minutes for three passages and 40 questions. No extra transfer time — answers go straight onto the screen.',
+    questions: 'Spend about 20 minutes per passage. The passage is on the left, questions on the right; drag the divider to resize, or switch panes on mobile.',
+    answerBehaviour: 'Select or type each answer as instructed. You can move freely between passages and change answers until time expires or you submit.',
+    tools: 'Select text to highlight, underline or add a note. Flag questions (Alt+R) and use the palette + Review screen to find unanswered or flagged items before submitting.'
+  },
+  writing: {
+    skill: 'writing',
+    title: 'Writing — Instructions',
+    timing: '60 minutes total: about 20 minutes for Task 1 (at least 150 words) and 40 minutes for Task 2 (at least 250 words).',
+    questions: 'Both tasks must be attempted. Task 2 carries more weight — do not let Task 1 eat its time.',
+    answerBehaviour: 'Type in the answer box; the word count updates as you write. Cut, copy and paste within your answer work as normal. Answers save automatically.',
+    tools: 'Select prompt text to highlight or note key points. Switch between Part 1 and Part 2 with the part buttons; check both word counts before submitting.'
+  }
+};
+
+export type PaletteTileState = 'current' | 'answered' | 'flagged' | 'unanswered';
+
+export function paletteTileState(params: {
+  isCurrent: boolean;
+  isAnswered: boolean;
+  isFlagged: boolean;
+}): PaletteTileState {
+  if (params.isCurrent) return 'current';
+  if (params.isFlagged) return 'flagged';
+  if (params.isAnswered) return 'answered';
+  return 'unanswered';
+}

@@ -27,7 +27,8 @@ import {
   Sliders,
   Sparkles,
   ArrowRight,
-  Settings
+  Settings,
+  Lock
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { getCurrentUser, getUserScopedKey, recordExamAttempt } from '../../utils/userStorage';
@@ -100,6 +101,8 @@ import { CDIELTSListeningSheet } from './CDIELTSListeningSheet';
 import { CDIELTSReadingSheet } from './CDIELTSReadingSheet';
 import {
   canAccessPracticeHelp,
+  canSwitchToSection,
+  CD_SECTION_INSTRUCTIONS,
   completedSkillsForScoredSkills,
   createSkillTimeLedger,
   examTypeForScoredSkills,
@@ -272,6 +275,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   const [expiredSkills, setExpiredSkills] = useState<Set<string>>(
     () => new Set(cachedState?.expiredSkills || [])
   );
+  // Authentic CD sequencing: finished sections lock; no jumping ahead.
+  const [completedSections, setCompletedSections] = useState<string[]>(
+    () => cachedState?.completedSections || cachedState?.expiredSkills || []
+  );
+  const [dismissedInstructions, setDismissedInstructions] = useState<Set<string>>(() => new Set());
+  const markSectionCompleted = useCallback((skill: string) => {
+    setCompletedSections((prev) => (prev.includes(skill) ? prev : [...prev, skill]));
+  }, []);
   const endTimeRef = useRef<number>(initialDeadline.deadlineAt);
   const hasSubmittedRef = useRef<boolean>(false);
   // Per-skill remaining-time ledger: switching module tabs must never
@@ -455,6 +466,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       deadlineAt: endTimeRef.current,
       skillTimeLedger: skillTimeLedgerRef.current || undefined,
       expiredSkills: Array.from(expiredSkills),
+      completedSections,
       highlights,
       underlines,
       notes
@@ -876,6 +888,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
   // Module Progression Handlers
   const handleProceedToReading = useCallback(() => {
+    markSectionCompleted('listening');
     stopSpeech();
     audioService.stop();
     setIsAudioPlaying(false);
@@ -886,9 +899,10 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     setMobilePane('left');
     soundManager.playSuccess();
     onShowToast('Listening complete! Commencing 60-minute Academic Reading module.');
-  }, [onShowToast, bankAndRestoreSkillTime]);
+  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted]);
 
   const handleProceedToWriting = useCallback(() => {
+    markSectionCompleted('reading');
     stopSpeech();
     audioService.stop();
     setIsAudioPlaying(false);
@@ -898,7 +912,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     setMobilePane('left');
     soundManager.playSuccess();
     onShowToast('Reading complete! Commencing 60-minute Academic Writing module.');
-  }, [onShowToast, bankAndRestoreSkillTime]);
+  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted]);
 
   // Mobile Pane Switcher — on small screens both panes stay visible (stacked split),
   // so these buttons are "jump to" shortcuts that scroll to the chosen pane.
@@ -913,6 +927,17 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   // Switch Module Tab in Workstation Bar
   const handleSwitchModule = useCallback((skill: 'listening' | 'reading' | 'writing') => {
     if (skill === activeSkill) return;
+    const gate = canSwitchToSection({
+      mode: examMode,
+      standaloneSkill,
+      current: activeSkill,
+      target: skill,
+      completedSections
+    });
+    if (!gate.allowed) {
+      onShowToast(gate.reason || 'Sections run in order in CD Exam Mock.');
+      return;
+    }
     if (activeSkill === 'listening') {
       activePlaybackTokenRef.current += 1;
       stopSpeech();
@@ -942,7 +967,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     setMobilePane('left');
     soundManager.playBeep(600, 0.03);
     onShowToast(`Active Module: IELTS ${skill.toUpperCase()}`);
-  }, [activeSkill, listeningSection, listeningPhase, phaseCountdownSec, audioPlaybackSec, onShowToast, currentExamAudioDurations, bankAndRestoreSkillTime]);
+  }, [activeSkill, listeningSection, listeningPhase, phaseCountdownSec, audioPlaybackSec, onShowToast, currentExamAudioDurations, bankAndRestoreSkillTime, examMode, standaloneSkill, completedSections]);
 
   // Cleanup audio when switching or unmounting
   useEffect(() => {
@@ -2426,12 +2451,53 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         </div>
       )}
 
+      {/* Section instructions (authentic CD): shown at each section start,
+          dismissible, always available again via Help. Practice keeps the
+          same instructions plus its labelled help tools. */}
+      {!dismissedInstructions.has(activeSkill) && !submittedResults && (
+        <div
+          data-testid="section-instructions"
+          className={`w-full px-3 sm:px-5 py-2.5 border-b shrink-0 font-sans text-xs ${
+            colorScheme === 'standard'
+              ? 'bg-[#FFFBEB] text-[#451A03] border-[#FDE68A]'
+              : `${theme.cardBg} ${theme.border}`
+          }`}
+          role="note"
+          aria-label={CD_SECTION_INSTRUCTIONS[activeSkill].title}
+        >
+          <div className="max-w-[1440px] mx-auto flex items-start justify-between gap-3">
+            <div className="space-y-1 leading-relaxed">
+              <p className="font-bold">
+                {CD_SECTION_INSTRUCTIONS[activeSkill].title}
+                {isStrictExam
+                  ? ' · CD Exam Mock (strict — no transcript, answer key or model answers)'
+                  : ' · Practice mode (help tools available in Options)'}
+              </p>
+              <p>{CD_SECTION_INSTRUCTIONS[activeSkill].timing} {CD_SECTION_INSTRUCTIONS[activeSkill].questions}</p>
+              <p>{CD_SECTION_INSTRUCTIONS[activeSkill].answerBehaviour}</p>
+              <p className="opacity-80">{CD_SECTION_INSTRUCTIONS[activeSkill].tools}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDismissedInstructions((prev) => new Set(prev).add(activeSkill))}
+              className="min-h-11 px-3 py-1.5 rounded border border-current/30 font-bold cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ================= 2. FULL-MOCK MODULE SWITCHER (ONLY IN MULTI-SKILL MOCK) ================= */}
       {!standaloneSkill && (
         <div className={`w-full px-3 sm:px-4 py-1.5 border-b ${theme.border} flex items-center justify-between gap-2 shrink-0 ${colorScheme === 'standard' ? 'bg-[#E9EFEC] text-[#0F4C45]' : theme.cardBg} font-mono select-none overflow-x-auto`}>
           <div className="flex items-center gap-1.5 text-xs">
             <button
               type="button"
+              aria-disabled={isStrictExam && !standaloneSkill && activeSkill !== 'listening'}
+              title={isStrictExam && !standaloneSkill && activeSkill !== 'listening'
+                ? (completedSections.includes('listening') ? 'Section finished — locked in CD Exam Mock' : 'Sections run in order — finish the current section first')
+                : '1. Listening'}
               onClick={() => handleSwitchModule('listening')}
               className={`px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
                 activeSkill === 'listening' ? theme.activeTile : `${theme.cardBg} ${theme.border} hover:opacity-90`
@@ -2439,9 +2505,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             >
               <Headphones className="w-3.5 h-3.5" />
               <span>1. Listening</span>
+              {isStrictExam && !standaloneSkill && activeSkill !== 'listening' && <Lock className="w-3 h-3 opacity-60" aria-hidden />}
             </button>
             <button
               type="button"
+              aria-disabled={isStrictExam && !standaloneSkill && activeSkill !== 'reading'}
+              title={isStrictExam && !standaloneSkill && activeSkill !== 'reading'
+                ? (completedSections.includes('reading') ? 'Section finished — locked in CD Exam Mock' : 'Sections run in order — finish the current section first')
+                : '2. Reading'}
               onClick={() => handleSwitchModule('reading')}
               className={`px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
                 activeSkill === 'reading' ? theme.activeTile : `${theme.cardBg} ${theme.border} hover:opacity-90`
@@ -2449,9 +2520,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>2. Reading</span>
+              {isStrictExam && !standaloneSkill && activeSkill !== 'reading' && <Lock className="w-3 h-3 opacity-60" aria-hidden />}
             </button>
             <button
               type="button"
+              aria-disabled={isStrictExam && !standaloneSkill && activeSkill !== 'writing'}
+              title={isStrictExam && !standaloneSkill && activeSkill !== 'writing'
+                ? (completedSections.includes('writing') ? 'Section finished — locked in CD Exam Mock' : 'Sections run in order — finish the current section first')
+                : '3. Writing'}
               onClick={() => handleSwitchModule('writing')}
               className={`px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
                 activeSkill === 'writing' ? theme.activeTile : `${theme.cardBg} ${theme.border} hover:opacity-90`
@@ -2459,6 +2535,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             >
               <PenTool className="w-3.5 h-3.5" />
               <span>3. Writing</span>
+              {isStrictExam && !standaloneSkill && activeSkill !== 'writing' && <Lock className="w-3 h-3 opacity-60" aria-hidden />}
             </button>
             <button
               type="button"
@@ -3310,6 +3387,16 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     );
                   })}
             </div>
+
+            {/* Palette legend (authentic CD tile meanings) */}
+            {activeSkill !== 'writing' && (
+              <div className="hidden lg:flex items-center gap-3 text-[11px] shrink-0" aria-label="Question palette legend">
+                <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-[3px] bg-[#1E293B] inline-block" aria-hidden /> Answered</span>
+                <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-[3px] bg-white border border-[#94A3B8] inline-block" aria-hidden /> Unanswered</span>
+                <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-full border-2 border-[#D97706] bg-amber-50 inline-block" aria-hidden /> Flagged</span>
+                <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-[3px] bg-white border border-[#94A3B8] ring-2 ring-[#0066CC] inline-block" aria-hidden /> Current</span>
+              </div>
+            )}
 
             {/* Bottom-Right Review Count + Classic Prev / Next Arrow Buttons */}
             <div className="flex items-center gap-1.5 shrink-0">

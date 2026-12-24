@@ -57,6 +57,8 @@ import { IELTS_ACCENTS, PROFESSIONAL_STUDIO_VOICES } from '../../config/voiceCon
 import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel';
 import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
+import { NotificationSettingsPanel } from '../reminders/NotificationSettingsPanel';
+import { PhoneNumberCard } from '../profile/PhoneNumberCard';
 import { OfflineAudioSettingsPanel } from '../common/OfflineAudioSettingsPanel';
 
 interface ProfilePageProps {
@@ -430,6 +432,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   onNavigate={onNavigate}
                   targetBand={safeTargetBand}
                 />
+                <NotificationSettingsPanel onShowToast={onShowToast} />
+                <PhoneNumberCard user={user} onShowToast={onShowToast} />
                 <StreakSoundToggleCard onShowToast={onShowToast} />
               </div>
             </details>

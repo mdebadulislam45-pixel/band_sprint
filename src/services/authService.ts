@@ -313,6 +313,38 @@ export async function fetchPhoneVerificationStatus(): Promise<PhoneVerificationS
 /**
  * Requests a real SMS OTP code from the server for the currently authenticated user
  */
+/** Saves an optional mobile number (unverified) with explicit consent. */
+export async function savePhoneNumber(phone: string, consent: boolean): Promise<{ success: boolean; error?: string; user?: UserProfile; smsProviderConfigured?: boolean }> {
+  try {
+    const res = await fetch('/api/auth/phone/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(getStoredSessionToken() ? { Authorization: `Bearer ${getStoredSessionToken()}` } : {}) },
+      credentials: 'include',
+      body: JSON.stringify({ phone, consent })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) return { success: false, error: data.error || 'Could not save mobile number.' };
+    return { success: true, user: syncServerUserToClientProfile(data.user), smsProviderConfigured: Boolean(data.smsProviderConfigured) };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Network error while saving mobile number.' };
+  }
+}
+
+export async function removePhoneNumber(): Promise<{ success: boolean; error?: string; user?: UserProfile }> {
+  try {
+    const res = await fetch('/api/auth/phone', {
+      method: 'DELETE',
+      headers: { ...(getStoredSessionToken() ? { Authorization: `Bearer ${getStoredSessionToken()}` } : {}) },
+      credentials: 'include'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) return { success: false, error: data.error || 'Could not remove mobile number.' };
+    return { success: true, user: syncServerUserToClientProfile(data.user) };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Network error while removing mobile number.' };
+  }
+}
+
 export async function requestServerPhoneOtp(phone: string): Promise<{
   success: boolean;
   code?: string;
@@ -585,6 +617,8 @@ export async function registerCandidateWithServer(details: {
   targetBand?: number;
   intendedFormat?: 'Academic' | 'General Training';
   targetCountry?: string;
+  phone?: string;
+  phoneConsent?: boolean;
 }): Promise<AuthResult> {
   try {
     const res = await fetch('/api/auth/register', {
@@ -880,6 +914,8 @@ export function syncServerUserToClientProfile(serverUser: any, _subscription?: S
     id: serverUser.id,
     name: serverUser.name || matchedSaved?.name || 'Candidate Student',
     email: serverUser.email,
+    phone: typeof serverUser.phone === 'string' ? serverUser.phone : matchedSaved?.phone,
+    isPhoneVerified: typeof serverUser.isPhoneVerified === 'boolean' ? serverUser.isPhoneVerified : matchedSaved?.isPhoneVerified,
     createdAt: serverUser.createdAt || matchedSaved?.createdAt || Date.now(),
     progress: matchedSaved?.progress
       ? {

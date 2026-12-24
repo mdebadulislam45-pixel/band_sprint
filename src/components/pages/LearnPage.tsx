@@ -82,6 +82,15 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       meta: 'বাংলা + Exam'
     },
     {
+      id: 'coaches',
+      path: '/learn/coaches',
+      title: 'Coaches & Trainers',
+      shortName: 'Coaches',
+      description: 'Speaking partner + pronunciation heatmap, writing rewrite coach, reading speed, dictation/shadowing, Vault SRS queue, adaptive plan, speaking simulator, map & headings trainers.',
+      icon: Target,
+      meta: 'Free · Practice'
+    },
+    {
       id: 'vocabulary',
       path: '/learn/vocabulary',
       title: 'Vocabulary',

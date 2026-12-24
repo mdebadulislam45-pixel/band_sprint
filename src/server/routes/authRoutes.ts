@@ -17,6 +17,7 @@ import {
   getConfiguredSmsProviderName,
   requestPhoneOtpChallenge,
   verifyPhoneOtpChallenge,
+  normalizeBangladeshPhone,
   hashPassword,
   verifyPassword
 } from '../auth.ts';
@@ -275,6 +276,48 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
   });
 
   /**
+   * Saves an optional mobile number (unverified) with explicit consent.
+   * Email/Google sign-in remain the account identity; this never creates
+   * a phone-only account and never marks the number verified.
+   */
+  router.post('/phone/save', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) return res.status(401).json({ error: 'Please sign in before saving a mobile number.' });
+    if (req.body?.consent !== true) {
+      return res.status(400).json({ error: 'Consent is required to store your mobile number.', code: 'PHONE_CONSENT_REQUIRED' });
+    }
+    const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone : '';
+    const normalized = normalizeBangladeshPhone(rawPhone);
+    if (!normalized.valid || !normalized.e164) {
+      return res.status(400).json({ error: normalized.error || 'Invalid Bangladesh mobile number.', code: 'PHONE_INVALID' });
+    }
+    const user = auth.user;
+    const changed = user.phone !== normalized.e164;
+    user.phone = normalized.e164;
+    if (changed) {
+      user.isPhoneVerified = false;
+      user.phoneVerifiedAt = undefined;
+    }
+    user.phoneConsentAt = Date.now();
+    user.updatedAt = Date.now();
+    serverDb.saveUser(user);
+    res.json({ success: true, user: serializeAuthUser(user), smsProviderConfigured: isSmsProviderConfigured() });
+  });
+
+  router.delete('/phone', (req, res) => {
+    const auth = extractAuthUser(req);
+    if (!auth) return res.status(401).json({ error: 'Please sign in first.' });
+    const user = auth.user;
+    user.phone = undefined;
+    user.isPhoneVerified = false;
+    user.phoneVerifiedAt = undefined;
+    user.phoneConsentAt = undefined;
+    user.updatedAt = Date.now();
+    serverDb.saveUser(user);
+    res.json({ success: true, user: serializeAuthUser(user) });
+  });
+
+  /**
    * Requests a real SMS OTP code for an authenticated user when an SMS gateway is configured
    */
   router.post('/phone/send-otp', async (req, res) => {
@@ -373,7 +416,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         return res.status(429).json({ error: 'Too many registration attempts. Please wait before trying again.' });
       }
 
-      const { name, email, password, targetBand, intendedFormat, targetCountry } = req.body;
+      const { name, email, password, targetBand, intendedFormat, targetCountry, phone, phoneConsent } = req.body;
 
       if (!name || typeof name !== 'string' || !name.trim()) {
         return res.status(400).json({ error: 'Full name is required.', code: 'NAME_REQUIRED' });
@@ -391,6 +434,21 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         return res.status(409).json({ error: 'This email already has an account — log in instead.', code: 'EMAIL_EXISTS' });
       }
 
+      // Optional Bangladesh mobile: stored unverified, only with explicit
+      // consent. Verification happens later via real SMS OTP when a
+      // provider is configured — never faked here.
+      let normalizedPhone: string | undefined;
+      if (typeof phone === 'string' && phone.trim()) {
+        if (phoneConsent !== true) {
+          return res.status(400).json({ error: 'Please tick the consent box to save your mobile number, or leave it blank.', code: 'PHONE_CONSENT_REQUIRED' });
+        }
+        const normalized = normalizeBangladeshPhone(phone);
+        if (!normalized.valid || !normalized.e164) {
+          return res.status(400).json({ error: normalized.error || 'Invalid Bangladesh mobile number.', code: 'PHONE_INVALID' });
+        }
+        normalizedPhone = normalized.e164;
+      }
+
       const { hash, salt } = hashPassword(password);
       const newUser: ServerUser = {
         id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
@@ -398,7 +456,9 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
         name: name.trim(),
         passwordHash: hash,
         passwordSalt: salt,
+        phone: normalizedPhone,
         isPhoneVerified: false,
+        phoneConsentAt: normalizedPhone ? Date.now() : undefined,
         targetBand: typeof targetBand === 'number' ? targetBand : 7.5,
         intendedFormat: intendedFormat === 'General Training' ? 'General Training' : 'Academic',
         targetCountry: targetCountry || 'United Kingdom / Canada / Australia',

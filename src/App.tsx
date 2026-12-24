@@ -123,6 +123,8 @@ const MockTestPage = lazyWithRetry(() => import('./components/pages/MockTestPage
 const QuestionBankPage = lazyWithRetry(() => import('./components/pages/QuestionBankPage').then(m => ({ default: m.QuestionBankPage })));
 const AIToolsPage = lazyWithRetry(() => import('./components/pages/AIToolsPage').then(m => ({ default: m.AIToolsPage })));
 const DailySprintPage = lazyWithRetry(() => import('./components/pages/DailySprintPage').then(m => ({ default: m.DailySprintPage })));
+const CoachesPage = lazyWithRetry(() => import('./components/pages/CoachesPage').then(m => ({ default: m.CoachesPage })));
+const CommunityPage = lazyWithRetry(() => import('./components/pages/CommunityPage').then(m => ({ default: m.CommunityPage })));
 const SpeedReadingPage = lazyWithRetry(() => import('./components/pages/SpeedReadingPage').then(m => ({ default: m.SpeedReadingPage })));
 
 // Lazy-Loaded Learning Labs & Decks
@@ -777,6 +779,8 @@ function AppContent() {
             onOpenDiagnostic={() => navigate('/learn/diagnostic')}
           />
         );
+      case '/learn/coaches':
+        return <CoachesPage user={user} onNavigate={navigate} onShowToast={showToast} />;
       case '/learn/bangla-guide':
         return <BanglaIELTSGuide onNavigateToModule={(m) => navigate(m)} onShowToast={showToast} />;
       case '/learn/beginner-101':
@@ -822,6 +826,8 @@ function AppContent() {
         return <MistakeVault onShowToast={showToast} />;
       case '/progress/calendar':
         return <SprintCalendarPage onNavigate={navigate} onShowToast={showToast} />;
+      case '/progress/community':
+        return <CommunityPage user={user} onNavigate={navigate} onShowToast={showToast} />;
       case '/progress/admin-analytics':
         return <AdminAnalyticsPage user={user} onNavigate={navigate} onShowToast={showToast} initialSection="telemetry" />;
 

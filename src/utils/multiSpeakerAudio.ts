@@ -49,6 +49,10 @@ const VOICE_PERSONA_LABELS: Record<string, string> = {
   speaker_16: 'Emily · Irish Female',
   speaker_09: 'Christopher · American Male',
   speaker_10: 'Jenny · American Female',
+  speaker_08: 'Callum · Commonwealth Male',
+  speaker_20: 'Aria · American Female',
+  speaker_22: 'Andrew · American Male',
+  speaker_25: 'Graham · Australian Elder Male',
 };
 
 /**
@@ -161,19 +165,33 @@ export function getSpeakerProfile(
         ? 'male'
         : null);
 
-  if (inferred === 'female') {
-    return { pitch: 1.04, rateDelta: 0, voiceOffset: idx, gender: 'female' };
-  }
-  if (inferred === 'male') {
-    return { pitch: 0.92, rateDelta: 0.01, voiceOffset: idx, gender: 'male' };
-  }
-
-  // Alternate genders cleanly when roles are neutral (e.g. Speaker 1 / Speaker 2 / Student / Officer)
-  const gender: 'female' | 'male' = idx % 2 === 0 ? 'female' : 'male';
+  // Offset within the speaker's own gender group, so two women (or two
+  // men) in one dialogue never land on the same pool voice, and device
+  // fallback pitch steps apart per same-gender speaker.
+  const genderOf = (name: string, position: number): 'female' | 'male' => {
+    const l = name.toLowerCase();
+    return (
+      inferGenderFromLabel(name) ||
+      (/\b(receptionist|librarian|coordinator|student\s*a|caller\s*b|applicant\s*b)\b/i.test(l)
+        ? 'female'
+        : /\b(lecturer|tutor|host|leader|professor|director|guide|manager)\b/i.test(l)
+          ? 'male'
+          : position % 2 === 0
+            ? 'female'
+            : 'male')
+    );
+  };
+  const gender: 'female' | 'male' = inferred || genderOf(speaker, idx);
+  const voiceOffset = nonNarratorSpeakers
+    .slice(0, idx)
+    .filter((name, position) => genderOf(name, position) === gender).length;
   return {
-    pitch: gender === 'female' ? 1.05 : 0.9,
-    rateDelta: idx % 2 === 0 ? 0 : 0.02,
-    voiceOffset: idx,
+    pitch:
+      gender === 'female'
+        ? Math.min(1.16, 1.04 + voiceOffset * 0.04)
+        : Math.max(0.8, 0.92 - voiceOffset * 0.04),
+    rateDelta: gender === 'male' ? 0.01 : 0,
+    voiceOffset,
     gender,
   };
 }
@@ -194,14 +212,18 @@ function pickSpeakerIdForTurn(
     return 'speaker_17'; // Oliver — authoritative BBC-style British Studio Narrator
   }
   if (accent === 'en-AU') {
-    if (gender === 'female') {
-      const pool = ['speaker_07', 'speaker_21'];
-      return pool[voiceOffset % pool.length];
-    }
-    return 'speaker_06';
+    const pool =
+      gender === 'female'
+        ? ['speaker_07', 'speaker_21', 'speaker_18', 'speaker_05']
+        : ['speaker_06', 'speaker_25', 'speaker_08', 'speaker_01'];
+    return pool[voiceOffset % pool.length];
   }
   if (accent === 'en-CA') {
-    return gender === 'female' ? 'speaker_12' : 'speaker_11';
+    const pool =
+      gender === 'female'
+        ? ['speaker_12', 'speaker_20', 'speaker_10', 'speaker_02']
+        : ['speaker_11', 'speaker_22', 'speaker_09', 'speaker_08'];
+    return pool[voiceOffset % pool.length];
   }
   // British RP + Regional UK roster for authentic multi-speaker contrast
   if (gender === 'female') {
@@ -212,15 +234,47 @@ function pickSpeakerIdForTurn(
   return pool[voiceOffset % pool.length];
 }
 
+/**
+ * Assigns a distinct studio speakerId to every distinct dialogue speaker
+ * (narrator always the broadcast voice). Deterministic in first-appearance
+ * order; pools hold 4 voices per gender/accent, so up to 8 dialogue
+ * speakers stay distinct before any reuse, and device-fallback pitch
+ * still steps apart beyond that.
+ */
+export function assignDialogueVoices(
+  speakers: string[],
+  accent: 'en-GB' | 'en-AU' | 'en-CA' = 'en-GB'
+): Record<string, string> {
+  const assignment: Record<string, string> = {};
+  for (const speaker of speakers) {
+    if (assignment[speaker]) continue;
+    const lower = speaker.toLowerCase();
+    if (lower === 'narrator' || lower === 'announcer') {
+      assignment[speaker] = 'speaker_17';
+      continue;
+    }
+    const prof = getSpeakerProfile(speaker, speakers);
+    assignment[speaker] = pickSpeakerIdForTurn(prof.gender, accent, prof.voiceOffset, false);
+  }
+  return assignment;
+}
+
+export function resolveTurnSpeakerId(
+  turn: DialogueTurn,
+  speakers: string[],
+  accent: 'en-GB' | 'en-AU' | 'en-CA' = 'en-GB'
+): string {
+  if (turn.speakerIdOverride) return turn.speakerIdOverride;
+  return assignDialogueVoices(speakers, accent)[turn.speaker] || 'speaker_04';
+}
+
 export function resolveTurnVoiceLabel(
   turn: DialogueTurn,
   speakers: string[],
   accent: 'en-GB' | 'en-AU' | 'en-CA' = 'en-GB'
 ): string {
   const prof = getSpeakerProfile(turn.speaker, speakers);
-  const speakerId =
-    turn.speakerIdOverride ||
-    pickSpeakerIdForTurn(prof.gender, accent, prof.voiceOffset, Boolean(turn.isNarrator));
+  const speakerId = resolveTurnSpeakerId(turn, speakers, accent);
   return VOICE_PERSONA_LABELS[speakerId] || (prof.gender === 'female' ? 'British RP Female' : 'British RP Male');
 }
 
@@ -231,9 +285,7 @@ function buildTurnRequest(
   examId: string
 ): TtsSynthesisRequest {
   const prof = getSpeakerProfile(turn.speaker, speakers);
-  const speakerId =
-    turn.speakerIdOverride ||
-    pickSpeakerIdForTurn(prof.gender, accent, prof.voiceOffset, Boolean(turn.isNarrator));
+  const speakerId = resolveTurnSpeakerId(turn, speakers, accent);
   return {
     text: turn.text,
     speakerId,
@@ -242,7 +294,7 @@ function buildTurnRequest(
     speed: 1,
     deliveryProfile: turn.isNarrator ? 'examiner_instruction' : 'listening_dialogue',
     examId: examId.slice(0, 60),
-    contentVersion: 'v25'
+    contentVersion: 'v26'
   };
 }
 

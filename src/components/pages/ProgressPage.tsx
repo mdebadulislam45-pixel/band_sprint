@@ -172,6 +172,15 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
 
             <button
               type="button"
+              onClick={() => onNavigate('/progress/community')}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Target className="w-4 h-4 text-[#F4A62A]" />
+              <span>Report, Friends &amp; Sharing</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 soundManager.playBeep(600, 0.035);
                 onOpenBandModal();

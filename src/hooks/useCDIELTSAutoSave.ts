@@ -13,6 +13,8 @@ export interface CDIELTSSessionData {
   deadlineAt?: number;
   skillTimeLedger?: Record<string, number>;
   expiredSkills?: string[];
+  /** Sections finished in strict sequential order; locked on restore. */
+  completedSections?: string[];
   highlights: string[];
   underlines?: string[];
   notes: any[];

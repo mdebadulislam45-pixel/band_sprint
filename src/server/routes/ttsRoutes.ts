@@ -660,7 +660,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       providerOrder: [...VOICE_PROVIDER_ORDER],
       providerOrderLabel: VOICE_PROVIDER_ORDER_LABEL,
       voiceTruth:
-        'Personas are computer-voice profiles, not unique recordings. Each character carries voiceDisclosure naming its real Edge base voice, personas sharing it, accent approximations (Scottish via Irish en-IE, Northern via standard en-GB) and pitch-shifted elder personas. Gemini fallback voices are shared across personas.'
+        'Personas are computer-voice profiles, not unique recordings. Each character carries voiceDisclosure naming its real Edge base voice, personas sharing it, accent approximations (Scottish via Irish en-IE, Northern via standard en-GB) and pitch-shifted elder personas. Gemini studio voices are primary and unique per persona except pitch-shifted elders, who share and are disclosed.'
     });
   });
 

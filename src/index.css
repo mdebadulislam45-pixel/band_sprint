@@ -1469,3 +1469,32 @@ summary:focus-visible {
 :root:not(.dark) .text-slate-400 {
   color: #64748B;
 }
+
+/* Wave C accessibility preferences (toggled from Report/Friends hub) */
+.bandsprint-reduce-motion *,
+.bandsprint-reduce-motion *::before,
+.bandsprint-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+.bandsprint-high-contrast {
+  --color-muted: #33413F;
+}
+.bandsprint-high-contrast .text-slate-500,
+.bandsprint-high-contrast .text-slate-400 {
+  color: #334155 !important;
+}
+.dark.bandsprint-high-contrast .text-slate-400,
+.dark .bandsprint-high-contrast .text-slate-400 {
+  color: #E2E8F0 !important;
+}
+.bandsprint-high-contrast button:focus-visible,
+.bandsprint-high-contrast a:focus-visible,
+.bandsprint-high-contrast input:focus-visible,
+.bandsprint-high-contrast select:focus-visible,
+.bandsprint-high-contrast textarea:focus-visible {
+  outline: 3px solid #B45309;
+  outline-offset: 2px;
+}

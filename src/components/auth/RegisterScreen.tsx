@@ -10,10 +10,11 @@ import {
   AlertCircle,
   CheckCircle2,
   ShieldCheck,
-  ArrowLeft
+  ArrowLeft,
+  Smartphone
 } from 'lucide-react';
 import { BandSprintLogo } from '../common/BandSprintLogo';
-import { registerCandidateWithServer } from '../../services/authService';
+import { normalizeBangladeshPhoneClient, registerCandidateWithServer } from '../../services/authService';
 import { UserProfile } from '../../types';
 
 interface RegisterScreenProps {
@@ -34,6 +35,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(true);
+  const [phone, setPhone] = useState('');
+  const [phoneConsent, setPhoneConsent] = useState(false);
 
   // Field touch tracking for clean inline validation
   const [touched, setTouched] = useState<{ name?: boolean; email?: boolean; password?: boolean }>({});
@@ -77,6 +80,16 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       return;
     }
 
+    const phoneCheck = phone.trim() ? normalizeBangladeshPhoneClient(phone) : null;
+    if (phoneCheck && !phoneCheck.valid) {
+      setGeneralError(phoneCheck.error || 'Enter a valid Bangladesh mobile number, or leave it blank.');
+      return;
+    }
+    if (phoneCheck?.valid && !phoneConsent) {
+      setGeneralError('Please tick the consent box to save your mobile number, or leave it blank.');
+      return;
+    }
+
     if (!agreeTerms) {
       setGeneralError('Please agree to the Terms of Service and Privacy Policy to continue.');
       return;
@@ -90,7 +103,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       password,
       targetBand: 7.5,
       intendedFormat: 'Academic',
-      targetCountry: 'United Kingdom / Canada / Australia'
+      targetCountry: 'United Kingdom / Canada / Australia',
+      phone: phone.trim() ? normalizeBangladeshPhoneClient(phone).e164 : undefined,
+      phoneConsent: phone.trim() ? phoneConsent : undefined
     });
 
     setIsSubmitting(false);
@@ -270,6 +285,43 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
                   <AlertCircle className="w-3 h-3" /> {passwordError}
                 </p>
+              )}
+            </div>
+
+            {/* Optional Bangladesh mobile */}
+            <div>
+              <label htmlFor="reg-phone" className="block text-xs font-semibold text-slate-300 mb-1">
+                Mobile number <span className="text-slate-500 font-medium">(optional, Bangladesh)</span>
+              </label>
+              <div className="relative">
+                <Smartphone className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-500" />
+                <input
+                  id="reg-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={e => { setPhone(e.target.value); if (generalError) setGeneralError(null); }}
+                  placeholder="01712 345678"
+                  className="w-full bg-slate-900/90 border border-slate-800 focus:border-blue-500 rounded-2xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                />
+              </div>
+              {phone.trim() && (() => {
+                const check = normalizeBangladeshPhoneClient(phone);
+                return check.valid
+                  ? <p className="text-[11px] text-slate-400 mt-1">Will be stored as {check.e164} (unverified until SMS verification is available).</p>
+                  : phone.trim().length >= 6
+                    ? <p className="text-[11px] text-rose-400 mt-1" role="alert">{check.error}</p>
+                    : null;
+              })()}
+              {phone.trim() && (
+                <label className="flex items-start gap-2.5 pt-2 cursor-pointer">
+                  <input type="checkbox" checked={phoneConsent} onChange={e => setPhoneConsent(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-blue-500" />
+                  <span className="text-xs text-slate-400 leading-snug">
+                    I agree BandSprint may store this number for account security and reminders I opt into. I can remove it any time in Profile settings.
+                  </span>
+                </label>
               )}
             </div>
 

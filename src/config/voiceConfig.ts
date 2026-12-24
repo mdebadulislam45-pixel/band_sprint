@@ -34,8 +34,8 @@ export interface ExaminerVoiceRegistryEntry {
   locale: 'en-GB';
   accent: 'British';
   preferredCloudVoiceId:
-    | 'gemini-3.8-flash-lite-tts:Charon'
-    | 'gemini-3.8-flash-lite-tts:Aoede'
+    | 'gemini-2.5-flash-preview-tts:Charon'
+    | 'gemini-2.5-flash-preview-tts:Aoede'
     | 'en-GB-RyanNeural'
     | 'en-GB-SoniaNeural';
   edgeNeuralVoiceId: 'en-GB-RyanNeural' | 'en-GB-SoniaNeural';
@@ -164,10 +164,10 @@ export interface CompanionVoiceProfile {
   accent: 'British';
   preferredCloudVoiceId:
     | 'en-GB-ThomasNeural'
-    | 'gemini-3.8-flash-tts:Aoede'
-    | 'gemini-3.8-flash-lite-tts:Aoede'
-    | 'gemini-3.8-flash-tts:Puck'
-    | 'gemini-3.8-flash-lite-tts:Puck';
+    | 'gemini-2.5-pro-preview-tts:Aoede'
+    | 'gemini-2.5-flash-preview-tts:Aoede'
+    | 'gemini-2.5-pro-preview-tts:Puck'
+    | 'gemini-2.5-flash-preview-tts:Puck';
   geminiVoiceName: 'Aoede' | 'Puck';
   edgeNeuralVoiceId: string;
   preferredBrowserVoiceNames: string[];
@@ -1205,7 +1205,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     voiceCategory: 'lecturer',
     sampleLine: 'In Part Four, you will hear a university lecture on urban climate resilience and sustainable architecture.',
     edgeVoice: 'en-GB-ThomasNeural',
-    geminiVoice: 'Orus'
+    geminiVoice: 'Enceladus'
   },
   {
     speakerId: 'speaker_18',
@@ -1218,7 +1218,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     voiceCategory: 'lecturer',
     sampleLine: 'Let us examine how paraphrasing transforms key claims in academic reading passages.',
     edgeVoice: 'en-GB-LibbyNeural',
-    geminiVoice: 'Kore'
+    geminiVoice: 'Gacrux'
   },
   {
     speakerId: 'speaker_06',
@@ -1242,7 +1242,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Warm AU Cadence',
     sampleLine: 'Before we begin the campus orientation tour, please check your timetable and registration details.',
     edgeVoice: 'en-AU-NatashaNeural',
-    geminiVoice: 'Aoede'
+    geminiVoice: 'Callirrhoe'
   },
   {
     speakerId: 'speaker_21',
@@ -1254,7 +1254,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Cultivated AU',
     sampleLine: 'Recent ecological surveys across southern Australia show a measurable recovery in native wetlands.',
     edgeVoice: 'en-AU-NatashaNeural',
-    geminiVoice: 'Kore'
+    geminiVoice: 'Vindemiatrix'
   },
   {
     speakerId: 'speaker_09',
@@ -1266,7 +1266,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'General American',
     sampleLine: 'Good morning. Let us review the economic data from our metropolitan transport study.',
     edgeVoice: 'en-US-ChristopherNeural',
-    geminiVoice: 'Charon'
+    geminiVoice: 'Alnilam'
   },
   {
     speakerId: 'speaker_19',
@@ -1278,7 +1278,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Academic Lecture',
     sampleLine: 'Notice how the speaker signals a counterargument before introducing the primary statistical evidence.',
     edgeVoice: 'en-US-GuyNeural',
-    geminiVoice: 'Fenrir'
+    geminiVoice: 'Zubenelgenubi'
   },
   {
     speakerId: 'speaker_20',
@@ -1290,7 +1290,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Studio Interviewer',
     sampleLine: 'In Part Three, I would like to ask you a few more abstract questions related to your cue card topic.',
     edgeVoice: 'en-US-AriaNeural',
-    geminiVoice: 'Aoede'
+    geminiVoice: 'Pulcherrima'
   },
   {
     speakerId: 'speaker_22',
@@ -1302,7 +1302,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Broadcast Studio',
     sampleLine: 'You now have thirty seconds to check your answers before we move on to the final section.',
     edgeVoice: 'en-US-SteffanNeural',
-    geminiVoice: 'Charon'
+    geminiVoice: 'Sadachbia'
   },
   {
     speakerId: 'speaker_11',
@@ -1314,7 +1314,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Standard Canadian',
     sampleLine: 'Hello from Toronto. Today’s fieldwork seminar covers boreal forest carbon monitoring.',
     edgeVoice: 'en-CA-LiamNeural',
-    geminiVoice: 'Orus'
+    geminiVoice: 'Umbriel'
   },
   {
     speakerId: 'speaker_12',
@@ -1326,7 +1326,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Crisp Canadian',
     sampleLine: 'Please confirm your student identification number and preferred accommodation wing.',
     edgeVoice: 'en-CA-ClaraNeural',
-    geminiVoice: 'Aoede'
+    geminiVoice: 'Autonoe'
   },
   {
     speakerId: 'speaker_13',
@@ -1338,7 +1338,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Kiwi (en-NZ voice)',
     sampleLine: 'Welcome to the wildlife reserve briefing. We will discuss island habitat restoration.',
     edgeVoice: 'en-NZ-MitchellNeural',
-    geminiVoice: 'Fenrir'
+    geminiVoice: 'Achird'
   },
   {
     speakerId: 'speaker_14',
@@ -1350,7 +1350,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Friendly Kiwi',
     sampleLine: 'The student union workshops run every Wednesday afternoon in the main lecture theatre.',
     edgeVoice: 'en-NZ-MollyNeural',
-    geminiVoice: 'Kore'
+    geminiVoice: 'Leda'
   },
   {
     speakerId: 'speaker_15',
@@ -1362,7 +1362,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Dublin Academic',
     sampleLine: 'Welcome to the cultural archives. Today we trace nineteenth-century maritime trade routes.',
     edgeVoice: 'en-IE-ConnorNeural',
-    geminiVoice: 'Orus'
+    geminiVoice: 'Algieba'
   },
   {
     speakerId: 'speaker_16',
@@ -1375,7 +1375,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     voiceCategory: 'lecturer',
     sampleLine: 'Pay close attention to connected speech and vowel reductions across regional English accents.',
     edgeVoice: 'en-IE-EmilyNeural',
-    geminiVoice: 'Aoede'
+    geminiVoice: 'Erinome'
   },
   {
     speakerId: 'speaker_23',
@@ -1416,7 +1416,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     voiceCategory: 'elder',
     sampleLine: 'Welcome along. Over forty years in marine research, I have learned that listening for key signposts changes everything.',
     edgeVoice: 'en-AU-WilliamNeural',
-    geminiVoice: 'Fenrir',
+    geminiVoice: 'Orus',
     pitchShiftHz: -14
   },
   {
@@ -1430,7 +1430,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     voiceCategory: 'elder',
     sampleLine: 'Welcome to the study hall. Take your time with every question, and let the rhythm of natural English guide your ear.',
     edgeVoice: 'en-IE-ConnorNeural',
-    geminiVoice: 'Orus',
+    geminiVoice: 'Algenib',
     pitchShiftHz: -14
   }
 ];

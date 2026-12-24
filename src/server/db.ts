@@ -16,6 +16,7 @@ export interface ServerUser {
   phone?: string;
   isPhoneVerified?: boolean;
   phoneVerifiedAt?: number;
+  phoneConsentAt?: number;
   targetBand?: number;
   intendedFormat?: 'Academic' | 'General Training';
   targetCountry?: string;
@@ -399,6 +400,7 @@ class DatabaseStore {
     questionProblemReports?: Record<string, QuestionProblemReport>;
     adminDailyGenerations?: Record<string, Record<string, number>>;
     publicPdfExams?: Record<string, any>;
+    pushSubscriptions?: Record<string, import('./pushService.ts').PushSubscriptionRecord>;
   } = {
     users: {},
     sessions: {},
@@ -414,7 +416,8 @@ class DatabaseStore {
     analyticsIdempotencyIndex: {},
     questionProblemReports: {},
     adminDailyGenerations: {},
-    publicPdfExams: {}
+    publicPdfExams: {},
+    pushSubscriptions: {}
   };
 
   constructor() {
@@ -471,6 +474,7 @@ class DatabaseStore {
         if (!this.data.aiDraftExams) this.data.aiDraftExams = {};
         if (!this.data.analyticsEvents) this.data.analyticsEvents = {};
         if (!this.data.analyticsIdempotencyIndex) this.data.analyticsIdempotencyIndex = {};
+        if (!this.data.pushSubscriptions) this.data.pushSubscriptions = {};
         if (loaded.source === 'backup') {
           // Persist the restored backup as the new primary right away.
           this.persistSync();
@@ -559,6 +563,25 @@ class DatabaseStore {
       delete this.data.otpChallenges[userId];
       this.scheduleSave();
     }
+  }
+
+  public savePushSubscription(rec: import('./pushService.ts').PushSubscriptionRecord): void {
+    if (!this.data.pushSubscriptions) this.data.pushSubscriptions = {};
+    this.data.pushSubscriptions[rec.endpoint] = rec;
+    this.scheduleSave();
+  }
+
+  public deletePushSubscription(endpoint: string, userId?: string): boolean {
+    const existing = this.data.pushSubscriptions?.[endpoint];
+    if (!existing) return false;
+    if (userId && existing.userId !== userId) return false;
+    delete this.data.pushSubscriptions![endpoint];
+    this.scheduleSave();
+    return true;
+  }
+
+  public listPushSubscriptionsForUser(userId: string): import('./pushService.ts').PushSubscriptionRecord[] {
+    return Object.values(this.data.pushSubscriptions || {}).filter((r) => r.userId === userId);
   }
 
   public saveUser(user: ServerUser): ServerUser {

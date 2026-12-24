@@ -168,7 +168,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
     edgeVoiceName: 'en-GB-ThomasNeural',
-    geminiVoiceName: 'Fenrir',
+    geminiVoiceName: 'Schedar',
     defaultRate: 1.0,
     defaultPitch: 1.0
   },
@@ -192,7 +192,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Australian English (en-AU)',
     gender: 'female',
     edgeVoiceName: 'en-AU-NatashaNeural',
-    geminiVoiceName: 'Aoede',
+    geminiVoiceName: 'Callirrhoe',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -203,7 +203,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Commonwealth English (en-ZA)',
     gender: 'male',
     edgeVoiceName: 'en-ZA-LukeNeural',
-    geminiVoiceName: 'Orus',
+    geminiVoiceName: 'Iapetus',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -216,7 +216,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'American English (en-US)',
     gender: 'male',
     edgeVoiceName: 'en-US-ChristopherNeural',
-    geminiVoiceName: 'Charon',
+    geminiVoiceName: 'Alnilam',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -227,7 +227,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'American English (en-US)',
     gender: 'female',
     edgeVoiceName: 'en-US-JennyNeural',
-    geminiVoiceName: 'Kore',
+    geminiVoiceName: 'Zephyr',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -240,7 +240,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Canadian English (en-CA)',
     gender: 'male',
     edgeVoiceName: 'en-CA-LiamNeural',
-    geminiVoiceName: 'Orus',
+    geminiVoiceName: 'Umbriel',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -251,7 +251,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Canadian English (en-CA)',
     gender: 'female',
     edgeVoiceName: 'en-CA-ClaraNeural',
-    geminiVoiceName: 'Aoede',
+    geminiVoiceName: 'Autonoe',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -264,7 +264,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'New Zealand English (en-NZ)',
     gender: 'male',
     edgeVoiceName: 'en-NZ-MitchellNeural',
-    geminiVoiceName: 'Fenrir',
+    geminiVoiceName: 'Achird',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -275,7 +275,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'New Zealand English (en-NZ)',
     gender: 'female',
     edgeVoiceName: 'en-NZ-MollyNeural',
-    geminiVoiceName: 'Kore',
+    geminiVoiceName: 'Leda',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -288,7 +288,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Irish English (en-IE)',
     gender: 'male',
     edgeVoiceName: 'en-IE-ConnorNeural',
-    geminiVoiceName: 'Orus',
+    geminiVoiceName: 'Algieba',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -299,7 +299,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Irish English (en-IE)',
     gender: 'female',
     edgeVoiceName: 'en-IE-EmilyNeural',
-    geminiVoiceName: 'Aoede',
+    geminiVoiceName: 'Erinome',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -323,7 +323,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Northern British persona (approximation - standard en-GB voice)',
     gender: 'male',
     edgeVoiceName: 'en-GB-ThomasNeural',
-    geminiVoiceName: 'Orus',
+    geminiVoiceName: 'Rasalgethi',
     defaultRate: 0.97,
     defaultPitch: 1.0
   },
@@ -334,7 +334,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Northern British persona (approximation - standard en-GB voice)',
     gender: 'female',
     edgeVoiceName: 'en-GB-LibbyNeural',
-    geminiVoiceName: 'Kore',
+    geminiVoiceName: 'Despina',
     defaultRate: 0.97,
     defaultPitch: 1.0
   },
@@ -345,7 +345,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Scottish persona (approximation - Irish en-IE voice)',
     gender: 'male',
     edgeVoiceName: 'en-IE-ConnorNeural',
-    geminiVoiceName: 'Fenrir',
+    geminiVoiceName: 'Algenib',
     defaultRate: 0.96,
     defaultPitch: 1.0
   },
@@ -356,7 +356,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Scottish persona (approximation - Irish en-IE voice)',
     gender: 'female',
     edgeVoiceName: 'en-IE-EmilyNeural',
-    geminiVoiceName: 'Aoede',
+    geminiVoiceName: 'Laomedeia',
     defaultRate: 0.96,
     defaultPitch: 1.0
   },
@@ -367,7 +367,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
     edgeVoiceName: 'en-GB-ThomasNeural',
-    geminiVoiceName: 'Orus',
+    geminiVoiceName: 'Enceladus',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -378,7 +378,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'female',
     edgeVoiceName: 'en-GB-LibbyNeural',
-    geminiVoiceName: 'Kore',
+    geminiVoiceName: 'Gacrux',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -389,7 +389,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'American English (en-US)',
     gender: 'male',
     edgeVoiceName: 'en-US-GuyNeural',
-    geminiVoiceName: 'Fenrir',
+    geminiVoiceName: 'Zubenelgenubi',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -400,7 +400,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'American English (en-US)',
     gender: 'female',
     edgeVoiceName: 'en-US-AriaNeural',
-    geminiVoiceName: 'Aoede',
+    geminiVoiceName: 'Pulcherrima',
     defaultRate: 0.99,
     defaultPitch: 1.0
   },
@@ -411,7 +411,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Australian English (en-AU)',
     gender: 'female',
     edgeVoiceName: 'en-AU-NatashaNeural',
-    geminiVoiceName: 'Kore',
+    geminiVoiceName: 'Vindemiatrix',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -422,7 +422,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'American English (en-US)',
     gender: 'male',
     edgeVoiceName: 'en-US-SteffanNeural',
-    geminiVoiceName: 'Charon',
+    geminiVoiceName: 'Sadachbia',
     defaultRate: 0.98,
     defaultPitch: 1.0
   },
@@ -455,7 +455,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Australian English (en-AU)',
     gender: 'male',
     edgeVoiceName: 'en-AU-WilliamNeural',
-    geminiVoiceName: 'Fenrir',
+    geminiVoiceName: 'Orus',
     defaultRate: 0.93,
     defaultPitch: 0.86
   },
@@ -466,7 +466,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'Irish English (en-IE)',
     gender: 'male',
     edgeVoiceName: 'en-IE-ConnorNeural',
-    geminiVoiceName: 'Orus',
+    geminiVoiceName: 'Algenib',
     defaultRate: 0.93,
     defaultPitch: 0.86
   }

@@ -114,6 +114,32 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       category: 'Practice Arena'
     },
     {
+      id: 'cmd_coaches',
+      title: 'Coaches & Trainers',
+      sub: 'Speaking partner, pronunciation heatmap, rewrite coach, dictation, adaptive plan',
+      icon: Sparkles,
+      action: () => { onNavigate('/learn/coaches'); onClose(); },
+      category: 'Learn',
+      badge: 'Free'
+    },
+    {
+      id: 'cmd_community',
+      title: 'Report, Friends & Sharing',
+      sub: 'Full mock PDF report, leaderboard, teacher/parent share link, accessibility',
+      icon: Layers,
+      action: () => { onNavigate('/progress/community'); onClose(); },
+      category: 'Progress',
+      badge: 'Free'
+    },
+    {
+      id: 'cmd_notifications',
+      title: 'Barnaby Reminders & Mobile Number',
+      sub: 'Notification categories, quiet hours, push opt-in, optional BD mobile',
+      icon: Sliders,
+      action: () => { onNavigate('/profile/settings'); onClose(); },
+      category: 'Preferences'
+    },
+    {
       id: 'cmd_reading',
       title: 'Reading',
       sub: 'True/False/Not Given, Headings & Speed Reader',

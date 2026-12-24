@@ -6,8 +6,10 @@ import './index.css';
 import './styles/barnabyPhysics.css';
 
 import { registerSW } from 'virtual:pwa-register';
+import { applyAccessibilityPrefs, loadAccessibilityPrefs } from './utils/community';
 
 if (typeof window !== 'undefined') {
+  applyAccessibilityPrefs(loadAccessibilityPrefs());
   if (import.meta.env.PROD) {
     try {
       // REGRESSION FIX (2026-12-24): registerType is autoUpdate with
