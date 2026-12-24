@@ -825,6 +825,7 @@ class AudioService {
   private fetchImplForTesting: typeof fetch | null = null;
   /** Set on dialogue 401: remaining lines use device voice, no re-POST. */
   private dialogueAuthRequired = false;
+  private dialogueReauthCancelled = false;
   private dialogueActiveGeneration = -1;
 
   private state: AudioPlaybackState = {
@@ -962,6 +963,7 @@ class AudioService {
     telemetry: AudioVoiceTelemetry;
     voiceLabel: string;
     authRequired?: boolean;
+    reauthCancelled?: boolean;
     error?: unknown;
   }> {
     const cacheKey = buildTtsCacheKey(request);
@@ -1047,6 +1049,7 @@ class AudioService {
             voiceLabel:
               'Studio voices need a signed-in session — using your device voice for now.',
             authRequired: true,
+            reauthCancelled: Boolean((err as any)?.reauthCancelled),
             error: err
           };
         }
@@ -2208,11 +2211,14 @@ class AudioService {
     const confirmedLabel = fetched.voiceLabel;
     const confirmedTelemetry = fetched.telemetry;
     if (!audioSrc) {
-      if (fetched.authRequired && isLocallySignedInForStudio()) {
+      if (fetched.authRequired && isLocallySignedInForStudio() && !fetched.reauthCancelled) {
         this.updateState({ isLoading:false, isPlaying:false, error:'Studio session restore failed. Tap sign in once, then try Barnaby again.' });
         options?.onError?.(fetched.error instanceof Error ? fetched.error : new Error('Studio session restore failed'));
         options?.onEnd?.(); return;
       }
+      // Explicit "Not now — use device voice": fall through to the
+      // labelled device fallback below (onStart/onEnd wired), instead
+      // of erroring with the preview button stuck on Loading.
       return this.speakWithBrowserFallback(
         clean,
         resolvedGender,
@@ -2472,7 +2478,7 @@ class AudioService {
     const effectiveRate = meta?.rate || this.state.playbackRate || 1.0;
     const requestedAccent = meta?.accent || 'British English';
 
-    if (this.dialogueAuthRequired && isLocallySignedInForStudio()) {
+    if (this.dialogueAuthRequired && isLocallySignedInForStudio() && !this.dialogueReauthCancelled) {
       meta?.onError?.(new Error('Studio session restore failed'));
       meta?.onLineCompleted?.(0);
       return Promise.resolve();
@@ -2507,13 +2513,13 @@ class AudioService {
       return Promise.resolve();
     }
     if (!fetched.audioSrc) {
-      if (fetched.authRequired && isLocallySignedInForStudio()) {
+      if (fetched.authRequired && isLocallySignedInForStudio() && !fetched.reauthCancelled) {
         this.updateState({ isLoading:false, isPlaying:false, error:'Studio session restore failed. Tap sign in once, then try again.' });
         meta?.onError?.(fetched.error instanceof Error ? fetched.error : new Error('Studio session restore failed'));
         meta?.onLineCompleted?.(0);
         return Promise.resolve();
       }
-      if (fetched.authRequired) this.dialogueAuthRequired = true;
+      if (fetched.authRequired) { this.dialogueAuthRequired = true; if (fetched.reauthCancelled) this.dialogueReauthCancelled = true; }
       return this.speakWithBrowserFallback(
         clean,
         gender,
@@ -2813,6 +2819,7 @@ class AudioService {
     this.isDialogueCancelled = false;
     this.dialogueActiveGeneration = myGen;
     this.dialogueAuthRequired = false;
+    this.dialogueReauthCancelled = false;
     this.skippedDialogueTurns = [];
 
     const startIndex = options?.startIndex || 0;
@@ -3431,6 +3438,13 @@ class AudioService {
           : targetBrowserPitchPref;
 
       let idx = 0;
+      let fallbackStartFired = false;
+      const fireFallbackStart = () => {
+        if (fallbackStartFired || settled || this.playbackGeneration !== myGen) return;
+        fallbackStartFired = true;
+        this.updateState({ isLoading: false, isPlaying: true });
+        options?.onStart?.();
+      };
       // Android Chrome speechSynthesis can wedge after a cancel(): the
       // utterance is accepted but never starts, which used to end as
       // "Could not stream …". Retry once with the default device voice
@@ -3453,6 +3467,7 @@ class AudioService {
         }
 
         const chunk = clauses[idx];
+        if (idx === 0) fireFallbackStart();
         const utt = new SpeechSynthesisUtterance(chunk);
         if (chosenVoice && !retryWithDefaultVoice) {
           utt.voice = chosenVoice;
@@ -3517,10 +3532,7 @@ class AudioService {
             const firstLen = chunk.trim().split(/\s+/)[0]?.length || 5;
             this.triggerBarnabySpeechBoundary(firstLen);
           }
-          if (idx === 0 && this.playbackGeneration === myGen && !settled) {
-            this.updateState({ isLoading: false, isPlaying: true });
-            options?.onStart?.();
-          }
+          if (idx === 0) fireFallbackStart();
         };
 
         utt.onboundary = (event) => {

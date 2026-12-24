@@ -43,8 +43,11 @@ export interface TtsSynthesisResult {
 export class TtsAuthRequiredError extends Error {
   readonly status = 401;
   readonly authRequired = true;
-  constructor(message = 'Please sign in to use studio audio. It is free for signed-in accounts.') {
+  /** User explicitly chose "Not now — use device voice" in reauth modal. */
+  readonly reauthCancelled: boolean;
+  constructor(message = 'Please sign in to use studio audio. It is free for signed-in accounts.', reauthCancelled = false) {
     super(message);
+    this.reauthCancelled = reauthCancelled;
     this.name = 'TtsAuthRequiredError';
   }
 }
@@ -422,6 +425,7 @@ export async function fetchTtsAudio(
     }
   };
 
+  let reauthCancelled = false;
   try {
     let res = await attempt();
     // Stale in-memory Bearer must never shadow a valid HttpOnly cookie:
@@ -454,6 +458,7 @@ export async function fetchTtsAudio(
         setTimeout(()=>done(false), 180000);
       });
       if (restored && !options.signal?.aborted) res = await attempt();
+      else if (!restored) reauthCancelled = true;
     }
     if (res.status === 401) {
       let message: string | undefined;
@@ -461,7 +466,7 @@ export async function fetchTtsAudio(
         const body = await res.clone().json();
         if (body && typeof body.error === 'string') message = body.error;
       } catch {}
-      throw new TtsAuthRequiredError(message);
+      throw new TtsAuthRequiredError(message, reauthCancelled);
     }
     if (!res.ok) {
       throw new TtsHttpError(res.status, `Audio synthesis failed (HTTP ${res.status}).`);

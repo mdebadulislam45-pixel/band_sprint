@@ -153,13 +153,13 @@ describe('Phase D — visible Install button on signed-out landing', () => {
     assert.equal(landing.match(/data-testid="landing-primary-cta"/g)?.length, 1);
   });
 
-  it('button is accessible, 44px, hides when installed, falls back to steps', () => {
+  it('button is accessible, 44px, shows Installed label, falls back to steps', () => {
     const button = read('src/components/common/PWAInstallButton.tsx');
     assert.match(button, /data-testid=\{variant === 'landing' \? 'landing-install-button'/);
     assert.match(button, /aria-label=\{ariaLabel\}/);
     assert.match(button, /min-h-\[44px\]/);
     assert.match(button, /focus-visible:ring-2/);
-    assert.match(button, /if \(isInstalled\) return null;/);
+    assert.match(button, /App installed ✓/);
     assert.match(button, /decideInstallAction/);
     assert.match(button, /outcome !== 'accepted'/);
     assert.doesNotMatch(button, /min-h-\[(3\d|4[0-3])px\]/);

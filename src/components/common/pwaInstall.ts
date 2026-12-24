@@ -137,12 +137,16 @@ export function createPWAInstallStore(
   };
 }
 
+export const PWA_INSTALLED_FLAG_KEY = 'bandsprint_pwa_installed_v1';
+
 function detectInitialState(): Partial<PWAInstallState> {
   if (typeof window === 'undefined') return {};
   const nav = window.navigator as Navigator & { standalone?: boolean };
+  let persistedInstalled = false;
+  try { persistedInstalled = window.localStorage?.getItem(PWA_INSTALLED_FLAG_KEY) === '1'; } catch {}
   return {
     isIOS: isIOSUserAgent(nav.userAgent || '', nav.maxTouchPoints || 0),
-    isInstalled: isStandaloneDisplayMode({
+    isInstalled: persistedInstalled || isStandaloneDisplayMode({
       displayModeStandalone:
         typeof window.matchMedia === 'function' &&
         ['standalone','fullscreen','minimal-ui','window-controls-overlay'].some((m) => window.matchMedia(`(display-mode: ${m})`).matches),
@@ -160,8 +164,12 @@ if (typeof window !== 'undefined') {
     store.handleBeforeInstallPrompt(event as unknown as BeforeInstallPromptEventLike);
   });
   window.addEventListener('appinstalled', () => {
+    try { window.localStorage?.setItem(PWA_INSTALLED_FLAG_KEY, '1'); } catch {}
     store.handleAppInstalled();
   });
+  if (store.getSnapshot().isInstalled) {
+    try { window.localStorage?.setItem(PWA_INSTALLED_FLAG_KEY, '1'); } catch {}
+  }
   if (typeof window.matchMedia === 'function') {
     const standaloneQuery = window.matchMedia('(display-mode: standalone)');
     const onStandaloneChange = (event: MediaQueryListEvent) => {
@@ -180,7 +188,21 @@ if (typeof window !== 'undefined') {
   };
   if (typeof navAny.getInstalledRelatedApps === 'function') {
     navAny.getInstalledRelatedApps()
-      .then((apps) => { if (apps?.length) store.setInstalled(true); })
+      .then((apps) => {
+        if (apps?.length) {
+          try { window.localStorage?.setItem(PWA_INSTALLED_FLAG_KEY, '1'); } catch {}
+          store.setInstalled(true);
+        } else if (!isStandaloneDisplayMode({
+          displayModeStandalone: typeof window.matchMedia === 'function' &&
+            ['standalone','fullscreen','minimal-ui','window-controls-overlay'].some((m) => window.matchMedia(`(display-mode: ${m})`).matches),
+          navigatorStandalone: (window.navigator as Navigator & { standalone?: boolean }).standalone
+        })) {
+          // Authoritative empty + not standalone: app was uninstalled,
+          // clear the persisted flag so Install returns.
+          try { window.localStorage?.removeItem(PWA_INSTALLED_FLAG_KEY); } catch {}
+          store.setInstalled(false);
+        }
+      })
       .catch(() => {});
   }
 }

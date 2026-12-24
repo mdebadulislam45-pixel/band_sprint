@@ -22,9 +22,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
   const [prompting, setPrompting] = useState(false);
 
   // Already installed: say so instead of vanishing (user screenshot:
-  // missing Install button read as broken). Landing stays clean.
+  // missing Install button read as broken). Shown on every surface.
   if (isInstalled) {
-    if (variant === 'landing') return null;
     return (
       <div className="w-full p-2.5 rounded-xl bg-[#0F4C45]/10 text-[#0F4C45] dark:text-[#EEF3F1] border border-[#0F4C45]/25 text-left text-xs font-semibold flex items-center justify-between min-h-[44px]" aria-label="BandSprint app installed">
         <span className="flex items-center gap-2"><Download className="w-4 h-4" /> App installed ✓</span>

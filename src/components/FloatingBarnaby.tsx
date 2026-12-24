@@ -3064,7 +3064,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               }}
               style={
                 {
-                  right: 'calc(12px + env(safe-area-inset-right, 0px))',
+                  right: 'calc(20px + env(safe-area-inset-right, 0px))',
                   bottom:
                     'calc(var(--barnaby-dock-bottom, 88px) + env(safe-area-inset-bottom, 0px))',
                   width: getBarnabyFootprint(viewportWidth).width,
@@ -3072,7 +3072,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed bg-transparent z-30 barnaby-dock-in origin-bottom-right select-none group [--barnaby-dock-bottom:88px] md:[--barnaby-dock-bottom:16px] ${
+              className={`fixed bg-transparent z-30 barnaby-dock-in origin-bottom-right select-none group [--barnaby-dock-bottom:96px] md:[--barnaby-dock-bottom:24px] ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
@@ -3095,7 +3095,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 style={{ touchAction: 'none' }}
                 aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions."
                 title="Ask Barnaby · Right-click for Quick Actions"
-                className={`relative w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
+                className={`relative w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] p-[6px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
                   isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
               >

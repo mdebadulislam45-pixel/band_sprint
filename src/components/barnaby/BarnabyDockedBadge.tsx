@@ -179,11 +179,11 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
       data-barnaby-dock-side="right"
       data-barnaby-dragging="false"
       style={{
-        right: 'calc(14px + env(safe-area-inset-right, 0px))',
+        right: 'calc(20px + env(safe-area-inset-right, 0px))',
         bottom:
           'calc(var(--barnaby-dock-bottom, 88px) + env(safe-area-inset-bottom, 0px))',
       }}
-      className={`barnaby-dock-in group fixed z-30 h-16 w-16 origin-bottom-right select-none md:h-[72px] md:w-[72px] [--barnaby-dock-bottom:88px] md:[--barnaby-dock-bottom:16px] ${
+      className={`barnaby-dock-in group fixed z-30 h-16 w-16 origin-bottom-right select-none md:h-[72px] md:w-[72px] [--barnaby-dock-bottom:96px] md:[--barnaby-dock-bottom:24px] ${
         reducedMotion ? 'barnaby-anim-paused' : ''
       }`}
     >

@@ -517,6 +517,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 onClick={() => {
                   if (barnabyVoiceState !== 'idle') { stopSpeech(); setBarnabyVoiceState('idle'); return; }
                   setBarnabyVoiceState('loading');
+                  // Stuck-Loading guard: if neither start nor error
+                  // arrives (device voice wedged), reset the button.
+                  window.setTimeout(() => {
+                    setBarnabyVoiceState((s) => (s === 'loading' ? 'idle' : s));
+                  }, 20000);
                   // Same unified studio path/callbacks as British Test Voice.
                   speakBritish(BARNABY_VOICE_SAMPLES[0], { speakerId:'speaker_barnaby', gender:'male', accent:'British', deliveryProfile:'barnaby_companion', owner:'barnaby',
                     onStart:()=>{setBarnabyVoiceState('playing'); onShowToast("Playing Barnaby's studio voice.");},

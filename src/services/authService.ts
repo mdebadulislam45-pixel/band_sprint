@@ -765,8 +765,13 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
   if (hasLocalSessionHint) {
     try {
       auth = (await import('../lib/firebase')).auth;
-      // Wait for Firebase Auth IndexedDB persistence to finish hydrating before checking currentUser
-      await auth.authStateReady();
+      // Wait for Firebase Auth IndexedDB persistence to finish hydrating
+      // before checking currentUser — bounded, a wedged IndexedDB must
+      // not hang session restore (reload stuck on signed-out landing).
+      await Promise.race([
+        auth.authStateReady(),
+        new Promise((resolve) => setTimeout(resolve, 8000))
+      ]);
     } catch {}
   }
 
@@ -936,6 +941,7 @@ export async function logoutCandidate(): Promise<void> {
   clearSessionToken();
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(ACTIVE_USER_KEY);
+    localStorage.removeItem('ielts_active_user_profile_v1');
     localStorage.removeItem(LEGACY_AUTH_SESSION_KEY);
   }
   if (typeof window !== 'undefined') {

@@ -159,6 +159,25 @@ const AdminAnalyticsPage = lazyWithRetry(() => import('./components/pages/AdminA
 function AppContent() {
   const { currentPath, routeInfo, hub, isNotFound, navigate, goBack } = useAppRouter();
   const [user, setUser] = useState<UserProfile | null>(() => getCurrentUser());
+  // Reload on a deep link (e.g. /profile/settings) must restore the
+  // signed-in shell, not flash/drop to signed-out landing while the
+  // server/Firebase session check is still in flight. Any local hint
+  // (active id, profile snapshot, session token) holds a restoring
+  // loader until validation settles (bounded, never hangs).
+  const [authRestoring, setAuthRestoring] = useState<boolean>(() => {
+    try {
+      if (getCurrentUser()) return false;
+      return Boolean(
+        // Cookie-only session has no local hint: a deep-link reload
+        // still waits for the cookie check instead of landing signed-out.
+        (window.location.pathname !== '/' &&
+          !['/login', '/signin', '/signup', '/register'].includes(window.location.pathname)) ||
+        localStorage.getItem('ielts_active_user_id_v1') ||
+        localStorage.getItem('ielts_active_user_profile_v1') ||
+        localStorage.getItem('ielts_session_token_v2')
+      );
+    } catch { return false; }
+  });
   const [mistakeCount, setMistakeCount] = useState<number>(() => {
     try {
       return deriveVaultCounts(getMistakes()).unmastered;
@@ -236,6 +255,7 @@ function AppContent() {
       try {
         localStorage.removeItem('ielts_auth_session');
         localStorage.removeItem('ielts_active_user_id_v1');
+        localStorage.removeItem('ielts_active_user_profile_v1');
         localStorage.removeItem('ielts_session_token_v2');
         localStorage.removeItem('ielts_user_subscription_v2');
         localStorage.removeItem('bandsprint_onboarding_survey_v1');
@@ -297,7 +317,12 @@ function AppContent() {
       if (active) setIsDashboardLoading(false);
     }, 450);
 
-    validateCurrentServerSession()
+    Promise.race([
+      validateCurrentServerSession(),
+      new Promise<never>((_, reject) =>
+        window.setTimeout(() => reject(new Error('session restore timeout')), 15000)
+      )
+    ])
       .then((res) => {
         const cachedUser = getCurrentUser();
         if (res.success && res.user) {
@@ -345,9 +370,15 @@ function AppContent() {
           }
         }
       })
+      .catch(() => {
+        const cachedUser = getCurrentUser();
+        if (cachedUser && cachedUser.id && cachedUser.id !== 'default_candidate') {
+          setUser((prev) => (prev && prev.id === cachedUser.id ? prev : cachedUser));
+        }
+      })
       .finally(() => {
         window.clearTimeout(bootSafetyTimer);
-        if (active) setIsDashboardLoading(false);
+        if (active) { setIsDashboardLoading(false); setAuthRestoring(false); }
       });
 
     return () => {
@@ -515,6 +546,14 @@ function AppContent() {
       fullScreenScrollRef.current.scrollTo({ top: 0 });
     }
   }, [currentPath, isFullScreenSection]);
+
+  if (!isLoggedIn && authRestoring) {
+    return (
+      <div className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans" aria-busy="true">
+        <PageLoader label="Restoring your session…" />
+      </div>
+    );
+  }
 
   if (!isLoggedIn) {
     const showAuthPage = isGoogleAuthOpen || isDirectLoginRoute || isDirectSignupRoute;

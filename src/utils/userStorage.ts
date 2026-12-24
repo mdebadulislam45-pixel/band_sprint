@@ -5,6 +5,11 @@ import { recordCompletionActivity, XP_MOCK, XP_PRACTICE } from '../services/stre
 
 export const ACTIVE_USER_KEY = 'ielts_active_user_id_v1';
 export const USERS_DIR_KEY = 'ielts_users_directory_v1';
+/** Snapshot of the active profile: reload must restore the signed-in
+ * shell even if the users-directory write was lost (quota / partial
+ * write left ACTIVE_USER_KEY pointing at a missing directory entry,
+ * which used to delete the active id and land signed-out). */
+export const ACTIVE_USER_PROFILE_KEY = 'ielts_active_user_profile_v1';
 
 /**
  * D-1 shared-device containment: ownerless/global student-data keys.
@@ -463,8 +468,18 @@ export function getActiveUser(): UserProfile | null {
     const users = getAllUsers();
     const found = users.find(u => u.id === activeId);
     if (found && !found.id.startsWith('demo_candidate_')) {
+      try { localStorage.setItem(ACTIVE_USER_PROFILE_KEY, JSON.stringify(found)); } catch {}
       return found;
     }
+    // Self-heal: active id survives but directory entry is gone.
+    try {
+      const snapRaw = localStorage.getItem(ACTIVE_USER_PROFILE_KEY);
+      const snap = snapRaw ? JSON.parse(snapRaw) : null;
+      if (snap && snap.id === activeId && !String(snap.id).startsWith('demo_candidate_')) {
+        try { localStorage.setItem(USERS_DIR_KEY, JSON.stringify([...users, snap])); } catch {}
+        return snap as UserProfile;
+      }
+    } catch {}
     localStorage.removeItem(ACTIVE_USER_KEY);
     return null;
   } catch {
@@ -507,6 +522,9 @@ export function saveUser(user: UserProfile): void {
     user = incoming;
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(USERS_DIR_KEY, JSON.stringify(users));
+      if (localStorage.getItem(ACTIVE_USER_KEY) === user.id) {
+        try { localStorage.setItem(ACTIVE_USER_PROFILE_KEY, JSON.stringify(user)); } catch {}
+      }
       if (localStorage.getItem(ACTIVE_USER_KEY) === user.id && typeof window !== 'undefined') {
         setTimeout(() => {
           window.dispatchEvent(new CustomEvent('user_progress_updated', { detail: user }));
@@ -633,6 +651,7 @@ export function logoutUser(): void {
   clearOwnerlessStudentContext();
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(ACTIVE_USER_KEY);
+    localStorage.removeItem(ACTIVE_USER_PROFILE_KEY);
     localStorage.removeItem('ielts_auth_session');
     localStorage.removeItem('ielts_session_token_v2');
     localStorage.removeItem('ielts_user_subscription_v2');
