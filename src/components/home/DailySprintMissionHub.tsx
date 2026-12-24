@@ -15,6 +15,7 @@ import { DiagnosticSkill, loadDiagnosticResult } from '../../services/diagnostic
 import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 
 interface DailySprintMissionHubProps {
+  userId?: string | null;
   weakestSkill?: DiagnosticSkill;
   onNavigate: (module: string) => void;
   onShowToast: (msg: string) => void;
@@ -67,6 +68,7 @@ const DEFAULT_MISSIONS: Mission[] = [
 const DEFAULT_MISSION_IDS = DEFAULT_MISSIONS.map((m) => m.id);
 
 export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
+  userId = null,
   weakestSkill,
   onNavigate,
   onShowToast
@@ -280,6 +282,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
       )}
 
       <DailySprintChallengeModal
+        userId={userId}
         isOpen={isChallengeOpen}
         onClose={() => setIsChallengeOpen(false)}
         onShowToast={onShowToast}

@@ -16,23 +16,30 @@ import {
   SprintQuotaTier
 } from '../data/dailyBanglaSprintData';
 import { MASTER_1000_VOCAB_DATABASE } from '../data/masterVocabDatabase';
+import {
+  EXPANSION_COLLOCATIONS,
+  EXPANSION_IDIOMS,
+  EXPANSION_PHRASES,
+  EXPANSION_PHRASAL_VERBS,
+  EXPANSION_VOCAB_WORDS,
+  normalizeLexicalTerm
+} from '../data/lexicalExpansion';
+import { getDailyRotationSlice, getDhakaDateKey } from './dailySprintRotation';
+export { computeSmartSprintBrief } from './smartSprintBrief';
+export type { SmartSprintBrief, SmartSprintTabId } from './smartSprintBrief';
 import { C1_IDIOMS_AND_PHRASES } from '../data/c1IdiomsAndPhrasesData';
 import {
   IELTS_SPELLING_TRAPS,
   LISTENING_1200_CATEGORIES
 } from '../data/ieltsSpellingData';
 import { IELTS_GRAMMAR_DATA } from '../data/grammarData';
-import { loadDiagnosticResult, DiagnosticSkill } from '../services/diagnosticResultStore';
-import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
 import { getMistakes } from './vaultStorage';
-import { aggregateExamHistory } from './historyAggregation';
-import { deriveDailyMinutes } from './studentNumbers';
 import {
   DailySprintProgressState,
   getTodayDateKey,
   isReviewItemDueToday
 } from './dailySprintProgressStore';
-import { UserProfile, MistakeItem } from '../types';
+import { MistakeItem } from '../types';
 import {
   AdaptiveDifficultyTier,
   AdaptivePathSummary,
@@ -41,23 +48,6 @@ import {
   prioritizeDailyGrammar,
   prioritizeDailyVocabulary
 } from './adaptiveLearningPath';
-
-export type SmartSprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar';
-
-export interface SmartSprintBrief {
-  dateKey: string;
-  weakestSkill: DiagnosticSkill;
-  weakestLabel: string;
-  recommendedPreset: '15_5' | '25_5' | '50_10';
-  recommendedPresetReason: string;
-  recommendedTab: SmartSprintTabId;
-  recommendedTabReason: string;
-  coachHeadline: string;
-  dueReviewCount: number;
-  vaultMistakeCount: number;
-  dailyGoalMinutes: number;
-  todayReadinessPct: number;
-}
 
 export interface DailySprintRotatedPools {
   cycleLabel: string;
@@ -137,6 +127,28 @@ export function getFullVocabPool(): DailySprintVocabItem[] {
     if (extras.length >= 100) break;
   }
 
+  // Expanded lexical pool (~1,000 words): without it the daily rotation
+  // exhausted in ~6 days and content visibly repeated.
+  for (const entry of EXPANSION_VOCAB_WORDS) {
+    const cleanWord = entry.word.trim();
+    if (!cleanWord || seenWords.has(cleanWord.toLowerCase()) || !entry.meaning_bn) continue;
+    seenWords.add(cleanWord.toLowerCase());
+    extras.push({
+      id: `lx_${entry.id}`,
+      word: cleanWord,
+      phonetic: entry.pronunciation_bn ? `[${entry.pronunciation_bn}]` : `/${cleanWord.toLowerCase()}/`,
+      pos: mapPos(entry.part_of_speech),
+      bandLevel: entry.level === 'C2' ? 'Band 9.0' : entry.level === 'C1' ? 'Band 8.5' : entry.level === 'B2' ? 'Band 8.0' : 'Band 7.5',
+      banglaMeaning: entry.meaning_bn,
+      englishDefinition: entry.definition,
+      synonyms: entry.synonyms.length > 0 ? entry.synonyms.slice(0, 4) : [entry.topic],
+      exampleSentence: entry.example,
+      banglaTip:
+        entry.ielts_usage ||
+        `${entry.topic} বিষয়ক Task 2 ও Speaking Part 3-তে ব্যবহার উপযোগী শব্দ।`
+    });
+  }
+
   cachedFullVocabPool = [...DAILY_SPRINT_VOCABULARY, ...extras];
   return cachedFullVocabPool;
 }
@@ -168,6 +180,21 @@ export function getFullIdiomPool(): DailySprintIdiomItem[] {
     if (extras.length >= 50) break;
   }
 
+  for (const entry of EXPANSION_IDIOMS) {
+    const label = entry.word.trim();
+    if (!label || seen.has(label.toLowerCase()) || !entry.meaning_bn) continue;
+    seen.add(label.toLowerCase());
+    extras.push({
+      id: `lx_${entry.id}`,
+      idiom: label,
+      banglaMeaning: entry.meaning_bn,
+      naturalMeaning: entry.definition,
+      usageTip: entry.ielts_usage || `${entry.topic} context · Speaking Parts 1–3`,
+      exampleSentence: entry.example,
+      speakingPart: 'Parts 2 & 3'
+    });
+  }
+
   cachedFullIdiomPool = [...DAILY_SPRINT_IDIOMS, ...extras];
   return cachedFullIdiomPool;
 }
@@ -194,6 +221,38 @@ export function getFullPhrasePool(): DailySprintPhraseItem[] {
       exampleSentence: entry.exampleSentence
     });
     if (extras.length >= 50) break;
+  }
+
+  for (const entry of [...EXPANSION_PHRASES, ...EXPANSION_PHRASAL_VERBS]) {
+    const label = entry.word.trim();
+    if (!label || seen.has(label.toLowerCase()) || !entry.meaning_bn) continue;
+    seen.add(label.toLowerCase());
+    extras.push({
+      id: `lx_${entry.id}`,
+      phrase: label,
+      category: 'Academic Collocation',
+      banglaMeaning: entry.meaning_bn,
+      englishFunction: entry.definition,
+      synonyms: entry.synonyms.length > 0 ? entry.synonyms.slice(0, 3) : [entry.topic],
+      exampleSentence: entry.example
+    });
+  }
+  for (const entry of EXPANSION_COLLOCATIONS) {
+    const label = entry.phrase.trim();
+    if (!label || seen.has(normalizeLexicalTerm(label)) || !entry.meaning_bn) continue;
+    seen.add(label.toLowerCase());
+    extras.push({
+      id: `lx_${entry.id}`,
+      phrase: label,
+      category: 'Academic Collocation',
+      banglaMeaning: entry.meaning_bn,
+      englishFunction: entry.definition,
+      synonyms:
+        entry.synonymAlternatives.length > 0
+          ? entry.synonymAlternatives.slice(0, 3)
+          : [entry.topic],
+      exampleSentence: entry.ieltsExample
+    });
   }
 
   cachedFullPhrasePool = [...DAILY_SPRINT_PHRASES, ...extras];
@@ -299,24 +358,21 @@ export function getDayNumberFromDateKey(dateKey: string = getTodayDateKey()): nu
   return Math.floor(parsed / (1000 * 60 * 60 * 24));
 }
 
-function rotateSlice<T>(items: T[], count: number, offsetSteps: number): T[] {
-  if (items.length <= count) return items.slice(0, count);
-  const start = ((offsetSteps % items.length) + items.length) % items.length;
-  const out: T[] = [];
-  for (let i = 0; i < count; i++) {
-    out.push(items[(start + i) % items.length]);
-  }
-  return out;
-}
-
+/**
+ * Daily pools: seeded permutation-cycle rotation (see dailySprintRotation).
+ * Fresh set every Asia/Dhaka day, disjoint from yesterday, no item repeats
+ * until its whole pool is exhausted, deterministic per date + user.
+ * `manualCycleOffset` ("Fresh Set") advances into upcoming days' sets.
+ */
 export function getRotatedDailySprintPools(
   quotaTier: SprintQuotaTier,
-  dateKey: string = getTodayDateKey(),
+  dateKey: string = getDhakaDateKey(),
   manualCycleOffset: number = 0,
   adaptiveOptions?: {
     difficultyTier?: AdaptiveDifficultyTier;
     mistakes?: MistakeItem[];
     reviewSchedule?: DailySprintProgressState['reviewSchedule'];
+    userId?: string | null;
   }
 ): DailySprintRotatedPools {
   const vocabCount = quotaTier === 'standard' ? 20 : 10;
@@ -325,9 +381,10 @@ export function getRotatedDailySprintPools(
   const spellingCount = quotaTier === 'standard' ? 40 : 20;
   const grammarCount = quotaTier === 'standard' ? 6 : 4;
 
-  // Deterministic day offset so sets refresh cleanly each day while staying stable throughout that day
-  const dayNum = getDayNumberFromDateKey(dateKey);
-  const stepIndex = Math.max(0, (dayNum % 7) + manualCycleOffset);
+  const userId = adaptiveOptions?.userId ?? null;
+  const dayOffset = Math.max(0, Math.trunc(manualCycleOffset));
+  const slice = <T,>(pool: readonly T[], count: number, poolId: string): T[] =>
+    getDailyRotationSlice(pool, count, { dateKey, userId, poolId, dayOffset });
 
   const vocabPool = getFullVocabPool();
   const idiomPool = getFullIdiomPool();
@@ -339,13 +396,15 @@ export function getRotatedDailySprintPools(
   const activeDifficulty: AdaptiveDifficultyTier =
     adaptiveOptions?.difficultyTier ?? (pref === 'auto' ? 'balanced' : pref);
 
-  const baselineVocab = rotateSlice(vocabPool, vocabCount, stepIndex * 10);
-  const baselineGrammar = rotateSlice(grammarPool, grammarCount, stepIndex * 2);
+  // Adaptive layer only reorders today's slice (vault/difficulty priority);
+  // it must not pull items in from outside the slice or they repeat daily.
+  const baselineVocab = slice(vocabPool, vocabCount, 'vocabulary');
+  const baselineGrammar = slice(grammarPool, grammarCount, 'grammar');
 
   const prioritizedVocab = prioritizeDailyVocabulary(
     vocabPool,
     baselineVocab,
-    vocabCount,
+    baselineVocab.length,
     activeDifficulty,
     adaptiveOptions?.mistakes,
     adaptiveOptions?.reviewSchedule
@@ -354,7 +413,7 @@ export function getRotatedDailySprintPools(
   const prioritizedGrammar = prioritizeDailyGrammar(
     grammarPool,
     baselineGrammar,
-    grammarCount,
+    baselineGrammar.length,
     activeDifficulty,
     adaptiveOptions?.mistakes,
     adaptiveOptions?.reviewSchedule
@@ -385,139 +444,14 @@ export function getRotatedDailySprintPools(
         ? `Adaptive Vault Path · ${dateKey}`
         : `Daily Adaptive Set · ${dateKey}`,
     vocabulary: prioritizedVocab.items,
-    idioms: rotateSlice(idiomPool, idiomCount, stepIndex * 5),
-    phrases: rotateSlice(phrasePool, phraseCount, stepIndex * 5),
-    spelling: rotateSlice(spellingPool, spellingCount, stepIndex * 20),
+    idioms: slice(idiomPool, idiomCount, 'idioms'),
+    phrases: slice(phrasePool, phraseCount, 'phrases'),
+    spelling: slice(spellingPool, spellingCount, 'spelling'),
     grammar: prioritizedGrammar.items,
-    speakingCards: rotateSlice(DAILY_SPEAKING_CONFIDENCE_CARDS, DAILY_SPEAKING_CONFIDENCE_CARDS.length, stepIndex),
+    // One fresh cue card per day (pool of 4): showing all four daily was
+    // the most visible repeat in the Speaking tab.
+    speakingCards: slice(DAILY_SPEAKING_CONFIDENCE_CARDS, 1, 'speakingCards'),
     adaptivePath
-  };
-}
-
-// =============================================================================
-// 3. SMART DIAGNOSIS & ADAPTIVE SPRINT BRIEFING
-// =============================================================================
-
-export function computeSmartSprintBrief(
-  user: UserProfile | null | undefined,
-  sprintState: DailySprintProgressState
-): SmartSprintBrief {
-  const diagnostic = loadDiagnosticResult();
-  const survey = loadOnboardingSurvey();
-  const agg = aggregateExamHistory(user?.progress?.examHistory || []);
-  const dateKey = getTodayDateKey();
-
-  // Identify weakest skill across Latest Exam History -> Diagnostic -> Survey -> Default Writing
-  const skillPairs: Array<[DiagnosticSkill, number | null]> = [
-    ['listening', agg.skills.listening.latest ?? diagnostic?.scores?.listening ?? null],
-    ['reading', agg.skills.reading.latest ?? diagnostic?.scores?.reading ?? null],
-    ['writing', agg.skills.writing.latest ?? diagnostic?.scores?.writing ?? null],
-    ['speaking', agg.skills.speaking.latest ?? diagnostic?.scores?.speaking ?? null]
-  ];
-  const scored = skillPairs.filter((pair): pair is [DiagnosticSkill, number] => pair[1] !== null);
-  let weakestSkill: DiagnosticSkill =
-    diagnostic?.weakest ||
-    (user?.progress?.weakestSkill as DiagnosticSkill | undefined) ||
-    (survey?.weakestSkill as DiagnosticSkill | undefined) ||
-    'writing';
-  if (scored.length > 0) {
-    scored.sort((a, b) => a[1] - b[1]);
-    weakestSkill = scored[0][0];
-  }
-
-  const weakestLabel = WEAK_SKILL_META[weakestSkill]?.label || 'Writing';
-
-  let vaultMistakeCount = 0;
-  let topVaultModule: string | null = null;
-  try {
-    const unresolved = getMistakes().filter((m) => !m.mastered);
-    vaultMistakeCount = unresolved.length;
-    if (unresolved.length > 0) {
-      const counts: Record<string, number> = {};
-      unresolved.forEach((m) => {
-        counts[m.module] = (counts[m.module] || 0) + 1;
-      });
-      topVaultModule = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-    }
-  } catch {}
-
-  const dueReviewCount = sprintState.reviewQueueIds.filter((id) =>
-    isReviewItemDueToday(sprintState.reviewSchedule[id])
-  ).length;
-
-  const dailyGoalMinutes = deriveDailyMinutes({
-    diagnosticDailyMinutes: diagnostic?.dailyMinutes,
-    profileDailyMinutes: user?.progress?.dailyMinutes,
-    surveyDailyMinutes: survey?.dailyMinutes
-  });
-
-  // Smart Pomodoro Preset recommendation
-  let recommendedPreset: SmartSprintBrief['recommendedPreset'] = '25_5';
-  let recommendedPresetReason = '25/5 classic focus rhythm matches balanced IELTS retention.';
-  if (dailyGoalMinutes <= 25 || dueReviewCount >= 5) {
-    recommendedPreset = '15_5';
-    recommendedPresetReason =
-      dueReviewCount >= 5
-        ? `${dueReviewCount} due recall cards — a sharp 15m warm-up clears backlog fast.`
-        : `Matches your ${dailyGoalMinutes}m/day pace without fatigue.`;
-  } else if (dailyGoalMinutes >= 60) {
-    recommendedPreset = '50_10';
-    recommendedPresetReason = `Deep 50m block aligned to your ${dailyGoalMinutes}m/day Band target.`;
-  }
-
-  // Smart Tab Priority based on Weakest Skill + Top Mistake Vault Pattern
-  let recommendedTab: SmartSprintTabId = 'vocabulary';
-  let recommendedTabReason = 'Boost Lexical Resource across Writing & Speaking.';
-  if (weakestSkill === 'writing' || topVaultModule === 'writing') {
-    recommendedTab = 'grammar';
-    recommendedTabReason = 'Writing priority: lock in Band 8+ grammar & cohesion fixes first.';
-  } else if (weakestSkill === 'listening' || topVaultModule === 'listening') {
-    recommendedTab = 'spelling';
-    recommendedTabReason = 'Listening priority: eliminate double-letter & silent-letter spelling losses.';
-  } else if (weakestSkill === 'speaking' || topVaultModule === 'speaking') {
-    recommendedTab = 'idioms';
-    recommendedTabReason = 'Speaking priority: practise natural Part 2 & 3 idioms with audio.';
-  } else if (weakestSkill === 'reading' || topVaultModule === 'reading') {
-    recommendedTab = 'vocabulary';
-    recommendedTabReason = 'Reading priority: master C1 academic synonyms for TFNG & paraphrasing.';
-  }
-
-  let coachHeadline = recommendedTabReason;
-  if (dueReviewCount > 0) {
-    coachHeadline = `Start with ${dueReviewCount} due review ${dueReviewCount === 1 ? 'card' : 'cards'}${vaultMistakeCount > 0 ? ` (${vaultMistakeCount} from Mistake Vault)` : ''}, then target ${weakestLabel} (${recommendedTab}).`;
-  } else if (sprintState.pomodoroBlocksCompleted === 0) {
-    coachHeadline = `Recommended first: ${recommendedTab.charAt(0).toUpperCase() + recommendedTab.slice(1)} sprint (${recommendedPreset.replace('_', '/')}m) for ${weakestLabel}.`;
-  }
-
-  // Compute today's smart readiness percentage (Pomodoro + Targets + Clear SR Queue)
-  const quotaTargetCount = sprintState.quotaTier === 'standard' ? 86 : 44;
-  const doneCount =
-    sprintState.masteredVocabIds.length +
-    sprintState.masteredIdiomIds.length +
-    sprintState.masteredPhraseIds.length +
-    sprintState.masteredSpellingIds.length +
-    sprintState.masteredGrammarIds.length;
-  const targetRatio = Math.min(1, doneCount / Math.max(1, quotaTargetCount));
-  const focusRatio = Math.min(1, sprintState.pomodoroFocusMinutesLogged / Math.max(15, dailyGoalMinutes));
-  const examBonus = sprintState.lastExamSummary?.dateKey === dateKey ? 0.2 : 0;
-  const todayReadinessPct = Math.min(
-    100,
-    Math.round((targetRatio * 0.45 + focusRatio * 0.35 + examBonus) * 100)
-  );
-
-  return {
-    dateKey,
-    weakestSkill,
-    weakestLabel,
-    recommendedPreset,
-    recommendedPresetReason,
-    recommendedTab,
-    recommendedTabReason,
-    coachHeadline,
-    dueReviewCount,
-    vaultMistakeCount,
-    dailyGoalMinutes,
-    todayReadinessPct
   };
 }
 

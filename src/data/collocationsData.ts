@@ -15,7 +15,7 @@ export interface CollocationItem {
   topic: 'Society & Culture' | 'Environment & Energy' | 'Technology & Science' | 'Education & Work' | 'Economy & Politics';
 }
 
-export const ACADEMIC_COLLOCATIONS: CollocationItem[] = [
+const CORE_COLLOCATIONS: CollocationItem[] = [
   // Verb + Noun
   {
     id: 'col_1',
@@ -172,3 +172,16 @@ export const ACADEMIC_COLLOCATIONS: CollocationItem[] = [
     topic: 'Environment & Energy'
   }
 ];
+
+import { EXPANSION_COLLOCATIONS } from './lexicalExpansion';
+
+/** Core 15 + 300 expansion collocations (2026-12-24), deduped by normalized phrase. */
+export const ACADEMIC_COLLOCATIONS: CollocationItem[] = (() => {
+  const seen = new Set<string>();
+  return [...CORE_COLLOCATIONS, ...EXPANSION_COLLOCATIONS].filter((c) => {
+    const key = c.phrase.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+})();

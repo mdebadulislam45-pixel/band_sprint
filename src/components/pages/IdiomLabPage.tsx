@@ -15,6 +15,7 @@ import { RICH_IDIOMS_DATABASE } from '../../data/richVocabulary';
 import { BAND_7_9_PHRASES_AND_IDIOMS } from '../../data/band7to9PhrasesAndIdioms';
 import { B2_IDIOMS_AND_WORDS } from '../../data/b2IdiomsWords';
 import { C1_IDIOMS_AND_PHRASES } from '../../data/c1IdiomsAndPhrasesData';
+import { EXPANSION_IDIOMS } from '../../data/lexicalExpansion';
 import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
@@ -105,6 +106,22 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
           example: item.exampleSentence,
           difficulty: level,
           speaking_suitability: item.ieltsSuitability
+        });
+      }
+    }
+
+    // 5. Lexical expansion idioms (2026-12-24)
+    for (const item of EXPANSION_IDIOMS) {
+      if (!seen.has(item.word.toLowerCase())) {
+        seen.add(item.word.toLowerCase());
+        list.push({
+          id: item.id,
+          idiom: item.word,
+          banglaMeaning: item.meaning_bn,
+          englishMeaning: item.definition,
+          example: item.example,
+          difficulty: item.level,
+          speaking_suitability: item.ielts_usage
         });
       }
     }

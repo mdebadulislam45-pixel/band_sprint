@@ -20,9 +20,11 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { SpeechRecognitionService } from '../../services/SpeechRecognitionService';
 import { SHADOWING_ITEMS } from '../../data/shadowingSentences';
 import { getTodayDateKey } from '../../utils/dailySprintProgressStore';
+import { getDailyRotationSlice, getDhakaDateKey } from '../../utils/dailySprintRotation';
 import { recordDailyChallengeComplete } from '../../services/streakService';
 
 interface DailySprintChallengeModalProps {
+  userId?: string | null;
   isOpen: boolean;
   onClose: () => void;
   onShowToast: (msg: string) => void;
@@ -195,14 +197,25 @@ const GRAMMAR_POOL: Omit<QuestionItem, 'id'>[] = [
   }
 ];
 
-function buildDailySprintQuestions(roundSeed: number): QuestionItem[] {
-  const lItem = LISTENING_POOL[roundSeed % LISTENING_POOL.length];
-  const rItem = READING_POOL[roundSeed % READING_POOL.length];
-  const cItem = COLLOCATION_POOL[roundSeed % COLLOCATION_POOL.length];
-  const gItem = GRAMMAR_POOL[roundSeed % GRAMMAR_POOL.length];
+/**
+ * One question per skill, picked by the seeded daily rotation: fresh every
+ * Asia/Dhaka day, disjoint from yesterday, no repeat until each pool is
+ * exhausted, deterministic per date + user. `roundOffset` (retry/finish
+ * counter) advances into upcoming days' picks so a retry is also fresh.
+ * Previously this used only the round counter, so the same 5 questions
+ * repeated every day until the sprint was finished.
+ */
+function buildDailySprintQuestions(roundOffset: number, userId?: string | null): QuestionItem[] {
+  const dateKey = getDhakaDateKey();
+  const pick = <T,>(pool: readonly T[], poolId: string): T =>
+    getDailyRotationSlice(pool, 1, { dateKey, userId: userId ?? null, poolId, dayOffset: roundOffset })[0];
 
-  const shadowPool = SHADOWING_ITEMS.length > 0 ? SHADOWING_ITEMS : [];
-  const shadowItem = shadowPool[roundSeed % Math.max(1, shadowPool.length)];
+  const lItem = pick(LISTENING_POOL, 'challenge-listening');
+  const rItem = pick(READING_POOL, 'challenge-reading');
+  const cItem = pick(COLLOCATION_POOL, 'challenge-collocation');
+  const gItem = pick(GRAMMAR_POOL, 'challenge-grammar');
+
+  const shadowItem = SHADOWING_ITEMS.length > 0 ? pick(SHADOWING_ITEMS, 'challenge-speaking') : undefined;
   const speakingItem: Omit<QuestionItem, 'id'> = shadowItem
     ? {
         skill: 'Speaking',
@@ -233,6 +246,7 @@ function buildDailySprintQuestions(roundSeed: number): QuestionItem[] {
 }
 
 export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps> = ({
+  userId = null,
   isOpen,
   onClose,
   onShowToast,
@@ -246,7 +260,7 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
       return 0;
     }
   });
-  const [questions, setQuestions] = useState<QuestionItem[]>(() => buildDailySprintQuestions(roundCounter));
+  const [questions, setQuestions] = useState<QuestionItem[]>(() => buildDailySprintQuestions(roundCounter, userId));
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, any>>({});
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<number, boolean>>({});
@@ -263,7 +277,7 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
 
   useEffect(() => {
     if (isOpen && isFinished) {
-      setQuestions(buildDailySprintQuestions(roundCounter));
+      setQuestions(buildDailySprintQuestions(roundCounter, userId));
       setCurrentIndex(0);
       setSelectedAnswers({});
       setSubmittedAnswers({});
@@ -271,7 +285,7 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
       setIsFinished(false);
       setSpokenTranscript('');
     }
-  }, [isOpen, isFinished, roundCounter]);
+  }, [isOpen, isFinished, roundCounter, userId]);
 
   useEffect(() => {
     return () => {
@@ -392,7 +406,7 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
     try {
       localStorage.setItem('ielts_daily_sprint_round_v1', String(nextRound));
     } catch {}
-    setQuestions(buildDailySprintQuestions(nextRound));
+    setQuestions(buildDailySprintQuestions(nextRound, userId));
     setCurrentIndex(0);
     setSelectedAnswers({});
     setSubmittedAnswers({});

@@ -153,7 +153,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
           Academic Collocations — Starter Set
         </h1>
         <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
-          Examiners reward natural word pairings (e.g. <em>"pose a threat"</em> instead of <em>"make a danger"</em>). This lab currently has {ACADEMIC_COLLOCATIONS.length} authored pairings — a starter set, not a full dictionary. More collocations live on each Vocabulary card.
+          Examiners reward natural word pairings (e.g. <em>"pose a threat"</em> instead of <em>"make a danger"</em>). This lab has {ACADEMIC_COLLOCATIONS.length} authored pairings. More collocations live on each Vocabulary card.
         </p>
       </div>
 
@@ -238,7 +238,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
           {filteredCollocations.length === 0 && (
             <div className="rounded-2xl border border-dashed border-[#D3DDDA] dark:border-[#1E3330] p-8 text-center space-y-2">
               <h3 className="text-sm font-bold text-slate-800 dark:text-[#EEF3F1]">No collocations match</h3>
-              <p className="text-xs text-slate-500">Try a different search or type filter — the starter set has {ACADEMIC_COLLOCATIONS.length} pairings in total.</p>
+              <p className="text-xs text-slate-500">Try a different search or type filter — this lab has {ACADEMIC_COLLOCATIONS.length} pairings in total.</p>
               <button type="button" onClick={() => { setSearchQuery(''); setSelectedType('All'); setSelectedTopic('All'); }} className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold cursor-pointer">Clear filters</button>
             </div>
           )}

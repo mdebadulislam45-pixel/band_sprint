@@ -28,7 +28,7 @@ import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress
 } from '../utils/dailySprintProgressStore';
-import { computeSmartSprintBrief } from '../utils/smartSprintEngine';
+import { computeSmartSprintBrief } from '../utils/smartSprintBrief';
 import { ScorePredictorCard } from './home/ScorePredictorCard';
 
 interface HomeDashboardProps {

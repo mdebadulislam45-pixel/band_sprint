@@ -28,6 +28,7 @@ import {
   buildSmartMasteryExamQuestions,
   getRotatedDailySprintPools
 } from '../../utils/smartSprintEngine';
+import { getDhakaDateKey } from '../../utils/dailySprintRotation';
 import { speakBanglaCue } from '../../utils/banglaSpeech';
 import { recordSM2Review } from '../../utils/vaultStorage';
 
@@ -95,6 +96,7 @@ interface DailyMasteryExamModalProps {
   onExamCompleted?: (summary: DailyMasteryExamSummary) => void;
   onShowToast?: (msg: string) => void;
   cycleOffset?: number;
+  userId?: string | null;
 }
 
 const EXAM_DURATION_SECONDS = 12 * 60; // 12 minutes timed sitting
@@ -111,7 +113,8 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
   onClose,
   onExamCompleted,
   onShowToast,
-  cycleOffset = 0
+  cycleOffset = 0,
+  userId = null
 }) => {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -120,21 +123,21 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
   const [showAllReview, setShowAllReview] = useState(false);
   const [questions, setQuestions] = useState<DailyMasteryExamQuestion[]>(() => {
     const progress = loadDailySprintProgress();
-    const pools = getRotatedDailySprintPools(progress.quotaTier, getTodayDateKey(), cycleOffset);
+    const pools = getRotatedDailySprintPools(progress.quotaTier, getDhakaDateKey(), cycleOffset, { userId });
     return buildSmartMasteryExamQuestions(pools, progress);
   });
 
   useEffect(() => {
     if (!isOpen) return;
     const progress = loadDailySprintProgress();
-    const pools = getRotatedDailySprintPools(progress.quotaTier, getTodayDateKey(), cycleOffset);
+    const pools = getRotatedDailySprintPools(progress.quotaTier, getDhakaDateKey(), cycleOffset, { userId });
     setQuestions(buildSmartMasteryExamQuestions(pools, progress));
     setCurrentIdx(0);
     setAnswers({});
     setSecondsLeft(EXAM_DURATION_SECONDS);
     setIsSubmitted(false);
     setShowAllReview(false);
-  }, [isOpen, cycleOffset]);
+  }, [isOpen, cycleOffset, userId]);
 
   useEffect(() => {
     if (!isOpen || isSubmitted) return;

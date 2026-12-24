@@ -35,6 +35,7 @@ export interface VocabularyEntry {
 }
 
 import { MASTER_1000_VOCAB_DATABASE } from './masterVocabDatabase';
+import { EXPANSION_DECK_ENTRIES, normalizeLexicalTerm } from './lexicalExpansion';
 
 const CORE_VOCABULARY_ENTRIES: VocabularyEntry[] = [
   {
@@ -1710,11 +1711,16 @@ const CORE_VOCABULARY_ENTRIES: VocabularyEntry[] = [
 ];
 
 function buildCompleteVocabularyData(): VocabularyEntry[] {
-  const seenWords = new Set(CORE_VOCABULARY_ENTRIES.map((e) => e.word.toLowerCase()));
-  const mapped: VocabularyEntry[] = [...CORE_VOCABULARY_ENTRIES];
+  const seenWords = new Set<string>();
+  const mapped: VocabularyEntry[] = CORE_VOCABULARY_ENTRIES.filter((e) => {
+    const key = normalizeLexicalTerm(e.word);
+    if (!key || seenWords.has(key)) return false;
+    seenWords.add(key);
+    return true;
+  });
   for (const m of MASTER_1000_VOCAB_DATABASE) {
-    if (!seenWords.has(m.item.toLowerCase())) {
-      seenWords.add(m.item.toLowerCase());
+    if (!seenWords.has(normalizeLexicalTerm(m.item))) {
+      seenWords.add(normalizeLexicalTerm(m.item));
       mapped.push({
         id: m.id,
         word: m.item,
@@ -1732,6 +1738,16 @@ function buildCompleteVocabularyData(): VocabularyEntry[] {
         ...(m.commonMistakes ? { warning: m.commonMistakes } : {}),
         ...(m.ieltsUsage ? { ielts_usage: m.ieltsUsage } : {})
       });
+    }
+  }
+  // Lexical expansion 2026-12-24: ~1,700 new words/idioms/phrases/phrasal
+  // verbs, deduped against everything already in the deck by normalized term.
+  const seenNormalized = new Set(mapped.map((e) => normalizeLexicalTerm(e.word)));
+  for (const entry of EXPANSION_DECK_ENTRIES) {
+    const key = normalizeLexicalTerm(entry.word);
+    if (key && !seenNormalized.has(key)) {
+      seenNormalized.add(key);
+      mapped.push(entry);
     }
   }
   // Listening-1200 words are spelling/dictation material: they have no authored

@@ -70,6 +70,7 @@ import { VOCABULARY_DATA_AS_CARDS } from '../data/vocabularyData';
 import { BAND_7_9_AS_CARDS } from '../data/band7to9PhrasesAndIdioms';
 import { C1_IDIOMS_AND_PHRASES } from '../data/c1IdiomsAndPhrasesData';
 import { B2_IDIOMS_AND_WORDS } from '../data/b2IdiomsWords';
+import { EXPANSION_COLLOCATIONS } from '../data/lexicalExpansion';
 
 interface VocabDeckProps {
   onShowToast: (msg: string) => void;
@@ -973,6 +974,20 @@ const B2_AS_CARDS: VocabCard[] = B2_IDIOMS_AND_WORDS.map((entry) => ({
   mastered: false
 }));
 
+const COLLOCATION_AS_CARDS: VocabCard[] = EXPANSION_COLLOCATIONS.map((c) => ({
+  id: c.id,
+  topic: c.topic,
+  category: 'phrase',
+  item: c.phrase,
+  partOfSpeech: `Collocation (${c.type})`,
+  banglaMeaning: c.meaning_bn,
+  definition: c.definition,
+  synonyms: c.synonymAlternatives,
+  exampleSentence: c.ieltsExample,
+  cefr: 'C1',
+  mastered: false
+}));
+
 export const normalizeVocabTerm = (t: string) =>
   t.toLowerCase().replace(/\s*\([^)]*\)\s*$/, '').replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
 
@@ -987,6 +1002,7 @@ export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
     ...PHRASE_VOCAB_ITEMS,
     ...IDIOM_VOCAB_ITEMS,
     ...VOCABULARY_DATA_AS_CARDS,
+    ...COLLOCATION_AS_CARDS,
     ...MASTER_1000_VOCAB_DATABASE
   ].forEach((card) => {
     // Dedupe by normalized term, not id: the same word arriving from several

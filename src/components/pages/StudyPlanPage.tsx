@@ -40,7 +40,7 @@ import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress
 } from '../../utils/dailySprintProgressStore';
-import { computeSmartSprintBrief } from '../../utils/smartSprintEngine';
+import { computeSmartSprintBrief } from '../../utils/smartSprintBrief';
 
 interface StudyPlanPageProps {
   onBack: () => void;

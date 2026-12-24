@@ -38,7 +38,69 @@ import { BARNABY_CORE_TAGLINE } from '../types/barnaby';
 import { BarnabyCrest } from './common/BarnabyCrest';
 import { soundManager } from '../utils/audioEffects';
 import { emitBarnabyAudioRms, useBarnabyLipSync } from '../hooks/useBarnabyLipSync';
-import { recordSpokenWarmupComplete } from '../services/streakService';
+import { getStreakState, recordSpokenWarmupComplete } from '../services/streakService';
+import {
+  answerAsBarnaby,
+  buildBarnabyAgentContextForAi,
+  detectBarnabyIntent,
+  EMPTY_BARNABY_MEMORY,
+  type BarnabyAction,
+  type BarnabyGrounding,
+  type BarnabyLexicalEntry,
+  type BarnabySessionMemory,
+} from '../utils/barnabyAgent';
+import {
+  deriveActivitySummary,
+  deriveSkillBands,
+  deriveVaultCounts,
+} from '../utils/studentNumbers';
+import { getCurrentUser } from '../utils/userStorage';
+import { loadDiagnosticResult } from '../services/diagnosticResultStore';
+import { getMistakes } from '../utils/vaultStorage';
+import { loadVocabProgress } from '../utils/vocabProgressStore';
+import { isGlobalExamRunning } from './barnaby/barnabyFloatingConfig';
+
+/**
+ * Lexical deck entries for Barnaby's word lookup, lazy-loaded on first use
+ * so the ~2,000-entry expansion never weighs down the always-mounted
+ * floating Barnaby. Cached for the session.
+ */
+let barnabyLexicalCache: BarnabyLexicalEntry[] | null = null;
+async function loadBarnabyLexicalEntries(): Promise<BarnabyLexicalEntry[]> {
+  if (barnabyLexicalCache) return barnabyLexicalCache;
+  try {
+    const mod = await import('../data/lexicalExpansion');
+    const fromEntry = (
+      e: { word: string; definition: string; meaning_bn?: string; example?: string; level?: string; topic?: string },
+      kind: BarnabyLexicalEntry['kind']
+    ): BarnabyLexicalEntry => ({
+      term: e.word,
+      kind,
+      meaning: e.definition,
+      meaningBn: e.meaning_bn ?? null,
+      example: e.example ?? null,
+      level: e.level ?? null,
+      topic: e.topic ?? null,
+    });
+    barnabyLexicalCache = [
+      ...mod.EXPANSION_VOCAB_WORDS.map((e) => fromEntry(e, 'word')),
+      ...mod.EXPANSION_IDIOMS.map((e) => fromEntry(e, 'idiom')),
+      ...mod.EXPANSION_PHRASES.map((e) => fromEntry(e, 'phrase')),
+      ...mod.EXPANSION_PHRASAL_VERBS.map((e) => fromEntry(e, 'phrasal verb')),
+      ...mod.EXPANSION_COLLOCATIONS.map((c) => ({
+        term: c.phrase,
+        kind: 'collocation' as const,
+        meaning: c.definition,
+        meaningBn: c.meaning_bn ?? null,
+        example: c.ieltsExample ?? null,
+        topic: c.topic ?? null,
+      })),
+    ];
+  } catch {
+    barnabyLexicalCache = [];
+  }
+  return barnabyLexicalCache;
+}
 import {
   ACHIEVEMENTS_SAVED_EVENT,
   loadAchievementsState,
@@ -81,6 +143,8 @@ interface DrawerMessage {
   text: string;
   strategyTip?: string;
   suggestedNextAction?: { label: string; route: string };
+  /** Agent action buttons (real routes) from the local Barnaby brain. */
+  actions?: BarnabyAction[];
   isSocraticHint?: boolean;
   originalQuestion?: string;
 }
@@ -193,6 +257,9 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   );
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Barnaby agent session memory (last topic/skill/term) for follow-ups.
+  const agentMemoryRef = useRef<BarnabySessionMemory>(EMPTY_BARNABY_MEMORY);
+  const streamTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Sync activeTab when drawer opens with a requested initialTab
@@ -336,6 +403,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   useEffect(() => {
     return () => {
       stopWarmupMic();
+      if (streamTimerRef.current) clearTimeout(streamTimerRef.current);
     };
   }, []);
 
@@ -442,6 +510,76 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
   const quickPrompts = getQuickPromptsForScreen(mergedContext.screen, mergedContext.topWeakness);
 
+  /**
+   * Build Barnaby's grounding snapshot from the shared derivations
+   * (studentNumbers/activity/vault/vocab) — the same numbers every page
+   * shows. Unknown stays unknown; Barnaby never invents a band or count.
+   */
+  const buildAgentGrounding = (): BarnabyGrounding => {
+    const user = getCurrentUser();
+    const examHistory = user?.progress?.examHistory || [];
+    const diagnostic = loadDiagnosticResult();
+    const mistakes = getMistakes();
+    const bands = deriveSkillBands({ examHistory, diagnostic, targetBand, mistakes });
+    const activity = deriveActivitySummary({ streakState: getStreakState(), examHistory });
+    const vault = deriveVaultCounts(mistakes);
+    const vocab = loadVocabProgress();
+    return {
+      userName,
+      overallBand: currentEstimate ?? bands.overallBand,
+      targetBand,
+      skillBands: bands.skillBands,
+      basisLabel: bands.basisLabel,
+      hasBaseline: bands.hasBaseline,
+      topWeaknessLabel: mergedContext.topWeakness ?? null,
+      streakDays: activity.streakDays,
+      activeToday: activity.activeToday,
+      todayMinutes: activity.todayMinutes,
+      weeklyXp: activity.weeklyXp,
+      activeDaysLast30: activity.activeDaysLast30,
+      mistakesDue: vault.due,
+      mistakesUnmastered: vault.unmastered,
+      topMistakeSummary: mergedContext.mistakeSummary ?? null,
+      vocabMastered: vocab.masteredVocabIds.length,
+      vocabSaved: vocab.savedVocabIds.length,
+      daysUntilExam: mergedContext.daysRemaining ?? null,
+      examDate: mergedContext.examDate ?? user?.progress?.examDate ?? null,
+      completedFullMocks: bands.completedFullMockCount,
+      route:
+        typeof window !== 'undefined' ? window.location.pathname : mergedContext.route,
+      globalExamActive: isGlobalExamRunning(),
+    };
+  };
+
+  /** Progressive reveal so replies feel typed by Barnaby, not dumped. */
+  const revealBarnabyReply = (
+    replyId: string,
+    fullText: string,
+    extra: Partial<DrawerMessage>
+  ): Promise<void> =>
+    new Promise((resolve) => {
+      setMessages((prev) => [
+        ...prev,
+        { id: replyId, role: 'barnaby', text: '', ...extra },
+      ]);
+      const chunks = fullText.split(/(\s+)/);
+      let shown = 0;
+      const step = () => {
+        shown = Math.min(chunks.length, shown + 7);
+        const partial = chunks.slice(0, shown).join('');
+        setMessages((prev) =>
+          prev.map((m) => (m.id === replyId ? { ...m, text: partial } : m))
+        );
+        if (shown < chunks.length) {
+          streamTimerRef.current = setTimeout(step, 26);
+        } else {
+          streamTimerRef.current = null;
+          resolve();
+        }
+      };
+      step();
+    });
+
   const handleSendMessage = async (
     rawText?: string,
     options?: { forceDirectWalkthrough?: boolean }
@@ -469,80 +607,121 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     setIsReplying(true);
     setPose('analyzing');
 
+    const resolvedPose: BarnabyPoseState =
+      cue === 'overwhelmed_or_tired' || cue === 'repeated_mistakes'
+        ? 'encouraging'
+        : cue === 'genuine_achievement'
+        ? 'celebrating'
+        : 'studying';
+
     try {
       const updatedSnap = recordBarnabyMilestone('tutor_question_asked');
       setProgression(updatedSnap);
 
-      const response = await askBarnabyCompanion({
-        message: options?.forceDirectWalkthrough
-          ? `Now provide the complete, direct Band 8.0+ walkthrough for: ${query}`
-          : query,
-        history: nextHistory,
-        context: {
-          module: mergedContext.screen,
-          currentActivity: mergedContext.screenTitle,
-          currentPage: mergedContext.route,
-          userName,
-          targetBand,
-          examMode,
-          daysUntilExam: mergedContext.daysRemaining ?? null,
-          latestVerifiedOverallBand: currentEstimate,
-          weakestSkill: mergedContext.topWeakness || '',
-          mistakeCount: mergedContext.mistakeCount ?? 0,
-          topMistake: mergedContext.mistakeSummary || '',
-          currentQuestion: mergedContext.activeQuestion || '',
-          passageSnippet: mergedContext.passageSnippet || '',
-          essayDraft: mergedContext.essayDraft || '',
-          bandTrendSummary: mergedContext.bandTrendSummary || '',
-          bondStage: `Stage ${updatedSnap.stage} · ${updatedSnap.title}`,
-          emotionalState: cue,
-          socraticMode: useSocratic,
-          spokenWarmupMode: false,
-        },
+      // Barnaby agent: local brain first for anything grounded in the
+      // learner's own data, lexical lookup, plans and follow-ups. It works
+      // offline and signed out. Open walkthroughs still go to the live
+      // tutor route when reachable, grounded in the same facts, and fall
+      // back to the local answer if that route cannot be reached.
+      const grounding = buildAgentGrounding();
+      const detected = detectBarnabyIntent(query, agentMemoryRef.current);
+      const needsLexical =
+        detected.intent === 'lexical_lookup' ||
+        (detected.intent === 'follow_up' && Boolean(agentMemoryRef.current.lastTerm));
+      const lexicalEntries = needsLexical ? await loadBarnabyLexicalEntries() : undefined;
+      const localReply = answerAsBarnaby({
+        message: query,
+        grounding,
+        memory: agentMemoryRef.current,
+        lexicalEntries,
       });
+      agentMemoryRef.current = localReply.memory;
 
-      const resolvedPose: BarnabyPoseState =
-        cue === 'overwhelmed_or_tired' || cue === 'repeated_mistakes'
-          ? 'encouraging'
-          : cue === 'genuine_achievement'
-          ? 'celebrating'
-          : 'studying';
-      setPose(resolvedPose);
+      const useLocal =
+        localReply.suppressed ||
+        (localReply.answeredLocally && !options?.forceDirectWalkthrough);
 
-      const replyId = `b-${Date.now()}`;
-      const replyText = enforceBarnabyCompanionConstraints(response.reply);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: replyId,
-          role: 'barnaby',
-          text: replyText,
+      if (useLocal) {
+        // Brief typing beat, then a streamed reveal in Barnaby's voice.
+        await new Promise((resolve) => setTimeout(resolve, 420));
+        setPose(localReply.suppressed ? 'studying' : resolvedPose);
+        const replyId = `b-${Date.now()}`;
+        const replyText = enforceBarnabyCompanionConstraints(localReply.text);
+        await revealBarnabyReply(replyId, replyText, {
+          actions: localReply.actions,
+        });
+        if (speakAloudEnabled) {
+          setSpokenMessageId(replyId);
+          lipSpeak(replyText);
+        }
+        return;
+      }
+
+      try {
+        const response = await askBarnabyCompanion({
+          message: options?.forceDirectWalkthrough
+            ? `Now provide the complete, direct Band 8.0+ walkthrough for: ${query}`
+            : query,
+          history: nextHistory,
+          context: {
+            module: mergedContext.screen,
+            currentActivity: mergedContext.screenTitle,
+            currentPage: mergedContext.route,
+            userName,
+            targetBand,
+            examMode,
+            daysUntilExam: mergedContext.daysRemaining ?? null,
+            latestVerifiedOverallBand: currentEstimate,
+            weakestSkill: mergedContext.topWeakness || '',
+            mistakeCount: mergedContext.mistakeCount ?? 0,
+            topMistake: mergedContext.mistakeSummary || '',
+            currentQuestion: mergedContext.activeQuestion || '',
+            passageSnippet: mergedContext.passageSnippet || '',
+            essayDraft: mergedContext.essayDraft || '',
+            bandTrendSummary: mergedContext.bandTrendSummary || '',
+            bondStage: `Stage ${updatedSnap.stage} · ${updatedSnap.title}`,
+            emotionalState: cue,
+            socraticMode: useSocratic,
+            spokenWarmupMode: false,
+            // Same grounded facts + limits the local brain answers from.
+            agentGrounding: buildBarnabyAgentContextForAi(
+              grounding,
+              agentMemoryRef.current
+            ),
+          },
+        });
+
+        setPose(resolvedPose);
+        const replyId = `b-${Date.now()}`;
+        const replyText = enforceBarnabyCompanionConstraints(response.reply);
+        await revealBarnabyReply(replyId, replyText, {
           strategyTip: response.strategyTip
             ? enforceBarnabyCompanionConstraints(response.strategyTip)
             : undefined,
           suggestedNextAction: response.suggestedNextAction,
+          actions: localReply.actions,
           isSocraticHint: useSocratic,
           originalQuestion: query,
-        },
-      ]);
+        });
 
-      if (speakAloudEnabled) {
-        setSpokenMessageId(replyId);
-        lipSpeak(replyText);
+        if (speakAloudEnabled) {
+          setSpokenMessageId(replyId);
+          lipSpeak(replyText);
+        }
+      } catch {
+        // Live tutor unreachable (offline / signed out): Barnaby still
+        // answers from his local brain instead of a dead-end apology.
+        setPose('encouraging');
+        const replyId = `b-local-${Date.now()}`;
+        const replyText = enforceBarnabyCompanionConstraints(localReply.text);
+        await revealBarnabyReply(replyId, replyText, {
+          actions: localReply.actions,
+        });
+        if (speakAloudEnabled) {
+          setSpokenMessageId(replyId);
+          lipSpeak(replyText);
+        }
       }
-    } catch {
-      setPose('encouraging');
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `b-err-${Date.now()}`,
-          role: 'barnaby',
-          text:
-            cue === 'overwhelmed_or_tired'
-              ? 'Take a breath and keep today small. Pick one 5-minute vocabulary or mistake review item, then step away cleanly.'
-              : 'I could not reach the live tutor connection right now. Try sending that again in a moment, or jump straight into one focused practice block.',
-        },
-      ]);
     } finally {
       setIsReplying(false);
     }
@@ -925,6 +1104,24 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                         {msg.strategyTip}
                       </div>
                     )}
+                    {msg.actions && msg.actions.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {msg.actions.map((act) => (
+                          <button
+                            key={`${act.route}-${act.label}`}
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onNavigate(act.route);
+                            }}
+                            className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-full bg-[#134E41]/8 dark:bg-[#1F8A70]/20 border border-[#134E41]/20 dark:border-[#1F8A70]/40 text-[11px] font-semibold text-[#0F4C45] dark:text-[#6EE7B7] hover:bg-[#134E41]/15 dark:hover:bg-[#1F8A70]/30 transition cursor-pointer"
+                          >
+                            <span>{act.label}</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {msg.suggestedNextAction?.route && (
                       <button
                         type="button"
@@ -945,7 +1142,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
               {isReplying && (
                 <div className="flex items-center gap-2 text-xs text-[#566664] dark:text-slate-400">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#134E41] dark:text-[#FBBF24]" />
-                  <span>Barnaby is analyzing your question...</span>
+                  <span>Barnaby is typing...</span>
                 </div>
               )}
 

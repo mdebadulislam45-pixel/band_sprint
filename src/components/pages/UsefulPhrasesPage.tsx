@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { RICH_PHRASES_DATABASE } from '../../data/richVocabulary';
 import { BAND_7_9_PHRASES_AND_IDIOMS } from '../../data/band7to9PhrasesAndIdioms';
+import { EXPANSION_PHRASES } from '../../data/lexicalExpansion';
 import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
@@ -118,6 +119,32 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
           ielts_speaking: item.ielts_usage || 'Use naturally to express complex logical relationships without robotic pauses.',
           ielts_writing: 'Suitable for Task 2 academic essays to boost Coherence & Cohesion.',
           warning: item.warning || 'Do not overuse; use naturally according to the argument flow.'
+        });
+      }
+    }
+
+    // 3. Lexical expansion phrases (2026-12-24)
+    for (const item of EXPANSION_PHRASES) {
+      if (!seen.has(item.word.toLowerCase())) {
+        seen.add(item.word.toLowerCase());
+        const w = item.word.toLowerCase();
+        let cat = 'Speaking';
+        if (w.includes('opinion') || w.includes('view') || w.includes('standpoint') || w.includes('perspective')) cat = 'Opinion';
+        else if (w.includes('contrast') || w.includes('whereas') || w.includes('comparison') || w.includes('unlike')) cat = 'Comparison';
+        else if (w.includes('instance') || w.includes('example') || w.includes('illustrat')) cat = 'Examples';
+        else if (item.topic === 'IELTS Writing' || item.topic === 'Academic English') cat = 'IELTS Part 3';
+        list.push({
+          id: item.id,
+          phrase: item.word,
+          meaning_bn: item.meaning_bn,
+          category: cat,
+          example: item.example,
+          explanation: item.definition,
+          situation: item.topic,
+          formality: 'Formal / Neutral',
+          ielts_speaking: 'Use naturally to structure opinions and examples in Speaking Part 3.',
+          ielts_writing: 'Suitable for Task 2 academic essays to boost Coherence & Cohesion.',
+          warning: 'Do not overuse; use naturally according to the argument flow.'
         });
       }
     }

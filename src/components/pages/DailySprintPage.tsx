@@ -30,7 +30,6 @@ import {
   completeReviewQueueItem,
   DailySprintProgressState,
   DAILY_SPRINT_SYNCED_EVENT,
-  getTodayDateKey,
   isReviewItemDueToday,
   loadDailySprintProgress,
   syncUnresolvedVaultToDailySprint
@@ -47,6 +46,7 @@ import {
   loadDifficultyPreference
 } from '../../utils/adaptiveLearningPath';
 import { getStreakState } from '../../services/streakService';
+import { getDhakaDateKey } from '../../utils/dailySprintRotation';
 import { speakBanglaCue, speakEnglishTerm } from '../../utils/banglaSpeech';
 import { getMistakes, recordSM2Review } from '../../utils/vaultStorage';
 import {
@@ -162,11 +162,12 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
 
   const pools = useMemo(
     () =>
-      getRotatedDailySprintPools(sprintState.quotaTier, getTodayDateKey(), cycleOffset, {
+      getRotatedDailySprintPools(sprintState.quotaTier, getDhakaDateKey(), cycleOffset, {
         difficultyTier: sprintIntelligence.activeDifficulty,
-        reviewSchedule: sprintState.reviewSchedule
+        reviewSchedule: sprintState.reviewSchedule,
+        userId: user?.id ?? null
       }),
-    [cycleOffset, sprintIntelligence.activeDifficulty, sprintState.quotaTier, sprintState.reviewSchedule, vaultVersion]
+    [cycleOffset, sprintIntelligence.activeDifficulty, sprintState.quotaTier, sprintState.reviewSchedule, user?.id, vaultVersion]
   );
 
   const quotaCounts = useMemo(() => {
@@ -755,6 +756,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
 
           {activeStudioTab === 'missions' && (
             <DailySprintMissionHub
+              userId={user?.id ?? null}
               weakestSkill={smartBrief.weakestSkill}
               onNavigate={onNavigate}
               onShowToast={onShowToast}

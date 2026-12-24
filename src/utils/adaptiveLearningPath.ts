@@ -378,8 +378,12 @@ export function prioritizeDailyVocabulary(
     return { vaultScore, hits, difficultyBonus, matchedToken };
   };
 
-  // Evaluate the entire pool so high-frequency Mistake Vault words are pulled into today's sprint immediately
-  const scoredFull = fullPool.map((item) => ({
+  // Score only today's rotated slice: pulling vault words in from outside
+  // the slice would repeat them every day and break the no-repeat rotation.
+  // Vault words inside today's slice are still promoted to the front, and
+  // missed items keep resurfacing through the spaced-repetition queue.
+  void fullPool;
+  const scoredFull = baselineRotated.map((item) => ({
     item,
     ...scoreItem(item)
   }));
@@ -409,7 +413,7 @@ export function prioritizeDailyVocabulary(
   }
 
   // Fill remaining slots from today's rotated slice (and fullPool fallback), sorted by difficulty calibration
-  const remainingCandidates = [...baselineRotated, ...fullPool]
+  const remainingCandidates = baselineRotated
     .filter((item) => !selectedIds.has(item.id))
     .filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx);
 
@@ -507,7 +511,10 @@ export function prioritizeDailyGrammar(
     return { vaultScore, hits, difficultyBonus, matchedCluster };
   };
 
-  const scoredFull = fullPool.map((rule) => ({
+  // Same rotation guard as vocabulary: reorder today's slice only, never
+  // pull rules in from outside it (that repeated them daily).
+  void fullPool;
+  const scoredFull = baselineRotated.map((rule) => ({
     rule,
     ...scoreRule(rule)
   }));
@@ -536,7 +543,7 @@ export function prioritizeDailyGrammar(
     };
   }
 
-  const remainingCandidates = [...baselineRotated, ...fullPool]
+  const remainingCandidates = baselineRotated
     .filter((rule) => !selectedIds.has(rule.id))
     .filter((rule, idx, arr) => arr.findIndex((x) => x.id === rule.id) === idx);
 

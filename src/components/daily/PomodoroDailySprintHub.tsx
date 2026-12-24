@@ -43,7 +43,6 @@ import { useFullScreenSection } from '../../hooks/useFullScreenSection';
 import {
   DailySprintProgressState,
   DAILY_SPRINT_SYNCED_EVENT,
-  getTodayDateKey,
   loadDailySprintProgress,
   saveDailySprintProgress
 } from '../../utils/dailySprintProgressStore';
@@ -65,6 +64,7 @@ import {
   SmartSprintBrief
 } from '../../utils/smartSprintEngine';
 import { isSpellingAnswerMatch } from '../../data/ieltsSpellingData';
+import { getDhakaDateKey } from '../../utils/dailySprintRotation';
 import { SmartDailySpellingTrainer } from './SmartDailySpellingTrainer';
 import { SmartDailyCardTrainer } from './SmartDailyCardTrainer';
 import { Section1SpeedSprintPanel } from './Section1SpeedSprintPanel';
@@ -127,8 +127,10 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   const pools = useMemo(
     () =>
       propPools ??
-      getRotatedDailySprintPools(sprintState.quotaTier, getTodayDateKey(), effectiveCycleOffset),
-    [effectiveCycleOffset, propPools, sprintState.quotaTier]
+      getRotatedDailySprintPools(sprintState.quotaTier, getDhakaDateKey(), effectiveCycleOffset, {
+        userId: user?.id ?? null
+      }),
+    [effectiveCycleOffset, propPools, sprintState.quotaTier, user?.id]
   );
 
   const [activeTab, setActiveTab] = useState<DailySprintTabId>(
@@ -1879,6 +1881,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
         onExamCompleted={(summary) => setExamSummary(summary)}
         onShowToast={onShowToast}
         cycleOffset={effectiveCycleOffset}
+        userId={user?.id ?? null}
       />
 
       {/* Gold Star Confetti Celebration Overlay */}
