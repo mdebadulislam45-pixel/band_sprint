@@ -55,6 +55,7 @@ import {
   hasOpenAppModal,
   isCdExamPath,
   isInteractiveObstructed,
+  isListeningPath,
   pickSafeParkSpot,
 } from './barnaby/barnabyGuard';
 import {
@@ -2599,6 +2600,9 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   }, [canRunOrganicNaturalMotion]);
 
   const isCdExamRoute = isCdExamPath(normalizedPath);
+  // Listening lab/practice: Barnaby covered the player, captions and
+  // answers, so he is absent there too (App also skips mounting him).
+  const isListeningRoute = isListeningPath(normalizedPath);
 
   const showCollapsedCrest = isFocusModeActive || isMinimized || visibility === 'minimal_badge';
   // Corner-anchored: the drawer (z-[45]) simply covers Barnaby (z-30);
@@ -2612,11 +2616,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   }, [syncRootTransform]);
 
   // Strict unmounting only during full-screen CD-IELTS exam overlays,
-  // exam routes, Hidden preference, or session dismiss. Docked badge is
-  // present on every other route, including Progress.
+  // exam routes, listening routes, Hidden preference, or session
+  // dismiss. Docked badge is present on every other route, including
+  // Progress.
   if (
     globalExamActive ||
     isCdExamRoute ||
+    isListeningRoute ||
     visibility === 'hidden_focus_only' ||
     isSessionDismissed
   ) {

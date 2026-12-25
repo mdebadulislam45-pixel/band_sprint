@@ -96,14 +96,17 @@ test('captions: practice syncs by progress, official recording never fakes capti
   assert.match(src, /captionIndexAtProgress/);
   assert.match(src, /playbackKind === 'official'/);
   assert.match(src, /script captions are unavailable/);
-  assert.match(src, /Speaker: \{captionSpeakerLabel\(activeCaptionLine\)\}/);
+  // Speaker always visible: active line, else first line (never blank).
+  assert.match(src, /data-testid="practice-caption-speaker"/);
+  assert.match(src, /captionSpeakerDisplay\(\s*activeCaptionLine,/);
 });
 
 test('captions: papers runner shows live caption text with speaker label', () => {
   const src = read('../../components/practice/PracticePapers10to21Runner.tsx');
   assert.match(src, /data-testid="listening-live-caption"/);
   assert.match(src, /setActiveCaption\(\{ speaker: turn\.speaker, text: turn\.text \}\)/);
-  assert.match(src, /activeCaption\.speaker/);
+  assert.match(src, /activeCaption\?\.speaker/);
+  assert.match(src, /data-testid="listening-caption-speaker"/);
 });
 
 // ---- Pause actually pauses ----

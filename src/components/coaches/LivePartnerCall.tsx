@@ -3,7 +3,7 @@ import { Mic, MicOff, Phone, PhoneOff, Send, Sparkles } from 'lucide-react';
 import { correctAnswer, type PartnerCorrection, type SpeakingPartner, type PartnerMode, type Difficulty } from '../../utils/speakingPartners';
 import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, ensureLiveCallSession, kickoffAction, voiceMismatchWarning, nextPartnerPhase, partnerPhaseLabel, LIVE_CALL_READY_TIMEOUT_MS, type CallStatus, type LiveTurn, type ExplainLang, type PartnerTurnPhase } from '../../utils/livePartnerCall';
 import { createGaplessPcmPlayer, startMicPcmCapture, type GaplessPcmPlayer, type MicPcmController } from '../../utils/livePcmAudio';
-import { getStoredSessionToken, getProviderTokensForAudio } from '../../services/authService';
+import { ensureServerSessionOnce } from '../../services/authService';
 import { PartnerAvatar } from './PartnerAvatar';
 
 /**
@@ -95,12 +95,13 @@ export const LivePartnerCall: React.FC<{
     player.prime();
     playerRef.current = player;
     try {
-      // Prove/mint the server session BEFORE the socket: after a reload
-      // the in-memory token is null and the old flow hung on auth.
+      // Prove/mint the server session BEFORE the socket via the unified
+      // deduped ensure (cookie/Bearer, parallel provider tokens,
+      // provider mint, bridge-validate fallback, 20s) — the same
+      // recovery TTS/Hear Barnaby uses. After a reload the in-memory
+      // token is null and the old 6s GET-only flow hung/failed on auth.
       const preflight = await ensureLiveCallSession({
-        fetchFn: (url, init) => fetch(url, init),
-        memoryToken: getStoredSessionToken(),
-        getProviderTokens: getProviderTokensForAudio,
+        ensureSession: () => ensureServerSessionOnce(),
       });
       if (generation !== generationRef.current) return;
       if (!preflight.ok) { failToFallback(preflight.reason || 'Sign-in could not be verified.'); return; }

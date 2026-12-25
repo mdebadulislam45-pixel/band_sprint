@@ -18,9 +18,9 @@ import {
   type BarnabyViewportLike,
 } from '../../utils/barnabyPosition';
 import type { BarnabyRect } from '../../services/barnabyRoamEngine';
-import { isCdExamPath } from '../../router/useAppRouter';
+import { isCdExamPath, isListeningPath } from '../../router/useAppRouter';
 
-export { isCdExamPath };
+export { isCdExamPath, isListeningPath };
 
 export const BARNABY_LAYER_Z = 30;
 export const BARNABY_QUICK_MENU_Z = 40;

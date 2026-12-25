@@ -56,7 +56,11 @@ import {
   playExamSectionChime,
 } from '../../utils/multiSpeakerAudio';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
-import { DEFAULT_LISTENING_SPEED, formatSpeedLabel } from '../../utils/listeningCaptions';
+import {
+  captionSpeakerDisplay,
+  DEFAULT_LISTENING_SPEED,
+  formatSpeedLabel,
+} from '../../utils/listeningCaptions';
 import { Captions } from 'lucide-react';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 
@@ -942,16 +946,36 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                   </div>
                 </div>
 
-                {showCaptions && isSpeaking && activeCaption && (
+                {/* Captions box + speaker are always visible while
+                    captions are on — before Play, paused, between turns
+                    and after finishing, not only mid-turn. Speaker
+                    falls back to the first turn's speaker when idle. */}
+                {showCaptions && (
                   <div
                     data-testid="listening-live-caption"
                     aria-live="polite"
                     className={`rounded-xl border p-3 space-y-1 ${palette.border} bg-[#0E1F1E] text-white`}
                   >
-                    <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#F4A62A]">
-                      {activeCaption.speaker}{isPaused ? ' · Paused' : ''}
+                    <div
+                      data-testid="listening-caption-speaker"
+                      className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#F4A62A]"
+                    >
+                      Speaker:{' '}
+                      {captionSpeakerDisplay(
+                        activeCaption?.speaker,
+                        activeSpeaker,
+                        playableTurns[0]?.speaker,
+                        activeTurns[0]?.speaker,
+                        'Narrator'
+                      )}
+                      {isPaused ? ' · Paused' : ''}
                     </div>
-                    <p className="text-sm leading-relaxed">{activeCaption.text}</p>
+                    <p className="text-sm leading-relaxed">
+                      {activeCaption?.text ||
+                        (officialAudioEntry
+                          ? 'Captions are unavailable for your attached recording.'
+                          : 'Press Play to start the audio with live captions.')}
+                    </p>
                   </div>
                 )}
                 <p className={`text-[11px] ${palette.muted}`}>

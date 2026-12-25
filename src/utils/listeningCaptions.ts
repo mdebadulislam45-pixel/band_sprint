@@ -63,6 +63,26 @@ export function captionSpeakerLabel(line: CaptionLine | null | undefined): strin
 }
 
 /**
+ * Speaker label that is ALWAYS visible in the captions box: the active
+ * line's speaker while playing/paused, otherwise the next (first) line's
+ * speaker, otherwise a plain "Speaker". The label used to vanish before
+ * Play, between turns and after finishing, so students could not tell
+ * who was about to speak.
+ */
+export function captionSpeakerDisplay(
+  ...candidates: Array<CaptionLine | string | null | undefined>
+): string {
+  for (const candidate of candidates) {
+    const label =
+      typeof candidate === 'string'
+        ? candidate.trim()
+        : String(candidate?.speaker || candidate?.speakerName || '').trim();
+    if (label) return label;
+  }
+  return 'Speaker';
+}
+
+/**
  * Transient auth/fallback voice labels describe one failed attempt, not
  * the part: they must never be persisted as the part's voice label, or a
  * signed-in student keeps seeing a false "need a signed-in session"

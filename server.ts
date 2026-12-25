@@ -3529,26 +3529,122 @@ app.get('/api/avatar/status', (_req, res) => {
 // audio requests. We verify it server-side, mint the signed cookie, and
 // let the request proceed — no sign-in prompt, no separate bridge call
 // to fail. Headers only, never query params.
+//
+// Diagnostics (no swallowed reason): every outcome is counted, logged
+// (mint/reject/error), reported to the client in x-session-mint, and
+// exposed as counters on /api/health. Reason slugs are classified from
+// the verify error — tokens, emails and raw messages never leave here.
+export const sessionMintDiagnostics = {
+  checks: 0,
+  alreadyAuthenticated: 0,
+  mintAttempts: 0,
+  mintedSupabase: 0,
+  mintedFirebase: 0,
+  rejectedSupabase: 0,
+  rejectedFirebase: 0,
+  noProviderToken: 0,
+  errors: 0,
+  lastOutcome: null as string | null,
+  lastReason: null as string | null,
+  lastAt: null as string | null,
+};
+
+export function classifySessionMintReason(err: unknown): string {
+  const message = String((err as any)?.message || err || '').toLowerCase();
+  if (/expired/.test(message)) return 'expired';
+  if (/malformed|invalid jwt encoding|invalid supabase access token|token is required/.test(message)) return 'malformed';
+  if (/audience/.test(message)) return 'audience-mismatch';
+  if (/issuer/.test(message)) return 'issuer-mismatch';
+  if (/subject|uid/.test(message)) return 'subject-invalid';
+  if (/issued-at/.test(message)) return 'issued-at-invalid';
+  if (/signature/.test(message)) return 'signature-invalid';
+  if (/forbidden|test authentication/.test(message)) return 'forbidden';
+  if (/not configured/.test(message)) return 'provider-not-configured';
+  if (/missing id\/email/.test(message)) return 'identity-incomplete';
+  const status = message.match(/verification failed \((\d{3})\)/)?.[1];
+  if (status) return `verify-http-${status}`;
+  if (/timeout|timed out|abort/.test(message)) return 'verify-timeout';
+  if (/fetch failed|network|econn|enotfound|socket/.test(message)) return 'verify-network';
+  return 'verify-failed';
+}
+
+function recordSessionMintOutcome(res: express.Response, outcome: string, reason?: string): void {
+  sessionMintDiagnostics.lastOutcome = outcome;
+  sessionMintDiagnostics.lastReason = reason ?? null;
+  sessionMintDiagnostics.lastAt = new Date().toISOString();
+  try { res.setHeader('x-session-mint', outcome); } catch {}
+}
+
 async function providerTokenSessionMint(req: express.Request, res: express.Response, next: express.NextFunction) {
+  sessionMintDiagnostics.checks += 1;
   try {
-    if (extractAuthUser(req)) return next();
+    if (extractAuthUser(req)) {
+      sessionMintDiagnostics.alreadyAuthenticated += 1;
+      recordSessionMintOutcome(res, 'already-authenticated');
+      return next();
+    }
     const fbToken = req.get('x-firebase-id-token');
     const sbToken = req.get('x-supabase-access-token');
+    if (!fbToken && !sbToken) {
+      sessionMintDiagnostics.noProviderToken += 1;
+      recordSessionMintOutcome(res, 'no-provider-token');
+      return next();
+    }
+    sessionMintDiagnostics.mintAttempts += 1;
     let user: ServerUser | null = null;
+    let mintedVia: 'supabase' | 'firebase' | null = null;
+    const rejections: string[] = [];
     if (sbToken) {
-      try { user = findOrCreateSupabaseUser(await verifySupabaseAccessToken(sbToken)); } catch {}
+      try {
+        user = findOrCreateSupabaseUser(await verifySupabaseAccessToken(sbToken));
+        mintedVia = 'supabase';
+      } catch (err) {
+        const reason = classifySessionMintReason(err);
+        sessionMintDiagnostics.rejectedSupabase += 1;
+        rejections.push(`supabase:${reason}`);
+        logger.warn('SessionMint', 'Supabase provider token rejected', {
+          reason, path: req.originalUrl?.split('?')[0] || req.path,
+          detail: sanitizeDiagnosticErrorMessage(err).slice(0, 200),
+        });
+      }
     }
     if (!user && fbToken) {
-      try { user = findOrCreateFirebaseUser(await verifyFirebaseIdToken(fbToken)); } catch {}
+      try {
+        user = findOrCreateFirebaseUser(await verifyFirebaseIdToken(fbToken));
+        mintedVia = 'firebase';
+      } catch (err) {
+        const reason = classifySessionMintReason(err);
+        sessionMintDiagnostics.rejectedFirebase += 1;
+        rejections.push(`firebase:${reason}`);
+        logger.warn('SessionMint', 'Firebase provider token rejected', {
+          reason, path: req.originalUrl?.split('?')[0] || req.path,
+          detail: sanitizeDiagnosticErrorMessage(err).slice(0, 200),
+        });
+      }
     }
-    if (user) {
+    if (user && mintedVia) {
       const { token, claims } = issueSignedSessionToken(user);
       serverDb.recordSessionToken(token, user.id, claims.exp, req.get('user-agent'), req.ip);
       const secure = req.get('x-forwarded-proto')?.split(',')[0]?.trim() === 'https' || req.protocol === 'https' || process.env.NODE_ENV === 'production';
       res.cookie('bandsprint_session', token, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 180 * 24 * 60 * 60 * 1000 });
       req.headers.cookie = `${req.headers.cookie ? req.headers.cookie + '; ' : ''}bandsprint_session=${encodeURIComponent(token)}`;
+      if (mintedVia === 'supabase') sessionMintDiagnostics.mintedSupabase += 1;
+      else sessionMintDiagnostics.mintedFirebase += 1;
+      recordSessionMintOutcome(res, `minted:${mintedVia}`);
+      logger.info('SessionMint', 'Session minted from provider token', { provider: mintedVia, path: req.originalUrl?.split('?')[0] || req.path });
+    } else {
+      const outcome = `rejected:${rejections.join('+') || 'unknown'}`;
+      recordSessionMintOutcome(res, outcome, rejections.join('+') || 'unknown');
     }
-  } catch {}
+  } catch (err) {
+    const reason = classifySessionMintReason(err);
+    sessionMintDiagnostics.errors += 1;
+    recordSessionMintOutcome(res, `error:${reason}`, reason);
+    logger.warn('SessionMint', 'Session mint failed unexpectedly', {
+      reason, path: req.originalUrl?.split('?')[0] || req.path,
+      detail: sanitizeDiagnosticErrorMessage(err).slice(0, 200),
+    });
+  }
   return next();
 }
 // Live-call preflight: GET /api/auth/session with provider-token headers
@@ -7633,7 +7729,12 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     time: new Date().toISOString(),
-    auth: { googleOAuthConfigured: isGoogleOAuthConfigured() },
+    auth: {
+      googleOAuthConfigured: isGoogleOAuthConfigured(),
+      // Provider-token session-mint counters + last exact outcome
+      // (reason slug only — never tokens/emails). See x-session-mint.
+      sessionMint: { ...sessionMintDiagnostics },
+    },
     billing: { stripeConfigured: isStripeConfigured() },
     did: { configured: isDIDConfigured() },
     voice: {

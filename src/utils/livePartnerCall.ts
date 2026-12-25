@@ -3,6 +3,11 @@
  * Transcript deltas accumulate into turns; a correction is produced after
  * each completed user turn, never mid-sentence.
  */
+import {
+  ensureServerSessionOnce,
+  ENSURE_SERVER_SESSION_TIMEOUT_MS,
+  type EnsureServerSessionResult,
+} from '../services/authService';
 export interface LiveTurn { id: number; role: 'you' | 'partner'; text: string; }
 
 export class LiveTranscript {
@@ -78,103 +83,105 @@ export function langSwitchInstruction(lang: ExplainLang): string {
     : '[Preference switch: auto language — match me. Bangla/Banglish gets Bangla explanation + English practice sentence.]';
 }
 
-/** Bounded waits: an auth failure must surface in seconds, never a 20s hang. */
-export const LIVE_CALL_PREFLIGHT_TIMEOUT_MS = 6_000;
+/**
+ * Bounded waits: preflight shares the unified 20s ensure budget (the
+ * old 6s GET-only check + sequential provider tokens timed out on
+ * cold starts while TTS recovery, with its longer budget, worked).
+ * The ready wait stays shorter: auth proven, model setup must not hang.
+ */
+export const LIVE_CALL_PREFLIGHT_TIMEOUT_MS = ENSURE_SERVER_SESSION_TIMEOUT_MS;
 export const LIVE_CALL_READY_TIMEOUT_MS = 16_000;
 export const KICKOFF_RETRY_AFTER_MS = 6_000;
 export const KICKOFF_MAX_RETRIES = 1;
 
 export interface LiveSessionPreflight {
   ok: boolean;
-  /** How the session was proven: existing cookie/token, or silent provider mint. */
-  via?: 'session' | 'provider-mint';
+  /** How the session was proven: cookie/token, provider mint, or bridge. */
+  via?: 'session' | 'provider-mint' | 'bridge-validate';
   /**
    * Session token proven by this preflight, safe to send as the WS auth
-   * frame if the handshake cookie is blocked. Only set when the in-memory
-   * token itself was verified — after a provider mint a stale memory
-   * token must never be sent (the server would reject the socket on it
+   * frame if the handshake cookie is blocked. Only set when the token
+   * itself was verified — after a provider mint a stale memory token
+   * must never be sent (the server would reject the socket on it
    * if the cookie handshake had not already authenticated).
    */
   wsAuthToken?: string;
   /** Exact, user-readable failure reason when ok is false. */
   reason?: string;
+  /** Server x-session-mint diagnostic, when the server reported one. */
+  mintDiagnostic?: string;
 }
 
 type FetchLike = (url: string, init?: any) => Promise<{
   ok: boolean; status: number; json: () => Promise<any>;
+  headers?: { get(name: string): string | null };
 }>;
 
 /**
- * Prove a server session BEFORE opening the call WebSocket.
- * After a reload the in-memory token is null, so the old flow opened the
- * socket with no auth frame and waited for the server to reject it.
- * Here: (1) cookie/memory-token session check, (2) silent mint from the
- * signed-in provider token (Firebase/Supabase) via /api/auth/session,
- * which sets the session cookie the WS handshake then carries.
- * Fails fast with the exact reason instead of hanging.
+ * Prove a server session BEFORE opening the call WebSocket, via the
+ * unified deduped ensureServerSessionOnce (cookie/Bearer check,
+ * parallel provider tokens, provider mint, bridge-validate fallback,
+ * one 20s budget) — the same recovery TTS/Hear Barnaby uses, so a
+ * signed-in user is never told to sign in again and concurrent TTS
+ * recovery + Call preflight mint once, together.
+ * Production passes ensureSession; fetchFn/getProviderTokens deps are
+ * the unit-test seam (bridge step then needs an explicit stub).
  */
 export async function ensureLiveCallSession(deps: {
-  fetchFn: FetchLike;
+  fetchFn?: FetchLike;
   memoryToken?: string | null;
   getProviderTokens?: () => Promise<{ firebaseIdToken?: string; supabaseAccessToken?: string }>;
+  validateSession?: (options: { bridgeTimeoutMs: number }) => Promise<any>;
+  ensureSession?: () => Promise<EnsureServerSessionResult>;
   timeoutMs?: number;
-}): Promise<LiveSessionPreflight> {
+} = {}): Promise<LiveSessionPreflight> {
   const timeoutMs = deps.timeoutMs ?? LIVE_CALL_PREFLIGHT_TIMEOUT_MS;
-  const check = async (headers: Record<string, string>): Promise<'yes' | 'no' | 'network'> => {
+  let result: EnsureServerSessionResult;
+  if (deps.ensureSession) {
+    // ensureServerSessionOnce is internally bounded to the same 20s;
+    // race with a small grace so its own deadline wins the tie.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const res = await deps.fetchFn('/api/auth/session', {
-        credentials: 'same-origin',
-        headers,
-        signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
-          ? (AbortSignal as any).timeout(timeoutMs) : undefined,
-      });
-      if (!res.ok) return 'no';
-      const data = await res.json().catch((): any => null);
-      return data?.authenticated && data?.user ? 'yes' : 'no';
-    } catch {
-      return 'network';
+      result = await Promise.race([
+        deps.ensureSession(),
+        new Promise<EnsureServerSessionResult>((resolve) => {
+          timer = setTimeout(() => resolve({
+            ok: false,
+            reason: 'Could not verify your sign-in in time (network error or sign-in check timed out). Check your connection and tap Call again.',
+          }), timeoutMs + 1_500);
+          (timer as any)?.unref?.();
+        }),
+      ]);
+    } catch (err: any) {
+      result = { ok: false, reason: err?.message || 'Could not verify your sign-in. Tap Call again.' };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-  };
-
-  const first = await check(deps.memoryToken ? { Authorization: `Bearer ${deps.memoryToken}` } : {});
-  if (first === 'yes') {
-    return deps.memoryToken
-      ? { ok: true, via: 'session', wsAuthToken: deps.memoryToken }
-      : { ok: true, via: 'session' };
-  }
-
-  // Silent mint: a locally signed-in user must not be told to sign in again.
-  // Bounded: provider-token retrieval (SDK hydrate + refresh) can hang far
-  // longer than the fetch timeout, and the call must fail fast, not spin.
-  let tokens: { firebaseIdToken?: string; supabaseAccessToken?: string } = {};
-  let providerTimedOut = false;
-  try {
-    tokens = (await Promise.race([
-      deps.getProviderTokens?.() ?? Promise.resolve({}),
-      new Promise<never>((_, rej) => {
-        const t = setTimeout(() => rej(new Error('provider-token-timeout')), timeoutMs);
-        (t as any)?.unref?.();
-      }),
-    ])) || {};
-  } catch (err: any) {
-    providerTimedOut = err?.message === 'provider-token-timeout';
-    tokens = {};
-  }
-  if (tokens.firebaseIdToken || tokens.supabaseAccessToken) {
-    const minted = await check({
-      ...(tokens.firebaseIdToken ? { 'x-firebase-id-token': tokens.firebaseIdToken } : {}),
-      ...(tokens.supabaseAccessToken ? { 'x-supabase-access-token': tokens.supabaseAccessToken } : {}),
+  } else {
+    result = await ensureServerSessionOnce({
+      timeoutMs,
+      fetchFn: deps.fetchFn,
+      memoryToken: deps.memoryToken,
+      getProviderTokens: deps.getProviderTokens,
+      // Pure-deps callers (tests) must not trigger the real bridge,
+      // which would fetch relative URLs / load provider SDKs.
+      validateSession: deps.validateSession
+        ?? (async () => ({ success: false, serverAuthenticated: false })),
     });
-    if (minted === 'yes') return { ok: true, via: 'provider-mint' };
-    if (minted === 'network' || first === 'network') {
-      return { ok: false, reason: 'Could not reach the server to verify your sign-in (network error). Check your connection and tap Call again.' };
-    }
-    return { ok: false, reason: 'Your sign-in could not be verified for a live call (session mint rejected). Sign out and back in once, then tap Call.' };
   }
-  if (first === 'network' || providerTimedOut) {
-    return { ok: false, reason: 'Could not verify your sign-in in time (network error or sign-in check timed out). Check your connection and tap Call again.' };
+  if (result.ok) {
+    return {
+      ok: true,
+      via: result.via,
+      ...(result.wsAuthToken ? { wsAuthToken: result.wsAuthToken } : {}),
+      ...(result.mintDiagnostic ? { mintDiagnostic: result.mintDiagnostic } : {}),
+    };
   }
-  return { ok: false, reason: 'You are not signed in on this device, so the live call cannot start. Sign in once, then tap Call.' };
+  return {
+    ok: false,
+    reason: result.reason || 'Sign-in could not be verified. Tap Call again.',
+    ...(result.mintDiagnostic ? { mintDiagnostic: result.mintDiagnostic } : {}),
+  };
 }
 
 /** Greeting watchdog decision: retry the kickoff once, then fail honestly. */

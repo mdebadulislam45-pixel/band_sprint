@@ -10,7 +10,7 @@ import {
 } from './services/authService';
 
 // Router & Common UI
-import { useAppRouter, postAuthDestination, routeDocumentTitle, isCdExamPath } from './router/useAppRouter';
+import { useAppRouter, postAuthDestination, routeDocumentTitle, isCdExamPath, isListeningPath, setIdFromSearch } from './router/useAppRouter';
 import { useFullScreenSection } from './hooks/useFullScreenSection';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -156,7 +156,13 @@ const SprintCalendarPage = lazyWithRetry(() => import('./components/pages/Sprint
 const AdminAnalyticsPage = lazyWithRetry(() => import('./components/pages/AdminAnalyticsPage').then(m => ({ default: m.AdminAnalyticsPage })));
 
 function AppContent() {
-  const { currentPath, routeInfo, hub, isNotFound, navigate, goBack } = useAppRouter();
+  const { currentPath, currentSearch, routeInfo, hub, isNotFound, navigate, goBack } = useAppRouter();
+  // Exact paper chosen in the Test Paper Library (?set=practice-17).
+  // Listening/Reading practice share the mock-set id namespace and must
+  // open THIS paper, not their saved/default set. Speaking (topic-bank
+  // ids) and Writing (writing-set ids) use different namespaces, so the
+  // mock set id is deliberately not passed to them.
+  const practiceSetId = setIdFromSearch(currentSearch);
   const [user, setUser] = useState<UserProfile | null>(() => getCurrentUser());
   // Reload on a deep link (e.g. /profile/settings) must restore the
   // signed-in shell, not flash/drop to signed-out landing while the
@@ -211,7 +217,9 @@ function AppContent() {
   // Signed-out deep link: remember the requested known route so sign-in
   // lands there instead of silently dropping the student on Home.
   const [pendingPostAuthRoute, setPendingPostAuthRoute] = useState<string | null>(() =>
-    typeof window !== 'undefined' ? postAuthDestination(window.location.pathname) : null
+    typeof window !== 'undefined'
+      ? postAuthDestination(window.location.pathname + window.location.search)
+      : null
   );
 
   // Modal States
@@ -258,6 +266,10 @@ function AppContent() {
     );
   }, [currentPath]);
   const hideExamChrome = isCdExamPath(currentPath) || globalExamActive;
+  // Floating Barnaby also stays out of every listening route (lab +
+  // practice, not just the exam): he covered the player, live captions
+  // and answer inputs. Header chrome is unaffected.
+  const hideFloatingBarnaby = hideExamChrome || isListeningPath(currentPath);
 
   const isLoggedIn = Boolean(user && user.id && user.id !== 'default_candidate');
   const isSigningOutRef = React.useRef(false);
@@ -792,13 +804,27 @@ function AppContent() {
       case '/practice/listening/exam':
         return <ListeningExamMockMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
       case '/practice/listening/practice':
-        return <ListeningPracticeMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
+        return (
+          <ListeningPracticeMode
+            key={practiceSetId || 'default'}
+            initialSetId={practiceSetId}
+            onShowToast={showToast}
+            onBack={() => navigate('/practice')}
+          />
+        );
       case '/practice/reading':
         return <ReadingLab onShowToast={showToast} onBack={goBack} onNavigate={navigate} />;
       case '/practice/reading/exam':
         return <ReadingExamMockMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
       case '/practice/reading/practice':
-        return <ReadingPracticeMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
+        return (
+          <ReadingPracticeMode
+            key={practiceSetId || 'default'}
+            initialSetId={practiceSetId}
+            onShowToast={showToast}
+            onBack={() => navigate('/practice')}
+          />
+        );
       case '/practice/writing':
         return (
           <WritingLabPage
@@ -1308,9 +1334,10 @@ function AppContent() {
       )}
 
       {/* Floating Barnaby: not even mounted (no chunk, hooks or listeners)
-          on CD exam routes or while an exam overlay is active — a timed
-          room gets no companion at all. */}
-      {!hideExamChrome && (
+          on CD exam routes, while an exam overlay is active, or on any
+          listening route — a timed room and the listening player/
+          captions/answers get no companion covering them. */}
+      {!hideFloatingBarnaby && (
       <Suspense fallback={null}>
         <FloatingBarnaby
           currentPath={currentPath}

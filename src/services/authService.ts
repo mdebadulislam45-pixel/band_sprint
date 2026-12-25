@@ -819,30 +819,278 @@ export async function loginCandidateWithServer(credentials: {
 }
 
 
-/** Provider tokens for silent studio-session mint on audio requests.
- *  Returns whichever live provider session exists (Supabase refresh /
- *  Firebase currentUser); empty when neither — then no prompt is shown
- *  to a locally signed-in user, device voice is the honest fallback. */
-export async function getProviderTokensForAudio(): Promise<{ firebaseIdToken?: string; supabaseAccessToken?: string }> {
-  const out: { firebaseIdToken?: string; supabaseAccessToken?: string } = {};
+export interface ProviderTokens {
+  firebaseIdToken?: string;
+  supabaseAccessToken?: string;
+}
+
+async function supabaseTokenForAudio(): Promise<string | undefined> {
   try {
     const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
-    if (sb.isSupabaseAuthConfigured() && sb.getStoredSupabaseSession()) {
-      const session = await sb.supabaseRefreshSession();
-      if (session?.accessToken) out.supabaseAccessToken = session.accessToken;
-    }
-  } catch {}
+    if (!sb.isSupabaseAuthConfigured() || !sb.getStoredSupabaseSession()) return undefined;
+    // Bounded: a wedged refresh must not block the Firebase branch or
+    // the mint — the bridge-validate fallback retries Supabase later.
+    const session = await withAuthTimeout(sb.supabaseRefreshSession(), 8000, 'Supabase session refresh');
+    return session?.accessToken || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function firebaseTokenForAudio(): Promise<string | undefined> {
   try {
-    const { auth } = await withAuthTimeout(import('../lib/firebase'), 8000, 'Sign-in module');
-    await Promise.race([auth.authStateReady(), new Promise((r) => setTimeout(r, 8000))]);
-    if (auth.currentUser) {
-      out.firebaseIdToken = await Promise.race([
+    return await withAuthTimeout((async () => {
+      const { auth } = await withAuthTimeout(import('../lib/firebase'), 8000, 'Sign-in module');
+      await Promise.race([auth.authStateReady(), new Promise((r) => setTimeout(r, 8000))]);
+      if (!auth.currentUser) return undefined;
+      return await Promise.race([
         auth.currentUser.getIdToken(false),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error('id-token timeout')), 8000))
       ]).catch((): string | undefined => undefined);
+    })(), 10000, 'Firebase session token');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Provider tokens for silent studio-session mint on audio requests.
+ *  Supabase refresh and Firebase currentUser are fetched IN PARALLEL
+ *  (the old sequential chain could burn 8s+8s+8s before the mint even
+ *  started, which is why Call preflight timed out while the settings
+ *  Barnaby preview — same tokens, longer recovery — worked).
+ *  Returns whichever live provider session exists; empty when neither —
+ *  then no prompt is shown to a locally signed-in user, device voice
+ *  is the honest fallback. Branch deps are a test hook only. */
+export async function getProviderTokensForAudio(deps?: {
+  supabaseToken?: () => Promise<string | undefined>;
+  firebaseToken?: () => Promise<string | undefined>;
+}): Promise<ProviderTokens> {
+  const [supabaseAccessToken, firebaseIdToken] = await Promise.all([
+    (deps?.supabaseToken ?? supabaseTokenForAudio)().catch((): string | undefined => undefined),
+    (deps?.firebaseToken ?? firebaseTokenForAudio)().catch((): string | undefined => undefined)
+  ]);
+  return {
+    ...(firebaseIdToken ? { firebaseIdToken } : {}),
+    ...(supabaseAccessToken ? { supabaseAccessToken } : {})
+  };
+}
+
+/** Total budget for one unified session-ensure (all steps share it). */
+export const ENSURE_SERVER_SESSION_TIMEOUT_MS = 20_000;
+
+export interface EnsureServerSessionResult {
+  ok: boolean;
+  /** How the session was proven. */
+  via?: 'session' | 'provider-mint' | 'bridge-validate';
+  /**
+   * Session token proven by this ensure, safe to send as the WS auth
+   * frame if the handshake cookie is blocked. Only set when the token
+   * itself was verified (memory token on the session check, or a fresh
+   * bridge-minted token) — after a provider mint a stale memory token
+   * must never be sent; the minted cookie carries the handshake.
+   */
+  wsAuthToken?: string;
+  /** Exact, user-readable failure reason when ok is false. */
+  reason?: string;
+  /** Server x-session-mint diagnostic from the last session check. */
+  mintDiagnostic?: string;
+}
+
+export interface EnsureServerSessionDeps {
+  timeoutMs?: number;
+  /** Test hooks; production uses fetch + memory token + real providers. */
+  fetchFn?: (url: string, init?: any) => Promise<any>;
+  memoryToken?: string | null;
+  getProviderTokens?: () => Promise<ProviderTokens>;
+  validateSession?: (options: { bridgeTimeoutMs: number }) => Promise<AuthResult>;
+}
+
+let ensureServerSessionInFlight: Promise<EnsureServerSessionResult> | null = null;
+
+/** Test hook: forget any in-flight ensure (dedupe state). */
+export function __resetEnsureServerSessionForTesting(): void {
+  ensureServerSessionInFlight = null;
+}
+
+/**
+ * THE unified server-session ensure — one deduped in-flight promise
+ * shared by TTS recovery (Hear Barnaby / studio voices / Listening
+ * dialogue), live-call preflight and listening-library preflight, so
+ * concurrent callers mint once instead of racing provider mints and
+ * bridge validations against each other.
+ *
+ * Steps, all inside one 20s budget:
+ *  1. Cookie/Bearer session check (GET /api/auth/session).
+ *  2. Provider tokens fetched in parallel (Supabase + Firebase).
+ *  3. Provider mint: same session check carrying provider-token
+ *     headers; the server verifies, mints the signed cookie, and
+ *     reports the exact outcome in x-session-mint.
+ *  4. Bridge-validate fallback (validateCurrentServerSession:
+ *     Supabase/Firebase bridge endpoints) when the mint is rejected
+ *     or unreachable.
+ * Failure reasons keep the server mint diagnostic — never swallowed.
+ */
+export function ensureServerSessionOnce(
+  deps: EnsureServerSessionDeps = {}
+): Promise<EnsureServerSessionResult> {
+  if (ensureServerSessionInFlight) return ensureServerSessionInFlight;
+  const job = runEnsureServerSession(deps).finally(() => {
+    if (ensureServerSessionInFlight === job) ensureServerSessionInFlight = null;
+  });
+  ensureServerSessionInFlight = job;
+  return job;
+}
+
+async function runEnsureServerSession(
+  deps: EnsureServerSessionDeps
+): Promise<EnsureServerSessionResult> {
+  const timeoutMs = Math.max(1, deps.timeoutMs ?? ENSURE_SERVER_SESSION_TIMEOUT_MS);
+  const deadline = Date.now() + timeoutMs;
+  const remaining = () => Math.max(0, deadline - Date.now());
+  const fetchFn = deps.fetchFn ?? ((url: string, init?: any) => fetch(url, init));
+  const memoryToken = deps.memoryToken !== undefined ? deps.memoryToken : getStoredSessionToken();
+  const getProviderTokens = deps.getProviderTokens ?? (() => getProviderTokensForAudio());
+  const validateSession = deps.validateSession
+    ?? ((options: { bridgeTimeoutMs: number }) => validateCurrentServerSession(options));
+
+  // Race every step against its budget slice: an injected/wedged fetch
+  // or SDK that ignores AbortSignal must not hang the ensure.
+  const raceBudget = async <T,>(job: Promise<T>, capMs: number): Promise<{ value?: T; timedOut: boolean }> => {
+    const budget = Math.min(capMs, remaining());
+    if (budget <= 0) return { timedOut: true };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const value = await Promise.race([
+        job,
+        new Promise<never>((_, rej) => {
+          timer = setTimeout(() => rej(new Error('ensure-budget-timeout')), budget);
+          (timer as any)?.unref?.();
+        })
+      ]);
+      return { value, timedOut: false };
+    } catch (err: any) {
+      if (err?.message === 'ensure-budget-timeout') return { timedOut: true };
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-  } catch {}
-  return out;
+  };
+
+  type Check = { state: 'yes' | 'no' | 'network'; mintDiagnostic?: string };
+  const checkSession = async (headers: Record<string, string>, capMs: number): Promise<Check> => {
+    try {
+      const { value: res, timedOut } = await raceBudget(
+        Promise.resolve().then(() => fetchFn('/api/auth/session', {
+          credentials: 'same-origin',
+          headers,
+          signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+            ? (AbortSignal as any).timeout(Math.max(1, Math.min(capMs, remaining())))
+            : undefined
+        })),
+        capMs
+      );
+      if (timedOut || !res) return { state: 'network' };
+      const mintDiagnostic = res.headers?.get?.('x-session-mint') || undefined;
+      if (!res.ok) return { state: res.status >= 500 ? 'network' : 'no', mintDiagnostic };
+      const data = await res.json().catch((): any => null);
+      return { state: data?.authenticated && data?.user ? 'yes' : 'no', mintDiagnostic };
+    } catch {
+      return { state: 'network' };
+    }
+  };
+
+  let mintDiagnostic: string | undefined;
+  let sawNetwork = false;
+  let providerTimedOut = false;
+  let bridgeError: string | undefined;
+
+  // 1) Cookie/Bearer: the fast path when the session is alive. Capped
+  // short — a cold server that cannot answer in this slice gets its
+  // second chance at the mint step while provider tokens load.
+  const first = await checkSession(
+    memoryToken ? { Authorization: `Bearer ${memoryToken}` } : {},
+    Math.min(4_000, timeoutMs * 0.25)
+  );
+  mintDiagnostic = first.mintDiagnostic ?? mintDiagnostic;
+  if (first.state === 'yes') {
+    return {
+      ok: true,
+      via: 'session',
+      ...(memoryToken ? { wsAuthToken: memoryToken } : {}),
+      ...(mintDiagnostic ? { mintDiagnostic } : {})
+    };
+  }
+  if (first.state === 'network') sawNetwork = true;
+
+  // 2) Provider tokens in parallel, reserving budget for mint+bridge.
+  let tokens: ProviderTokens = {};
+  try {
+    const raced = await raceBudget(
+      Promise.resolve().then(() => getProviderTokens()),
+      Math.min(8_000, Math.max(1, remaining() * 0.55))
+    );
+    providerTimedOut = raced.timedOut;
+    tokens = raced.value || {};
+  } catch {
+    tokens = {};
+  }
+
+  // 3) Provider mint on the session endpoint (no Bearer: a stale
+  // memory token must not shadow the mint; cookie still rides along).
+  if (tokens.firebaseIdToken || tokens.supabaseAccessToken) {
+    const minted = await checkSession(
+      {
+        ...(tokens.firebaseIdToken ? { 'x-firebase-id-token': tokens.firebaseIdToken } : {}),
+        ...(tokens.supabaseAccessToken ? { 'x-supabase-access-token': tokens.supabaseAccessToken } : {})
+      },
+      Math.min(5_000, Math.max(1, remaining() * 0.5))
+    );
+    mintDiagnostic = minted.mintDiagnostic ?? mintDiagnostic;
+    if (minted.state === 'yes') {
+      return { ok: true, via: 'provider-mint', ...(mintDiagnostic ? { mintDiagnostic } : {}) };
+    }
+    if (minted.state === 'network') sawNetwork = true;
+  }
+
+  // 4) Bridge-validate fallback: bridge endpoints can succeed where
+  // the header mint was rejected (and vice versa). Bounded by what
+  // is left of the budget; a background completion still mints the
+  // cookie for the next attempt.
+  if (remaining() > 0) {
+    try {
+      const raced = await raceBudget(
+        Promise.resolve().then(() => validateSession({ bridgeTimeoutMs: Math.max(1, remaining()) })),
+        remaining()
+      );
+      if (raced.timedOut) {
+        sawNetwork = true;
+      } else if (raced.value?.serverAuthenticated) {
+        return {
+          ok: true,
+          via: 'bridge-validate',
+          ...(raced.value.sessionToken ? { wsAuthToken: raced.value.sessionToken } : {}),
+          ...(mintDiagnostic ? { mintDiagnostic } : {})
+        };
+      } else if (raced.value?.error) {
+        bridgeError = raced.value.error;
+      }
+    } catch (err: any) {
+      bridgeError = err?.message || bridgeError;
+    }
+  }
+
+  const diagnosticSuffix = mintDiagnostic ? ` (session mint: ${mintDiagnostic})` : '';
+  let reason: string;
+  if (mintDiagnostic?.startsWith('rejected:')) {
+    reason = `Your sign-in could not be verified (session mint rejected${diagnosticSuffix}). Sign out and back in once, then try again.`;
+  } else if (sawNetwork || providerTimedOut) {
+    reason = `Could not verify your sign-in in time (network error or sign-in check timed out)${diagnosticSuffix}. Check your connection and try again.`;
+  } else if (!tokens.firebaseIdToken && !tokens.supabaseAccessToken) {
+    reason = `You are not signed in on this device${diagnosticSuffix}. Sign in once, then try again.`;
+  } else {
+    reason = `Your sign-in could not be verified${diagnosticSuffix}${bridgeError ? ` Bridge: ${bridgeError}` : ''} Sign out and back in once, then try again.`;
+  }
+  return { ok: false, reason, ...(mintDiagnostic ? { mintDiagnostic } : {}) };
 }
 
 /**

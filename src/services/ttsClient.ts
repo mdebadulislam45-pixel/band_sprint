@@ -45,9 +45,16 @@ export class TtsAuthRequiredError extends Error {
   readonly authRequired = true;
   /** User explicitly chose "Not now — use device voice" in reauth modal. */
   readonly reauthCancelled: boolean;
-  constructor(message = 'Please sign in to use studio audio. It is free for signed-in accounts.', reauthCancelled = false) {
-    super(message);
+  /** Server x-session-mint diagnostic (exact mint outcome, never a token). */
+  readonly mintDiagnostic?: string;
+  constructor(
+    message = 'Please sign in to use studio audio. It is free for signed-in accounts.',
+    reauthCancelled = false,
+    mintDiagnostic?: string
+  ) {
+    super(mintDiagnostic ? `${message} (session mint: ${mintDiagnostic})` : message);
     this.reauthCancelled = reauthCancelled;
+    this.mintDiagnostic = mintDiagnostic;
     this.name = 'TtsAuthRequiredError';
   }
 }
@@ -286,8 +293,8 @@ export interface FetchTtsOptions {
   origin?: string;
   /** Test hook: skip the 401 session-recovery retry. */
   disableAuthRecovery?: boolean;
-  /** Test hook: injected session recovery (returns true if server session restored). */
-  recoverSession?: () => Promise<boolean>;
+  /** Test hook: injected session recovery (true / {ok} if server session restored). */
+  recoverSession?: () => Promise<boolean | { ok: boolean; mintDiagnostic?: string; reason?: string }>;
   /** Test hook: injected Bearer token provider. */
   getBearerToken?: () => string | null | Promise<string | null>;
 }
@@ -296,26 +303,21 @@ export interface FetchTtsOptions {
  * Signed-in UI state can outlive the server session (Render restart /
  * redeploy wipes the session store; the app keeps the local profile so
  * progress is never lost). A TTS 401 therefore does NOT prove the user
- * is signed out: first restore the server session (Firebase bridge /
- * cookie check, generous timeout for cold starts), then retry once.
- * Only a 401 after failed recovery is a real sign-in prompt.
+ * is signed out: first restore the server session via the unified
+ * deduped ensureServerSessionOnce (cookie/Bearer check, parallel
+ * provider tokens, provider mint, bridge-validate fallback, one 20s
+ * budget — shared with Call preflight and Listening, so a dialogue of
+ * many lines mints once), then retry once. Only a 401 after failed
+ * recovery is a real sign-in prompt / device-voice fallback.
  */
-let recoveryInFlight: Promise<boolean> | null = null;
-async function recoverServerSession(): Promise<boolean> {
-  if (!recoveryInFlight) {
-    recoveryInFlight = (async () => {
-      try {
-        const auth = await import('./authService');
-        const res = await auth.validateCurrentServerSession({ bridgeTimeoutMs: 15_000 });
-        return Boolean(res.serverAuthenticated);
-      } catch {
-        return false;
-      } finally {
-        recoveryInFlight = null;
-      }
-    })();
+async function recoverServerSession(): Promise<{ ok: boolean; mintDiagnostic?: string; reason?: string }> {
+  try {
+    const auth = await import('./authService');
+    const res = await auth.ensureServerSessionOnce();
+    return { ok: res.ok, mintDiagnostic: res.mintDiagnostic, reason: res.reason };
+  } catch (err: any) {
+    return { ok: false, reason: err?.message };
   }
-  return recoveryInFlight;
 }
 
 async function currentBearerToken(options: FetchTtsOptions): Promise<string | null> {
@@ -363,7 +365,7 @@ export async function fetchTtsAudio(
     return activeController.signal;
   };
 
-  const attemptOnce = async (includeBearer = true, providerHeaders: Record<string,string> = {}): Promise<Response> => {
+  const attemptOnce = async (includeBearer = true): Promise<Response> => {
     const url = options.origin ? `${options.origin}/api/tts` : '/api/tts';
     const bearer = includeBearer ? await currentBearerToken(options) : null;
     return fetchImpl(url, {
@@ -371,8 +373,7 @@ export async function fetchTtsAudio(
       credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-        ...providerHeaders
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {})
       },
       body: JSON.stringify({
         text: request.text,
@@ -430,50 +431,42 @@ export async function fetchTtsAudio(
   };
 
   let reauthCancelled = false;
+  let mintDiagnostic: string | undefined;
   try {
     let res = await attempt();
+    mintDiagnostic = res.headers.get('x-session-mint') || mintDiagnostic;
     // Stale in-memory Bearer must never shadow a valid HttpOnly cookie:
-    // retry cookie-only before bridge recovery (British/Barnaby unified).
+    // retry cookie-only before session recovery (British/Barnaby unified).
     if (res.status === 401 && await currentBearerToken(options)) {
       const cookieOnly = await attemptOnce(false);
+      mintDiagnostic = cookieOnly.headers.get('x-session-mint') || mintDiagnostic;
       if (cookieOnly.status !== 401) res = cookieOnly;
     }
-    if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery) {
-      // First silent path: present provider token(s) directly; server
-      // verifies + mints cookie on this very request.
-      try {
-        const auth = await import('./authService');
-        const tokens = await auth.getProviderTokensForAudio();
-        const headers: Record<string,string> = {
-          ...(tokens.firebaseIdToken ? { 'x-firebase-id-token': tokens.firebaseIdToken } : {}),
-          ...(tokens.supabaseAccessToken ? { 'x-supabase-access-token': tokens.supabaseAccessToken } : {})
-        };
-        if (Object.keys(headers).length) {
-          const minted = await attemptOnce(false, headers);
-          if (minted.status !== 401) res = minted;
-        }
-      } catch {}
-    }
     if (res.status === 401 && !options.disableAuthRecovery && (options.recoverSession || !options.fetchImpl)) {
-      const recovered = options.recoverSession
-        ? await options.recoverSession().catch(() => false)
+      // Full unified recovery (deduped ensureServerSessionOnce:
+      // cookie/Bearer, parallel provider tokens, provider mint,
+      // bridge-validate fallback, 20s). Concurrent lines/callers join
+      // the same in-flight ensure instead of racing mints. One ensure
+      // already tries every path, so no second recovery round here.
+      const recovery = options.recoverSession
+        ? await options.recoverSession().catch((): boolean => false)
         : typeof window !== 'undefined'
           ? await recoverServerSession()
           : false;
-      if (!recovered && isLocallySignedInForStudio()) {
-        await new Promise((r) => setTimeout(r, 800));
-        const retryRecovered = options.recoverSession
-          ? await options.recoverSession().catch(() => false)
-          : typeof window !== 'undefined' ? await recoverServerSession() : false;
-        if (retryRecovered) res = await attempt();
-      } else if (recovered) res = await attempt();
+      const recovered = typeof recovery === 'boolean' ? recovery : recovery.ok;
+      if (typeof recovery !== 'boolean' && recovery.mintDiagnostic) {
+        mintDiagnostic = recovery.mintDiagnostic;
+      }
+      if (recovered && !options.signal?.aborted) {
+        res = await attempt();
+        mintDiagnostic = res.headers.get('x-session-mint') || mintDiagnostic;
+      }
     }
 
     if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery && isLocallySignedInForStudio()) {
-      // Silent auto-renew only (cookie sliding refresh / Supabase refresh /
-      // Firebase bridge in recoverServerSession above). Never block audio
-      // waiting for a confirm modal: fall back to device voice with an
-      // optional toast; next boot re-validates and renews silently.
+      // Silent auto-renew only (ensureServerSessionOnce above). Never
+      // block audio waiting for a confirm modal: fall back to device
+      // voice with an optional toast; next boot re-validates silently.
       promptSignInForTts('practice', true);
       reauthCancelled = true;
     }
@@ -483,7 +476,7 @@ export async function fetchTtsAudio(
         const body = await res.clone().json();
         if (body && typeof body.error === 'string') message = body.error;
       } catch {}
-      throw new TtsAuthRequiredError(message, reauthCancelled);
+      throw new TtsAuthRequiredError(message, reauthCancelled, mintDiagnostic);
     }
     if (!res.ok) {
       throw new TtsHttpError(res.status, `Audio synthesis failed (HTTP ${res.status}).`);

@@ -39,7 +39,7 @@ test('401 with failed recovery throws auth error exactly once (no retry loop)', 
 test('no false session-expired toast; recovery deduped; cookie-first validate', () => {
   const tts = fs.readFileSync(new URL('../../services/ttsClient.ts', import.meta.url), 'utf8');
   assert.ok(!tts.includes('session expired'));
-  assert.match(tts, /recoveryInFlight/);
+  assert.match(tts, /ensureServerSessionOnce/, 'recovery deduped inside unified ensure');
   const auth = fs.readFileSync(new URL('../../services/authService.ts', import.meta.url), 'utf8');
   const validate = auth.slice(auth.indexOf('validateCurrentServerSession'));
   assert.ok(
@@ -117,7 +117,8 @@ test('authService distinguishes server session from local fallback; bridge timeo
   assert.match(src, /timeoutMs \?\? 15000/);
   assert.doesNotMatch(src, /abort\(\), 4000\)/);
   const tts = fs.readFileSync(new URL('../../services/ttsClient.ts', import.meta.url), 'utf8');
-  assert.match(tts, /bridgeTimeoutMs: 15_000/);
+  assert.match(src, /ENSURE_SERVER_SESSION_TIMEOUT_MS = 20_000/, 'unified 20s ensure budget');
+  assert.match(tts, /ensureServerSessionOnce/);
   assert.match(tts, /Authorization: `Bearer/);
 });
 

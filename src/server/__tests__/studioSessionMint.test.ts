@@ -35,9 +35,13 @@ test('client Supabase defaults wired, env still overrides', () => {
 
 test('TTS provider-token silent mint: client headers + server verify/mint, no prompt copy', () => {
   const tts = fs.readFileSync(new URL('../../services/ttsClient.ts', import.meta.url), 'utf8');
-  assert.match(tts, /x-firebase-id-token/);
-  assert.match(tts, /x-supabase-access-token/);
-  assert.match(tts, /getProviderTokensForAudio/);
+  // Unified ensure owns provider mint now (deduped, shared with Call).
+  assert.match(tts, /ensureServerSessionOnce/);
+  const auth = fs.readFileSync(new URL('../../services/authService.ts', import.meta.url), 'utf8');
+  assert.match(auth, /x-firebase-id-token/);
+  assert.match(auth, /x-supabase-access-token/);
+  assert.match(auth, /ensureServerSessionOnce/);
+  assert.match(auth, /Promise\.all\(\[/, 'provider tokens fetched in parallel');
   const server = fs.readFileSync(new URL('../../../server.ts', import.meta.url), 'utf8');
   assert.match(server, /providerTokenSessionMint/);
   assert.match(server, /verifyFirebaseIdToken\(fbToken\)/);

@@ -13,7 +13,11 @@ export type LibrarySkill = 'listening' | 'reading' | 'writing' | 'speaking';
 
 export interface TestPaperCard {
   setId: string;
-  /** e.g. "Set 1 · Test 1" — BandSprint numbering, not a Cambridge book. */
+  /**
+   * The paper's ACTUAL identity, e.g. "Academic Set 16" for practice-16 —
+   * never its ordinal position in the filtered list (the first Academic
+   * card used to read "Set 1" while opening Set 16).
+   */
   label: string;
   title: string;
   track: LibraryTrack;
@@ -33,6 +37,36 @@ export const LIBRARY_SKILLS: { id: LibrarySkill; label: string; meta: string; pr
   { id: 'writing', label: 'Writing', meta: 'Task 1 & 2 · 60 min', practicePath: '/practice/writing/practice' },
   { id: 'speaking', label: 'Speaking', meta: 'Parts 1–3 · 11–14 min', practicePath: '/practice/speaking/practice' },
 ];
+
+/**
+ * Actual paper identity for a library card, derived from the paper
+ * itself (its title/track), never from list position:
+ *  - practice-16 "Academic Practice Set 16 · …"      → "Academic Set 16"
+ *  - gt-test-1   "General Training Practice Mock 1"  → "General Training Mock 1"
+ *  - bc-practice-3 "Advanced Academic Practice Exam 3" → "Advanced Academic Exam 3"
+ * Papers whose title carries no Set/Mock/Test/Exam number fall back to
+ * the title's first segment — still the paper's own name, not an ordinal.
+ */
+export function paperIdentityLabel(set: Pick<MockExamSet, 'id' | 'title' | 'format'>): string {
+  const track: LibraryTrack =
+    set.format === 'General Training' ? 'General Training' : 'Academic';
+  const title = String(set.title || '').trim();
+  const match = title.match(/\b(Set|Mock|Test|Exam)\s+(\d+)\b/i);
+  if (match) {
+    const noun = match[1][0].toUpperCase() + match[1].slice(1).toLowerCase();
+    const advanced = /\badvanced\b/i.test(title) && track === 'Academic' ? 'Advanced ' : '';
+    return `${advanced}${track} ${noun} ${match[2]}`;
+  }
+  const head = title.split('·')[0].trim();
+  return head || `${track} paper (${set.id})`;
+}
+
+/** Practice-room path carrying the exact chosen paper as ?set=. */
+export function libraryPracticePath(skill: LibrarySkill, setId: string): string {
+  const base = LIBRARY_SKILLS.find((s) => s.id === skill)?.practicePath;
+  if (!base) return '/practice';
+  return setId ? `${base}?set=${encodeURIComponent(setId)}` : base;
+}
 
 export function difficultyLabel(level?: string): string {
   const l = (level || '').toUpperCase();
@@ -63,16 +97,13 @@ export function buildTestPaperCards(
   sets: MockExamSet[],
   history: ExamHistoryRecord[]
 ): TestPaperCard[] {
-  const perTrackCount: Record<string, number> = {};
   return sets.map((set) => {
     const track: LibraryTrack =
       set.format === 'General Training' ? 'General Training' : 'Academic';
-    perTrackCount[track] = (perTrackCount[track] || 0) + 1;
-    const n = perTrackCount[track];
     const hist = paperHistory(history, set.id);
     return {
       setId: set.id,
-      label: `${track === 'Academic' ? 'Academic' : 'General Training'} Set ${n} · Test ${n}`,
+      label: paperIdentityLabel(set),
       title: set.title,
       track,
       difficulty: difficultyLabel(set.level),

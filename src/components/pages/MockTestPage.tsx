@@ -39,7 +39,7 @@ import { loadLastPaperSelection } from '../../utils/smartTestProgress';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 import { TestPaperLibrary } from '../practice/TestPaperLibrary';
 import {
-  LIBRARY_SKILLS,
+  libraryPracticePath,
   resumeDeadlineFromSession,
   resumeTargetFromSession,
 } from '../../lib/testPaperLibrary';
@@ -149,6 +149,23 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
       window.dispatchEvent(new Event('barnaby-float-show'));
     };
   }, [activeExamSession]);
+
+  // Same clearance for the Smart Library listening runner overlay: it
+  // opens inside /practice/mock-tests (not a listening route), so the
+  // route gate in App cannot see it — signal the hide explicitly or
+  // floating Barnaby covers the player/captions/answers.
+  const listeningLibraryOpen = selectedLibraryPaper?.skill === 'listening';
+  useEffect(() => {
+    if (!listeningLibraryOpen) return;
+    (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = true;
+    window.dispatchEvent(new Event('barnaby-float-hide'));
+    return () => {
+      if (!activeExamSession) {
+        (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
+        window.dispatchEvent(new Event('barnaby-float-show'));
+      }
+    };
+  }, [listeningLibraryOpen, activeExamSession]);
 
   useEffect(() => {
     let mounted = true;
@@ -549,8 +566,10 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
         }}
         onStartPractice={(skill, setId) => {
           handleSelectPaper(setId);
-          const path = LIBRARY_SKILLS.find((s) => s.id === skill)?.practicePath;
-          if (path) onNavigate(path);
+          // Carry the exact chosen paper in the URL (?set=): saving it
+          // to exam setup alone was not read by the practice rooms,
+          // which fell back to their own saved/default set (Set 16).
+          onNavigate(libraryPracticePath(skill, setId));
         }}
         onResume={() => {
           let target = null;

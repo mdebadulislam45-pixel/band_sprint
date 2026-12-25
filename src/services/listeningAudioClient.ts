@@ -10,10 +10,25 @@ export function listeningAudioUrl(setId: string, section: number): string {
   return `/api/listening-audio/${encodeURIComponent(setId)}/${section}.mp3`;
 }
 
+/** Prove/mint the session cookie via the unified deduped ensure
+ *  before cookie-authenticated listening-library requests. Failure is
+ *  not fatal here: the request still runs and its status surfaces. */
+async function ensureListeningSession(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const auth = await import('./authService');
+    const ensured = await auth.ensureServerSessionOnce();
+    if (!ensured.ok) console.warn('[listeningAudioClient] Session ensure failed:', ensured.reason);
+  } catch (err) {
+    console.warn('[listeningAudioClient] Session ensure error:', err);
+  }
+}
+
 export interface ListeningManifestSection {
   setId: string; section: number; planHash: string; status: string; audioUrl: string; estimatedSeconds: number;
 }
 export async function fetchListeningManifest(): Promise<ListeningManifestSection[]> {
+  await ensureListeningSession();
   const res = await fetch('/api/listening-audio/manifest', { credentials: 'include' });
   if (!res.ok) throw new Error(`Listening manifest ${res.status}`);
   return (await res.json()).sections || [];
@@ -25,6 +40,7 @@ export async function downloadListeningOfflinePack(
   onProgress?: (done: number, total: number) => void,
 ): Promise<{ downloaded: number; failed: number; total: number }> {
   if (typeof caches === 'undefined') return { downloaded: 0, failed: sections.length, total: sections.length };
+  await ensureListeningSession();
   const cache = await caches.open(LISTENING_AUDIO_CACHE);
   let downloaded = 0, failed = 0;
   for (const [i, s] of sections.entries()) {
@@ -66,6 +82,7 @@ export async function playListeningSection(
   if (opts.mode === 'exam' && examPlayed.has(key)) { opts.onError?.(new Error('Exam audio plays once only.')); return true; }
   try {
     const blob = await cachedListeningBlob(setId, section);
+    if (!blob) await ensureListeningSession();
     const src = blob ? URL.createObjectURL(blob) : listeningAudioUrl(setId, section);
     const audio = new Audio(src);
     audio.preload = 'auto';

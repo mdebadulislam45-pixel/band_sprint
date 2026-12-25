@@ -56,7 +56,7 @@ import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialA
 import { listeningAudioUrl } from '../../services/listeningAudioClient';
 import {
   captionIndexAtProgress,
-  captionSpeakerLabel,
+  captionSpeakerDisplay,
   DEFAULT_LISTENING_SPEED,
   formatSpeedLabel,
   isTransientVoiceLabel,
@@ -873,9 +873,19 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   <Captions className="w-3.5 h-3.5" />
                   <span>Live Captions</span>
                 </span>
-                {activeCaptionLine && playbackKind !== 'official' && (
-                  <span>Speaker: {captionSpeakerLabel(activeCaptionLine)}</span>
-                )}
+                {/* Speaker is always visible in the captions box —
+                    active line while playing, first line before Play /
+                    after stopping, honest "unavailable" for the
+                    student's own attached recording. */}
+                <span data-testid="practice-caption-speaker">
+                  Speaker:{' '}
+                  {playbackKind === 'official' && isThisPartActiveStream
+                    ? 'unavailable for attached recording'
+                    : captionSpeakerDisplay(
+                        activeCaptionLine,
+                        activeSection.dialogueLines[0]
+                      )}
+                </span>
               </div>
               <p className="text-xs sm:text-sm text-[#0E1F1E] dark:text-slate-100 leading-relaxed">
                 {playbackKind === 'official' && isThisPartActiveStream

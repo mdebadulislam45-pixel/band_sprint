@@ -192,11 +192,38 @@ export function routeDocumentTitle(raw: string): string {
  * Where a signed-out deep link should land after sign-in: the requested
  * known route itself, never silently Home; unknown/auth paths go Home.
  */
+/**
+ * The chosen-paper deep link (?set=practice-17) is the ONLY query param
+ * navigation preserves. Everything else (auth tokens, tracking, …) is
+ * dropped, so preserving it can never plant a session or leak state.
+ * Set ids are short slugs; anything else is ignored, not propagated.
+ */
+export function setIdFromSearch(search: string | null | undefined): string | undefined {
+  if (!search) return undefined;
+  try {
+    const query = search.includes('?')
+      ? search.split('?').slice(1).join('?')
+      : search;
+    const raw = new URLSearchParams(query).get('set');
+    const setId = String(raw || '').trim();
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(setId) ? setId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function withSetParam(path: string, rawTarget: string): string {
+  const setId = setIdFromSearch(rawTarget);
+  return setId ? `${path}?set=${encodeURIComponent(setId)}` : path;
+}
+
 export function postAuthDestination(raw: string | null | undefined): string {
   if (!raw) return '/';
   const path = normalizeRoutePath(raw);
   if (['/login', '/signin', '/signup', '/register'].includes(path)) return '/';
-  return ROUTE_MAP[path] ? path : '/';
+  // Keep ?set= so a signed-out deep link into a chosen practice paper
+  // still opens THAT paper after sign-in, not the saved/default one.
+  return ROUTE_MAP[path] ? withSetParam(path, raw) : '/';
 }
 
 export function normalizeRoutePath(raw: string): string {
@@ -227,17 +254,31 @@ export function isCdExamPath(raw: string | null | undefined): boolean {
   );
 }
 
+/**
+ * Listening routes (lab, practice, exam): floating Barnaby is not
+ * mounted here at all — he roamed over the audio player, captions and
+ * answer inputs. The exam route was already chrome-free via
+ * isCdExamPath; practice/lab now get the same clearance.
+ */
+export function isListeningPath(raw: string | null | undefined): boolean {
+  const p = normalizeRoutePath(raw || '/');
+  return p === '/practice/listening' || p.startsWith('/practice/listening/');
+}
+
 export function resolvePath(target: string): string {
   if (!target) return '/';
   const trimmed = target.trim();
   if (trimmed.startsWith('/')) {
     const normalized = normalizeRoutePath(trimmed);
-    if (ROUTE_MAP[normalized]) return normalized;
+    if (ROUTE_MAP[normalized]) return withSetParam(normalized, trimmed);
     const strippedKey = normalized.slice(1);
-    if (LEGACY_PAGE_KEY_MAP[strippedKey]) return LEGACY_PAGE_KEY_MAP[strippedKey];
+    if (LEGACY_PAGE_KEY_MAP[strippedKey]) {
+      return withSetParam(LEGACY_PAGE_KEY_MAP[strippedKey], trimmed);
+    }
     return normalized;
   }
-  return LEGACY_PAGE_KEY_MAP[trimmed.toLowerCase()] || '/';
+  const legacy = LEGACY_PAGE_KEY_MAP[trimmed.split('?')[0].toLowerCase()];
+  return legacy ? withSetParam(legacy, trimmed) : '/';
 }
 
 // ---------------------------------------------------------------------------
@@ -294,7 +335,7 @@ function prefetchAllowed(): boolean {
 }
 
 export function prefetchRoute(target: string): void {
-  const path = resolvePath(target);
+  const path = normalizeRoutePath(resolvePath(target));
   const loader = ROUTE_PREFETCH_LOADERS[path];
   if (!loader || prefetchedRoutes.has(path)) return;
   if (!prefetchAllowed()) return;
@@ -311,17 +352,26 @@ export function useAppRouter() {
     }
     return '/';
   });
+  // Query string kept separate from currentPath (route matching stays
+  // pathname-only) but reactive, so ?set= reaches the practice rooms
+  // on navigate, reload and back/forward alike.
+  const [currentSearch, setCurrentSearch] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.search || '' : ''
+  );
 
   useEffect(() => {
     const handlePopState = () => {
       setCurrentPath(normalizeRoutePath(window.location.pathname || '/'));
+      setCurrentSearch(window.location.search || '');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   const navigate = useCallback((target: string, replace = false) => {
-    const path = resolvePath(target);
+    const resolved = resolvePath(target);
+    const path = normalizeRoutePath(resolved);
+    const search = resolved.includes('?') ? `?${resolved.split('?')[1]}` : '';
     // Legal pages live outside App/auth (main.tsx): a real load, not SPA state.
     if ((path === '/privacy' || path === '/terms') && typeof window !== 'undefined') {
       window.location.assign(path);
@@ -329,13 +379,14 @@ export function useAppRouter() {
     }
     if (typeof window !== 'undefined') {
       if (replace) {
-        window.history.replaceState({}, '', path);
+        window.history.replaceState({}, '', resolved);
       } else {
-        window.history.pushState({}, '', path);
+        window.history.pushState({}, '', resolved);
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     setCurrentPath(path);
+    setCurrentSearch(search);
   }, []);
 
   const goBack = useCallback(() => {
@@ -353,6 +404,7 @@ export function useAppRouter() {
 
   return {
     currentPath: normalizedCurrent,
+    currentSearch,
     routeInfo,
     hub,
     isNotFound,

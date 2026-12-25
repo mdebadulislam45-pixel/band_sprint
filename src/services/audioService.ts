@@ -1501,18 +1501,24 @@ class AudioService {
     }
     this.unlockAudio();
     // Listening-library MP3s are cookie-authenticated; an <audio> element
-    // cannot send provider headers, so mint/refresh the cookie first via
-    // manifest fetch carrying provider tokens (server mints on that route).
+    // cannot send provider headers, so prove/mint the cookie first via
+    // the unified deduped ensure (same recovery as TTS/Call — the old
+    // one-shot manifest mint silently fell back to device voice when
+    // the provider-token fetch or mint failed). Play is still attempted
+    // when ensure fails: the cookie may work, and the element error
+    // path stays the honest fallback.
     if (url.includes('/api/listening-audio/') && typeof window !== 'undefined' && !this.listeningPreflightDone) {
       this.listeningPreflightDone = true;
       return (async () => {
         try {
           const auth = await import('./authService');
-          const tokens = await auth.getProviderTokensForAudio();
-          await fetch('/api/listening-audio/manifest', { credentials:'same-origin', headers:{
-            ...(tokens.firebaseIdToken?{'x-firebase-id-token':tokens.firebaseIdToken}:{}),
-            ...(tokens.supabaseAccessToken?{'x-supabase-access-token':tokens.supabaseAccessToken}:{}) }});
-        } catch {}
+          const ensured = await auth.ensureServerSessionOnce();
+          if (!ensured.ok) {
+            console.warn('[audioService] Listening session ensure failed:', ensured.reason);
+          }
+        } catch (err) {
+          console.warn('[audioService] Listening session ensure error:', err);
+        }
         return this.playAuthorizedAudioUrl(url, options);
       })();
     }

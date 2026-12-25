@@ -70,7 +70,9 @@ describe('Track A pages — Barnaby rig lazy, not on exam routes', () => {
 
   it('App does not mount FloatingBarnaby on exam routes', () => {
     const app = read('src/App.tsx');
-    assert.match(app, /!currentPath\.endsWith\('\/exam'\) && \(/);
+    // Exam chrome OR any listening route: Barnaby is not mounted at all.
+    assert.match(app, /const hideFloatingBarnaby = hideExamChrome \|\| isListeningPath\(currentPath\)/);
+    assert.match(app, /\{!hideFloatingBarnaby && \(\s+<Suspense fallback=\{null\}>\s+<FloatingBarnaby/);
   });
 });
 
@@ -88,7 +90,8 @@ describe('Track A pages — deep links, 404, titles, toast', () => {
   it('signed-out unknown URL renders the real 404, not the landing page', () => {
     const app = read('src/App.tsx');
     assert.match(app, /isNotFound && !isDirectLoginRoute && !isDirectSignupRoute/);
-    assert.match(app, /postAuthDestination\(window\.location\.pathname\)/);
+    // Pathname + search so a ?set= deep link survives sign-in.
+    assert.match(app, /postAuthDestination\(window\.location\.pathname \+ window\.location\.search\)/);
   });
 
   it('route titles name the page; 404 says so', () => {
