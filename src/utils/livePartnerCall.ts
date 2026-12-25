@@ -279,3 +279,11 @@ export function partnerPhaseLabel(phase: PartnerTurnPhase, partnerFirstName: str
 
 /** Correction card sections in flow order: Fix / Better answer / Drill / Next. */
 export const CORRECTION_CARD_ORDER = ['Fix', 'Better answer', 'Drill', 'Next'] as const;
+
+/** Selection page and call page are separate routes (2026-12-25). */
+export const PARTNER_SELECTION_PATH = '/learn/coaches/partners';
+export const PARTNER_CALL_PATH = '/learn/coaches/partners/call';
+export function buildPartnerCallPath(partnerId: string, mode: string, difficulty: string): string {
+  const qs = new URLSearchParams({ partner: partnerId, mode, difficulty });
+  return `${PARTNER_CALL_PATH}?${qs.toString()}`;
+}

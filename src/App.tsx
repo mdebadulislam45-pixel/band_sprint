@@ -128,6 +128,8 @@ const QuestionBankPage = lazyWithRetry(() => import('./components/pages/Question
 const AIToolsPage = lazyWithRetry(() => import('./components/pages/AIToolsPage').then(m => ({ default: m.AIToolsPage })));
 const DailySprintPage = lazyWithRetry(() => import('./components/pages/DailySprintPage').then(m => ({ default: m.DailySprintPage })));
 const CoachesPage = lazyWithRetry(() => import('./components/pages/CoachesPage').then(m => ({ default: m.CoachesPage })));
+const PartnerSelectionPage = lazyWithRetry(() => import('./components/coaches/SpeakingPartnersPanel').then(m => ({ default: m.PartnerSelectionPage })));
+const PartnerCallPage = lazyWithRetry(() => import('./components/coaches/SpeakingPartnersPanel').then(m => ({ default: m.PartnerCallPage })));
 const CommunityPage = lazyWithRetry(() => import('./components/pages/CommunityPage').then(m => ({ default: m.CommunityPage })));
 const SpeedReadingPage = lazyWithRetry(() => import('./components/pages/SpeedReadingPage').then(m => ({ default: m.SpeedReadingPage })));
 
@@ -944,6 +946,10 @@ function AppContent() {
         );
       case '/learn/coaches':
         return <CoachesPage user={user} onNavigate={navigate} onShowToast={showToast} />;
+      case '/learn/coaches/partners':
+        return <PartnerSelectionPage onNavigate={navigate} onShowToast={showToast} />;
+      case '/learn/coaches/partners/call':
+        return <PartnerCallPage search={currentSearch} onNavigate={navigate} onShowToast={showToast} />;
       case '/learn/bangla-guide':
         return <BanglaIELTSGuide onNavigateToModule={(m) => navigate(m)} onShowToast={showToast} />;
       case '/learn/beginner-101':

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Phone, PhoneOff, Send, Sparkles } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, Send, Sparkles, ChevronDown } from 'lucide-react';
 import { correctAnswer, type PartnerCorrection, type SpeakingPartner, type PartnerMode, type Difficulty } from '../../utils/speakingPartners';
 import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, ensureLiveCallSession, kickoffAction, voiceMismatchWarning, nextPartnerPhase, partnerPhaseLabel, LIVE_CALL_READY_TIMEOUT_MS, type CallStatus, type LiveTurn, type ExplainLang, type PartnerTurnPhase } from '../../utils/livePartnerCall';
 import { createGaplessPcmPlayer, startMicPcmCapture, type GaplessPcmPlayer, type MicPcmController } from '../../utils/livePcmAudio';
@@ -23,8 +23,25 @@ export const LivePartnerCall: React.FC<{
   const [muted, setMuted] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [seconds, setSeconds] = useState(0);
-  const [turns, setTurns] = useState<LiveTurn[]>([]);
-  const [corrections, setCorrections] = useState<PartnerCorrection[]>([]);
+  // One interleaved timeline: chat turns and correction rows in the
+  // order they happened. Corrections used to render as a separate
+  // block after every turn, burying the chat (user report 2026-12-25).
+  type TimelineItem =
+    | { kind: 'turn'; turn: LiveTurn }
+    | { kind: 'correction'; id: number; correction: PartnerCorrection };
+  const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+  const correctionIdRef = useRef(0);
+  const appendTurn = (turns: LiveTurn[]) => {
+    const last = turns[turns.length - 1];
+    if (!last) return;
+    setTimeline((prev) => {
+      const tail = prev[prev.length - 1];
+      if (tail?.kind === 'turn' && tail.turn.id === last.id) {
+        return [...prev.slice(0, -1), { kind: 'turn', turn: { ...last } }];
+      }
+      return [...prev, { kind: 'turn', turn: { ...last } }];
+    });
+  };
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<PartnerTurnPhase>('partner-asking');
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
@@ -53,14 +70,14 @@ export const LivePartnerCall: React.FC<{
   const phaseRef = useRef<PartnerTurnPhase>('partner-asking');
   const setPhaseBoth = (ph: PartnerTurnPhase) => { phaseRef.current = ph; setPhase(ph); };
 
-  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); }, [turns, corrections]);
+  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); }, [timeline]);
   useEffect(() => {
     if (status !== 'live' && status !== 'greeting') return;
     const t = window.setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => window.clearInterval(t);
   }, [status]);
   // Switching partner/mode ends any live call — new call, new voice/personality.
-  useEffect(() => { void endCall(); setTurns([]); setCorrections([]); transcriptRef.current = new LiveTranscript(); setSeconds(0); setError(null); setStatus('idle'); }, [partner.id, mode, difficulty]);
+  useEffect(() => { void endCall(); setTimeline([]); transcriptRef.current = new LiveTranscript(); setSeconds(0); setError(null); setStatus('idle'); }, [partner.id, mode, difficulty]);
   useEffect(() => () => { void endCall(); }, []);
 
   // Mic/player/watchdog teardown WITHOUT a generation bump, so the
@@ -102,7 +119,7 @@ export const LivePartnerCall: React.FC<{
     const generation = ++generationRef.current;
     setError(null); setVoiceNote(null); setStatus('connecting'); setSeconds(0);
     heardPartnerRef.current = false; setPhaseBoth('partner-asking');
-    transcriptRef.current = new LiveTranscript(); setTurns([]); setCorrections([]);
+    transcriptRef.current = new LiveTranscript(); setTimeline([]);
     // Unlock audio inside the tap handler, before any await, so the
     // partner's first greeting audio is not swallowed by autoplay policy.
     const player = createGaplessPcmPlayer({
@@ -172,10 +189,10 @@ export const LivePartnerCall: React.FC<{
           heardPartnerRef.current = true; setStatus((s) => (s === 'greeting' ? 'live' : s));
           player.enqueueBase64(msg.data);
         } else if (msg.type === 'inputTranscript' && msg.text) {
-          setTurns(transcriptRef.current.append('you', msg.text));
+          appendTurn(transcriptRef.current.append('you', msg.text));
         } else if (msg.type === 'outputTranscript' && msg.text) {
           heardPartnerRef.current = true; setStatus((s) => (s === 'greeting' ? 'live' : s));
-          setTurns(transcriptRef.current.append('partner', msg.text));
+          appendTurn(transcriptRef.current.append('partner', msg.text));
         } else if (msg.type === 'interrupted') {
           player.interrupt(); setPartnerSpeaking(false); // barge-in: stop partner audio now
         } else if (msg.type === 'turnComplete') {
@@ -185,7 +202,7 @@ export const LivePartnerCall: React.FC<{
             setPhaseBoth(nextPartnerPhase(phaseRef.current,
               phaseRef.current === 'user-drilling' ? 'drill-turn-complete' : 'user-turn-complete'));
             if (shouldCorrect(userText)) {
-              setCorrections((prev) => [...prev, correctAnswer(partner, userText, true)]);
+              setTimeline((prev) => [...prev, { kind: 'correction', id: ++correctionIdRef.current, correction: correctAnswer(partner, userText, true) }]);
             }
           } else {
             setPhaseBoth(nextPartnerPhase(phaseRef.current, 'partner-turn-complete'));
@@ -235,7 +252,7 @@ export const LivePartnerCall: React.FC<{
     const text = askText.trim();
     if (!text || wsRef.current?.readyState !== WebSocket.OPEN) return;
     wsRef.current.send(JSON.stringify({ text }));
-    setTurns(transcriptRef.current.append('you', text));
+    appendTurn(transcriptRef.current.append('you', text));
     setAskText('');
   };
 
@@ -305,29 +322,34 @@ export const LivePartnerCall: React.FC<{
       {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
       {error && <p className="text-xs text-rose-600" role="alert">{error}</p>}
 
-      {(turns.length > 0 || corrections.length > 0) && (
-        <div ref={scrollRef} className="max-h-72 overflow-y-auto space-y-2 pr-1" aria-live="polite" aria-label="Live call transcript">
-          {turns.map((t) => (
-            <div key={t.id} className={t.role === 'you' ? 'flex justify-end' : 'flex'}>
-              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${t.role === 'you' ? 'bg-[#0F4C45] text-white rounded-tr-md' : 'bg-white dark:bg-[#11201E] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-tl-md'}`}>
-                <p className="text-[10px] font-bold opacity-70">{t.role === 'you' ? 'You' : partner.name}</p>
-                <p>{t.text}</p>
+      {timeline.length > 0 && (
+        <div ref={scrollRef} className="max-h-[55vh] overflow-y-auto space-y-2 pr-1" aria-live="polite" aria-label="Live call transcript">
+          {timeline.map((item) => item.kind === 'turn' ? (
+            <div key={`t${item.turn.id}`} className={item.turn.role === 'you' ? 'flex justify-end' : 'flex'}>
+              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${item.turn.role === 'you' ? 'bg-[#0F4C45] text-white rounded-tr-md' : 'bg-white dark:bg-[#11201E] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-tl-md'}`}>
+                <p className="text-[10px] font-bold opacity-70">{item.turn.role === 'you' ? 'You' : partner.name}</p>
+                <p>{item.turn.text}</p>
               </div>
             </div>
-          ))}
-          {corrections.map((c, i) => (
-            <div key={`c${i}`} className="ml-2 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs space-y-1 text-slate-700 dark:text-slate-200">
-              <p className="font-bold flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" /> Fix → Better answer → Drill → Next</p>
-              <p className="font-bold">1 · Fix</p>
-              {c.fixes.length ? c.fixes.map((f, fi) => <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>) : <p>✏️ No grammar fix needed — nice.</p>}
-              {c.vocabUpgrade && <p>📚 {c.vocabUpgrade}</p>}
-              <p className="font-bold">2 · Better answer</p>
-              <p>⭐ {c.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
-              <p className="font-bold">3 · Drill</p>
-              <p>🏋️ {c.drill}</p>
-              <p className="font-bold">4 · Next</p>
-              <p>➡️ {partner.name} asks the next one question — listen, then answer.</p>
-            </div>
+          ) : (
+            <details key={`c${item.id}`} className="ml-2 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 group">
+              <summary className="font-bold flex items-center gap-1.5 cursor-pointer min-h-[32px] list-none [&::-webkit-details-marker]:hidden">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span className="flex-1">Fix → Better answer → Drill → Next</span>
+                <ChevronDown className="w-4 h-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <div className="space-y-1 pb-1.5">
+                <p className="font-bold">1 · Fix</p>
+                {item.correction.fixes.length ? item.correction.fixes.map((f, fi) => <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>) : <p>✏️ No grammar fix needed — nice.</p>}
+                {item.correction.vocabUpgrade && <p>📚 {item.correction.vocabUpgrade}</p>}
+                <p className="font-bold">2 · Better answer</p>
+                <p>⭐ {item.correction.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
+                <p className="font-bold">3 · Drill</p>
+                <p>🏋️ {item.correction.drill}</p>
+                <p className="font-bold">4 · Next</p>
+                <p>➡️ {partner.name} asks the next one question — listen, then answer.</p>
+              </div>
+            </details>
           ))}
         </div>
       )}

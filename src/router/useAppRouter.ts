@@ -49,6 +49,8 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/learn/diagnostic': { path: '/learn/diagnostic', hub: 'learn', subpage: 'diagnostic', title: '10-Minute Diagnostic', isHub: false },
   '/learn/study-plan': { path: '/learn/study-plan', hub: 'learn', subpage: 'study-plan', title: '30-Day Study Plan', isHub: false },
   '/learn/coaches': { path: '/learn/coaches', hub: 'learn', subpage: 'coaches', title: 'Coaches & Trainers', isHub: false },
+  '/learn/coaches/partners': { path: '/learn/coaches/partners', hub: 'learn', subpage: 'speaking-partners', title: 'Choose Your Speaking Partner', isHub: false },
+  '/learn/coaches/partners/call': { path: '/learn/coaches/partners/call', hub: 'learn', subpage: 'partner-call', title: 'Speaking Partner Call', isHub: false },
   '/learn/bangla-guide': { path: '/learn/bangla-guide', hub: 'learn', subpage: 'bangla-guide', title: 'Bangla IELTS Guide', isHub: false },
   '/learn/beginner-101': { path: '/learn/beginner-101', hub: 'learn', subpage: 'beginner-101', title: 'Beginner 101', isHub: false },
   '/learn/slide-guide': { path: '/learn/slide-guide', hub: 'learn', subpage: 'slide-guide', title: 'Visual Slide Guide', isHub: false },
@@ -129,6 +131,9 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'study-plan': '/learn/study-plan',
   'coaches': '/learn/coaches',
   'trainers': '/learn/coaches',
+  'partners': '/learn/coaches/partners',
+  'speaking-partners': '/learn/coaches/partners',
+  'partner-call': '/learn/coaches/partners/call',
   'studyplan': '/learn/study-plan',
   'bangla-guide': '/learn/bangla-guide',
   'beginner-101': '/learn/beginner-101',
@@ -212,9 +217,48 @@ export function setIdFromSearch(search: string | null | undefined): string | und
   }
 }
 
+/**
+ * Partner-call deep link (?partner=william&mode=free&difficulty=standard):
+ * same whitelist discipline as ?set= — short slugs / known enum values
+ * only, everything else dropped. Selection page and call page are
+ * separate routes; the chosen partner travels in the query so reload,
+ * back/forward and post-sign-in all land on the same partner.
+ */
+export function partnerCallParamsFromSearch(
+  search: string | null | undefined
+): { partner?: string; mode?: string; difficulty?: string } {
+  if (!search) return {};
+  try {
+    const query = search.includes('?') ? search.split('?').slice(1).join('?') : search;
+    const params = new URLSearchParams(query);
+    const slug = (v: string | null) => {
+      const s = String(v || '').trim();
+      return /^[a-z][a-z0-9_-]{0,31}$/.test(s) ? s : undefined;
+    };
+    const mode = slug(params.get('mode'));
+    const difficulty = slug(params.get('difficulty'));
+    return {
+      partner: slug(params.get('partner')),
+      mode: mode && ['free', 'part1', 'part2', 'part3'].includes(mode) ? mode : undefined,
+      difficulty: difficulty && ['gentle', 'standard', 'challenge'].includes(difficulty) ? difficulty : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
 function withSetParam(path: string, rawTarget: string): string {
+  const kept = new URLSearchParams();
   const setId = setIdFromSearch(rawTarget);
-  return setId ? `${path}?set=${encodeURIComponent(setId)}` : path;
+  if (setId) kept.set('set', setId);
+  if (path === '/learn/coaches/partners/call') {
+    const { partner, mode, difficulty } = partnerCallParamsFromSearch(rawTarget);
+    if (partner) kept.set('partner', partner);
+    if (mode) kept.set('mode', mode);
+    if (difficulty) kept.set('difficulty', difficulty);
+  }
+  const qs = kept.toString();
+  return qs ? `${path}?${qs}` : path;
 }
 
 export function postAuthDestination(raw: string | null | undefined): string {
@@ -317,6 +361,8 @@ const ROUTE_PREFETCH_LOADERS: Record<string, RouteLoader> = {
   '/learn/diagnostic': () => import('../components/pages/DiagnosticTestPage'),
   '/learn/study-plan': () => import('../components/pages/StudyPlanPage'),
   '/learn/coaches': () => import('../components/pages/CoachesPage'),
+  '/learn/coaches/partners': () => import('../components/coaches/SpeakingPartnersPanel'),
+  '/learn/coaches/partners/call': () => import('../components/coaches/SpeakingPartnersPanel'),
   '/learn/vocabulary': () => import('../components/VocabDeck'),
   '/learn/idioms': () => import('../components/pages/IdiomLabPage')
 };

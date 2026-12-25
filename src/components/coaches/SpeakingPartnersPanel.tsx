@@ -1,42 +1,49 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Volume2, Square, Send, RotateCcw, Sparkles } from 'lucide-react';
+import { Mic, MicOff, Volume2, Square, Send, RotateCcw, Sparkles, Phone, ArrowLeft, ChevronDown } from 'lucide-react';
 import {
-  SPEAKING_PARTNERS, startSession, partnerReply, sessionSummary,
-  type PartnerMode, type Difficulty, type PartnerSession
+  SPEAKING_PARTNERS, startSession, partnerReply, sessionSummary, getPartner,
+  type PartnerMode, type Difficulty, type PartnerSession, type SpeakingPartner
 } from '../../utils/speakingPartners';
+import { buildPartnerCallPath, PARTNER_SELECTION_PATH } from '../../utils/livePartnerCall';
+import { partnerCallParamsFromSearch } from '../../router/useAppRouter';
 import { audioService } from '../../services/audioService';
 import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 import { LivePartnerCall } from './LivePartnerCall';
 import { PartnerAvatar } from './PartnerAvatar';
 
+/**
+ * Speaking partners live on TWO separate pages (2026-12-25, user report:
+ * selection grid + call + chat on one page buried the chat under
+ * correction cards):
+ *  - PartnerSelectionPage  /learn/coaches/partners       choose + preview
+ *  - PartnerCallPage       /learn/coaches/partners/call  call + chat only
+ * Correction cards are collapsed one-line rows in both the live-call
+ * transcript and the turn-by-turn chat, so the conversation itself is
+ * always visible; tap a row to expand Fix → Better → Drill → Next.
+ */
+
 const card = 'rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] p-4 sm:p-5 space-y-4';
-const btn = 'min-h-[44px] px-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer';
-const btnGhost = 'min-h-[44px] px-4 rounded-xl border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] dark:border-[#F4A62A]/50 text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50';
+const btn = 'min-h-[44px] px-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer';
+const btnGhost = 'min-h-[44px] px-4 rounded-xl border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] dark:border-[#F4A62A]/50 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50';
 const input = 'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2.5 text-sm text-slate-900 dark:text-white';
 
-export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void }> = ({ onShowToast }) => {
-  const [partnerId, setPartnerId] = useState(SPEAKING_PARTNERS[0].id);
-  const [mode, setMode] = useState<PartnerMode>('free');
-  const [difficulty, setDifficulty] = useState<Difficulty>('standard');
-  const [session, setSession] = useState<PartnerSession>(() => startSession(partnerId, mode, difficulty));
-  const [draft, setDraft] = useState('');
-  const [listening, setListening] = useState(false);
-  const [micError, setMicError] = useState<string | null>(null);
-  // Per-turn Hear state: only the tapped/auto-spoken turn shows
-  // loading/playing/Stop — never every partner bubble at once.
-  const [voiceTurn, setVoiceTurn] = useState<{ index: number; phase: 'loading' | 'playing' } | null>(null);
+export const partnerFirstName = (name: string) =>
+  name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i, '').split(' ')[0];
+
+/**
+ * Partner voice playback shared by preview + chat Hear.
+ * Preview must sound like the actual live call (user report 2026-12-25:
+ * preview differed). Same Gemini voice name already (speakerId's studio
+ * voice === partner.liveVoice, test-asserted); the audible difference was
+ * delivery: preview used the formal examiner style direction and the
+ * user's saved playback rate. Now conversational delivery, the partner's
+ * own accent, and rate 1.0 — matching the live call's natural pace.
+ */
+function usePartnerVoice(onShowToast: (m: string) => void) {
+  const [voiceTurn, setVoiceTurn] = useState<{ key: string; phase: 'loading' | 'playing' } | null>(null);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const voiceGenRef = useRef(0);
-  const recGenRef = useRef(0);
-  const recRef = useRef<any>(null);
-  const startedRef = useRef(0);
-  const partner = SPEAKING_PARTNERS.find((p) => p.id === partnerId) || SPEAKING_PARTNERS[0];
-  const supported = typeof window !== 'undefined' &&
-    Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
-  // Stop only this panel's partner playback (owner 'examiner'); never
-  // exam audio. The generation bump makes any in-flight speakPartner
-  // settle silently instead of clearing a newer turn's state.
   const stopPartnerVoice = () => {
     voiceGenRef.current += 1;
     setVoiceTurn(null);
@@ -45,48 +52,27 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
     }
   };
 
-  const stopMicCapture = () => {
-    recGenRef.current += 1; // a late onend must not submit into a new session
-    try { recRef.current?.stop(); } catch {}
-    recRef.current = null;
-    setListening(false);
-  };
-
-  // Unmount: no partner voice or mic may outlive the panel.
   useEffect(() => () => {
     voiceGenRef.current += 1;
-    recGenRef.current += 1;
     if (!audioService.stopOwner('examiner') && audioService.getActiveOwner() !== 'exam') {
       try { window.speechSynthesis?.cancel(); } catch {}
     }
-    try { recRef.current?.stop(); } catch {}
   }, []);
 
-  const restart = (pid = partnerId, m = mode, d = difficulty) => {
-    stopPartnerVoice();
-    stopMicCapture();
-    setVoiceNote(null);
-    setSession(startSession(pid, m, d));
-    setDraft('');
-  };
-
-  const speakPartner = async (text: string, turnIndex: number) => {
+  const speakPartner = async (partner: SpeakingPartner, text: string, key: string) => {
     const gen = ++voiceGenRef.current;
-    // No overlap: silence the previous turn before starting this one.
-    // audioService already falls back to labelled device/browser voice
-    // internally — never layer a raw SpeechSynthesisUtterance on top.
     audioService.stopOwner('examiner');
     setVoiceNote(null);
-    setVoiceTurn({ index: turnIndex, phase: 'loading' });
+    setVoiceTurn({ key, phase: 'loading' });
     try {
-      // Studio TTS with this partner's own distinct speaker voice.
       await audioService.speakText(text, partner.speakerId, {
         gender: partner.gender,
+        accent: partner.accent,
+        rate: 1.0,
+        deliveryProfile: 'partner_conversation',
         onStart: () => {
           if (gen !== voiceGenRef.current) return;
-          setVoiceTurn({ index: turnIndex, phase: 'playing' });
-          // Classify what actually spoke (browser/fallback/device), at
-          // start — not only "device voice", and not after it ends.
+          setVoiceTurn({ key, phase: 'playing' });
           const label = audioService.getActiveVoiceLabel();
           const kind = classifyVoiceLabel(label);
           if (kind === 'device' || kind === 'browser') {
@@ -108,13 +94,164 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
     }
   };
 
+  return { voiceTurn, voiceNote, setVoiceNote, speakPartner, stopPartnerVoice };
+}
+
+function ModeDifficultyControls({ mode, difficulty, onMode, onDifficulty }: {
+  mode: PartnerMode; difficulty: Difficulty;
+  onMode: (m: PartnerMode) => void; onDifficulty: (d: Difficulty) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2 items-center">
+      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+        Mode{' '}
+        <select value={mode} aria-label="Conversation mode"
+          onChange={(e) => onMode(e.target.value as PartnerMode)}
+          className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm">
+          <option value="free">Free talk</option>
+          <option value="part1">Part 1</option>
+          <option value="part2">Part 2 cue card</option>
+          <option value="part3">Part 3 discussion</option>
+        </select>
+      </label>
+      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+        Difficulty{' '}
+        <select value={difficulty} aria-label="Difficulty"
+          onChange={(e) => onDifficulty(e.target.value as Difficulty)}
+          className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm">
+          <option value="gentle">Gentle</option>
+          <option value="standard">Standard</option>
+          <option value="challenge">Challenge</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
+/** Page 1: choose a partner, hear the real voice, then go to the call page. */
+export const PartnerSelectionPage: React.FC<{
+  onNavigate: (path: string) => void;
+  onShowToast: (m: string) => void;
+}> = ({ onNavigate, onShowToast }) => {
+  const [mode, setMode] = useState<PartnerMode>('free');
+  const [difficulty, setDifficulty] = useState<Difficulty>('standard');
+  const { voiceTurn, voiceNote, speakPartner, stopPartnerVoice } = usePartnerVoice(onShowToast);
+
+  return (
+    <section className={card} aria-labelledby="partners-h">
+      <div>
+        <h2 id="partners-h" className="text-lg font-extrabold text-slate-900 dark:text-white">Choose your speaking partner</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Real conversation partners — each with their own personality, voice and teaching style.
+          Hear the voice first, then tap Call: the call opens on its own page with just you and your partner.
+          Practice only: CD Exam Mock stays strict with no correction during the exam.
+        </p>
+      </div>
+
+      <ModeDifficultyControls mode={mode} difficulty={difficulty} onMode={setMode} onDifficulty={setDifficulty} />
+      {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" role="group" aria-label="Choose your speaking partner">
+        {SPEAKING_PARTNERS.map((p) => {
+          const first = partnerFirstName(p.name);
+          const previewKey = `preview-${p.id}`;
+          const previewing = voiceTurn?.key === previewKey;
+          return (
+            <article key={p.id} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 flex flex-col gap-2">
+              <span className="flex items-center gap-2.5">
+                <PartnerAvatar partnerId={p.id} name={p.name} size={56}
+                  state={previewing && voiceTurn?.phase === 'playing' ? 'speaking' : 'idle'} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-slate-900 dark:text-white">{p.name}</span>
+                  <span className="block text-[11px] font-semibold text-[#0F4C45] dark:text-[#F4A62A]">{p.title} · {p.accent} voice</span>
+                </span>
+              </span>
+              <span className="block text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{p.personality}</span>
+              <span className="block text-[11px] text-slate-400">Best for: {p.bestFor}{p.banglaSupport ? ' · Bangla help' : ''}</span>
+              <span className="mt-auto flex gap-2 pt-1">
+                {previewing ? (
+                  <button type="button" className={`${btnGhost} flex-1`} aria-pressed
+                    aria-busy={voiceTurn?.phase === 'loading'}
+                    aria-label={`Stop ${p.name} voice preview`} onClick={stopPartnerVoice}>
+                    <Square className="w-4 h-4" aria-hidden /> {voiceTurn?.phase === 'loading' ? 'Loading…' : 'Stop'}
+                  </button>
+                ) : (
+                  <button type="button" className={`${btnGhost} flex-1`}
+                    aria-label={`Hear ${p.name} voice preview`}
+                    onClick={() => void speakPartner(p, p.greeting, previewKey)}>
+                    <Volume2 className="w-4 h-4" aria-hidden /> Hear {first}
+                  </button>
+                )}
+                <button type="button" className={`${btn} flex-1`}
+                  aria-label={`Call ${p.name}`}
+                  onClick={() => { stopPartnerVoice(); onNavigate(buildPartnerCallPath(p.id, mode, difficulty)); }}>
+                  <Phone className="w-4 h-4" aria-hidden /> Call {first}
+                </button>
+              </span>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
+
+/** Page 2: the call itself + turn-by-turn chat. Nothing else. */
+export const PartnerCallPage: React.FC<{
+  search?: string;
+  onNavigate: (path: string) => void;
+  onShowToast: (m: string) => void;
+}> = ({ search, onNavigate, onShowToast }) => {
+  const params = partnerCallParamsFromSearch(search);
+  const partner = getPartner(params.partner || SPEAKING_PARTNERS[0].id);
+  const [mode, setMode] = useState<PartnerMode>((params.mode as PartnerMode) || 'free');
+  const [difficulty, setDifficulty] = useState<Difficulty>((params.difficulty as Difficulty) || 'standard');
+  const [session, setSession] = useState<PartnerSession>(() => startSession(partner.id, mode, difficulty));
+  const [draft, setDraft] = useState('');
+  const [listening, setListening] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
+  const { voiceTurn, voiceNote, setVoiceNote, speakPartner, stopPartnerVoice } = usePartnerVoice(onShowToast);
+  const recGenRef = useRef(0);
+  const recRef = useRef<any>(null);
+  const startedRef = useRef(0);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const first = partnerFirstName(partner.name);
+  const supported = typeof window !== 'undefined' &&
+    Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+
+  // Keep the newest chat visible: scroll the chat box, never the page.
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [session.turns.length]);
+
+  const stopMicCapture = () => {
+    recGenRef.current += 1;
+    try { recRef.current?.stop(); } catch {}
+    recRef.current = null;
+    setListening(false);
+  };
+
+  useEffect(() => () => {
+    recGenRef.current += 1;
+    try { recRef.current?.stop(); } catch {}
+  }, []);
+
+  const restart = (m = mode, d = difficulty) => {
+    stopPartnerVoice();
+    stopMicCapture();
+    setVoiceNote(null);
+    setSession(startSession(partner.id, m, d));
+    setDraft('');
+  };
+
   const submit = (text: string, hadAudio: boolean, secs?: number) => {
     const clean = text.trim();
     if (!clean) return;
     const { session: next, partnerText } = partnerReply(session, clean, { hadAudio, durationSeconds: secs });
     setSession(next);
     setDraft('');
-    void speakPartner(partnerText, next.turns.length - 1);
+    void speakPartner(partner, partnerText, `turn-${next.turns.length - 1}`);
   };
 
   const toggleMic = () => {
@@ -134,7 +271,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
     };
     rec.onerror = (e: any) => { setMicError(`Microphone error: ${e.error || 'unknown'}. You can type instead.`); setListening(false); };
     rec.onend = () => {
-      if (recGen !== recGenRef.current) return; // restarted/unmounted mid-capture
+      if (recGen !== recGenRef.current) return;
       setListening(false);
       if (finalText.trim()) submit(finalText, true, Math.max(1, (Date.now() - startedRef.current) / 1000));
     };
@@ -148,58 +285,25 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
   const userTurns = session.turns.filter((t) => t.role === 'user').length;
 
   return (
-    <section className={card} aria-labelledby="partners-h">
-      <div>
-        <h2 id="partners-h" className="font-bold text-slate-900 dark:text-white">AI Speaking Partners</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Real conversation partners — each with their own personality, voice and teaching style.
-          They correct you after every answer. Practice only: CD Exam Mock stays strict with no correction during the exam.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" role="group" aria-label="Choose your speaking partner">
-        {SPEAKING_PARTNERS.map((p) => (
-          <button key={p.id} type="button" aria-pressed={p.id === partnerId}
-            onClick={() => { setPartnerId(p.id); restart(p.id); }}
-            className={`text-left rounded-2xl border p-3 min-h-[44px] cursor-pointer transition ${
-              p.id === partnerId
-                ? 'border-[#0F4C45] bg-[#EEF3F1] dark:bg-[#0B1514] ring-2 ring-[#0F4C45]/30'
-                : 'border-slate-200 dark:border-slate-700 hover:border-[#0F4C45]/50'}`}>
-            <span className="flex items-center gap-2.5">
-              <PartnerAvatar partnerId={p.id} name={p.name} size={52} />
-              <span className="min-w-0">
-                <span className="block text-sm font-bold text-slate-900 dark:text-white truncate">{p.name}</span>
-                <span className="block text-[11px] font-semibold text-[#0F4C45] dark:text-[#F4A62A]">{p.title} · {p.accent} voice</span>
-              </span>
-            </span>
-            <span className="block mt-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{p.personality}</span>
-            <span className="block mt-1 text-[11px] text-slate-400">Best for: {p.bestFor}{p.banglaSupport ? ' · Bangla help' : ''}</span>
-          </button>
-        ))}
+    <section className={card} aria-labelledby="partner-call-h">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={btnGhost}
+          onClick={() => { stopPartnerVoice(); stopMicCapture(); onNavigate(PARTNER_SELECTION_PATH); }}>
+          <ArrowLeft className="w-4 h-4" aria-hidden /> All partners
+        </button>
+        <h2 id="partner-call-h" className="text-lg font-extrabold text-slate-900 dark:text-white">
+          {partner.name}
+        </h2>
+        <span className="text-[11px] font-semibold text-[#0F4C45] dark:text-[#F4A62A]">
+          {partner.title} · {partner.accent} voice
+        </span>
       </div>
 
       <div className="flex flex-wrap gap-2 items-center">
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-          Mode{' '}
-          <select value={mode} aria-label="Conversation mode"
-            onChange={(e) => { const m = e.target.value as PartnerMode; setMode(m); restart(partnerId, m); }}
-            className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm">
-            <option value="free">Free talk</option>
-            <option value="part1">Part 1</option>
-            <option value="part2">Part 2 cue card</option>
-            <option value="part3">Part 3 discussion</option>
-          </select>
-        </label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-          Difficulty{' '}
-          <select value={difficulty} aria-label="Difficulty"
-            onChange={(e) => { const d = e.target.value as Difficulty; setDifficulty(d); restart(partnerId, mode, d); }}
-            className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm">
-            <option value="gentle">Gentle</option>
-            <option value="standard">Standard</option>
-            <option value="challenge">Challenge</option>
-          </select>
-        </label>
+        <ModeDifficultyControls
+          mode={mode} difficulty={difficulty}
+          onMode={(m) => { setMode(m); restart(m, difficulty); }}
+          onDifficulty={(d) => { setDifficulty(d); restart(mode, d); }} />
         <button type="button" className={btnGhost} onClick={() => restart()}>
           <RotateCcw className="w-4 h-4" aria-hidden /> New conversation
         </button>
@@ -208,15 +312,17 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
 
       <LivePartnerCall partner={partner} mode={mode} difficulty={difficulty} onShowToast={onShowToast} />
       {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
+
       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Or chat turn-by-turn (fallback)</p>
-      <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
+      <div ref={chatScrollRef} className="space-y-3 max-h-[70vh] overflow-y-auto pr-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
         {session.turns.map((turn, i) => turn.role === 'partner' ? (
           <div key={i} className="flex gap-2.5">
-            <PartnerAvatar partnerId={partner.id} name={partner.name} size={40} state={voiceTurn?.index === i && voiceTurn.phase === 'playing' ? 'speaking' : 'idle'} />
+            <PartnerAvatar partnerId={partner.id} name={partner.name} size={40}
+              state={voiceTurn?.key === `turn-${i}` && voiceTurn.phase === 'playing' ? 'speaking' : 'idle'} />
             <div className="rounded-2xl rounded-tl-md bg-[#EEF3F1] dark:bg-[#0B1514] px-3.5 py-2.5 max-w-[85%]">
               <p className="text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A]">{partner.name}</p>
               <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">{turn.text}</p>
-              {voiceTurn?.index === i ? (
+              {voiceTurn?.key === `turn-${i}` ? (
                 <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 min-h-[32px] cursor-pointer"
                   aria-pressed aria-busy={voiceTurn.phase === 'loading'}
                   aria-label={`Stop ${partner.name} voice`}
@@ -225,8 +331,8 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
                 </button>
               ) : (
                 <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] min-h-[32px] cursor-pointer"
-                  onClick={() => void speakPartner(turn.text, i)}>
-                  <Volume2 className="w-3.5 h-3.5" aria-hidden /> {`Hear ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}`}
+                  onClick={() => void speakPartner(partner, turn.text, `turn-${i}`)}>
+                  <Volume2 className="w-3.5 h-3.5" aria-hidden /> {`Hear ${first}`}
                 </button>
               )}
             </div>
@@ -240,23 +346,29 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
               </div>
             </div>
             {turn.correction && (
-              <div className="ml-11 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-3 space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-                <p className="font-bold flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" aria-hidden /> {partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}'s correction — Fix → Better answer → Drill → Next</p>
-                <p>{turn.correction.praise}</p>
-                <p className="font-bold">1 · Fix</p>
-                {turn.correction.fixes.length ? turn.correction.fixes.map((f, fi) => (
-                  <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>
-                )) : <p>✏️ No grammar fix needed — nice.</p>}
-                {turn.correction.vocabUpgrade && <p>📚 Vocab upgrade: {turn.correction.vocabUpgrade}</p>}
-                {turn.correction.pronunciationTip && <p>🎙️ {turn.correction.pronunciationTip}</p>}
-                <p className="font-bold">2 · Better answer</p>
-                <p>⭐ {turn.correction.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
-                <p className="font-bold">3 · Drill</p>
-                <p>🏋️ {turn.correction.drill}</p>
-                <p className="font-bold">4 · Next</p>
-                <p>➡️ Next one question is below — answer it when ready.</p>
-                <p className="text-[11px] text-slate-400">{turn.correction.bandNote}</p>
-              </div>
+              <details className="ml-11 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-slate-700 dark:text-slate-200 group">
+                <summary className="font-bold flex items-center gap-1.5 cursor-pointer min-h-[32px] list-none [&::-webkit-details-marker]:hidden">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                  <span className="flex-1">{first}'s correction — Fix → Better answer → Drill → Next</span>
+                  <ChevronDown className="w-4 h-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+                </summary>
+                <div className="space-y-1.5 pb-1.5">
+                  <p>{turn.correction.praise}</p>
+                  <p className="font-bold">1 · Fix</p>
+                  {turn.correction.fixes.length ? turn.correction.fixes.map((f, fi) => (
+                    <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>
+                  )) : <p>✏️ No grammar fix needed — nice.</p>}
+                  {turn.correction.vocabUpgrade && <p>📚 Vocab upgrade: {turn.correction.vocabUpgrade}</p>}
+                  {turn.correction.pronunciationTip && <p>🎙️ {turn.correction.pronunciationTip}</p>}
+                  <p className="font-bold">2 · Better answer</p>
+                  <p>⭐ {turn.correction.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
+                  <p className="font-bold">3 · Drill</p>
+                  <p>🏋️ {turn.correction.drill}</p>
+                  <p className="font-bold">4 · Next</p>
+                  <p>➡️ Next one question is below — answer it when ready.</p>
+                  <p className="text-[11px] text-slate-400">{turn.correction.bandNote}</p>
+                </div>
+              </details>
             )}
           </div>
         ))}
@@ -272,7 +384,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
       <div className="flex flex-wrap gap-2">
         <button type="button" className={listening ? btnGhost : btn} aria-pressed={listening} onClick={toggleMic}>
           {listening ? <MicOff className="w-4 h-4" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}
-          {listening ? 'Stop & send answer' : `Answer ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} by voice`}
+          {listening ? 'Stop & send answer' : `Answer ${first} by voice`}
         </button>
         {!supported && <span className="text-xs text-slate-500 self-center">Voice capture unsupported here — type below, same corrections.</span>}
       </div>

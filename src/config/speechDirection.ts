@@ -23,7 +23,8 @@ export type SpeechDeliveryProfileId =
   | 'academic_discussion'
   | 'formal_lecture'
   | 'vocabulary_coaching'
-  | 'barnaby_companion';
+  | 'barnaby_companion'
+  | 'partner_conversation';
 
 export interface SpeechDeliveryProfile {
   id: SpeechDeliveryProfileId;
@@ -106,6 +107,16 @@ export const SPEECH_DELIVERY_PROFILES: Record<SpeechDeliveryProfileId, SpeechDel
     commaPauseMs: 145,
     sentencePauseMs: 400,
     punctuationEnhancement: true
+  },
+  partner_conversation: {
+    id: 'partner_conversation',
+    name: 'Partner Conversation',
+    description: 'Natural live-call pace for speaking partners: preview and Hear must sound like the actual call, not an examiner reading',
+    rateOffsetPercent: 0,
+    pitchOffsetHz: 0,
+    commaPauseMs: 110,
+    sentencePauseMs: 300,
+    punctuationEnhancement: false
   },
   friendly_conversation: {
     id: 'friendly_conversation',

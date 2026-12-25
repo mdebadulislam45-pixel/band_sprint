@@ -15,7 +15,7 @@ import { getDueMistakes, recordSM2Review } from '../../utils/vaultStorage';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { getExamDateSnapshot } from '../../services/examDateStore';
 import { getStoredSessionToken } from '../../services/authService';
-import { SpeakingPartnersPanel } from '../coaches/SpeakingPartnersPanel';
+import { audioService } from '../../services/audioService';
 
 interface Props {
   user?: UserProfile | null;
@@ -41,14 +41,16 @@ const btn = 'min-h-[44px] px-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabl
 const btnGhost = 'min-h-[44px] px-4 rounded-xl border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] dark:border-[#F4A62A]/50 text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50';
 const input = 'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2.5 text-sm text-slate-900 dark:text-white';
 
+// Studio voice (same examiner speaker everywhere), never the raw
+// device voice — device TTS made every trainer sound identical and
+// unlabelled. audioService falls back to labelled device voice only
+// when studio is genuinely unavailable.
 function speak(text: string, rate = 0.95) {
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-GB';
-    u.rate = rate;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-  } catch { /* TTS unavailable */ }
+  audioService.stopOwner('examiner');
+  void audioService.speakText(text, 'speaker_05', {
+    gender: 'female', accent: 'British', rate,
+    deliveryProfile: 'pronunciation_model',
+  }).catch(() => { /* playback unavailable; text stays visible */ });
 }
 
 /** Browser ASR capture; returns null when unsupported (typed fallback stays). */
@@ -244,7 +246,19 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
         ))}
       </nav>
 
-      {tab === 'speaking' && <SpeakingPartnersPanel onShowToast={onShowToast} />}
+      {tab === 'speaking' && (
+        <section className={card} aria-labelledby="partners-launch-h">
+          <h2 id="partners-launch-h" className="font-bold text-slate-900 dark:text-white">AI Speaking Partners</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Nine real conversation partners with their own voice and personality. Choose your partner on
+            the partners page — the live call then opens on its own page, so the chat is never buried
+            under cards. They correct you after every answer; Bangla help included.
+          </p>
+          <button type="button" className={btn} onClick={() => onNavigate('/learn/coaches/partners')}>
+            <MessagesSquare className="w-4 h-4" aria-hidden /> Choose your speaking partner
+          </button>
+        </section>
+      )}
 
       {tab === 'pronunciation' && (
         <section className={card} aria-labelledby="pron-h">

@@ -2527,6 +2527,12 @@ function buildConversationalExaminerStyle(
   if (deliveryProfileId === 'formal_lecture') {
     return `${character.personaPrompt} Speak in natural ${accentLabel} as a university lecturer presenting an IELTS Listening Part 4 academic lecture. Use measured phrasing, clear emphasis on key terms and numbers, and calm intellectual authority.`;
   }
+  if (deliveryProfileId === 'partner_conversation') {
+    // Speaking-partner preview/Hear: same voice, same natural delivery as
+    // the Gemini Live call. The examiner personaPrompt/role here made the
+    // preview sound like a different, formal person (user report).
+    return `Speak in natural, authentic ${accentLabel} as a warm conversation partner chatting one-to-one, exactly as in a live voice call. Relaxed natural pace, friendly intonation, smooth connected speech, brief natural pauses — never formal, never examiner-like, never reading aloud.`;
+  }
   if (deliveryProfileId === 'academic_discussion' || deliveryProfileId === 'listening_dialogue' || deliveryProfileId === 'friendly_conversation') {
     return `${character.personaPrompt} Speak in natural, authentic ${accentLabel} as a ${character.role}. Use realistic conversational pacing, smooth connected speech, natural pauses at commas, and clear pronunciation of names, dates, and numbers.`;
   }
