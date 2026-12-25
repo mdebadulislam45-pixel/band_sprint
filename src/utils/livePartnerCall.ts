@@ -5,6 +5,7 @@
  */
 import {
   ensureServerSessionOnce,
+  getProviderTokensForAudio,
   ENSURE_SERVER_SESSION_TIMEOUT_MS,
   type EnsureServerSessionResult,
 } from '../services/authService';
@@ -110,6 +111,9 @@ export interface LiveSessionPreflight {
   reason?: string;
   /** Server x-session-mint diagnostic, when the server reported one. */
   mintDiagnostic?: string;
+  /** Provider tokens for the WS auth frame (cookie may not return). */
+  providerTokens?: { firebaseIdToken?: string; supabaseAccessToken?: string };
+  cookieRoundTrip?: boolean;
 }
 
 type FetchLike = (url: string, init?: any) => Promise<{
@@ -170,11 +174,28 @@ export async function ensureLiveCallSession(deps: {
     });
   }
   if (result.ok) {
+    // Always carry provider tokens in the auth frame when available:
+    // session-ok may rest on a cookie that the WS handshake then
+    // fails to present (installed PWA), or a stale memory token.
+    let providerTokens = result.providerTokens;
+    if (!providerTokens?.firebaseIdToken && !providerTokens?.supabaseAccessToken) {
+      try {
+        providerTokens = await Promise.race([
+          (deps.getProviderTokens ?? getProviderTokensForAudio)(),
+          new Promise<undefined>((resolve) => {
+            const t = setTimeout(() => resolve(undefined), 8_000);
+            (t as any)?.unref?.();
+          }),
+        ]);
+      } catch { providerTokens = undefined; }
+    }
     return {
       ok: true,
       via: result.via,
       ...(result.wsAuthToken ? { wsAuthToken: result.wsAuthToken } : {}),
       ...(result.mintDiagnostic ? { mintDiagnostic: result.mintDiagnostic } : {}),
+      ...(providerTokens && (providerTokens.firebaseIdToken || providerTokens.supabaseAccessToken) ? { providerTokens } : {}),
+      ...(result.cookieRoundTrip !== undefined ? { cookieRoundTrip: result.cookieRoundTrip } : {}),
     };
   }
   return {

@@ -30,7 +30,7 @@ test('preflight: reload (memory token null, no cookie) silently mints from provi
     memoryToken: null,
     getProviderTokens: async () => ({ firebaseIdToken: 'fb-token' }),
   });
-  assert.deepEqual(r, { ok: true, via: 'provider-mint' });
+  assert.deepEqual(r, { ok: true, via: 'provider-mint', providerTokens: { firebaseIdToken: 'fb-token' }, cookieRoundTrip: true });
   assert.equal(seen[1]['x-firebase-id-token'], 'fb-token');
 });
 

@@ -111,10 +111,19 @@ export const LivePartnerCall: React.FC<{
       let rejectReady: ((e: Error) => void) | null = null;
       const ready = new Promise<void>((res, rej) => { resolveReady = res; rejectReady = rej; });
       ws.onopen = () => {
-        // Only the token this preflight proved. After a silent provider
-        // mint the cookie handshake authenticates; a stale memory token
-        // sent here could get the socket rejected instead.
-        if (preflight.wsAuthToken) ws.send(JSON.stringify({ type: 'auth', token: preflight.wsAuthToken }));
+        // Auth frame carries every credential the preflight proved:
+        // session token AND provider tokens. Live evidence (OPPO PWA,
+        // 2026-12-25): the minted session cookie never returned on
+        // later requests (health alreadyAuthenticated=0 while
+        // mintedFirebase>0), so cookie-only handshake auth failed
+        // with 'Authentication required' for a signed-in user. The
+        // server tries session token, then provider tokens, and
+        // reports the exact reason slug if all fail.
+        const frame: Record<string, string> = { type: 'auth' };
+        if (preflight.wsAuthToken) frame.token = preflight.wsAuthToken;
+        if (preflight.providerTokens?.firebaseIdToken) frame.firebaseIdToken = preflight.providerTokens.firebaseIdToken;
+        if (preflight.providerTokens?.supabaseAccessToken) frame.supabaseAccessToken = preflight.providerTokens.supabaseAccessToken;
+        if (Object.keys(frame).length > 1) ws.send(JSON.stringify(frame));
       };
       ws.onmessage = (event) => {
         if (generation !== generationRef.current) return;
@@ -211,9 +220,13 @@ export const LivePartnerCall: React.FC<{
   const live = status === 'live' || status === 'greeting';
   return (
     <div className="rounded-2xl border-2 border-[#0F4C45]/30 dark:border-[#F4A62A]/30 bg-[#F7FAF9] dark:bg-[#0B1514] p-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-4">
-        <PartnerAvatar partnerId={partner.id} name={partner.name} size={92}
-          state={live ? (partnerSpeaking ? 'speaking' : 'listening') : 'idle'} />
+      {/* Mobile: avatar+text row, Call button full-width below. The old
+          flex-wrap row squeezed the text flex-1 to ~80px on OPPO widths
+          (avatar 92 + button ~150), rendering one word per line. */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex items-center gap-3 min-w-0 sm:flex-1">
+        <span className="shrink-0"><PartnerAvatar partnerId={partner.id} name={partner.name} size={72}
+          state={live ? (partnerSpeaking ? 'speaking' : 'listening') : 'idle'} /></span>
         <div className="min-w-0 flex-1">
           <p className="font-extrabold text-slate-900 dark:text-white">{partner.name}</p>
           <p className="text-xs text-[#0F4C45] dark:text-[#F4A62A] font-semibold">{partner.title} · {partner.accent} voice · real-time call</p>
@@ -234,22 +247,23 @@ export const LivePartnerCall: React.FC<{
             </div>
           )}
         </div>
-        <div className="flex gap-2">
+        </div>
+        <div className="flex gap-2 w-full sm:w-auto">
           {live && (
             <button type="button" aria-pressed={muted}
               onClick={() => { mutedRef.current = !muted; setMuted(!muted); }}
-              className="min-h-[48px] px-4 rounded-full border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
+              className="flex-1 sm:flex-none justify-center min-h-[48px] px-4 rounded-full border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
               {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />} {muted ? 'Unmute' : 'Mute'}
             </button>
           )}
           {live || status === 'connecting' ? (
             <button type="button" onClick={() => { void endCall(); setStatus('ended'); }}
-              className="min-h-[48px] px-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
+              className="flex-1 sm:flex-none justify-center min-h-[48px] px-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
               <PhoneOff className="w-4 h-4" /> End call
             </button>
           ) : (
             <button type="button" onClick={() => void startCall()}
-              className="min-h-[48px] px-5 rounded-full bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
+              className="flex-1 sm:flex-none justify-center min-h-[48px] px-5 rounded-full bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
               <Phone className="w-4 h-4" /> Call {partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}
             </button>
           )}

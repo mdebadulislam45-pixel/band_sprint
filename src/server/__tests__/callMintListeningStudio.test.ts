@@ -36,10 +36,12 @@ test('mint: provider mint never offers a stale memory token for the WS auth fram
     memoryToken: 'tok-stale',
     getProviderTokens: async () => ({ supabaseAccessToken: 'sb' }),
   });
-  assert.equal(calls, 2);
+  assert.equal(calls, 3, 'session check + mint + cookie round-trip');
   assert.equal(r.ok, true);
   assert.equal(r.via, 'provider-mint');
   assert.equal(r.wsAuthToken, undefined);
+  assert.deepEqual(r.providerTokens, { supabaseAccessToken: 'sb' });
+  assert.equal(r.cookieRoundTrip, false);
 });
 
 test('mint: hanging provider-token retrieval is bounded and fails fast', async () => {

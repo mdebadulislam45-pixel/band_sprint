@@ -894,6 +894,15 @@ export interface EnsureServerSessionResult {
   reason?: string;
   /** Server x-session-mint diagnostic from the last session check. */
   mintDiagnostic?: string;
+  /**
+   * Provider tokens fetched during this ensure (when any). Callers
+   * MUST be able to authenticate without the session cookie: live
+   * OPPO PWA evidence showed the minted cookie never returning on
+   * later requests, so WS auth frame / TTS retry carry these directly.
+   */
+  providerTokens?: ProviderTokens;
+  /** After a provider mint, did a cookie-only check authenticate? */
+  cookieRoundTrip?: boolean;
 }
 
 export interface EnsureServerSessionDeps {
@@ -1047,7 +1056,19 @@ async function runEnsureServerSession(
     );
     mintDiagnostic = minted.mintDiagnostic ?? mintDiagnostic;
     if (minted.state === 'yes') {
-      return { ok: true, via: 'provider-mint', ...(mintDiagnostic ? { mintDiagnostic } : {}) };
+      // Exact diagnostic: verify the minted cookie actually returns.
+      // If not, callers authenticate with providerTokens directly and
+      // the diagnostic says so instead of a generic auth failure.
+      const roundTrip = await checkSession({}, Math.min(3_000, Math.max(1, remaining())));
+      const cookieRoundTrip = roundTrip.state === 'yes';
+      if (!cookieRoundTrip) {
+        mintDiagnostic = `${mintDiagnostic || 'minted'}+cookie-not-returned`;
+      }
+      return {
+        ok: true, via: 'provider-mint', cookieRoundTrip,
+        providerTokens: tokens,
+        ...(mintDiagnostic ? { mintDiagnostic } : {}),
+      };
     }
     if (minted.state === 'network') sawNetwork = true;
   }
@@ -1069,6 +1090,7 @@ async function runEnsureServerSession(
           ok: true,
           via: 'bridge-validate',
           ...(raced.value.sessionToken ? { wsAuthToken: raced.value.sessionToken } : {}),
+          ...((tokens.firebaseIdToken || tokens.supabaseAccessToken) ? { providerTokens: tokens } : {}),
           ...(mintDiagnostic ? { mintDiagnostic } : {})
         };
       } else if (raced.value?.error) {
@@ -1090,7 +1112,11 @@ async function runEnsureServerSession(
   } else {
     reason = `Your sign-in could not be verified${diagnosticSuffix}${bridgeError ? ` Bridge: ${bridgeError}` : ''} Sign out and back in once, then try again.`;
   }
-  return { ok: false, reason, ...(mintDiagnostic ? { mintDiagnostic } : {}) };
+  return {
+    ok: false, reason,
+    ...(mintDiagnostic ? { mintDiagnostic } : {}),
+    ...((tokens.firebaseIdToken || tokens.supabaseAccessToken) ? { providerTokens: tokens } : {}),
+  };
 }
 
 /**

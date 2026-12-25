@@ -1078,6 +1078,16 @@ const WS_DEV_ORIGINS = [
 export interface LiveWsDeps {
   /** Resolve a session token to a user, or null. Reuse the HTTP auth check. */
   authenticateToken?: (token: string) => { userId: string } | null;
+  /**
+   * Resolve provider (Firebase/Supabase) tokens from the auth frame.
+   * Required because the minted session cookie may never return from
+   * an installed PWA (live OPPO evidence) — cookie-only WS auth then
+   * rejects a signed-in user. Return {error: reasonSlug} for exact
+   * diagnostics; never include token/email in the slug.
+   */
+  authenticateProviderToken?: (tokens: {
+    firebaseIdToken?: string; supabaseAccessToken?: string;
+  }) => Promise<{ userId: string } | { error: string } | null>;
   allowedOrigins?: string[];
   appUrl?: string;
   isProduction?: boolean;
@@ -1137,9 +1147,17 @@ export function extractWsHandshakeToken(headers: {
   return null;
 }
 
-/** Parse a first-message auth frame; returns the token or null if not a valid auth frame. */
-export function parseWsAuthMessage(raw: string): string | null {
-  if (raw.length > 4096) return null;
+export interface WsAuthFrame {
+  token?: string;
+  firebaseIdToken?: string;
+  supabaseAccessToken?: string;
+}
+
+/** Parse a first-message auth frame (session and/or provider tokens). */
+export function parseWsAuthFrame(raw: string): WsAuthFrame | null {
+  // Provider JWTs are ~1KB each; the old 4096 cap / 512 token cap
+  // silently dropped them.
+  if (raw.length > 16384) return null;
   let msg: any;
   try {
     msg = JSON.parse(raw);
@@ -1147,9 +1165,36 @@ export function parseWsAuthMessage(raw: string): string | null {
     return null;
   }
   if (!msg || msg.type !== 'auth') return null;
-  const token = typeof msg.token === 'string' ? msg.token : typeof msg.sessionToken === 'string' ? msg.sessionToken : '';
-  const trimmed = token.trim();
-  return trimmed && trimmed.length <= 512 ? trimmed : null;
+  const pick = (v: unknown, max: number) => {
+    const t = typeof v === 'string' ? v.trim() : '';
+    return t && t.length <= max ? t : undefined;
+  };
+  const frame: WsAuthFrame = {
+    token: pick(msg.token ?? msg.sessionToken, 2048),
+    firebaseIdToken: pick(msg.firebaseIdToken, 4096),
+    supabaseAccessToken: pick(msg.supabaseAccessToken, 4096),
+  };
+  return frame.token || frame.firebaseIdToken || frame.supabaseAccessToken ? frame : null;
+}
+
+/** Parse a first-message auth frame; returns the token or null if not a valid auth frame. */
+export function parseWsAuthMessage(raw: string): string | null {
+  return parseWsAuthFrame(raw)?.token ?? null;
+}
+
+/** Exact WS auth outcomes (reason slugs only) for /api/health. */
+export const liveWsAuthDiagnostics = {
+  handshakeAuthenticated: 0,
+  frameSessionAuthenticated: 0,
+  frameProviderAuthenticated: 0,
+  rejectedNoFrame: 0,
+  rejectedInvalid: 0,
+  lastOutcome: null as string | null,
+  lastAt: null as string | null,
+};
+function recordWsAuth(outcome: string): void {
+  liveWsAuthDiagnostics.lastOutcome = outcome;
+  liveWsAuthDiagnostics.lastAt = new Date().toISOString();
 }
 
 export interface LiveWsGateOptions {
@@ -1229,6 +1274,8 @@ interface LiveWsAuthContext {
   ip: string;
   /** Set when the handshake itself authenticated; null means first-message auth is required. */
   userId: string | null;
+  /** Diagnostics: was a session cookie/token even presented? */
+  handshakeCredential: 'cookie' | 'bearer' | 'none';
 }
 
 export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsDeps = {}) {
@@ -1281,7 +1328,19 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
 
     const handshakeToken = extractWsHandshakeToken(request.headers);
     const handshakeAuth = handshakeToken ? authenticateToken(handshakeToken) : null;
-    const context: LiveWsAuthContext = { ip, userId: handshakeAuth?.userId || null };
+    const cookieHeader = Array.isArray(request.headers.cookie)
+      ? request.headers.cookie.join('; ') : request.headers.cookie || '';
+    const context: LiveWsAuthContext = {
+      ip,
+      userId: handshakeAuth?.userId || null,
+      handshakeCredential: /(?:^|;\s*)bandsprint_session=/.test(cookieHeader)
+        ? 'cookie'
+        : request.headers.authorization ? 'bearer' : 'none',
+    };
+    if (context.userId) {
+      liveWsAuthDiagnostics.handshakeAuthenticated += 1;
+      recordWsAuth('handshake-authenticated');
+    }
     (request as any).__liveWsAuth = context;
 
     const wss = pathname === '/ws/live-voice' ? liveVoiceWss : liveTranslateWss;
@@ -1295,7 +1354,8 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     request: IncomingMessage,
     startSession: (ws: WebSocket, req: IncomingMessage) => void
   ) => {
-    const context: LiveWsAuthContext = (request as any).__liveWsAuth || { ip: 'unknown', userId: null };
+    const context: LiveWsAuthContext = (request as any).__liveWsAuth
+      || { ip: 'unknown', userId: null, handshakeCredential: 'none' };
     let userId: string | null = null;
     let released = false;
     let sessionTimer: NodeJS.Timeout | null = null;
@@ -1361,26 +1421,62 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
 
     // First-message auth: no Gemini session, no audio forwarding, until a
     // valid session token arrives as the very first frame.
-    const authTimer = setTimeout(() => {
-      clientWs.off('message', onFirstMessage);
+    const rejectAuth = (reason: string) => {
+      liveWsAuthDiagnostics.rejectedInvalid += 1;
+      recordWsAuth(`rejected:${reason}`);
       if (clientWs.readyState === clientWs.OPEN) {
-        sendWsJson(clientWs, { type: 'error', code: 'auth', message: 'Authentication required. Please sign in and try again.' });
+        sendWsJson(clientWs, {
+          type: 'error', code: 'auth', reason,
+          message: `Authentication required (${reason}; handshake credential: ${context.handshakeCredential}). Sign in once, then tap Call again.`,
+        });
         clientWs.close(WS_UNAUTHENTICATED_CLOSE_CODE, 'Authentication required');
       }
+    };
+    const authTimer = setTimeout(() => {
+      clientWs.off('message', onFirstMessage);
+      liveWsAuthDiagnostics.rejectedNoFrame += 1;
+      rejectAuth('no-auth-frame');
     }, WS_AUTH_TIMEOUT_MS);
     authTimer.unref?.();
 
     const onFirstMessage = (raw: Buffer) => {
       clearTimeout(authTimer);
       clientWs.off('message', onFirstMessage);
-      const token = parseWsAuthMessage(raw.toString());
-      const auth = token && authenticateToken ? authenticateToken(token) : null;
-      if (!auth) {
-        sendWsJson(clientWs, { type: 'error', code: 'auth', message: 'Authentication required. Please sign in and try again.' });
-        clientWs.close(WS_UNAUTHENTICATED_CLOSE_CODE, 'Authentication required');
-        return;
-      }
-      begin(auth.userId);
+      void (async () => {
+        const frame = parseWsAuthFrame(raw.toString());
+        if (!frame) { rejectAuth('invalid-auth-frame'); return; }
+        const reasons: string[] = [];
+        if (frame.token && authenticateToken) {
+          const auth = authenticateToken(frame.token);
+          if (auth) {
+            liveWsAuthDiagnostics.frameSessionAuthenticated += 1;
+            recordWsAuth('frame-session-authenticated');
+            begin(auth.userId);
+            return;
+          }
+          reasons.push('session-token-invalid');
+        }
+        if ((frame.firebaseIdToken || frame.supabaseAccessToken) && deps.authenticateProviderToken) {
+          try {
+            const auth = await deps.authenticateProviderToken({
+              firebaseIdToken: frame.firebaseIdToken,
+              supabaseAccessToken: frame.supabaseAccessToken,
+            });
+            if (auth && 'userId' in auth && auth.userId) {
+              liveWsAuthDiagnostics.frameProviderAuthenticated += 1;
+              recordWsAuth('frame-provider-authenticated');
+              begin(auth.userId);
+              return;
+            }
+            reasons.push(auth && 'error' in auth ? auth.error : 'provider-token-invalid');
+          } catch {
+            reasons.push('provider-verify-failed');
+          }
+        } else if (frame.firebaseIdToken || frame.supabaseAccessToken) {
+          reasons.push('provider-auth-not-configured');
+        }
+        rejectAuth(reasons.join('+') || 'no-credential-in-frame');
+      })();
     };
     clientWs.on('message', onFirstMessage);
   };

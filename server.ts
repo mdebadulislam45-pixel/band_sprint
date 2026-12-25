@@ -123,6 +123,7 @@ import { renderSeoShell, buildSitemapXml } from './src/server/seoShell.ts';
 import {
   registerGeminiSmartRoutes,
   attachGeminiLiveWebSockets,
+  liveWsAuthDiagnostics,
 } from './src/server/ai/geminiSmartServices.ts';
 
 function parseGeminiJsonSafe(rawText: string): any {
@@ -7734,6 +7735,7 @@ app.get('/api/health', (req, res) => {
       // Provider-token session-mint counters + last exact outcome
       // (reason slug only — never tokens/emails). See x-session-mint.
       sessionMint: { ...sessionMintDiagnostics },
+      wsAuth: { ...liveWsAuthDiagnostics },
     },
     billing: { stripeConfigured: isStripeConfigured() },
     did: { configured: isDIDConfigured() },
@@ -8033,6 +8035,28 @@ async function startServer() {
         headers: { authorization: `Bearer ${token}` }
       } as express.Request);
       return auth ? { userId: auth.user.id } : null;
+    },
+    // Provider-token auth frame: the minted session cookie may never
+    // return from an installed PWA, so the call must not depend on it.
+    authenticateProviderToken: async ({ firebaseIdToken, supabaseAccessToken }) => {
+      const rejections: string[] = [];
+      if (supabaseAccessToken) {
+        try {
+          const user = findOrCreateSupabaseUser(await verifySupabaseAccessToken(supabaseAccessToken));
+          return { userId: user.id };
+        } catch (err) {
+          rejections.push(`supabase:${classifySessionMintReason(err)}`);
+        }
+      }
+      if (firebaseIdToken) {
+        try {
+          const user = findOrCreateFirebaseUser(await verifyFirebaseIdToken(firebaseIdToken));
+          return { userId: user.id };
+        } catch (err) {
+          rejections.push(`firebase:${classifySessionMintReason(err)}`);
+        }
+      }
+      return { error: rejections.join('+') || 'provider-token-invalid' };
     },
     allowedOrigins: ALLOWED_ORIGINS,
     appUrl: process.env.APP_URL,

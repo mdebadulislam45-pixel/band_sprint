@@ -71,7 +71,7 @@ test('ensure: concurrent callers dedupe to one mint (TTS lines + Call together)'
   assert.equal(a.wsAuthToken, undefined, 'minted cookie carries WS; no stale token offered');
   assert.deepEqual(b, a);
   assert.deepEqual(c, a);
-  assert.equal(fetches, 2, 'one session check + one mint check for all callers');
+  assert.equal(fetches, 3, 'one session check + one mint check + one cookie round-trip for all callers');
 });
 
 test('ensure: provider mint sends both provider headers, never the stale Bearer', async () => {
@@ -188,6 +188,7 @@ test('provider tokens: Supabase and Firebase branches run in parallel', async ()
 test('call preflight: production ensureSession path, bridge via + diagnostic pass through', async () => {
   const r = await ensureLiveCallSession({
     ensureSession: async () => ({ ok: true, via: 'bridge-validate', wsAuthToken: 'tok-bridge' }),
+    getProviderTokens: async () => ({}),
   });
   assert.deepEqual(r, { ok: true, via: 'bridge-validate', wsAuthToken: 'tok-bridge' });
   const failed = await ensureLiveCallSession({

@@ -294,7 +294,7 @@ export interface FetchTtsOptions {
   /** Test hook: skip the 401 session-recovery retry. */
   disableAuthRecovery?: boolean;
   /** Test hook: injected session recovery (true / {ok} if server session restored). */
-  recoverSession?: () => Promise<boolean | { ok: boolean; mintDiagnostic?: string; reason?: string }>;
+  recoverSession?: () => Promise<boolean | { ok: boolean; mintDiagnostic?: string; reason?: string; providerTokens?: { firebaseIdToken?: string; supabaseAccessToken?: string } }>;
   /** Test hook: injected Bearer token provider. */
   getBearerToken?: () => string | null | Promise<string | null>;
 }
@@ -310,11 +310,11 @@ export interface FetchTtsOptions {
  * many lines mints once), then retry once. Only a 401 after failed
  * recovery is a real sign-in prompt / device-voice fallback.
  */
-async function recoverServerSession(): Promise<{ ok: boolean; mintDiagnostic?: string; reason?: string }> {
+async function recoverServerSession(): Promise<{ ok: boolean; mintDiagnostic?: string; reason?: string; providerTokens?: { firebaseIdToken?: string; supabaseAccessToken?: string } }> {
   try {
     const auth = await import('./authService');
     const res = await auth.ensureServerSessionOnce();
-    return { ok: res.ok, mintDiagnostic: res.mintDiagnostic, reason: res.reason };
+    return { ok: res.ok, mintDiagnostic: res.mintDiagnostic, reason: res.reason, providerTokens: res.providerTokens };
   } catch (err: any) {
     return { ok: false, reason: err?.message };
   }
@@ -365,7 +365,10 @@ export async function fetchTtsAudio(
     return activeController.signal;
   };
 
-  const attemptOnce = async (includeBearer = true): Promise<Response> => {
+  const attemptOnce = async (
+    includeBearer = true,
+    providerTokens?: { firebaseIdToken?: string; supabaseAccessToken?: string },
+  ): Promise<Response> => {
     const url = options.origin ? `${options.origin}/api/tts` : '/api/tts';
     const bearer = includeBearer ? await currentBearerToken(options) : null;
     return fetchImpl(url, {
@@ -373,7 +376,12 @@ export async function fetchTtsAudio(
       credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {})
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+        // Provider-token mint directly on this request: the minted
+        // session cookie may never return (OPPO PWA live evidence),
+        // so a cookie-only retry 401s again into device voice.
+        ...(providerTokens?.firebaseIdToken ? { 'x-firebase-id-token': providerTokens.firebaseIdToken } : {}),
+        ...(providerTokens?.supabaseAccessToken ? { 'x-supabase-access-token': providerTokens.supabaseAccessToken } : {}),
       },
       body: JSON.stringify({
         text: request.text,
@@ -458,8 +466,15 @@ export async function fetchTtsAudio(
         mintDiagnostic = recovery.mintDiagnostic;
       }
       if (recovered && !options.signal?.aborted) {
-        res = await attempt();
+        const providerTokens = typeof recovery !== 'boolean' ? recovery.providerTokens : undefined;
+        res = providerTokens && (providerTokens.firebaseIdToken || providerTokens.supabaseAccessToken)
+          ? await attemptOnce(false, providerTokens)
+          : await attempt();
         mintDiagnostic = res.headers.get('x-session-mint') || mintDiagnostic;
+        // Still 401 with provider headers: surface exact mint reason.
+        if (res.status === 401 && mintDiagnostic) {
+          mintDiagnostic = `${mintDiagnostic}`;
+        }
       }
     }
 
