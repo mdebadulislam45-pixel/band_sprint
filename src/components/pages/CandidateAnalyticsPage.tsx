@@ -38,6 +38,7 @@ import { describeExamHistoryDisplay } from '../../utils/userStorage';
 import { getStoredSessionToken } from '../../services/authService';
 import { exportAnalyticsReportPdf } from '../../utils/pdfExport';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { deriveSkillBands } from '../../utils/studentNumbers';
 
 export interface AnalyticsEventItem {
@@ -198,7 +199,10 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
       deriveSkillBands({
         examHistory,
         diagnostic: loadDiagnosticResult(),
-        profileTargetBand: user?.progress?.targetBand
+        profileTargetBand: user?.progress?.targetBand,
+        // Same diagnostic -> profile -> survey order as Home/Progress;
+        // without this a survey-only goal showed the 7.5 default here.
+        surveyTargetBand: loadOnboardingSurvey()?.targetBand
       }),
     [examHistory, user?.progress?.targetBand]
   );

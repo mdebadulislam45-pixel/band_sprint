@@ -88,6 +88,14 @@ export interface LiveSessionPreflight {
   ok: boolean;
   /** How the session was proven: existing cookie/token, or silent provider mint. */
   via?: 'session' | 'provider-mint';
+  /**
+   * Session token proven by this preflight, safe to send as the WS auth
+   * frame if the handshake cookie is blocked. Only set when the in-memory
+   * token itself was verified — after a provider mint a stale memory
+   * token must never be sent (the server would reject the socket on it
+   * if the cookie handshake had not already authenticated).
+   */
+  wsAuthToken?: string;
   /** Exact, user-readable failure reason when ok is false. */
   reason?: string;
 }
@@ -129,11 +137,29 @@ export async function ensureLiveCallSession(deps: {
   };
 
   const first = await check(deps.memoryToken ? { Authorization: `Bearer ${deps.memoryToken}` } : {});
-  if (first === 'yes') return { ok: true, via: 'session' };
+  if (first === 'yes') {
+    return deps.memoryToken
+      ? { ok: true, via: 'session', wsAuthToken: deps.memoryToken }
+      : { ok: true, via: 'session' };
+  }
 
   // Silent mint: a locally signed-in user must not be told to sign in again.
+  // Bounded: provider-token retrieval (SDK hydrate + refresh) can hang far
+  // longer than the fetch timeout, and the call must fail fast, not spin.
   let tokens: { firebaseIdToken?: string; supabaseAccessToken?: string } = {};
-  try { tokens = (await deps.getProviderTokens?.()) || {}; } catch { tokens = {}; }
+  let providerTimedOut = false;
+  try {
+    tokens = (await Promise.race([
+      deps.getProviderTokens?.() ?? Promise.resolve({}),
+      new Promise<never>((_, rej) => {
+        const t = setTimeout(() => rej(new Error('provider-token-timeout')), timeoutMs);
+        (t as any)?.unref?.();
+      }),
+    ])) || {};
+  } catch (err: any) {
+    providerTimedOut = err?.message === 'provider-token-timeout';
+    tokens = {};
+  }
   if (tokens.firebaseIdToken || tokens.supabaseAccessToken) {
     const minted = await check({
       ...(tokens.firebaseIdToken ? { 'x-firebase-id-token': tokens.firebaseIdToken } : {}),
@@ -145,8 +171,8 @@ export async function ensureLiveCallSession(deps: {
     }
     return { ok: false, reason: 'Your sign-in could not be verified for a live call (session mint rejected). Sign out and back in once, then tap Call.' };
   }
-  if (first === 'network') {
-    return { ok: false, reason: 'Could not reach the server to verify your sign-in (network error). Check your connection and tap Call again.' };
+  if (first === 'network' || providerTimedOut) {
+    return { ok: false, reason: 'Could not verify your sign-in in time (network error or sign-in check timed out). Check your connection and tap Call again.' };
   }
   return { ok: false, reason: 'You are not signed in on this device, so the live call cannot start. Sign in once, then tap Call.' };
 }

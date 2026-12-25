@@ -16,7 +16,16 @@ import { loadVocabProgress } from '../../utils/vocabProgressStore';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { soundManager } from '../../utils/audioEffects';
 import { getStreakState } from '../../services/streakService';
-import { deriveActivitySummary } from '../../utils/studentNumbers';
+import {
+  deriveActivitySummary,
+  deriveVaultCounts,
+  deriveVocabMastered,
+  isSampleMistake,
+  resolveTargetBand
+} from '../../utils/studentNumbers';
+import { loadDailySprintProgress } from '../../utils/dailySprintProgressStore';
+import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 
 interface DataBackupAndSyncCardProps {
   onShowToast: (msg: string) => void;
@@ -35,9 +44,20 @@ function escapeCsvCell(value: unknown): string {
 
 export function buildProgressCsvReport(): string {
   const user = getCurrentUser();
-  const mistakes = getMistakes();
+  // Seeded samples are not the learner's mistakes: never exported or
+  // counted as theirs (same scope as every vault count in the UI).
+  const mistakes = getMistakes().filter((m) => !isSampleMistake(m));
   const spelling = loadSpellingProgress();
   const vocab = loadVocabProgress();
+  const vocabMastered = deriveVocabMastered(
+    vocab.masteredVocabIds,
+    loadDailySprintProgress().masteredVocabIds
+  );
+  const target = resolveTargetBand({
+    diagnostic: loadDiagnosticResult()?.targetBand,
+    profile: user?.progress?.targetBand,
+    survey: loadOnboardingSurvey()?.targetBand
+  });
   const examHistory = Array.isArray(user?.progress?.examHistory)
     ? user.progress.examHistory
     : [];
@@ -48,8 +68,8 @@ export function buildProgressCsvReport(): string {
       'Summary',
       new Date().toISOString().slice(0, 10),
       'Account Overview',
-      `Target Band ${user?.progress?.targetBand ?? 7.5}`,
-      `Streak: ${deriveActivitySummary({ streakState: getStreakState(), examHistory }).streakDays}d | Spelling Mastered: ${spelling.masteredWords.length} | Vocab Mastered: ${vocab.masteredVocabIds.length} | Mistakes Logged: ${mistakes.length}`,
+      target.isDefault ? 'Target Band not set' : `Target Band ${target.band.toFixed(1)}`,
+      `Streak: ${deriveActivitySummary({ streakState: getStreakState(), examHistory }).streakDays}d | Spelling Mastered: ${spelling.masteredWords.length} | Vocab Mastered: ${vocabMastered.total} (deck + Daily Sprint) | Mistakes Logged: ${mistakes.length}`,
     ],
   ];
 
@@ -121,9 +141,12 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
         signal: AbortSignal.timeout(8_000)
       }).catch((): null => null);
       const user = getCurrentUser();
-      const mistakes = getMistakes();
+      const vault = deriveVaultCounts(getMistakes());
       const spelling = loadSpellingProgress();
-      const vocab = loadVocabProgress();
+      const vocabMastered = deriveVocabMastered(
+        loadVocabProgress().masteredVocabIds,
+        loadDailySprintProgress().masteredVocabIds
+      );
 
       // Real check only: ask Firebase sync to read this account's cloud
       // profile from the server. No fake push, no success claim unless
@@ -140,7 +163,7 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
 
       setSyncState(cloud.status === 'ok' ? 'ok' : 'offline');
       setSyncSummary(
-        `${cloud.detail} ${serverNote} Local records on this device: ${mistakes.length} vault items, ${spelling.masteredWords.length} mastered spellings, ${vocab.masteredVocabIds.length} vocab words.`
+        `${cloud.detail} ${serverNote} Local records on this device: ${vault.total} vault items (${vault.due} due now), ${spelling.masteredWords.length} mastered spellings, ${vocabMastered.total} vocab words mastered (deck + Daily Sprint).`
       );
       if (cloud.status === 'ok') {
         soundManager.playSuccess();

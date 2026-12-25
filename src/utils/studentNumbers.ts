@@ -178,13 +178,28 @@ export function deriveSkillBands(params: {
 }): DerivedSkillBands {
   const examHistory = params.examHistory ?? [];
   const diagnostic = params.diagnostic ?? null;
-  const resolvedTarget =
-    params.targetBand ?? diagnostic?.targetBand ?? params.profileTargetBand ?? params.surveyTargetBand;
+  // First POSITIVE target wins (explicit override, then diagnostic ->
+  // profile -> survey — the same order Home/Progress/Profile/drawer use
+  // via resolveTargetBand). A stored 0 means "no target set": passing it
+  // through used to clamp the predictor target to Band 4.0 while Home
+  // (which skipped 0 with ||) showed the survey/default goal.
+  const targetCandidates: Array<[number | null | undefined, DerivedSkillBands['targetSource']]> = [
+    [params.targetBand, 'profile'],
+    [diagnostic?.targetBand, 'diagnostic'],
+    [params.profileTargetBand, 'profile'],
+    [params.surveyTargetBand, 'survey']
+  ];
+  const resolved = targetCandidates.find(
+    ([v]) => typeof v === 'number' && Number.isFinite(v) && v > 0
+  );
+  const resolvedTarget = resolved?.[0];
   const predictor = computeDashboardScorePredictor({
     examHistory,
     diagnostic,
     targetBand: resolvedTarget,
-    mistakes: params.mistakes ?? []
+    // Seeded sample mistakes are not the learner's errors; they must not
+    // inflate the predictor's per-skill weakness counts.
+    mistakes: (params.mistakes ?? []).filter((m) => m && !isSampleMistake(m))
   });
   const agg = aggregateExamHistory(examHistory);
   const normDiagnostic = normalizeCompletedDiagnosticScores(diagnostic);
@@ -220,8 +235,8 @@ export function deriveSkillBands(params: {
       evaluatedSkillCount: agg.evaluatedAnySkillCount
     },
     targetBand: predictor.targetBand,
-    targetIsDefault: resolvedTarget === undefined || resolvedTarget === null,
-    targetSource: params.targetBand != null ? 'profile' : diagnostic?.targetBand != null ? 'diagnostic' : params.profileTargetBand != null ? 'profile' : params.surveyTargetBand != null ? 'survey' : 'default'
+    targetIsDefault: resolved === undefined,
+    targetSource: resolved?.[1] ?? 'default'
   };
 }
 

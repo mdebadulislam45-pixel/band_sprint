@@ -15,6 +15,7 @@ import {
   buildTtsCacheKey,
   fetchTtsAudio,
   isTtsAuthRequiredError,
+  isLocallySignedInForStudio,
   isTtsCacheEntryFresh,
   promptSignInForTts,
   type TtsSynthesisRequest
@@ -338,7 +339,16 @@ export class MultiSpeakerAudioPlayer {
   private runGen = 0;
   private pauseTimer: number | null = null;
   private audioEl: HTMLAudioElement | null = null;
-  private currentRate = 0.95;
+  /** True 1.0x by default; slower/faster is an explicit user choice. */
+  private currentRate = 1;
+  // Pause state: holds the studio element, device voice, between-turn
+  // timers and in-flight turn loads until resume() — pause must actually
+  // pause every transport, not just stop advancing the UI.
+  private paused = false;
+  private pauseWaiters: Array<() => void> = [];
+  private pendingStep: (() => void) | null = null;
+  private turnAudioActive = false;
+  private authBlockedPrefetches = 0;
   private fetchAborts = new Set<AbortController>();
   private turnBlobCache = new Map<
     string,
@@ -404,9 +414,76 @@ export class MultiSpeakerAudioPlayer {
    * releases its arbiter lease. Speech synthesis is cancelled only
    * when this player owned playback.
    */
+  public get isPaused(): boolean {
+    return this.paused;
+  }
+
+  /**
+   * Pause whatever is sounding/loading right now: studio element,
+   * device voice, the between-turn gap, or a turn still synthesizing
+   * (held before it starts). Resume continues the same turn.
+   */
+  public pause(): void {
+    if (this.cancelled || this.paused) return;
+    this.paused = true;
+    if (this.pauseTimer !== null && typeof window !== 'undefined') {
+      // Between turns: keep pendingStep, drop only its timer.
+      window.clearTimeout(this.pauseTimer);
+      this.pauseTimer = null;
+    }
+    if (this.audioEl && !this.audioEl.paused) {
+      try { this.audioEl.pause(); } catch {}
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.pause(); } catch {}
+    }
+  }
+
+  public resume(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    const waiters = this.pauseWaiters;
+    this.pauseWaiters = [];
+    waiters.forEach((w) => w());
+    // Always unpause synthesis first: a new utterance queued while the
+    // synthesizer is paused would stay silent (pendingStep path).
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.resume(); } catch {}
+    }
+    if (this.pendingStep) {
+      const step = this.pendingStep;
+      this.pendingStep = null;
+      step();
+      return;
+    }
+    // Only replay the element when the current turn's audio is loaded
+    // in it — never resurrect the previous turn after a load-pause.
+    if (
+      this.turnAudioActive &&
+      this.audioEl &&
+      this.audioEl.paused &&
+      !this.audioEl.ended &&
+      this.audioEl.src
+    ) {
+      try { void this.audioEl.play()?.catch?.(() => {}); } catch {}
+    }
+  }
+
+  private async waitWhilePaused(myGen: number): Promise<void> {
+    while (this.paused && !this.cancelled && this.runGen === myGen) {
+      await new Promise<void>((resolve) => this.pauseWaiters.push(resolve));
+    }
+  }
+
   public stop(): void {
     const hadLease = Boolean(this.lease);
     this.cancelled = true;
+    this.paused = false;
+    this.pendingStep = null;
+    this.turnAudioActive = false;
+    const waiters = this.pauseWaiters;
+    this.pauseWaiters = [];
+    waiters.forEach((w) => w());
     this.runGen += 1;
     this.fetchAborts.forEach((ctrl) => {
       try {
@@ -486,8 +563,16 @@ export class MultiSpeakerAudioPlayer {
   }
 
   private prefetchTurnBlob(request: TtsSynthesisRequest): Promise<string | null> {
-    if (typeof URL === 'undefined' || this.authRequired) {
+    if (typeof URL === 'undefined') {
       return Promise.resolve(null);
+    }
+    if (this.authRequired) {
+      // Do not latch device voice for the whole part: the session may
+      // mint/recover mid-playback, so retry studio every few turns.
+      this.authBlockedPrefetches += 1;
+      if (this.authBlockedPrefetches <= 6) return Promise.resolve(null);
+      this.authRequired = false;
+      this.authBlockedPrefetches = 0;
     }
     const cacheKey = buildTtsCacheKey(request);
     const cached = this.getCachedTurnBlob(cacheKey);
@@ -527,6 +612,9 @@ export class MultiSpeakerAudioPlayer {
       .catch((err): null => {
         if (isTtsAuthRequiredError(err)) {
           this.authRequired = true;
+          this.authBlockedPrefetches = 0;
+          // No false banner: promptSignInForTts itself stays silent for
+          // a locally signed-in profile (silent mint owns recovery).
           promptSignInForTts('exam');
         }
         return null;
@@ -553,7 +641,7 @@ export class MultiSpeakerAudioPlayer {
     onError?: (message: string) => void;
     onComplete?: () => void;
   }): void {
-    const { turns, accent = 'en-GB', baseRate = 0.95 } = params;
+    const { turns, accent = 'en-GB', baseRate = 1 } = params;
     const startIdx = Math.max(0, Math.min(params.startIndex ?? 0, turns.length - 1));
     if (turns.length === 0) {
       params.onComplete?.();
@@ -574,6 +662,8 @@ export class MultiSpeakerAudioPlayer {
     }
     this.lease = lease;
     this.authRequired = false;
+    this.authBlockedPrefetches = 0;
+    this.paused = false;
     this.unlock();
     this.cancelled = false;
     this.currentRate = Math.max(0.65, Math.min(1.5, baseRate));
@@ -652,11 +742,13 @@ export class MultiSpeakerAudioPlayer {
         : prevTurn?.speaker && nextTurn?.speaker && prevTurn.speaker !== nextTurn.speaker
         ? 440
         : 240;
+      this.pendingStep = () => { void playStep(nextIdx); };
+      if (this.paused) return; // resume() runs pendingStep
       this.pauseTimer = window.setTimeout(() => {
         this.pauseTimer = null;
-        if (!isStale()) {
-          void playStep(nextIdx);
-        }
+        const step = this.pendingStep;
+        this.pendingStep = null;
+        if (!isStale()) step?.();
       }, pauseMs);
     };
 
@@ -683,12 +775,17 @@ export class MultiSpeakerAudioPlayer {
       opts.onProviderChange?.('loading');
       const resolvedSrc = await this.prefetchTurnBlob(request);
       if (isStale()) return;
+      // Paused while this turn synthesized: hold it, do not start sound.
+      await this.waitWhilePaused(opts.myGen);
+      if (isStale()) return;
       if (!resolvedSrc) {
         // 401 (prompt surfaced, no retry) or synthesis failure:
         // labelled device voice for this turn.
         opts.onVoiceLabel?.(
           this.authRequired
-            ? 'Studio voices need a signed-in session — using your device voice for now.'
+            ? isLocallySignedInForStudio()
+              ? 'Studio voice reconnecting — using your device voice for now.'
+              : 'Studio voices need a signed-in session — using your device voice for now.'
             : formatAudioVoiceLabel({
                 isConfirmed: true,
                 actualVoice: 'browser-speech-synthesis',
@@ -732,6 +829,7 @@ export class MultiSpeakerAudioPlayer {
         const finish = () => {
           if (settled) return;
           settled = true;
+          this.turnAudioActive = false;
           clearStartupTimer();
           audio.onended = null;
           audio.onerror = null;
@@ -743,12 +841,16 @@ export class MultiSpeakerAudioPlayer {
 
         const fallbackToBrowserForTurn = () => {
           if (settled || fellBack) return;
+          // Pausing the element can reject its play() promise; that is
+          // not a playback failure — resume() restarts this same turn.
+          if (this.paused) return;
           clearStartupTimer();
           if (isStale()) {
             finish();
             return;
           }
           fellBack = true;
+          this.turnAudioActive = false;
           opts.onVoiceLabel?.(
             formatAudioVoiceLabel({
               isConfirmed: true,
@@ -832,6 +934,16 @@ export class MultiSpeakerAudioPlayer {
         if (typeof window !== 'undefined') {
           startupTimer = window.setTimeout(() => {
             startupTimer = null;
+            if (this.paused && !isStale() && !settled && !fellBack) {
+              // Paused during load is not a load failure.
+              startupTimer = window.setTimeout(() => {
+                startupTimer = null;
+                if (!isStale() && !settled && !fellBack && !this.paused) {
+                  fallbackToBrowserForTurn();
+                }
+              }, 15000);
+              return;
+            }
             if (!isStale() && !settled && !fellBack) {
               fallbackToBrowserForTurn();
             }
@@ -841,6 +953,7 @@ export class MultiSpeakerAudioPlayer {
         try {
           audio.muted = false;
           audio.volume = 1;
+          this.turnAudioActive = true;
           audio.src = resolvedSrc;
           audio.playbackRate = this.currentRate;
           const playPromise = audio.play();
@@ -984,9 +1097,13 @@ export class MultiSpeakerAudioPlayer {
             return;
           }
           const pauseMs = Math.round(360 / Math.max(0.75, baseRate));
+          this.pendingStep = () => speakStep(idx + 1);
+          if (this.paused) return; // resume() runs pendingStep
           this.pauseTimer = window.setTimeout(() => {
             this.pauseTimer = null;
-            speakStep(idx + 1);
+            const step = this.pendingStep;
+            this.pendingStep = null;
+            step?.();
           }, pauseMs);
         },
         () => {

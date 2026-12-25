@@ -38,7 +38,11 @@ import type { PaperEdition, PaperSkill } from '../../data/practicePapers10to21';
 import { loadLastPaperSelection } from '../../utils/smartTestProgress';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 import { TestPaperLibrary } from '../practice/TestPaperLibrary';
-import { LIBRARY_SKILLS, resumeTargetFromSession } from '../../lib/testPaperLibrary';
+import {
+  LIBRARY_SKILLS,
+  resumeDeadlineFromSession,
+  resumeTargetFromSession,
+} from '../../lib/testPaperLibrary';
 import { CD_EXAM_SESSION_STORAGE_BASE_KEY } from '../../lib/cdExamSession';
 import { getUserScopedKey } from '../../utils/userStorage';
 
@@ -132,6 +136,19 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
   const { overlayClassName } = useFullScreenSection(
     Boolean(activeExamSession || activePublicDrill || selectedLibraryPaper)
   );
+
+  // Hide Barnaby + app header the moment a CD exam session starts —
+  // not only once the lazy exam chunk mounts and signals itself, which
+  // left companion/header chrome over the loading exam room.
+  useEffect(() => {
+    if (!activeExamSession) return;
+    (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = true;
+    window.dispatchEvent(new Event('barnaby-float-hide'));
+    return () => {
+      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__ = false;
+      window.dispatchEvent(new Event('barnaby-float-show'));
+    };
+  }, [activeExamSession]);
 
   useEffect(() => {
     let mounted = true;
@@ -516,9 +533,13 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
         defaultTrack="Academic"
         resume={(() => {
           try {
-            return resumeTargetFromSession(
-              localStorage.getItem(getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY))
+            const raw = localStorage.getItem(
+              getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY)
             );
+            const target = resumeTargetFromSession(raw);
+            if (!target) return null;
+            const deadline = resumeDeadlineFromSession(raw);
+            return { ...target, deadlineAt: deadline?.deadlineAt ?? null };
           } catch { return null; }
         })()}
         onSelectPaper={handleSelectPaper}

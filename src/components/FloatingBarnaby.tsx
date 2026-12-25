@@ -41,6 +41,7 @@ import {
   resolveBarnabyCssAnimationClass,
   saveBubbleCollapsedPreference,
   saveExpandedSessionPreference,
+  shouldWakeOnInteraction,
   type AutonomousPhase,
   type BarnabyIdleMicroAction,
   type BarnabyNaturalMotion,
@@ -564,6 +565,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const toggleMinimized = useCallback((nextVal: boolean) => {
     setIsMinimized(nextVal);
     if (nextVal) {
+      // Docking must never strand Barnaby asleep in the badge: the
+      // autonomous/idle loops pause while docked, so clear every sleep
+      // flag here. Focus Mode sleep is derived separately and stays.
+      setIsDeepSleeping(false);
+      setIsSessionBored(false);
+      setAutonomousPhase((prev) =>
+        prev === 'bored' || prev === 'sleeping' ? 'settling' : prev
+      );
       setStopCueSignal((n) => n + 1);
     }
     // Per-session only: expanded is never persisted across sessions.
@@ -749,6 +758,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   const handleRootPointerDown = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
+      registerActivity();
       const target = e.target as HTMLElement | null;
       if (
         !target?.closest('[data-no-drag="true"]') &&
@@ -771,7 +781,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       }
       handlers.onPointerDown(e);
     },
-    [handlers]
+    [handlers, registerActivity]
   );
 
   resetToCornerRef.current = resetToSafeCorner;
@@ -787,10 +797,21 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   // Hovering wakes Barnaby gently
   const handleHoverWake = useCallback(() => {
     setIsHoveredOnBarnaby(true);
-    if (autonomousPhase === 'bored') {
+    if (
+      shouldWakeOnInteraction(
+        { autonomousPhase, isDeepSleeping, isSessionBored },
+        isFocusModeActive
+      )
+    ) {
       registerActivity();
     }
-  }, [autonomousPhase, registerActivity]);
+  }, [
+    autonomousPhase,
+    isDeepSleeping,
+    isSessionBored,
+    isFocusModeActive,
+    registerActivity,
+  ]);
 
   const handleHoverLeave = useCallback(() => {
     setIsHoveredOnBarnaby(false);
@@ -800,8 +821,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const handlePettingPointerMove = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       if (isDragging || petCooldownRef.current) return;
-      if (autonomousPhase === 'bored') registerActivity();
-      if (isDeepSleeping || autonomousPhase === 'sleeping') return;
+      if (
+        shouldWakeOnInteraction(
+          { autonomousPhase, isDeepSleeping, isSessionBored },
+          isFocusModeActive
+        )
+      ) {
+        registerActivity();
+      }
+      if (isFocusModeActive && (isDeepSleeping || autonomousPhase === 'sleeping')) return;
 
       const now = performance.now();
       const currentX = e.clientX;
@@ -852,6 +880,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     [
       autonomousPhase,
       isDeepSleeping,
+      isSessionBored,
+      isFocusModeActive,
       isDragging,
       registerActivity,
       showMicroBubble,
@@ -917,6 +947,10 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     setIdleMicroAction('rest');
     roamTargetRef.current = null;
   }, [isFocusMode, isFocusModeActive]);
+
+  useEffect(() => {
+    setGlobalExamActive(isGlobalExamRunning());
+  }, [normalizedPath]);
 
   useEffect(() => {
     const onHide = () => setGlobalExamActive(true);
@@ -1593,9 +1627,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     return () => window.clearInterval(timer);
   }, [isMinimized, isDrawerOpen, isQuickMenuOpen, isDragging, toggleMinimized]);
 
-  // Threshold-based Inactivity & Active Typing Posture Monitor
+  // Threshold-based Inactivity & Active Typing Posture Monitor.
+  // Wake listeners run even while docked (a docked sleeping badge must
+  // wake on interaction); only sleep *entry* is expanded-only, below.
   useEffect(() => {
-    if (typeof window === 'undefined' || isFocusModeActive || isMinimized) return;
+    if (typeof window === 'undefined' || isFocusModeActive) return;
 
     const onWindowActivity = () => {
       lastInteractionTsRef.current = Date.now();
@@ -1609,10 +1645,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         window.clearTimeout(encouragementHideTimerRef.current);
         encouragementHideTimerRef.current = null;
       }
-      setIsDeepSleeping((prev) => {
-        if (prev) setAutonomousPhase('settling');
-        return false;
-      });
+      setIsDeepSleeping(false);
+      setAutonomousPhase((prev) =>
+        prev === 'bored' || prev === 'sleeping' ? 'settling' : prev
+      );
+    };
+
+    const onVisibilityReturn = () => {
+      if (!document.hidden) onWindowActivity();
     };
 
     const onLearnerKeyDown = (e: KeyboardEvent) => {
@@ -1640,11 +1680,15 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     window.addEventListener('keydown', onLearnerKeyDown, { passive: true });
     window.addEventListener('touchstart', onWindowActivity, { passive: true });
     window.addEventListener('scroll', onWindowActivity, { passive: true });
+    window.addEventListener('wheel', onWindowActivity, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityReturn);
 
     const idleCheckTimer = window.setInterval(() => {
       const now = Date.now();
       const idleMs = now - lastInteractionTsRef.current;
 
+      // Sleep entry / encouragement are expanded-only; docked Barnaby
+      // stays awake in the badge (wake listeners above still run).
       if (isDragging || isDrawerOpen || isMinimized || isCelebrating || isEnergetic) return;
 
       // 5+ minutes of user inactivity -> wake Barnaby into 'encouraging' cheer mood!
@@ -1700,6 +1744,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       window.removeEventListener('keydown', onLearnerKeyDown);
       window.removeEventListener('touchstart', onWindowActivity);
       window.removeEventListener('scroll', onWindowActivity);
+      window.removeEventListener('wheel', onWindowActivity);
+      document.removeEventListener('visibilitychange', onVisibilityReturn);
       window.clearInterval(idleCheckTimer);
       if (writingIdleWakeTimerRef.current !== null) {
         window.clearTimeout(writingIdleWakeTimerRef.current);
@@ -1718,6 +1764,25 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
 
   // Smooth, Flicker-Free Autonomous Free-Roaming & Immediate Obstacle Evasion Loop
   useEffect(() => {
+    if (autonomousPhase === 'sleeping') {
+      if (typeof window === 'undefined') return;
+      if (isMinimized || isFocusModeActive) {
+        // Docked/focus sleep is derived separately; never strand the
+        // autonomous phase in 'sleeping' where no loop can clear it.
+        setAutonomousPhase('settling');
+        return;
+      }
+      phaseTimerRef.current = window.setTimeout(() => {
+        phaseTimerRef.current = null;
+        setAutonomousPhase('settling');
+      }, SLEEP_PHASE_DURATION_MS);
+      return () => {
+        if (phaseTimerRef.current !== null) {
+          window.clearTimeout(phaseTimerRef.current);
+          phaseTimerRef.current = null;
+        }
+      };
+    }
     const isActiveMovementPhase =
       autonomousPhase === 'walking_out' || autonomousPhase === 'walking_back';
     const isEvadingActive = isEvadingRef.current && isActiveMovementPhase;
@@ -1789,19 +1854,6 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         phaseTimerRef.current = null;
         setAutonomousPhase('sleeping');
       }, BORED_PHASE_DURATION_MS);
-      return () => {
-        if (phaseTimerRef.current !== null) {
-          window.clearTimeout(phaseTimerRef.current);
-          phaseTimerRef.current = null;
-        }
-      };
-    }
-
-    if (autonomousPhase === 'sleeping') {
-      phaseTimerRef.current = window.setTimeout(() => {
-        phaseTimerRef.current = null;
-        setAutonomousPhase('settling');
-      }, SLEEP_PHASE_DURATION_MS);
       return () => {
         if (phaseTimerRef.current !== null) {
           window.clearTimeout(phaseTimerRef.current);
@@ -2546,12 +2598,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     };
   }, [canRunOrganicNaturalMotion]);
 
-  const isCdExamRoute =
-    normalizedPath.endsWith('/exam') ||
-    normalizedPath.includes('/exam/') ||
-    normalizedPath === '/practice/reading/exam' ||
-    normalizedPath === '/practice/listening/exam' ||
-    normalizedPath === '/practice/speaking/exam';
+  const isCdExamRoute = isCdExamPath(normalizedPath);
 
   const showCollapsedCrest = isFocusModeActive || isMinimized || visibility === 'minimal_badge';
   // Corner-anchored: the drawer (z-[45]) simply covers Barnaby (z-30);
@@ -2891,6 +2938,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
             />
             <BarnabyDockedBadge
               onHide={dismissForSession}
+              onHoverWake={handleHoverWake}
               isFocusMode={isFocusMode}
               isFocusModeActive={isFocusModeActive}
               mode={mode}

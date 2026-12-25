@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Headphones, BookOpen, PenTool, Mic, Play, RotateCcw,
   CheckCircle2, LifeBuoy, ShieldCheck, FileText,
@@ -6,7 +6,8 @@ import {
 import { MOCK_EXAM_SETS } from '../../data/mockExams';
 import type { ExamHistoryRecord } from '../../types';
 import {
-  buildTestPaperCards, filterCardsByTrack, LIBRARY_SKILLS,
+  buildTestPaperCards, filterCardsByTrack, formatResumeTimer, LIBRARY_SKILLS,
+  resumeRemainingSec,
   type LibraryMode, type LibrarySkill, type LibraryTrack,
 } from '../../lib/testPaperLibrary';
 
@@ -16,7 +17,13 @@ interface Props {
   history: ExamHistoryRecord[];
   selectedSetId: string;
   defaultTrack: LibraryTrack;
-  resume: { setId: string | null; stage: LibrarySkill; standaloneSkill: boolean } | null;
+  resume: {
+    setId: string | null;
+    stage: LibrarySkill;
+    standaloneSkill: boolean;
+    /** Persisted absolute stage deadline (epoch ms); banner ticks from it. */
+    deadlineAt?: number | null;
+  } | null;
   onSelectPaper: (setId: string) => void;
   /** Strict CD exam: full mock or single skill, exact paper chosen. */
   onStartExam: (mode: 'full_mock' | LibrarySkill, setId: string) => void;
@@ -41,6 +48,20 @@ export const TestPaperLibrary: React.FC<Props> = ({
     [history, track]
   );
   const total = MOCK_EXAM_SETS.length;
+
+  // Resume banner clock: derived from the persisted absolute deadline
+  // on every tick, so it shows the real remaining time even though the
+  // CD clock kept running while the candidate was away.
+  const resumeDeadlineAt = resume?.deadlineAt ?? null;
+  const [resumeNow, setResumeNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!resumeDeadlineAt) return;
+    setResumeNow(Date.now());
+    const timer = window.setInterval(() => setResumeNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [resumeDeadlineAt]);
+  const resumeRemaining =
+    resumeDeadlineAt !== null ? resumeRemainingSec(resumeDeadlineAt, resumeNow) : null;
 
   return (
     <section data-testid="test-paper-library" className="space-y-4" aria-label="Test paper library">
@@ -87,7 +108,22 @@ export const TestPaperLibrary: React.FC<Props> = ({
           className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#F4A62A] hover:bg-[#E0951B] text-[#0E1F1E] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
-          Resume your in-progress CD exam ({resume.stage}) — timer kept running honestly
+          <span>
+            Resume your in-progress CD exam ({resume.stage})
+            {resumeRemaining !== null ? (
+              <>
+                {' — '}
+                <span data-testid="library-resume-timer" className="font-mono tabular-nums">
+                  {resumeRemaining > 0
+                    ? `${formatResumeTimer(resumeRemaining)} left`
+                    : 'stage time expired'}
+                </span>
+                {' (timer kept running)'}
+              </>
+            ) : (
+              ' — timer kept running honestly'
+            )}
+          </span>
         </button>
       )}
 

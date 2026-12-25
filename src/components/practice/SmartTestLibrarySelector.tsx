@@ -18,6 +18,7 @@ import {
   PaperEdition,
   PaperSkill,
   PRACTICE_10_21_NOTICE,
+  PRACTICE_LIBRARY_COUNTS,
   PRACTICE_VOLUME_LIST,
   PRACTICE_UNIQUE_QUESTION_COUNTS,
 } from '../../data/practicePapers10to21';
@@ -218,7 +219,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
             Choose Your {skill === 'listening' ? 'Listening' : 'Reading'} Test Paper
           </h2>
           <p className="text-xs text-[#566664] dark:text-slate-400">
-            {totalCompletedForSkill}/48 {selectedEdition} practice sets completed · sets share one bank of{' '}
+            {totalCompletedForSkill}/{PRACTICE_LIBRARY_COUNTS.combinationsPerEdition} {selectedEdition} practice-set combinations completed · sets share one bank of{' '}
             {skill === 'listening'
               ? PRACTICE_UNIQUE_QUESTION_COUNTS.listening
               : selectedEdition === 'General Training'

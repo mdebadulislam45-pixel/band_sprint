@@ -33,6 +33,8 @@ export interface BarnabyDockedBadgeProps {
   hasPerformanceFlair: boolean;
   onActivate: () => void;
   onHide?: () => void;
+  /** Hover/focus wakes a resting Barnaby (Focus Mode excluded upstream). */
+  onHoverWake?: () => void;
   /** Live state forwarded from FloatingBarnaby so the dock stays alive. */
   behavior?: BarnabyFelineBehavior;
   animationState?: BarnabyAnimationState;
@@ -55,6 +57,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
   hasPerformanceFlair,
   onActivate,
   onHide,
+  onHoverWake,
   behavior = 'idle',
   animationState = 'idle',
   moodState = 'neutral',
@@ -191,6 +194,8 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
         type="button"
         data-testid="floating-barnaby-crest-badge"
         onClick={handleActivate}
+        onPointerEnter={onHoverWake}
+        onFocus={onHoverWake}
         aria-label={
           isFocusMode
             ? 'Exit Focus Mode and wake Barnaby'

@@ -1,0 +1,80 @@
+/**
+ * Listening practice captions + speed labelling (pure, unit-tested).
+ *
+ * Pre-rendered section MP3s carry no per-line timing, so live captions for
+ * file playback are synced by progress: each dialogue line owns a slice of
+ * the total duration weighted by its spoken length (words + pause). That
+ * keeps the caption — and its speaker label — moving with the audio
+ * instead of freezing on line 1 for the whole part. Live dialogue TTS
+ * playback does not need this: it reports each line start exactly.
+ */
+
+export interface CaptionLine {
+  speaker?: string;
+  speakerName?: string;
+  text: string;
+  pauseAfterMs?: number;
+}
+
+/** Practice listening starts at true 1.0x; slower/faster is a user choice. */
+export const DEFAULT_LISTENING_SPEED = 1.0;
+export const LISTENING_PRACTICE_SPEEDS = [0.75, 1.0, 1.25] as const;
+
+/** Honest speed label: 1 -> "1.0×" (never a bare "1×" hiding the rate). */
+export function formatSpeedLabel(speed: number): string {
+  const safe = Number.isFinite(speed) && speed > 0 ? speed : DEFAULT_LISTENING_SPEED;
+  return `${safe.toFixed(2).replace(/0$/, '')}×`;
+}
+
+function lineWeight(line: CaptionLine): number {
+  const words = String(line.text || '').trim().split(/\s+/).filter(Boolean).length;
+  // ~2.5 words/sec at 1.0x plus the scripted pause; only ratios matter.
+  return Math.max(1, words) / 2.5 + Math.max(0, line.pauseAfterMs || 0) / 1000;
+}
+
+/**
+ * Caption line index at a playback position. Monotonic in currentTime,
+ * clamped to [0, lines.length - 1]; -1 when there is nothing to show.
+ * Unknown duration (0/NaN) falls back to the weighted estimate so the
+ * caption still advances instead of sticking on the first speaker.
+ */
+export function captionIndexAtProgress(
+  lines: CaptionLine[],
+  currentTimeSec: number,
+  durationSec: number
+): number {
+  if (!lines.length) return -1;
+  const weights = lines.map(lineWeight);
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  const duration = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : totalWeight;
+  const t = Math.min(Math.max(0, Number.isFinite(currentTimeSec) ? currentTimeSec : 0), duration);
+  const target = (t / duration) * totalWeight;
+  let acc = 0;
+  for (let i = 0; i < weights.length; i++) {
+    acc += weights[i];
+    if (target < acc) return i;
+  }
+  return lines.length - 1;
+}
+
+/** Speaker label for a caption line; never invents a name. */
+export function captionSpeakerLabel(line: CaptionLine | null | undefined): string {
+  return String(line?.speaker || line?.speakerName || '').trim() || 'Speaker';
+}
+
+/**
+ * Transient auth/fallback voice labels describe one failed attempt, not
+ * the part: they must never be persisted as the part's voice label, or a
+ * signed-in student keeps seeing a false "need a signed-in session"
+ * banner after studio audio has recovered.
+ */
+export function isTransientVoiceLabel(label: string | null | undefined): boolean {
+  if (!label) return true;
+  const l = label.toLowerCase();
+  return (
+    l.includes('signed-in session') ||
+    l.includes('reconnecting') ||
+    l.includes('unconfirmed') ||
+    l.includes('fallback')
+  );
+}

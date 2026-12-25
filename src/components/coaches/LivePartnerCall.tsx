@@ -46,6 +46,7 @@ export const LivePartnerCall: React.FC<{
   const generationRef = useRef(0);
   const mutedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const startingRef = useRef(false);
   const watchdogRef = useRef<number | null>(null);
   const heardPartnerRef = useRef(false);
   const phaseRef = useRef<PartnerTurnPhase>('partner-asking');
@@ -62,6 +63,7 @@ export const LivePartnerCall: React.FC<{
   useEffect(() => () => { void endCall(); }, []);
 
   const endCall = async () => {
+    startingRef.current = false;
     generationRef.current += 1;
     if (watchdogRef.current) { window.clearInterval(watchdogRef.current); watchdogRef.current = null; }
     setPartnerSpeaking(false); setMicLevel(0);
@@ -77,7 +79,10 @@ export const LivePartnerCall: React.FC<{
   };
 
   const startCall = async () => {
-    if (status === 'connecting' || status === 'live') return;
+    // Ref guard, not just status state: a double-tap before re-render
+    // must not mint twice / open two sockets.
+    if (startingRef.current || status === 'connecting' || status === 'live' || status === 'greeting') return;
+    startingRef.current = true;
     const generation = ++generationRef.current;
     setError(null); setVoiceNote(null); setStatus('connecting'); setSeconds(0);
     heardPartnerRef.current = false; setPhaseBoth('partner-asking');
@@ -105,8 +110,10 @@ export const LivePartnerCall: React.FC<{
       let rejectReady: ((e: Error) => void) | null = null;
       const ready = new Promise<void>((res, rej) => { resolveReady = res; rejectReady = rej; });
       ws.onopen = () => {
-        const token = getStoredSessionToken();
-        if (token) ws.send(JSON.stringify({ type: 'auth', token }));
+        // Only the token this preflight proved. After a silent provider
+        // mint the cookie handshake authenticates; a stale memory token
+        // sent here could get the socket rejected instead.
+        if (preflight.wsAuthToken) ws.send(JSON.stringify({ type: 'auth', token: preflight.wsAuthToken }));
       };
       ws.onmessage = (event) => {
         if (generation !== generationRef.current) return;
@@ -186,6 +193,7 @@ export const LivePartnerCall: React.FC<{
       });
       if (generation !== generationRef.current) { await mic.stop(); return; }
       micRef.current = mic;
+      startingRef.current = false;
     } catch (err: any) {
       if (generation === generationRef.current) failToFallback(err?.message || 'Could not start the live call.');
     }

@@ -207,6 +207,26 @@ export function normalizeRoutePath(raw: string): string {
   return ROUTE_PATH_ALIASES[cleaned] || cleaned || '/';
 }
 
+/**
+ * CD Exam Mock Test routes (strict, timed, no companion/help chrome).
+ * Single source of truth: App shell (Barnaby + header chrome), the
+ * Barnaby guard and bubble tips all gate on this — hand-rolled lists
+ * in each place had already drifted (one omitted the Writing exam).
+ * Note: /practice/mock-tests is the lobby/library, not an exam room;
+ * the active full-mock overlay there signals via barnaby-float-hide.
+ */
+export function isCdExamPath(raw: string | null | undefined): boolean {
+  const p = normalizeRoutePath(raw || '/');
+  return (
+    p.endsWith('/exam') ||
+    p.includes('/exam/') ||
+    p === '/practice/reading/exam' ||
+    p === '/practice/listening/exam' ||
+    p === '/practice/speaking/exam' ||
+    p === '/practice/writing/exam'
+  );
+}
+
 export function resolvePath(target: string): string {
   if (!target) return '/';
   const trimmed = target.trim();

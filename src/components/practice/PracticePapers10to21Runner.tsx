@@ -56,6 +56,8 @@ import {
   playExamSectionChime,
 } from '../../utils/multiSpeakerAudio';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
+import { DEFAULT_LISTENING_SPEED, formatSpeedLabel } from '../../utils/listeningCaptions';
+import { Captions } from 'lucide-react';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 
 interface PracticePapers10to21RunnerProps {
@@ -106,7 +108,11 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [activeTurnIdx, setActiveTurnIdx] = useState<number>(-1);
   const [activeSpeaker, setActiveSpeaker] = useState<string>('');
-  const [audioRate, setAudioRate] = useState<0.8 | 0.95 | 1.15>(0.95);
+  // True 1.0x default (exam speed); slower/faster is the student's choice.
+  const [audioRate, setAudioRate] = useState<0.8 | 1 | 1.15>(DEFAULT_LISTENING_SPEED as 1);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [showCaptions, setShowCaptions] = useState<boolean>(true);
+  const [activeCaption, setActiveCaption] = useState<{ speaker: string; text: string } | null>(null);
   const [examIntroEnabled, setExamIntroEnabled] = useState<boolean>(true);
   const [activeVoiceLabel, setActiveVoiceLabel] = useState<string>('');
   const [audioProvider, setAudioProvider] = useState<'idle' | 'loading' | 'studio' | 'browser'>('idle');
@@ -165,6 +171,8 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
       officialAudioElRef.current.currentTime = 0;
     }
     setIsSpeaking(false);
+    setIsPaused(false);
+    setActiveCaption(null);
     setAudioProvider('idle');
     setActiveTurnIdx(-1);
     setActiveSpeaker('');
@@ -350,10 +358,12 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
   const scaledRaw40 = Math.round((correctCount / Math.max(1, allQuestions.length)) * 40);
   const estimatedBand = convertRawToIeltsBand(scaledRaw40, paper.bandModule);
 
-  const speakSection = (startIndex = 0, rateOverride?: 0.8 | 0.95 | 1.15) => {
+  const speakSection = (startIndex = 0, rateOverride?: 0.8 | 1 | 1.15) => {
     if (isSpeaking && startIndex === 0 && !rateOverride) {
       audioPlayerRef.current?.stop();
       setIsSpeaking(false);
+      setIsPaused(false);
+      setActiveCaption(null);
       setAudioProvider('idle');
       setActiveTurnIdx(-1);
       setActiveSpeaker('');
@@ -364,6 +374,8 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
       officialAudioElRef.current.pause();
     }
     const chosenRate = rateOverride ?? audioRate;
+    setIsPaused(false);
+    setActiveVoiceLabel('');
     const turnsToPlay = playableTurns.length > 0 ? playableTurns : activeTurns;
     const accentCode = activeSection.accent || 'en-GB';
     setIsSpeaking(true);
@@ -383,6 +395,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
       onTurnStart: (turnIdx, turn) => {
         setActiveTurnIdx(turnIdx);
         setActiveSpeaker(turn.speaker);
+        setActiveCaption({ speaker: turn.speaker, text: turn.text });
       },
       onError: (msg) => {
         onShowToast?.(msg);
@@ -392,12 +405,25 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
           playExamSectionChime('end');
         }
         setIsSpeaking(false);
+        setIsPaused(false);
+        setActiveCaption(null);
         setAudioProvider('idle');
         setActiveTurnIdx(-1);
         setActiveSpeaker('');
         setActiveVoiceLabel('');
       },
     });
+  };
+
+  const togglePause = () => {
+    if (!isSpeaking) return;
+    if (isPaused) {
+      audioPlayerRef.current?.resume();
+      setIsPaused(false);
+    } else {
+      audioPlayerRef.current?.pause();
+      setIsPaused(true);
+    }
   };
 
   const handleCheckOne = (qId: string, isCorrect: boolean) => {
@@ -689,6 +715,8 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                     officialAudioElRef.current.currentTime = 0;
                   }
                   setIsSpeaking(false);
+                  setIsPaused(false);
+                  setActiveCaption(null);
                   setAudioProvider('idle');
                   setActiveTurnIdx(-1);
                   setActiveSpeaker('');
@@ -799,24 +827,52 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                     )}
                   </button>
 
+                  {isSpeaking && (
+                    <button
+                      type="button"
+                      data-testid="listening-pause-resume-btn"
+                      aria-pressed={isPaused}
+                      onClick={togglePause}
+                      className="min-h-[42px] px-4 py-2 rounded-xl border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                      <span>{isPaused ? 'Resume' : 'Pause'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="listening-captions-toggle"
+                    aria-pressed={showCaptions}
+                    onClick={() => setShowCaptions((v) => !v)}
+                    className="min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer border-[#D3DDDA] dark:border-[#1F8A70]/25"
+                  >
+                    <Captions className="w-4 h-4" />
+                    <span>Captions: {showCaptions ? 'On' : 'Off'}</span>
+                  </button>
+
                   <div className="inline-flex rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] p-0.5 border border-[#D3DDDA] dark:border-[#1F8A70]/25">
                     {(
                       [
-                        { val: 0.8, label: '0.8x' },
-                        { val: 0.95, label: '0.95x' },
-                        { val: 1.15, label: '1.15x' },
+                        { val: 0.8, label: formatSpeedLabel(0.8) },
+                        { val: 1, label: formatSpeedLabel(1) },
+                        { val: 1.15, label: formatSpeedLabel(1.15) },
                       ] as const
                     ).map((sp) => (
                       <button
                         key={sp.val}
                         type="button"
+                        data-testid={`listening-speed-${sp.val}`}
+                        aria-pressed={audioRate === sp.val}
                         onClick={() => {
                           setAudioRate(sp.val);
                           if (officialAudioElRef.current) {
                             officialAudioElRef.current.playbackRate = sp.val;
                           }
                           if (isSpeaking) {
-                            if (audioProvider === 'studio') {
+                            if (audioProvider === 'studio' || isPaused) {
+                              // Paused: never restart/unpause for a speed
+                              // change; it applies on resume/next turn.
                               audioPlayerRef.current?.setPlaybackRate(sp.val);
                             } else {
                               speakSection(Math.max(0, activeTurnIdx), sp.val);
@@ -860,7 +916,9 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 <div className={`rounded-xl border p-3 space-y-2 ${palette.border} bg-[#F7F9F8] dark:bg-[#0B1514]`}>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
                     <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">
-                      {audioProvider === 'loading'
+                      {isPaused
+                        ? `Paused · ${activeSpeaker || 'Narrator'}`
+                        : audioProvider === 'loading'
                         ? 'Preparing practice audio…'
                         : isSpeaking
                         ? `${activeSpeaker || 'Narrator'} · ${activeVoiceLabel || 'Practice audio uses computer voices, not real exam recordings.'}`
@@ -883,6 +941,23 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                     />
                   </div>
                 </div>
+
+                {showCaptions && isSpeaking && activeCaption && (
+                  <div
+                    data-testid="listening-live-caption"
+                    aria-live="polite"
+                    className={`rounded-xl border p-3 space-y-1 ${palette.border} bg-[#0E1F1E] text-white`}
+                  >
+                    <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#F4A62A]">
+                      {activeCaption.speaker}{isPaused ? ' · Paused' : ''}
+                    </div>
+                    <p className="text-sm leading-relaxed">{activeCaption.text}</p>
+                  </div>
+                )}
+                <p className={`text-[11px] ${palette.muted}`}>
+                  Speed is playback speed (1.0× = exam speed). Device-voice fallback may vary slightly by speaker.
+                  {officialAudioEntry ? ' Captions are unavailable for your attached recording.' : ''}
+                </p>
 
                 {showTranscript ? (
                   <div className="space-y-2 pt-2 border-t border-current/15">

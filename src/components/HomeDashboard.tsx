@@ -18,11 +18,8 @@ import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
-import {
-  computeDashboardScorePredictor,
-  normalizeCompletedDiagnosticScores
-} from '../utils/scorePredictor';
-import { deriveDailyMinutes } from '../utils/studentNumbers';
+import { normalizeCompletedDiagnosticScores } from '../utils/scorePredictor';
+import { deriveDailyMinutes, deriveSkillBands } from '../utils/studentNumbers';
 import { getMistakes } from '../utils/vaultStorage';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
@@ -89,14 +86,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   }, []);
 
   const examDateSnapshot = useExamDate(user);
-  const targetBand = diagnostic?.targetBand || user?.progress?.targetBand || survey?.targetBand || 7.5;
-  const targetSourceLabel = diagnostic?.targetBand
-    ? 'Diagnostic goal'
-    : user?.progress?.targetBand
-      ? 'Profile goal'
-      : survey?.targetBand
-        ? 'Survey goal'
-        : 'Default goal';
   const activeSession = user?.progress?.activeSession;
   const intendedFormat =
     examMode || diagnostic?.examType || user?.progress?.intendedFormat || survey?.examTrack || 'Academic';
@@ -109,20 +98,33 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     [diagnostic]
   );
 
-  const scorePredictor = useMemo(() => {
+  // One derivation for band/target (studentNumbers) — the same numbers
+  // Progress, Analytics and Barnaby show, samples excluded.
+  const derivedBands = useMemo(() => {
     let mistakes = [] as ReturnType<typeof getMistakes>;
     try {
       mistakes = getMistakes();
     } catch {
       mistakes = [];
     }
-    return computeDashboardScorePredictor({
+    return deriveSkillBands({
       examHistory: user?.progress?.examHistory || [],
       diagnostic,
-      targetBand,
+      profileTargetBand: user?.progress?.targetBand,
+      surveyTargetBand: survey?.targetBand,
       mistakes
     });
-  }, [user?.progress?.examHistory, diagnostic, targetBand, vaultVersion]);
+  }, [user?.progress?.examHistory, user?.progress?.targetBand, diagnostic, survey, vaultVersion]);
+  const scorePredictor = derivedBands.predictor;
+  const targetBand = derivedBands.targetBand;
+  const targetSourceLabel =
+    derivedBands.targetSource === 'diagnostic'
+      ? 'Diagnostic goal'
+      : derivedBands.targetSource === 'profile'
+        ? 'Profile goal'
+        : derivedBands.targetSource === 'survey'
+          ? 'Survey goal'
+          : 'Default goal';
 
   // Compute current band estimate from Score Predictor (diagnostic + full mocks) or survey self-estimate
   const currentBandEstimate = useMemo(() => {

@@ -25,6 +25,7 @@ import { LandingHeader } from './LandingHeader';
 import { LandingInteractiveSandbox } from './LandingInteractiveSandbox';
 import { LandingFooter } from './LandingFooter';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { FULL_MOCK_SET_COUNT } from '../../data/contentCounts';
 
 let loadedAudioService: typeof import('../../services/audioService')['audioService'] | null = null;
 async function getAudioService() {
@@ -573,7 +574,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   step: '03.',
                   title: 'Practice & fix mistakes with AI feedback',
                   description:
-                    'Sit 5 full original mock tests, get 4-criteria Writing and Speaking evaluations every day, and review logged errors in your Mistake Vault.',
+                    `Sit ${FULL_MOCK_SET_COUNT} full original mock tests, get 4-criteria Writing and Speaking evaluations every day, and review logged errors in your Mistake Vault.`,
                 }
               ].map((item) => (
                 <div

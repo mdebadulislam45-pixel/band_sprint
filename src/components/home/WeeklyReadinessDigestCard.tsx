@@ -3,12 +3,14 @@ import { ArrowRight, CheckCircle2, Compass, ShieldCheck, TrendingUp } from 'luci
 import { UserProfile } from '../../types';
 import { DiagnosticResult, DiagnosticSkill } from '../../services/diagnosticResultStore';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
+import { normalizeCompletedDiagnosticScores } from '../../utils/scorePredictor';
 import {
-  computeDashboardScorePredictor,
-  normalizeCompletedDiagnosticScores
-} from '../../utils/scorePredictor';
+  deriveActivitySummary,
+  deriveSkillBands,
+  deriveVaultCounts
+} from '../../utils/studentNumbers';
 import { getMistakes } from '../../utils/vaultStorage';
-import { getStreakState, localDateKey } from '../../services/streakService';
+import { getStreakState } from '../../services/streakService';
 
 interface WeeklyReadinessDigestCardProps {
   user?: UserProfile | null;
@@ -27,39 +29,31 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
     const history = user?.progress?.examHistory || [];
     const agg = aggregateExamHistory(history);
     const normDiag = normalizeCompletedDiagnosticScores(diagnostic);
-    const predictor = computeDashboardScorePredictor({
+    // Same derivations as Home/Progress: predictor (samples excluded),
+    // activity (evidenced days; minutes only as logged, never XP/4),
+    // and vault counts (seeded samples are not the learner's mistakes).
+    let mistakes: ReturnType<typeof getMistakes> = [];
+    try {
+      mistakes = getMistakes();
+    } catch {
+      mistakes = [];
+    }
+    const predictor = deriveSkillBands({
       examHistory: history,
       diagnostic,
-      targetBand
+      targetBand,
+      mistakes
+    }).predictor;
+    const activity = deriveActivitySummary({
+      streakState: getStreakState(),
+      examHistory: history
     });
-    const streak = getStreakState();
+    const activeDaysLast7 = activity.last7Days.filter((d) => d.active).length;
+    const weeklyMinutes = activity.last7Days.reduce((sum, d) => sum + d.minutes, 0);
 
-    // 7-day active days & minutes
-    const now = new Date();
-    let activeDaysLast7 = 0;
-    let weeklyMinutes = 0;
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - i);
-      const key = localDateKey(d);
-      const mins = Number(streak.minutesByDate?.[key] || 0);
-      const xp = Number(streak.xpByDate?.[key] || 0);
-      if (mins > 0 || xp > 0) {
-        activeDaysLast7++;
-        weeklyMinutes += mins > 0 ? mins : Math.round(xp / 4);
-      }
-    }
-
-    // Mistake Vault resolution rate
-    let totalMistakes = 0;
-    let masteredMistakes = 0;
-    try {
-      const all = getMistakes();
-      totalMistakes = all.length;
-      masteredMistakes = all.filter((m) => m.mastered).length;
-    } catch {
-      // ignore
-    }
+    const vault = deriveVaultCounts(mistakes);
+    const totalMistakes = vault.total;
+    const masteredMistakes = vault.mastered;
     const resolutionRate =
       totalMistakes > 0 ? Math.round((masteredMistakes / totalMistakes) * 100) : 100;
 

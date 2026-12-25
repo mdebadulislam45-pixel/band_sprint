@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BookMarked, Volume2, Copy, Check, Sparkles, ArrowRight } from 'lucide-react';
 import { speakBritish } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
+import { ACADEMIC_COLLOCATION_COUNT } from '../../data/contentCounts';
 
 interface AcademicCollocationFinderProps {
   onShowToast: (msg: string) => void;
@@ -210,7 +211,7 @@ export const AcademicCollocationFinder: React.FC<AcademicCollocationFinderProps>
           onClick={() => onNavigate('collocations')}
           className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 transition self-start sm:self-auto cursor-pointer"
         >
-          <span>Full 500+ Dictionary</span>
+          <span>Full dictionary ({ACADEMIC_COLLOCATION_COUNT} collocations)</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>

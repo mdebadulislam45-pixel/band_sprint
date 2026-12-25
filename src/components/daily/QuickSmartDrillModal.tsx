@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { getDueMistakes, getMistakes, recordSM2Review, addMistake } from '../../utils/vaultStorage';
 import {
   IELTS_SPELLING_TRAPS,
+  LISTENING_1200_TRAPS_COUNT,
   isSpellingAnswerMatch,
   SpellingTrapItem
 } from '../../data/ieltsSpellingData';
@@ -133,7 +134,7 @@ function buildAdaptiveDrillDeck(): SmartDrillItem[] {
     deck.push({ kind: 'vault', id: `vault_${m.id}`, mistake: m });
   });
 
-  // 2. Pull up to 2 weak or unmastered Spelling words (prioritizing 1,200 IELTS Listening Words & core traps)
+  // 2. Pull up to 2 weak or unmastered Spelling words (prioritizing the Listening spelling set & core traps)
   const sp = loadSpellingProgress();
   const masteredSet = new Set(sp.masteredWords);
   const wrongSet = new Set(sp.wrongWords);
@@ -696,7 +697,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                         <SpellCheck className="w-4 h-4" />
                         <span>
                           {currentItem.trap.isListening1200 && currentItem.trap.listeningCategory
-                            ? `1200 Listening PDF · ${currentItem.trap.listeningCategory}`
+                            ? `Listening spelling set (${LISTENING_1200_TRAPS_COUNT.toLocaleString()} words) · ${currentItem.trap.listeningCategory}`
                             : `Listening Spelling Dictation · ${currentItem.trap.category}`}
                         </span>
                       </div>

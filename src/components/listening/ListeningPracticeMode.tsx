@@ -35,7 +35,11 @@ import {
 import { PracticePapers10to21Runner } from '../practice/PracticePapers10to21Runner';
 import { SmartTestLibrarySelector } from '../practice/SmartTestLibrarySelector';
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
-import type { PaperEdition } from '../../data/practicePapers10to21';
+import {
+  PRACTICE_LIBRARY_COUNTS,
+  PRACTICE_UNIQUE_QUESTION_COUNTS,
+  type PaperEdition,
+} from '../../data/practicePapers10to21';
 import { loadLastPaperSelection } from '../../utils/smartTestProgress';
 import {
   clearListeningPracticeDraft,
@@ -50,6 +54,14 @@ import { getCurrentUser } from '../../utils/userStorage';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 import { listeningAudioUrl } from '../../services/listeningAudioClient';
+import {
+  captionIndexAtProgress,
+  captionSpeakerLabel,
+  DEFAULT_LISTENING_SPEED,
+  formatSpeedLabel,
+  isTransientVoiceLabel,
+  LISTENING_PRACTICE_SPEEDS
+} from '../../utils/listeningCaptions';
 
 interface ListeningPracticeModeProps {
   onShowToast: (msg: string) => void;
@@ -115,6 +127,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // Audio playback tracking
   const [audioState, setAudioState] = useState<AudioPlaybackState>(audioService.getState());
   const [hasStartedCurrentPart, setHasStartedCurrentPart] = useState<boolean>(false);
+  // Which transport is sounding: pre-rendered file (captions synced by
+  // progress), live dialogue (exact line callbacks), or the student's
+  // own attached recording (no script captions — never faked).
+  const [playbackKind, setPlaybackKind] = useState<'file' | 'dialogue' | 'official' | null>(null);
   const [activePlaybackSetPartKey, setActivePlaybackSetPartKey] = useState<string | null>(null);
   const playbackTokenRef = useRef<number>(0);
   const questionRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -133,6 +149,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   useEffect(() => {
     setOfficialAudioEntry(getOfficialAudio(officialAudioKey));
   }, [officialAudioKey]);
+
+  // Practice starts at true 1.0x (exam speed) on entry, whatever rate a
+  // previous lab left on the shared player; the student can then change it.
+  useEffect(() => {
+    audioService.setPlaybackRate(DEFAULT_LISTENING_SPEED);
+  }, []);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -157,7 +179,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       setAudioState(nextState);
       if (nextState.activeVoiceLabel) {
         setCurrentPlaybackPracticeVoiceLabel(nextState.activeVoiceLabel);
-        if (!nextState.activeVoiceLabel.includes('unconfirmed')) {
+        if (!isTransientVoiceLabel(nextState.activeVoiceLabel)) {
           setPracticeVoiceLabels((prev) => ({
             ...prev,
             [activePart]: nextState.activeVoiceLabel!
@@ -207,6 +229,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const stopPartAudio = useCallback(() => {
     playbackTokenRef.current += 1;
     audioService.stop();
+    setPlaybackKind(null);
     setHasStartedCurrentPart(false);
     setActivePlaybackSetPartKey(null);
     setActiveCaptionIndex(-1);
@@ -216,10 +239,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const startPartAudioFromBeginning = useCallback(() => {
     const token = ++playbackTokenRef.current;
     audioService.unlockAudio();
+    setCurrentPlaybackPracticeVoiceLabel('');
     setHasStartedCurrentPart(true);
     setActivePlaybackSetPartKey(currentSetPartKey);
 
     if (officialAudioEntry?.url) {
+      setPlaybackKind('official');
       setActiveCaptionIndex(-1);
       setActiveCaptionLine(null);
       void audioService.playAuthorizedAudioUrl(officialAudioEntry.url, {
@@ -246,6 +271,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
     let fellBack = false;
     const playLiveDialogue = () => { if (fellBack) return; fellBack = true;
+    setPlaybackKind('dialogue');
     void audioService.playDialogueSequentially(lines, {
       examId: activeSet.id,
       recordingId: `${activeSet.id}-part-${activePart}-practice`,
@@ -266,6 +292,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       }
     });
     };
+    setPlaybackKind('file');
     void audioService.playAuthorizedAudioUrl(listeningAudioUrl(activeSet.id, activePart), {
       onEnd: () => { if (playbackTokenRef.current === token) onShowToast(`Finished Part ${activePart} recording. Press Replay anytime.`); },
       onError: () => { if (playbackTokenRef.current === token) playLiveDialogue(); }
@@ -274,7 +301,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
   const handlePlayOrPause = () => {
     audioService.unlockAudio();
-    if (isThisPartActiveStream && audioState.isPlaying && !audioState.isPaused) {
+    // Pause while playing AND while loading/synthesizing: tapping the
+    // button during buffering used to restart the part from the top.
+    if (isThisPartActiveStream && (audioState.isPlaying || audioState.isLoading) && !audioState.isPaused) {
       audioService.pause();
       return;
     }
@@ -344,6 +373,21 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     isThisPartActiveStream && audioState.duration > 0
       ? audioState.duration
       : activeSection.estimatedDurationSec;
+
+  // File playback has no line callbacks: sync caption + speaker by
+  // progress so they move with the audio (and with seeks/pauses).
+  useEffect(() => {
+    if (playbackKind !== 'file' || !isThisPartActiveStream) return;
+    const idx = captionIndexAtProgress(
+      activeSection.dialogueLines,
+      audioState.currentTime,
+      audioState.duration > 0 ? audioState.duration : activeSection.estimatedDurationSec
+    );
+    if (idx >= 0 && idx !== activeCaptionIndex) {
+      setActiveCaptionIndex(idx);
+      setActiveCaptionLine(activeSection.dialogueLines[idx] || null);
+    }
+  }, [playbackKind, isThisPartActiveStream, audioState.currentTime, audioState.duration, activeSection, activeCaptionIndex]);
 
   const hasMapGroupInPart = partQuestions.some((q) => {
     const t = (q.type || '').toLowerCase();
@@ -432,10 +476,15 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                 Practice Paper Library
               </div>
               <h2 className="font-display text-lg sm:text-xl font-bold">
-                96 BandSprint Academic &amp; General Listening practice papers
+                Listening practice library — {PRACTICE_UNIQUE_QUESTION_COUNTS.listening} unique
+                questions from {PRACTICE_UNIQUE_QUESTION_COUNTS.scenarioSets} recordings
               </h2>
               <p className="text-xs text-[#EEF3F1]/85 leading-relaxed">
-                Pick any Volume (10–21), Edition, and Test (1–4) with multi-speaker UK, AU &amp; CA audio and auto-saved progress.
+                {PRACTICE_LIBRARY_COUNTS.combinationsPerSkill} Volume (10–21) × Edition × Test
+                (1–4) combinations rotate that one shared bank for re-practice — Academic and
+                General Training use the same Listening questions, so combinations overlap and
+                are not {PRACTICE_LIBRARY_COUNTS.combinationsPerSkill} distinct papers. Multi-speaker
+                UK, AU &amp; CA audio with auto-saved progress.
               </p>
             </div>
             <button
@@ -770,10 +819,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-1 border border-[#D3DDDA] dark:border-[#1F8A70]/40 rounded-lg p-0.5 text-[11px] font-mono font-bold">
-                {[0.75, 1.0, 1.25].map((speed) => (
+                {LISTENING_PRACTICE_SPEEDS.map((speed) => (
                   <button
                     key={speed}
                     type="button"
+                    data-testid={`practice-speed-${speed}`}
+                    aria-pressed={Math.abs(audioState.playbackRate - speed) < 0.05}
                     onClick={() => audioService.setPlaybackRate(speed)}
                     className={`px-2 py-1 rounded-md cursor-pointer ${
                       Math.abs(audioState.playbackRate - speed) < 0.05
@@ -781,7 +832,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                         : 'text-[#566664] dark:text-slate-300'
                     }`}
                   >
-                    {speed}×
+                    {formatSpeedLabel(speed)}
                   </button>
                 ))}
               </div>
@@ -822,15 +873,15 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   <Captions className="w-3.5 h-3.5" />
                   <span>Live Captions</span>
                 </span>
-                {(activeCaptionLine?.speaker || activeCaptionLine?.speakerName || (isThisPartActiveStream && audioState.currentSpeakerName)) && (
-                  <span>Speaker: {activeCaptionLine?.speaker || activeCaptionLine?.speakerName || audioState.currentSpeakerName}</span>
+                {activeCaptionLine && playbackKind !== 'official' && (
+                  <span>Speaker: {captionSpeakerLabel(activeCaptionLine)}</span>
                 )}
               </div>
               <p className="text-xs sm:text-sm text-[#0E1F1E] dark:text-slate-100 leading-relaxed">
-                {activeCaptionLine?.text ||
-                  (audioState.activeText && isThisPartActiveStream
-                    ? audioState.activeText
-                    : 'Press Play to start Part ' + activePart + ' audio with live captions.')}
+                {playbackKind === 'official' && isThisPartActiveStream
+                  ? 'Your attached recording is playing — script captions are unavailable for it.'
+                  : activeCaptionLine?.text ||
+                    'Press Play to start Part ' + activePart + ' audio with live captions.'}
               </p>
             </div>
           )}

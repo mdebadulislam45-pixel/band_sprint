@@ -34,6 +34,7 @@ import { remainingSecFromDeadline, resolveExamDeadline } from '../../utils/examI
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 import { listeningAudioUrl } from '../../services/listeningAudioClient';
+import { isTransientVoiceLabel } from '../../utils/listeningCaptions';
 
 interface ListeningExamMockModeProps {
   onShowToast: (msg: string) => void;
@@ -257,7 +258,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       });
       if (s.activeVoiceLabel) {
         setCurrentPlaybackVoiceLabel(s.activeVoiceLabel);
-        if (!s.activeVoiceLabel.includes('fallback')) {
+        if (!isTransientVoiceLabel(s.activeVoiceLabel)) {
           setPartVoiceLabels((prev) => ({
             ...prev,
             [activePart]: s.activeVoiceLabel!
@@ -420,6 +421,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
     const token = ++playbackTokenRef.current;
     setPartAudioError(null);
+    setCurrentPlaybackVoiceLabel('');
     audioService.unlockAudio();
     audioService.setPlaybackRate(1.0);
     audioService.setVolume(isMuted ? 0 : volume);

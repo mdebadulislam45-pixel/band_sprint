@@ -121,3 +121,58 @@ export function resumeTargetFromSession(raw: string | null): {
     return null;
   }
 }
+
+/**
+ * Persisted absolute deadline for the resume banner. The banner must
+ * show the REAL remaining time (deadline - now, ticking), never a
+ * snapshot taken when the session was saved — the CD clock kept
+ * running while the candidate was away. Returns null for legacy
+ * sessions without a persisted deadline (banner then shows no timer
+ * rather than inventing one). The deadline is for the first open
+ * stage, matching how the exam room restores sequencing.
+ */
+export function resumeDeadlineFromSession(raw: string | null): {
+  stage: LibrarySkill;
+  deadlineAt: number;
+} | null {
+  const target = resumeTargetFromSession(raw);
+  if (!target || !raw) return null;
+  try {
+    const s = JSON.parse(raw);
+    const completed: string[] = Array.isArray(s.completedSections) ? s.completedSections : [];
+    const unassessed: string[] = Array.isArray(s.unassessedSkills) ? s.unassessedSkills : [];
+    const order: string[] = Array.isArray(s.sectionOrder) ? s.sectionOrder : [target.stage];
+    const openStage =
+      order.find((x) => !completed.includes(x) && !unassessed.includes(x)) || target.stage;
+    const deadlines =
+      s.deadlines && typeof s.deadlines === 'object'
+        ? (s.deadlines as Record<string, unknown>)
+        : {};
+    const rawDeadline = deadlines[openStage] ?? deadlines[target.stage];
+    if (typeof rawDeadline !== 'number' || !Number.isFinite(rawDeadline) || rawDeadline <= 0) {
+      return null;
+    }
+    const stage = (['listening', 'reading', 'writing', 'speaking'].includes(openStage)
+      ? openStage
+      : target.stage) as LibrarySkill;
+    return { stage, deadlineAt: rawDeadline };
+  } catch {
+    return null;
+  }
+}
+
+/** Remaining seconds from an absolute deadline; 0 once expired. */
+export function resumeRemainingSec(deadlineAt: number, now: number): number {
+  if (!Number.isFinite(deadlineAt) || !Number.isFinite(now)) return 0;
+  return Math.max(0, Math.ceil((deadlineAt - now) / 1000));
+}
+
+/** h:mm:ss at/over an hour, else mm:ss — same shape as the exam clock. */
+export function formatResumeTimer(remainingSec: number): string {
+  const total = Math.max(0, Math.floor(remainingSec));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const mm = String(m).padStart(2, '0');
+  return `${h > 0 ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
+}

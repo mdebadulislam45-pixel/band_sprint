@@ -61,6 +61,9 @@ import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPa
 import { NotificationSettingsPanel } from '../reminders/NotificationSettingsPanel';
 import { PhoneNumberCard } from '../profile/PhoneNumberCard';
 import { OfflineAudioSettingsPanel } from '../common/OfflineAudioSettingsPanel';
+import { resolveTargetBand } from '../../utils/studentNumbers';
+import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 
 interface ProfilePageProps {
   user?: UserProfile | null;
@@ -121,10 +124,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const safeName = effectiveUser.name || 'Guest';
   const safeEmail = effectiveUser.email || 'Not signed in';
-  // 0 = no target set / not assessed; never invent a target band.
+  // 0 = no profile target stored. The edit field below edits that stored
+  // profile value, but the displayed goal resolves diagnostic -> profile
+  // -> survey like Home/Progress, so a diagnostic/survey goal no longer
+  // reads "Not assessed" here while Home shows it. The 7.5 default is
+  // never presented as the learner's goal.
   const safeTargetBand = effectiveUser.progress.targetBand || 0;
-  const safeTargetBandLabel =
-    safeTargetBand > 0 ? `Band ${safeTargetBand.toFixed(1)}` : 'Not assessed';
+  const resolvedTarget = resolveTargetBand({
+    diagnostic: loadDiagnosticResult()?.targetBand,
+    profile: safeTargetBand,
+    survey: loadOnboardingSurvey()?.targetBand
+  });
+  const safeTargetBandLabel = resolvedTarget.isDefault
+    ? 'Not set'
+    : `Band ${resolvedTarget.band.toFixed(1)}`;
   const safeFormat = effectiveUser.progress.intendedFormat || 'Academic';
   const safeCountry = effectiveUser.progress.targetCountry || '';
   const safeExamDate = effectiveUser.progress.examDate || '';

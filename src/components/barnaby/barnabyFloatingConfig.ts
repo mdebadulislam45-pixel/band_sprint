@@ -57,6 +57,47 @@ export type AutonomousPhase =
   | 'bored'
   | 'sleeping';
 
+/** Sleep/bored flags that together decide whether Barnaby looks asleep. */
+export interface BarnabySleepSnapshot {
+  autonomousPhase: AutonomousPhase;
+  isDeepSleeping: boolean;
+  isSessionBored: boolean;
+}
+
+export function isBarnabyResting(s: BarnabySleepSnapshot): boolean {
+  return (
+    s.isDeepSleeping ||
+    s.isSessionBored ||
+    s.autonomousPhase === 'bored' ||
+    s.autonomousPhase === 'sleeping'
+  );
+}
+
+/**
+ * Any real interaction (tap, hover, petting, typing, scrolling, returning
+ * to the tab) wakes Barnaby from bored/sleeping/deep-sleep. Focus Mode is
+ * the one exception: it is an explicit user choice (or a timed room), so
+ * ambient interaction must not silently cancel it — tapping him does.
+ */
+export function shouldWakeOnInteraction(
+  s: BarnabySleepSnapshot,
+  isFocusModeActive: boolean
+): boolean {
+  return !isFocusModeActive && isBarnabyResting(s);
+}
+
+/** Cleared snapshot after a wake: every sleep flag off, phase settling. */
+export function wakeBarnabySleep(s: BarnabySleepSnapshot): BarnabySleepSnapshot {
+  return {
+    autonomousPhase:
+      s.autonomousPhase === 'bored' || s.autonomousPhase === 'sleeping'
+        ? 'settling'
+        : s.autonomousPhase,
+    isDeepSleeping: false,
+    isSessionBored: false,
+  };
+}
+
 /**
  * Strictly mapped CSS animation classes guaranteed to exist in `src/index.css`.
  * Empty string `''` represents calm stillness between randomized idle micro-movements.

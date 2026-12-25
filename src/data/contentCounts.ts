@@ -1,0 +1,16 @@
+/**
+ * Headline content counts for light surfaces (landing, home cards) that
+ * must not import the full question/lexical banks just to print a number.
+ *
+ * These are NOT free-standing marketing numbers: mockCountsHonesty.test.ts
+ * asserts each one equals the length of the real data array it names
+ * (MOCK_EXAM_SETS, ACADEMIC_COLLOCATIONS). If content grows or shrinks,
+ * that test fails until this file is updated — the count can never
+ * silently inflate past the content that actually ships.
+ */
+
+/** Full original mock exam sets shipped (src/data/mockExams.ts). */
+export const FULL_MOCK_SET_COUNT = 5;
+
+/** Academic collocations shipped (src/data/collocationsData.ts). */
+export const ACADEMIC_COLLOCATION_COUNT = 315;

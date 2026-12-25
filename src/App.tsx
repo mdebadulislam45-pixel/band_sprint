@@ -10,7 +10,7 @@ import {
 } from './services/authService';
 
 // Router & Common UI
-import { useAppRouter, postAuthDestination, routeDocumentTitle } from './router/useAppRouter';
+import { useAppRouter, postAuthDestination, routeDocumentTitle, isCdExamPath } from './router/useAppRouter';
 import { useFullScreenSection } from './hooks/useFullScreenSection';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -230,6 +230,34 @@ function AppContent() {
   const [isLegalOpen, setIsLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
   const [isContactOpen, setIsContactOpen] = useState(false);
+
+  // CD exam chrome gate: strict exam routes AND active exam overlays
+  // launched inside other routes (full mock in /practice/mock-tests,
+  // embedded exam rooms) hide Barnaby and the app header — the exam
+  // room has its own header/timer/exit, so app chrome would duplicate
+  // it and leak search/account/help into a timed room.
+  const [globalExamActive, setGlobalExamActive] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__)
+  );
+  useEffect(() => {
+    const onHide = () => setGlobalExamActive(true);
+    const onShow = () => setGlobalExamActive(false);
+    window.addEventListener('barnaby-float-hide', onHide);
+    window.addEventListener('barnaby-float-show', onShow);
+    return () => {
+      window.removeEventListener('barnaby-float-hide', onHide);
+      window.removeEventListener('barnaby-float-show', onShow);
+    };
+  }, []);
+  useEffect(() => {
+    // Resync from the flag on navigation so a missed hide/show event
+    // can never strand chrome hidden (or visible inside an exam).
+    setGlobalExamActive(
+      Boolean((window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__)
+    );
+  }, [currentPath]);
+  const hideExamChrome = isCdExamPath(currentPath) || globalExamActive;
 
   const isLoggedIn = Boolean(user && user.id && user.id !== 'default_candidate');
   const isSigningOutRef = React.useRef(false);
@@ -1067,7 +1095,8 @@ function AppContent() {
             : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-[calc(10.5rem+env(safe-area-inset-bottom,0px))] md:pb-32'
         }
       >
-        {/* App Header */}
+        {/* App Header (hidden in CD exam: room has its own header) */}
+        {!hideExamChrome && (
         <AppHeader
           currentPage={currentPath}
           onNavigate={navigate}
@@ -1082,6 +1111,7 @@ function AppContent() {
           examMode={examMode}
           onExamModeChange={setExamMode}
         />
+        )}
 
         {/* Full-Width Content Container */}
         <main
@@ -1278,8 +1308,9 @@ function AppContent() {
       )}
 
       {/* Floating Barnaby: not even mounted (no chunk, hooks or listeners)
-          on CD exam routes — a timed room gets no companion at all. */}
-      {!currentPath.endsWith('/exam') && (
+          on CD exam routes or while an exam overlay is active — a timed
+          room gets no companion at all. */}
+      {!hideExamChrome && (
       <Suspense fallback={null}>
         <FloatingBarnaby
           currentPath={currentPath}

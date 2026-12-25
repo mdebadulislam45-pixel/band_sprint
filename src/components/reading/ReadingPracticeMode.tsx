@@ -30,7 +30,11 @@ import {
 import { PracticePapers10to21Runner } from '../practice/PracticePapers10to21Runner';
 import { SmartTestLibrarySelector } from '../practice/SmartTestLibrarySelector';
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
-import type { PaperEdition } from '../../data/practicePapers10to21';
+import {
+  PRACTICE_LIBRARY_COUNTS,
+  PRACTICE_UNIQUE_QUESTION_COUNTS,
+  type PaperEdition,
+} from '../../data/practicePapers10to21';
 import { loadLastPaperSelection } from '../../utils/smartTestProgress';
 import {
   clearReadingPracticeDraft,
@@ -370,10 +374,14 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
                 Practice Paper Library
               </div>
               <h2 className="font-display text-lg sm:text-xl font-bold">
-                Reading practice library — 48 Academic + 24 General Training unique questions
+                Reading practice library — {PRACTICE_UNIQUE_QUESTION_COUNTS.readingAcademic}{' '}
+                Academic + {PRACTICE_UNIQUE_QUESTION_COUNTS.readingGeneral} General Training
+                unique questions
               </h2>
               <p className="text-xs text-[#EEF3F1]/85 leading-relaxed">
-                Volume/Test combos reuse the unique question bank for rotation practice; counts above are the honest unique totals.
+                The {PRACTICE_LIBRARY_COUNTS.combinationsPerSkill} Volume × Edition × Test
+                combinations reuse those unique question banks for rotation practice, so
+                combinations overlap; counts above are the honest unique totals.
               </p>
             </div>
             <button

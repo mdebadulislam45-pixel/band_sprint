@@ -1537,6 +1537,22 @@ export function isPracticePaperAnswerCorrect(
   return targets.includes(user);
 }
 
+/**
+ * Selectable Volume × Edition × Test combinations. These are rotations
+ * over the shared banks below, NOT distinct papers: every combination
+ * reuses the same distinct questions, so a headline must pair the
+ * combination count with the unique-question count (e.g. Listening is
+ * 96 combinations over 48 distinct questions from 12 recordings — the
+ * Academic and General Training editions share one Listening bank).
+ */
+export const PRACTICE_LIBRARY_COUNTS = {
+  volumes: PRACTICE_VOLUME_LIST.length,
+  editions: 2,
+  testsPerVolume: 4,
+  combinationsPerEdition: PRACTICE_VOLUME_LIST.length * 4,
+  combinationsPerSkill: PRACTICE_VOLUME_LIST.length * 2 * 4,
+};
+
 /** Distinct questions actually in the shared banks — the honest ceiling
  *  for any set built from them. */
 export const PRACTICE_UNIQUE_QUESTION_COUNTS = {

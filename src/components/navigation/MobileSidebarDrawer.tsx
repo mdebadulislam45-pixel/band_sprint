@@ -18,7 +18,9 @@ import { EASE_EDITORIAL } from '../common/MotionPrimitives';
 import { StreakCounterBadge } from '../common/StreakCounterBadge';
 import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { getStreakState } from '../../services/streakService';
-import { deriveActivitySummary } from '../../utils/studentNumbers';
+import { deriveActivitySummary, resolveTargetBand } from '../../utils/studentNumbers';
+import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { prefetchRoute } from '../../router/useAppRouter';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import {
@@ -110,7 +112,14 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
   ];
 
   const sanitizedName = user ? sanitizeCandidateName(user.name, user.email) : 'Candidate';
-  const targetBand = user?.progress?.targetBand ?? null;
+  // Same diagnostic -> profile -> survey resolution as Home/Progress;
+  // the 7.5 default is not the learner's goal, so it reads "Set target".
+  const resolvedTarget = resolveTargetBand({
+    diagnostic: loadDiagnosticResult()?.targetBand,
+    profile: user?.progress?.targetBand,
+    survey: loadOnboardingSurvey()?.targetBand
+  });
+  const targetBand = resolvedTarget.isDefault ? null : resolvedTarget.band;
   const streakDays = deriveActivitySummary({ streakState: getStreakState(), examHistory: user?.progress?.examHistory }).streakDays;
 
   const handleModeSwitch = (mode: 'Academic' | 'General Training') => {
@@ -230,7 +239,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                   className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[11px] font-bold text-[#0F4C45] dark:text-[#4DB6A4] hover:border-[#0F4C45] transition cursor-pointer shrink-0"
                   title="Edit Target Band & Exam Date"
                 >
-                  {targetBand !== null ? `Band ${targetBand}` : 'Set target'}
+                  {targetBand !== null ? `Band ${targetBand.toFixed(1)}` : 'Set target'}
                 </button>
               </div>
 

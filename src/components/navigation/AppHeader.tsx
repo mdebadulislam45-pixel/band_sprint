@@ -239,14 +239,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </button>
         )}
 
-        {/* Brand Identity */}
+        {/* Brand Identity — hidden on desktop hub pages where the
+            sidebar already shows the same logo/name (duplicate chrome);
+            kept on mobile and full-screen sections (no sidebar). */}
         <button
           type="button"
           onClick={() => {
             audioManager.playUiClick('soft');
             onNavigate('/');
           }}
-          className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-[44px] text-left focus-visible:outline-none whitespace-nowrap min-h-[44px]"
+          className={`items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-[44px] text-left focus-visible:outline-none whitespace-nowrap min-h-[44px] ${
+            isFullScreenSection ? 'flex' : 'flex md:hidden'
+          }`}
           title="BandSprint Home"
         >
           <BandSprintMark size={32} />

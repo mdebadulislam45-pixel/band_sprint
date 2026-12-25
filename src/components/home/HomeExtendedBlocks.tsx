@@ -25,11 +25,8 @@ import {
   type StreakState
 } from '../../services/streakService';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
-import { deriveActivitySummary, deriveDailyMinutes } from '../../utils/studentNumbers';
-import {
-  computeDashboardScorePredictor,
-  normalizeCompletedDiagnosticScores
-} from '../../utils/scorePredictor';
+import { deriveActivitySummary, deriveDailyMinutes, deriveSkillBands } from '../../utils/studentNumbers';
+import { normalizeCompletedDiagnosticScores } from '../../utils/scorePredictor';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress
@@ -115,14 +112,24 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     [diagnostic]
   );
 
+  // Same predictor Home/Progress use (studentNumbers), incl. the
+  // learner's real mistakes for weakness ordering, samples excluded.
   const predictor = useMemo(
     () =>
-      computeDashboardScorePredictor({
+      deriveSkillBands({
         examHistory,
         diagnostic,
-        targetBand
-      }),
-    [examHistory, diagnostic, targetBand]
+        targetBand,
+        mistakes: (() => {
+          try {
+            return getMistakes();
+          } catch {
+            return [];
+          }
+        })()
+      }).predictor,
+    // mistakeCount changes on vault_updated, refreshing the mistake input.
+    [examHistory, diagnostic, targetBand, mistakeCount]
   );
 
   // Unified Skill Band Estimates (predictor/latest evaluated history -> normalized diagnostic -> awaiting baseline)

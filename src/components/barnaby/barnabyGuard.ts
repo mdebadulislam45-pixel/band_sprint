@@ -18,6 +18,9 @@ import {
   type BarnabyViewportLike,
 } from '../../utils/barnabyPosition';
 import type { BarnabyRect } from '../../services/barnabyRoamEngine';
+import { isCdExamPath } from '../../router/useAppRouter';
+
+export { isCdExamPath };
 
 export const BARNABY_LAYER_Z = 30;
 export const BARNABY_QUICK_MENU_Z = 40;
@@ -207,19 +210,6 @@ export function pickSafeParkSpot(params: {
     }
   }
   return bestTier1 ?? bestTier2;
-}
-
-/** CD exam rooms: Barnaby must not leak help (mirrors FloatingBarnaby gate). */
-export function isCdExamPath(path: string): boolean {
-  const p = (path || '/').replace(/\/+$/, '') || '/';
-  return (
-    p.endsWith('/exam') ||
-    p.includes('/exam/') ||
-    p === '/practice/reading/exam' ||
-    p === '/practice/listening/exam' ||
-    p === '/practice/speaking/exam' ||
-    p === '/practice/writing/exam'
-  );
 }
 
 /** A bubble is only valid on the route it was created for. */

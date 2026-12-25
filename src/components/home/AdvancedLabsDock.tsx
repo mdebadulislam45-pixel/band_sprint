@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { Icon3D, Icon3DVariant } from '../common/Icon3D';
+import { ACADEMIC_COLLOCATION_COUNT } from '../../data/contentCounts';
 
 interface AdvancedLabsDockProps {
   onNavigate: (module: string) => void;
@@ -71,7 +72,7 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
       id: 'vocabflashcards',
       name: 'Spaced Repetition Flashcards',
       category: 'Lexical Resource',
-      description: '500+ high-frequency Practice Academic collocations with audio',
+      description: `${ACADEMIC_COLLOCATION_COUNT} high-frequency Practice Academic collocations with audio`,
       icon: Layers,
       route: 'vocabflashcards',
       variant: 'amber'
