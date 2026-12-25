@@ -36,6 +36,9 @@ import {
   detectLowestWritingCriterion
 } from '../../utils/userStorage';
 import { addMistake } from '../../utils/vaultStorage';
+import { resolveTargetBand } from '../../utils/studentNumbers';
+import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { checkWritingWordThreshold } from '../../services/WritingEvaluationService';
 import { getStoredSessionToken } from '../../services/authService';
 import {
@@ -1077,7 +1080,13 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   const activeUser = getCurrentUser();
   const candidateName = activeUser?.name || 'Candidate';
   const candidateId = activeUser?.id ? activeUser.id.slice(-6).toUpperCase() : '—';
-  const targetBand = activeUser?.progress?.targetBand || 7.5;
+  // Same diagnostic -> profile -> survey resolution as Home/Progress;
+  // a profile-only read dropped diagnostic/survey goals (and a stored 0).
+  const targetBand = resolveTargetBand({
+    diagnostic: loadDiagnosticResult()?.targetBand,
+    profile: activeUser?.progress?.targetBand,
+    survey: loadOnboardingSurvey()?.targetBand
+  }).band;
 
   // Load persisted draft from localStorage ('cdielts_writing_draft' + Practice drafts)
   const savedDraft = useMemo(() => readCDWritingDraftStorage(), []);

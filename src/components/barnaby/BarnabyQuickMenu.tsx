@@ -60,7 +60,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       right: anchorPos.x + anchorWidth,
       bottom: anchorPos.y + anchorHeight,
     },
-    bubble: { width: 232, height: 316 },
+    bubble: { width: 232, height: 390 },
     viewport,
     insets: readSafeAreaInsets(),
     minTop: 64,
@@ -83,7 +83,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       role="menuitem"
       data-testid="floating-barnaby-hint-action"
       onClick={() => (onHint ? onHint() : onOpenDrawerTab('coach'))}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
+      className="w-full flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
     >
       <HelpCircle className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#6EE7B7] shrink-0" />
       <span className="truncate">Hint — show me the answer</span>
@@ -93,7 +93,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       role="menuitem"
       data-testid="floating-barnaby-study-plan-action"
       onClick={() => (onStudyPlan ? onStudyPlan() : onOpenDrawerTab('coach'))}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
+      className="w-full flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
     >
       <CalendarCheck2 className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#6EE7B7] shrink-0" />
       <span className="truncate">My study plan</span>
@@ -102,7 +102,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       type="button"
       role="menuitem"
       onClick={() => onOpenDrawerTab('warmup')}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
+      className="w-full flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
     >
       <Mic className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
       <span className="truncate">60s Speaking Warm-Up</span>
@@ -111,7 +111,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       type="button"
       role="menuitem"
       onClick={onNavigateDrill}
-      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
+      className="w-full flex items-center justify-between gap-2 min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
     >
       <span className="flex items-center gap-2.5 min-w-0">
         <Target className="w-3.5 h-3.5 text-[#1F8A70] shrink-0" />
@@ -133,7 +133,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       type="button"
       role="menuitem"
       onClick={() => onOpenDrawerTab('flair')}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
+      className="w-full flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
     >
       <Award className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
       <span className="truncate">Flair Locker</span>
@@ -142,7 +142,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       type="button"
       role="menuitem"
       onClick={onOpenBadges}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
+      className="w-full flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
     >
       <Sparkles className="w-3.5 h-3.5 text-[#10B981] shrink-0" />
       <span className="truncate">Badges &amp; Animations</span>
@@ -153,7 +153,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       role="menuitem"
       data-testid="floating-barnaby-menu-focus-toggle"
       onClick={onEnableFocusMode}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
+      className="w-full flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer"
     >
       <Moon className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
       <span className="truncate">Focus Mode (Static Sleep)</span>
@@ -162,7 +162,7 @@ export const BarnabyQuickMenu: React.FC<BarnabyQuickMenuProps> = ({
       type="button"
       role="menuitem"
       onClick={onMinimize}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#566664] dark:text-slate-400 hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] hover:text-[#0E1F1E] dark:hover:text-white transition-colors cursor-pointer"
+      className="w-full flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-medium text-[#566664] dark:text-slate-400 hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] hover:text-[#0E1F1E] dark:hover:text-white transition-colors cursor-pointer"
     >
       <EyeOff className="w-3.5 h-3.5 shrink-0" />
       <span className="truncate">Quiet mode (dock)</span>

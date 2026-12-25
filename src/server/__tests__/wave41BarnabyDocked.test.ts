@@ -25,8 +25,12 @@ describe('Wave 4.1 Barnaby docked, never roams', () => {
     assert.doesNotMatch(floating, /stepRoam/);
     assert.doesNotMatch(floating, /setAutonomousPhase\('walking_out'\)/);
     assert.doesNotMatch(floating, /setAutonomousPhase\('walking_back'\)/);
-    // No teleport parking: corner-anchored, auto-docks instead
-    assert.doesNotMatch(floating, /pickSafeParkSpot/);
+    // pickSafeParkSpot is intentional obstacle avoidance, not roaming:
+    // it only runs when the expanded footprint obstructs a real control,
+    // moves to the nearest safe spot, and docks to the badge if none.
+    assert.match(floating, /isInteractiveObstructed\(cur, size, obstacles\)/);
+    assert.match(floating, /pickSafeParkSpot\(\{/);
+    assert.match(floating, /else if \(!spot\) \{\s*\n\s*toggleMinimized\(true\);/);
     assert.match(floating, /auto-docks on route change/);
   });
 

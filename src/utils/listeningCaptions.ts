@@ -83,18 +83,43 @@ export function captionSpeakerDisplay(
 }
 
 /**
- * Transient auth/fallback voice labels describe one failed attempt, not
- * the part: they must never be persisted as the part's voice label, or a
- * signed-in student keeps seeing a false "need a signed-in session"
- * banner after studio audio has recovered.
+ * Classify a voice label by what actually spoke. Checking only for
+ * "device voice" missed the browser-voice label ("... (browser voice)")
+ * and every fallback disclosure ("degraded fallback computer voice",
+ * "shared fallback...", "fallback computer voice (accent...)"), so UI
+ * claimed a studio voice while a fallback was playing.
+ */
+export type VoiceLabelKind = 'studio' | 'device' | 'browser' | 'fallback' | 'unknown';
+
+export function classifyVoiceLabel(label: string | null | undefined): VoiceLabelKind {
+  const l = String(label || '').trim().toLowerCase();
+  if (!l) return 'unknown';
+  if (l.includes('device voice')) return 'device';
+  if (l.includes('browser voice') || l.includes('browser-speech')) return 'browser';
+  if (l.includes('fallback')) return 'fallback';
+  return 'studio';
+}
+
+/** True when the label admits a non-studio voice actually spoke. */
+export function isFallbackVoiceLabel(label: string | null | undefined): boolean {
+  const kind = classifyVoiceLabel(label);
+  return kind === 'device' || kind === 'browser' || kind === 'fallback';
+}
+
+/**
+ * ONLY auth/reconnect labels are transient: they describe one failed
+ * attempt, not the part, and must never be persisted as the part's
+ * voice label, or a signed-in student keeps seeing a false "need a
+ * signed-in session" banner after studio audio has recovered.
+ * Fallback/unconfirmed disclosures are NOT transient — they honestly
+ * describe the voice that played and must stay visible.
  */
 export function isTransientVoiceLabel(label: string | null | undefined): boolean {
   if (!label) return true;
   const l = label.toLowerCase();
   return (
     l.includes('signed-in session') ||
-    l.includes('reconnecting') ||
-    l.includes('unconfirmed') ||
-    l.includes('fallback')
+    l.includes('authentication required') ||
+    l.includes('reconnecting')
   );
 }

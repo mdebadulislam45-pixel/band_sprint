@@ -16,6 +16,8 @@ import { motion } from 'framer-motion';
 import { UserProfile } from '../../types';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
+import { resolveTargetBand } from '../../utils/studentNumbers';
 import {
   loadExamSetup,
   daysUntilExam,
@@ -89,7 +91,16 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
   const candidateName = activeUser?.name || 'BandSprint Candidate';
   const candidateEmail = activeUser?.email || 'Guest Practice Session';
   const examMode = examSetup.examMode || activeUser?.progress?.intendedFormat || 'Academic';
-  const targetBand = examSetup.targetBand || activeUser?.progress?.targetBand || 7.5;
+  // loadExamSetup never sees the survey and its saved band defaults to
+  // 7.5, so resolve diagnostic -> profile -> survey here; a non-7.5
+  // saved-setup band still counts as the learner's choice.
+  const resolvedTarget = resolveTargetBand({
+    diagnostic: diagnostic?.targetBand,
+    profile: activeUser?.progress?.targetBand,
+    survey: loadOnboardingSurvey()?.targetBand
+  });
+  const targetBand = resolvedTarget.isDefault ? examSetup.targetBand : resolvedTarget.band;
+  const targetIsDefault = resolvedTarget.isDefault && examSetup.targetBand === 7.5;
   const examDateLabel = formatExamDate(examSetup.examDate);
   const daysLeft = daysUntilExam(examSetup.examDate);
 
@@ -213,7 +224,7 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
         candidateName,
         candidateEmailOrId: candidateEmail,
         examMode,
-        targetBand,
+        targetBand: targetIsDefault ? undefined : targetBand,
         examDateLabel,
         daysLeft,
         overallBand,
@@ -323,7 +334,7 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
                 {overallBand !== null ? `Band ${overallBand.toFixed(1)}` : 'Not assessed'}
               </div>
               <div className="text-[11px] font-mono text-[#566664] tabular-nums">
-                Target: <strong className="text-[#0E1F1E]">{targetBand.toFixed(1)}</strong>
+                Target: <strong className="text-[#0E1F1E]">{targetIsDefault ? 'Not set' : targetBand.toFixed(1)}</strong>
                 {bandGap !== null && (
                   <span> · {bandGap === 0 ? 'On target' : `Gap -${bandGap.toFixed(1)}`}</span>
                 )}
@@ -353,8 +364,8 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
             </div>
             <div>
               <div className="text-[10px] font-mono uppercase text-[#566664]">Target Band</div>
-              <div className="font-mono font-bold text-[#0F4C45] tabular-nums">Band {targetBand.toFixed(1)}</div>
-              <div className="text-[11px] text-[#566664]">L/R goal: {correctAnswersNeeded(targetBand)}/40</div>
+              <div className="font-mono font-bold text-[#0F4C45] tabular-nums">{targetIsDefault ? 'Not set' : `Band ${targetBand.toFixed(1)}`}</div>
+              <div className="text-[11px] text-[#566664]">{targetIsDefault ? 'Set yours in Profile' : `L/R goal: ${correctAnswersNeeded(targetBand)}/40`}</div>
             </div>
             <div>
               <div className="text-[10px] font-mono uppercase text-[#566664]">Exam Date</div>

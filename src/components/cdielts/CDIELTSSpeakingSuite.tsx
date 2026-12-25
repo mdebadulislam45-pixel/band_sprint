@@ -38,6 +38,9 @@ import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { getStoredSessionToken } from '../../services/authService';
 import { SpeakingAssessmentStatus } from '../../types/speakingTypes';
 import { roundOfficialIELTSBand } from '../../utils/scoringIntegrity';
+import { resolveTargetBand } from '../../utils/studentNumbers';
+import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { setBarnabyAnalyzing } from '../../utils/getBarnabyState';
 import {
   getCurrentUser,
@@ -2823,7 +2826,12 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                 (evaluation.assessmentStatus === 'evaluated' ||
                   evaluation.assessmentStatus === 'partial_transcript_only') ? (
                 (() => {
-                  const targetBand = getCurrentUser()?.progress?.targetBand ?? 7.5;
+                  const resolvedTarget = resolveTargetBand({
+                    diagnostic: loadDiagnosticResult()?.targetBand,
+                    profile: getCurrentUser()?.progress?.targetBand,
+                    survey: loadOnboardingSurvey()?.targetBand
+                  });
+                  const targetBand = resolvedTarget.band;
                   const metTarget =
                     aggregation?.status === 'complete' &&
                     typeof aggregation.overallBand === 'number' &&
@@ -2847,7 +2855,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                             <span className="px-2.5 py-0.5 rounded-lg bg-[#F59E0B]/15 text-[#B45309] text-[11px] font-semibold tabular-nums">
                               {aggregation?.status === 'complete' &&
                               typeof aggregation.overallBand === 'number'
-                                ? `Overall Speaking Band ${aggregation.overallBand.toFixed(1)} · Target ${targetBand.toFixed(1)}`
+                                ? `Overall Speaking Band ${aggregation.overallBand.toFixed(1)} · Target ${targetBand.toFixed(1)}${resolvedTarget.isDefault ? ' (default — set yours in Profile)' : ''}`
                                 : typeof aggregation?.diagnosticIndex === 'number'
                                 ? `Partial diagnostic index ${aggregation.diagnosticIndex.toFixed(1)} (not an overall band)`
                                 : 'Partial / diagnostic — no overall band'}

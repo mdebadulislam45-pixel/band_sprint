@@ -225,7 +225,7 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
   );
 
   return (
-    <main className="max-w-5xl mx-auto px-4 py-6 space-y-5">
+    <div className="w-full min-w-0 max-w-5xl mx-auto pb-6 space-y-5">
       <header className="space-y-1">
         <h1 className="text-2xl font-black text-[#0E1F1E] dark:text-white">Coaches &amp; Trainers</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -595,6 +595,6 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
           </section>
         </div>
       )}
-    </main>
+    </div>
   );
 };

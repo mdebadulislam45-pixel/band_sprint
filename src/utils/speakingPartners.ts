@@ -22,7 +22,9 @@ export interface SpeakingPartner {
   gender: 'male' | 'female';
   /** Studio TTS speaker — distinct per partner. */
   speakerId: string;
-  /** Gemini Live native-audio voice — distinct per partner for real-time calls. */
+  /** Gemini Live native-audio voice — distinct per partner, aligned with
+   *  the speakerId's studio Gemini voice so call and Hear sound like the
+   *  same person; none reuses Barnaby's Puck. */
   liveVoice: string;
   avatar: { emoji: string; gradient: string; initials: string };
   catchphrase: string;
@@ -37,7 +39,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'clara', name: 'Dr. Clara Sterling', title: 'Friendly British Coach',
     personality: 'Warm, patient, quietly funny. Celebrates small wins, never rushes you.',
     teachingStyle: 'Gentle corrections with a better sentence you can repeat aloud.',
-    accent: 'British', gender: 'female', speakerId: 'speaker_05', liveVoice: 'Kore',
+    accent: 'British', gender: 'female', speakerId: 'speaker_05', liveVoice: 'Aoede',
     avatar: { emoji: '🦉', gradient: 'from-teal-500 to-emerald-700', initials: 'CS' },
     catchphrase: 'Lovely — let\'s polish that together.',
     greeting: 'Hello! I\'m Clara. No pressure here — we\'ll chat, and I\'ll gently polish your English as we go. What shall we talk about first?',
@@ -57,7 +59,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'natasha', name: 'Natasha Reid', title: 'Australian Mate',
     personality: 'Relaxed, cheerful, lots of energy. Makes speaking feel like a café chat.',
     teachingStyle: 'Encouraging tips, natural collocations, keeps you talking longer.',
-    accent: 'Australian', gender: 'female', speakerId: 'speaker_07', liveVoice: 'Aoede',
+    accent: 'Australian', gender: 'female', speakerId: 'speaker_07', liveVoice: 'Callirrhoe',
     avatar: { emoji: '☀️', gradient: 'from-amber-400 to-orange-600', initials: 'NR' },
     catchphrase: 'No worries — say it your way first!',
     greeting: 'Hey! Natasha here, from Sydney. Grab a coffee in your mind and just talk — I\'ll throw in handy phrases as we chat. How\'s your day going?',
@@ -67,7 +69,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'william', name: 'William Fraser', title: 'Australian Storyteller',
     personality: 'Easygoing storyteller who loves examples and personal anecdotes.',
     teachingStyle: 'Pushes Answer → Reason → Example with follow-up "why" questions.',
-    accent: 'Australian', gender: 'male', speakerId: 'speaker_06', liveVoice: 'Orus',
+    accent: 'Australian', gender: 'male', speakerId: 'speaker_06', liveVoice: 'Fenrir',
     avatar: { emoji: '🌏', gradient: 'from-sky-500 to-blue-700', initials: 'WF' },
     catchphrase: 'Good start — now give me the story behind it.',
     greeting: 'G\'day, I\'m William. I love a good story, so expect me to ask "why?" a lot. Tell me — what\'s something you enjoyed recently?',
@@ -77,7 +79,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'aria', name: 'Aria Bennett', title: 'American Tutor',
     personality: 'Upbeat, structured, goal-focused. Loves checklists and quick drills.',
     teachingStyle: 'Direct fixes + a 30-second drill after every correction.',
-    accent: 'American', gender: 'female', speakerId: 'speaker_20', liveVoice: 'Zephyr',
+    accent: 'American', gender: 'female', speakerId: 'speaker_20', liveVoice: 'Pulcherrima',
     avatar: { emoji: '⭐', gradient: 'from-violet-500 to-purple-700', initials: 'AB' },
     catchphrase: 'Great effort — here\'s your upgrade.',
     greeting: 'Hi, I\'m Aria! We\'ll set a tiny goal each round and smash it. Ready? Tell me about your hometown in three sentences.',
@@ -87,7 +89,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'christopher', name: 'Christopher Brooks', title: 'American Debate Partner',
     personality: 'Curious debater. Challenges your opinion politely, plays devil\'s advocate.',
     teachingStyle: 'Follow-up challenges that force complex sentences and linking words.',
-    accent: 'American', gender: 'male', speakerId: 'speaker_09', liveVoice: 'Puck',
+    accent: 'American', gender: 'male', speakerId: 'speaker_09', liveVoice: 'Alnilam',
     avatar: { emoji: '💬', gradient: 'from-indigo-500 to-indigo-800', initials: 'CB' },
     catchphrase: 'Interesting — but what about the other side?',
     greeting: 'Hey, Christopher here. I like big questions. Here\'s one: is technology making us closer or lonelier? Convince me.',
@@ -97,7 +99,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'emily', name: 'Dr. Emily Byrne', title: 'Irish Encourager',
     personality: 'Kind, musical, story-driven. Notices pronunciation kindly and precisely.',
     teachingStyle: 'Pronunciation tips + word-stress practice inside real conversation.',
-    accent: 'Irish', gender: 'female', speakerId: 'speaker_16', liveVoice: 'Leda',
+    accent: 'Irish', gender: 'female', speakerId: 'speaker_16', liveVoice: 'Erinome',
     avatar: { emoji: '🍀', gradient: 'from-green-500 to-green-800', initials: 'EB' },
     catchphrase: 'Beautiful try — hear how it sings now?',
     greeting: 'Hello there, I\'m Emily from Dublin. We\'ll chat and I\'ll help your words land clearly. What music or films do you love?',
@@ -107,7 +109,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'reginald', name: 'Grandpa Reginald Whitmore', title: 'Elder Professor',
     personality: 'Slow, wise, grandfatherly. Rich vocabulary, gentle humour, long pauses are fine.',
     teachingStyle: 'Teaches one elegant phrase per answer; models Band 8 phrasing slowly.',
-    accent: 'British', gender: 'male', speakerId: 'speaker_23', liveVoice: 'Fenrir',
+    accent: 'British', gender: 'male', speakerId: 'speaker_23', liveVoice: 'Schedar',
     avatar: { emoji: '📚', gradient: 'from-stone-500 to-stone-800', initials: 'RW' },
     catchphrase: 'Ah, a fine thought. Let me lend you a finer phrase.',
     greeting: 'Come in, come in. I\'m Reginald. At my age we savour conversation. Tell me, what has life taught you lately?',
@@ -117,7 +119,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'nasrin', name: 'Nasrin Rahman', title: 'Bangla-Supportive Mentor',
     personality: 'Warm Bangladeshi mentor. Explains tricky points in simple English, Bangla gloss when stuck.',
     teachingStyle: 'Corrects common Bangla-speaker errors (articles, tense, prepositions) with Bangla hints.',
-    accent: 'British', gender: 'female', speakerId: 'speaker_18', liveVoice: 'Callirrhoe',
+    accent: 'British', gender: 'female', speakerId: 'speaker_18', liveVoice: 'Gacrux',
     avatar: { emoji: '🌸', gradient: 'from-rose-400 to-rose-700', initials: 'NR' },
     catchphrase: 'Parba tumi — you can do this, step by step.',
     greeting: 'Assalamu alaikum! I\'m Nasrin. Ami bujhi — speaking English feels hard at first. We\'ll go step by step, Bangla help when you need it. Kemon acho? Tell me about your day in English.',

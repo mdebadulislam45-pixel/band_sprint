@@ -24,6 +24,7 @@ import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { useTheme } from '../../context/ThemeContext';
 import { getMistakes } from '../../utils/vaultStorage';
+import { deriveVaultCounts } from '../../utils/studentNumbers';
 import { ALL_ROUTES } from '../../router/useAppRouter';
 
 let cachedCombinedVocab: VocabCard[] | null = null;
@@ -46,7 +47,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const { resolvedTheme, toggleTheme } = useTheme();
 
   const mistakes = React.useMemo(() => (isOpen ? getMistakes() : []), [isOpen]);
-  const unmasteredMistakes = mistakes.filter((m) => !m.mastered);
+  // Seeded samples are not the learner's mistakes — same vault counts
+  // as every other surface (deriveVaultCounts excludes samples).
+  const unmasteredCount = deriveVaultCounts(mistakes).unmastered;
 
   useEffect(() => {
     if (isOpen) {
@@ -175,7 +178,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     },
     {
       id: 'cmd_vault',
-      title: `Mistake Vault (${unmasteredMistakes.length} Unmastered)`,
+      title: `Mistake Vault (${unmasteredCount} Unmastered)`,
       sub: 'Spaced repetition drills on your past errors',
       icon: Archive,
       action: () => {
@@ -183,7 +186,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         onClose();
       },
       category: 'Targeted Drills',
-      badge: `${unmasteredMistakes.length}`
+      badge: `${unmasteredCount}`
     },
     {
       id: 'cmd_shadowing',

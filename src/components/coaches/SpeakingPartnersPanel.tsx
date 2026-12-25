@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
-import { Mic, MicOff, Volume2, Send, RotateCcw, Sparkles } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Mic, MicOff, Volume2, Square, Send, RotateCcw, Sparkles } from 'lucide-react';
 import {
   SPEAKING_PARTNERS, startSession, partnerReply, sessionSummary,
   type PartnerMode, type Difficulty, type PartnerSession
 } from '../../utils/speakingPartners';
 import { audioService } from '../../services/audioService';
+import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 import { LivePartnerCall } from './LivePartnerCall';
 import { PartnerAvatar } from './PartnerAvatar';
 
@@ -21,36 +22,90 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
   const [draft, setDraft] = useState('');
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
-  const [speaking, setSpeaking] = useState(false);
+  // Per-turn Hear state: only the tapped/auto-spoken turn shows
+  // loading/playing/Stop — never every partner bubble at once.
+  const [voiceTurn, setVoiceTurn] = useState<{ index: number; phase: 'loading' | 'playing' } | null>(null);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const voiceGenRef = useRef(0);
+  const recGenRef = useRef(0);
   const recRef = useRef<any>(null);
   const startedRef = useRef(0);
   const partner = SPEAKING_PARTNERS.find((p) => p.id === partnerId) || SPEAKING_PARTNERS[0];
   const supported = typeof window !== 'undefined' &&
     Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
+  // Stop only this panel's partner playback (owner 'examiner'); never
+  // exam audio. The generation bump makes any in-flight speakPartner
+  // settle silently instead of clearing a newer turn's state.
+  const stopPartnerVoice = () => {
+    voiceGenRef.current += 1;
+    setVoiceTurn(null);
+    if (!audioService.stopOwner('examiner') && audioService.getActiveOwner() !== 'exam') {
+      try { window.speechSynthesis?.cancel(); } catch {}
+    }
+  };
+
+  const stopMicCapture = () => {
+    recGenRef.current += 1; // a late onend must not submit into a new session
+    try { recRef.current?.stop(); } catch {}
+    recRef.current = null;
+    setListening(false);
+  };
+
+  // Unmount: no partner voice or mic may outlive the panel.
+  useEffect(() => () => {
+    voiceGenRef.current += 1;
+    recGenRef.current += 1;
+    if (!audioService.stopOwner('examiner') && audioService.getActiveOwner() !== 'exam') {
+      try { window.speechSynthesis?.cancel(); } catch {}
+    }
+    try { recRef.current?.stop(); } catch {}
+  }, []);
+
   const restart = (pid = partnerId, m = mode, d = difficulty) => {
+    stopPartnerVoice();
+    stopMicCapture();
+    setVoiceNote(null);
     setSession(startSession(pid, m, d));
     setDraft('');
   };
 
-  const speakPartner = async (text: string) => {
-    setSpeaking(true); setVoiceNote(null);
+  const speakPartner = async (text: string, turnIndex: number) => {
+    const gen = ++voiceGenRef.current;
+    // No overlap: silence the previous turn before starting this one.
+    // audioService already falls back to labelled device/browser voice
+    // internally — never layer a raw SpeechSynthesisUtterance on top.
+    audioService.stopOwner('examiner');
+    setVoiceNote(null);
+    setVoiceTurn({ index: turnIndex, phase: 'loading' });
     try {
       // Studio TTS with this partner's own distinct speaker voice.
-      await (audioService as any).speakText(text, partner.speakerId, { gender: partner.gender });
-      const label = (audioService as any).getActiveVoiceLabel?.() || '';
-      if (/device voice/i.test(label)) {
-        setVoiceNote(`Studio voice unavailable — device voice used, so partners sound alike here. (${label})`);
-      }
+      await audioService.speakText(text, partner.speakerId, {
+        gender: partner.gender,
+        onStart: () => {
+          if (gen !== voiceGenRef.current) return;
+          setVoiceTurn({ index: turnIndex, phase: 'playing' });
+          // Classify what actually spoke (browser/fallback/device), at
+          // start — not only "device voice", and not after it ends.
+          const label = audioService.getActiveVoiceLabel();
+          const kind = classifyVoiceLabel(label);
+          if (kind === 'device' || kind === 'browser') {
+            setVoiceNote(`Studio voice unavailable — device voice used, so partners sound alike here. (${label})`);
+          } else if (kind === 'fallback') {
+            setVoiceNote(`Studio voice unavailable — fallback voice used, so this may not sound like ${partner.name} here. (${label})`);
+          }
+        },
+        onError: () => {
+          if (gen !== voiceGenRef.current) return;
+          setVoiceTurn(null);
+          onShowToast('Voice playback unavailable — read the text instead.');
+        },
+      });
     } catch {
-      try {
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = partner.accent === 'American' ? 'en-US' : partner.accent === 'Australian' ? 'en-AU' : 'en-GB';
-        window.speechSynthesis.speak(u);
-        setVoiceNote('Studio voice unavailable — device voice used, so partners sound alike here.');
-      } catch { onShowToast('Voice playback unavailable — read the text instead.'); }
-    } finally { setSpeaking(false); }
+      if (gen === voiceGenRef.current) onShowToast('Voice playback unavailable — read the text instead.');
+    } finally {
+      if (gen === voiceGenRef.current) setVoiceTurn(null);
+    }
   };
 
   const submit = (text: string, hadAudio: boolean, secs?: number) => {
@@ -59,13 +114,14 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
     const { session: next, partnerText } = partnerReply(session, clean, { hadAudio, durationSeconds: secs });
     setSession(next);
     setDraft('');
-    void speakPartner(partnerText);
+    void speakPartner(partnerText, next.turns.length - 1);
   };
 
   const toggleMic = () => {
     if (listening) { try { recRef.current?.stop(); } catch { setListening(false); } return; }
     const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!Ctor) { setMicError('Speech recognition is not available in this browser — type your answer instead.'); return; }
+    const recGen = ++recGenRef.current;
     const rec = new Ctor();
     rec.lang = 'en-GB';
     rec.interimResults = false;
@@ -78,6 +134,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
     };
     rec.onerror = (e: any) => { setMicError(`Microphone error: ${e.error || 'unknown'}. You can type instead.`); setListening(false); };
     rec.onend = () => {
+      if (recGen !== recGenRef.current) return; // restarted/unmounted mid-capture
       setListening(false);
       if (finalText.trim()) submit(finalText, true, Math.max(1, (Date.now() - startedRef.current) / 1000));
     };
@@ -155,14 +212,23 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
       <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
         {session.turns.map((turn, i) => turn.role === 'partner' ? (
           <div key={i} className="flex gap-2.5">
-            <PartnerAvatar partnerId={partner.id} name={partner.name} size={40} state={speaking ? 'speaking' : 'idle'} />
+            <PartnerAvatar partnerId={partner.id} name={partner.name} size={40} state={voiceTurn?.index === i && voiceTurn.phase === 'playing' ? 'speaking' : 'idle'} />
             <div className="rounded-2xl rounded-tl-md bg-[#EEF3F1] dark:bg-[#0B1514] px-3.5 py-2.5 max-w-[85%]">
               <p className="text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A]">{partner.name}</p>
               <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">{turn.text}</p>
-              <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] min-h-[32px] cursor-pointer"
-                disabled={speaking} onClick={() => void speakPartner(turn.text)}>
-                <Volume2 className="w-3.5 h-3.5" aria-hidden /> {speaking ? 'Speaking…' : `Hear ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}`}
-              </button>
+              {voiceTurn?.index === i ? (
+                <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 min-h-[32px] cursor-pointer"
+                  aria-pressed aria-busy={voiceTurn.phase === 'loading'}
+                  aria-label={`Stop ${partner.name} voice`}
+                  onClick={stopPartnerVoice}>
+                  <Square className="w-3.5 h-3.5" aria-hidden /> {voiceTurn.phase === 'loading' ? 'Loading… tap to stop' : 'Stop'}
+                </button>
+              ) : (
+                <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] min-h-[32px] cursor-pointer"
+                  onClick={() => void speakPartner(turn.text, i)}>
+                  <Volume2 className="w-3.5 h-3.5" aria-hidden /> {`Hear ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}`}
+                </button>
+              )}
             </div>
           </div>
         ) : (

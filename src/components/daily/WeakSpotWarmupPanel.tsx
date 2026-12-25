@@ -16,6 +16,7 @@ import {
   type Sm2Summary,
 } from '../../utils/sm2Scheduler';
 import { getMistakes } from '../../utils/vaultStorage';
+import { deriveVaultCounts, isSampleMistake } from '../../utils/studentNumbers';
 import { loadSpellingProgress } from '../../utils/spellingProgressStore';
 import { loadCapturedVocabCards } from '../../utils/vocabAutoCapture';
 import { audioManager } from '../../services/AudioManager';
@@ -50,7 +51,11 @@ function readWeakSpotSnapshot(): WeakSpotSnapshot {
   if (typeof localStorage === 'undefined') return EMPTY_SNAPSHOT;
   const sm2 = getSm2Summary();
   const dueItems = getDueSm2Items().slice(0, 6);
-  const mistakes = getMistakes().filter((m) => !m.mastered && m.status !== 'mastered');
+  // Seeded samples must not drive the weakest-skill count or the
+  // unresolved total — exclude them like every other vault count.
+  const mistakes = getMistakes().filter(
+    (m) => !isSampleMistake(m) && !m.mastered && m.status !== 'mastered'
+  );
   const counts: Record<string, number> = {};
   for (const m of mistakes) {
     counts[m.module] = (counts[m.module] || 0) + 1;
@@ -71,7 +76,7 @@ function readWeakSpotSnapshot(): WeakSpotSnapshot {
     dueItems,
     weakestSkill,
     weakestSkillCount,
-    unresolvedMistakes: mistakes.length,
+    unresolvedMistakes: deriveVaultCounts(mistakes).unmastered,
     missedSpellingWords: spelling.wrongWords.slice(0, 6),
     savedVocabCount: savedVocab.length,
   };

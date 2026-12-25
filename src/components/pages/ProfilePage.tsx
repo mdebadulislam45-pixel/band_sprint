@@ -54,7 +54,8 @@ import {
   PinnedBadgesStrip
 } from '../profile/BandSprintAchievementsPanel';
 import { BARNABY_VOICE_SAMPLES, IELTS_ACCENTS, PROFESSIONAL_STUDIO_VOICES } from '../../config/voiceConfig';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { speakBritish, stopSpeech, audioService } from '../../utils/britishVoice';
+import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel';
 import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
@@ -151,6 +152,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [newPassword, setNewPassword] = useState('');
 
   const [barnabyVoiceState, setBarnabyVoiceState] = useState<'idle'|'loading'|'playing'>('idle');
+  const barnabyVoiceGenRef = React.useRef(0);
+  const barnabyVoiceTimerRef = React.useRef<number | null>(null);
+  // Preview must not outlive the page; owner-scoped so it can never
+  // stop exam audio.
+  React.useEffect(() => () => {
+    barnabyVoiceGenRef.current += 1;
+    if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+    stopSpeech('barnaby');
+  }, []);
   const [barnabyVisibility, setBarnabyVisibilityState] = useState<BarnabyVisibilitySetting>(() =>
     getBarnabyVisibility()
   );
@@ -527,24 +537,43 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 })}
               </div>
               <button type="button" data-testid="barnaby-voice-preview" aria-busy={barnabyVoiceState==='loading'}
+                aria-pressed={barnabyVoiceState!=='idle'}
                 onClick={() => {
-                  if (barnabyVoiceState !== 'idle') { stopSpeech(); setBarnabyVoiceState('idle'); return; }
+                  if (barnabyVoiceState !== 'idle') {
+                    barnabyVoiceGenRef.current += 1;
+                    if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+                    stopSpeech('barnaby'); setBarnabyVoiceState('idle'); return;
+                  }
+                  const gen = ++barnabyVoiceGenRef.current;
                   setBarnabyVoiceState('loading');
                   // Stuck-Loading guard: if neither start nor error
                   // arrives (device voice wedged), reset the button.
-                  window.setTimeout(() => {
-                    setBarnabyVoiceState((s) => (s === 'loading' ? 'idle' : s));
+                  if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+                  barnabyVoiceTimerRef.current = window.setTimeout(() => {
+                    if (gen === barnabyVoiceGenRef.current) {
+                      setBarnabyVoiceState((s) => (s === 'loading' ? 'idle' : s));
+                    }
                   }, 20000);
                   // Same unified studio path/callbacks as British Test Voice.
+                  // That path DOES fall back to labelled device/browser
+                  // voice when studio is unavailable — say so honestly
+                  // instead of always claiming Barnaby's studio voice.
                   speakBritish(BARNABY_VOICE_SAMPLES[0], { speakerId:'speaker_barnaby', gender:'male', accent:'British', deliveryProfile:'barnaby_companion', owner:'barnaby',
-                    onStart:()=>{setBarnabyVoiceState('playing'); onShowToast("Playing Barnaby's studio voice.");},
-                    onEnd:()=>setBarnabyVoiceState('idle'),
-                    onError:(err:any)=>{setBarnabyVoiceState('idle'); onShowToast(err?.authRequired ? 'Barnaby studio voice is reconnecting — tap Play again in a moment.' : 'Could not stream Barnaby right now — tap Play again.');} });
+                    onStart:()=>{ if (gen !== barnabyVoiceGenRef.current) return;
+                      setBarnabyVoiceState('playing');
+                      const label = audioService.getActiveVoiceLabel();
+                      const kind = classifyVoiceLabel(label);
+                      onShowToast(kind === 'studio'
+                        ? "Playing Barnaby's studio voice."
+                        : `Studio voice unavailable — this preview is using a ${kind} voice, not Barnaby's real voice. (${label})`); },
+                    onEnd:()=>{ if (gen === barnabyVoiceGenRef.current) setBarnabyVoiceState('idle'); },
+                    onError:(err:any)=>{ if (gen !== barnabyVoiceGenRef.current) return;
+                      setBarnabyVoiceState('idle'); onShowToast(err?.authRequired ? 'Barnaby studio voice is reconnecting — tap Play again in a moment.' : 'Could not stream Barnaby right now — tap Play again.');} });
                 }}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[#134E41] text-white text-sm font-bold cursor-pointer">
-                {barnabyVoiceState==='loading' ? 'Loading Barnaby…' : barnabyVoiceState==='playing' ? 'Stop Barnaby preview' : "Hear Barnaby's voice"}
+                {barnabyVoiceState==='loading' ? 'Loading Barnaby… tap to stop' : barnabyVoiceState==='playing' ? 'Stop Barnaby preview' : "Hear Barnaby's voice"}
               </button>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Warm young-adult companion voice — same Barnaby on every device. Signed-in preview never falls back to device voice.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Warm young-adult companion voice — same Barnaby on every device when the studio voice plays. If studio is unavailable, the preview falls back to your device voice and labels it; that fallback is not Barnaby's real voice.</p>
             </div>
           </div>
         )}

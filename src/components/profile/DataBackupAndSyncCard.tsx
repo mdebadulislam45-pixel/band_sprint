@@ -69,7 +69,7 @@ export function buildProgressCsvReport(): string {
       new Date().toISOString().slice(0, 10),
       'Account Overview',
       target.isDefault ? 'Target Band not set' : `Target Band ${target.band.toFixed(1)}`,
-      `Streak: ${deriveActivitySummary({ streakState: getStreakState(), examHistory }).streakDays}d | Spelling Mastered: ${spelling.masteredWords.length} | Vocab Mastered: ${vocabMastered.total} (deck + Daily Sprint) | Mistakes Logged: ${mistakes.length}`,
+      `Streak: ${deriveActivitySummary({ streakState: getStreakState(), examHistory }).streakDays}d | Spelling Mastered: ${spelling.masteredWords.length} | Vocab Mastered: ${vocabMastered.total} (deck + Daily Sprint) | Mistakes Logged: ${deriveVaultCounts(mistakes).total}`,
     ],
   ];
 

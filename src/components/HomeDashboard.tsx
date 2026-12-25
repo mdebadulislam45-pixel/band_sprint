@@ -212,7 +212,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           {/* Left: Greeting + Next Best Action */}
-          <div className="space-y-3 max-w-2xl">
+          <div className="space-y-3 max-w-2xl min-w-0">
             <p className="text-xs font-medium text-[#EEF3F1]/80">
               {`${intendedFormat} Track · Today’s plan`}
             </p>
@@ -230,85 +230,85 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('check');
                   onNavigate(primaryHeroAction.path);
                 }}
-                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] active:scale-[0.99] text-[#0E1F1E] font-bold text-sm transition flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] max-w-full px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] active:scale-[0.99] text-[#0E1F1E] font-bold text-sm text-left transition flex items-center gap-2 cursor-pointer"
               >
                 {primaryHeroAction.isResume ? (
                   <RotateCcw className="w-4 h-4 shrink-0" />
                 ) : (
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 )}
-                <span>{primaryHeroAction.label}</span>
+                <span className="min-w-0 break-words">{primaryHeroAction.label}</span>
               </button>
 
             </div>
           </div>
 
           {/* Right: Clean Tabular Band & Countdown Metrics */}
-          <StaggerGroup className="grid grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-2 sm:gap-2.5 shrink-0" stagger={0.06}>
-            <StaggerItem>
+          <StaggerGroup className="grid grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-2 sm:gap-2.5 w-full min-w-0 lg:w-auto lg:shrink-0" stagger={0.06}>
+            <StaggerItem className="min-w-0">
               <button
                 type="button"
                 onClick={() => {
                   audioManager.playUiClick('soft');
                   onNavigate(diagnostic ? '/progress' : '/learn/diagnostic');
                 }}
-                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="View Band Progress"
               >
-                <div className="flex items-center gap-1 text-[11px] text-[#EEF3F1]/75 font-medium whitespace-nowrap">
+                <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/75 font-medium min-w-0">
                   <Award className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
-                  <span>Current Est.</span>
+                  <span className="min-w-0 break-words">Current Est.</span>
                 </div>
                 <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                   {currentBandEstimate ? <AnimatedNumber value={currentBandEstimate.value} decimals={1} /> : '—'}
                 </div>
-                <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap">
+                <div className="text-[10px] leading-tight text-[#EEF3F1]/65 break-words">
                   {currentBandEstimate ? currentBandEstimate.source : 'Not assessed'}
                 </div>
               </button>
             </StaggerItem>
 
-            <StaggerItem>
+            <StaggerItem className="min-w-0">
               <button
                 type="button"
                 onClick={() => {
                   audioManager.playUiClick('soft');
                   onOpenBandModal();
                 }}
-                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Target Band"
               >
-                <div className="flex items-center gap-1 text-[11px] text-[#EEF3F1]/75 font-medium whitespace-nowrap">
+                <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/75 font-medium min-w-0">
                   <Target className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
-                  <span>Target Band</span>
+                  <span className="min-w-0 break-words">Target Band</span>
                 </div>
                 <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                   <AnimatedNumber value={targetBand} decimals={1} />
                 </div>
-                <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap">{targetSourceLabel} · tap to set</div>
+                <div className="text-[10px] leading-tight text-[#EEF3F1]/65 break-words">{targetSourceLabel} · tap to set</div>
               </button>
             </StaggerItem>
 
-            <StaggerItem>
+            <StaggerItem className="min-w-0">
               <button
                 type="button"
                 onClick={() => {
                   audioManager.playUiClick('soft');
                   onOpenBandModal();
                 }}
-                className="w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Exam Date"
               >
-                <div className="flex items-center gap-1 text-[11px] text-[#EEF3F1]/75 font-medium whitespace-nowrap">
+                <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/75 font-medium min-w-0">
                   <Calendar className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
-                  <span>Exam Day</span>
+                  <span className="min-w-0 break-words">Exam Day</span>
                 </div>
                 {examDateSnapshot.examDate && examDateSnapshot.daysRemaining !== null ? (
                   <>
                     <div className="text-lg font-bold text-[#F4A62A] font-mono tabular-nums mt-0.5">
                       <AnimatedNumber value={examDateSnapshot.daysRemaining} decimals={0} suffix="d" />
                     </div>
-                    <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap truncate">
+                    <div className="text-[10px] leading-tight text-[#EEF3F1]/65 break-words">
                       {examDateSnapshot.formattedDate}
                     </div>
                   </>
@@ -317,16 +317,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                     <div className="text-sm sm:text-base font-bold text-[#F4A62A] font-mono mt-0.5">
                       Passed
                     </div>
-                    <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap truncate">
+                    <div className="text-[10px] leading-tight text-[#EEF3F1]/65 break-words">
                       {examDateSnapshot.formattedDate}
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="text-sm sm:text-base font-bold text-[#F4A62A] mt-0.5 whitespace-nowrap">
+                    <div className="text-sm sm:text-base font-bold text-[#F4A62A] mt-0.5 leading-tight break-words">
                       Not scheduled
                     </div>
-                    <div className="text-[10px] text-[#EEF3F1]/65 whitespace-nowrap">Tap to set</div>
+                    <div className="text-[10px] leading-tight text-[#EEF3F1]/65 break-words">Tap to set</div>
                   </>
                 )}
               </button>

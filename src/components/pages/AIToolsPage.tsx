@@ -43,6 +43,9 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { getPreferredVoiceGender } from '../../config/voiceConfig';
 import { SpeechRecognitionService } from '../../services/SpeechRecognitionService';
 import { getMistakes, addMistake, saveMistakes } from '../../utils/vaultStorage';
+import { resolveTargetBand } from '../../utils/studentNumbers';
+import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import {
   getCurrentUser,
   setTopWeakness,
@@ -694,7 +697,12 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
   };
 
   // ================= 11. PERSONAL AI STUDY PLANNER =================
-  const [targetScore, setTargetScore] = useState(user?.progress?.targetBand || 7.5);
+  const resolvedTarget = resolveTargetBand({
+    diagnostic: loadDiagnosticResult()?.targetBand,
+    profile: user?.progress?.targetBand,
+    survey: loadOnboardingSurvey()?.targetBand
+  });
+  const [targetScore, setTargetScore] = useState(resolvedTarget.band);
   const [dailyHours, setDailyHours] = useState(1.5);
   const [weeksRemaining, setWeeksRemaining] = useState(4);
   const [plannerGenerated, setPlannerGenerated] = useState(false);
@@ -2429,7 +2437,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
                 <label className="text-[10px] font-bold text-slate-500 uppercase font-mono">
-                  Target Band Score
+                  Target Band Score{resolvedTarget.isDefault ? ' (default — set yours in Profile)' : ''}
                 </label>
                 <select
                   value={targetScore}

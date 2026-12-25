@@ -132,10 +132,10 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Back</span>
                 </button>
-                <span className="px-2.5 py-0.5 rounded bg-[#0F4C45] text-white text-[11px] font-mono font-bold uppercase tracking-wider shrink-0">
+                <span className="hidden min-[430px]:inline px-2.5 py-0.5 rounded bg-[#0F4C45] text-white text-[11px] font-mono font-bold uppercase tracking-wider shrink-0">
                   CD Exam Mock Test
                 </span>
-                <h1 className="font-display text-sm sm:text-base font-bold truncate">
+                <h1 className="font-display text-sm sm:text-base font-bold truncate min-w-0">
                   Choose a Writing Exam Paper
                 </h1>
               </div>
@@ -160,7 +160,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
                       key={fmt}
                       type="button"
                       onClick={() => setPickerFormat(fmt)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                      className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
                         pickerFormat === fmt
                           ? 'bg-[#0F4C45] text-white'
                           : 'text-[#566664] dark:text-slate-300'
@@ -259,13 +259,13 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
             <span>{initialLocalMode !== 'selector' ? 'Back' : 'Writing Modes'}</span>
           </button>
 
-          <div className="flex items-center gap-1 p-1 bg-[#EEF3F1] dark:bg-[#0B1514] rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 max-w-full bg-[#EEF3F1] dark:bg-[#0B1514] rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-x-auto">
             <button
               onClick={() => {
                 setActiveTab('ai_pilots');
                 soundManager.playBeep(620, 0.04);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                 activeTab === 'ai_pilots'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
@@ -280,7 +280,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
                 setActiveTab('task1');
                 soundManager.playBeep(600, 0.04);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                 activeTab === 'task1'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
@@ -295,7 +295,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
                 setActiveTab('pestle');
                 soundManager.playBeep(600, 0.04);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                 activeTab === 'pestle'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
@@ -310,7 +310,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
                 setActiveTab('task2');
                 soundManager.playBeep(600, 0.04);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                 activeTab === 'task2'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'
@@ -325,7 +325,7 @@ export const WritingLabPage: React.FC<WritingLabPageProps> = ({
                 setActiveTab('upgrades');
                 soundManager.playBeep(620, 0.04);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                 activeTab === 'upgrades'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E]'

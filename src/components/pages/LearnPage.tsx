@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   BookOpen,
   MessageSquareQuote,
@@ -19,7 +19,11 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../services/AudioManager';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
-import { IELTS_SPELLING_TRAPS } from '../../data/ieltsSpellingData';
+import {
+  ACADEMIC_COLLOCATION_COUNT,
+  SPELLING_TRAP_COUNT,
+  VOCAB_ITEM_COUNT
+} from '../../utils/contentCounts';
 import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
 import { BilingualTipsAndTricksPanel } from '../learn/BilingualTipsAndTricksPanel';
 import { getCurrentUser } from '../../utils/userStorage';
@@ -44,31 +48,6 @@ const LEARN_CARD_ELEVATION_CLASS =
   'rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shadow-2xs transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 hover:shadow-[0_14px_28px_-10px_rgba(15,76,69,0.16)] dark:hover:shadow-[0_16px_32px_-12px_rgba(0,0,0,0.5)] motion-reduce:hover:translate-y-0 active:scale-[0.99]';
 
 export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
-  // Derived from the actual combined deck, lazy-loaded so Learn stays lean.
-  const [vocabItemCount, setVocabItemCount] = useState<number | null>(null);
-  const [collocationCount, setCollocationCount] = useState<number | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    import('../../data/collocationsData')
-      .then((m) => {
-        if (!cancelled) setCollocationCount(m.ACADEMIC_COLLOCATIONS.length);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  useEffect(() => {
-    let cancelled = false;
-    import('../VocabDeck')
-      .then((m) => {
-        if (!cancelled) setVocabItemCount(m.ALL_COMBINED_VOCAB.length);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const diagnostic = loadDiagnosticResult();
   const user = getCurrentUser();
   const rescueSummary = (() => {
@@ -109,7 +88,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       shortName: 'Vocabulary',
       description: 'High-yield B2–C2 academic word lists with Bangla meanings and spaced review.',
       icon: BookOpen,
-      meta: vocabItemCount !== null ? `${vocabItemCount.toLocaleString()} items` : 'Words · phrases · idioms'
+      meta: `${VOCAB_ITEM_COUNT.toLocaleString()} items`
     },
     {
       id: 'phrases',
@@ -136,7 +115,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       shortName: 'Collocations',
       description: 'Natural verb-noun and adjective-noun pairings to lift your vocabulary score.',
       icon: Sparkles,
-      meta: collocationCount !== null ? `${collocationCount} pairings` : 'Word pairs'
+      meta: `${ACADEMIC_COLLOCATION_COUNT} pairings`
     },
     {
       id: 'grammar',
@@ -154,7 +133,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       shortName: 'Spelling',
       description: 'British voice dictation across top examiner traps and the full academic word bank.',
       icon: Layers,
-      meta: `${IELTS_SPELLING_TRAPS.length.toLocaleString()} Words`
+      meta: `${SPELLING_TRAP_COUNT.toLocaleString()} Words`
     }
   ];
 

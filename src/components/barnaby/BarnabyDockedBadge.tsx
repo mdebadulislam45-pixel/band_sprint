@@ -265,9 +265,11 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
             e.stopPropagation();
             onHide();
           }}
-          className="absolute right-0 top-0 z-30 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1]"
+          className="absolute right-0 top-0 z-30 flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-start justify-end rounded-full bg-transparent text-[#566664] transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:text-[#EEF3F1]"
         >
-          <X className="h-3 w-3" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 shadow-sm dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95">
+            <X className="h-3 w-3" />
+          </span>
         </button>
       )}
     </div>

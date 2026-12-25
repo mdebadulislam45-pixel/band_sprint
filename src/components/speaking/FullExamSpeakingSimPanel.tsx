@@ -12,6 +12,9 @@ import {
 import { LiveVoiceConversationPanel } from '../ai/LiveVoiceConversationPanel';
 import { exportScorecardPdf } from '../../utils/pdfExport';
 import { getCurrentUser } from '../../utils/userStorage';
+import { resolveTargetBand } from '../../utils/studentNumbers';
+import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { soundManager } from '../../utils/audioEffects';
 
 interface FullExamSpeakingSimPanelProps {
@@ -100,7 +103,16 @@ export const FullExamSpeakingSimPanel: React.FC<FullExamSpeakingSimPanelProps> =
         candidateName: user?.name || 'IELTS Candidate',
         candidateEmailOrId: user?.email,
         examMode: user?.progress?.intendedFormat || 'Academic',
-        targetBand: user?.progress?.targetBand || 7.5,
+        // Diagnostic -> profile -> survey; the 7.5 default is omitted
+        // from the PDF rather than printed as the learner's goal.
+        targetBand: (() => {
+          const resolved = resolveTargetBand({
+            diagnostic: loadDiagnosticResult()?.targetBand,
+            profile: user?.progress?.targetBand,
+            survey: loadOnboardingSurvey()?.targetBand
+          });
+          return resolved.isDefault ? undefined : resolved.band;
+        })(),
         overallBand: null,
         summaryText:
           'Completed continuous 3-part live IELTS Speaking simulation. For an evidence-backed band estimate across all four criteria, submit a recorded spoken response for AI evaluation.',

@@ -205,7 +205,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   return (
     <header className="sticky top-0 z-40 w-full h-14 sm:h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
       {/* ================= LEFT: BRANDING / HAMBURGER / BACK / BREADCRUMB ================= */}
-      <div className="flex items-center gap-1 sm:gap-3 min-w-0 shrink">
+      <div className="flex items-center gap-1 sm:gap-3 min-w-0 flex-1">
         <button
           type="button"
           onClick={() => {
@@ -248,14 +248,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             audioManager.playUiClick('soft');
             onNavigate('/');
           }}
-          className={`items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-[44px] text-left focus-visible:outline-none whitespace-nowrap min-h-[44px] ${
+          className={`items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer group py-1 min-w-[44px] text-left focus-visible:outline-none min-h-[44px] ${
             isFullScreenSection ? 'flex' : 'flex md:hidden'
           }`}
           title="BandSprint Home"
         >
           <BandSprintMark size={32} />
           <span
-            className={`font-display font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tracking-tight text-sm sm:text-base lg:text-lg whitespace-nowrap ${
+            className={`font-display font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tracking-tight text-sm sm:text-base lg:text-lg truncate min-w-0 ${
               canGoBack ? 'hidden min-[430px]:inline' : ''
             }`}
           >
@@ -337,8 +337,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         )}
 
         {isInstalled ? (
-          <span className="min-h-[44px] px-2.5 rounded-xl bg-[#0F4C45]/10 text-[#0F4C45] dark:text-[#EEF3F1] font-semibold text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap" title="BandSprint is installed on this device" aria-label="BandSprint app installed">
-            <Download className="w-3.5 h-3.5" /> Installed ✓
+          <span role="status" className="min-w-[44px] min-h-[44px] px-0 sm:px-2.5 rounded-xl bg-[#0F4C45]/10 text-[#0F4C45] dark:text-[#EEF3F1] font-semibold text-xs flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap" title="BandSprint is installed on this device" aria-label="BandSprint app installed">
+            <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Installed ✓</span>
           </span>
         ) : (
           <button
@@ -352,15 +353,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 if (outcome !== 'accepted') setShowPwaModal(true);
               } else setShowPwaModal(true);
             }}
-            className="min-h-[44px] px-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
+            className="min-w-[44px] min-h-[44px] px-0 sm:px-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
             title="Install BandSprint for Offline Study"
+            aria-label="Install BandSprint app"
           >
             <Download className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Install</span>
           </button>
         )}
 
-        <div className="relative">
+        <div className="relative shrink-0">
           <button
             type="button"
             onClick={() => {

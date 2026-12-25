@@ -119,13 +119,13 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     profileTargetBand: user?.progress?.targetBand,
     surveyTargetBand: survey?.targetBand
   });
-  const targetSourceLabel = diagnostic?.targetBand
-    ? 'from your diagnostic'
-    : user?.progress?.targetBand
-      ? 'from your profile'
-      : survey?.targetBand
+  const targetSourceLabel = derivedBands.targetIsDefault
+    ? 'default — tap Update to set yours'
+    : derivedBands.targetSource === 'diagnostic'
+      ? 'from your diagnostic'
+      : derivedBands.targetSource === 'survey'
         ? 'from your signup survey'
-        : 'default — tap Update to set yours';
+        : 'from your profile';
   const targetBand = derivedBands.targetBand;
   const overallBand = derivedBands.overallBand;
   const overallSourceLabel =
@@ -163,7 +163,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               Progress · {examMode}
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Track your gap to Band {targetBand.toFixed(1)}
+              {derivedBands.targetIsDefault
+                ? 'Set your target band to track your gap'
+                : `Track your gap to Band ${targetBand.toFixed(1)}`}
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed">
               Review score trends, revisit mistakes you logged (shown again just before you would forget them), and keep daily momentum steady.

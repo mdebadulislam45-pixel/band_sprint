@@ -4,6 +4,7 @@ import { correctAnswer, type PartnerCorrection, type SpeakingPartner, type Partn
 import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, ensureLiveCallSession, kickoffAction, voiceMismatchWarning, nextPartnerPhase, partnerPhaseLabel, LIVE_CALL_READY_TIMEOUT_MS, type CallStatus, type LiveTurn, type ExplainLang, type PartnerTurnPhase } from '../../utils/livePartnerCall';
 import { createGaplessPcmPlayer, startMicPcmCapture, type GaplessPcmPlayer, type MicPcmController } from '../../utils/livePcmAudio';
 import { ensureServerSessionOnce } from '../../services/authService';
+import { audioService } from '../../services/audioService';
 import { PartnerAvatar } from './PartnerAvatar';
 
 /**
@@ -62,14 +63,27 @@ export const LivePartnerCall: React.FC<{
   useEffect(() => { void endCall(); setTurns([]); setCorrections([]); transcriptRef.current = new LiveTranscript(); setSeconds(0); setError(null); setStatus('idle'); }, [partner.id, mode, difficulty]);
   useEffect(() => () => { void endCall(); }, []);
 
-  const endCall = async () => {
+  // Mic/player/watchdog teardown WITHOUT a generation bump, so the
+  // socket onclose path can clean up and still let startCall's catch
+  // run failToFallback (its generation check must keep passing).
+  const cleanupMedia = async () => {
     startingRef.current = false;
-    generationRef.current += 1;
     if (watchdogRef.current) { window.clearInterval(watchdogRef.current); watchdogRef.current = null; }
     setPartnerSpeaking(false); setMicLevel(0);
-    if (micRef.current) { await micRef.current.stop().catch(() => {}); micRef.current = null; }
+    const mic = micRef.current; micRef.current = null;
+    if (mic) await mic.stop().catch(() => {});
+    const player = playerRef.current; playerRef.current = null;
+    if (player) await player.dispose().catch(() => {});
+  };
+
+  const endCall = async () => {
+    generationRef.current += 1;
+    // Turn-based Hear/Barnaby audio must not keep talking over (or
+    // after) the live call. Owner-scoped: never stops exam audio.
+    audioService.stopOwner('examiner');
+    audioService.stopOwner('barnaby');
     if (wsRef.current) { try { wsRef.current.close(); } catch {} wsRef.current = null; }
-    if (playerRef.current) { await playerRef.current.dispose().catch(() => {}); playerRef.current = null; }
+    await cleanupMedia();
   };
 
   const failToFallback = (message: string) => {
@@ -83,6 +97,8 @@ export const LivePartnerCall: React.FC<{
     // must not mint twice / open two sockets.
     if (startingRef.current || status === 'connecting' || status === 'live' || status === 'greeting') return;
     startingRef.current = true;
+    audioService.stopOwner('examiner');
+    audioService.stopOwner('barnaby');
     const generation = ++generationRef.current;
     setError(null); setVoiceNote(null); setStatus('connecting'); setSeconds(0);
     heardPartnerRef.current = false; setPhaseBoth('partner-asking');
@@ -183,11 +199,17 @@ export const LivePartnerCall: React.FC<{
       ws.onerror = () => { rejectReady?.(new Error('Connection failed.')); };
       ws.onclose = (e) => {
         if (generation !== generationRef.current) return;
+        // Server/network dropped the call: mic must stop capturing and
+        // queued partner audio must stop playing, not linger until the
+        // user taps End. No generation bump here — when still
+        // connecting, rejectReady below routes through startCall's
+        // catch -> failToFallback, which finishes teardown.
+        if (wsRef.current === ws) wsRef.current = null;
+        void cleanupMedia();
         rejectReady?.(new Error(e.code === 4401
           ? 'Authentication required for the live call. Sign in once, then tap Call.'
           : `Call disconnected (code ${e.code}${e.reason ? `: ${e.reason}` : ''}).`));
         setStatus((s) => (s === 'live' || s === 'greeting' ? 'ended' : s));
-        setPartnerSpeaking(false);
       };
       await Promise.race([ready, new Promise<never>((_, rej) => window.setTimeout(() => rej(new Error(`Live call did not connect within ${Math.round(LIVE_CALL_READY_TIMEOUT_MS / 1000)}s (server/model setup). Tap Call to retry.`)), LIVE_CALL_READY_TIMEOUT_MS))]);
       if (generation !== generationRef.current) return;

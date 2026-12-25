@@ -152,13 +152,13 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
     right: anchorPos.x + anchorWidth,
     bottom: anchorPos.y + anchorHeight,
   };
-  // Hide button sits inside the character container (top-0 right-0, 28px),
-  // so the clamped footprint always contains it fully on-screen.
+  // Hide button: 44px hit area inside the character container's top-right
+  // (28px visual at the corner), so the footprint contains it fully.
   const dismissRect = {
-    left: anchorRect.right - 28,
+    left: anchorRect.right - 44,
     top: anchorRect.top,
     right: anchorRect.right,
-    bottom: anchorRect.top + 28,
+    bottom: anchorRect.top + 44,
   };
 
   // Flip/clamp placement: above/below/left/right, inside the visual viewport
@@ -385,7 +385,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
                 }}
                 aria-label={isSpeakingCue ? 'Stop Barnaby voice' : 'Listen to Barnaby'}
                 title={isSpeakingCue ? 'Stop Barnaby voice' : 'Tap to hear Barnaby'}
-                className={`p-2.5 -my-1.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 ${
                   isSpeakingCue
                     ? 'bg-[#134E41]/15 text-[#134E41] dark:bg-[#10B981]/25 dark:text-[#6EE7B7]'
                     : 'text-[#566664] hover:text-[#134E41] dark:hover:text-[#F59E0B]'
@@ -407,7 +407,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
                 }}
                 aria-label="Collapse Barnaby message"
                 title="Collapse message"
-                className="p-2.5 -my-1.5 rounded-full text-[#566664] hover:text-[#0E1F1E] dark:hover:text-white hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer shrink-0"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#566664] hover:text-[#0E1F1E] dark:hover:text-white hover:bg-[#EEF3F1] dark:hover:bg-[#17302C] transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -432,9 +432,9 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
                   e.stopPropagation();
                   onActionNavigate(action.route);
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] hover:underline cursor-pointer"
+                className="inline-flex min-h-[44px] max-w-full items-center gap-1 text-left text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] hover:underline cursor-pointer"
               >
-                <span>{action.label}</span>
+                <span className="min-w-0 break-words">{action.label}</span>
                 <ArrowRight className="w-3 h-3" />
               </button>
             )}
