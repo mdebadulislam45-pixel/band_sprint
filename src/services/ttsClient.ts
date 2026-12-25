@@ -157,7 +157,7 @@ export function estimateSynthesisTimeoutMs(text: string): number {
  * in-memory / Cache-Storage identifier only — it is never sent to the
  * server, and it contains a hash, not the utterance text.
  */
-export const TTS_CACHE_VERSION = 'tts-cache-v5-model-style';
+export const TTS_CACHE_VERSION = 'tts-cache-v6-gender-distinct';
 export const TTS_DEFAULT_MODEL = 'gemini-neural-tts';
 export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
   const identity = JSON.stringify([
@@ -191,8 +191,9 @@ export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
 /** THE offline audio Cache Storage name — every writer/reader must use it. */
 // v4: v3 entries carry no provider stamp, so Edge-fallback clips cached
 // during a Gemini outage are indistinguishable from primary audio.
-export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v4';
+export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v5';
 export const LEGACY_OFFLINE_AUDIO_CACHE_NAMES = [
+  'bandsprint-audio-pack-v4',
   'bandsprint-audio-pack-v3',
   'bandsprint-audio-pack-v2',
   'bandsprint-audio-pack-v1',

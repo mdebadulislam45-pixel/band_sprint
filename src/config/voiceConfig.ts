@@ -80,7 +80,9 @@ export const EXAMINER_VOICE_REGISTRY: Record<'arthur' | 'clara', ExaminerVoiceRe
     fundamentalFreqTargetHz: 120,
     speakingRatePreference: 1.0,
     browserRatePreference: 0.95,
-    pitchPreference: 1.0,
+    // Device-fallback pitch: many phones expose ONE voice; without a
+    // gender pitch split male/female personas sound identical.
+    pitchPreference: 0.82,
     rate: 1.0,
     pitch: 1.0,
     fallbackPolicy: 'strict_distinct',
@@ -112,7 +114,7 @@ export const EXAMINER_VOICE_REGISTRY: Record<'arthur' | 'clara', ExaminerVoiceRe
     fundamentalFreqTargetHz: 210,
     speakingRatePreference: 1.0,
     browserRatePreference: 0.96,
-    pitchPreference: 1.0,
+    pitchPreference: 1.12,
     rate: 1.0,
     pitch: 1.0,
     fallbackPolicy: 'strict_distinct',

@@ -780,7 +780,7 @@ export function useBarnabyLipSync(
             utterance.lang = 'en-GB';
           }
           utterance.rate = 1.0;
-          utterance.pitch = 1.0;
+          utterance.pitch = 0.92; // Barnaby male pitch split on single-voice devices
           utterance.volume = 0.96;
 
           const fbLabel =

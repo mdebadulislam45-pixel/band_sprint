@@ -71,7 +71,7 @@ describe('VOICE WAVE2 — provider order', () => {
     assert.match(server, /PRIMARY: Gemini AI Studio TTS/);
     assert.ok(!server.includes('gemini-3.8-flash'), 'invented Gemini model must never return');
     // Cache namespace changed so Edge-era audio is not served as Gemini-primary.
-    assert.match(server, /v26_gemini_studio_unique/);
+    assert.match(server, /v27_gender_distinct_studio/);
   });
 
   it('style prompt is preserved on retry or labelled dropped, never silent', () => {
@@ -89,10 +89,10 @@ describe('VOICE WAVE2 — provider order', () => {
   });
 
   it('degraded Translate pitch shift for male personas is disclosed', () => {
-    assert.match(translateFallbackDisclosure('male'), /pitch-shifted down \(x0\.84\)/);
+    assert.match(translateFallbackDisclosure('male'), /pitch-shifted down \(x0\.78\)/);
     assert.match(translateFallbackDisclosure('female'), /single female base voice/);
     const server = read('server.ts');
-    assert.match(server, /pitch-shifted-x0\.84-for-male-persona/);
+    assert.match(server, /pitch-shifted-x0\.78-for-male-persona/);
     assert.match(server, /female-base-voice/);
   });
 });
@@ -291,7 +291,7 @@ describe('VOICE WAVE2 — accent trainer and labels', () => {
     assert.match(
       formatAudioVoiceLabel({
         isConfirmed: true,
-        actualVoice: 'translate-tts:en-GB:x:female-base-voice:pitch-shifted-x0.84-for-male-persona',
+        actualVoice: 'translate-tts:en-GB:x:female-base-voice:pitch-shifted-x0.78-for-male-persona',
         provider: 'translate-tts-fallback',
         fallbackStatus: 'degraded-translate-fallback',
         pitchShiftDisclosure: translateFallbackDisclosure('male')

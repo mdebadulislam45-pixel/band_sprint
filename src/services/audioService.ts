@@ -3429,9 +3429,19 @@ class AudioService {
       // other speakers use the preferred gender + accent locale.
       const effectiveGender = isBarnaby ? BARNABY_VOICE_PROFILE.gender : gender;
       const persona = resolveExaminerVoiceProfile(effectiveGender);
+      const speakerAccentLocale = (() => {
+        const meta = IELTS_SPEAKERS[options?.speakerId || this.state.currentSpeakerId || ''];
+        const map: Record<string, string> = {
+          British: 'en-GB', Australian: 'en-AU', American: 'en-US',
+          Canadian: 'en-CA', Irish: 'en-IE', 'New Zealand': 'en-NZ',
+          Bengali: 'bn-BD', Northern: 'en-GB', Scottish: 'en-GB',
+          Commonwealth: 'en-ZA',
+        };
+        return (meta && map[meta.accent]) || getPreferredAccentLocale();
+      })();
       const selection = selectBestDeviceVoice(
         effectiveGender,
-        isBarnaby ? BARNABY_VOICE_PROFILE.locale : getPreferredAccentLocale()
+        isBarnaby ? BARNABY_VOICE_PROFILE.locale : speakerAccentLocale
       );
       const chosenVoice = selection.voice;
 

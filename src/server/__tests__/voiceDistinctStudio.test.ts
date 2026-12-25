@@ -20,6 +20,6 @@ describe('distinct studio voices', () => {
   it('Gemini studio primary, style direction embedded, cache namespace bumped', () => {
     assert.match(server, /PRIMARY: Gemini AI Studio TTS/);
     assert.match(server, /Read aloud with this voice direction/);
-    assert.match(server, /v26_gemini_studio_unique/);
+    assert.match(server, /v27_gender_distinct_studio/);
   });
 });

@@ -2725,7 +2725,7 @@ async function applySpeakerVocalTractCalibration(
   const clampedSpeed = Math.max(0.85, Math.min(1.25, Number(requestedSpeed) || 1.0));
   // Translate TTS returns a female base voice; calibrate pitch down cleanly for male speakers when used as degraded fallback
   const pitchShiftRatio =
-    isDegradedFallback && character.gender === 'male' ? 0.84 : 1.0;
+    isDegradedFallback && character.gender === 'male' ? 0.78 : 1.0;
   return stitchAndPreserveMp3Segments(
     validChunks,
     clampedSpeed,
@@ -3068,13 +3068,21 @@ async function generateNativeNeuralEdgeMp3(
     speedClamped,
     true /* isDegradedFallback */
   );
+  // Never serve the identical female base voice for a male persona: if
+  // ffmpeg pitch-shift was unavailable the stitch returns the raw chunk
+  // unchanged, which is exactly the "all voices same" failure. Fail so
+  // the client uses its gender-pitched device voice (labelled) instead.
+  if (character.gender === 'male') {
+    const rawConcat = rawChunks.length === 1 ? rawChunks[0] : Buffer.concat(rawChunks);
+    if (cleanFallbackBuffer.equals(rawConcat)) return null;
+  }
 
   return {
     buffer: cleanFallbackBuffer,
     providerUsed: 'translate-tts-fallback',
     actualVoiceId:
       `translate-tts:${character.accentCode}:${sig.signatureId}:female-base-voice` +
-      (character.gender === 'male' ? ':pitch-shifted-x0.84-for-male-persona' : ''),
+      (character.gender === 'male' ? ':pitch-shifted-x0.78-for-male-persona' : ''),
     fallbackStatus: 'degraded-translate-fallback',
     failureCategory: 'provider_unavailable',
     stylePromptStatus: 'not-applicable',
@@ -3206,7 +3214,7 @@ export async function getOrGenerateAudio(
   const providerTag = cacheContext?.forceProvider || 'gemini-studio-unique-v3';
 
   const isBarnaby = character.id === 'speaker_barnaby' || profileKey === 'barnaby_companion';
-  const cacheNamespace = isBarnaby ? 'v8_barnaby_foxcat_studio' : 'v26_gemini_studio_unique';
+  const cacheNamespace = isBarnaby ? 'v9_barnaby_foxcat_studio' : 'v27_gender_distinct_studio';
 
   // Strict cache key isolation: Barnaby uses v2_barnaby_mentor while examiners & speakers use v24_studio_neural
   const hash = crypto
@@ -3576,7 +3584,7 @@ app.use(
 export const listeningAudioLibrary = new ListeningAudioLibrary(
   path.join(CACHE_DIR, 'listening-library'),
   async (text, speakerId, gender, deliveryProfile) => {
-    const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, { deliveryProfile, contentVersion: 'listening-audio-v1' });
+    const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, { deliveryProfile, contentVersion: 'listening-audio-v2-exam-timing' });
     return art ? { buffer: art.buffer, providerUsed: art.providerUsed, actualVoiceId: art.actualVoiceId } : null;
   },
   stitchDialogueMp3Segments,
@@ -7627,7 +7635,13 @@ app.get('/api/health', (req, res) => {
     time: new Date().toISOString(),
     auth: { googleOAuthConfigured: isGoogleOAuthConfigured() },
     billing: { stripeConfigured: isStripeConfigured() },
-    did: { configured: isDIDConfigured() }
+    did: { configured: isDIDConfigured() },
+    voice: {
+      geminiTtsKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      geminiTtsModel: process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
+      edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
+      cacheNamespace: 'v27_gender_distinct_studio',
+    }
   });
 });
 

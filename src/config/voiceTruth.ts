@@ -327,7 +327,7 @@ export function hasGenderWord(
  */
 export function translateFallbackDisclosure(gender: 'male' | 'female'): string {
   return gender === 'male'
-    ? 'Degraded Translate TTS fallback: female base voice pitch-shifted down (x0.84) for this male persona; not a native male voice.'
+    ? 'Degraded Translate TTS fallback: female base voice pitch-shifted down (x0.78) for this male persona; not a native male voice.'
     : 'Degraded Translate TTS fallback: single female base voice for this locale; accent and persona identity are approximate.';
 }
 

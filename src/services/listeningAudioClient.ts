@@ -4,7 +4,7 @@
  * practice mode may replay/seek. Downloaded sections live in Cache
  * Storage so the offline pack works without live TTS.
  */
-export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v1';
+export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v2';
 
 export function listeningAudioUrl(setId: string, section: number): string {
   return `/api/listening-audio/${encodeURIComponent(setId)}/${section}.mp3`;

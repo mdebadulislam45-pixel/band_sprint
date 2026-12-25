@@ -17,7 +17,7 @@ test('Barnaby voice matches purple fox/cat character', () => {
   assert.doesNotMatch(BARNABY_VOICE_PROFILE.styleInstruction, /dragon|owl|old professor(?!.*never)/i);
   assert.equal(BARNABY_VOICE_SAMPLES.length, 3);
   const server = fs.readFileSync(new URL('../../../server.ts', import.meta.url), 'utf8');
-  assert.match(server, /v8_barnaby_foxcat_studio/);
+  assert.match(server, /v9_barnaby_foxcat_studio/);
   assert.doesNotMatch(server, /sky-blue baby dragon|barnaby_dragon/i);
   assert.match(server, /speaker_barnaby: \{[\s\S]*?edgeVoice: 'en-GB-RyanNeural',\s+voiceName: 'Puck'/);
   const profile = fs.readFileSync(new URL('../../components/pages/ProfilePage.tsx', import.meta.url), 'utf8');
