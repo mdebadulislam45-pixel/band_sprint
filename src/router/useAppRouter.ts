@@ -71,7 +71,11 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/profile/details': { path: '/profile/details', hub: 'profile', subpage: 'details', title: 'Candidate Profile', isHub: false },
   '/profile/settings': { path: '/profile/settings', hub: 'profile', subpage: 'settings', title: 'App Settings', isHub: false },
   '/profile/subscription': { path: '/profile/subscription', hub: 'profile', subpage: 'subscription', title: 'Free Access', isHub: false },
-  '/profile/help': { path: '/profile/help', hub: 'profile', subpage: 'help', title: 'Help & Support', isHub: false }
+  '/profile/help': { path: '/profile/help', hub: 'profile', subpage: 'help', title: 'Help & Support', isHub: false },
+
+  // Public legal pages (rendered pre-auth in main.tsx; no login)
+  '/privacy': { path: '/privacy', hub: 'home', subpage: 'privacy', title: 'Privacy Policy', isHub: false },
+  '/terms': { path: '/terms', hub: 'home', subpage: 'terms', title: 'Terms of Service', isHub: false }
 };
 
 // Legacy page key map for backwards compatibility with onNavigate('listening') style calls
@@ -150,7 +154,9 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'details': '/profile/details',
   'settings': '/profile/settings',
   'subscription': '/profile/subscription',
-  'help': '/profile/help'
+  'help': '/profile/help',
+  'privacy': '/privacy',
+  'terms': '/terms'
 };
 
 const ROUTE_PATH_ALIASES: Record<string, string> = {
@@ -296,6 +302,11 @@ export function useAppRouter() {
 
   const navigate = useCallback((target: string, replace = false) => {
     const path = resolvePath(target);
+    // Legal pages live outside App/auth (main.tsx): a real load, not SPA state.
+    if ((path === '/privacy' || path === '/terms') && typeof window !== 'undefined') {
+      window.location.assign(path);
+      return;
+    }
     if (typeof window !== 'undefined') {
       if (replace) {
         window.history.replaceState({}, '', path);

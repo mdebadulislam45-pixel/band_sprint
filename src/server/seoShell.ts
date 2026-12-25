@@ -51,6 +51,8 @@ export const ROUTE_SEO: RouteSeo[] = [
   { path: '/progress/analytics', title: `IELTS Candidate Analytics — ${SITE}`, description: `Skill-by-skill analytics from your recorded practice attempts.` },
   { path: '/progress/history', title: `Practice History — ${SITE}`, description: `Your recorded mock and practice attempts, stored on this device and synced when signed in.` },
   { path: '/progress/calendar', title: `Sprint Calendar — ${SITE}`, description: `Your study calendar, streaks and exam countdown.` },
+  { path: '/privacy', title: `Privacy Policy — ${SITE}`, description: 'How BandSprint handles candidate credentials, speech recordings, local progress storage, deletion rights and security.' },
+  { path: '/terms', title: `Terms of Service — ${SITE}`, description: 'BandSprint terms for IELTS preparation practice, diagnostic AI band estimates, fair use, trademarks and free access.' },
   { path: '/profile', title: `Profile — ${SITE}`, description: `Your BandSprint account, target band and app settings.` },
 ];
 

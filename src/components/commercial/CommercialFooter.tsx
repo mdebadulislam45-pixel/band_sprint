@@ -164,30 +164,22 @@ export const CommercialFooter: React.FC<CommercialFooterProps> = ({
             </h4>
             <ul className="space-y-1.5 text-xs">
               <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundManager.playBeep(520, 0.03);
-                    onOpenLegal('terms');
-                  }}
+                <a
+                  href="/terms"
                   className="hover:text-blue-600 dark:hover:text-blue-400 transition flex items-center gap-1.5"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>Terms of Service</span>
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundManager.playBeep(520, 0.03);
-                    onOpenLegal('privacy');
-                  }}
+                <a
+                  href="/privacy"
                   className="hover:text-blue-600 dark:hover:text-blue-400 transition flex items-center gap-1.5"
                 >
                   <Lock className="w-3.5 h-3.5" />
                   <span>Privacy Policy & Security</span>
-                </button>
+                </a>
               </li>
               <li className="pt-1 text-[11px] text-slate-400 dark:text-slate-500">
                 IELTS-aligned standards.

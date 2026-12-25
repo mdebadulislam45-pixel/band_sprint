@@ -89,24 +89,22 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
           <h3 className="text-xs font-semibold text-[#0E1F1E]">Legal &amp; Support</h3>
           <ul>
             <li>
-              <button
-                type="button"
-                onClick={() => onLegalClick('terms')}
+              <a
+                href="/terms"
                 className={`inline-flex min-h-[44px] items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>Terms of Service</span>
-              </button>
+              </a>
             </li>
             <li>
-              <button
-                type="button"
-                onClick={() => onLegalClick('privacy')}
+              <a
+                href="/privacy"
                 className={`inline-flex min-h-[44px] items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Privacy Policy</span>
-              </button>
+              </a>
             </li>
             <li>
               <button

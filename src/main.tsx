@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { LegalPage } from './components/pages/LegalPage';
 import { ThemeProvider } from './context/ThemeContext';
 import './index.css';
 import './styles/barnabyPhysics.css';
@@ -76,10 +77,17 @@ if (typeof window !== 'undefined') {
   }
 }
 
+// Public legal pages render before App/auth: /privacy and /terms must
+// open with no login, session restore, or landing-page gate.
+const legalPath = typeof window !== 'undefined'
+  ? window.location.pathname.replace(/\/+$/, '')
+  : '';
+const legalTab = legalPath === '/privacy' ? 'privacy' : legalPath === '/terms' ? 'terms' : null;
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider>
-      <App />
+      {legalTab ? <LegalPage tab={legalTab} /> : <App />}
     </ThemeProvider>
   </React.StrictMode>
 );
