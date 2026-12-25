@@ -59,6 +59,7 @@ import { consumeQuota, ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quo
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
 import { createAuthRouter } from './src/server/routes/authRoutes.ts';
+import { createFirebaseAuthProxy } from './src/server/firebaseAuthProxy.ts';
 import { verifySignedSessionToken } from './src/server/sessionToken.ts';
 import { createPushRouter, startReminderScheduler } from './src/server/routes/pushRoutes.ts';
 import { createBillingRouter } from './src/server/routes/billingRoutes.ts';
@@ -78,6 +79,7 @@ import {
   handleAdminRejectAiDraft
 } from './src/server/routes/adminDraftRoutes.ts';
 import { createTtsRouter } from './src/server/routes/ttsRoutes.ts';
+import { ListeningAudioLibrary } from './src/server/listeningAudioLibrary.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { logger } from './src/server/utils/logger.ts';
 import {
@@ -152,6 +154,14 @@ app.use(
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }
   })
 );
+
+// Firebase Auth helper proxy (Google chooser domain fix): serve
+// /__/auth/* transparently from our own host so authDomain can be
+// band-sprint.onrender.com (later bandsprint.app) instead of
+// my-exam-portal-668a9.firebaseapp.com. Mounted before CSP/body parsers:
+// the helper page must not inherit our CSP, and POST bodies are raw.
+// See docs/GOOGLE-CHOOSER-DOMAIN.md for the owner console sequence.
+app.use(createFirebaseAuthProxy());
 
 // Block direct static HTTP access to sensitive environment files, data stores, and service account keys
 app.use((req, res, next) => {
@@ -3524,6 +3534,43 @@ app.use(
     ieltsCharacters: IELTS_CHARACTERS
   })
 );
+
+// Pre-generated listening library: one mastered multi-speaker MP3 per
+// section (Gemini distinct voices -> Edge labelled fallback), hash-cached.
+export const listeningAudioLibrary = new ListeningAudioLibrary(
+  path.join(CACHE_DIR, 'listening-library'),
+  async (text, speakerId, gender, deliveryProfile) => {
+    const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, { deliveryProfile, contentVersion: 'listening-audio-v1' });
+    return art ? { buffer: art.buffer, providerUsed: art.providerUsed, actualVoiceId: art.actualVoiceId } : null;
+  },
+  stitchDialogueMp3Segments,
+);
+app.get('/api/listening-audio/manifest', async (req, res) => {
+  if (!extractAuthUser(req)) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  return res.json(await listeningAudioLibrary.manifest());
+});
+app.post('/api/listening-audio/prewarm', async (req, res) => {
+  if (!extractAuthUser(req)) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  const limit = Math.max(1, Math.min(20, Number(req.body?.limit) || 20));
+  void listeningAudioLibrary.prewarm(limit);
+  return res.status(202).json({ status: 'generating', limit, note: 'Sections become ready in the manifest as each mastered MP3 completes.' });
+});
+app.get('/api/listening-audio/:setId/:section.mp3', async (req, res) => {
+  if (!extractAuthUser(req)) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  const plan = listeningAudioLibrary.find(req.params.setId, Number(req.params.section));
+  if (!plan) return res.status(404).json({ error: 'Unknown listening section.' });
+  const audio = await listeningAudioLibrary.readAudio(plan);
+  if (!audio) return res.status(503).json({ error: 'Listening audio generation unavailable right now; live dialogue fallback applies.', planHash: plan.planHash });
+  res.setHeader('Content-Type', 'audio/mpeg');
+  res.setHeader('Cache-Control', 'private, max-age=2592000, immutable');
+  res.setHeader('X-Listening-Plan-Hash', audio.meta.planHash);
+  res.setHeader('X-Listening-Audio-Sha256', audio.meta.audioSha256);
+  res.setHeader('X-Listening-Providers', audio.meta.providers.join(','));
+  return res.send(audio.buffer);
+});
+if (process.env.LISTENING_AUDIO_PREWARM === '1') {
+  setTimeout(() => { void listeningAudioLibrary.prewarm(); }, 5000).unref?.();
+}
 
 export const sourceZipDependencies = {
   buildProjectZipBuffer

@@ -23,6 +23,12 @@ services:
         value: https://band-sprint.onrender.com
       - key: ALLOWED_ORIGINS
         value: https://band-sprint.onrender.com
+      # Google chooser domain: set to band-sprint.onrender.com ONLY after
+      # https://band-sprint.onrender.com/__/auth/handler is added to the
+      # OAuth Web client's Authorized redirect URIs (docs/GOOGLE-CHOOSER-DOMAIN.md).
+      # Build-time var: changing it requires a redeploy.
+      - key: VITE_FIREBASE_AUTH_DOMAIN
+        sync: false
       # Optional but recommended: Supabase Postgres persistence of the
       # whole store (users/sessions/subscriptions) across restarts.
       # Leave unset to rely on restart-proof signed session cookies.
