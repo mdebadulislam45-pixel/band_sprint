@@ -1,7 +1,16 @@
 import { logger } from './utils/logger.ts';
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
-const SUPABASE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+// New sb_secret_… preferred; legacy service_role JWT still accepted.
+const SUPABASE_KEY = (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+// New secret keys are not JWTs and must go ONLY in the apikey header;
+// sending one as Authorization: Bearer fails. Legacy service_role IS a
+// JWT and PostgREST expects it as Bearer to assume the service_role.
+export function supabaseRestHeaders(key: string = SUPABASE_KEY): Record<string, string> {
+  return key.startsWith('sb_')
+    ? { apikey: key }
+    : { apikey: key, Authorization: `Bearer ${key}` };
+}
 const STORE_ROW_ID = 'bandsprint_primary_store';
 
 export function isSupabasePersistenceEnabled(): boolean {
@@ -14,11 +23,7 @@ export async function hydrateStoreFromSupabase(): Promise<Record<string, any> | 
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/sprint_kv_store?id=eq.${STORE_ROW_ID}&select=payload`,
       {
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          Accept: 'application/json'
-        },
+        headers: { ...supabaseRestHeaders(), Accept: 'application/json' },
         signal: AbortSignal.timeout(12000)
       }
     );
@@ -66,8 +71,7 @@ export function syncStoreToSupabase(payload: Record<string, any>): void {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/sprint_kv_store`, {
         method: 'POST',
         headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
+          ...supabaseRestHeaders(),
           'Content-Type': 'application/json',
           Prefer: 'resolution=merge-duplicates'
         },

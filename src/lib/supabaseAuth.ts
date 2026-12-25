@@ -7,13 +7,22 @@
  *
  * Env (Render, owner-set, never committed):
  *   VITE_SUPABASE_URL       https://xtlbcammykhqftvsiyjl.supabase.co
- *   VITE_SUPABASE_ANON_KEY  anon/publishable key (public by design, RLS-guarded)
+ *   VITE_SUPABASE_PUBLISHABLE_KEY  sb_publishable_… (preferred, public)
+ *   VITE_SUPABASE_ANON_KEY         legacy anon JWT (still accepted)
+ * New publishable/secret keys are NOT JWTs: they go ONLY in the apikey
+ * header, never Authorization: Bearer (that header is the user JWT).
  * Google provider additionally needs GOOGLE client id/secret configured
  * in the Supabase dashboard (owner gate) — until then Google falls back
  * to the existing Firebase Google flow, honestly.
  */
 const SUPABASE_URL = String((import.meta as any).env?.VITE_SUPABASE_URL || '').replace(/\/$/, '');
-const SUPABASE_ANON_KEY = String((import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '');
+const rawPublishableKey = String(
+  (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || ''
+).trim();
+// A secret key must never ship in the browser bundle; if one is pasted
+// into a VITE_* var by mistake, refuse to use it (Supabase also 401s it).
+const SUPABASE_ANON_KEY = rawPublishableKey.startsWith('sb_secret_') ? '' : rawPublishableKey;
 const SESSION_KEY = 'bandsprint_supabase_session_v1';
 
 export function isSupabaseAuthConfigured(): boolean {

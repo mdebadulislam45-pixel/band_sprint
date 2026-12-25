@@ -28,14 +28,24 @@ services:
       # Leave unset to rely on restart-proof signed session cookies.
       - key: SUPABASE_URL
         value: https://xtlbcammykhqftvsiyjl.supabase.co
+      # New secret key sb_secret_… (preferred) OR legacy service_role
+      # JWT in SUPABASE_SERVICE_ROLE_KEY — set ONE of the two.
+      - key: SUPABASE_SECRET_KEY
+        sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       # Supabase Auth (project "band sprint", xtlbcammykhqftvsiyjl).
       # VITE_* are build-time: set them BEFORE deploying so the bundle
-      # embeds the public URL + anon key. Server keys stay secret.
+      # embeds the public URL + publishable key. Server keys stay secret.
+      # Publishable = sb_publishable_… (preferred); legacy anon JWT in
+      # VITE_SUPABASE_ANON_KEY / SUPABASE_ANON_KEY still accepted.
       - key: VITE_SUPABASE_URL
         value: https://xtlbcammykhqftvsiyjl.supabase.co
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
       - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false

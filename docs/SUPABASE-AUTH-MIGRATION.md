@@ -35,10 +35,21 @@ Project: **band sprint** (`xtlbcammykhqftvsiyjl`, ap-southeast-1, ACTIVE_HEALTHY
 ## Render env (owner sets values; never commit secrets)
 Render dashboard → bandsprint → Environment, add BEFORE deploying
 (VITE_* are baked into the bundle at build time):
+Supabase dashboard → Settings → API Keys shows the NEW keys first:
+**Publishable key** (`sb_publishable_…`, browser-safe) and **Secret key**
+(`sb_secret_…`, server-only). Legacy anon/service_role JWTs are under
+"View legacy API keys" and still work, but retire in early 2027 — use
+the new keys. New keys are not JWTs: code sends them only in the
+`apikey` header, never `Authorization: Bearer`.
+
 1. `VITE_SUPABASE_URL` = `https://xtlbcammykhqftvsiyjl.supabase.co`
-2. `VITE_SUPABASE_ANON_KEY` = anon key from Supabase → Settings → API Keys
+2. `VITE_SUPABASE_PUBLISHABLE_KEY` = Publishable key (`sb_publishable_…`)
 3. `SUPABASE_URL` = same URL
-4. `SUPABASE_ANON_KEY` = same anon key
-5. `SUPABASE_SERVICE_ROLE_KEY` = service_role key (server-only secret)
+4. `SUPABASE_PUBLISHABLE_KEY` = same Publishable key
+5. `SUPABASE_SECRET_KEY` = Secret key (`sb_secret_…`, server-only secret)
+
+Legacy alternative (set these INSTEAD, not as well): `VITE_SUPABASE_ANON_KEY`
++ `SUPABASE_ANON_KEY` = legacy anon key, `SUPABASE_SERVICE_ROLE_KEY` =
+legacy service_role key.
 Then Manual Deploy → Deploy latest commit. Verify: sign up with a fresh
 email → confirm email arrives → sign in → Hear Barnaby plays studio voice.

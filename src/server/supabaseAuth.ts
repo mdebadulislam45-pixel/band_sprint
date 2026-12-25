@@ -7,8 +7,11 @@
  *
  * Env (Render, owner-set, never committed):
  *   SUPABASE_URL               https://xtlbcammykhqftvsiyjl.supabase.co
- *   SUPABASE_ANON_KEY          anon key (apikey header for /auth/v1/user)
- *   SUPABASE_SERVICE_ROLE_KEY  service role (store persistence; existing)
+ *   SUPABASE_PUBLISHABLE_KEY   sb_publishable_… (preferred) — apikey header
+ *   SUPABASE_ANON_KEY          legacy anon JWT (still accepted)
+ *   SUPABASE_SECRET_KEY        sb_secret_… (preferred, server-only)
+ *   SUPABASE_SERVICE_ROLE_KEY  legacy service_role JWT (still accepted)
+ * New keys are not JWTs: apikey header only, never Authorization: Bearer.
  */
 import { serverDb, type ServerUser } from './db.ts';
 
@@ -20,13 +23,19 @@ export interface VerifiedSupabaseIdentity {
   avatarUrl?: string;
 }
 
+export function supabasePublishableKey(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || '').trim();
+}
+export function supabaseSecretKey(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+}
 export function isSupabaseAuthServerConfigured(): boolean {
-  return Boolean(process.env.SUPABASE_URL?.trim() && (process.env.SUPABASE_ANON_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()));
+  return Boolean(process.env.SUPABASE_URL?.trim() && (supabasePublishableKey() || supabaseSecretKey()));
 }
 
 export async function verifySupabaseAccessToken(accessToken: string): Promise<VerifiedSupabaseIdentity> {
   const base = process.env.SUPABASE_URL?.trim().replace(/\/$/, '');
-  const apiKey = process.env.SUPABASE_ANON_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const apiKey = supabasePublishableKey() || supabaseSecretKey();
   if (!base || !apiKey) throw new Error('Supabase auth is not configured on the server.');
   if (!accessToken || accessToken.length > 8192) throw new Error('Invalid Supabase access token.');
   const res = await fetch(`${base}/auth/v1/user`, {
