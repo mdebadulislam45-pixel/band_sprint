@@ -164,7 +164,7 @@ export function estimateSynthesisTimeoutMs(text: string): number {
  * in-memory / Cache-Storage identifier only — it is never sent to the
  * server, and it contains a hash, not the utterance text.
  */
-export const TTS_CACHE_VERSION = 'tts-cache-v6-gender-distinct';
+export const TTS_CACHE_VERSION = 'tts-cache-v7-partner-level';
 export const TTS_DEFAULT_MODEL = 'gemini-neural-tts';
 export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
   const identity = JSON.stringify([

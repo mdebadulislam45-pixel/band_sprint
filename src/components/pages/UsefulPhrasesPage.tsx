@@ -459,14 +459,16 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           onClick={(e) => {
             if (e.target === e.currentTarget) setSelectedPhrase(null);
           }}
-          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in"
         >
           <div
+            role="dialog"
+            aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl border-2 border-slate-200 animate-fade-in my-auto relative text-slate-900 overflow-hidden"
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 shadow-2xl border-2 border-slate-200 animate-fade-in relative text-slate-900"
           >
             {/* Header */}
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <div className="sticky top-0 z-10 -mx-5 px-5 sm:-mx-6 sm:px-6 -mt-5 pt-5 sm:-mt-6 sm:pt-6 flex items-center justify-between pb-2 border-b border-slate-100 bg-white">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-md border border-blue-200">
                   {selectedPhrase.category}
@@ -526,7 +528,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
             </div>
 
             {/* Practice Context & Deep IELTS Details */}
-            <div className="space-y-2.5 text-xs max-h-[48vh] overflow-y-auto pr-1">
+            <div className="space-y-2.5 text-xs">
               {/* Practice Example */}
               <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                 <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1 font-mono">
@@ -593,7 +595,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
             </div>
 
             {/* Footer Buttons */}
-            <div className="pt-2 flex items-center justify-between border-t border-slate-100 gap-2">
+            <div className="sticky bottom-0 z-10 -mx-5 px-5 sm:-mx-6 sm:px-6 -mb-5 pb-5 sm:-mb-6 sm:pb-6 pt-2 flex items-center justify-between border-t border-slate-100 gap-2 bg-white">
               <button
                 type="button"
                 onClick={(e) => handleCopy(selectedPhrase.phrase, selectedPhrase.id, e)}

@@ -131,124 +131,19 @@ function speakMixedBangla(text: string, options: SpeakOptions, english: (t: stri
 }
 
 export function speakWithWebSpeech(text: string, options: SpeakOptions = {}): boolean {
-  if (speakMixedBangla(text, options, (seg, o) => { speakBritish(seg, o); })) return true;
-  const cleanText = text.trim();
-  if (!cleanText) {
-    options.onEnd?.();
-    return false;
-  }
-
-  if (!isWebSpeechSupported()) {
-    speakBritish(cleanText, options);
-    return false;
-  }
-
-  const owner: PlaybackOwner = options.owner || 'device';
-  let settled = false;
-  let safetyTimer: number | null = null;
-  const lease = acquirePlayback(owner, () => {
-    // Preempted by a later owner (e.g. examiner stops practice/Barnaby).
-    if (settled) return;
-    settled = true;
-    if (safetyTimer !== null) window.clearTimeout(safetyTimer);
-    try {
-      window.speechSynthesis.cancel();
-    } catch {}
-    audioService.noteDeviceVoicePlayback('Device voice', cleanText, false);
-    options.onEnd?.();
+  // Partner-level audio everywhere: this legacy name used to mean raw
+  // device speechSynthesis for vocab/idioms/phrases (32 surfaces) — the
+  // same flat voice Imran reported. Now studio Gemini natural delivery
+  // via speakBritish; device voice only as audioService's labelled
+  // fallback when studio is unavailable.
+  if (!text.trim()) { options.onEnd?.(); return false; }
+  const words = text.trim().split(/\s+/).length;
+  speakBritish(text, {
+    ...options,
+    deliveryProfile: options.deliveryProfile || (words <= 6 ? 'pronunciation_model' : 'partner_conversation'),
+    rate: options.rate ?? 1.0
   });
-  if (!lease) {
-    options.onError?.(new Error('Exam audio is playing and cannot be interrupted right now.'));
-    return false;
-  }
-
-  const gender = options.gender || getPreferredVoiceGender();
-  const locale =
-    (options.accent && ACCENT_LOCALES[options.accent]) || getPreferredAccentLocale();
-  const selection = selectBestDeviceVoice(gender, locale);
-  const chosenVoice = selection.voice;
-
-  const utterance = new SpeechSynthesisUtterance(cleanText);
-  if (chosenVoice) {
-    utterance.voice = chosenVoice;
-    utterance.lang = chosenVoice.lang || locale;
-  } else {
-    utterance.lang = locale;
-  }
-
-  const requestedRate = typeof options.rate === 'number' && isFinite(options.rate)
-    ? Math.max(0.5, Math.min(2.0, options.rate))
-    : 0.94;
-  utterance.rate = requestedRate;
-  utterance.pitch =
-    typeof options.pitch === 'number' && isFinite(options.pitch)
-      ? Math.max(0, Math.min(2.0, options.pitch))
-      : 1.0;
-
-  const deviceLabel = chosenVoice
-    ? `Device voice (${chosenVoice.name}) — sign in for studio voices`
-    : 'Device voice — sign in for studio voices';
-  audioService.noteDeviceVoicePlayback(deviceLabel, cleanText, true);
-
-  const wordCount = cleanText.split(/\s+/).length;
-  const safetyTimeoutMs = Math.max(4500, wordCount * 900 + 2500);
-  safetyTimer = window.setTimeout(() => {
-    if (!settled) {
-      settled = true;
-      lease.release();
-      audioService.noteDeviceVoicePlayback(deviceLabel, cleanText, false);
-      options.onEnd?.();
-    }
-  }, safetyTimeoutMs);
-
-  const finish = (cb?: () => void) => {
-    if (settled) return;
-    settled = true;
-    if (safetyTimer !== null) window.clearTimeout(safetyTimer);
-    lease.release();
-    audioService.noteDeviceVoicePlayback(deviceLabel, cleanText, false);
-    cb?.();
-  };
-
-  utterance.onstart = () => {
-    if (!settled) {
-      options.onStart?.();
-    }
-  };
-
-  if (options.onBoundary) {
-    utterance.onboundary = (ev: SpeechSynthesisEvent) => {
-      if (!settled && typeof ev.charIndex === 'number') {
-        options.onBoundary?.(ev.charIndex, ev.elapsedTime);
-      }
-    };
-  }
-
-  utterance.onend = () => {
-    finish(options.onEnd);
-  };
-
-  utterance.onerror = (err) => {
-    finish(() => {
-      if (options.onError) {
-        options.onError(err);
-      } else {
-        options.onEnd?.();
-      }
-    });
-  };
-
-  try {
-    const synth = window.speechSynthesis;
-    if (synth.paused) {
-      synth.resume();
-    }
-    synth.speak(utterance);
-    return true;
-  } catch (err) {
-    finish(() => options.onError?.(err));
-    return false;
-  }
+  return true;
 }
 
 /**

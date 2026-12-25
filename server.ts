@@ -2525,7 +2525,7 @@ function buildConversationalExaminerStyle(
         : `${character.accent} English (${character.accentCode})`;
 
   if (deliveryProfileId === 'formal_lecture') {
-    return `${character.personaPrompt} Speak in natural ${accentLabel} as a university lecturer presenting an IELTS Listening Part 4 academic lecture. Use measured phrasing, clear emphasis on key terms and numbers, and calm intellectual authority.`;
+    return `${character.personaPrompt} Speak in natural ${accentLabel} as a university lecturer presenting an IELTS Listening Part 4 academic lecture. Use measured phrasing, clear emphasis on key terms and numbers, and calm intellectual authority. Sound like a real person speaking live — natural intonation and connected speech, never robotic, never flat reading.`;
   }
   if (deliveryProfileId === 'partner_conversation') {
     // Speaking-partner preview/Hear: same voice, same natural delivery as
@@ -2534,15 +2534,15 @@ function buildConversationalExaminerStyle(
     return `Speak in natural, authentic ${accentLabel} as a warm conversation partner chatting one-to-one, exactly as in a live voice call. Relaxed natural pace, friendly intonation, smooth connected speech, brief natural pauses — never formal, never examiner-like, never reading aloud.`;
   }
   if (deliveryProfileId === 'academic_discussion' || deliveryProfileId === 'listening_dialogue' || deliveryProfileId === 'friendly_conversation') {
-    return `${character.personaPrompt} Speak in natural, authentic ${accentLabel} as a ${character.role}. Use realistic conversational pacing, smooth connected speech, natural pauses at commas, and clear pronunciation of names, dates, and numbers.`;
+    return `${character.personaPrompt} Speak in natural, authentic ${accentLabel} as a ${character.role}. Use realistic conversational pacing, smooth connected speech, natural pauses at commas, and clear pronunciation of names, dates, and numbers. Partner-level live-call quality: warm, human, expressive within the role — never robotic.`;
   }
   if (deliveryProfileId === 'pronunciation_model' || deliveryProfileId === 'vocabulary_example') {
-    return `${character.personaPrompt} Speak in crisp, deliberate ${accentLabel} for high-clarity vocabulary and pronunciation modelling, articulating vowels, word stress, and final consonants cleanly without sounding mechanical.`;
+    return `${character.personaPrompt} Speak in crisp, deliberate ${accentLabel} for high-clarity vocabulary and pronunciation modelling, articulating vowels, word stress, and final consonants cleanly without sounding mechanical. Natural human voice at live-call quality, just clearer and slightly slower.`;
   }
   if (isQuestion) {
-    return `${character.personaPrompt} Speak in natural, composed ${accentLabel} as a ${character.role} asking an IELTS examination question. Use clear articulation, purposeful phrasing, and genuinely inquisitive natural intonation—never robotic or monotonous.`;
+    return `${character.personaPrompt} Speak in natural, composed ${accentLabel} as a ${character.role} asking an IELTS examination question. Use clear articulation, purposeful phrasing, and genuinely inquisitive natural intonation—never robotic or monotonous. Warm and human like a real speaking partner, professional but alive.`;
   }
-  return `${character.personaPrompt} Speak in natural, calm, articulate ${accentLabel} as a ${character.role}, with measured pacing, smooth connected speech, and reassuring professional composure.`;
+  return `${character.personaPrompt} Speak in natural, calm, articulate ${accentLabel} as a ${character.role}, with natural pacing, smooth connected speech, and reassuring professional composure. Sound like a real person in a live conversation — warm, expressive, never flat or robotic.`;
 }
 
 /**
@@ -3221,7 +3221,7 @@ export async function getOrGenerateAudio(
   const providerTag = cacheContext?.forceProvider || 'gemini-studio-unique-v3';
 
   const isBarnaby = character.id === 'speaker_barnaby' || profileKey === 'barnaby_companion';
-  const cacheNamespace = isBarnaby ? 'v9_barnaby_foxcat_studio' : 'v27_gender_distinct_studio';
+  const cacheNamespace = isBarnaby ? 'v9_barnaby_foxcat_studio' : 'v28_partner_level_studio';
 
   // Strict cache key isolation: Barnaby uses v2_barnaby_mentor while examiners & speakers use v24_studio_neural
   const hash = crypto
@@ -7749,7 +7749,7 @@ app.get('/api/health', (req, res) => {
       geminiTtsKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       geminiTtsModel: process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
       edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
-      cacheNamespace: 'v27_gender_distinct_studio',
+      cacheNamespace: 'v28_partner_level_studio',
     }
   });
 });

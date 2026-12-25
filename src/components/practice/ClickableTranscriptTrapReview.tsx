@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Headphones, Play, Volume2 } from 'lucide-react';
 import { TRANSCRIPT_TRAP_REVIEW_SETS } from '../../data/transcriptTrapReviewData';
+import { speakBritish } from '../../utils/britishVoice';
 
 interface ClickableTranscriptTrapReviewProps {
   onShowToast?: (msg: string) => void;
@@ -16,17 +17,9 @@ export const ClickableTranscriptTrapReview: React.FC<ClickableTranscriptTrapRevi
   const reviewSet = TRANSCRIPT_TRAP_REVIEW_SETS[setIdx % TRANSCRIPT_TRAP_REVIEW_SETS.length];
 
   const speakTurn = (text: string, accent: 'en-GB' | 'en-AU' | 'en-CA') => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = accent;
-      utter.rate = 0.96;
-      const voices = window.speechSynthesis.getVoices();
-      const exact = voices.find((v) => v.lang.toLowerCase() === accent.toLowerCase());
-      if (exact) utter.voice = exact;
-      window.speechSynthesis.speak(utter);
-    } catch {}
+    // Studio voice at partner-level natural delivery; device only labelled fallback.
+    const accentName = accent === 'en-AU' ? 'Australian' : accent === 'en-CA' ? 'Canadian' : 'British';
+    speakBritish(text, { accent: accentName, deliveryProfile: 'partner_conversation', rate: 1.0, owner: 'practice' });
   };
 
   const handleJumpToTrap = (turnId: string, qNumber: number, text: string, accent: 'en-GB' | 'en-AU' | 'en-CA') => {

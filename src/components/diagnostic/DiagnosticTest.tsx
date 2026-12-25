@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { generatePersonalizedStudyPlan } from '../../services/aiStudyPlanService';
 import { soundManager } from '../../utils/audioEffects';
+import { speakDialogue, stopSpeech } from '../../utils/britishVoice';
 import { analyzeTextQualitySignals, roundOfficialIELTSBand } from '../../utils/scoringIntegrity';
 import {
   deriveDiagnosticSpeaking,
@@ -270,7 +271,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
   useEffect(() => {
     startedAtRef.current = Date.now();
     return () => {
-      try { window.speechSynthesis?.cancel(); } catch {}
+      try { stopSpeech('practice'); } catch {}
       try { mediaStreamRef.current?.getTracks().forEach((t) => t.stop()); } catch {}
     };
   }, []);
@@ -288,25 +289,30 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
       return;
     }
     setListeningPlays((n) => n + 1);
-    try {
-      const synth = window.speechSynthesis;
-      if (!synth) { onShowToast('Audio is not supported on this device — read the questions and answer from the script below.'); return; }
-      synth.cancel();
-      const utter = new SpeechSynthesisUtterance(LISTENING_SCRIPT);
-      const voices = synth.getVoices();
-      const gb = voices.find((v) => /en-GB/i.test(v.lang) || /British/i.test(v.name));
-      if (gb) utter.voice = gb;
-      utter.rate = 0.95;
-      synth.speak(utter);
-      soundManager.playBeep(520, 0.04);
-    } catch {
-      onShowToast('Could not play audio on this device.');
-    }
+    // Studio multi-speaker dialogue (partner-level), not raw device voice.
+    const turns: Array<[string, 'female' | 'male', string]> = [
+      ['Librarian', 'female', 'Good morning, Riverside Library, how can I help you?'],
+      ['Daniel', 'male', "Hi, I'd like to book a study room for next Tuesday, please."],
+      ['Librarian', 'female', 'Of course. Which day exactly?'],
+      ['Daniel', 'male', 'Tuesday the 14th of October.'],
+      ['Librarian', 'female', 'And what time would you like?'],
+      ['Daniel', 'male', 'From half past nine in the morning until quarter past twelve.'],
+      ['Librarian', 'female', 'Let me check. Room 3 is free at that time, but Room 5 is already booked until eleven.'],
+      ['Daniel', 'male', 'Room 3 is fine.'],
+      ['Librarian', 'female', 'How many people will be using the room?'],
+      ['Daniel', 'male', 'There will be four of us, and we need the whiteboard.'],
+      ['Librarian', 'female', 'No problem, Room 3 has a whiteboard. The cost is six pounds per hour. So for three hours, that is eighteen pounds in total.'],
+      ['Daniel', 'male', 'Can I pay by card when I arrive?'],
+      ['Librarian', 'female', 'Yes, you can pay at the front desk. Could I have your name, please?'],
+      ['Daniel', 'male', "It's Daniel Rahman. R-A-H-M-A-N."],
+      ['Librarian', 'female', 'Thank you, Mr Rahman. Your booking is confirmed for Tuesday the 14th of October, from nine thirty until twelve fifteen, Room 3. Please arrive ten minutes early.'],
+      ['Daniel', 'male', 'I will, thank you very much.']
+    ];
+    speakDialogue(turns.map(([speaker, gender, text]) => ({ speaker, gender, text, deliveryProfile: 'partner_conversation' as const })), { owner: 'practice' });
+    soundManager.playBeep(520, 0.04);
   };
 
-  const stopListening = () => {
-    try { window.speechSynthesis?.cancel(); } catch {}
-  };
+  const stopListening = () => { stopSpeech('practice'); };
 
   const startRecording = async () => {
     setMicError('');
