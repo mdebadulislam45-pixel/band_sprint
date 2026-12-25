@@ -11,6 +11,7 @@ import {
 import { WebSocketServer, type WebSocket } from 'ws';
 import { consumeQuota, enforceQuota } from '../quota.ts';
 import { SPEAKING_PARTNERS } from '../../utils/speakingPartners.ts';
+import { partnerVoiceConfigHash } from '../../utils/livePartnerCall.ts';
 
 const TELEMETRY_HEADERS = {
   'User-Agent': 'aistudio-build',
@@ -231,6 +232,21 @@ export function parseUpstreamGeminiError(error: any): { status: number; message:
 
 export const LIVE_VOICE_MODEL = process.env.GEMINI_LIVE_MODEL?.trim() || 'gemini-4-live';
 
+/**
+ * Live model fallback chain: env override first, then the current default,
+ * then the verified native-audio ids (AI Studio preview id + GA id).
+ * A model that 404s / closes during setup must not kill the call.
+ */
+export function liveModelFallbackChain(envModel?: string | null): string[] {
+  const chain = [
+    envModel?.trim() || '',
+    'gemini-4-live',
+    'gemini-live-2.5-flash-native-audio',
+    'gemini-2.5-flash-native-audio-preview-12-2025',
+  ].filter(Boolean);
+  return [...new Set(chain)];
+}
+
 export function buildPartnerSystemInstruction(
   partner: (typeof SPEAKING_PARTNERS)[number],
   mode?: string,
@@ -254,10 +270,15 @@ Personality: ${partner.personality}
 Teaching style: ${partner.teachingStyle}
 Accent: speak with a clear ${partner.accent} accent. Catchphrase you may use naturally: "${partner.catchphrase}"
 Session: ${modeLabel}. ${diff}
-Rules:
-- Answer the student's questions directly and helpfully — grammar, vocabulary, IELTS strategy, or general topics. Never refuse a normal question; answer, then steer back to speaking practice.
-- Keep each spoken turn short (1-3 sentences). Ask one question at a time. Let the student talk most.
-- After the student finishes an answer, give ONE brief spoken correction or upgrade (better sentence or phrase) in your ${partner.correctionStyle} style, then continue the conversation. Never interrupt them mid-answer to correct.
+TURN FLOW — follow this exact loop every round, like a real speaking partner, never a lecture:
+1. ASK: ask ONE question only, then stop and listen. Never stack two questions.
+2. ANSWER: let the student answer fully. Never interrupt mid-answer to correct.
+3. FIX: after their answer, fix ONE problem briefly in your ${partner.correctionStyle} style — one short sentence naming the fix, no grammar lecture, no list of errors.
+4. BETTER ANSWER: immediately give the model sentence: "Say it like this: <their answer, corrected and upgraded>."
+5. DRILL: one quick drill only: "Now you try — repeat it" (or re-answer in one sentence using the fix). Wait for their try; praise or fix that one thing in a few words. Never drill twice in a row.
+6. NEXT: ask the next ONE question and repeat the loop.
+Keep every spoken turn short (fix + better answer + drill = at most 3-4 short sentences total). The student talks most.
+- If the student asks you a question instead of answering, answer it briefly and helpfully (grammar, vocabulary, IELTS strategy, general topics — never refuse a normal question), then return to the loop at the step you left.
 - If interrupted (barge-in), stop immediately and respond to what they said.
 - Remember earlier answers and follow up on them personally.
 - Never invent a band score. If asked, say bands come from a scored mock, and offer practice feedback instead.
@@ -276,7 +297,7 @@ export function buildLiveVoiceSessionConfig(params: {
   mode?: string;
   difficulty?: string;
   lang?: string;
-}) {
+}, modelOverride?: string) {
   const partner = SPEAKING_PARTNERS.find((p) => p.id === params.partner) || null;
   const safeVoice = partner
     ? partner.liveVoice
@@ -307,8 +328,9 @@ export function buildLiveVoiceSessionConfig(params: {
     ? ' If the candidate explicitly speaks Bangla or asks for a Bangla explanation, briefly clarify in Bangla and return to crisp IELTS English.'
     : '';
 
+  const model = modelOverride?.trim() || LIVE_VOICE_MODEL;
   return {
-    model: LIVE_VOICE_MODEL,
+    model,
     config: {
       responseModalities: [Modality.AUDIO],
       speechConfig: {
@@ -320,9 +342,9 @@ export function buildLiveVoiceSessionConfig(params: {
       },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
-      thinkingConfig: {
-        thinkingLevel,
-      },
+      // thinkingLevel is a gemini-4-live knob; the 2.5 native-audio
+      // fallback models can reject it during setup, so omit it there.
+      ...(model.startsWith('gemini-4') ? { thinkingConfig: { thinkingLevel } } : {}),
       systemInstruction: partner
         ? buildPartnerSystemInstruction(partner, params.mode, params.difficulty, params.lang)
         : `You are an encouraging, authentic IELTS Live Speaking Examiner conducting ${partLabel}.
@@ -995,7 +1017,7 @@ function sendWsJson(ws: WebSocket, payload: Record<string, any>) {
 // ---------------------------------------------------------------------------
 
 export const WS_MAX_PAYLOAD_BYTES = 64 * 1024;
-export const WS_AUTH_TIMEOUT_MS = 5_000;
+export const WS_AUTH_TIMEOUT_MS = 3_000;
 export const WS_MAX_SESSION_MS = 30 * 60_000;
 export const WS_UNAUTHENTICATED_CLOSE_CODE = 4401;
 export const WS_HEARTBEAT_MS = 30_000;
@@ -1312,12 +1334,12 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     const begin = (authedUserId: string) => {
       const quota = consumeQuota('ai', { ip: context.ip, userId: authedUserId }, { units: 5 });
       if (!quota.allowed) {
-        sendWsJson(clientWs, { type: 'error', message: 'Daily AI limit reached. Please try again later.' });
+        sendWsJson(clientWs, { type: 'error', code: 'quota', message: 'Daily AI limit reached. Please try again later.' });
         clientWs.close(4429, 'Quota exceeded');
         return;
       }
       if (!gate.tryAcquireUser(authedUserId)) {
-        sendWsJson(clientWs, { type: 'error', message: 'Too many live sessions. Close another live session and try again.' });
+        sendWsJson(clientWs, { type: 'error', code: 'quota', message: 'Too many live sessions. Close another live session and try again.' });
         clientWs.close(4429, 'Too many live sessions');
         return;
       }
@@ -1342,7 +1364,7 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     const authTimer = setTimeout(() => {
       clientWs.off('message', onFirstMessage);
       if (clientWs.readyState === clientWs.OPEN) {
-        sendWsJson(clientWs, { type: 'error', message: 'Authentication required. Please sign in and try again.' });
+        sendWsJson(clientWs, { type: 'error', code: 'auth', message: 'Authentication required. Please sign in and try again.' });
         clientWs.close(WS_UNAUTHENTICATED_CLOSE_CODE, 'Authentication required');
       }
     }, WS_AUTH_TIMEOUT_MS);
@@ -1354,7 +1376,7 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       const token = parseWsAuthMessage(raw.toString());
       const auth = token && authenticateToken ? authenticateToken(token) : null;
       if (!auth) {
-        sendWsJson(clientWs, { type: 'error', message: 'Authentication required. Please sign in and try again.' });
+        sendWsJson(clientWs, { type: 'error', code: 'auth', message: 'Authentication required. Please sign in and try again.' });
         clientWs.close(WS_UNAUTHENTICATED_CLOSE_CODE, 'Authentication required');
         return;
       }
@@ -1365,7 +1387,7 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
 
   const startLiveVoiceSession = (clientWs: WebSocket, request: IncomingMessage) => {
     const parsedUrl = new URL(request.url || '/ws/live-voice', `http://${request.headers.host || 'localhost'}`);
-    const sessionSpec = buildLiveVoiceSessionConfig({
+    const specParams = {
       voice: parsedUrl.searchParams.get('voice') || undefined,
       part: parsedUrl.searchParams.get('part') || undefined,
       thinking: parsedUrl.searchParams.get('thinking') || undefined,
@@ -1374,74 +1396,113 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       mode: parsedUrl.searchParams.get('mode') || undefined,
       difficulty: parsedUrl.searchParams.get('difficulty') || undefined,
       lang: parsedUrl.searchParams.get('lang') || undefined,
-    });
+    };
+    const partner = SPEAKING_PARTNERS.find((x) => x.id === specParams.partner) || null;
 
     let liveAi: GoogleGenAI;
     try {
       liveAi = ensureClients().liveAi;
     } catch (err: any) {
-      sendWsJson(clientWs, { type: 'error', message: err?.message || 'GEMINI_API_KEY missing' });
+      sendWsJson(clientWs, { type: 'error', code: 'config', message: err?.message || 'GEMINI_API_KEY missing' });
       clientWs.close(1011, 'API key missing');
       return;
     }
 
     let closed = false;
-    const sessionPromise = liveAi.live.connect({
-      model: sessionSpec.model,
-      config: sessionSpec.config as any,
-      callbacks: {
-        onopen: () => {
+    let established = false;
+    let chosenModel = '';
+    let chosenVoice = '';
+
+    // Model fallback chain: 'ready' is sent ONLY after setupComplete
+    // (connect() resolves). The SDK onopen fires at socket open, before
+    // setup — the old code sent ready there, so a 404 model looked
+    // "live" while the partner never spoke.
+    const connectWithFallback = async () => {
+      const chain = liveModelFallbackChain(process.env.GEMINI_LIVE_MODEL);
+      const deadline = Date.now() + 14_000;
+      let lastErr: any = null;
+      for (const model of chain) {
+        if (closed) throw new Error('Client disconnected during connect.');
+        if (Date.now() > deadline) break;
+        const spec = buildLiveVoiceSessionConfig(specParams, model);
+        const voice = spec.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName;
+        try {
+          const session = await Promise.race([
+            liveAi.live.connect({
+              model: spec.model,
+              config: spec.config as any,
+              callbacks: {
+                onopen: () => { /* socket open only; ready waits for setupComplete */ },
+                onmessage: (message: LiveServerMessage) => {
+                  if (!established || chosenModel !== model) return;
+                  const content = message.serverContent;
+                  if (!content) return;
+                  if (content.inputTranscription?.text) {
+                    sendWsJson(clientWs, { type: 'inputTranscript', text: content.inputTranscription.text });
+                  }
+                  if (content.outputTranscription?.text) {
+                    sendWsJson(clientWs, { type: 'outputTranscript', text: content.outputTranscription.text });
+                  }
+                  for (const part of content.modelTurn?.parts ?? []) {
+                    if (part.inlineData?.data) {
+                      sendWsJson(clientWs, { type: 'audio', data: part.inlineData.data });
+                    }
+                  }
+                  if (content.interrupted) sendWsJson(clientWs, { type: 'interrupted' });
+                  if (content.turnComplete) sendWsJson(clientWs, { type: 'turnComplete' });
+                  if (content.interactionStatus) {
+                    sendWsJson(clientWs, {
+                      type: 'interactionStatus',
+                      status: content.interactionStatus === InteractionStatus.IN_PROGRESS ? 'in_progress' : 'idle',
+                    });
+                  }
+                },
+                onerror: (err: any) => {
+                  // Pre-setup errors reject connect() and trigger the next
+                  // model; only established-session errors reach the client.
+                  if (!established || chosenModel !== model) return;
+                  const parsed = parseUpstreamGeminiError(err);
+                  sendWsJson(clientWs, { type: 'error', code: 'upstream', model, message: parsed.message });
+                },
+                onclose: () => {
+                  if (!established || chosenModel !== model) return;
+                  if (!closed && clientWs.readyState === clientWs.OPEN) {
+                    clientWs.close(1000, 'Live session closed');
+                  }
+                },
+              },
+            }),
+            new Promise<never>((_, rej) => {
+              const t = setTimeout(() => rej(new Error(`Live model ${model} timed out during setup.`)), 6_000);
+              t.unref?.();
+            }),
+          ]);
+          chosenModel = model;
+          chosenVoice = voice;
+          established = true;
+          console.info(`[LiveVoiceWS] session ready model=${model} voice=${voice} partner=${partner?.id || 'examiner'}`);
           sendWsJson(clientWs, {
             type: 'ready',
-            model: sessionSpec.model,
-            voice: sessionSpec.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
+            model,
+            voice,
+            partner: partner?.id || null,
+            configHash: partner ? partnerVoiceConfigHash(partner) : null,
           });
-        },
-        onmessage: (message: LiveServerMessage) => {
-          const content = message.serverContent;
-          if (!content) return;
+          return session;
+        } catch (err: any) {
+          lastErr = err;
+          console.warn(`[LiveVoiceWS] model ${model} failed during setup: ${err?.message || err}`);
+        }
+      }
+      const parsed = parseUpstreamGeminiError(lastErr);
+      throw new Error(`Live voice unavailable — tried ${chain.join(', ')}. Last error: ${parsed.message}`);
+    };
 
-          if (content.inputTranscription?.text) {
-            sendWsJson(clientWs, { type: 'inputTranscript', text: content.inputTranscription.text });
-          }
-          if (content.outputTranscription?.text) {
-            sendWsJson(clientWs, { type: 'outputTranscript', text: content.outputTranscription.text });
-          }
-          for (const part of content.modelTurn?.parts ?? []) {
-            if (part.inlineData?.data) {
-              sendWsJson(clientWs, { type: 'audio', data: part.inlineData.data });
-            }
-          }
-          if (content.interrupted) {
-            sendWsJson(clientWs, { type: 'interrupted' });
-          }
-          if (content.turnComplete) {
-            sendWsJson(clientWs, { type: 'turnComplete' });
-          }
-          if (content.interactionStatus) {
-            sendWsJson(clientWs, {
-              type: 'interactionStatus',
-              status: content.interactionStatus === InteractionStatus.IN_PROGRESS ? 'in_progress' : 'idle',
-            });
-          }
-        },
-        onerror: (err: any) => {
-          const parsed = parseUpstreamGeminiError(err);
-          sendWsJson(clientWs, { type: 'error', message: parsed.message });
-        },
-        onclose: () => {
-          if (!closed && clientWs.readyState === clientWs.OPEN) {
-            clientWs.close(1000, 'Live session closed');
-          }
-        },
-      },
-    });
-
+    const sessionPromise = connectWithFallback();
     sessionPromise.catch((err) => {
-      const parsed = parseUpstreamGeminiError(err);
-      sendWsJson(clientWs, { type: 'error', message: parsed.message });
-      if (clientWs.readyState === clientWs.OPEN) {
-        clientWs.close(1011, 'Gemini Live failed to connect');
+      if (!closed) {
+        sendWsJson(clientWs, { type: 'error', code: 'upstream', message: err?.message || 'Gemini Live failed to connect.' });
+        if (clientWs.readyState === clientWs.OPEN) clientWs.close(1011, 'Gemini Live failed to connect');
       }
     });
 
@@ -1449,14 +1510,6 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     let pendingFrames = 0;
     let sessionReady = false;
     sessionPromise.then(() => { sessionReady = true; }).catch(() => {});
-    const connectTimer = setTimeout(() => {
-      if (!sessionReady && !closed) {
-        sendWsJson(clientWs, { type: 'error', message: 'Live session timed out connecting. Try again.' });
-        if (clientWs.readyState === clientWs.OPEN) clientWs.close(1011, 'Upstream connect timeout');
-      }
-    }, WS_UPSTREAM_CONNECT_TIMEOUT_MS);
-    connectTimer.unref?.();
-    sessionPromise.then(() => clearTimeout(connectTimer)).catch(() => clearTimeout(connectTimer));
 
     clientWs.on('message', (raw) => {
       let msg: any;
@@ -1475,7 +1528,7 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
         if (!quota.allowAudio(Math.floor(msg.audio.length * 0.75))) return;
       } else if (typeof msg?.text === 'string' && msg.text.trim().length > 0) {
         if (!quota.allowText()) {
-          sendWsJson(clientWs, { type: 'error', message: 'Too many text prompts. Pause briefly and try again.' });
+          sendWsJson(clientWs, { type: 'error', code: 'quota', message: 'Too many text prompts. Pause briefly and try again.' });
           return;
         }
       } else {
@@ -1492,7 +1545,15 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
               audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
             });
           } else {
-            session.sendRealtimeInput({ text: msg.text.trim().slice(0, 4000) });
+            // Text turns (kickoff greeting, typed questions, language
+            // switch) must go through sendClientContent with
+            // turnComplete — realtime input is audio/video only and
+            // native-audio models silently ignore text sent that way,
+            // which is why the partner never greeted.
+            session.sendClientContent({
+              turns: msg.text.trim().slice(0, 4000),
+              turnComplete: true,
+            });
           }
         })
         .catch((err) => {

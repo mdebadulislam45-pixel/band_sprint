@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff, Send, Sparkles } from 'lucide-react';
 import { correctAnswer, type PartnerCorrection, type SpeakingPartner, type PartnerMode, type Difficulty } from '../../utils/speakingPartners';
-import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, type CallStatus, type LiveTurn, type ExplainLang } from '../../utils/livePartnerCall';
+import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, ensureLiveCallSession, kickoffAction, voiceMismatchWarning, nextPartnerPhase, partnerPhaseLabel, LIVE_CALL_READY_TIMEOUT_MS, type CallStatus, type LiveTurn, type ExplainLang, type PartnerTurnPhase } from '../../utils/livePartnerCall';
 import { createGaplessPcmPlayer, startMicPcmCapture, type GaplessPcmPlayer, type MicPcmController } from '../../utils/livePcmAudio';
-import { getStoredSessionToken } from '../../services/authService';
+import { getStoredSessionToken, getProviderTokensForAudio } from '../../services/authService';
 import { PartnerAvatar } from './PartnerAvatar';
 
 /**
@@ -25,6 +25,8 @@ export const LivePartnerCall: React.FC<{
   const [turns, setTurns] = useState<LiveTurn[]>([]);
   const [corrections, setCorrections] = useState<PartnerCorrection[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [phase, setPhase] = useState<PartnerTurnPhase>('partner-asking');
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [askText, setAskText] = useState('');
   const [explainLang, setExplainLang] = useState<ExplainLang>(() => {
     try { return loadExplainLang(window.localStorage); } catch { return 'auto'; }
@@ -44,10 +46,14 @@ export const LivePartnerCall: React.FC<{
   const generationRef = useRef(0);
   const mutedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const watchdogRef = useRef<number | null>(null);
+  const heardPartnerRef = useRef(false);
+  const phaseRef = useRef<PartnerTurnPhase>('partner-asking');
+  const setPhaseBoth = (ph: PartnerTurnPhase) => { phaseRef.current = ph; setPhase(ph); };
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); }, [turns, corrections]);
   useEffect(() => {
-    if (status !== 'live') return;
+    if (status !== 'live' && status !== 'greeting') return;
     const t = window.setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => window.clearInterval(t);
   }, [status]);
@@ -57,6 +63,7 @@ export const LivePartnerCall: React.FC<{
 
   const endCall = async () => {
     generationRef.current += 1;
+    if (watchdogRef.current) { window.clearInterval(watchdogRef.current); watchdogRef.current = null; }
     setPartnerSpeaking(false); setMicLevel(0);
     if (micRef.current) { await micRef.current.stop().catch(() => {}); micRef.current = null; }
     if (wsRef.current) { try { wsRef.current.close(); } catch {} wsRef.current = null; }
@@ -64,7 +71,7 @@ export const LivePartnerCall: React.FC<{
   };
 
   const failToFallback = (message: string) => {
-    setError(`${message} Use the chat below instead — same partner, same corrections.`);
+    setError(`Live call unavailable: ${message} Fallback: use the chat below — same partner, same corrections, studio voice per partner (device voice only if studio is unavailable, and labelled there).`);
     setStatus('fallback');
     void endCall();
   };
@@ -72,13 +79,26 @@ export const LivePartnerCall: React.FC<{
   const startCall = async () => {
     if (status === 'connecting' || status === 'live') return;
     const generation = ++generationRef.current;
-    setError(null); setStatus('connecting'); setSeconds(0);
+    setError(null); setVoiceNote(null); setStatus('connecting'); setSeconds(0);
+    heardPartnerRef.current = false; setPhaseBoth('partner-asking');
     transcriptRef.current = new LiveTranscript(); setTurns([]); setCorrections([]);
+    // Unlock audio inside the tap handler, before any await, so the
+    // partner's first greeting audio is not swallowed by autoplay policy.
+    const player = createGaplessPcmPlayer({
+      onPlaybackChange: (playing) => { if (generation === generationRef.current) setPartnerSpeaking(playing); },
+    });
+    player.prime();
+    playerRef.current = player;
     try {
-      const player = createGaplessPcmPlayer({
-        onPlaybackChange: (playing) => { if (generation === generationRef.current) setPartnerSpeaking(playing); },
+      // Prove/mint the server session BEFORE the socket: after a reload
+      // the in-memory token is null and the old flow hung on auth.
+      const preflight = await ensureLiveCallSession({
+        fetchFn: (url, init) => fetch(url, init),
+        memoryToken: getStoredSessionToken(),
+        getProviderTokens: getProviderTokensForAudio,
       });
-      playerRef.current = player;
+      if (generation !== generationRef.current) return;
+      if (!preflight.ok) { failToFallback(preflight.reason || 'Sign-in could not be verified.'); return; }
       const ws = new WebSocket(liveCallUrl(window.location, { partnerId: partner.id, mode, difficulty, lang: explainLang }));
       wsRef.current = ws;
       let resolveReady: (() => void) | null = null;
@@ -92,35 +112,67 @@ export const LivePartnerCall: React.FC<{
         if (generation !== generationRef.current) return;
         let msg: any; try { msg = JSON.parse(event.data); } catch { return; }
         if (msg.type === 'ready') {
-          resolveReady?.(); setStatus('live');
-          onShowToast(`${partner.name} is on the call — just speak. Interrupt anytime.`);
-          ws.send(JSON.stringify({ text: partnerKickoff(partner.name, mode) }));
+          const warn = voiceMismatchWarning(partner.liveVoice, msg.voice);
+          if (warn) { setVoiceNote(warn); console.warn('[LivePartnerCall]', warn, 'model=', msg.model); }
+          resolveReady?.(); setStatus('greeting');
+          setPhaseBoth(nextPartnerPhase(phaseRef.current, 'greeting-sent'));
+          onShowToast(`${partner.name} is on the call — greeting you now. Interrupt anytime.`);
+          const kickoff = () => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ text: partnerKickoff(partner.name, mode), kickoff: true })); };
+          kickoff();
+          // Greeting watchdog: no audio/transcript in ~6s -> retry kickoff
+          // once; still silent -> honest fallback with the exact reason.
+          const startedAt = Date.now(); let retries = 0;
+          if (watchdogRef.current) window.clearInterval(watchdogRef.current);
+          watchdogRef.current = window.setInterval(() => {
+            if (generation !== generationRef.current || heardPartnerRef.current) {
+              if (watchdogRef.current) { window.clearInterval(watchdogRef.current); watchdogRef.current = null; }
+              return;
+            }
+            const action = kickoffAction({ elapsedMs: Date.now() - startedAt, heardPartner: heardPartnerRef.current, retriesUsed: retries });
+            if (action === 'retry') { retries += 1; kickoff(); }
+            else if (action === 'fail') {
+              if (watchdogRef.current) { window.clearInterval(watchdogRef.current); watchdogRef.current = null; }
+              failToFallback(`${partner.name} connected (model ${msg.model || 'unknown'}, voice ${msg.voice || 'unknown'}) but did not speak after two greeting attempts.`);
+            }
+          }, 1000);
         } else if (msg.type === 'audio' && msg.data) {
+          heardPartnerRef.current = true; setStatus((s) => (s === 'greeting' ? 'live' : s));
           player.enqueueBase64(msg.data);
         } else if (msg.type === 'inputTranscript' && msg.text) {
           setTurns(transcriptRef.current.append('you', msg.text));
         } else if (msg.type === 'outputTranscript' && msg.text) {
+          heardPartnerRef.current = true; setStatus((s) => (s === 'greeting' ? 'live' : s));
           setTurns(transcriptRef.current.append('partner', msg.text));
         } else if (msg.type === 'interrupted') {
           player.interrupt(); setPartnerSpeaking(false); // barge-in: stop partner audio now
         } else if (msg.type === 'turnComplete') {
           const userText = transcriptRef.current.takePendingUserText();
-          if (shouldCorrect(userText)) {
-            setCorrections((prev) => [...prev, correctAnswer(partner, userText, true)]);
+          if (userText) {
+            // User answered (or drilled): partner fixes -> better answer -> drill.
+            setPhaseBoth(nextPartnerPhase(phaseRef.current,
+              phaseRef.current === 'user-drilling' ? 'drill-turn-complete' : 'user-turn-complete'));
+            if (shouldCorrect(userText)) {
+              setCorrections((prev) => [...prev, correctAnswer(partner, userText, true)]);
+            }
+          } else {
+            setPhaseBoth(nextPartnerPhase(phaseRef.current, 'partner-turn-complete'));
           }
         } else if (msg.type === 'error') {
-          rejectReady?.(new Error(msg.message || 'Live call was rejected.'));
-          if (generation === generationRef.current) failToFallback(msg.message || 'Live call failed.');
+          const exact = msg.message || 'Live call was rejected.';
+          rejectReady?.(new Error(exact));
+          if (generation === generationRef.current) failToFallback(exact);
         }
       };
       ws.onerror = () => { rejectReady?.(new Error('Connection failed.')); };
       ws.onclose = (e) => {
         if (generation !== generationRef.current) return;
-        rejectReady?.(new Error(e.code === 4401 ? 'Please sign in once, then start the call.' : 'Call disconnected.'));
-        setStatus((s) => (s === 'live' ? 'ended' : s));
+        rejectReady?.(new Error(e.code === 4401
+          ? 'Authentication required for the live call. Sign in once, then tap Call.'
+          : `Call disconnected (code ${e.code}${e.reason ? `: ${e.reason}` : ''}).`));
+        setStatus((s) => (s === 'live' || s === 'greeting' ? 'ended' : s));
         setPartnerSpeaking(false);
       };
-      await Promise.race([ready, new Promise<never>((_, rej) => window.setTimeout(() => rej(new Error('Connection timed out.')), 20000))]);
+      await Promise.race([ready, new Promise<never>((_, rej) => window.setTimeout(() => rej(new Error(`Live call did not connect within ${Math.round(LIVE_CALL_READY_TIMEOUT_MS / 1000)}s (server/model setup). Tap Call to retry.`)), LIVE_CALL_READY_TIMEOUT_MS))]);
       if (generation !== generationRef.current) return;
       const mic = await startMicPcmCapture({
         onLevel: (rms) => { if (generation === generationRef.current) setMicLevel(mutedRef.current ? 0 : rms); },
@@ -147,7 +199,7 @@ export const LivePartnerCall: React.FC<{
     setAskText('');
   };
 
-  const live = status === 'live';
+  const live = status === 'live' || status === 'greeting';
   return (
     <div className="rounded-2xl border-2 border-[#0F4C45]/30 dark:border-[#F4A62A]/30 bg-[#F7FAF9] dark:bg-[#0B1514] p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-4">
@@ -158,8 +210,9 @@ export const LivePartnerCall: React.FC<{
           <p className="text-xs text-[#0F4C45] dark:text-[#F4A62A] font-semibold">{partner.title} · {partner.accent} voice · real-time call</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1" aria-live="polite">
             {status === 'idle' && `Tap call and just speak — ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} answers in real time, you can interrupt anytime.`}
-            {status === 'connecting' && 'Connecting… allow microphone if asked.'}
-            {live && (partnerSpeaking ? `${partner.name} is speaking — talk to interrupt` : muted ? 'You are muted' : 'Listening… speak now')}
+            {status === 'connecting' && 'Connecting… verifying sign-in, allow microphone if asked.'}
+            {status === 'greeting' && `${partner.name} is greeting you…`}
+            {status === 'live' && (partnerSpeaking ? `${partner.name} is speaking — talk to interrupt` : muted ? 'You are muted' : partnerPhaseLabel(phase, partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]))}
             {status === 'ended' && 'Call ended. Start again anytime.'}
             {status === 'fallback' && 'Live call unavailable right now.'}
           </p>
@@ -204,6 +257,7 @@ export const LivePartnerCall: React.FC<{
         ))}
         <span className="text-[11px] text-slate-400">or just say “Bangla te bujhao”</span>
       </div>
+      {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
       {error && <p className="text-xs text-rose-600" role="alert">{error}</p>}
 
       {(turns.length > 0 || corrections.length > 0) && (
@@ -218,11 +272,16 @@ export const LivePartnerCall: React.FC<{
           ))}
           {corrections.map((c, i) => (
             <div key={`c${i}`} className="ml-2 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs space-y-1 text-slate-700 dark:text-slate-200">
-              <p className="font-bold flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" /> Correction</p>
-              {c.fixes.map((f, fi) => <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>)}
+              <p className="font-bold flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" /> Fix → Better answer → Drill → Next</p>
+              <p className="font-bold">1 · Fix</p>
+              {c.fixes.length ? c.fixes.map((f, fi) => <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>) : <p>✏️ No grammar fix needed — nice.</p>}
               {c.vocabUpgrade && <p>📚 {c.vocabUpgrade}</p>}
-              {c.betterSentence && <p>⭐ {c.betterSentence}</p>}
+              <p className="font-bold">2 · Better answer</p>
+              <p>⭐ {c.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
+              <p className="font-bold">3 · Drill</p>
               <p>🏋️ {c.drill}</p>
+              <p className="font-bold">4 · Next</p>
+              <p>➡️ {partner.name} asks the next one question — listen, then answer.</p>
             </div>
           ))}
         </div>

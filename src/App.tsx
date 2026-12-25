@@ -12,7 +12,6 @@ import {
 // Router & Common UI
 import { useAppRouter, postAuthDestination, routeDocumentTitle } from './router/useAppRouter';
 import { useFullScreenSection } from './hooks/useFullScreenSection';
-import { Breadcrumbs } from './components/common/Breadcrumbs';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageLoader } from './components/common/LoadingStates';
@@ -732,12 +731,6 @@ function AppContent() {
     );
   }
 
-  // Render Breadcrumb Items for inner pages
-  const breadcrumbItems = routeInfo && !routeInfo.isHub ? [
-    { label: routeInfo.hub.charAt(0).toUpperCase() + routeInfo.hub.slice(1), path: `/${routeInfo.hub}` },
-    { label: routeInfo.title }
-  ] : [];
-
   const renderActiveRoute = () => {
     if (isNotFound) {
       return (
@@ -1071,7 +1064,7 @@ function AppContent() {
         className={
           isFullScreenSection
             ? fullScreenLayout.workspaceClassName
-            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-16'
+            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-[calc(10.5rem+env(safe-area-inset-bottom,0px))] md:pb-32'
         }
       >
         {/* App Header */}
@@ -1097,20 +1090,10 @@ function AppContent() {
           ref={fullScreenScrollRef}
           className={
             isFullScreenSection
-              ? `${fullScreenLayout.scrollClassName} px-4 sm:px-6 lg:px-8 py-4 sm:py-6`
-              : 'flex-1 w-full px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 sm:pt-5'
+              ? `${fullScreenLayout.scrollClassName} px-4 sm:px-6 lg:px-8 py-5 sm:py-6`
+              : 'flex-1 w-full px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6'
           }
         >
-          {/* Breadcrumb Navigation on Inner Pages */}
-          {breadcrumbItems.length > 0 && (
-            <div className="w-full">
-              <Breadcrumbs
-                items={breadcrumbItems}
-                onNavigate={navigate}
-              />
-            </div>
-          )}
-
           {/* Lazy-Loaded Route Content with crisp editorial transition */}
           <ErrorBoundary key={`${currentPath}:${user?.id || 'guest'}`} label="this page">
             <Suspense fallback={<PageLoader />}>
@@ -1119,7 +1102,7 @@ function AppContent() {
                 initial={isFullScreenSection ? { opacity: 0 } : { opacity: 0, y: 6 }}
                 animate={isFullScreenSection ? { opacity: 1 } : { opacity: 1, y: 0 }}
                 transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full"
+                className="page-shell"
               >
                 {renderActiveRoute()}
               </motion.div>
@@ -1265,7 +1248,7 @@ function AppContent() {
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className="fixed bottom-24 md:bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0F4C45] dark:bg-[#EEF3F1] text-white dark:text-[#0E1F1E] border border-[#1F8A70]/60 dark:border-[#D3DDDA] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-semibold select-none max-w-sm"
+            className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-4 right-auto z-50 w-[min(24rem,calc(100vw-7.5rem))] bg-[#0F4C45] dark:bg-[#EEF3F1] text-white dark:text-[#0E1F1E] border border-[#1F8A70]/60 dark:border-[#D3DDDA] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-semibold select-none"
           >
             <span className="w-2 h-2 rounded-full bg-[#F4A62A] shrink-0" />
             <span>{toastMessage}</span>

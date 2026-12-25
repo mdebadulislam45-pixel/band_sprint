@@ -203,7 +203,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const currentTitle = getPageTitle(currentPage);
 
   return (
-    <header className="sticky top-0 z-40 w-full h-14 sm:h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2 sm:px-5 lg:px-7 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-0 z-40 w-full h-14 sm:h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
       {/* ================= LEFT: BRANDING / HAMBURGER / BACK / BREADCRUMB ================= */}
       <div className="flex items-center gap-1 sm:gap-3 min-w-0 shrink">
         <button

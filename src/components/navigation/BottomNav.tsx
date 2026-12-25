@@ -53,7 +53,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     <nav
       role="navigation"
       aria-label="Main Bottom Navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#EEF3F1] dark:bg-[#11201E] border-t border-[#D3DDDA] dark:border-[#1F8A70]/35 py-1 px-1.5 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] select-none"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#11201E]/95 backdrop-blur border-t border-[#D3DDDA] dark:border-[#1F8A70]/35 pt-1 px-2 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] select-none shadow-[0_-4px_16px_-8px_rgba(15,76,69,0.18)]"
     >
       {items.map((item) => {
         const Icon = item.icon;
@@ -94,7 +94,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             </div>
 
             <span
-              className={`text-[10px] tracking-tight transition-colors duration-150 truncate max-w-full mt-0.5 ${
+              className={`text-[11px] leading-tight tracking-tight transition-colors duration-150 truncate max-w-full mt-0.5 ${
                 isActive
                   ? 'text-[#0F4C45] dark:text-[#EEF3F1] font-bold'
                   : 'text-[#566664] dark:text-slate-400 font-medium'

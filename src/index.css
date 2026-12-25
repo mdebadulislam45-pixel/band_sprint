@@ -283,8 +283,39 @@
   --color-stone-900: #0E1F1E;
   --color-stone-950: #07100F;
 
-  --shadow-xl: 0 1px 3px rgba(15, 76, 69, 0.05);
-  --shadow-2xl: 0 2px 4px rgba(15, 76, 69, 0.08);
+  /* UI-clean design tokens (2026-12-25): one radius scale, one soft
+     pine-tinted shadow scale, one type rhythm for every page.
+     Compressing the top radii stops cards/buttons/inputs reading as
+     different families (rounded-xl/2xl/3xl were all in heavy use). */
+  --radius-xs: 0.375rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+  --radius-4xl: 1.5rem;
+
+  --shadow-2xs: 0 1px 2px rgba(15, 76, 69, 0.04);
+  --shadow-xs: 0 1px 2px rgba(15, 76, 69, 0.05);
+  --shadow-sm: 0 1px 3px rgba(15, 76, 69, 0.06);
+  --shadow-md: 0 4px 12px -4px rgba(15, 76, 69, 0.10);
+  --shadow-lg: 0 8px 20px -8px rgba(15, 76, 69, 0.14);
+  --shadow-xl: 0 12px 28px -12px rgba(15, 76, 69, 0.16);
+  --shadow-2xl: 0 20px 40px -16px rgba(15, 76, 69, 0.20);
+
+  --text-xs--line-height: 1.45;
+  --text-sm--line-height: 1.55;
+  --text-base--line-height: 1.6;
+  --text-lg--line-height: 1.45;
+  --text-xl--line-height: 1.35;
+  --text-2xl--line-height: 1.25;
+  --text-3xl--line-height: 1.18;
+  --text-4xl--line-height: 1.12;
+  --text-5xl--line-height: 1.08;
+
+  /* Single content column for hub + section pages (matches landing). */
+  --container-page: 80rem;
 }
 
 @layer base {
@@ -306,6 +337,25 @@
     font-family: var(--font-display);
     font-weight: 700;
     text-wrap: balance;
+  }
+
+  /* Heading hierarchy: tight, calm, identical on every page. */
+  h1 { letter-spacing: -0.02em; line-height: 1.15; }
+  h2 { letter-spacing: -0.012em; line-height: 1.25; }
+  h3, h4 { letter-spacing: -0.006em; line-height: 1.35; }
+
+  body { line-height: 1.55; }
+
+  /* Buttons/inputs share one behaviour everywhere. */
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  input, select, textarea { font: inherit; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid #0F4C45;
+    outline-offset: 1px;
+  }
+  .dark input:focus-visible, .dark select:focus-visible, .dark textarea:focus-visible {
+    outline-color: #7CD4C4;
   }
 }
 
@@ -336,6 +386,63 @@
   .dark .card-bandsprint {
     background-color: #11201E;
     border-color: rgba(31, 138, 112, 0.25);
+  }
+
+  /* Canonical page primitives — prefer these over ad-hoc max-w/padding. */
+  .page-shell {
+    width: 100%;
+    max-width: var(--container-page);
+    margin-inline: auto;
+  }
+  .section-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  @media (min-width: 640px) {
+    .section-stack { gap: 2rem; }
+  }
+  .btn-primary, .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.625rem 1.25rem;
+    border-radius: var(--radius-xl);
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  }
+  .btn-primary { background-color: #0F4C45; color: #FFFFFF; border: 1px solid #0F4C45; }
+  .btn-primary:hover { background-color: #0B3A35; }
+  .btn-secondary {
+    background-color: #FFFFFF;
+    color: #0E1F1E;
+    border: 1px solid #D3DDDA;
+  }
+  .btn-secondary:hover { border-color: #0F4C45; }
+  .dark .btn-secondary {
+    background-color: #11201E;
+    color: #EEF3F1;
+    border-color: rgba(31, 138, 112, 0.35);
+  }
+  .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.55; }
+  .input-field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--radius-xl);
+    border: 1px solid #D3DDDA;
+    background-color: #FFFFFF;
+    color: #0E1F1E;
+    font-size: 0.875rem;
+  }
+  .dark .input-field {
+    background-color: #11201E;
+    border-color: rgba(31, 138, 112, 0.35);
+    color: #EEF3F1;
   }
 }
 

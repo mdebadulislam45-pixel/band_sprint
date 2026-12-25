@@ -1166,7 +1166,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Grandpa Reginald (UK Deep Elder)',
     displayName: 'Sir Reginald Whitmore · Deep British Grandpa & Emeritus Professor (en-GB)',
     edgeVoice: 'en-GB-RyanNeural',
-    voiceName: 'Charon',
+    voiceName: 'Schedar',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
@@ -3543,6 +3543,9 @@ async function providerTokenSessionMint(req: express.Request, res: express.Respo
   } catch {}
   return next();
 }
+// Live-call preflight: GET /api/auth/session with provider-token headers
+// silently mints the session cookie the WS handshake then carries.
+app.use('/api/auth/session', providerTokenSessionMint);
 app.use('/api/tts', providerTokenSessionMint);
 app.use('/api/listening-audio', providerTokenSessionMint);
 

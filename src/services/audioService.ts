@@ -436,7 +436,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
     edgeVoiceName: 'en-GB-RyanNeural',
-    geminiVoiceName: 'Charon',
+    geminiVoiceName: 'Schedar',
     defaultRate: 0.92,
     defaultPitch: 0.85
   },

@@ -52,7 +52,7 @@ describe('provider truth: one disclosure, per provider', () => {
     const d = getStudioVoiceDisclosure(reginald);
     assert.equal(d.isElderPersona, true);
     assert.equal(d.geminiSharedElderVoice, true);
-    assert.match(d.geminiSummary, /shared with .*Arthur.*elder persona/);
+    assert.match(d.geminiSummary, /shared with .*Alistair.*elder persona/); // Schedar, distinct from Arthur's Charon
     assert.doesNotMatch(d.geminiSummary, /-16Hz/);
     assert.match(d.edgeSummary, /pitch-shifted elder persona: en-GB-RyanNeural shifted by -16Hz/);
     // Graham's Orus is shared with non-studio Thomas (full-roster disclosure).
@@ -68,7 +68,7 @@ describe('provider truth: one disclosure, per provider', () => {
     assert.equal(normalizeVoiceFallbackStatus('edge-neural', undefined), 'edge-fallback');
     const arthur = IELTS_SPEAKERS['speaker_04'].voiceDisclosure!;
     assert.equal(arthur.geminiSharedElderVoice, false);
-    assert.match(arthur.geminiSummary, /also used, elder-directed, for/);
+    assert.match(arthur.geminiSummary, /Charon.*unique to this persona/); // Reginald moved to Schedar: partners must not sound alike
     assert.equal(
       formatAudioVoiceLabel({ isConfirmed: true, actualVoice: 'gemini:Charon', provider: 'gemini-neural-tts', fallbackStatus: 'primary' }),
       'Practice audio uses computer voices, not real exam recordings.'

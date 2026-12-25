@@ -187,6 +187,9 @@ export async function startMicPcmCapture(options: {
 }
 
 export interface GaplessPcmPlayer {
+  /** Create + resume the AudioContext inside the tap handler so the first
+   *  partner audio is not swallowed by autoplay policy. */
+  prime: () => void;
   enqueueBase64: (base64: string) => void;
   interrupt: () => void;
   dispose: () => Promise<void>;
@@ -216,6 +219,17 @@ export function createGaplessPcmPlayer(options?: {
   };
 
   return {
+    prime: () => {
+      try {
+        const audioCtx = ensureContext();
+        // Silent 1-frame buffer: fully unlocks output on iOS/Android Chrome.
+        const buf = audioCtx.createBuffer(1, 1, 24000);
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+        src.start();
+      } catch {}
+    },
     enqueueBase64: (base64: string) => {
       if (!base64) return;
       const samples = base64ToPcmFloat32(base64);

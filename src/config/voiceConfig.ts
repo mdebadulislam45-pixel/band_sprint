@@ -1393,11 +1393,13 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'British',
     gender: 'male',
     locale: 'en-GB',
-    styleTag: 'Elder persona - shared Gemini voice; pitch-shifted Edge fallback',
+    styleTag: 'Elder persona - own Gemini voice (Schedar, distinct from Arthur); pitch-shifted Edge fallback',
     voiceCategory: 'elder',
     sampleLine: 'Take a calm breath, my friend. I am Sir Reginald Whitmore—let us walk steadily through your IELTS preparation together.',
     edgeVoice: 'en-GB-RyanNeural',
-    geminiVoice: 'Charon',
+    // Was 'Charon' — identical to Arthur, so the two partners sounded the
+    // same in studio/fallback playback. Schedar keeps Reginald distinct.
+    geminiVoice: 'Schedar',
     pitchShiftHz: -16
   },
   {

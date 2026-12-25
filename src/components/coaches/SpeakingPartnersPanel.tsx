@@ -22,6 +22,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const recRef = useRef<any>(null);
   const startedRef = useRef(0);
   const partner = SPEAKING_PARTNERS.find((p) => p.id === partnerId) || SPEAKING_PARTNERS[0];
@@ -34,15 +35,20 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
   };
 
   const speakPartner = async (text: string) => {
-    setSpeaking(true);
+    setSpeaking(true); setVoiceNote(null);
     try {
       // Studio TTS with this partner's own distinct speaker voice.
       await (audioService as any).speakText(text, partner.speakerId, { gender: partner.gender });
+      const label = (audioService as any).getActiveVoiceLabel?.() || '';
+      if (/device voice/i.test(label)) {
+        setVoiceNote(`Studio voice unavailable — device voice used, so partners sound alike here. (${label})`);
+      }
     } catch {
       try {
         const u = new SpeechSynthesisUtterance(text);
         u.lang = partner.accent === 'American' ? 'en-US' : partner.accent === 'Australian' ? 'en-AU' : 'en-GB';
         window.speechSynthesis.speak(u);
+        setVoiceNote('Studio voice unavailable — device voice used, so partners sound alike here.');
       } catch { onShowToast('Voice playback unavailable — read the text instead.'); }
     } finally { setSpeaking(false); }
   };
@@ -144,6 +150,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
       </div>
 
       <LivePartnerCall partner={partner} mode={mode} difficulty={difficulty} onShowToast={onShowToast} />
+      {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Or chat turn-by-turn (fallback)</p>
       <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
         {session.turns.map((turn, i) => turn.role === 'partner' ? (
@@ -168,15 +175,20 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
             </div>
             {turn.correction && (
               <div className="ml-11 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-3 space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-                <p className="font-bold flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" aria-hidden /> {partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}'s correction</p>
+                <p className="font-bold flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" aria-hidden /> {partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}'s correction — Fix → Better answer → Drill → Next</p>
                 <p>{turn.correction.praise}</p>
-                {turn.correction.fixes.map((f, fi) => (
+                <p className="font-bold">1 · Fix</p>
+                {turn.correction.fixes.length ? turn.correction.fixes.map((f, fi) => (
                   <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>
-                ))}
+                )) : <p>✏️ No grammar fix needed — nice.</p>}
                 {turn.correction.vocabUpgrade && <p>📚 Vocab upgrade: {turn.correction.vocabUpgrade}</p>}
                 {turn.correction.pronunciationTip && <p>🎙️ {turn.correction.pronunciationTip}</p>}
-                {turn.correction.betterSentence && <p>⭐ {turn.correction.betterSentence}</p>}
+                <p className="font-bold">2 · Better answer</p>
+                <p>⭐ {turn.correction.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
+                <p className="font-bold">3 · Drill</p>
                 <p>🏋️ {turn.correction.drill}</p>
+                <p className="font-bold">4 · Next</p>
+                <p>➡️ Next one question is below — answer it when ready.</p>
                 <p className="text-[11px] text-slate-400">{turn.correction.bandNote}</p>
               </div>
             )}

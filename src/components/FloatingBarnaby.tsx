@@ -3072,7 +3072,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed bg-transparent z-30 barnaby-dock-in origin-bottom-right select-none group [--barnaby-dock-bottom:96px] md:[--barnaby-dock-bottom:24px] ${
+              className={`fixed bg-transparent z-30 barnaby-dock-in origin-bottom-right select-none group [--barnaby-dock-bottom:80px] md:[--barnaby-dock-bottom:24px] ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
