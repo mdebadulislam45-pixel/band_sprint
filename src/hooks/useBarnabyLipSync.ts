@@ -994,13 +994,11 @@ export function useBarnabyLipSync(
         );
         if (mySessionId !== sessionIdRef.current) return;
         if (!fetched.audioSrc) {
-          if (isLocallySignedInForStudio()) {
-            failStudio(fetched.authRequired
-              ? 'Barnaby studio voice is reconnecting — tap Listen again in a moment.'
-              : 'Could not stream Barnaby studio voice right now — tap Listen again.');
-            return;
-          }
-          fallbackToWebSpeech(fetched.authRequired ? fetched.voiceLabel : undefined);
+          // Logged-in users must always hear Barnaby: studio failure
+          // falls back to labelled device voice, never silent fail.
+          fallbackToWebSpeech(fetched.authRequired
+            ? (isLocallySignedInForStudio() ? 'Studio voice reconnecting — Barnaby device voice for now.' : fetched.voiceLabel)
+            : undefined);
           return;
         }
         playResolvedAudio(fetched.audioSrc, fetched.voiceLabel);

@@ -825,6 +825,7 @@ class AudioService {
   private fetchImplForTesting: typeof fetch | null = null;
   /** Set on dialogue 401: remaining lines use device voice, no re-POST. */
   private dialogueAuthRequired = false;
+  private listeningPreflightDone = false;
   private dialogueReauthCancelled = false;
   private dialogueActiveGeneration = -1;
 
@@ -1047,7 +1048,7 @@ class AudioService {
               fallbackStatus: 'auth-required'
             },
             voiceLabel:
-              'Studio voices need a signed-in session — using your device voice for now.',
+              isLocallySignedInForStudio() ? 'Studio voice reconnecting — using your device voice for now.' : 'Studio voices need a signed-in session — using your device voice for now.',
             authRequired: true,
             reauthCancelled: Boolean((err as any)?.reauthCancelled),
             error: err
@@ -1499,6 +1500,23 @@ class AudioService {
       return Promise.resolve();
     }
     this.unlockAudio();
+    // Listening-library MP3s are cookie-authenticated; an <audio> element
+    // cannot send provider headers, so mint/refresh the cookie first via
+    // manifest fetch carrying provider tokens (server mints on that route).
+    if (url.includes('/api/listening-audio/') && typeof window !== 'undefined' && !this.listeningPreflightDone) {
+      this.listeningPreflightDone = true;
+      return (async () => {
+        try {
+          const auth = await import('./authService');
+          const tokens = await auth.getProviderTokensForAudio();
+          await fetch('/api/listening-audio/manifest', { credentials:'same-origin', headers:{
+            ...(tokens.firebaseIdToken?{'x-firebase-id-token':tokens.firebaseIdToken}:{}),
+            ...(tokens.supabaseAccessToken?{'x-supabase-access-token':tokens.supabaseAccessToken}:{}) }});
+        } catch {}
+        return this.playAuthorizedAudioUrl(url, options);
+      })();
+    }
+    this.listeningPreflightDone = false;
     const myGen = this.stopActiveSync();
     this.isDialogueCancelled = false;
     // Clear any prior TTS playlist so seek()/resume() operate directly on the official audio file
@@ -2211,11 +2229,6 @@ class AudioService {
     const confirmedLabel = fetched.voiceLabel;
     const confirmedTelemetry = fetched.telemetry;
     if (!audioSrc) {
-      if (fetched.authRequired && isLocallySignedInForStudio() && !fetched.reauthCancelled) {
-        this.updateState({ isLoading:false, isPlaying:false, error:'Studio session restore failed. Tap sign in once, then try Barnaby again.' });
-        options?.onError?.(fetched.error instanceof Error ? fetched.error : new Error('Studio session restore failed'));
-        options?.onEnd?.(); return;
-      }
       // Explicit "Not now — use device voice": fall through to the
       // labelled device fallback below (onStart/onEnd wired), instead
       // of erroring with the preview button stuck on Loading.
@@ -2478,11 +2491,6 @@ class AudioService {
     const effectiveRate = meta?.rate || this.state.playbackRate || 1.0;
     const requestedAccent = meta?.accent || 'British English';
 
-    if (this.dialogueAuthRequired && isLocallySignedInForStudio() && !this.dialogueReauthCancelled) {
-      meta?.onError?.(new Error('Studio session restore failed'));
-      meta?.onLineCompleted?.(0);
-      return Promise.resolve();
-    }
     if (this.dialogueAuthRequired) {
       // Signed out: prompt already surfaced; labelled device voice for
       // the rest of the dialogue without another synthesis request.
@@ -2499,7 +2507,7 @@ class AudioService {
           onError: meta?.onError
         },
         undefined,
-        'Studio voices need a signed-in session — using your device voice for now.'
+        isLocallySignedInForStudio() ? 'Studio voice reconnecting — using your device voice for now.' : 'Studio voices need a signed-in session — using your device voice for now.'
       );
     }
 
@@ -2513,12 +2521,6 @@ class AudioService {
       return Promise.resolve();
     }
     if (!fetched.audioSrc) {
-      if (fetched.authRequired && isLocallySignedInForStudio() && !fetched.reauthCancelled) {
-        this.updateState({ isLoading:false, isPlaying:false, error:'Studio session restore failed. Tap sign in once, then try again.' });
-        meta?.onError?.(fetched.error instanceof Error ? fetched.error : new Error('Studio session restore failed'));
-        meta?.onLineCompleted?.(0);
-        return Promise.resolve();
-      }
       if (fetched.authRequired) { this.dialogueAuthRequired = true; if (fetched.reauthCancelled) this.dialogueReauthCancelled = true; }
       return this.speakWithBrowserFallback(
         clean,
@@ -3094,6 +3096,7 @@ class AudioService {
 
       let lineErrorOccurred: any = null;
       let linePlayedDurationSec = 0;
+      const lineWallStartMs = Date.now();
 
       await this.playSingleLineOnSharedAudio(
         line.text,
@@ -3279,10 +3282,14 @@ class AudioService {
 
       if (turnSucceeded) {
         completedLinesCount += 1;
-        const spokenAdvanceSec =
-          turnPlayedDurationSec > 0
-            ? turnPlayedDurationSec
-            : Math.max(0.5, this.playlistDurations[i] - pauseSec);
+        // Timeline must never race ahead of real elapsed time: device
+        // fallback reports 0 and estimates would jump the progress bar
+        // to the end in seconds while speech is still playing.
+        const wallElapsedSec = Math.max(0, (Date.now() - lineWallStartMs) / 1000);
+        const spokenAdvanceSec = Math.min(
+          Math.max(turnPlayedDurationSec, 0),
+          wallElapsedSec + 1
+        ) || Math.min(Math.max(0.5, this.playlistDurations[i] - pauseSec), wallElapsedSec + 1);
         actualCumulativeElapsed = Math.min(totalDuration, lineBaseElapsed + spokenAdvanceSec);
       } else {
         // Advance timeline using estimated duration so cues and questions stay in sync

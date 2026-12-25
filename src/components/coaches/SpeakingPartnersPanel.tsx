@@ -154,7 +154,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
               <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">{turn.text}</p>
               <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] min-h-[32px] cursor-pointer"
                 disabled={speaking} onClick={() => void speakPartner(turn.text)}>
-                <Volume2 className="w-3.5 h-3.5" aria-hidden /> {speaking ? 'Speaking…' : `Hear ${partner.name.split(' ')[0].replace('Dr.', 'Dr')}`}
+                <Volume2 className="w-3.5 h-3.5" aria-hidden /> {speaking ? 'Speaking…' : `Hear ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}`}
               </button>
             </div>
           </div>
@@ -168,7 +168,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
             </div>
             {turn.correction && (
               <div className="ml-11 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-3 space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-                <p className="font-bold flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" aria-hidden /> {partner.name.split(' ').slice(-1)[0]}'s correction</p>
+                <p className="font-bold flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" aria-hidden /> {partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}'s correction</p>
                 <p>{turn.correction.praise}</p>
                 {turn.correction.fixes.map((f, fi) => (
                   <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>
@@ -194,7 +194,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
       <div className="flex flex-wrap gap-2">
         <button type="button" className={listening ? btnGhost : btn} aria-pressed={listening} onClick={toggleMic}>
           {listening ? <MicOff className="w-4 h-4" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}
-          {listening ? 'Stop & send answer' : `Answer ${partner.name.split(' ')[0]} by voice`}
+          {listening ? 'Stop & send answer' : `Answer ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} by voice`}
         </button>
         {!supported && <span className="text-xs text-slate-500 self-center">Voice capture unsupported here — type below, same corrections.</span>}
       </div>

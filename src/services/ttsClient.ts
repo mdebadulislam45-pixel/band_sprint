@@ -437,6 +437,22 @@ export async function fetchTtsAudio(
       const cookieOnly = await attemptOnce(false);
       if (cookieOnly.status !== 401) res = cookieOnly;
     }
+    if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery) {
+      // First silent path: present provider token(s) directly; server
+      // verifies + mints cookie on this very request.
+      try {
+        const auth = await import('./authService');
+        const tokens = await auth.getProviderTokensForAudio();
+        const headers: Record<string,string> = {
+          ...(tokens.firebaseIdToken ? { 'x-firebase-id-token': tokens.firebaseIdToken } : {}),
+          ...(tokens.supabaseAccessToken ? { 'x-supabase-access-token': tokens.supabaseAccessToken } : {})
+        };
+        if (Object.keys(headers).length) {
+          const minted = await attemptOnce(false, headers);
+          if (minted.status !== 401) res = minted;
+        }
+      } catch {}
+    }
     if (res.status === 401 && !options.disableAuthRecovery && (options.recoverSession || !options.fetchImpl)) {
       const recovered = options.recoverSession
         ? await options.recoverSession().catch(() => false)
@@ -452,22 +468,6 @@ export async function fetchTtsAudio(
       } else if (recovered) res = await attempt();
     }
 
-    if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery) {
-      // Last silent path: present provider token(s) directly; server
-      // verifies + mints cookie on this very request.
-      try {
-        const auth = await import('./authService');
-        const tokens = await auth.getProviderTokensForAudio();
-        const headers: Record<string,string> = {
-          ...(tokens.firebaseIdToken ? { 'x-firebase-id-token': tokens.firebaseIdToken } : {}),
-          ...(tokens.supabaseAccessToken ? { 'x-supabase-access-token': tokens.supabaseAccessToken } : {})
-        };
-        if (Object.keys(headers).length) {
-          const minted = await attemptOnce(false, headers);
-          if (minted.status !== 401) res = minted;
-        }
-      } catch {}
-    }
     if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery && isLocallySignedInForStudio()) {
       // Silent auto-renew only (cookie sliding refresh / Supabase refresh /
       // Firebase bridge in recoverServerSession above). Never block audio

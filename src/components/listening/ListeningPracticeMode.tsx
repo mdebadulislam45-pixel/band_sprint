@@ -822,8 +822,8 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   <Captions className="w-3.5 h-3.5" />
                   <span>Live Captions</span>
                 </span>
-                {activeCaptionLine?.speaker && (
-                  <span>Speaker: {activeCaptionLine.speaker}</span>
+                {(activeCaptionLine?.speaker || activeCaptionLine?.speakerName || (isThisPartActiveStream && audioState.currentSpeakerName)) && (
+                  <span>Speaker: {activeCaptionLine?.speaker || activeCaptionLine?.speakerName || audioState.currentSpeakerName}</span>
                 )}
               </div>
               <p className="text-xs sm:text-sm text-[#0E1F1E] dark:text-slate-100 leading-relaxed">
@@ -1080,7 +1080,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">
-                            {line.speaker || 'Speaker'}
+                            {line.speaker || line.speakerName || 'Speaker'}
                           </span>
                           <button
                             type="button"

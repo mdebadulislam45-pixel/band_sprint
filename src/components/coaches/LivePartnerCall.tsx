@@ -157,7 +157,7 @@ export const LivePartnerCall: React.FC<{
           <p className="font-extrabold text-slate-900 dark:text-white">{partner.name}</p>
           <p className="text-xs text-[#0F4C45] dark:text-[#F4A62A] font-semibold">{partner.title} · {partner.accent} voice · real-time call</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1" aria-live="polite">
-            {status === 'idle' && `Tap call and just speak — ${partner.name.split(' ').slice(-1)[0]} answers in real time, you can interrupt anytime.`}
+            {status === 'idle' && `Tap call and just speak — ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} answers in real time, you can interrupt anytime.`}
             {status === 'connecting' && 'Connecting… allow microphone if asked.'}
             {live && (partnerSpeaking ? `${partner.name} is speaking — talk to interrupt` : muted ? 'You are muted' : 'Listening… speak now')}
             {status === 'ended' && 'Call ended. Start again anytime.'}
@@ -188,7 +188,7 @@ export const LivePartnerCall: React.FC<{
           ) : (
             <button type="button" onClick={() => void startCall()}
               className="min-h-[48px] px-5 rounded-full bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
-              <Phone className="w-4 h-4" /> Call {partner.name.split(' ')[0].replace('Dr.', 'Dr')}
+              <Phone className="w-4 h-4" /> Call {partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}
             </button>
           )}
         </div>
@@ -232,7 +232,7 @@ export const LivePartnerCall: React.FC<{
         <div className="flex gap-2">
           <input value={askText} onChange={(e) => setAskText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') ask(); }}
-            placeholder={`Ask ${partner.name.split(' ').slice(-1)[0]} anything — or just say it`}
+            placeholder={`Ask ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} anything — or just say it`}
             aria-label="Ask partner a question by text"
             className="flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 text-sm text-slate-900 dark:text-white" />
           <button type="button" disabled={!askText.trim()} onClick={ask}
