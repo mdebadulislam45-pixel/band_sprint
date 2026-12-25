@@ -316,6 +316,10 @@ function AppContent() {
     const bootSafetyTimer = window.setTimeout(() => {
       if (active) setIsDashboardLoading(false);
     }, 450);
+    // Hard cap: restoring loader ends by 12s whatever the providers do.
+    const restoreCapTimer = window.setTimeout(() => {
+      if (active) setAuthRestoring(false);
+    }, 12000);
 
     Promise.race([
       validateCurrentServerSession(),
@@ -378,12 +382,14 @@ function AppContent() {
       })
       .finally(() => {
         window.clearTimeout(bootSafetyTimer);
+        window.clearTimeout(restoreCapTimer);
         if (active) { setIsDashboardLoading(false); setAuthRestoring(false); }
       });
 
     return () => {
       active = false;
       window.clearTimeout(bootSafetyTimer);
+      window.clearTimeout(restoreCapTimer);
     };
   }, [showToast]);
 
@@ -393,22 +399,27 @@ function AppContent() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [currentPath]);
 
+  // Silent session renewal: sliding 6-month cookie refreshes on
+  // validate; run on focus + every 6 hours so audio never asks login.
+  useEffect(() => {
+    const renew = () => { if (getCurrentUser()?.id) void validateCurrentServerSession().catch(() => {}); };
+    const timer = window.setInterval(renew, 6 * 3600 * 1000);
+    window.addEventListener('focus', renew);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', renew); };
+  }, []);
+
   // VOICE WAVE3: a TTS 401 surfaces a sign-in prompt (deduped in
   // ttsClient). During exam-locked playback, toast only so a modal
   // never interrupts a timed test; device fallback keeps playing.
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ owner?: string; message?: string }>).detail;
-      const locallySignedIn = Boolean((detail as any)?.locallySignedIn);
-      showToast(
-        detail?.message ||
-          'Studio voices need a signed-in session — using your device voice for now.',
-        locallySignedIn && detail?.owner !== 'exam' ? 'reauth' : undefined
-      );
-      if (detail?.owner === 'exam') return;
-      if (locallySignedIn) { setIsReauthOpen(true); return; }
-      setAuthModalInitialMode('signin');
-      setIsGoogleAuthOpen(true);
+      const locallySignedIn = Boolean((detail as any)?.locallySignedIn) || Boolean(getCurrentUser()?.id);
+      // Logged-in UI: silent. No confirm modal, no toast, no login
+      // prompt — session auto-renews, device voice is the fallback.
+      if (locallySignedIn) return;
+      showToast(detail?.message || 'Studio voices need a signed-in session — using your device voice for now.');
+      return;
     };
     window.addEventListener(TTS_AUTH_REQUIRED_EVENT, handler);
     return () => window.removeEventListener(TTS_AUTH_REQUIRED_EVENT, handler);
@@ -425,7 +436,7 @@ function AppContent() {
         const rec = sb.captureSupabaseRecoveryTokens();
         if (rec) {
           try { sessionStorage.setItem('bandsprint_supabase_recovery', JSON.stringify(rec)); } catch {}
-          showToast('Set your new password to finish resetting and restore studio voices.', 'reauth');
+          showToast('Set your new password to finish resetting.');
           setIsReauthOpen(true);
         }
       }).catch(() => {});
@@ -434,8 +445,8 @@ function AppContent() {
       params.delete('passwordReset');
       const qs = params.toString();
       window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : ''));
-      showToast('Password reset done — confirm with your new password to restore studio voices.', 'reauth');
-      if (getCurrentUser()?.email) setIsReauthOpen(true);
+      showToast('Password reset done — sign in with your new password, or continue with Google.');
+      void validateCurrentServerSession().catch(() => {});
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

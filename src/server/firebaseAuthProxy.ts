@@ -90,7 +90,8 @@ export function createFirebaseAuthProxy(fetchFn: FetchFn = fetch) {
         method: req.method,
         headers,
         body: body && body.length ? body : undefined,
-        redirect: 'manual'
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15000)
       });
       const requestHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.headers.host;
       for (const [key, value] of Object.entries(sanitizeProxyResponseHeaders(upstream.headers, requestHost))) {

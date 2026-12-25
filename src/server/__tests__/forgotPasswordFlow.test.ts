@@ -6,7 +6,7 @@ const read = (p: string) => readFileSync(p, 'utf8');
 test('Confirm modal forgot password really sends reset email in-place', () => {
   const m = read('src/components/auth/SessionReauthModal.tsx');
   assert.match(m, /Forgot password\?/);
-  assert.match(m, /requestPasswordReset\(email\)/);
+  assert.match(m, /requestPasswordReset\(emailInput/);
   assert.match(m, /Check your email/);
   assert.match(m, /spam \/ promotions/);
   assert.match(m, /Resend link in/);
@@ -33,9 +33,9 @@ test('reset email is real Firebase with return URL, honest errors', () => {
 test('return from reset page prompts confirm, session mint + voice retry path intact', () => {
   const app = read('src/App.tsx');
   assert.match(app, /passwordReset'\) !== 'done'/);
-  assert.match(app, /confirm with your new password to restore studio voices/);
+  assert.match(app, /sign in with your new password/);
   assert.match(app, /setIsReauthOpen\(true\)/);
   const m = read('src/components/auth/SessionReauthModal.tsx');
-  assert.match(m, /reauthForServerSession\(email, password\)/);
+  assert.match(m, /reauthForServerSession\(emailInput/);
   assert.match(m, /SESSION_RESTORED_EVENT/);
 });

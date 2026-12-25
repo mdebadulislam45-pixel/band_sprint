@@ -30,6 +30,7 @@ import {
   OperationType
 } from '../lib/firebase';
 import { ExamHistoryRecord, MistakeItem, UserProfile } from '../types';
+import { withAuthTimeout, AUTH_TIMEOUTS } from '../lib/authTimeout';
 import { getMistakes, saveMistakes } from '../utils/vaultStorage';
 import {
   getCurrentUser,
@@ -329,11 +330,11 @@ class FirebaseSyncService {
   constructor() {
     if (typeof window !== 'undefined') {
       // Handle OAuth redirect result if returning from explicit full-page redirect fallback
-      getRedirectResult(auth)
+      withAuthTimeout(getRedirectResult(auth), 10000, 'Google sign-in')
         .then(async (result) => {
           if (result && result.user) {
             this.currentUser = result.user;
-            await this.syncUserProfile(result.user);
+            await withAuthTimeout(this.syncUserProfile(result.user), AUTH_TIMEOUTS.profileSyncMs + AUTH_TIMEOUTS.bridgeMs, 'Profile sync').catch(() => {});
           }
         })
         .catch(() => {});
@@ -453,7 +454,7 @@ class FirebaseSyncService {
           if (prevUid && prevUid !== user.uid) {
             this.cleanupListeners();
           }
-          this.syncUserProfile(user);
+          void this.syncUserProfile(user).catch(() => {});
           this.listenToMistakeVault(user.uid);
           this.listenToStudyState(user.uid);
           this.hydrateSubmissionsHistory(user.uid).catch(() => {});
@@ -490,9 +491,13 @@ class FirebaseSyncService {
    * so JS origin allowlisting works reliably (including inside Cloud Run / iframe previews).
    */
   public async signInWithGoogle(): Promise<FirebaseUser | null> {
-    const result = await signInWithPopup(auth, googleAuthProvider);
+    const result = await withAuthTimeout(signInWithPopup(auth, googleAuthProvider), AUTH_TIMEOUTS.googlePopupMs, 'Google sign-in');
     this.currentUser = result.user;
-    await this.syncUserProfile(result.user, true);
+    // Popup succeeded = signed in. Firestore profile sync + server
+    // session bridge run bounded in the background; a wedged
+    // Firestore/bridge must never leave the button spinning after
+    // the Google popup closes (observed: 2min spinner, signed out).
+    void withAuthTimeout(this.syncUserProfile(result.user, true), AUTH_TIMEOUTS.profileSyncMs + AUTH_TIMEOUTS.bridgeMs, 'Profile sync').catch(() => {});
     return result.user;
   }
 
@@ -516,9 +521,9 @@ class FirebaseSyncService {
     examDate?: string
   ): Promise<UserProfile> {
     const cleanEmail = email.trim().toLowerCase();
-    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+    const cred = await withAuthTimeout(createUserWithEmailAndPassword(auth, cleanEmail, password), AUTH_TIMEOUTS.firebaseMs, 'Registration');
     if (name.trim()) {
-      await updateProfile(cred.user, { displayName: name.trim() });
+      await withAuthTimeout(updateProfile(cred.user, { displayName: name.trim() }), 8000, 'Profile update').catch(() => {});
     }
 
     const newProfile: UserProfile = {
@@ -539,7 +544,7 @@ class FirebaseSyncService {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(ACTIVE_USER_KEY, newProfile.id);
     }
-    await this.syncUserProfile(cred.user);
+    await withAuthTimeout(this.syncUserProfile(cred.user), AUTH_TIMEOUTS.profileSyncMs + AUTH_TIMEOUTS.bridgeMs, 'Profile sync').catch(() => {});
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('user_auth_updated', { detail: newProfile }));
     }
@@ -551,8 +556,8 @@ class FirebaseSyncService {
    */
   public async loginWithEmail(email: string, password: string): Promise<UserProfile> {
     const cleanEmail = email.trim().toLowerCase();
-    const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-    await this.syncUserProfile(cred.user);
+    const cred = await withAuthTimeout(signInWithEmailAndPassword(auth, cleanEmail, password), AUTH_TIMEOUTS.firebaseMs, 'Sign-in');
+    await withAuthTimeout(this.syncUserProfile(cred.user), AUTH_TIMEOUTS.profileSyncMs + AUTH_TIMEOUTS.bridgeMs, 'Profile sync').catch(() => {});
     const synced = getCurrentUser();
     if (synced) {
       return synced;
@@ -583,10 +588,10 @@ class FirebaseSyncService {
     // page, so App can prompt the one-time confirm that mints the
     // server session and retries the studio voice.
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    await sendPasswordResetEmail(auth, email.trim().toLowerCase(), origin ? {
+    await withAuthTimeout(sendPasswordResetEmail(auth, email.trim().toLowerCase(), origin ? {
       url: `${origin}/?passwordReset=done`,
       handleCodeInApp: false
-    } : undefined);
+    } : undefined), AUTH_TIMEOUTS.firebaseMs, 'Password reset');
   }
 
   /**
@@ -691,7 +696,7 @@ class FirebaseSyncService {
 
     let remoteData: Record<string, any> | null = null;
     try {
-      const existingDoc = await getDoc(userDocRef);
+      const existingDoc = await withAuthTimeout(getDoc(userDocRef), AUTH_TIMEOUTS.profileSyncMs, 'Profile load');
       remoteData = existingDoc.exists() ? existingDoc.data() : null;
     } catch {
       // Non-fatal: continue with local merge
@@ -727,16 +732,16 @@ class FirebaseSyncService {
 
     try {
       if (!remoteData) {
-        await setDoc(
+        await withAuthTimeout(setDoc(
           userDocRef,
           {
             ...profileData,
             createdAt: new Date().toISOString()
           },
           { merge: true }
-        );
+        ), AUTH_TIMEOUTS.profileSyncMs, 'Profile save');
       } else {
-        await setDoc(userDocRef, profileData, { merge: true });
+        await withAuthTimeout(setDoc(userDocRef, profileData, { merge: true }), AUTH_TIMEOUTS.profileSyncMs, 'Profile save');
       }
     } catch (error) {
       console.warn('[FirebaseSyncService] Firestore profile write warning:', path, error);
@@ -744,7 +749,7 @@ class FirebaseSyncService {
 
     // Bridge verified Firebase ID token to Express server session so /api/auth/me and billing endpoints work seamlessly
     try {
-      const idToken = await fbUser.getIdToken();
+      const idToken = await withAuthTimeout(fbUser.getIdToken(), 8000, 'Session token');
       if (idToken) {
         await bridgeFirebaseSessionWithServer(idToken, {
           name: profileData.displayName,

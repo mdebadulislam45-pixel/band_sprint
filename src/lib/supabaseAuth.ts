@@ -15,6 +15,7 @@
  * in the Supabase dashboard (owner gate) — until then Google falls back
  * to the existing Firebase Google flow, honestly.
  */
+import { fetchWithAuthTimeout, AUTH_TIMEOUTS } from './authTimeout';
 const SUPABASE_URL = String((import.meta as any).env?.VITE_SUPABASE_URL || '').replace(/\/$/, '');
 const rawPublishableKey = String(
   (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
@@ -50,7 +51,7 @@ export function getStoredSupabaseSession(): SupabaseSession | null {
 }
 
 async function authFetch(path: string, init: RequestInit = {}, accessToken?: string): Promise<any> {
-  const res = await fetch(`${SUPABASE_URL}/auth/v1${path}`, {
+  const res = await fetchWithAuthTimeout(`${SUPABASE_URL}/auth/v1${path}`, {
     ...init,
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -58,7 +59,7 @@ async function authFetch(path: string, init: RequestInit = {}, accessToken?: str
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...(init.headers || {})
     }
-  });
+  }, AUTH_TIMEOUTS.supabaseMs, 'Supabase sign-in');
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err: any = new Error(data?.msg || data?.message || data?.error_description || `Supabase auth failed (${res.status})`);

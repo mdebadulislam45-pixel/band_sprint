@@ -70,7 +70,7 @@ function setSessionCookie(req: express.Request, res: express.Response, token: st
     secure: isSecureRequest(req),
     sameSite: 'lax',
     path: '/',
-    maxAge: 30 * 24 * 60 * 60 * 1000
+    maxAge: 180 * 24 * 60 * 60 * 1000
   });
 }
 
@@ -678,7 +678,10 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
     // Reissue whenever the COOKIE itself is missing/legacy/unverifiable —
     // a valid Bearer alone must not leave cookie-only fetches (TTS) to 401.
     const cookieToken = presented[1];
-    if (!cookieToken || !verifySignedSessionToken(cookieToken)) {
+    const cookieClaims = cookieToken ? verifySignedSessionToken(cookieToken) : null;
+    // Sliding refresh: any valid session older than 30 days is silently
+    // reissued for another 6 months — active students never re-confirm.
+    if (!cookieClaims || cookieClaims.exp < Date.now() + 150 * 24 * 3600 * 1000) {
       issueSession(req, res, user);
     }
 

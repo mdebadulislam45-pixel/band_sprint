@@ -253,15 +253,17 @@ export function promptSignInForTts(owner?: string, force = false): void {
     const activeId = window.localStorage?.getItem('ielts_active_user_id_v1');
     locallySignedIn = Boolean(activeId && activeId !== 'default_candidate');
   } catch {}
+  // UI logged in = never prompt. Session renews silently (sliding
+  // cookie / Supabase refresh / Firebase bridge); if that fails the
+  // device voice plays. Login is only for explicit sign-out.
+  if (locallySignedIn) return;
   try {
     window.dispatchEvent(
       new CustomEvent(TTS_AUTH_REQUIRED_EVENT, {
         detail: {
           owner: owner || 'practice',
           locallySignedIn,
-          message: locallySignedIn
-            ? 'Confirm it is you once to restore studio voices. Your progress stays exactly as it is.'
-            : 'Studio voices need a signed-in session — using your device voice for now. Sign in if you have not already.'
+          message: 'Studio voices need a signed-in session — using your device voice for now. Sign in if you have not already.'
         }
       })
     );
@@ -303,7 +305,7 @@ async function recoverServerSession(): Promise<boolean> {
     recoveryInFlight = (async () => {
       try {
         const auth = await import('./authService');
-        const res = await auth.validateCurrentServerSession({ bridgeTimeoutMs: 30_000 });
+        const res = await auth.validateCurrentServerSession({ bridgeTimeoutMs: 15_000 });
         return Boolean(res.serverAuthenticated);
       } catch {
         return false;
@@ -449,16 +451,13 @@ export async function fetchTtsAudio(
       } else if (recovered) res = await attempt();
     }
 
-    if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery && isLocallySignedInForStudio() && !options.signal?.aborted) {
+    if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery && isLocallySignedInForStudio()) {
+      // Silent auto-renew only (cookie sliding refresh / Supabase refresh /
+      // Firebase bridge in recoverServerSession above). Never block audio
+      // waiting for a confirm modal: fall back to device voice with an
+      // optional toast; next boot re-validates and renews silently.
       promptSignInForTts('practice', true);
-      const restored = await new Promise<boolean>((resolve) => {
-        const done = (v:boolean)=>{ window.removeEventListener(SESSION_RESTORED_EVENT,onOk); window.removeEventListener(SESSION_REAUTH_CANCELLED_EVENT,onNo); resolve(v); };
-        const onOk=()=>done(true); const onNo=()=>done(false);
-        window.addEventListener(SESSION_RESTORED_EVENT,onOk); window.addEventListener(SESSION_REAUTH_CANCELLED_EVENT,onNo);
-        setTimeout(()=>done(false), 180000);
-      });
-      if (restored && !options.signal?.aborted) res = await attempt();
-      else if (!restored) reauthCancelled = true;
+      reauthCancelled = true;
     }
     if (res.status === 401) {
       let message: string | undefined;

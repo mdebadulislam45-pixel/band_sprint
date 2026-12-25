@@ -1,5 +1,6 @@
 import { UserProfile } from '../types';
 import { FIREBASE_GOOGLE_OAUTH_CONFIG } from '../lib/firebaseConfig';
+import { fetchWithAuthTimeout, withAuthTimeout, AUTH_TIMEOUTS, AUTH_TIMEOUT_MESSAGE, isAuthTimeout } from '../lib/authTimeout';
 import firebaseAppletConfig from '../../firebase-applet-config.json';
 import {
   saveUser,
@@ -248,7 +249,7 @@ export function getFirebaseGoogleAuthConfig() {
 export async function fetchAuthConfig(): Promise<AuthConfigResponse> {
   const fbAuth = getFirebaseGoogleAuthConfig();
   try {
-    const res = await fetch('/api/auth/config');
+    const res = await fetch('/api/auth/config', { signal: AbortSignal.timeout(10000) });
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok || !contentType.includes('application/json')) {
       return {
@@ -305,7 +306,7 @@ export async function fetchAuthConfig(): Promise<AuthConfigResponse> {
  */
 export async function fetchPhoneVerificationStatus(): Promise<PhoneVerificationStatusResponse> {
   try {
-    const res = await fetch('/api/auth/phone/status');
+    const res = await fetch('/api/auth/phone/status', { signal: AbortSignal.timeout(10000) });
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok || !contentType.includes('application/json')) {
       return { smsProviderConfigured: false, provider: null, optional: true };
@@ -323,6 +324,7 @@ export async function fetchPhoneVerificationStatus(): Promise<PhoneVerificationS
 export async function savePhoneNumber(phone: string, consent: boolean): Promise<{ success: boolean; error?: string; user?: UserProfile; smsProviderConfigured?: boolean }> {
   try {
     const res = await fetch('/api/auth/phone/save', {
+      signal: AbortSignal.timeout(20000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(getStoredSessionToken() ? { Authorization: `Bearer ${getStoredSessionToken()}` } : {}) },
       credentials: 'include',
@@ -339,6 +341,7 @@ export async function savePhoneNumber(phone: string, consent: boolean): Promise<
 export async function removePhoneNumber(): Promise<{ success: boolean; error?: string; user?: UserProfile }> {
   try {
     const res = await fetch('/api/auth/phone', {
+      signal: AbortSignal.timeout(20000),
       method: 'DELETE',
       headers: { ...(getStoredSessionToken() ? { Authorization: `Bearer ${getStoredSessionToken()}` } : {}) },
       credentials: 'include'
@@ -370,6 +373,7 @@ export async function requestServerPhoneOtp(phone: string): Promise<{
 
   try {
     const res = await fetch('/api/auth/phone/send-otp', {
+      signal: AbortSignal.timeout(20000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -423,6 +427,7 @@ export async function verifyServerPhoneOtp(
 
   try {
     const res = await fetch('/api/auth/phone/verify-otp', {
+      signal: AbortSignal.timeout(20000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -474,9 +479,10 @@ export async function bridgeFirebaseSessionWithServer(
     // rate-limit 429): a single failed bridge must not strand a signed-in
     // user without a server session. A 401 (bad token) is never retried.
     let res: Response | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     for (let attempt = 0; attempt < 2; attempt++) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), profileHints?.timeoutMs ?? 15000);
+      timeoutId = setTimeout(() => controller.abort(), profileHints?.timeoutMs ?? 15000);
       try {
         res = await fetch('/api/auth/firebase-session', {
           method: 'POST',
@@ -491,15 +497,13 @@ export async function bridgeFirebaseSessionWithServer(
       } catch (fetchErr) {
         if (attempt === 1) throw fetchErr;
         res = null;
-      } finally {
-        clearTimeout(timeoutId);
       }
       if (res && res.status !== 429 && res.status < 500) break;
       if (attempt === 0) await new Promise((r) => setTimeout(r, 900));
     }
     if (!res) throw new Error('Session bridge unreachable');
 
-    const data = await readJsonSafely(res);
+    const data = await readJsonSafely(res).finally(() => clearTimeout(timeoutId));
     if (!res.ok || !data) {
       // No server on static hosting: Firebase login still works, the
       // server session is simply skipped. Never surface a JSON parse error.
@@ -545,11 +549,11 @@ export async function bridgeFirebaseSessionWithServer(
 /** Bridge a Supabase access token to the signed server session cookie. */
 export async function bridgeSupabaseSessionWithServer(accessToken: string, hints?: { name?: string; targetBand?: number; intendedFormat?: 'Academic' | 'General Training'; targetCountry?: string }): Promise<AuthResult> {
   try {
-    const res = await fetch('/api/auth/supabase-session', {
+    const res = await fetchWithAuthTimeout('/api/auth/supabase-session', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accessToken, ...hints })
-    });
+    }, AUTH_TIMEOUTS.bridgeMs, 'Session bridge');
     const data = await readJsonSafely(res);
     if (!res.ok || !data?.success) return { success: false, error: data?.error || 'Could not establish server session from Supabase token.', errorCode: data?.code };
     if (data.subscription && typeof localStorage !== 'undefined') localStorage.setItem(ACTIVE_SUBSCRIPTION_KEY, JSON.stringify(data.subscription));
@@ -564,7 +568,7 @@ export async function bridgeSupabaseSessionWithServer(accessToken: string, hints
  *  account yet, caller falls back to Firebase/server (dual-run). Local
  *  device data is preserved either way — profile sync merges by email. */
 export async function trySupabaseSignIn(email: string, password: string): Promise<AuthResult | null> {
-  const sb = await import('../lib/supabaseAuth');
+  const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
   if (!sb.isSupabaseAuthConfigured()) return null;
   try {
     const session = await sb.supabaseSignIn(email, password);
@@ -582,7 +586,7 @@ export async function initiateGoogleOAuthRedirect(): Promise<{ success: boolean;
   try {
     const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     const query = currentOrigin ? `?origin=${encodeURIComponent(currentOrigin)}` : '';
-    const res = await fetch(`/api/auth/google/url${query}`);
+    const res = await fetchWithAuthTimeout(`/api/auth/google/url${query}`, {}, AUTH_TIMEOUTS.serverMs, 'Google sign-in');
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
       return {
@@ -621,12 +625,12 @@ export async function initiateGoogleOAuthRedirect(): Promise<{ success: boolean;
  */
 export async function verifyGoogleCredentialToken(credential: string): Promise<AuthResult> {
   try {
-    const res = await fetch('/api/auth/google/verify', {
+    const res = await fetchWithAuthTimeout('/api/auth/google/verify', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ credential })
-    });
+    }, AUTH_TIMEOUTS.serverMs, 'Google sign-in');
 
     const data = await readJsonSafely(res);
     if (!res.ok || !data) {
@@ -677,7 +681,7 @@ export async function registerCandidateWithServer(details: {
   phoneConsent?: boolean;
 }): Promise<AuthResult> {
   if (details.password) {
-    const sb = await import('../lib/supabaseAuth');
+    const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
     if (sb.isSupabaseAuthConfigured()) {
       try {
         const { session, needsEmailConfirm } = await sb.supabaseSignUp(details.email.trim().toLowerCase(), details.password, details.name);
@@ -693,12 +697,12 @@ export async function registerCandidateWithServer(details: {
     }
   }
   try {
-    const res = await fetch('/api/auth/register', {
+    const res = await fetchWithAuthTimeout('/api/auth/register', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(details)
-    });
+    }, AUTH_TIMEOUTS.serverMs, 'Registration');
 
     const data = await readJsonSafely(res);
     if (!data) {
@@ -736,7 +740,7 @@ export async function registerCandidateWithServer(details: {
     console.error('[authService] register error:', err);
     return {
       success: false,
-      error: 'Network error during registration. Please check your connection and try again.'
+      error: isAuthTimeout(err) ? AUTH_TIMEOUT_MESSAGE : 'Network error during registration. Please check your connection and try again.'
     };
   }
 }
@@ -753,12 +757,26 @@ export async function loginCandidateWithServer(credentials: {
     if (sbRes?.success && sbRes.serverAuthenticated) return sbRes;
   }
   try {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(credentials)
-    });
+    // One retry: Render cold start / transient 5xx must not strand the
+    // student on a spinner or a false failure. Login is idempotent
+    // (mints a session), so retrying after a timeout is safe.
+    let res: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        res = await fetchWithAuthTimeout('/api/auth/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(credentials)
+        }, AUTH_TIMEOUTS.serverMs, 'Sign-in');
+      } catch (fetchErr) {
+        if (attempt === 1) throw fetchErr;
+        res = null;
+      }
+      if (res && res.status < 500) break;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
+    }
+    if (!res) throw new Error('Sign-in unreachable');
 
     const data = await readJsonSafely(res);
     if (!data) {
@@ -795,7 +813,7 @@ export async function loginCandidateWithServer(credentials: {
     console.error('[authService] login error:', err);
     return {
       success: false,
-      error: 'Network error during login. Please check your connection and try again.'
+      error: isAuthTimeout(err) ? AUTH_TIMEOUT_MESSAGE : 'Network error during login. Please check your connection and try again.', errorCode: isAuthTimeout(err) ? 'AUTH_TIMEOUT' : undefined
     };
   }
 }
@@ -813,7 +831,7 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
   // every real sign-in flow stores a token and/or the active user locally.
   const cachedActiveUser = getActiveUser();
   try {
-    const sb = await import('../lib/supabaseAuth');
+    const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
     if (sb.isSupabaseAuthConfigured() && sb.getStoredSupabaseSession()) {
       const session = await sb.supabaseRefreshSession();
       if (session) {
@@ -830,7 +848,7 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
   let auth: Awaited<typeof import('../lib/firebase')>['auth'] | null = null;
   if (hasLocalSessionHint) {
     try {
-      auth = (await import('../lib/firebase')).auth;
+      auth = (await withAuthTimeout(import('../lib/firebase'), 8000, 'Sign-in module')).auth;
       // Wait for Firebase Auth IndexedDB persistence to finish hydrating
       // before checking currentUser — bounded, a wedged IndexedDB must
       // not hang session restore (reload stuck on signed-out landing).
@@ -847,10 +865,10 @@ export async function validateCurrentServerSession(options?: { bridgeTimeoutMs?:
   const freshOrCachedIdToken = async (): Promise<string | null> => {
     if (!auth?.currentUser) return null;
     try {
-      return await auth.currentUser.getIdToken(true);
+      return await Promise.race([auth.currentUser.getIdToken(true), new Promise<never>((_,rej)=>setTimeout(()=>rej(new Error('id-token timeout')),8000))]);
     } catch {
       try {
-        return await auth.currentUser.getIdToken(false);
+        return await Promise.race([auth.currentUser.getIdToken(false), new Promise<never>((_,rej)=>setTimeout(()=>rej(new Error('id-token timeout')),8000))]);
       } catch {
         return null;
       }
@@ -998,6 +1016,7 @@ export async function logoutCandidate(): Promise<void> {
   const token = getStoredSessionToken();
   try {
     await fetch('/api/auth/logout', {
+      signal: AbortSignal.timeout(20000),
       method: 'POST',
       credentials: 'same-origin',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined
@@ -1103,7 +1122,7 @@ export async function reauthForServerSession(email: string, password: string): P
     const recRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('bandsprint_supabase_recovery') : null;
     if (recRaw) {
       const rec = JSON.parse(recRaw);
-      const sb = await import('../lib/supabaseAuth');
+      const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
       await sb.supabaseUpdatePassword(rec.accessToken, password);
       sessionStorage.removeItem('bandsprint_supabase_recovery');
       const sbRes = await trySupabaseSignIn(cleanEmail, password);
@@ -1115,9 +1134,9 @@ export async function reauthForServerSession(email: string, password: string): P
   const serverRes = await loginCandidateWithServer({ email: cleanEmail, password });
   if (serverRes.success && serverRes.serverAuthenticated) return serverRes;
   try {
-    const { firebaseSyncService } = await import('./firebaseSyncService');
+    const { firebaseSyncService } = await withAuthTimeout(import('./firebaseSyncService'), 8000, 'Sign-in module');
     await firebaseSyncService.loginWithEmail(cleanEmail, password);
-    const validated = await validateCurrentServerSession({ bridgeTimeoutMs: 30000 });
+    const validated = await validateCurrentServerSession({ bridgeTimeoutMs: 15000 });
     if (validated.serverAuthenticated) return validated;
   } catch {}
   const localMatch = getAllUsers().find((u) => u.email?.toLowerCase() === cleanEmail);
@@ -1136,13 +1155,13 @@ export async function reauthForServerSession(email: string, password: string): P
 }
 export async function reauthWithGoogleForServerSession(): Promise<AuthResult> {
   try {
-    const { firebaseSyncService } = await import('./firebaseSyncService');
+    const { firebaseSyncService } = await withAuthTimeout(import('./firebaseSyncService'), 8000, 'Sign-in module');
     const fbUser = await firebaseSyncService.signInWithGoogle();
     if (!fbUser) return { success:false, error:'Google sign-in did not finish. Try again.' };
-    const idToken = await fbUser.getIdToken(true).catch(() => fbUser.getIdToken(false));
-    const bridged = await bridgeFirebaseSessionWithServer(idToken, { name: fbUser.displayName || undefined, timeoutMs: 30000 });
+    const idToken = await withAuthTimeout(fbUser.getIdToken(true), 8000, 'Session token').catch(() => withAuthTimeout(fbUser.getIdToken(false), 8000, 'Session token'));
+    const bridged = await bridgeFirebaseSessionWithServer(idToken, { name: fbUser.displayName || undefined, timeoutMs: 15000 });
     if (bridged.success && bridged.serverAuthenticated) return bridged;
-    const validated = await validateCurrentServerSession({ bridgeTimeoutMs: 30000 });
+    const validated = await validateCurrentServerSession({ bridgeTimeoutMs: 15000 });
     return validated.serverAuthenticated ? validated : { success:false, error:'Google verified, but server session could not be restored. Try once more.' };
   } catch (err:any) { return { success:false, error: err?.message || 'Google sign-in failed.' }; }
 }
@@ -1164,25 +1183,33 @@ export function mapPasswordResetError(code: string): string {
   return 'The reset email could not be sent. Try again, or continue with Google instead.';
 }
 export async function requestPasswordReset(email: string): Promise<{ success: boolean; error?: string }> {
+  try { return await withAuthTimeout(requestPasswordResetInner(email), 18000, 'Password reset'); }
+  catch (err: any) { return { success: false, error: isAuthTimeout(err) ? 'Reset email timed out — the server may be waking up. Tap try again, or continue with Google.' : mapPasswordResetError(String(err?.code || err?.message || '')) }; }
+}
+async function requestPasswordResetInner(email: string): Promise<{ success: boolean; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return { success: false, error: 'Enter a valid email address first.' };
   }
-  const sb = await import('../lib/supabaseAuth');
-  if (sb.isSupabaseAuthConfigured()) {
-    try {
-      await sb.supabaseRequestPasswordReset(cleanEmail);
-      return { success: true };
-    } catch (err: any) {
-      if (err?.status === 429) return { success: false, error: mapPasswordResetError('too-many-requests') };
-      // fall through to Firebase reset (dual-run legacy accounts)
-    }
-  }
+  // Firebase FIRST: it is the only sender that actually delivers today.
+  // Supabase default mailer (no custom SMTP) is capped at 2 emails/hour
+  // and anti-enumeration "success" hid the fact no email was sent to
+  // legacy Firebase accounts — the reset-never-arrives bug.
+  let firebaseError: any = null;
   try {
-    const { firebaseSyncService } = await import('./firebaseSyncService');
+    const { firebaseSyncService } = await withAuthTimeout(import('./firebaseSyncService'), 8000, 'Sign-in module');
     await firebaseSyncService.sendResetPasswordEmail(cleanEmail);
     return { success: true };
+  } catch (err: any) { firebaseError = err; }
+  // Supabase-only account (or Firebase unavailable): try Supabase reset.
+  try {
+    const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
+    if (sb.isSupabaseAuthConfigured()) {
+      await sb.supabaseRequestPasswordReset(cleanEmail);
+      return { success: true };
+    }
   } catch (err: any) {
-    return { success: false, error: mapPasswordResetError(String(err?.code || err?.message || '')) };
+    if (err?.status === 429) return { success: false, error: mapPasswordResetError('too-many-requests') };
   }
+  return { success: false, error: mapPasswordResetError(String(firebaseError?.code || firebaseError?.message || '')) };
 }

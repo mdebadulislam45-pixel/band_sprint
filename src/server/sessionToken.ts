@@ -87,7 +87,7 @@ export function resolveSessionSecret(env: NodeJS.ProcessEnv = process.env): stri
 }
 
 export const SIGNED_SESSION_PREFIX = 'bs1';
-export const SIGNED_SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+export const SIGNED_SESSION_TTL_MS = 180 * 24 * 3600 * 1000; // 6 months, sliding-refresh on /session
 
 export interface SignedSessionClaims {
   sub: string;

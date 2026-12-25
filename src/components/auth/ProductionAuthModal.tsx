@@ -31,7 +31,8 @@ import {
   fetchPhoneVerificationStatus,
   requestServerPhoneOtp,
   verifyServerPhoneOtp,
-  normalizeBangladeshPhoneClient
+  normalizeBangladeshPhoneClient,
+  requestPasswordReset
 } from '../../services/authService';
 import {
   loadOnboardingSurvey,
@@ -42,6 +43,7 @@ import {
 } from '../../services/onboardingSurveyStore';
 import { loadExamSetup, saveExamSetup } from '../../services/examSetupService';
 import { UserProfile } from '../../types';
+import { AUTH_TIMEOUTS, AUTH_TIMEOUT_MESSAGE } from '../../lib/authTimeout';
 
 interface ProductionAuthModalProps {
   isOpen: boolean;
@@ -94,6 +96,21 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const hasCompletedAuthRef = useRef(false);
   const isHandlingExplicitAuthRef = useRef(false);
+  const loadingSinceRef = useRef<number>(0);
+  // Spinner watchdog: no auth attempt may spin forever. If a provider
+  // hangs past the budget, re-enable the form with a clear retry error
+  // (the underlying attempt may still complete and sign the user in
+  // via the user_auth_updated listener).
+  useEffect(() => {
+    if (!isLoading) return;
+    loadingSinceRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      setIsLoading(false);
+      isHandlingExplicitAuthRef.current = false;
+      setAuthError(AUTH_TIMEOUT_MESSAGE);
+    }, AUTH_TIMEOUTS.googleWatchdogMs);
+    return () => window.clearTimeout(timer);
+  }, [isLoading]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -297,13 +314,17 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
     }
     setIsLoading(true);
     try {
-      await firebaseSyncService.sendResetPasswordEmail(cleanEmail);
+      const res = await requestPasswordReset(cleanEmail);
       setIsLoading(false);
-      setAuthNotice(`Password reset link sent to ${cleanEmail}. Check your inbox and spam folder.`);
-      onShowToast(`Password reset instructions sent to ${cleanEmail}.`);
+      if (res.success) {
+        setAuthNotice(`Password reset link sent to ${cleanEmail}. Check your inbox and spam folder. Or tap Continue with Google above — no password needed.`);
+        onShowToast(`Password reset instructions sent to ${cleanEmail}.`);
+      } else {
+        setAuthError(res.error || 'Unable to send password reset email. Continue with Google above instead.');
+      }
     } catch (err: any) {
       setIsLoading(false);
-      setAuthError(err?.message || 'Unable to send password reset email. Verify your email address.');
+      setAuthError(err?.message || 'Unable to send password reset email. Continue with Google above instead.');
     }
   };
 
@@ -320,7 +341,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
       const fbUser = await firebaseSyncService.signInWithGoogle();
       if (!fbUser) {
         isHandlingExplicitAuthRef.current = false;
-        onShowToast('Connecting with Google…');
+        setIsLoading(false);
+        setAuthError('Google sign-in did not finish. Tap Continue with Google to try again.');
         return;
       }
 
@@ -390,7 +412,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
         setAuthError('Network error while contacting Google Authentication. Check your internet connection.');
         return;
       }
-      setAuthError(err?.message || 'Google sign-in failed. Try again or continue with email below.');
+      setAuthError(code === 'auth/timeout' ? AUTH_TIMEOUT_MESSAGE : err?.message || 'Google sign-in failed. Try again or continue with email below.');
     }
   };
 

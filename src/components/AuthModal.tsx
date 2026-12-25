@@ -44,7 +44,7 @@ import { soundManager } from '../utils/audioEffects';
 import { handleGoogleSignInAction } from '../utils/googleAuth';
 import { GoogleSignInModal } from './auth/GoogleSignInModal';
 import { firebaseSyncService } from '../services/firebaseSyncService';
-import { loginCandidateWithServer, registerCandidateWithServer } from '../services/authService';
+import { loginCandidateWithServer, registerCandidateWithServer, requestPasswordReset } from '../services/authService';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -170,10 +170,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLoadingText('Sending Password Reset Email...');
     setIsLoading(true);
     try {
-      await firebaseSyncService.sendResetPasswordEmail(trimmed);
+      const res = await requestPasswordReset(trimmed);
       setIsLoading(false);
+      if (!res.success) throw new Error(res.error || 'Could not send reset email.');
       soundManager.playSuccess();
-      onShowToast(`Password reset instructions sent to ${trimmed}.`);
+      onShowToast(`Password reset instructions sent to ${trimmed}. Check inbox and spam, or continue with Google.`);
     } catch (err: any) {
       setIsLoading(false);
       soundManager.playWarning();
