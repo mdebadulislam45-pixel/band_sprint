@@ -1910,15 +1910,16 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 handleFlip();
               }
             }}
-            className="perspective-1000 cursor-pointer min-h-[430px] w-full rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
+            dir="ltr"
+            className="vocab-flip-scene cursor-pointer min-h-[430px] w-full rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
           >
             <div
-              className={`relative w-full h-[430px] rounded-3xl transition-transform duration-500 transform-style-3d shadow-lg ${
-                isFlipped ? 'rotate-y-180' : ''
+              className={`vocab-flip-inner relative w-full h-[430px] rounded-3xl transition-transform duration-500 shadow-lg ${
+                isFlipped ? 'vocab-flip-inner--flipped' : ''
               }`}
             >
               {/* FRONT OF CARD */}
-              <div className="absolute inset-0 w-full h-full bg-white rounded-3xl border-2 border-slate-200 p-4 sm:p-8 flex flex-col justify-between backface-hidden">
+              <div aria-hidden={isFlipped} className={`vocab-flip-face vocab-flip-face--front absolute inset-0 w-full h-full bg-white rounded-3xl border-2 border-slate-200 p-4 sm:p-8 flex flex-col justify-between ${isFlipped ? 'pointer-events-none' : ''}`}>
                 {/* Card Top bar */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -2077,7 +2078,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               </div>
 
               {/* BACK OF CARD (Definition, Detailed Bangla Usage, Example) - Bright High-Contrast Styling */}
-              <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-white via-indigo-50/60 to-purple-50/60 text-slate-900 rounded-3xl border-2 border-indigo-300 p-5 sm:p-7 flex flex-col justify-between backface-hidden rotate-y-180 shadow-xl overflow-y-auto">
+              <div aria-hidden={!isFlipped} className={`vocab-flip-face vocab-flip-face--back absolute inset-0 w-full h-full bg-gradient-to-br from-white via-indigo-50/60 to-purple-50/60 text-slate-900 rounded-3xl border-2 border-indigo-300 p-5 sm:p-7 flex flex-col justify-between shadow-xl overflow-y-auto ${isFlipped ? '' : 'pointer-events-none'}`}>
                 {/* Back Top Bar */}
                 <div className="flex items-center justify-between pb-2 border-b border-indigo-100">
                   <div className="flex items-center gap-2">

@@ -1623,3 +1623,22 @@ html { scroll-padding-top: calc(4.5rem + env(safe-area-inset-top)); }
 /* Recharts tooltip: touch users can dismiss by tapping elsewhere; never
    trap pointer events over the chart. */
 .recharts-tooltip-wrapper { pointer-events: none !important; }
+
+
+/* Vocabulary flashcard flip. Explicit CSS: Tailwind has no
+   `perspective-1000`/`transform-style-3d` utilities in this setup, so
+   those class names generated nothing — the inner card rotated flat,
+   backface-visibility was ignored, and the front face showed mirrored
+   (English + Bangla reversed) after flipping. */
+.vocab-flip-scene { perspective: 1000px; }
+.vocab-flip-inner {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+}
+.vocab-flip-inner--flipped { transform: rotateY(180deg); }
+.vocab-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.vocab-flip-face--front { transform: rotateY(0deg); }
+.vocab-flip-face--back { transform: rotateY(180deg); }
