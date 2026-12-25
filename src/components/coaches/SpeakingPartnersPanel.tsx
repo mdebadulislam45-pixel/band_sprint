@@ -5,6 +5,8 @@ import {
   type PartnerMode, type Difficulty, type PartnerSession
 } from '../../utils/speakingPartners';
 import { audioService } from '../../services/audioService';
+import { LivePartnerCall } from './LivePartnerCall';
+import { PartnerAvatar } from './PartnerAvatar';
 
 const card = 'rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] p-4 sm:p-5 space-y-4';
 const btn = 'min-h-[44px] px-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer';
@@ -101,9 +103,7 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
                 ? 'border-[#0F4C45] bg-[#EEF3F1] dark:bg-[#0B1514] ring-2 ring-[#0F4C45]/30'
                 : 'border-slate-200 dark:border-slate-700 hover:border-[#0F4C45]/50'}`}>
             <span className="flex items-center gap-2.5">
-              <span aria-hidden className={`w-11 h-11 shrink-0 rounded-full bg-gradient-to-br ${p.avatar.gradient} text-white flex items-center justify-center text-lg`}>
-                {p.avatar.emoji}
-              </span>
+              <PartnerAvatar partnerId={p.id} name={p.name} size={52} />
               <span className="min-w-0">
                 <span className="block text-sm font-bold text-slate-900 dark:text-white truncate">{p.name}</span>
                 <span className="block text-[11px] font-semibold text-[#0F4C45] dark:text-[#F4A62A]">{p.title} · {p.accent} voice</span>
@@ -143,12 +143,12 @@ export const SpeakingPartnersPanel: React.FC<{ onShowToast: (m: string) => void 
         <span className="text-[11px] text-slate-400">{partner.teachingStyle}</span>
       </div>
 
+      <LivePartnerCall partner={partner} mode={mode} difficulty={difficulty} onShowToast={onShowToast} />
+      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Or chat turn-by-turn (fallback)</p>
       <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
         {session.turns.map((turn, i) => turn.role === 'partner' ? (
           <div key={i} className="flex gap-2.5">
-            <span aria-hidden className={`w-9 h-9 shrink-0 rounded-full bg-gradient-to-br ${partner.avatar.gradient} text-white flex items-center justify-center`}>
-              {partner.avatar.emoji}
-            </span>
+            <PartnerAvatar partnerId={partner.id} name={partner.name} size={40} state={speaking ? 'speaking' : 'idle'} />
             <div className="rounded-2xl rounded-tl-md bg-[#EEF3F1] dark:bg-[#0B1514] px-3.5 py-2.5 max-w-[85%]">
               <p className="text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A]">{partner.name}</p>
               <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">{turn.text}</p>

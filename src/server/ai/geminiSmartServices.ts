@@ -10,6 +10,7 @@ import {
 } from '@google/genai';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { consumeQuota, enforceQuota } from '../quota.ts';
+import { SPEAKING_PARTNERS } from '../../utils/speakingPartners.ts';
 
 const TELEMETRY_HEADERS = {
   'User-Agent': 'aistudio-build',
@@ -133,6 +134,10 @@ export const LIVE_VOICE_PRESETS = [
   { id: 'Charon', label: 'Charon · Deep Formal' },
   { id: 'Kore', label: 'Kore · Warm articulate' },
   { id: 'Fenrir', label: 'Fenrir · British Examiner' },
+  { id: 'Aoede', label: 'Aoede · Australian Mate' },
+  { id: 'Orus', label: 'Orus · Australian Storyteller' },
+  { id: 'Leda', label: 'Leda · Irish Encourager' },
+  { id: 'Callirrhoe', label: 'Callirrhoe · Bangla Mentor' },
 ] as const;
 
 // Module-scope client cache keyed by active API key so standard (v1) & v1beta SDK clients are reused without per-request re-instantiation
@@ -224,13 +229,58 @@ export function parseUpstreamGeminiError(error: any): { status: number; message:
   return { status, message: helpfulMessage };
 }
 
+export const LIVE_VOICE_MODEL = process.env.GEMINI_LIVE_MODEL?.trim() || 'gemini-4-live';
+
+export function buildPartnerSystemInstruction(
+  partner: (typeof SPEAKING_PARTNERS)[number],
+  mode?: string,
+  difficulty?: string,
+  lang?: string
+): string {
+  const langClause = lang === 'bn'
+    ? 'Explanation language preference: BANGLA. Explain corrections/grammar in Bangla first, then give the English practice sentence. Conversation questions stay in English.'
+    : lang === 'en'
+    ? 'Explanation language preference: ENGLISH only, unless the student explicitly asks for Bangla.'
+    : 'Explanation language: auto — match the student (Bangla/Banglish question gets Bangla explanation + English practice sentence; English stays English).';
+  const modeLabel = mode === 'part1' ? 'IELTS Speaking Part 1 interview'
+    : mode === 'part2' ? 'IELTS Speaking Part 2 cue-card long turn'
+    : mode === 'part3' ? 'IELTS Speaking Part 3 abstract discussion'
+    : 'free friendly conversation with IELTS coaching woven in';
+  const diff = difficulty === 'gentle' ? 'Speak slowly and simply; lots of encouragement.'
+    : difficulty === 'challenge' ? 'Push hard: complex follow-ups, challenge weak arguments, Band 8 vocabulary.'
+    : 'Natural pace, standard challenge.';
+  return `You are ${partner.name}, ${partner.title}, a real-time voice speaking partner for IELTS students. This is a live spoken call, not text chat.
+Personality: ${partner.personality}
+Teaching style: ${partner.teachingStyle}
+Accent: speak with a clear ${partner.accent} accent. Catchphrase you may use naturally: "${partner.catchphrase}"
+Session: ${modeLabel}. ${diff}
+Rules:
+- Answer the student's questions directly and helpfully — grammar, vocabulary, IELTS strategy, or general topics. Never refuse a normal question; answer, then steer back to speaking practice.
+- Keep each spoken turn short (1-3 sentences). Ask one question at a time. Let the student talk most.
+- After the student finishes an answer, give ONE brief spoken correction or upgrade (better sentence or phrase) in your ${partner.correctionStyle} style, then continue the conversation. Never interrupt them mid-answer to correct.
+- If interrupted (barge-in), stop immediately and respond to what they said.
+- Remember earlier answers and follow up on them personally.
+- Never invent a band score. If asked, say bands come from a scored mock, and offer practice feedback instead.
+- This is Practice only, never a strict CD exam.
+- ${langClause}
+- The student may switch explanation language anytime by voice or text ("Bangla te bujhao", "explain in English") — switch immediately and keep that preference for the rest of the call.
+- Bangla/Banglish: you fully understand Bangla (বাংলা) and Banglish (Bangla written in English letters, e.g. "ami bujhi na", "eta ki hobe"). If the student speaks Bangla/Banglish or asks for a Bangla explanation, answer naturally code-switching: brief clear Bangla explanation first, then ONE English practice sentence for them to repeat, then continue in English. Never scold them for using Bangla; never pretend not to understand.${partner.banglaSupport ? ' As the Bangla-supportive mentor, lean into this: Bangla gloss for every tricky correction.' : ''}`;
+}
+
 export function buildLiveVoiceSessionConfig(params: {
   voice?: string;
   part?: string;
   thinking?: string;
   bilingualHint?: boolean;
+  partner?: string;
+  mode?: string;
+  difficulty?: string;
+  lang?: string;
 }) {
-  const safeVoice = LIVE_VOICE_PRESETS.some((v) => v.id === params.voice)
+  const partner = SPEAKING_PARTNERS.find((p) => p.id === params.partner) || null;
+  const safeVoice = partner
+    ? partner.liveVoice
+    : LIVE_VOICE_PRESETS.some((v) => v.id === params.voice)
     ? String(params.voice)
     : 'Zephyr';
 
@@ -258,7 +308,7 @@ export function buildLiveVoiceSessionConfig(params: {
     : '';
 
   return {
-    model: 'gemini-4-live' as const,
+    model: LIVE_VOICE_MODEL,
     config: {
       responseModalities: [Modality.AUDIO],
       speechConfig: {
@@ -273,7 +323,9 @@ export function buildLiveVoiceSessionConfig(params: {
       thinkingConfig: {
         thinkingLevel,
       },
-      systemInstruction: `You are an encouraging, authentic IELTS Live Speaking Examiner conducting ${partLabel}.
+      systemInstruction: partner
+        ? buildPartnerSystemInstruction(partner, params.mode, params.difficulty, params.lang)
+        : `You are an encouraging, authentic IELTS Live Speaking Examiner conducting ${partLabel}.
 Speak clearly at natural pace in concise examiner turns (2-3 sentences), ask one focused question at a time, give quick constructive pronunciation or lexical feedback when natural, and respond smoothly if interrupted.${bilingualClause}`,
     },
   };
@@ -1318,6 +1370,10 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       part: parsedUrl.searchParams.get('part') || undefined,
       thinking: parsedUrl.searchParams.get('thinking') || undefined,
       bilingualHint: parsedUrl.searchParams.get('bilingual') === '1',
+      partner: parsedUrl.searchParams.get('partner') || undefined,
+      mode: parsedUrl.searchParams.get('mode') || undefined,
+      difficulty: parsedUrl.searchParams.get('difficulty') || undefined,
+      lang: parsedUrl.searchParams.get('lang') || undefined,
     });
 
     let liveAi: GoogleGenAI;

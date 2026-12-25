@@ -26,7 +26,7 @@ import {
   isVerifiedAdminUser
 } from '../auth.ts';
 import { isStripeConfigured } from '../billing.ts';
-import { issueSignedSessionToken, verifySignedSessionToken } from '../sessionToken.ts';
+import { issueSignedSessionToken, verifySignedSessionToken, sessionSecretSource } from '../sessionToken.ts';
 import { verifySupabaseAccessToken, findOrCreateSupabaseUser, isSupabaseAuthServerConfigured } from '../supabaseAuth.ts';
 
 export interface AuthRouterDeps {
@@ -146,6 +146,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       scopes: fbMeta.scopes,
       stripeConfigured: isStripeConfigured(),
       supabaseAuthConfigured: isSupabaseAuthServerConfigured(),
+      sessionSecretSource: sessionSecretSource(),
       smsProviderConfigured: isSmsProviderConfigured()
     });
   });

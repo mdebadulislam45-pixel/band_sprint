@@ -1613,7 +1613,7 @@ export function buildListeningExamDialogue(
     speakerId: 'speaker_04',
     speakerName: 'Sprint Examiner (Arthur)',
     text: 'That is the end of Part 4 and the end of the listening audio recording. You now have two minutes to check and finalize your answers across all four parts.',
-    pauseAfterMs: 1000
+    pauseAfterMs: isAuthentic ? 120000 : 1000
   });
 
   return lines;

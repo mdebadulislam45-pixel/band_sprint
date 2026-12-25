@@ -14,7 +14,7 @@
  */
 import { assignDialogueVoices, getSpeakerProfile, parseDialogueTurns } from '../utils/multiSpeakerAudio';
 
-export const LISTENING_AUDIO_VERSION = 'listening-audio-v1';
+export const LISTENING_AUDIO_VERSION = 'listening-audio-v2-exam-timing';
 /** Studio mastering target applied by the server stitch (ffmpeg loudnorm). */
 export const LISTENING_LOUDNESS = { integratedLufs: -16, truePeakDb: -1.5, loudnessRange: 11 } as const;
 
@@ -86,7 +86,7 @@ export function planListeningSection(
   // Exam-authentic opening: instruction, then reading pause before audio.
   push({ kind: 'instruction', speaker: 'Narrator', speakerId: 'speaker_17', gender: 'male',
     text: `Part ${section}. Questions ${QUESTION_RANGES[section]}. First, you have some time to look at the questions.`,
-    pauseAfterMs: 5000, deliveryProfile: 'examiner_instruction' });
+    pauseAfterMs: 20000, deliveryProfile: 'examiner_instruction' });
 
   let sawGroupBreak = false;
   for (const turn of turns) {
@@ -96,7 +96,7 @@ export function planListeningSection(
     if (isInstruction && GROUP_BREAK_RE.test(text) && !sawGroupBreak) {
       sawGroupBreak = true;
       push({ kind: 'instruction', speaker: 'Narrator', speakerId: 'speaker_17', gender: 'male',
-        text: 'Now look at the next questions.', pauseAfterMs: 4000, deliveryProfile: 'examiner_instruction' });
+        text: 'Now look at the next questions.', pauseAfterMs: 15000, deliveryProfile: 'examiner_instruction' });
       continue;
     }
     if (isInstruction && /that is the end/i.test(text)) continue; // outro added below
@@ -113,8 +113,10 @@ export function planListeningSection(
     });
   }
   push({ kind: 'instruction', speaker: 'Narrator', speakerId: 'speaker_17', gender: 'male',
-    text: `That is the end of Part ${section}. You now have half a minute to check your answers.`,
-    pauseAfterMs: 30000, deliveryProfile: 'examiner_instruction' });
+    text: section === 4
+      ? 'That is the end of Part 4 and the end of the listening test. You now have two minutes to check your answers.'
+      : `That is the end of Part ${section}. You now have half a minute to check your answers.`,
+    pauseAfterMs: section === 4 ? 120000 : 30000, deliveryProfile: 'examiner_instruction' });
 
   const spokenChars = segments.reduce((n, s) => n + s.text.length, 0);
   const pauseSec = segments.reduce((n, s) => n + s.pauseAfterMs, 0) / 1000;

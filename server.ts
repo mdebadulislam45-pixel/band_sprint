@@ -54,13 +54,14 @@ import {
   enforceBarnabyCompanionConstraints,
   scrubAnswerFromUnrevealedHint
 } from './src/prompts/barnabySystem.ts';
-import { isGoogleOAuthConfigured, enforceVerifiedAdmin } from './src/server/auth.ts';
+import { isGoogleOAuthConfigured, enforceVerifiedAdmin, verifyFirebaseIdToken, findOrCreateFirebaseUser } from './src/server/auth.ts';
+import { verifySupabaseAccessToken, findOrCreateSupabaseUser } from './src/server/supabaseAuth.ts';
 import { consumeQuota, ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quota.ts';
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
 import { createAuthRouter } from './src/server/routes/authRoutes.ts';
 import { createFirebaseAuthProxy } from './src/server/firebaseAuthProxy.ts';
-import { verifySignedSessionToken } from './src/server/sessionToken.ts';
+import { verifySignedSessionToken, issueSignedSessionToken } from './src/server/sessionToken.ts';
 import { createPushRouter, startReminderScheduler } from './src/server/routes/pushRoutes.ts';
 import { createExamSessionRouter } from './src/server/routes/examSessionRoutes.ts';
 import { createBillingRouter } from './src/server/routes/billingRoutes.ts';
@@ -3513,6 +3514,37 @@ app.get('/api/avatar/status', (_req, res) => {
     ]
   });
 });
+
+
+// Silent studio-session mint: a signed-in client whose cookie died
+// (deploy/secret rotation) may present its provider token directly on
+// audio requests. We verify it server-side, mint the signed cookie, and
+// let the request proceed — no sign-in prompt, no separate bridge call
+// to fail. Headers only, never query params.
+async function providerTokenSessionMint(req: express.Request, res: express.Response, next: express.NextFunction) {
+  try {
+    if (extractAuthUser(req)) return next();
+    const fbToken = req.get('x-firebase-id-token');
+    const sbToken = req.get('x-supabase-access-token');
+    let user: ServerUser | null = null;
+    if (sbToken) {
+      try { user = findOrCreateSupabaseUser(await verifySupabaseAccessToken(sbToken)); } catch {}
+    }
+    if (!user && fbToken) {
+      try { user = findOrCreateFirebaseUser(await verifyFirebaseIdToken(fbToken)); } catch {}
+    }
+    if (user) {
+      const { token, claims } = issueSignedSessionToken(user);
+      serverDb.recordSessionToken(token, user.id, claims.exp, req.get('user-agent'), req.ip);
+      const secure = req.get('x-forwarded-proto')?.split(',')[0]?.trim() === 'https' || req.protocol === 'https' || process.env.NODE_ENV === 'production';
+      res.cookie('bandsprint_session', token, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 180 * 24 * 60 * 60 * 1000 });
+      req.headers.cookie = `${req.headers.cookie ? req.headers.cookie + '; ' : ''}bandsprint_session=${encodeURIComponent(token)}`;
+    }
+  } catch {}
+  return next();
+}
+app.use('/api/tts', providerTokenSessionMint);
+app.use('/api/listening-audio', providerTokenSessionMint);
 
 // ================= MODULAR TTS SYNTHESIS & DIALOGUE STREAMING ROUTER =================
 app.use(

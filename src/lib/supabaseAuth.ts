@@ -16,10 +16,11 @@
  * to the existing Firebase Google flow, honestly.
  */
 import { fetchWithAuthTimeout, AUTH_TIMEOUTS } from './authTimeout';
-const SUPABASE_URL = String((import.meta as any).env?.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+import { SUPABASE_PUBLIC_URL, SUPABASE_PUBLIC_PUBLISHABLE_KEY } from '../config/supabasePublic';
+const SUPABASE_URL = String((import.meta as any).env?.VITE_SUPABASE_URL || SUPABASE_PUBLIC_URL).replace(/\/$/, '');
 const rawPublishableKey = String(
   (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || ''
+  (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || SUPABASE_PUBLIC_PUBLISHABLE_KEY
 ).trim();
 // A secret key must never ship in the browser bundle; if one is pasted
 // into a VITE_* var by mistake, refuse to use it (Supabase also 401s it).

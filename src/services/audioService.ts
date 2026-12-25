@@ -2825,10 +2825,45 @@ class AudioService {
     const startIndex = options?.startIndex || 0;
     const defaultGender = getPreferredVoiceGender();
 
+    // Generic labels (Speaker A/B, Man/Woman, Tutor/Student, names with
+    // no speakerId) must never collapse to one voice: assign each
+    // distinct label a distinct studio speaker up front, avoiding ids
+    // already used explicitly in this dialogue.
+    const genericAssignment = new Map<string, string>();
+    {
+      const used = new Set(lines.map((l) => l.speakerId).filter(Boolean) as string[]);
+      const femalePool = ['speaker_05', 'speaker_02', 'speaker_18', 'speaker_07', 'speaker_16', 'speaker_12'];
+      const malePool = ['speaker_04', 'speaker_01', 'speaker_03', 'speaker_06', 'speaker_15', 'speaker_11'];
+      let fi = 0, mi = 0, alt = 0;
+      for (const l of lines) {
+        if (l.speakerId && IELTS_SPEAKERS[l.speakerId]) continue;
+        const label = (l.speakerName || l.speaker || '').trim();
+        if (!label || genericAssignment.has(label.toLowerCase())) continue;
+        const lower = label.toLowerCase();
+        const female = l.gender === 'female' || /\b(woman|female|girl|lady|mrs|miss|ms|receptionist|librarian|clara|libby|sarah|emma|hannah|speaker a|student a|caller a)\b/.test(lower);
+        const male = l.gender === 'male' || /\b(man|male|boy|mr|arthur|thomas|tutor|lecturer|professor|speaker b|student b|caller b)\b/.test(lower);
+        const useFemale = female ? true : male ? false : (alt++ % 2 === 0);
+        const pool = useFemale ? femalePool : malePool;
+        let idx = useFemale ? fi : mi;
+        while (idx < pool.length && used.has(pool[idx])) idx++;
+        const chosen = pool[idx % pool.length];
+        if (useFemale) fi = idx + 1; else mi = idx + 1;
+        used.add(chosen);
+        genericAssignment.set(label.toLowerCase(), chosen);
+      }
+    }
+
     const resolveLineVoice = (
       line: DialogueLine
     ): { speakerId: string; speakerName: string; accent: string; gender: 'male' | 'female' } => {
       const displayLabel = line.speakerName || line.speaker;
+      if (!line.speakerId || !IELTS_SPEAKERS[line.speakerId]) {
+        const assignedId = genericAssignment.get((displayLabel || '').trim().toLowerCase());
+        if (assignedId && IELTS_SPEAKERS[assignedId]) {
+          const sp = IELTS_SPEAKERS[assignedId];
+          return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: line.accent || options?.accent || sp.accent, gender: sp.gender };
+        }
+      }
 
       // 1. Exact speakerId match
       if (line.speakerId && IELTS_SPEAKERS[line.speakerId]) {
@@ -3432,10 +3467,19 @@ class AudioService {
           ? Math.max(0.5, Math.min(2.0, requestedRate))
           : targetBrowserRatePref;
       // Requested pitch is actually applied on the device voice.
+      // Per-speaker pitch step: device fallback has one voice per
+      // gender, so without this every same-gender dialogue speaker
+      // sounds like one person (live one-speaker report).
+      const speakerPitchOffset = (() => {
+        const id = options?.speakerId || this.state.currentSpeakerId || '';
+        if (!id || isBarnaby) return 0;
+        let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+        return [-0.14, -0.07, 0, 0.07, 0.14, 0.21][h % 6];
+      })();
       const safeBrowserPitch =
         typeof options?.pitch === 'number' && isFinite(options.pitch)
           ? Math.max(0, Math.min(2.0, options.pitch))
-          : targetBrowserPitchPref;
+          : Math.max(0.5, Math.min(1.8, targetBrowserPitchPref + speakerPitchOffset));
 
       let idx = 0;
       let fallbackStartFired = false;

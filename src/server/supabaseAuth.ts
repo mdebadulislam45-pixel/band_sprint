@@ -14,6 +14,7 @@
  * New keys are not JWTs: apikey header only, never Authorization: Bearer.
  */
 import { serverDb, type ServerUser } from './db.ts';
+import { SUPABASE_PUBLIC_URL, SUPABASE_PUBLIC_PUBLISHABLE_KEY } from '../config/supabasePublic.ts';
 
 export interface VerifiedSupabaseIdentity {
   supabaseUid: string;
@@ -24,17 +25,20 @@ export interface VerifiedSupabaseIdentity {
 }
 
 export function supabasePublishableKey(env: NodeJS.ProcessEnv = process.env): string {
-  return (env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || '').trim();
+  return (env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || SUPABASE_PUBLIC_PUBLISHABLE_KEY).trim();
 }
 export function supabaseSecretKey(env: NodeJS.ProcessEnv = process.env): string {
   return (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 }
+export function supabaseServerUrl(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.SUPABASE_URL?.trim() || SUPABASE_PUBLIC_URL).replace(/\/$/, '');
+}
 export function isSupabaseAuthServerConfigured(): boolean {
-  return Boolean(process.env.SUPABASE_URL?.trim() && (supabasePublishableKey() || supabaseSecretKey()));
+  return Boolean(supabaseServerUrl() && (supabasePublishableKey() || supabaseSecretKey()));
 }
 
 export async function verifySupabaseAccessToken(accessToken: string): Promise<VerifiedSupabaseIdentity> {
-  const base = process.env.SUPABASE_URL?.trim().replace(/\/$/, '');
+  const base = supabaseServerUrl();
   const apiKey = supabasePublishableKey() || supabaseSecretKey();
   if (!base || !apiKey) throw new Error('Supabase auth is not configured on the server.');
   if (!accessToken || accessToken.length > 8192) throw new Error('Invalid Supabase access token.');

@@ -748,7 +748,7 @@ export function useBarnabyLipSync(
         // warm-up all share this hook): auth recovery already ran inside
         // fetchTtsAudio; surface the restore error instead of a wrong voice.
         if (isLocallySignedInForStudio()) {
-          failStudio('Barnaby studio voice could not be restored — tap sign in once, then Listen again.');
+          failStudio('Barnaby studio voice is reconnecting — tap Listen again in a moment.');
           return;
         }
         fallbackUsed = true;
@@ -996,7 +996,7 @@ export function useBarnabyLipSync(
         if (!fetched.audioSrc) {
           if (isLocallySignedInForStudio()) {
             failStudio(fetched.authRequired
-              ? 'Barnaby studio voice could not be restored — tap sign in once, then Listen again.'
+              ? 'Barnaby studio voice is reconnecting — tap Listen again in a moment.'
               : 'Could not stream Barnaby studio voice right now — tap Listen again.');
             return;
           }

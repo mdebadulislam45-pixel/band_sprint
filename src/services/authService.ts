@@ -818,6 +818,33 @@ export async function loginCandidateWithServer(credentials: {
   }
 }
 
+
+/** Provider tokens for silent studio-session mint on audio requests.
+ *  Returns whichever live provider session exists (Supabase refresh /
+ *  Firebase currentUser); empty when neither — then no prompt is shown
+ *  to a locally signed-in user, device voice is the honest fallback. */
+export async function getProviderTokensForAudio(): Promise<{ firebaseIdToken?: string; supabaseAccessToken?: string }> {
+  const out: { firebaseIdToken?: string; supabaseAccessToken?: string } = {};
+  try {
+    const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
+    if (sb.isSupabaseAuthConfigured() && sb.getStoredSupabaseSession()) {
+      const session = await sb.supabaseRefreshSession();
+      if (session?.accessToken) out.supabaseAccessToken = session.accessToken;
+    }
+  } catch {}
+  try {
+    const { auth } = await withAuthTimeout(import('../lib/firebase'), 8000, 'Sign-in module');
+    await Promise.race([auth.authStateReady(), new Promise((r) => setTimeout(r, 8000))]);
+    if (auth.currentUser) {
+      out.firebaseIdToken = await Promise.race([
+        auth.currentUser.getIdToken(false),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('id-token timeout')), 8000))
+      ]).catch((): string | undefined => undefined);
+    }
+  } catch {}
+  return out;
+}
+
 /**
  * Validates current session against server and retrieves verified profile & subscription
  */

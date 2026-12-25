@@ -526,7 +526,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   speakBritish(BARNABY_VOICE_SAMPLES[0], { speakerId:'speaker_barnaby', gender:'male', accent:'British', deliveryProfile:'barnaby_companion', owner:'barnaby',
                     onStart:()=>{setBarnabyVoiceState('playing'); onShowToast("Playing Barnaby's studio voice.");},
                     onEnd:()=>setBarnabyVoiceState('idle'),
-                    onError:(err:any)=>{setBarnabyVoiceState('idle'); onShowToast(err?.authRequired ? 'Barnaby studio session could not be restored — tap sign in once, then try again.' : 'Could not stream Barnaby right now — tap Play again.');} });
+                    onError:(err:any)=>{setBarnabyVoiceState('idle'); onShowToast(err?.authRequired ? 'Barnaby studio voice is reconnecting — tap Play again in a moment.' : 'Could not stream Barnaby right now — tap Play again.');} });
                 }}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[#134E41] text-white text-sm font-bold cursor-pointer">
                 {barnabyVoiceState==='loading' ? 'Loading Barnaby…' : barnabyVoiceState==='playing' ? 'Stop Barnaby preview' : "Hear Barnaby's voice"}

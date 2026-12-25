@@ -362,7 +362,7 @@ export async function fetchTtsAudio(
     return activeController.signal;
   };
 
-  const attemptOnce = async (includeBearer = true): Promise<Response> => {
+  const attemptOnce = async (includeBearer = true, providerHeaders: Record<string,string> = {}): Promise<Response> => {
     const url = options.origin ? `${options.origin}/api/tts` : '/api/tts';
     const bearer = includeBearer ? await currentBearerToken(options) : null;
     return fetchImpl(url, {
@@ -370,7 +370,8 @@ export async function fetchTtsAudio(
       credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {})
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+        ...providerHeaders
       },
       body: JSON.stringify({
         text: request.text,
@@ -451,6 +452,22 @@ export async function fetchTtsAudio(
       } else if (recovered) res = await attempt();
     }
 
+    if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery) {
+      // Last silent path: present provider token(s) directly; server
+      // verifies + mints cookie on this very request.
+      try {
+        const auth = await import('./authService');
+        const tokens = await auth.getProviderTokensForAudio();
+        const headers: Record<string,string> = {
+          ...(tokens.firebaseIdToken ? { 'x-firebase-id-token': tokens.firebaseIdToken } : {}),
+          ...(tokens.supabaseAccessToken ? { 'x-supabase-access-token': tokens.supabaseAccessToken } : {})
+        };
+        if (Object.keys(headers).length) {
+          const minted = await attemptOnce(false, headers);
+          if (minted.status !== 401) res = minted;
+        }
+      } catch {}
+    }
     if (res.status === 401 && typeof window !== 'undefined' && !options.fetchImpl && !options.disableAuthRecovery && isLocallySignedInForStudio()) {
       // Silent auto-renew only (cookie sliding refresh / Supabase refresh /
       // Firebase bridge in recoverServerSession above). Never block audio
