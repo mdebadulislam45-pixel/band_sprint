@@ -198,7 +198,7 @@ test('standalone submit scores/records only that skill', () => {
     speaking: false,
   });
   assert.ok(cdExam.includes('resolveScoredSkills(standaloneSkill, activeSkill)'));
-  assert.ok(cdExam.includes('examType: examTypeForScoredSkills(scoredSkills)'));
+  assert.ok(cdExam.includes('examTypeForScoredSkills(scoredSkills)')); // standalone/partial typing
   assert.ok(cdExam.includes('completedSkills: completedSkillsForScoredSkills(scoredSkills)'));
   assert.ok(!cdExam.includes("examType: 'partial_lrw',\n      completedSkills: {"));
 });
@@ -208,7 +208,7 @@ test('standalone submit scores/records only that skill', () => {
 test('CD expiry locks inputs and auto-submits; no please-submit dead end', () => {
   assert.ok(cdExam.includes('expireActiveSkillRef.current()'));
   assert.ok(cdExam.includes('setExpiredSkills'));
-  assert.ok(cdExam.includes("disabled={expiredSkills.has('writing') || Boolean(submittedResults)}"));
+  assert.ok(cdExam.includes("disabled={expiredSkills.has('writing') || completedSections.includes('writing') || Boolean(submittedResults)}"));
   assert.ok(cdExam.includes("isLocked={expiredSkills.has('reading')}"));
   assert.ok(cdExam.includes("expiredSkills.has('listening')"));
   assert.ok(!cdExam.includes('Please submit your responses'));
@@ -231,7 +231,7 @@ test('completed listening sections stay locked, never replay', () => {
 test('Writing room: deadline persists, expiry locks + auto-evaluates', () => {
   assert.ok(writingRoom.includes('resolveExamDeadline({'));
   assert.ok(writingRoom.includes('deadlineAt: writingDeadlineRef.current'));
-  assert.ok(writingRoom.includes('disabled={isTimeExpired}'));
+  assert.ok(writingRoom.includes('disabled={editorLocked}')); // expiry OR submitted locks editor
   assert.ok(writingRoom.includes('executeEvaluationRef.current(activeTask)'));
   assert.ok(writingRoom.includes('remainingSecFromDeadline(writingDeadlineRef.current'));
 });
@@ -325,8 +325,8 @@ test('speaking: per-turn blob/transcript/duration must match', () => {
     }).matched,
     false
   );
-  assert.ok(speaking.includes('validateSpeakingTurnEvidence(part2Turn)'));
-  assert.ok(speaking.includes("lockedTurnBlobsRef.current['part2_speak-0']"));
+  assert.ok(speaking.includes('validateSpeakingTurnEvidence(turn)')); // every locked turn, all parts
+  assert.ok(speaking.includes('lockedTurnBlobsRef.current[job.turnKey]')); // per-turn blob binding
   // STT restart-on-end while capture is live.
   assert.ok(speaking.includes('rec.onend = () => {'));
 });

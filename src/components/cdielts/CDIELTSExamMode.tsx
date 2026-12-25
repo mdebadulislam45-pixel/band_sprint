@@ -100,10 +100,24 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { CDIELTSListeningSheet } from './CDIELTSListeningSheet';
 import { CDIELTSReadingSheet } from './CDIELTSReadingSheet';
 import {
+  CD_EXAM_SESSION_STORAGE_BASE_KEY,
+  CD_SPEAKING_STAGE_SEC,
+  CD_STAGE_LABELS,
+  CD_STAGE_ORDER,
+  clearCdExamSession,
+  computeOverallFromAssessed,
+  loadCdExamSession,
+  resolveRestoredSession,
+  saveCdExamSession,
+  untouchedSkills,
+  type CdExamSessionState,
+  type CdStage,
+  type SpeakingOutcome
+} from '../../lib/cdExamSession';
+import {
   canAccessPracticeHelp,
   canSwitchToSection,
   CD_SECTION_INSTRUCTIONS,
-  completedSkillsForScoredSkills,
   createSkillTimeLedger,
   examTypeForScoredSkills,
   isSampleOrModelText,
@@ -117,6 +131,12 @@ import {
   type ExamRoomMode,
   type SkillTimeLedger
 } from '../../utils/examIntegrity';
+
+// Speaking is stage 4 of the CD sequence, embedded in-place so the
+// mock is never abandoned by navigating away (lazy: heavy suite).
+const CDIELTSSpeakingSuiteLazy = React.lazy(() =>
+  import('./CDIELTSSpeakingSuite').then((m) => ({ default: m.CDIELTSSpeakingSuite }))
+);
 
 interface NoteItem {
   id: string;
@@ -186,7 +206,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   }, [initialSetId, examSetup.mockSetId]);
 
   // Load cached session state (skip cached answers when launching an isolated pilot or a different paper)
-  const cachedState = React.useMemo(() => {
+  const legacyCachedState = React.useMemo(() => {
     if (customPilotSet) return null;
     try {
       // Auto-save writes the user-scoped key; read that first (legacy
@@ -223,6 +243,62 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     return null;
   }, [customPilotSet, initialSetId, requestedSetIdx, standaloneSkill, initialSkill]);
 
+  // Strict CD session restore (sequencing persistence): the persisted
+  // full session wins over the legacy autosave cache. Refresh restores
+  // the exact stage, locked sections stay locked, and a deadline that
+  // expired while away auto-advances its section (resolveRestoredSession).
+  // Practice mode never reads/writes this session — behaviour untouched.
+  const restoredResolution = React.useMemo(() => {
+    if (!isStrictExam || customPilotSet || typeof localStorage === 'undefined') return null;
+    const loaded = loadCdExamSession(
+      localStorage,
+      getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY)
+    );
+    if (!loaded) return null;
+    if (loaded.standaloneSkill !== standaloneSkill) return null;
+    if (initialSetId && loaded.setId && loaded.setId !== initialSetId) return null;
+    if (
+      initialSetId &&
+      requestedSetIdx >= 0 &&
+      loaded.selectedSetIdx !== requestedSetIdx
+    ) {
+      return null;
+    }
+    if (
+      standaloneSkill &&
+      initialSkill &&
+      initialSkill !== 'full_mock' &&
+      !loaded.sectionOrder.includes(initialSkill)
+    ) {
+      return null;
+    }
+    return resolveRestoredSession(loaded, Date.now());
+  }, [isStrictExam, customPilotSet, standaloneSkill, initialSkill, initialSetId, requestedSetIdx]);
+  const restoredSession: CdExamSessionState | null = restoredResolution?.state ?? null;
+
+  // Adapter so every existing initializer below reads the restored
+  // session (stage, answers, essays, absolute deadline, locks) exactly
+  // as it read the legacy cache.
+  const cachedState: any = restoredSession
+    ? {
+        selectedSetIdx: restoredSession.selectedSetIdx,
+        activeSkill:
+          restoredSession.stage === 'speaking' ? 'writing' : restoredSession.stage,
+        userAnswers: restoredSession.answers,
+        flaggedQuestions: restoredSession.flaggedQuestions,
+        task1Essay: restoredSession.task1Essay,
+        task2Essay: restoredSession.task2Essay,
+        deadlineAt: restoredSession.deadlines[restoredSession.stage] ?? null,
+        timeRemainingSec: null,
+        savedAtTimestamp: restoredSession.updatedAt || null,
+        expiredSkills: restoredSession.expiredSections,
+        completedSections: restoredSession.completedSections,
+        highlights: restoredSession.highlights,
+        underlines: restoredSession.underlines,
+        notes: restoredSession.notes
+      }
+    : legacyCachedState;
+
   // Practice Exam Set Selector
   const [selectedSetIdx, setSelectedSetIdx] = useState<number>(() => {
     if (initialSetId && requestedSetIdx >= 0) return requestedSetIdx;
@@ -233,8 +309,22 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   });
   const currentSet: MockExamSet = customPilotSet || MOCK_EXAM_SETS[selectedSetIdx] || MOCK_EXAM_SETS[0];
 
-  // Resolve initial skill module from prop or cache
+  // Resolve initial skill module. A restored strict session wins over
+  // the launch prop: refresh during Reading/Writing/Speaking must NOT
+  // drop the candidate back into an editable Listening section.
   const resolveInitialSkill = (): 'reading' | 'listening' | 'writing' => {
+    if (restoredSession) {
+      return restoredSession.stage === 'speaking' ? 'writing' : restoredSession.stage;
+    }
+    if (standaloneSkill && initialSkill && initialSkill !== 'full_mock') return initialSkill;
+    // Legacy autosave migration: a full-mock cache mid-Reading/Writing
+    // resumes there, not back in Listening.
+    if (
+      initialSkill === 'full_mock' &&
+      (cachedState?.activeSkill === 'reading' || cachedState?.activeSkill === 'writing')
+    ) {
+      return cachedState.activeSkill;
+    }
     if (initialSkill === 'listening' || initialSkill === 'full_mock') return 'listening';
     if (initialSkill === 'writing') return 'writing';
     if (initialSkill === 'reading') return 'reading';
@@ -256,7 +346,10 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
   // Exam Countdown Timer State (skill-aware: exam-specific Listening duration, 60m [3600s] for Reading/Writing)
   const currentExamAudioDurations = getExamSectionAudioDurations(currentSet?.id);
-  const defaultSkillTimerSec = getCDIELTSSkillDurationSec(activeSkill, currentExamAudioDurations);
+  const defaultSkillTimerSec =
+    restoredSession?.stage === 'speaking'
+      ? CD_SPEAKING_STAGE_SEC
+      : getCDIELTSSkillDurationSec(activeSkill, currentExamAudioDurations);
   // Absolute deadline: refresh/exit/backgrounding never pauses the clock.
   const initialDeadline = resolveExamDeadline({
     deadlineAt:
@@ -288,6 +381,61 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   // Per-skill remaining-time ledger: switching module tabs must never
   // reset a skill's clock while its answers are retained.
   const skillTimeLedgerRef = useRef<SkillTimeLedger | null>(null);
+
+  // --- CD sequence state (strict only; Practice untouched) ---
+  // examStage includes Speaking as stage 4; activeSkill stays the
+  // written skill rendered underneath the Speaking stage.
+  const [examStage, setExamStage] = useState<CdStage>(
+    () => restoredSession?.stage ?? activeSkill
+  );
+  const examStageRef = useRef<CdStage>(examStage);
+  examStageRef.current = examStage;
+  const [unassessedSkills, setUnassessedSkills] = useState<CdStage[]>(
+    () => restoredSession?.unassessedSkills ?? []
+  );
+  const [speakingOutcome, setSpeakingOutcome] = useState<SpeakingOutcome>(
+    () => restoredSession?.speakingOutcome ?? 'pending'
+  );
+  const [speakingBand] = useState<number | null>(() => restoredSession?.speakingBand ?? null);
+  // Absolute epoch-ms deadline per stage, minted once on entry.
+  const [stageDeadlines, setStageDeadlines] = useState<Partial<Record<CdStage, number>>>(
+    () => ({
+      ...(restoredSession?.deadlines ?? {}),
+      [restoredSession?.stage ?? activeSkill]: initialDeadline.deadlineAt
+    })
+  );
+  const [sectionStartedAt, setSectionStartedAt] = useState<Partial<Record<CdStage, number>>>(
+    () => restoredSession?.sectionStartedAt ?? { [activeSkill]: Date.now() }
+  );
+  const sessionIdRef = useRef<string>(
+    restoredSession?.sessionId ??
+      `cd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  );
+  const startedAtRef = useRef<number>(restoredSession?.startedAt || Date.now());
+  const [showSpeakingSuite, setShowSpeakingSuite] = useState(false);
+  const [speakingSuiteReturned, setSpeakingSuiteReturned] = useState(false);
+  const [showSkipSpeakingConfirm, setShowSkipSpeakingConfirm] = useState(false);
+  /** Mint (never extend) the deadline for a stage being entered. */
+  const enterStageDeadline = useCallback((stage: CdStage, durationSec: number) => {
+    const existing = stageDeadlines[stage];
+    const deadlineAt =
+      typeof existing === 'number' && existing > 0
+        ? existing
+        : Date.now() + Math.max(0, durationSec) * 1000;
+    if (deadlineAt !== existing) {
+      setStageDeadlines((prev) =>
+        typeof prev[stage] === 'number' && (prev[stage] as number) > 0
+          ? prev
+          : { ...prev, [stage]: deadlineAt }
+      );
+      setSectionStartedAt((prev) =>
+        prev[stage] ? prev : { ...prev, [stage]: Date.now() }
+      );
+    }
+    endTimeRef.current = deadlineAt;
+    setTimeRemainingSec(Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
+    return deadlineAt;
+  }, [stageDeadlines]);
 
   // Audio Playback & Live Stream State
   const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false);
@@ -480,6 +628,74 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     }
   );
 
+  // Strict CD sequencing persistence: write the FULL session (stage +
+  // section order, completed/locked/expired sections, answers, essays,
+  // per-stage absolute deadlines, startedAt, Speaking outcome) on every
+  // change — not on a 30s interval — so refresh at any instant restores
+  // the exact sequence position with locked sections still locked.
+  useEffect(() => {
+    if (!isStrictExam || customPilotSet || submittedResults) return;
+    const completed = CD_STAGE_ORDER.filter((s) => completedSections.includes(s));
+    const expired = CD_STAGE_ORDER.filter((s) => expiredSkills.has(s));
+    const session: CdExamSessionState = {
+      version: 1,
+      sessionId: sessionIdRef.current,
+      mode: 'cd_exam',
+      standaloneSkill,
+      selectedSetIdx,
+      setId: currentSet?.id ?? null,
+      stage: examStage,
+      sectionOrder: standaloneSkill ? [activeSkill] : [...CD_STAGE_ORDER],
+      completedSections: completed,
+      lockedSections: CD_STAGE_ORDER.filter(
+        (s) => completed.includes(s) || expired.includes(s)
+      ),
+      expiredSections: expired,
+      unassessedSkills,
+      answers: userAnswers as Record<string, string>,
+      flaggedQuestions: Array.from(flaggedQuestions),
+      task1Essay,
+      task2Essay,
+      highlights,
+      underlines,
+      notes,
+      deadlines: stageDeadlines,
+      startedAt: startedAtRef.current,
+      sectionStartedAt,
+      speakingOutcome,
+      speakingBand,
+      updatedAt: Date.now()
+    };
+    saveCdExamSession(
+      localStorage,
+      getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY),
+      session
+    );
+  }, [
+    isStrictExam,
+    customPilotSet,
+    submittedResults,
+    standaloneSkill,
+    selectedSetIdx,
+    currentSet?.id,
+    examStage,
+    activeSkill,
+    completedSections,
+    expiredSkills,
+    unassessedSkills,
+    userAnswers,
+    flaggedQuestions,
+    task1Essay,
+    task2Essay,
+    highlights,
+    underlines,
+    notes,
+    stageDeadlines,
+    sectionStartedAt,
+    speakingOutcome,
+    speakingBand
+  ]);
+
   // Global beforeunload Navigation Interceptor while exam timer is active
   useEffect(() => {
     if (!isTimerRunning || submittedResults) return;
@@ -522,6 +738,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         clearInterval(interval);
         soundManager.playBeep(440, 0.4);
         expireActiveSkillRef.current();
+      } else if (examStageRef.current === 'speaking') {
+        // Speaking stage has its own interview timing; no written-section warnings.
       } else if (diffSec <= 600 && diffSec > 598 && !hasShown10mWarning) {
         setHasShown10mWarning(true);
         setIsTimeHidden(false);
@@ -892,27 +1110,54 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     stopSpeech();
     audioService.stop();
     setIsAudioPlaying(false);
-    bankAndRestoreSkillTime('listening', 'reading', getCDIELTSSkillDurationSec('reading'));
+    if (isStrictExam && !standaloneSkill) {
+      // Absolute deadline minted once on entry; refresh cannot extend it.
+      enterStageDeadline('reading', getCDIELTSSkillDurationSec('reading'));
+    } else {
+      bankAndRestoreSkillTime('listening', 'reading', getCDIELTSSkillDurationSec('reading'));
+    }
+    setExamStage('reading');
     setActiveSkill('reading');
     setActiveQuestionIdx(0);
     setViewedReadingPart(1);
     setMobilePane('left');
     soundManager.playSuccess();
     onShowToast('Listening complete! Commencing 60-minute Academic Reading module.');
-  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted]);
+  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted, isStrictExam, standaloneSkill, enterStageDeadline]);
 
   const handleProceedToWriting = useCallback(() => {
     markSectionCompleted('reading');
     stopSpeech();
     audioService.stop();
     setIsAudioPlaying(false);
-    bankAndRestoreSkillTime('reading', 'writing', getCDIELTSSkillDurationSec('writing'));
+    if (isStrictExam && !standaloneSkill) {
+      enterStageDeadline('writing', getCDIELTSSkillDurationSec('writing'));
+    } else {
+      bankAndRestoreSkillTime('reading', 'writing', getCDIELTSSkillDurationSec('writing'));
+    }
+    setExamStage('writing');
     setActiveSkill('writing');
     setActiveWritingTask(1);
     setMobilePane('left');
     soundManager.playSuccess();
     onShowToast('Reading complete! Commencing 60-minute Academic Writing module.');
-  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted]);
+  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted, isStrictExam, standaloneSkill, enterStageDeadline]);
+
+  // Stage 4: Speaking is part of the sequence, in-place. Writing locks,
+  // the Speaking deadline is absolute, and completing/skipping returns
+  // here for the overall result — the mock is never abandoned.
+  const handleProceedToSpeaking = useCallback(() => {
+    markSectionCompleted('writing');
+    stopSpeech();
+    audioService.stop();
+    setIsAudioPlaying(false);
+    enterStageDeadline('speaking', CD_SPEAKING_STAGE_SEC);
+    setExamStage('speaking');
+    setShowSpeakingSuite(false);
+    setSpeakingSuiteReturned(false);
+    soundManager.playSuccess();
+    onShowToast('Writing complete and locked. Final stage: Speaking interview.');
+  }, [onShowToast, markSectionCompleted, enterStageDeadline]);
 
   // Mobile Pane Switcher — on small screens both panes stay visible (stacked split),
   // so these buttons are "jump to" shortcuts that scroll to the chosen pane.
@@ -959,6 +1204,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     } else {
       bankAndRestoreSkillTime(activeSkill, skill, getCDIELTSSkillDurationSec(skill));
     }
+    setExamStage(skill);
     setActiveSkill(skill);
     setActiveQuestionIdx(0);
     if (skill === 'reading') {
@@ -1508,12 +1754,60 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   const answeredCount = skillQuestions.filter((q) => Boolean(userAnswers[q.id]?.trim())).length;
   const totalQuestions = skillQuestions.length;
 
+  // Skills an early Finish would leave untouched (strict CD only).
+  // Expired/completed/current-stage skills are assessed, never listed.
+  const getUntouchedNow = useCallback((): CdStage[] => {
+    if (!isStrictExam || standaloneSkill) return [];
+    const countAnswered = (section: string) =>
+      currentSet.questions.filter(
+        (q) => q.section === section && Boolean(userAnswers[q.id]?.trim())
+      ).length;
+    return untouchedSkills(
+      {
+        sectionOrder: [...CD_STAGE_ORDER],
+        completedSections: CD_STAGE_ORDER.filter((s) => completedSections.includes(s)),
+        expiredSections: CD_STAGE_ORDER.filter((s) => expiredSkills.has(s)),
+        unassessedSkills,
+        stage: examStage,
+        speakingOutcome,
+        speakingBand
+      },
+      {
+        listeningAnswered: countAnswered('listening'),
+        readingAnswered: countAnswered('reading'),
+        writingHasText: Boolean(task1Essay.trim() || task2Essay.trim())
+      }
+    );
+  }, [
+    isStrictExam,
+    standaloneSkill,
+    currentSet.questions,
+    userAnswers,
+    completedSections,
+    expiredSkills,
+    unassessedSkills,
+    examStage,
+    speakingOutcome,
+    speakingBand,
+    task1Essay,
+    task2Essay
+  ]);
+  const untouchedNow = getUntouchedNow();
+
   // Final Test Submission Handler with Official 4-Criterion AI Evaluation & Rounding (executes at most once per attempt)
-  const handleFinalSubmit = () => {
+  // Early Finish (strict): untouched skills are marked Unassessed —
+  // not scored 0, not averaged into the overall. Time-expired skills
+  // were presented, so they stay assessed.
+  const handleFinalSubmit = (opts?: {
+    speakingSkipped?: boolean;
+    speakingCompleted?: boolean;
+    speakingExpired?: boolean;
+  }) => {
     if (hasSubmittedRef.current) return;
     hasSubmittedRef.current = true;
     setShowReviewModal(false);
     setShowExitConfirmModal(false);
+    setShowSkipSpeakingConfirm(false);
     setIsTimerRunning(false);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -1523,8 +1817,35 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     }
 
     // Standalone single-skill submit scores/records ONLY that skill.
-    // Untouched skills get no band, no correct count, no completion.
-    const scoredSkills = resolveScoredSkills(standaloneSkill, activeSkill);
+    // Strict full mock: untouched skills (early Finish) are Unassessed
+    // and excluded from scoring/overall. Practice keeps legacy scoring.
+    const effectiveSpeakingOutcome: SpeakingOutcome = opts?.speakingSkipped
+      ? 'skipped'
+      : opts?.speakingExpired
+        ? 'expired'
+        : opts?.speakingCompleted
+          ? 'completed'
+          : speakingOutcome;
+    const unassessedNow: CdStage[] =
+      isStrictExam && !standaloneSkill
+        ? CD_STAGE_ORDER.filter(
+            (s) =>
+              unassessedSkills.includes(s) ||
+              getUntouchedNow().includes(s) ||
+              (s === 'speaking' && effectiveSpeakingOutcome === 'skipped')
+          )
+        : [];
+    if (unassessedNow.length > 0) setUnassessedSkills(unassessedNow);
+    if (effectiveSpeakingOutcome !== speakingOutcome) {
+      setSpeakingOutcome(effectiveSpeakingOutcome);
+    }
+    const scoredSkills = (
+      isStrictExam && !standaloneSkill
+        ? (['listening', 'reading', 'writing'] as const).filter(
+            (s) => !unassessedNow.includes(s)
+          )
+        : resolveScoredSkills(standaloneSkill, activeSkill)
+    ) as Array<'listening' | 'reading' | 'writing'>;
     const scoresListening = scoredSkills.includes('listening');
     const scoresReading = scoredSkills.includes('reading');
     const scoresWriting = scoredSkills.includes('writing');
@@ -1625,6 +1946,39 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         ? writingEvaluation.overallWritingBand
         : null;
 
+    // Overall from assessed skills only (strict full mock). Unassessed
+    // skills are excluded from the average and label it partial. The
+    // embedded Speaking suite keeps its own band result, so a completed
+    // Speaking stage without a handed-back band still yields a partial
+    // overall from Listening/Reading/Writing — never a fake 4-skill one.
+    const overall =
+      isStrictExam && !standaloneSkill
+        ? computeOverallFromAssessed({
+            bands: {
+              listening: lBand,
+              reading: rBand,
+              writing: wBand,
+              speaking: speakingBand
+            },
+            expected: CD_STAGE_ORDER,
+            unassessed: unassessedNow
+          })
+        : null;
+    const completedSkills = {
+      listening: scoredSkills.includes('listening'),
+      reading: scoredSkills.includes('reading'),
+      writing: scoredSkills.includes('writing'),
+      speaking: effectiveSpeakingOutcome === 'completed'
+    };
+    const examType =
+      isStrictExam && !standaloneSkill
+        ? overall && !overall.isPartial
+          ? ('full_mock' as const)
+          : scoredSkills.length === 3
+            ? ('partial_lrw' as const)
+            : ('incomplete_mock' as const)
+        : examTypeForScoredSkills(scoredSkills);
+
     const results = {
       listeningCorrect,
       listeningTotal,
@@ -1633,7 +1987,12 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       readingTotal,
       readingBand: rBand,
       writingBand: wBand,
-      overallBand: null as number | null,
+      speakingBand,
+      speakingOutcome: effectiveSpeakingOutcome,
+      overallBand: overall ? overall.overallBand : (null as number | null),
+      overallIsPartial: overall ? overall.isPartial : false,
+      assessedSkills: overall ? overall.assessedSkills : scoredSkills,
+      unassessedSkills: overall ? overall.unassessedSkills : unassessedNow,
       wordCount: task2WordCount,
       task1WordCount,
       task1Essay,
@@ -1647,19 +2006,17 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       task2ModelCandidate: currentSet.modelEssay,
       sampleTextExcluded: { task1: task1IsSampleText, task2: task2IsSampleText },
       writingEvaluation,
-      examType: examTypeForScoredSkills(scoredSkills),
-      completedSkills: completedSkillsForScoredSkills(scoredSkills)
+      examType,
+      completedSkills
     };
 
     setSubmittedResults(results);
-    // Speaking is not taken in this computer exam: never a four-skill
-    // full_mock overallBand. Standalone records only its own skill.
     recordExamAttempt({
-      overallBand: null,
+      overallBand: overall ? overall.overallBand : null,
       readingBand: rBand,
       listeningBand: lBand,
       writingBand: wBand,
-      speakingBand: null,
+      speakingBand,
       wordCount: scoresWriting ? task2WordCount + task1WordCount : 0,
       submissionType: 'manual',
       correctCount: listeningCorrect + readingCorrect,
@@ -1669,11 +2026,16 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         getCDIELTSSkillDurationSec(activeSkill, currentExamAudioDurations) -
           remainingSecFromDeadline(endTimeRef.current, Date.now())
       ),
-      examType: examTypeForScoredSkills(scoredSkills),
-      completedSkills: completedSkillsForScoredSkills(scoredSkills)
+      examType,
+      completedSkills,
+      incompleteSkills: overall ? overall.unassessedSkills : unassessedNow
     });
     // A submitted attempt must not resurrect (and re-record) on refresh.
     try {
+      clearCdExamSession(
+        localStorage,
+        getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY)
+      );
       localStorage.removeItem(getUserScopedKey('cdielts_session_data'));
       localStorage.removeItem('cdielts_session_data');
     } catch {}
@@ -1682,11 +2044,24 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   };
   finalSubmitRef.current = handleFinalSubmit;
 
-  // Expiry: lock inputs immediately, then auto-submit/evaluate
-  // (standalone + full-mock Writing) or lock-and-advance (full-mock
-  // Listening/Reading). Never a "please submit" dead end.
+  // Expiry: lock inputs immediately, then auto-advance the sequence
+  // (Listening→Reading→Writing→Speaking) or auto-submit at the end
+  // (standalone, Speaking, Practice Writing). Never a dead end, and
+  // an expired section is assessed — never marked untouched.
   const expireActiveSkill = () => {
     if (hasSubmittedRef.current) return;
+    if (examStageRef.current === 'speaking') {
+      setExpiredSkills((prev) => new Set(prev).add('speaking'));
+      setSpeakingOutcome('expired');
+      setTimeRemainingSec(0);
+      stopSpeech();
+      audioService.stop();
+      setIsAudioPlaying(false);
+      setShowSpeakingSuite(false);
+      onShowToast('Speaking stage time expired. Submitting your mock — Speaking is Unassessed.');
+      handleFinalSubmit({ speakingExpired: true });
+      return;
+    }
     const skill = activeSkillRef.current;
     setExpiredSkills((prev) => new Set(prev).add(skill));
     setTimeRemainingSec(0);
@@ -1694,9 +2069,12 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     audioService.stop();
     setIsAudioPlaying(false);
     if (skill === 'listening') setIsListeningLocked(true);
-    if (standaloneSkill || skill === 'writing') {
+    if (standaloneSkill || (skill === 'writing' && !isStrictExam)) {
       onShowToast('Time expired. Your answers are locked and submitted.');
       handleFinalSubmit();
+    } else if (skill === 'writing') {
+      onShowToast('Writing time expired. Answers locked — moving to Speaking.');
+      handleProceedToSpeaking();
     } else if (skill === 'listening') {
       onShowToast('Listening time expired. Answers locked — moving to Reading.');
       handleProceedToReading();
@@ -1707,17 +2085,54 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   };
   expireActiveSkillRef.current = expireActiveSkill;
 
+  // Restored session whose stage deadline expired while away: the
+  // section was locked+advanced during restore; if that completed the
+  // sequence, auto-submit now. Time away counted — it never paused.
+  const restoredExpiryHandledRef = useRef(false);
+  useEffect(() => {
+    if (restoredExpiryHandledRef.current) return;
+    restoredExpiryHandledRef.current = true;
+    if (!restoredResolution?.expiredStage) return;
+    const label = CD_STAGE_LABELS[restoredResolution.expiredStage];
+    if (restoredResolution.sequenceComplete) {
+      onShowToast(`${label} time expired while you were away. Answers locked and submitted.`);
+      finalSubmitRef.current();
+    } else {
+      onShowToast(
+        `${label} time expired while you were away. That section is locked — you are now in ${CD_STAGE_LABELS[examStageRef.current]}.`
+      );
+    }
+    // Mount-only: restoredResolution is fixed at first render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (submittedResults) {
     const targetBand = examSetup.targetBand;
-    const moduleBands: { label: string; band: number | null }[] = [
+    const unassessedLabels: string[] = (submittedResults.unassessedSkills || []).map(
+      (s: CdStage) => CD_STAGE_LABELS[s]
+    );
+    const moduleBands: { label: string; band: number | null; unassessed: boolean }[] = [
       { label: 'Listening', band: typeof submittedResults.listeningBand === 'number' ? submittedResults.listeningBand : null },
       { label: 'Reading', band: typeof submittedResults.readingBand === 'number' ? submittedResults.readingBand : null },
       { label: 'Writing', band: typeof submittedResults.writingBand === 'number' ? submittedResults.writingBand : null },
-    ].filter((m) => {
-      const done = submittedResults.completedSkills || {};
-      return m.label === 'Listening' ? done.listening : m.label === 'Reading' ? done.reading : done.writing;
-    });
-    const scored = moduleBands.filter((m): m is { label: string; band: number } => m.band !== null);
+      { label: 'Speaking', band: typeof submittedResults.speakingBand === 'number' ? submittedResults.speakingBand : null },
+    ]
+      .map((m) => ({ ...m, unassessed: unassessedLabels.includes(m.label) }))
+      .filter((m) => {
+        // Strict full mock shows every skill, Unassessed included.
+        if (isStrictExam && !standaloneSkill) return true;
+        const done = submittedResults.completedSkills || {};
+        return m.label === 'Listening'
+          ? done.listening
+          : m.label === 'Reading'
+            ? done.reading
+            : m.label === 'Writing'
+              ? done.writing
+              : done.speaking;
+      });
+    const scored = moduleBands.filter(
+      (m): m is { label: string; band: number; unassessed: boolean } => m.band !== null
+    );
     const weakest = scored.length > 0 ? scored.reduce((a, b) => (b.band < a.band ? b : a)) : null;
     const openStudyPlan = () => {
       window.history.pushState({}, '', '/learn/study-plan');
@@ -1736,7 +2151,20 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 Estimates, not official scores
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {isStrictExam && !standaloneSkill && (
+              <p className="text-sm font-black text-slate-900" data-testid="cd-overall-band">
+                {typeof submittedResults.overallBand === 'number'
+                  ? `Overall Band ${submittedResults.overallBand.toFixed(1)}${submittedResults.overallIsPartial ? ' (Partial)' : ''}`
+                  : 'Overall: Unassessed'}
+                {submittedResults.overallIsPartial && unassessedLabels.length > 0 && (
+                  <span className="block text-xs font-bold text-slate-600">
+                    {unassessedLabels.join(', ')} Unassessed — not scored and not counted
+                    in the overall.
+                  </span>
+                )}
+              </p>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               {moduleBands.map((m) => {
                 const gap = m.band === null ? null : Math.round((m.band - targetBand) * 2) / 2;
                 return (
@@ -1747,7 +2175,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         {m.band === null ? '—' : m.band.toFixed(1)}
                       </span>
                       <span className={`block text-[11px] font-bold ${gap === null ? 'text-slate-400' : gap >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                        {gap === null ? 'Not scored' : gap >= 0 ? 'On target' : `${Math.abs(gap).toFixed(1)} below target`}
+                        {m.unassessed
+                          ? 'Unassessed'
+                          : gap === null
+                            ? 'Not scored'
+                            : gap >= 0
+                              ? 'On target'
+                              : `${Math.abs(gap).toFixed(1)} below target`}
                       </span>
                     </span>
                   </div>
@@ -1797,7 +2231,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           setTask1Essay('');
           setTask2Essay('');
           setSubmittedResults(null);
-          const retakeDur = getCDIELTSSkillDurationSec(activeSkill, currentExamAudioDurations);
+          const retakeFirstStage: CdStage = standaloneSkill ? activeSkill : 'listening';
+          const retakeDur = getCDIELTSSkillDurationSec(
+            standaloneSkill ? activeSkill : 'listening',
+            currentExamAudioDurations
+          );
           setTimeRemainingSec(retakeDur);
           endTimeRef.current = Date.now() + retakeDur * 1000;
           setIsTimerRunning(true);
@@ -1814,10 +2252,138 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           setCompletedListeningParts({});
           setExpiredSkills(new Set());
           setIsListeningLocked(false);
+          // Fresh sequence: no completed/locked/unassessed carry-over.
+          setCompletedSections([]);
+          setUnassessedSkills([]);
+          setSpeakingOutcome('pending');
+          setShowSpeakingSuite(false);
+          setSpeakingSuiteReturned(false);
+          sessionIdRef.current = `cd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+          startedAtRef.current = Date.now();
+          const firstStage: CdStage = retakeFirstStage;
+          setExamStage(firstStage);
+          if (!standaloneSkill) setActiveSkill('listening');
+          setStageDeadlines({ [firstStage]: endTimeRef.current });
+          setSectionStartedAt({ [firstStage]: Date.now() });
+          clearCdExamSession(
+            localStorage,
+            getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY)
+          );
         }}
         onBackToDashboard={onExit}
         onShowToast={onShowToast}
       />
+      </div>
+    );
+  }
+
+  // Stage 4 Speaking, integrated in the sequence: the interview runs
+  // embedded here and completing/skipping returns to this mock for the
+  // overall result. There is no navigation away that abandons the mock.
+  if (isStrictExam && !standaloneSkill && examStage === 'speaking' && !submittedResults) {
+    if (showSpeakingSuite) {
+      return (
+        <div className="h-full min-h-dvh w-full overflow-hidden bg-[#F7F9F8]" data-testid="cd-speaking-stage-suite">
+          <React.Suspense
+            fallback={
+              <div className="p-6 text-sm font-bold text-slate-700">
+                Loading Speaking interview…
+              </div>
+            }
+          >
+            <CDIELTSSpeakingSuiteLazy
+              candidateName={candidateName}
+              onShowToast={onShowToast}
+              onExit={() => {
+                setShowSpeakingSuite(false);
+                setSpeakingSuiteReturned(true);
+              }}
+            />
+          </React.Suspense>
+        </div>
+      );
+    }
+    return (
+      <div className="h-full min-h-dvh w-full overflow-y-auto bg-slate-950 text-slate-100 font-sans" data-testid="cd-speaking-stage">
+        <div className="max-w-2xl mx-auto px-4 py-8 space-y-4">
+          <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">
+            CD Exam Mock · Stage 4 of 4
+          </p>
+          <h2 className="text-2xl font-black">Speaking</h2>
+          <p className="text-sm leading-relaxed text-slate-300">
+            Listening, Reading and Writing are complete and locked. Speaking is the
+            final stage of this mock — it runs here, inside the sequence, and you
+            return to this mock for your overall result. Stage time remaining:{' '}
+            <span className="font-mono font-bold tabular-nums">{formatTimer(timeRemainingSec)}</span>
+          </p>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              data-testid="cd-speaking-start-btn"
+              onClick={() => setShowSpeakingSuite(true)}
+              className="min-h-11 px-4 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-black cursor-pointer"
+            >
+              {speakingSuiteReturned ? 'Re-open Speaking interview' : 'Start Speaking interview'}
+            </button>
+            {speakingSuiteReturned && (
+              <button
+                type="button"
+                data-testid="cd-speaking-complete-btn"
+                onClick={() => {
+                  markSectionCompleted('speaking');
+                  handleFinalSubmit({ speakingCompleted: true });
+                }}
+                className="min-h-11 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black cursor-pointer"
+              >
+                I completed Speaking — see my overall result
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="cd-speaking-skip-btn"
+              onClick={() => setShowSkipSpeakingConfirm(true)}
+              className="min-h-11 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-bold cursor-pointer"
+            >
+              Skip Speaking
+            </button>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-400">
+            The Speaking interview shows its own band result. If no Speaking band is
+            handed back to the mock, your overall is labelled Partial and computed
+            from Listening, Reading and Writing only — Speaking is never scored 0.
+          </p>
+        </div>
+        {showSkipSpeakingConfirm && (
+          <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Skip Speaking confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+            <div className="bg-white text-black p-6 border-2 border-black max-w-md w-full space-y-4 shadow-2xl">
+              <h3 className="font-mono font-bold text-sm uppercase text-rose-700">
+                Skip Speaking?
+              </h3>
+              <p className="text-xs font-bold leading-relaxed font-mono">
+                Speaking will be marked Unassessed — not scored, and not counted in
+                your overall band, which will be labelled Partial. This cannot be
+                undone for this mock.
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSkipSpeakingConfirm(false)}
+                  className="min-h-11 px-3.5 py-2 border border-black font-bold text-xs cursor-pointer"
+                >
+                  Stay in Speaking
+                </button>
+                <button
+                  type="button"
+                  data-testid="cd-speaking-skip-confirm-btn"
+                  onClick={() => handleFinalSubmit({ speakingSkipped: true })}
+                  className="min-h-11 px-3.5 py-2 bg-rose-700 text-white font-bold text-xs hover:bg-rose-800 cursor-pointer"
+                >
+                  Skip Speaking &amp; See Result
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -2380,10 +2946,21 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               <button
                 type="button"
                 data-testid="exam-finish-btn"
-                onClick={() => setShowReviewModal(true)}
+                onClick={() => {
+                  // Writing done in a strict full mock = advance to
+                  // Speaking (stage 4), not submit without it. Skipping
+                  // Speaking is a confirmed choice on that stage.
+                  if (isStrictExam && !standaloneSkill && examStage === 'writing') {
+                    handleProceedToSpeaking();
+                  } else {
+                    setShowReviewModal(true);
+                  }
+                }}
                 className="min-h-11 px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
               >
-                Finish Test
+                {isStrictExam && !standaloneSkill && examStage === 'writing'
+                  ? 'Next: Speaking'
+                  : 'Finish Test'}
               </button>
             </div>
           </div>
@@ -2540,6 +3117,18 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <button
               type="button"
               onClick={() => {
+                if (isStrictExam && !standaloneSkill) {
+                  // Speaking is stage 4 of this mock: it never navigates
+                  // away and abandons the sequence.
+                  if (examStage === 'writing' && completedSections.includes('writing')) {
+                    handleProceedToSpeaking();
+                  } else {
+                    onShowToast(
+                      'Speaking is stage 4 of this mock. Finish the current section first — your mock stays here.'
+                    );
+                  }
+                  return;
+                }
                 if (onNavigateToSpeaking) {
                   stopSpeech();
                   audioService.stop();
@@ -2574,6 +3163,16 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 className={`min-h-11 px-2.5 py-1 rounded cursor-pointer flex items-center gap-1 uppercase whitespace-nowrap ${theme.accentBtn}`}
               >
                 <span>Next: Writing</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+            {activeSkill === 'writing' && isStrictExam && !standaloneSkill && (
+              <button
+                type="button"
+                onClick={handleProceedToSpeaking}
+                className={`min-h-11 px-2.5 py-1 rounded cursor-pointer flex items-center gap-1 uppercase whitespace-nowrap ${theme.accentBtn}`}
+              >
+                <span>Next: Speaking</span>
                 <ArrowRight className="w-3 h-3" />
               </button>
             )}
@@ -2972,11 +3571,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="flex-1 flex flex-col max-w-[760px] w-full mx-auto font-sans">
               <textarea
                 data-testid="mock-writing-textarea"
-                disabled={expiredSkills.has('writing') || Boolean(submittedResults)}
+                disabled={expiredSkills.has('writing') || completedSections.includes('writing') || Boolean(submittedResults)}
                 tabIndex={1}
                 value={activeWritingTask === 1 ? task1Essay : task2Essay}
                 onChange={(e) => {
-                  if (expiredSkills.has('writing')) return;
+                  if (expiredSkills.has('writing') || completedSections.includes('writing')) return;
                   if (activeWritingTask === 1) setTask1Essay(e.target.value);
                   else setTask2Essay(e.target.value);
                 }}
@@ -3015,11 +3614,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               userAnswers={userAnswers}
               flaggedQuestions={flaggedQuestions}
               activeQuestionId={activeQuestionId}
-              isLocked={isListeningLocked || expiredSkills.has('listening')}
+              isLocked={isListeningLocked || expiredSkills.has('listening') || completedSections.includes('listening')}
               colorScheme={colorScheme}
               zoomLevel={zoomLevel}
               onAnswerChange={(qId, value) => {
-                if (isListeningLocked || expiredSkills.has('listening')) return;
+                if (isListeningLocked || expiredSkills.has('listening') || completedSections.includes('listening')) return;
                 setUserAnswers((prev) => ({ ...prev, [qId]: value }));
                 soundManager.playBeep(540, 0.02);
               }}
@@ -3045,11 +3644,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               userAnswers={userAnswers}
               flaggedQuestions={flaggedQuestions}
               activeQuestionId={activeQuestionId}
-              isLocked={expiredSkills.has('reading')}
+              isLocked={expiredSkills.has('reading') || completedSections.includes('reading')}
               colorScheme={colorScheme}
               zoomLevel={zoomLevel}
               onAnswerChange={(qId, value) => {
-                if (expiredSkills.has('reading')) return;
+                if (expiredSkills.has('reading') || completedSections.includes('reading')) return;
                 setUserAnswers((prev) => ({ ...prev, [qId]: value }));
                 soundManager.playBeep(540, 0.02);
               }}
@@ -3599,6 +4198,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <p className="text-xs font-bold leading-relaxed font-mono">
               You have an exam session in progress. Leaving now will submit your current answers.
             </p>
+            {untouchedNow.length > 0 && (
+              <p className="text-xs font-bold leading-relaxed font-mono text-rose-700" data-testid="cd-untouched-warning">
+                Early finish: {untouchedNow.map((s) => CD_STAGE_LABELS[s]).join(', ')}{' '}
+                {untouchedNow.length === 1 ? 'has' : 'have'} not been started and will
+                be marked Unassessed — not scored and not counted in your overall
+                band (Partial).
+              </p>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -3608,7 +4215,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 Stay in Exam
               </button>
               <button
-                onClick={handleFinalSubmit}
+                onClick={() => handleFinalSubmit()}
                 className="min-h-11 px-3.5 py-2 bg-rose-700 text-white font-bold text-xs hover:bg-rose-800 cursor-pointer"
               >
                 Submit Current Answers
@@ -3650,6 +4257,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                   </>
                 )}
               </div>
+              {untouchedNow.length > 0 && (
+                <p className="text-rose-700 font-bold pt-1" data-testid="cd-untouched-warning">
+                  Early finish: {untouchedNow.map((s) => CD_STAGE_LABELS[s]).join(', ')}{' '}
+                  {untouchedNow.length === 1 ? 'has' : 'have'} not been started and
+                  will be marked Unassessed — not scored 0 and not counted in your
+                  overall band, which will be labelled Partial.
+                </p>
+              )}
               <p className="text-rose-700 font-bold pt-1">
                 Once submitted, your answers will be locked and graded immediately using the 4-criterion Practice evaluation engine.
               </p>
@@ -3663,7 +4278,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 Return to Test
               </button>
               <button
-                onClick={handleFinalSubmit}
+                onClick={() => handleFinalSubmit()}
                 className="min-h-11 px-4 py-2 bg-rose-700 text-white font-bold text-xs hover:bg-rose-800 cursor-pointer"
               >
                 Confirm & Grade

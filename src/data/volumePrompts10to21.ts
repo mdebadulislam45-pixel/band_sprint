@@ -1,6 +1,14 @@
 export interface VolumeCompanionPrompts {
   volume: number;
   year: number;
+  /**
+   * These are standalone prompts grouped by a practice-set number. They were
+   * not written as one coherent exam paper and must not be presented as one:
+   * the Writing Task 1, Task 2 and Speaking cue card for a given volume are
+   * unrelated drills.
+   */
+  composition: 'standalone_drills';
+  compositionNotice: string;
   writingTask1Academic: string;
   writingTask1General: string;
   writingTask2: string;
@@ -8,7 +16,10 @@ export interface VolumeCompanionPrompts {
   speakingPart2Bullets: string[];
 }
 
-const VOLUME_PROMPT_MAP: Record<number, Omit<VolumeCompanionPrompts, 'volume' | 'year'>> = {
+const VOLUME_PROMPT_MAP: Record<
+  number,
+  Omit<VolumeCompanionPrompts, 'volume' | 'year' | 'composition' | 'compositionNotice'>
+> = {
   21: {
     writingTask1Academic:
       'Compare household electricity sources (solar, wind, hydro, gas) across three coastal cities between 2015 and 2025.',
@@ -196,6 +207,9 @@ export function getVolumeCompanionPrompts(volume: number): VolumeCompanionPrompt
   return {
     volume: safeVol,
     year: 2005 + safeVol,
+    composition: 'standalone_drills',
+    compositionNotice:
+      'Standalone practice prompts grouped by set number — not one coherent exam paper. The Task 1, Task 2 and Speaking prompts for a set are unrelated drills.',
     ...VOLUME_PROMPT_MAP[safeVol],
   };
 }

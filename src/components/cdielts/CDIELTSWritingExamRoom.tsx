@@ -81,6 +81,33 @@ import {
 
 export type WritingExamFormat = 'Academic' | 'General Training';
 
+/**
+ * 'cd_exam' is the strict CD Exam Mock: AI evaluation, coaching, rubric
+ * feedback and model answers are unreachable until the candidate submits
+ * (or time expires), and submitting locks both tasks. 'practice' keeps
+ * mid-draft evaluation/coaching/apply-fixes. Default is strict: every
+ * existing caller mounts this room as the exam room.
+ */
+export type WritingExamRoomMode = 'cd_exam' | 'practice';
+
+export function canAccessWritingCoaching(params: {
+  mode: WritingExamRoomMode;
+  submitted: boolean;
+  timeExpired: boolean;
+}): boolean {
+  if (params.mode === 'practice') return true;
+  return params.submitted || params.timeExpired;
+}
+
+export function isWritingEditorLocked(params: {
+  mode: WritingExamRoomMode;
+  submitted: boolean;
+  timeExpired: boolean;
+}): boolean {
+  if (params.timeExpired) return true;
+  return params.mode === 'cd_exam' && params.submitted;
+}
+
 export interface WritingExamRoomProps {
   onExit: () => void;
   onShowToast: (msg: string) => void;
@@ -95,6 +122,7 @@ export interface WritingExamRoomProps {
   onOpenAiPilots?: () => void;
   onOpenAuxiliaryLabs?: () => void;
   embeddedInFullExam?: boolean;
+  mode?: WritingExamRoomMode;
 }
 
 export interface SentenceAnnotation {
@@ -1040,7 +1068,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   initialSetId,
   customPilotSet,
   pilotDraftId,
-  onExitPilot
+  onExitPilot,
+  mode = 'cd_exam'
   // onOpenAiPilots / onOpenAuxiliaryLabs / embeddedInFullExam props are
   // accepted for caller compatibility but intentionally not wired inside
   // the strict exam room: practice labs are reached by exiting the exam.
@@ -1296,7 +1325,22 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
   // Diagnostic Evaluation Modal State
   const [diagnosticResult, setDiagnosticResult] = useState<WritingDiagnosticResult | null>(null);
-  useExamDialogFocusTrap(Boolean(showHelpModal || diagnosticResult || showClearConfirmModal || showSubmitConfirmModal));
+  // Strict CD separation: coaching/evaluation unlock only on submit or
+  // expiry. The ref mirrors state for timer/async closures.
+  const [examSubmitted, setExamSubmitted] = useState<boolean>(false);
+  const examSubmittedRef = useRef<boolean>(false);
+  const isPracticeMode = mode === 'practice';
+  const coachingUnlocked = canAccessWritingCoaching({
+    mode,
+    submitted: examSubmitted,
+    timeExpired: isTimeExpired,
+  });
+  const editorLocked = isWritingEditorLocked({
+    mode,
+    submitted: examSubmitted,
+    timeExpired: isTimeExpired,
+  });
+  useExamDialogFocusTrap(Boolean(showHelpModal || (diagnosticResult && coachingUnlocked) || showClearConfirmModal || showSubmitConfirmModal));
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const [rationaleLang, setRationaleLang] = useState<'en' | 'bn'>('en');
   const [diagnosticTab, setDiagnosticTab] = useState<'interactive_review' | 'band8_diff'>('band8_diff');
@@ -1567,7 +1611,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   // Deadline countdown with 10m/5m alerts. Expiry locks the editor
   // and auto-evaluates — never a "please submit" dead end.
   useEffect(() => {
-    if (diagnosticResult) return;
+    // The absolute deadline clock is unaffected by evaluation/coaching
+    // UI: it keeps ticking while any modal is open.
     const tick = () => {
       const remaining = remainingSecFromDeadline(writingDeadlineRef.current, Date.now());
       setTimeRemainingSec(remaining);
@@ -1578,6 +1623,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           setIsTimerRunning(false);
           soundManager.playBeep(440, 0.4);
           setTimerAlertBanner('TIME EXPIRED: 60:00 Writing duration has concluded. Answers locked — evaluating your response...');
+          examSubmittedRef.current = true;
+          setExamSubmitted(true);
           executeEvaluationRef.current(activeTask);
         }
         return;
@@ -1598,7 +1645,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     if (!isTimerRunning && !isTimeExpired) return;
     const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
-  }, [isTimerRunning, isTimeExpired, diagnosticResult, hasShown10mAlert, hasShown5mAlert, activeTask]);
+  }, [isTimerRunning, isTimeExpired, hasShown10mAlert, hasShown5mAlert, activeTask]);
 
   // Splitter Dragging Handlers
   const handleSplitterMouseDown = useCallback((e: React.MouseEvent) => {
@@ -1669,6 +1716,11 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     essayText: string,
     fallbackPrecheck: WritingDiagnosticResult
   ) => {
+    if (!isPracticeMode && !examSubmittedRef.current && !isTimeExpired) {
+      // Separation breach guard: no AI evaluation/coaching mid-exam.
+      onShowToast('AI evaluation and coaching unlock only after you submit the exam.');
+      return;
+    }
     if (blockSampleTextScoring(essayText)) return;
     const trimmed = essayText.trim();
     const gate = checkWritingWordThreshold(trimmed, taskNum === 1 ? 'task1' : 'task2');
@@ -1837,16 +1889,32 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     }
   };
 
-  // Run Live AI 4-Criteria Evaluation strictly on chosen candidate task text (no fabricated local scores)
-  const executeEvaluation = async (taskToScore: 1 | 2 = activeTask) => {
+  // Run Live AI 4-Criteria Evaluation strictly on chosen candidate task text (no fabricated local scores).
+  // In strict CD mode this is reachable ONLY via submit (viaSubmit) or
+  // after expiry; submitting locks both tasks before any coaching,
+  // rubric feedback or model answer can be shown. Practice evaluates
+  // mid-draft as before. The deadline itself is never moved.
+  const executeEvaluation = async (
+    taskToScore: 1 | 2 = activeTask,
+    options?: { viaSubmit?: boolean }
+  ) => {
+    if (!isPracticeMode && !options?.viaSubmit && !examSubmittedRef.current && !isTimeExpired) {
+      setShowSubmitConfirmModal(false);
+      onShowToast('AI evaluation and coaching unlock only after you submit the exam.');
+      return;
+    }
     const textToEvaluate = taskToScore === 1 ? task1Text : task2Text;
     if (blockSampleTextScoring(textToEvaluate)) {
       setShowSubmitConfirmModal(false);
       return;
     }
+    if (!isPracticeMode && options?.viaSubmit) {
+      examSubmittedRef.current = true;
+      setExamSubmitted(true);
+      setIsTimerRunning(false);
+    }
     saveDraftToStorage();
     setShowSubmitConfirmModal(false);
-    /* timer keeps running during evaluation: strict CD clock */
     setGeminiEvalError(null);
 
     const precheck = buildWritingStructuralPrecheck(textToEvaluate, taskToScore, targetBand, currentSet);
@@ -1882,6 +1950,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
   // Clear Text with Confirmation and Undo Protection (Never silently erase candidate text)
   const handleRequestClear = () => {
+    if (editorLocked) {
+      onShowToast('Answers are locked — the exam has been submitted.');
+      return;
+    }
     const text = activeTask === 1 ? task1Text : task2Text;
     if (!text.trim()) {
       onShowToast('Editor is already empty.');
@@ -1909,7 +1981,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   };
 
   const handleUndoClear = () => {
-    if (!undoBuffer) return;
+    if (editorLocked || !undoBuffer) return;
     if (undoBuffer.task === 1) setTask1Text(undoBuffer.text);
     else setTask2Text(undoBuffer.text);
     soundManager.playSuccess();
@@ -1952,6 +2024,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
   // Apply a single sentence-level fix directly to the draft and refresh non-scoring structural check
   const handleApplySingleFix = (ann: SentenceAnnotation) => {
+    if (!isPracticeMode) {
+      onShowToast('Answers are locked after submission — apply-fixes is a Practice feature.');
+      return;
+    }
     if (!ann.suggestedCorrection || ann.category === 'clean') return;
     const targetTask = diagnosticResult?.taskType ?? activeTask;
     const baseText = targetTask === 1 ? task1Text : task2Text;
@@ -1973,6 +2049,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
   // Apply all suggested sentence fixes in one click and refresh non-scoring structural check
   const handleApplyAllFixes = () => {
+    if (!isPracticeMode) {
+      onShowToast('Answers are locked after submission — apply-fixes is a Practice feature.');
+      return;
+    }
     if (!diagnosticResult) return;
     const targetTask = diagnosticResult.taskType;
     let updatedText = targetTask === 1 ? task1Text : task2Text;
@@ -2253,7 +2333,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               onClick={handleFinishAndEvaluate}
               className="min-h-11 px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
             >
-              Finish Test
+              {examSubmitted && !isPracticeMode ? 'Submitted' : 'Finish Test'}
             </button>
           </div>
         </div>
@@ -2698,10 +2778,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           <div className="max-w-[760px] w-full mx-auto flex-1 flex flex-col min-h-[360px] space-y-2.5">
             <textarea
               data-testid="writing-editor-textarea"
-              disabled={isTimeExpired}
+              disabled={editorLocked}
               value={currentText}
               onChange={(e) => {
-                if (isTimeExpired) return;
+                if (editorLocked) return;
                 const val = e.target.value;
                 if (activeTask === 1) setTask1Text(val);
                 else setTask2Text(val);
@@ -2864,8 +2944,9 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         </div>
       )}
 
-      {/* ================= 3. 4-CRITERIA EXAMINER DIAGNOSTIC SCORECARD MODAL ================= */}
-      {diagnosticResult && (
+      {/* ================= 3. 4-CRITERIA DIAGNOSTIC SCORECARD MODAL =================
+          Strict CD: unreachable until submit/expiry (coachingUnlocked). */}
+      {diagnosticResult && coachingUnlocked && (
         <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Writing diagnostic result" tabIndex={-1} className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in select-text">
           {diagnosticResult.assessmentStatus === 'insufficient_evidence' ? (
             <div className="w-full max-w-xl bg-white dark:bg-slate-900 border-2 border-rose-500/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col">
@@ -3329,7 +3410,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
                 <div className="flex flex-wrap items-center gap-2">
                   {/* Apply All Examiner Fixes CTA */}
-                  {diagnosticResult.annotations.some((a) => a.category !== 'clean') && (
+                  {isPracticeMode && diagnosticResult.annotations.some((a) => a.category !== 'clean') && (
                     <button
                       onClick={handleApplyAllFixes}
                       className="min-h-11 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
@@ -3496,6 +3577,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                             <div className="text-[11px] font-mono font-bold uppercase text-emerald-600 dark:text-emerald-400">
                               2. Suggested Band 8.5 Correction:
                             </div>
+                            {isPracticeMode && (
                             <button
                               onClick={() => handleApplySingleFix(activeAnnotation)}
                               className="min-h-11 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition cursor-pointer flex items-center gap-1 shadow-2xs"
@@ -3503,6 +3585,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                               <Check className="w-3 h-3" />
                               <span>Apply Fix to Essay</span>
                             </button>
+                            )}
                           </div>
                           <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-950 dark:text-emerald-200">
                             &ldquo;{activeAnnotation.suggestedCorrection}&rdquo;
@@ -3572,12 +3655,14 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               </button>
 
               <div className="flex items-center gap-3">
+                {isPracticeMode && (
                 <button
                   onClick={() => setDiagnosticResult(null)}
                   className="min-h-11 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Continue Editing Essay
                 </button>
+                )}
                 <button
                   onClick={() => {
                     setDiagnosticResult(null);
@@ -3770,6 +3855,14 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 </p>
               </div>
 
+              {!isPracticeMode && (
+                <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-300 font-medium">
+                  Submitting ends the exam and locks both Task 1 and Task 2. AI
+                  evaluation, coaching and model answers unlock only after
+                  submission — you cannot return to editing afterwards.
+                </p>
+              )}
+
               {/* Actions */}
               <div className="flex items-center justify-between gap-3 pt-2">
                 <button
@@ -3779,10 +3872,14 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                   Return to Writing
                 </button>
                 <button
-                  onClick={() => executeEvaluation(evaluatingTask)}
+                  onClick={() => executeEvaluation(evaluatingTask, { viaSubmit: true })}
                   className="min-h-11 px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-2 active:scale-95"
                 >
-                  <span>Confirm &amp; Evaluate Task {evaluatingTask}</span>
+                  <span>
+                    {isPracticeMode
+                      ? `Confirm & Evaluate Task ${evaluatingTask}`
+                      : `Submit Exam & Evaluate Task ${evaluatingTask}`}
+                  </span>
                   <ArrowRight className="w-4 h-4 text-[#F4A62A]" />
                 </button>
               </div>

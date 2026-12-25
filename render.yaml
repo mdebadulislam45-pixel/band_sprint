@@ -1,8 +1,31 @@
 services:
   - type: web
     name: bandsprint
+    # Native Node runtime: the Dockerfile (which now installs ffmpeg for
+    # loudness-mastered listening-audio stitching) is NOT used here.
+    # Whether ffmpeg exists in Render's native environment is unverified;
+    # the server logs `ffmpeg=available|MISSING` at startup
+    # ([ListeningAudio] line). If MISSING, options are in
+    # docs/LISTENING-AUDIO-CACHE.md (switch this service to Docker
+    # runtime, or accept unmastered-concat fallback).
     runtime: node
     plan: free
+    # --- Persistent listening-audio cache (OWNER ACTION, paid plan) ---
+    # A Render Persistent Disk requires a paid instance (Starter or
+    # above); adding `disk:` on the free plan would break the deploy,
+    # so it stays commented. To enable, in order:
+    #   1. Upgrade this service to Starter+ in the Render dashboard.
+    #   2. Uncomment the three disk lines below AND the
+    #      LISTENING_AUDIO_CACHE_DIR env var at the bottom of envVars.
+    #   3. Redeploy, then check the startup log shows
+    #      cacheDir=/var/data/listening-library source=LISTENING_AUDIO_CACHE_DIR
+    # Until then the pre-generated listening cache lives on ephemeral
+    # disk and is lost on every deploy/restart (regenerated on demand,
+    # prewarm capped by LISTENING_AUDIO_PREWARM_BUDGET below).
+    # disk:
+    #   name: listening-audio
+    #   mountPath: /var/data
+    #   sizeGB: 1
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /healthz
@@ -55,6 +78,19 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
-      # Or uncomment below when attaching a Render Persistent Disk (Starter+ plan)
+      # Listening-audio prewarm quota cap: max segments synthesized by
+      # prewarm per UTC day (full library = 287 segments / 20 sections,
+      # so 100/day warms it in ~3 days; on-demand generation when a
+      # learner presses play is not capped). 0 disables prewarm
+      # synthesis; "unlimited" removes the cap. See
+      # docs/LISTENING-AUDIO-CACHE.md.
+      - key: LISTENING_AUDIO_PREWARM_BUDGET
+        value: "100"
+      # Uncomment together with the `disk:` block above (Starter+ plan
+      # only) so the listening-audio cache survives deploys. The code
+      # reads LISTENING_AUDIO_CACHE_DIR first, then $DATA_DIR/
+      # listening-library, then the ephemeral .audio_cache fallback.
+      # - key: LISTENING_AUDIO_CACHE_DIR
+      #   value: /var/data/listening-library
       # - key: DATA_DIR
       #   value: /var/data

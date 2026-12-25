@@ -79,6 +79,17 @@ import {
   validateSpeakingTurnEvidence,
   type SpeakingTurnEvidence
 } from '../../utils/examIntegrity';
+import {
+  LOCAL_HEURISTIC_ESTIMATE_LABEL,
+  aggregateSpeakingParts,
+  buildSpeakingPartResult,
+  speakingQuestionId,
+  validateCaptureQuestionBinding,
+  type SpeakingAggregation,
+  type SpeakingCaptureMetadata,
+  type SpeakingPartNumber,
+  type SpeakingTurnResult
+} from '../../lib/speakingAggregation';
 
 interface CDIELTSSpeakingSuiteProps {
   onExit: () => void;
@@ -655,11 +666,25 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
   const [lockedTurns, setLockedTurns] = useState<Record<string, SpeakingTurnEvidence>>({});
   const lockedTurnBlobsRef = useRef<Record<string, Blob>>({});
   const lockedTurnsRef = useRef<Record<string, SpeakingTurnEvidence>>({});
+  // Capture/question binding: every locked recording carries the
+  // questionId/part/session it was captured for. Mismatched or stale
+  // captures are rejected at stop time and again before assessment.
+  const lockedCaptureMetaRef = useRef<Record<string, SpeakingCaptureMetadata>>({});
+  const sessionIdRef = useRef<string>('');
+  if (!sessionIdRef.current) {
+    sessionIdRef.current = `spk-session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+  const questionPresentedAtRef = useRef<number>(Date.now());
+  const [aggregation, setAggregation] = useState<SpeakingAggregation | null>(null);
   const captureRef = useRef<{
     turnKey: string;
     stage: SpeakingStage;
     startedAt: number;
     transcriptStart: number;
+    questionId: string;
+    part: SpeakingPartNumber;
+    sessionId: string;
+    questionPresentedAt: number;
   } | null>(null);
   const spokenTranscriptRef = useRef('');
   spokenTranscriptRef.current = spokenTranscript;
@@ -673,6 +698,20 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     stage === 'part1' ? part1QuestionIdx : part3QuestionIdx
   );
   const currentTurnLocked = Boolean(lockedTurns[currentTurnKey]);
+  const currentPart: SpeakingPartNumber | null =
+    stage === 'part1' ? 1 : stage === 'part2_speak' ? 2 : stage === 'part3' ? 3 : null;
+  const currentQuestionId = currentPart
+    ? speakingQuestionId(
+        activeSet.id,
+        currentPart,
+        currentPart === 1 ? part1QuestionIdx : currentPart === 3 ? part3QuestionIdx : 0
+      )
+    : '';
+  const currentQuestionIdRef = useRef('');
+  currentQuestionIdRef.current = currentQuestionId;
+  useEffect(() => {
+    if (currentQuestionId) questionPresentedAtRef.current = Date.now();
+  }, [currentQuestionId]);
   const canFinish = canFinishSpeakingInterview({
     stage,
     part3QuestionIdx,
@@ -901,6 +940,17 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       onShowToast('This answer is locked — one capture per question in the CD Exam Mock.');
       return;
     }
+    // Bind this capture to the question on screen right now: a recording
+    // can only ever be assessed as the answer to its bound questionId.
+    const boundPart: SpeakingPartNumber | null =
+      stage === 'part1' ? 1 : stage === 'part2_speak' ? 2 : stage === 'part3' ? 3 : null;
+    if (!boundPart || !currentQuestionId) {
+      onShowToast('Recording is only available while a question is current.');
+      return;
+    }
+    const boundQuestionId = currentQuestionId;
+    const boundSessionId = sessionIdRef.current;
+    const boundPresentedAt = questionPresentedAtRef.current;
     micStartingRef.current = true;
     const micGeneration = ++micGenerationRef.current;
     transcriptAccumulatorRef.current.seed(spokenTranscriptRef.current);
@@ -943,6 +993,14 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     let stream: MediaStream | null = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia(micStreamConstraints());
+      if (currentQuestionIdRef.current !== boundQuestionId) {
+        // Question changed while mic permission was pending: this capture
+        // would answer a different question than it is bound to. Reject.
+        stream.getTracks().forEach((t) => t.stop());
+        micStartingRef.current = false;
+        onShowToast('Question changed before recording started — capture rejected, please retry.');
+        return;
+      }
       if (micGeneration !== micGenerationRef.current) {
         // Unmounted/stopped while permission was pending: release mic.
         stream.getTracks().forEach((t) => t.stop());
@@ -1056,6 +1114,10 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
         stage: activeCaptureStage,
         startedAt: Date.now(),
         transcriptStart: spokenTranscriptRef.current.length,
+        questionId: boundQuestionId,
+        part: boundPart,
+        sessionId: boundSessionId,
+        questionPresentedAt: boundPresentedAt,
       };
       if (activeCaptureStage === 'part2_speak' && !speakDeadlineRef.current) {
         // Long-turn wall clock starts at first capture, never resets.
@@ -1153,7 +1215,31 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
         .slice(capture.transcriptStart)
         .trim();
       const usable = Boolean(blob && blob.size > 0);
+      const captureMeta: SpeakingCaptureMetadata = {
+        questionId: capture.questionId,
+        part: capture.part,
+        turnKey: capture.turnKey,
+        sessionId: capture.sessionId,
+        capturedAt: capture.startedAt,
+        blobBytes: blob?.size ?? 0,
+        durationSec: Math.round(durationSec * 10) / 10,
+      };
+      const binding = validateCaptureQuestionBinding(captureMeta, {
+        questionId: capture.questionId,
+        part: capture.part,
+        sessionId: sessionIdRef.current,
+        questionPresentedAt: capture.questionPresentedAt,
+      });
+      if (!binding.ok && binding.reason !== 'no_audio') {
+        // Mismatched/stale capture: never lock it as this question's answer.
+        onShowToast(binding.message || 'Recording rejected: not bound to this question.');
+        return null;
+      }
       if (usable || durationSec >= 2) {
+        lockedCaptureMetaRef.current = {
+          ...lockedCaptureMetaRef.current,
+          [capture.turnKey]: captureMeta,
+        };
         const windowSec =
           capture.stage === 'part2_speak'
             ? SPEAKING_PART_WALL_SEC.part2_speak
@@ -1201,149 +1287,254 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     setStage('result');
 
     // Evidence comes only from locked turns: each turn's own blob,
-    // transcript slice and duration. Typed notes never count.
-    // Scope (VOICE WAVE1): the audio evidence is the Part 2 long turn
-    // only, so the transcript, duration and word count submitted with
-    // it are Part 2 only — never Part 1+2+3 combined against Part 2
-    // audio. Parts 1 and 3 are not assessed by this evaluation.
-    const part2TurnForScope = lockedTurnsRef.current['part2_speak-0'];
-    const part2Transcript = (part2TurnForScope?.transcript || '').trim();
-    const words = part2Transcript ? part2Transcript.split(/\s+/).filter(Boolean).length : 0;
+    // transcript slice, duration and bound questionId. Typed notes never
+    // count. Every part (1, 2 and 3) is assessed from its own recorded
+    // turns; the overall band exists only when all three parts were
+    // assessed from recorded audio (see speakingAggregation). A Part 2
+    // result alone is a labelled partial/diagnostic, never an overall.
+    interface TurnJob {
+      part: SpeakingPartNumber;
+      questionId: string;
+      turnKey: string;
+      question: string;
+      transcript: string;
+      words: number;
+      durationSec: number;
+    }
+    const questionLists: Record<SpeakingPartNumber, string[]> = {
+      1: part1Questions,
+      2: [part2CueCard.title],
+      3: part3Questions,
+    };
+    const jobs: TurnJob[] = [];
+    let totalRecordedWords = 0;
+    for (const part of [1, 2, 3] as SpeakingPartNumber[]) {
+      const stageForPart = part === 1 ? 'part1' : part === 2 ? 'part2_speak' : 'part3';
+      questionLists[part].forEach((question, idx) => {
+        const turnKey = speakingTurnKey(stageForPart, idx);
+        const questionId = speakingQuestionId(activeSet.id, part, idx);
+        const turn = lockedTurnsRef.current[turnKey];
+        if (!turn) return;
+        const transcript = (turn.transcript || '').trim();
+        const words = transcript ? transcript.split(/\s+/).filter(Boolean).length : 0;
+        totalRecordedWords += words;
+        if (words < 5) return;
+        // Reject mismatched/stale/unbound captures before assessment.
+        const binding = validateCaptureQuestionBinding(
+          lockedCaptureMetaRef.current[turnKey],
+          { questionId, part, sessionId: sessionIdRef.current }
+        );
+        if (!binding.ok) return;
+        if (!validateSpeakingTurnEvidence(turn).matched) return;
+        jobs.push({
+          part,
+          questionId,
+          turnKey,
+          question,
+          transcript,
+          words,
+          durationSec: Math.max(1, Math.round(turn.durationSec || 0)),
+        });
+      });
+    }
 
-    if (words < 5) {
-      setEvaluation(buildCDIELTSInsufficientEvaluation(words));
+    if (jobs.length === 0) {
+      setAggregation(
+        aggregateSpeakingParts(
+          ([1, 2, 3] as SpeakingPartNumber[]).map((part) =>
+            buildSpeakingPartResult(
+              part,
+              [],
+              questionLists[part].map((_, idx) => speakingQuestionId(activeSet.id, part, idx))
+            )
+          )
+        )
+      );
+      setEvaluation(buildCDIELTSInsufficientEvaluation(totalRecordedWords));
       return;
     }
 
     setIsEvaluating(true);
-    setBarnabyAnalyzing(true, 'Grading Speaking response against IELTS descriptors...');
+    setBarnabyAnalyzing(true, 'Grading Speaking Parts 1, 2 and 3 against IELTS descriptors...');
     try {
       const token = getStoredSessionToken();
       const headers = buildCDIELTSAuthHeaders(token);
-      const durationSec = Math.max(
-        1,
-        Math.round(part2TurnForScope?.durationSec || 0)
-      );
-      const wordsPerMinute = Math.round((words / durationSec) * 60);
+      const turnResults: SpeakingTurnResult[] = [];
+      const turnEvaluations = new Map<string, CDIELTSSpeakingEvaluation>();
+      let firstFailure: { status: number; message: string } | null = null;
 
-      // Audio evidence only when the Part 2 turn's blob/transcript/
-      // duration match its own capture; otherwise transcript-only.
-      const part2Turn = lockedTurnsRef.current['part2_speak-0'];
-      const part2Matched = part2Turn
-        ? validateSpeakingTurnEvidence(part2Turn).matched
-        : false;
-      const audioEvidence = part2Matched
-        ? await audioBlobToEvidence(lockedTurnBlobsRef.current['part2_speak-0'] ?? null)
-        : null;
-      const res = await fetch('/api/evaluate-speaking-turn', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          part: 2,
-          question: part2CueCard.title,
-          cueCardBulletPoints: part2CueCard.cues,
-          transcript: part2Transcript,
-          durationSec,
-          wordsPerMinute,
-          evidence: audioEvidence || undefined
+      const assessJob = async (job: TurnJob): Promise<void> => {
+        const audioEvidence = await audioBlobToEvidence(
+          lockedTurnBlobsRef.current[job.turnKey] ?? null
+        );
+        const unavailable = (message: string, status: number) => {
+          if (!firstFailure) firstFailure = { status, message };
+          turnResults.push({
+            part: job.part,
+            questionId: job.questionId,
+            status: 'unavailable',
+            evidence: 'none',
+            criteria: { fluency: null, lexical: null, grammar: null, pronunciation: null },
+            band: null,
+            wordCount: job.words,
+          });
+        };
+        try {
+          const res = await fetch('/api/evaluate-speaking-turn', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              part: job.part,
+              questionId: job.questionId,
+              question: job.question,
+              cueCardBulletPoints: job.part === 2 ? part2CueCard.cues : undefined,
+              transcript: job.transcript,
+              durationSec: job.durationSec,
+              wordsPerMinute: Math.round((job.words / job.durationSec) * 60),
+              evidence: audioEvidence || undefined
+            })
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            unavailable(
+              errData?.error ||
+                `AI Speaking evaluation is temporarily unavailable (HTTP ${res.status}). No fallback score was generated.`,
+              res.status
+            );
+            return;
+          }
+          const data = await res.json();
+          const resultObj = mapSpeakingTurnApiResponseToCDIELTS(data, job.words);
+          turnEvaluations.set(job.questionId, resultObj);
+          const fullyAssessed =
+            resultObj.assessmentStatus === 'evaluated' &&
+            Boolean(audioEvidence) &&
+            resultObj.pronunciationBand !== null;
+          turnResults.push({
+            part: job.part,
+            questionId: job.questionId,
+            status: fullyAssessed
+              ? 'assessed'
+              : resultObj.assessmentStatus === 'partial_transcript_only'
+                ? 'partial'
+                : 'unavailable',
+            evidence: fullyAssessed
+              ? 'recorded_audio'
+              : resultObj.assessmentStatus === 'partial_transcript_only'
+                ? 'transcript_only'
+                : 'none',
+            criteria: {
+              fluency: resultObj.fluencyBand,
+              lexical: resultObj.lexicalBand,
+              grammar: resultObj.grammarBand,
+              pronunciation: resultObj.pronunciationBand,
+            },
+            band: fullyAssessed ? resultObj.overallBand : null,
+            wordCount: job.words,
+          });
+        } catch {
+          unavailable(
+            'Unable to reach the AI Speaking evaluation service. Please check your connection and retry. No fallback band score was generated.',
+            0
+          );
+        }
+      };
+
+      // Bounded concurrency: assess every recorded turn, 3 at a time.
+      const queue = [...jobs];
+      await Promise.all(
+        Array.from({ length: Math.min(3, queue.length) }, async () => {
+          while (queue.length > 0) {
+            const job = queue.shift();
+            if (job) await assessJob(job);
+          }
         })
-      });
+      );
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        if (res.status === 401) {
-          const authEval = buildCDIELTSUnavailableEvaluation({
-            wordCount: words,
+      const partResults = ([1, 2, 3] as SpeakingPartNumber[]).map((part) =>
+        buildSpeakingPartResult(
+          part,
+          turnResults,
+          questionLists[part].map((_, idx) => speakingQuestionId(activeSet.id, part, idx))
+        )
+      );
+      const aggregated = aggregateSpeakingParts(partResults);
+      setAggregation(aggregated);
+
+      // Detailed feedback shown is the Part 2 long turn when available,
+      // otherwise the first assessed turn; it is labelled per-part in
+      // the UI and never stands in for the overall band.
+      const detailJob =
+        jobs.find(
+          (job) =>
+            job.part === 2 &&
+            turnEvaluations.get(job.questionId)?.assessmentStatus === 'evaluated'
+        ) ||
+        jobs.find(
+          (job) => turnEvaluations.get(job.questionId)?.assessmentStatus === 'evaluated'
+        ) ||
+        jobs.find((job) => turnEvaluations.has(job.questionId));
+      const detail = detailJob ? turnEvaluations.get(detailJob.questionId) : undefined;
+
+      if (!detail) {
+        const failure = firstFailure as { status: number; message: string } | null;
+        setEvaluation(
+          buildCDIELTSUnavailableEvaluation({
+            wordCount: totalRecordedWords,
             message:
-              errData?.error ||
-              'Sign in required to run AI Speaking evaluation. No fallback score was generated.',
-            authRequired: true,
-            canRetry: false
-          });
-          setEvaluation(authEval);
-          onShowToast('Please sign in to evaluate your speaking response.');
-          return;
-        }
-        if (res.status === 403) {
-          const quotaEval = buildCDIELTSUnavailableEvaluation({
-            wordCount: words,
-            message:
-              errData?.error ||
-              'AI Speaking evaluation could not run. Everything is free right now — please sign in and try again. No fallback score was generated.',
-            authRequired: false,
-            canRetry: false
-          });
-          setEvaluation(quotaEval);
-          onShowToast('AI Speaking evaluation could not run — please sign in and try again.');
-          return;
-        }
-        const unavailableEval = buildCDIELTSUnavailableEvaluation({
-          wordCount: words,
-          message:
-            errData?.error ||
-            `AI Speaking evaluation is temporarily unavailable (HTTP ${res.status}). No fallback score was generated.`,
-          authRequired: false,
-          canRetry: true
-        });
-        setEvaluation(unavailableEval);
+              failure?.message ||
+              'AI Speaking evaluation unavailable — no score fabricated.',
+            authRequired: failure?.status === 401,
+            canRetry: failure?.status !== 401 && failure?.status !== 403
+          })
+        );
         onShowToast('AI Speaking evaluation unavailable — no score fabricated.');
         return;
       }
+      setEvaluation({ ...detail, wordCount: totalRecordedWords });
 
-      const data = await res.json();
-      const resultObj = mapSpeakingTurnApiResponseToCDIELTS(data, words);
-      setEvaluation(resultObj);
-
-      if (
-        resultObj.assessmentStatus === 'evaluated' ||
-        resultObj.assessmentStatus === 'partial_transcript_only'
-      ) {
+      if (aggregated.assessedParts.length > 0) {
         const lowestSpeaking = detectLowestSpeakingCriterion({
-          fc: resultObj.fluencyBand,
-          lr: resultObj.lexicalBand,
-          gra: resultObj.grammarBand,
-          pr: resultObj.pronunciationBand
+          fc: aggregated.criteria.fluency,
+          lr: aggregated.criteria.lexical,
+          gra: aggregated.criteria.grammar,
+          pr: aggregated.criteria.pronunciation
         });
         if (lowestSpeaking) {
           setTopWeakness(lowestSpeaking, 'speaking');
         }
       }
 
-      if (shouldPersistCDIELTSSpeakingToFirestore(resultObj)) {
+      // Persist / summary only for a complete Parts 1+2+3 aggregation.
+      // A partial result is diagnostic only and is never saved as a
+      // Speaking band.
+      if (aggregated.status === 'complete' && aggregated.overallBand !== null) {
         firebaseSyncService
           .recordTestSubmission(
             'speaking',
             'cd-ielts-speaking',
-            resultObj.overallBand,
+            aggregated.overallBand,
             1,
             1,
-            Math.max(30, 120 - speakSecondsLeft),
+            elapsedSessionSec,
             {
-              assessmentStatus: resultObj.assessmentStatus,
-              isPartialAssessment: resultObj.isPartialAssessment,
-              pronunciationObservable: resultObj.pronunciationObservable
+              assessmentStatus: 'evaluated',
+              isPartialAssessment: false,
+              pronunciationObservable: true
             }
           )
           .catch(() => {});
         soundManager.playSuccess();
-      } else if (resultObj.assessmentStatus === 'partial_transcript_only') {
+      } else {
         soundManager.playSuccess();
+        onShowToast(aggregated.label);
       }
-    } catch {
-      const networkUnavailable = buildCDIELTSUnavailableEvaluation({
-        wordCount: words,
-        message:
-          'Unable to reach the AI Speaking evaluation service. Please check your connection and retry. No fallback band score was generated.',
-        authRequired: false,
-        canRetry: true
-      });
-      setEvaluation(networkUnavailable);
-      onShowToast('AI Speaking evaluation unavailable — please retry.');
     } finally {
       setIsEvaluating(false);
       setBarnabyAnalyzing(false);
     }
   };
+
 
   handleCompleteInterviewRef.current = () => void handleCompleteInterview();
   const theme = getCDIELTSThemeClasses(colorScheme);
@@ -1390,6 +1581,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     setQuestionRepeatsUsed({});
     lockedTurnsRef.current = {};
     lockedTurnBlobsRef.current = {};
+    lockedCaptureMetaRef.current = {};
+    sessionIdRef.current = `spk-session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setAggregation(null);
     setLockedTurns({});
     speakDeadlineRef.current = null;
     prepDeadlineRef.current = null;
@@ -1918,6 +2112,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     setQuestionRepeatsUsed({});
                     lockedTurnsRef.current = {};
                     lockedTurnBlobsRef.current = {};
+                    lockedCaptureMetaRef.current = {};
+                    sessionIdRef.current = `spk-session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                    setAggregation(null);
                     setLockedTurns({});
                     setSpokenTranscript('');
                     speakDeadlineRef.current = null;
@@ -2558,6 +2755,55 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   : `${theme.cardBg} ${theme.border}`
               }`}
             >
+                      {/* Per-part aggregation: overall only when Parts 1+2+3
+                          were each assessed from recorded audio. */}
+                      {aggregation && !isEvaluating && (
+                        <div
+                          data-testid="speaking-part-aggregation"
+                          className={`p-4 rounded-xl border text-xs space-y-2 ${
+                            isStandard
+                              ? 'bg-[#F8FAFC] border-[#CBD5E1]'
+                              : `${theme.bg} ${theme.border}`
+                          }`}
+                        >
+                          <div className="font-bold uppercase tracking-wider">
+                            {aggregation.status === 'complete'
+                              ? `Overall Speaking Band ${aggregation.overallBand?.toFixed(1)}`
+                              : 'Partial / Diagnostic — No Overall Speaking Band'}
+                          </div>
+                          <p className="leading-relaxed">{aggregation.label}</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {aggregation.parts.map((partResult) => (
+                              <div key={partResult.part} className="rounded-lg border border-current/10 p-2.5 space-y-1">
+                                <div className="font-bold">Part {partResult.part}</div>
+                                {partResult.status === 'assessed' &&
+                                typeof partResult.partBand === 'number' ? (
+                                  <div>
+                                    Part band {partResult.partBand.toFixed(1)} · assessed from
+                                    recorded audio ({partResult.assessedQuestionIds.length}{' '}
+                                    answer{partResult.assessedQuestionIds.length === 1 ? '' : 's'})
+                                    {partResult.unassessedQuestionIds.length > 0 &&
+                                      ` · ${partResult.unassessedQuestionIds.length} unassessed`}
+                                  </div>
+                                ) : (
+                                  <div className="font-semibold text-amber-700">
+                                    Missing — not assessed from recorded audio
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                          {aggregation.status === 'partial' &&
+                            typeof aggregation.diagnosticIndex === 'number' && (
+                              <p>
+                                Diagnostic index of assessed parts:{' '}
+                                {aggregation.diagnosticIndex.toFixed(1)} — this is not an
+                                overall Speaking band.
+                              </p>
+                            )}
+                        </div>
+                      )}
+
               {isEvaluating ? (
                 <div className="py-10 text-center space-y-4">
                   <div className="w-14 h-14 rounded-2xl mx-auto bg-[#0F4C45]/10 flex items-center justify-center">
@@ -2579,8 +2825,9 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                 (() => {
                   const targetBand = getCurrentUser()?.progress?.targetBand ?? 7.5;
                   const metTarget =
-                    typeof evaluation.overallBand === 'number' &&
-                    evaluation.overallBand >= targetBand;
+                    aggregation?.status === 'complete' &&
+                    typeof aggregation.overallBand === 'number' &&
+                    aggregation.overallBand >= targetBand;
                   return (
                     <>
                       {/* Barnaby Post-Test Handoff Banner (Formal Examiner Unmounted) */}
@@ -2598,18 +2845,18 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                               Barnaby Post-Test Coaching · {evaluation.wordCount} Words Analyzed
                             </span>
                             <span className="px-2.5 py-0.5 rounded-lg bg-[#F59E0B]/15 text-[#B45309] text-[11px] font-semibold tabular-nums">
-                              {evaluation.assessmentStatus === 'evaluated' &&
-                              typeof evaluation.overallBand === 'number'
-                                ? `Overall Band ${evaluation.overallBand.toFixed(1)} · Target ${targetBand.toFixed(1)}`
-                                : typeof evaluation.partialThreeCriterionIndex === 'number'
-                                ? `3-Criterion Index ${evaluation.partialThreeCriterionIndex.toFixed(1)}`
-                                : 'Partial Transcript Review'}
+                              {aggregation?.status === 'complete' &&
+                              typeof aggregation.overallBand === 'number'
+                                ? `Overall Speaking Band ${aggregation.overallBand.toFixed(1)} · Target ${targetBand.toFixed(1)}`
+                                : typeof aggregation?.diagnosticIndex === 'number'
+                                ? `Partial diagnostic index ${aggregation.diagnosticIndex.toFixed(1)} (not an overall band)`
+                                : 'Partial / diagnostic — no overall band'}
                             </span>
                           </div>
                           <h2 className="text-lg sm:text-xl font-bold tracking-tight">
-                            {evaluation.assessmentStatus === 'evaluated'
-                              ? 'Speaking Assessment Complete'
-                              : 'Partial Speaking Assessment (Transcript-Only)'}
+                            {aggregation?.status === 'complete'
+                              ? 'Speaking Assessment Complete (Parts 1, 2 and 3)'
+                              : 'Partial Speaking Assessment — Diagnostic Only'}
                           </h2>
                           <p className="text-xs sm:text-sm leading-relaxed opacity-90">
                             {evaluation.barnabySummary || evaluation.examinerFeedback}
@@ -2636,27 +2883,45 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         </div>
                       )}
 
-                      {/* 4-Criterion Score Cards + Structured Barnaby Coaching Notes */}
+                      {/* 4-Criterion Score Cards. Complete: aggregated Parts 1-3
+                          criteria. Partial: detailed turn only, labelled as such. */}
+                      <div className="text-[11px] font-bold uppercase tracking-wider opacity-75">
+                        {aggregation?.status === 'complete'
+                          ? 'Aggregated criterion bands (Parts 1, 2 and 3, recorded audio)'
+                          : 'Detailed-turn criterion diagnostic (not an overall band)'}
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         {[
                           {
                             title: 'Fluency and Coherence',
-                            band: evaluation.fluencyBand,
+                            band:
+                              aggregation?.status === 'complete'
+                                ? aggregation.criteria.fluency
+                                : evaluation.fluencyBand,
                             note: evaluation.criterionNotes?.fluency
                           },
                           {
                             title: 'Lexical Resource',
-                            band: evaluation.lexicalBand,
+                            band:
+                              aggregation?.status === 'complete'
+                                ? aggregation.criteria.lexical
+                                : evaluation.lexicalBand,
                             note: evaluation.criterionNotes?.lexical
                           },
                           {
                             title: 'Grammatical Range and Accuracy',
-                            band: evaluation.grammarBand,
+                            band:
+                              aggregation?.status === 'complete'
+                                ? aggregation.criteria.grammar
+                                : evaluation.grammarBand,
                             note: evaluation.criterionNotes?.grammar
                           },
                           {
                             title: 'Pronunciation',
-                            band: evaluation.pronunciationBand,
+                            band:
+                              aggregation?.status === 'complete'
+                                ? aggregation.criteria.pronunciation
+                                : evaluation.pronunciationBand,
                             note: evaluation.criterionNotes?.pronunciation
                           }
                         ].map((c) => (
@@ -2780,12 +3045,19 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                           }
                         });
                         return (
+                          <>
+                          <p className="text-[11px] leading-relaxed opacity-80">
+                            Local transcript metrics in the breakdown below are a{' '}
+                            {LOCAL_HEURISTIC_ESTIMATE_LABEL.toLowerCase()}. Criterion bands
+                            above come from recorded-audio assessment of each part.
+                          </p>
                           <SpeakingResultsBreakdown
                             allowRetake={false}
                             title="Speech-to-Text Transcript (may contain recognition errors) & Sample Comparison"
-                            subtitle="Diagnostic breakdown across Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, and Pronunciation."
+                            subtitle={`Diagnostic breakdown across Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, and Pronunciation. Local metrics: ${LOCAL_HEURISTIC_ESTIMATE_LABEL}.`}
                             results={enriched}
                           />
+                          </>
                         );
                       })()}
 
@@ -2799,15 +3071,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                       >
                         <div className="font-bold flex items-center gap-1.5 uppercase">
                           <Sparkles className="w-4 h-4 text-[#134E41]" />
-                          {evaluation.assessmentStatus === 'evaluated' &&
-                          typeof evaluation.overallBand === 'number' ? (
-                            <span>Part 2 Diagnostic Band (not overall): {evaluation.overallBand.toFixed(1)}</span>
-                          ) : typeof evaluation.partialThreeCriterionIndex === 'number' ? (
-                            <span>
-                              3-Criterion Transcript Index:{' '}
-                              {evaluation.partialThreeCriterionIndex.toFixed(1)} (Overall Band
-                              Unassessed)
-                            </span>
+                          {aggregation ? (
+                            <span>{aggregation.label}</span>
                           ) : (
                             <span>Overall Speaking Band: Unassessed</span>
                           )}
@@ -2888,7 +3153,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
               )}
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                {shouldPersistCDIELTSSpeakingToFirestore(evaluation) && (
+                {aggregation?.status === 'complete' && typeof aggregation.overallBand === 'number' && (
                   <button
                     type="button"
                     onClick={() => setShowTRFModal(true)}
@@ -3156,7 +3421,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       )}
 
       {/* Practice Speaking Summary Modal — ONLY for complete 4-criterion Speaking evaluations */}
-      {evaluation && shouldPersistCDIELTSSpeakingToFirestore(evaluation) && (
+      {evaluation && aggregation?.status === 'complete' && typeof aggregation.overallBand === 'number' && (
         <SprintTRFModal
           isOpen={showTRFModal}
           onClose={() => setShowTRFModal(false)}
@@ -3174,7 +3439,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             listeningBand: null,
             readingBand: null,
             writingBand: null,
-            speakingBand: evaluation.overallBand,
+            speakingBand: aggregation?.overallBand ?? null,
             overallBand: null,
             testType: 'Academic'
           }}

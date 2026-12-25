@@ -62,6 +62,7 @@ import { createAuthRouter } from './src/server/routes/authRoutes.ts';
 import { createFirebaseAuthProxy } from './src/server/firebaseAuthProxy.ts';
 import { verifySignedSessionToken } from './src/server/sessionToken.ts';
 import { createPushRouter, startReminderScheduler } from './src/server/routes/pushRoutes.ts';
+import { createExamSessionRouter } from './src/server/routes/examSessionRoutes.ts';
 import { createBillingRouter } from './src/server/routes/billingRoutes.ts';
 import { createDidRouter } from './src/server/routes/didRoutes.ts';
 import { createAnalyticsRouter, createAnalyticsStateStore } from './src/server/routes/analyticsRoutes.ts';
@@ -5877,6 +5878,7 @@ app.use(
 );
 
 app.use('/api/push', createPushRouter({ extractAuthUser }));
+app.use('/api', createExamSessionRouter({ extractAuthUser }));
 startReminderScheduler();
 
 app.use(

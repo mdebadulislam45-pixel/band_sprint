@@ -23,6 +23,14 @@ export interface PracticePaperSection {
   accent?: 'en-GB' | 'en-AU' | 'en-CA';
   contentText: string;
   questions: PracticePaperQuestion[];
+  /** Every source scenario/passage stitched into this section, in order. */
+  sourceTitles: string[];
+  /**
+   * True when this section stitches questions from more than one unrelated
+   * source to reach its question target. Such a section is a set of mixed
+   * drills, NOT one coherent recording/passage, and is labelled that way.
+   */
+  isMixedDrill: boolean;
 }
 
 export interface PracticePaperItem {
@@ -37,10 +45,17 @@ export interface PracticePaperItem {
   bandModule: ByobModule;
   sections: PracticePaperSection[];
   totalQuestions: number;
+  /**
+   * 'coherent' = every section comes from a single source scenario/passage.
+   * 'mixed_drills' = at least one section stitches unrelated sources to reach
+   * its question target; the set must not be presented as one coherent paper.
+   */
+  composition: 'coherent' | 'mixed_drills';
+  compositionNotice: string;
 }
 
 export const PRACTICE_10_21_NOTICE =
-  'BandSprint Practice Library (Academic & General Training). Original IELTS-style practice sets written for BandSprint — not Cambridge IELTS volumes, not affiliated with or reproduced from official IELTS test partners. Sets reuse a shared question bank, so the number of distinct questions is shown and a set never repeats a question to reach a headline total.';
+  'BandSprint Practice Library (Academic & General Training). Original IELTS-style practice sets written for BandSprint — not Cambridge IELTS volumes, not affiliated with or reproduced from official IELTS test partners. Sets reuse a shared question bank, so the number of distinct questions is shown and a set never repeats a question to reach a headline total. Full-length sets are mixed drills: each part stitches several short unrelated recordings/passages together to reach its question target, so they are not one coherent paper and are labelled as mixed drills.';
 
 export const PRACTICE_VOLUME_LIST: number[] = Array.from({ length: 12 }, (_, i) => 21 - i); // 21..10
 
@@ -1338,12 +1353,14 @@ export function buildPracticePaper(
       const primary = SCENARIO_BANK[primaryIdx];
       const collectedQs: PracticePaperQuestion[] = [];
       const scriptChunks: string[] = [primary.listeningScript];
+      const sourceTitles: string[] = [primary.listeningTitle];
 
       let blockOffset = 0;
       while (collectedQs.length < targetQs && blockOffset < SCENARIO_BANK.length) {
         const src = SCENARIO_BANK[(primaryIdx + blockOffset) % SCENARIO_BANK.length];
         if (blockOffset > 0) {
           scriptChunks.push(`\n— Follow-up Recording: ${src.listeningTitle} —\n${src.listeningScript}`);
+          sourceTitles.push(src.listeningTitle);
         }
         for (const q of src.listeningQs) {
           if (collectedQs.length >= targetQs) break;
@@ -1366,25 +1383,34 @@ export function buildPracticePaper(
         blockOffset += 1;
       }
 
+      const isMixedDrill = sourceTitles.length > 1;
       sections.push({
         sectionNumber: sectionNum,
-        title: `Part ${sectionNum}: ${primary.listeningTitle}`,
-        subtitle: `Audio Accent: ${primary.listeningAccent} · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
+        title: isMixedDrill
+          ? `Part ${sectionNum}: Mixed drills — ${sourceTitles.length} unrelated recordings (not one coherent Part)`
+          : `Part ${sectionNum}: ${primary.listeningTitle}`,
+        subtitle: isMixedDrill
+          ? `Mixed drills stitched from: ${sourceTitles.join(' + ')} · ${collectedQs.length} distinct Qs`
+          : `Audio Accent: ${primary.listeningAccent} · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
         accent: primary.listeningAccent,
         contentText: scriptChunks.join('\n'),
         questions: collectedQs,
+        sourceTitles,
+        isMixedDrill,
       });
     } else if (edition === 'General Training') {
       const gtPrimaryIdx = (safeVol - 10 + (testNumber - 1) * 2 + s) % GT_READING_BANK.length;
       const gtPrimary = GT_READING_BANK[gtPrimaryIdx];
       const collectedQs: PracticePaperQuestion[] = [];
       const passageChunks: string[] = [gtPrimary.passage];
+      const sourceTitles: string[] = [gtPrimary.title];
 
       let blockOffset = 0;
       while (collectedQs.length < targetQs && blockOffset < GT_READING_BANK.length) {
         const src = GT_READING_BANK[(gtPrimaryIdx + blockOffset) % GT_READING_BANK.length];
         if (blockOffset > 0) {
           passageChunks.push(`\n\n[${src.title}]\n${src.passage}`);
+          sourceTitles.push(src.title);
         }
         for (const q of src.qs) {
           if (collectedQs.length >= targetQs) break;
@@ -1407,24 +1433,33 @@ export function buildPracticePaper(
         blockOffset += 1;
       }
 
+      const isMixedDrill = sourceTitles.length > 1;
       sections.push({
         sectionNumber: sectionNum,
-        title: `Section ${sectionNum}: ${gtPrimary.title}`,
-        subtitle: `General Training · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
+        title: isMixedDrill
+          ? `Section ${sectionNum}: Mixed drills — ${sourceTitles.length} unrelated texts (not one coherent Section)`
+          : `Section ${sectionNum}: ${gtPrimary.title}`,
+        subtitle: isMixedDrill
+          ? `Mixed drills stitched from: ${sourceTitles.join(' + ')} · ${collectedQs.length} distinct Qs`
+          : `General Training · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
         contentText: passageChunks.join(''),
         questions: collectedQs,
+        sourceTitles,
+        isMixedDrill,
       });
     } else {
       const primaryIdx = (volOffset + (testNumber - 1) * 3 + s) % SCENARIO_BANK.length;
       const primary = SCENARIO_BANK[primaryIdx];
       const collectedQs: PracticePaperQuestion[] = [];
       const passageChunks: string[] = [primary.readingPassage];
+      const sourceTitles: string[] = [primary.readingTitle];
 
       let blockOffset = 0;
       while (collectedQs.length < targetQs && blockOffset < SCENARIO_BANK.length) {
         const src = SCENARIO_BANK[(primaryIdx + blockOffset) % SCENARIO_BANK.length];
         if (blockOffset > 0) {
           passageChunks.push(`\n\n[${src.readingTitle}]\n${src.readingPassage}`);
+          sourceTitles.push(src.readingTitle);
         }
         for (const q of src.readingQs) {
           if (collectedQs.length >= targetQs) break;
@@ -1447,28 +1482,42 @@ export function buildPracticePaper(
         blockOffset += 1;
       }
 
+      const isMixedDrill = sourceTitles.length > 1;
       sections.push({
         sectionNumber: sectionNum,
-        title: `Passage ${sectionNum}: ${primary.readingTitle}`,
-        subtitle: `Academic Track · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
+        title: isMixedDrill
+          ? `Passage ${sectionNum}: Mixed drills — ${sourceTitles.length} unrelated passages (not one coherent Passage)`
+          : `Passage ${sectionNum}: ${primary.readingTitle}`,
+        subtitle: isMixedDrill
+          ? `Mixed drills stitched from: ${sourceTitles.join(' + ')} · ${collectedQs.length} distinct Qs`
+          : `Academic Track · BandSprint practice set ${safeVol}-${testNumber} · ${collectedQs.length} distinct Qs`,
         contentText: passageChunks.join(''),
         questions: collectedQs,
+        sourceTitles,
+        isMixedDrill,
       });
     }
   }
 
+  const isMixed = sections.some((sec) => sec.isMixedDrill);
   return {
     id: `paper_${safeVol}_${edition === 'Academic' ? 'ac' : 'gt'}_t${testNumber}_${fullLength ? 'full_' : ''}${skill}`,
     volume: safeVol,
     edition,
     testNumber,
     skill,
-    title: `BandSprint Practice Set ${safeVol}-${testNumber} · ${edition} (original practice, not a Cambridge paper)`,
+    title: isMixed
+      ? `BandSprint Practice Set ${safeVol}-${testNumber} · ${edition} · Mixed drills, not a single coherent paper (original practice, not a Cambridge paper)`
+      : `BandSprint Practice Set ${safeVol}-${testNumber} · ${edition} (original practice, not a Cambridge paper)`,
     difficultyBand,
     recommendedMinutes: skill === 'listening' ? 30 : 60,
     bandModule,
     sections,
     totalQuestions: qCounter - 1,
+    composition: isMixed ? 'mixed_drills' : 'coherent',
+    compositionNotice: isMixed
+      ? 'Mixed drills: parts of this set stitch several short unrelated recordings/passages together to reach the question total. Treat it as question-type practice, not as one coherent exam paper; band estimates from it are indicative only.'
+      : 'Coherent set: each part comes from a single recording/passage.',
   };
 }
 

@@ -19,6 +19,22 @@ import type {
 } from '../types/mockExam';
 export type { QuestionItem, ListeningSectionDetail, MockExamSet, SpeakingTopicSet };
 
+// Original content expansion (2026): Reading YNNG / matching-information /
+// 4-option MCQ set, Listening map-labelling + form-completion section, and
+// Writing Task 1 process/map/mixed-chart prompts with data tables. Registry
+// export only — NOT part of MOCK_EXAM_SETS (those are full papers; this is
+// a 13-question Reading set + 10-question Listening section + 3 prompts, and
+// must not be presented as a full mock). See contentExpansion2026.ts.
+export {
+  READING_EXPANSION_SET,
+  LISTENING_EXPANSION_SECTION,
+  WRITING_TASK1_EXPANSION_PROMPTS,
+  CONTENT_EXPANSION_COUNTS,
+  expansionReadingToQuestionItems,
+  expansionListeningToQuestionItems,
+  expansionListeningSectionDetail,
+} from './contentExpansion2026';
+
 /**
  * Fallback helper to construct Listening Sections 1-4 for a set that ships
  * with only a Section 1 script. Sections 2-4 are honestly marked unavailable
