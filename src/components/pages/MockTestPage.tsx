@@ -37,6 +37,10 @@ import { SmartTestLibrarySelector } from '../practice/SmartTestLibrarySelector';
 import type { PaperEdition, PaperSkill } from '../../data/practicePapers10to21';
 import { loadLastPaperSelection } from '../../utils/smartTestProgress';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
+import { TestPaperLibrary } from '../practice/TestPaperLibrary';
+import { LIBRARY_SKILLS, resumeTargetFromSession } from '../../lib/testPaperLibrary';
+import { CD_EXAM_SESSION_STORAGE_BASE_KEY } from '../../lib/cdExamSession';
+import { getUserScopedKey } from '../../utils/userStorage';
 
 import {
   VerifiedQuestionSet,
@@ -504,6 +508,44 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Test Paper Library — select the exact paper for CD exam / Practice */}
+      <TestPaperLibrary
+        history={history}
+        selectedSetId={selectedSetId}
+        defaultTrack="Academic"
+        resume={(() => {
+          try {
+            return resumeTargetFromSession(
+              localStorage.getItem(getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY))
+            );
+          } catch { return null; }
+        })()}
+        onSelectPaper={handleSelectPaper}
+        onStartExam={(mode, setId) => {
+          soundManager.playSuccess();
+          startExamSession(mode, setId);
+        }}
+        onStartPractice={(skill, setId) => {
+          handleSelectPaper(setId);
+          const path = LIBRARY_SKILLS.find((s) => s.id === skill)?.practicePath;
+          if (path) onNavigate(path);
+        }}
+        onResume={() => {
+          let target = null;
+          try {
+            target = resumeTargetFromSession(
+              localStorage.getItem(getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY))
+            );
+          } catch {}
+          if (target) {
+            startExamSession(
+              target.standaloneSkill ? target.stage : 'full_mock',
+              target.setId || selectedSetId
+            );
+          }
+        }}
+      />
 
       {/* Clean 5-Mode Practice Workspace Switcher */}
       <div

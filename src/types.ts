@@ -152,6 +152,8 @@ export interface ExamHistoryRecord {
   writingTasksCompleted?: number;
   /** IELTS format this attempt was taken in (stamped at record time). */
   format?: 'Academic' | 'General Training';
+  /** Test paper (mock set) this attempt used; absent on older records. */
+  setId?: string;
   /** Actual measured elapsed seconds, when the flow timed the attempt. */
   elapsedSeconds?: number;
 }

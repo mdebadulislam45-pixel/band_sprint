@@ -2028,6 +2028,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       ),
       examType,
       completedSkills,
+      setId: currentSet?.id,
+      format: currentSet?.format === 'General Training' ? 'General Training' : 'Academic',
       incompleteSkills: overall ? overall.unassessedSkills : unassessedNow
     });
     // A submitted attempt must not resurrect (and re-record) on refresh.
