@@ -1527,7 +1527,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                   </div>
                 </div>
 
-                {/* Practice Question Per-Criterion Breakdown + Word-for-Word Transcript & Sample Comparison */}
+                {/* Practice Question Per-Criterion Breakdown + Speech-to-Text Transcript (may contain recognition errors) & Sample Comparison */}
                 {currentAttempt && (currentAttempt.feedback || currentAttempt.wordCount > 0 || currentAttempt.audioBytes > 0) && (() => {
                   const rec = buildSpeakingAnswerRecord({
                     questionId: currentQuestionInfo.key,

@@ -479,20 +479,12 @@ export function buildEnrichedSpeakingResults(params: {
   const totalWords = turns.reduce((acc, t) => acc + (t.record.wordCount || 0), 0);
   const hasAnySpeech = totalWords >= 5;
 
-  const hasRecordedAudio = turns.some(
-    (t) =>
-      (typeof t.audioBytes === 'number' && t.audioBytes > 0) ||
-      Boolean(t.record.acousticMetrics?.isMeasured) ||
-      (typeof t.record.clarityScore === 'number' && t.record.clarityScore > 0)
-  );
+  const hasRecordedAudio = turns.some((t) => typeof t.audioBytes === 'number' && t.audioBytes >= 1024);
 
   // Extract per-turn mark-loss moments and pair every question with its Band 8 sample answer
   const globalGrammarErrors = aiOverride?.grammaticalErrors || [];
   const turnReviews: SpeakingTurnReviewItem[] = turns.map((t) => {
-    const hasTurnAudio =
-      (typeof t.audioBytes === 'number' && t.audioBytes > 0) ||
-      Boolean(t.record.acousticMetrics?.isMeasured) ||
-      (typeof t.record.clarityScore === 'number' && t.record.clarityScore > 0);
+    const hasTurnAudio = typeof t.audioBytes === 'number' && t.audioBytes >= 1024;
     const moments = extractTurnMarkLossMoments(t, hasTurnAudio && hasAnySpeech, globalGrammarErrors);
     const fallbackSample = getSampleAnswerForPrompt(
       t.record.questionText,

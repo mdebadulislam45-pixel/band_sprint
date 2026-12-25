@@ -2034,7 +2034,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="flex items-center gap-2 shrink-0 relative">
               {activeSkill === 'listening' && (
                 <div
-                  className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded border ${
                     colorScheme === 'standard'
                       ? 'border-[#CBD5E1] bg-[#F8FAFC]'
                       : 'border-white/25 bg-black/20'
@@ -2555,7 +2555,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             </button>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2 text-[11px] font-bold shrink-0">
+          <div className="flex items-center gap-2 text-[11px] font-bold shrink-0">
             <span className="opacity-75 tabular-nums">Saved {lastAutoSavedTime}</span>
             {activeSkill === 'listening' && (
               <button
@@ -3390,7 +3390,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
             {/* Palette legend (authentic CD tile meanings) */}
             {activeSkill !== 'writing' && (
-              <div className="hidden lg:flex items-center gap-3 text-[11px] shrink-0" aria-label="Question palette legend">
+              <div className="flex items-center gap-3 text-[11px] shrink-0" aria-label="Question palette legend">
                 <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-[3px] bg-[#1E293B] inline-block" aria-hidden /> Answered</span>
                 <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-[3px] bg-white border border-[#94A3B8] inline-block" aria-hidden /> Unanswered</span>
                 <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-full border-2 border-[#D97706] bg-amber-50 inline-block" aria-hidden /> Flagged</span>

@@ -353,7 +353,8 @@ async function runScoringAndReviewIntegrityTests() {
   assert.equal(calculateOfficialListeningBand(40), 9.0, 'Listening 40 -> Band 9.0');
 
   assert.equal(calculateOfficialAcademicReadingBand(0), 0.0, 'Acad Reading 0 -> Band 0.0');
-  assert.equal(calculateOfficialAcademicReadingBand(1), 2.0, 'Acad Reading 1 -> Band 2.0');
+  assert.equal(calculateOfficialAcademicReadingBand(1), 1.0, 'Acad Reading 1 -> Band 1.0');
+  assert.equal(calculateOfficialAcademicReadingBand(16), 5.0, 'Acad Reading 16 -> Band 5.0 canonical');
   assert.equal(calculateOfficialAcademicReadingBand(15), 5.0, 'Acad Reading 15 -> Band 5.0');
   assert.equal(calculateOfficialAcademicReadingBand(23), 6.0, 'Acad Reading 23 -> Band 6.0');
   assert.equal(calculateOfficialAcademicReadingBand(30), 7.0, 'Acad Reading 30 -> Band 7.0');

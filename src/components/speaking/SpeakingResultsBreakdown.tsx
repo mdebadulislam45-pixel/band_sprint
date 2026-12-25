@@ -250,11 +250,11 @@ export const SpeakingResultsBreakdown: React.FC<SpeakingResultsBreakdownProps> =
         )}
       </div>
 
-      {/* 3. Turn-by-Turn Word-for-Word Transcript & Sample Answer Comparison */}
+      {/* 3. Turn-by-Turn Speech-to-Text Transcript (may contain recognition errors) & Sample Answer Comparison */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
-            Word-for-Word Transcript &amp; Sample Answer Comparison ({results.turnReviews.length}{' '}
+            Speech-to-Text Transcript (may contain recognition errors) &amp; Sample Answer Comparison ({results.turnReviews.length}{' '}
             {results.turnReviews.length === 1 ? 'Response' : 'Responses'})
           </h3>
         </div>
@@ -312,7 +312,7 @@ export const SpeakingResultsBreakdown: React.FC<SpeakingResultsBreakdownProps> =
                   <div className="flex items-center justify-between gap-2 text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
                     <span className="flex items-center gap-1.5">
                       <Quote className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
-                      <span>Word-for-Word Transcript (What You Said)</span>
+                      <span>Speech-to-Text Transcript (may contain recognition errors) (What You Said)</span>
                     </span>
                     {!turn.hasRecordedAudio && (
                       <span className="text-amber-700 dark:text-amber-300">No Audio Recorded</span>

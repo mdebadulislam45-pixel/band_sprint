@@ -1359,14 +1359,15 @@ export function calculateOfficialAcademicReadingBand(correctCount: number, total
   if (scaledRaw >= 30) return 7.0;
   if (scaledRaw >= 27) return 6.5;
   if (scaledRaw >= 23) return 6.0;
-  if (scaledRaw >= 16) return 5.5;
-  if (scaledRaw >= 13) return 5.0;
-  if (scaledRaw >= 10) return 4.5;
-  if (scaledRaw >= 8) return 4.0;
-  if (scaledRaw >= 6) return 3.5;
-  if (scaledRaw >= 4) return 3.0;
-  if (scaledRaw >= 2) return 2.5;
-  if (scaledRaw >= 1) return 2.0;
+  if (scaledRaw >= 19) return 5.5;
+  if (scaledRaw >= 15) return 5.0;
+  if (scaledRaw >= 13) return 4.5;
+  if (scaledRaw >= 10) return 4.0;
+  if (scaledRaw >= 8) return 3.5;
+  if (scaledRaw >= 6) return 3.0;
+  if (scaledRaw >= 4) return 2.5;
+  if (scaledRaw >= 2) return 2.0;
+  if (scaledRaw >= 1) return 1.0;
   return 0.0;
 }
 

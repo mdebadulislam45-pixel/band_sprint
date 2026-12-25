@@ -427,7 +427,13 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
   });
 
   const accuracyPercent = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
-  const { band: objectiveBand, cefr } = calculateEstimatedPracticeBand(correctCount, totalQuestions);
+  // Per-skill bands averaged (never scale 80 L+R questions to /40).
+  const skillBands = (['listening','reading'] as const).map((sk) => {
+    const qs = questions.filter((q:any)=>q.section===sk);
+    return qs.length ? calculateEstimatedPracticeBand(qs.filter(checkQuestionCorrect).length, qs.length).band : null;
+  }).filter((b): b is number => b !== null);
+  const objectiveBand = skillBands.length ? Math.round((skillBands.reduce((a,b)=>a+b,0)/skillBands.length)*2)/2 : null;
+  const { cefr } = calculateEstimatedPracticeBand(correctCount, totalQuestions);
   const estimatedBand =
     results.overallBand && results.overallBand > 0
       ? roundIELTSBand(results.overallBand)
@@ -624,7 +630,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
               </div>
               <div>
                 <span className="text-slate-500 block">Practice Reference:</span>
-                <span className="font-bold text-blue-400">IS-894021-{testSetId}</span>
+                <span className="font-bold text-blue-400">{testSetId}</span>
               </div>
               <div>
                 <span className="text-slate-500 block">Time Taken:</span>
@@ -664,19 +670,19 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
           <div className="p-3.5 rounded-2xl bg-slate-950/50 border border-slate-800">
             <span className="text-[10px] font-mono text-slate-400 uppercase block mb-1">Writing Band (Weighted)</span>
             <span className="text-xl font-black text-amber-300 font-mono">
-              Band {(writingEval.overallWritingBand || results.writingBand || 0).toFixed(1)}
+              {(writingEval.overallWritingBand || results.writingBand) ? `Band ${(writingEval.overallWritingBand || results.writingBand)!.toFixed(1)}` : 'Unassessed'}
             </span>
           </div>
           <div className="p-3.5 rounded-2xl bg-slate-950/50 border border-slate-800">
             <span className="text-[10px] font-mono text-slate-400 uppercase block mb-1">Speaking Profile</span>
             <span className="text-xl font-black text-emerald-400 font-mono">
-              Band {writingEval.speakingAudit.overallSpeakingBand.toFixed(1)}
+              {writingEval.speakingAudit.isAssessed ? `Band ${writingEval.speakingAudit.overallSpeakingBand.toFixed(1)}` : 'Unassessed'}
             </span>
           </div>
         </div>
       </div>
 
-      {/* SECTION 1B: CRITERION-BASED AI EVALUATION ENGINE & SIDE-BY-SIDE EXAMINER AUDIT */}
+      {/* SECTION 1B: CRITERION-BASED STRUCTURAL ESTIMATE (not AI examiner) & SIDE-BY-SIDE EXAMINER AUDIT */}
       <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="space-y-1">

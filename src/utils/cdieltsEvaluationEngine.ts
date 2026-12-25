@@ -691,13 +691,13 @@ export function evaluateCDIELTSWritingSuite(
     weightedCC = task2Audit.criteria[1].band;
     weightedLR = task2Audit.criteria[2].band;
     weightedGRA = task2Audit.criteria[3].band;
-    overallWritingBand = task2Audit.finalBand;
+    overallWritingBand = 0; // single task: no overall Writing band
   } else if (hasT1) {
     weightedTA = task1Audit.criteria[0].band;
     weightedCC = task1Audit.criteria[1].band;
     weightedLR = task1Audit.criteria[2].band;
     weightedGRA = task1Audit.criteria[3].band;
-    overallWritingBand = task1Audit.finalBand;
+    overallWritingBand = 0; // single task: no overall Writing band
   }
 
   // Speaking cannot be fabricated from Writing submissions.

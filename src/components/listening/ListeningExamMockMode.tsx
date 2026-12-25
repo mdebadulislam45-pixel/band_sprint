@@ -33,6 +33,7 @@ import { getCurrentUser, getUserScopedKey, recordExamAttempt } from '../../utils
 import { remainingSecFromDeadline, resolveExamDeadline } from '../../utils/examIntegrity';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
+import { listeningAudioUrl } from '../../services/listeningAudioClient';
 
 interface ListeningExamMockModeProps {
   onShowToast: (msg: string) => void;
@@ -129,6 +130,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     };
   });
   const [partAudioError, setPartAudioError] = useState<string | null>(null);
+  const retryCountRef = useRef<Record<number, number>>({});
   const [audioProgressState, setAudioProgressState] = useState<{ currentTime: number; duration: number }>({
     currentTime: 0,
     duration: 0
@@ -411,6 +413,10 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const handleSinglePlayPart = () => {
     const currentStatus = partAudioStatus[activePart];
     if (currentStatus !== 'ready') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setPartAudioError('You are offline. Exam audio needs a connection or a downloaded offline pack — the clock is running, reconnect to play.');
+      return;
+    }
 
     const token = ++playbackTokenRef.current;
     setPartAudioError(null);
@@ -437,10 +443,12 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
           if (playbackTokenRef.current !== token) return;
           const msg = err instanceof Error ? err.message : 'Could not play your attached audio file.';
           setPartAudioError(msg);
+          retryCountRef.current[activePart] = (retryCountRef.current[activePart] || 0) + 1;
           setPartAudioStatus((prev) => ({
             ...prev,
-            [activePart]: prev[activePart] === 'played' ? 'played' : 'ready'
+            [activePart]: prev[activePart] === 'played' || retryCountRef.current[activePart] > 2 ? 'played' : 'ready'
           }));
+          if (retryCountRef.current[activePart] > 2) setPartAudioError('Audio failed after 2 retries. This part is now locked, as in the real exam.');
         }
       });
       return;
@@ -454,6 +462,9 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
     setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'playing' }));
 
+    // Pre-generated mastered section MP3 first; live dialogue only as fallback.
+    let fellBack = false;
+    const playLiveDialogue = () => { if (fellBack) return; fellBack = true;
     void audioService.playDialogueSequentially(lines, {
       examId: activeSet.id,
       recordingId: `${activeSet.id}-part-${activePart}-mock`,
@@ -476,11 +487,23 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
         const msg = err instanceof Error ? err.message : 'Audio playback error occurred.';
         setPartAudioError(msg);
         // Reset only back to ready if playback failed before completing so the candidate isn't stuck with zero audio
+        retryCountRef.current[activePart] = (retryCountRef.current[activePart] || 0) + 1;
         setPartAudioStatus((prev) => ({
           ...prev,
-          [activePart]: prev[activePart] === 'played' ? 'played' : 'ready'
+          [activePart]: prev[activePart] === 'played' || retryCountRef.current[activePart] > 2 ? 'played' : 'ready'
         }));
+        if (retryCountRef.current[activePart] > 2) setPartAudioError('Audio failed after 2 retries. This part is now locked, as in the real exam.');
       }
+    });
+    };
+    void audioService.playAuthorizedAudioUrl(listeningAudioUrl(activeSet.id, activePart), {
+      onEnd: () => {
+        if (playbackTokenRef.current !== token) return;
+        setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
+        if (activePart === 4) { setIsFinalCheckPhase(true); finalCheckDeadlineRef.current = Date.now() + FINAL_CHECK_SECONDS * 1000; setFinalCheckRemainingSec(FINAL_CHECK_SECONDS); }
+        onShowToast(`Part ${activePart} audio completed.`);
+      },
+      onError: () => { if (playbackTokenRef.current === token) playLiveDialogue(); }
     });
   };
 
@@ -800,7 +823,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
         {/* Right: Volume + Help + Display Options (NO practice aids!) + Finish */}
         <div className="flex items-center gap-2 shrink-0 relative">
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#CBD5E1] bg-[#F8FAFC] text-[#111827]">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#CBD5E1] bg-[#F8FAFC] text-[#111827]">
             <button
               type="button"
               onClick={() => {

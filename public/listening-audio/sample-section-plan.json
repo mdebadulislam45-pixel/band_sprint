@@ -1,0 +1,140 @@
+{
+  "note": "No GEMINI_API_KEY locally: sample is the exact segment/voice/pause plan the server will synthesize on deploy.",
+  "setId": "gt-test-1",
+  "section": 1,
+  "planHash": "863c594d",
+  "speakers": [
+    {
+      "label": "Officer",
+      "speakerId": "speaker_05",
+      "gender": "female"
+    },
+    {
+      "label": "Gordon",
+      "speakerId": "speaker_04",
+      "gender": "male"
+    }
+  ],
+  "segments": [
+    {
+      "kind": "instruction",
+      "speaker": "Narrator",
+      "speakerId": "speaker_17",
+      "gender": "male",
+      "text": "Part 1. Questions 1-10. First, you have some time to look at the questions.",
+      "pauseAfterMs": 5000,
+      "deliveryProfile": "examiner_instruction",
+      "index": 0
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Officer",
+      "speakerId": "speaker_05",
+      "gender": "female",
+      "text": "Good morning, Westbridge Community Library and Lifelong Skills Centre, Brian speaking. How may I direct your enquiry today?",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 1
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Gordon",
+      "speakerId": "speaker_04",
+      "gender": "male",
+      "text": "Good morning, Brian. I am ringing up to enquire about your evening digital literacy classes for mature residents. I recently retired from municipal transport administration, and my family recommended I get more confident with modern computing devices.",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 2
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Officer",
+      "speakerId": "speaker_05",
+      "gender": "female",
+      "text": "That is wonderful to hear, sir! We welcome dozens of adult learners each term into our digital inclusion programs. Let me set up your registration profile on our system. Could I begin with your surname, please?",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 3
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Gordon",
+      "speakerId": "speaker_04",
+      "gender": "male",
+      "text": "Yes, it is MacIntyre. Spelled M-A-C-I-N-T-Y-R-E. First name Gordon.",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 4
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Officer",
+      "speakerId": "speaker_05",
+      "gender": "female",
+      "text": "Thank you, Mr. MacIntyre: that is M-A-C-I-N-T-Y-R-E. And what is your primary contact telephone number?",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 5
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Gordon",
+      "speakerId": "speaker_04",
+      "gender": "male",
+      "text": "You can reach me at 01632 960881... Actually, please hold on! That is our retirement communal residence main switchboard, which often gets busy in the evenings. My personal direct line to my study is 01632 960224.",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 6
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Officer",
+      "speakerId": "speaker_05",
+      "gender": "female",
+      "text": "Splendid, let me note down your personal line: 01632 960224. Now, which evening course module did you wish to register for? On Thursday evenings we offer either the Cybersecurity Basics workshop or the Tablet and Smartphone Basics class.",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 7
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Gordon",
+      "speakerId": "speaker_04",
+      "gender": "male",
+      "text": "My grandchildren recently bought me a touchscreen device for my birthday, so I definitely wish to enrol in the Tablet and Smartphone Basics class, please.",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 8
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Officer",
+      "speakerId": "speaker_05",
+      "gender": "female",
+      "text": "A marvellous course! It covers everything from setting up email accounts and cloud storage to video calling relatives overseas. Our patient volunteer tutors specialize in guiding mature residents through every touchscreen gesture, from basic swiping and tapping to downloading useful community transit schedules and health appointment apps. We keep class sizes small, with no more than ten students per tutor, ensuring everyone receives plenty of individual assistance and hands-on practice. And where on site will the classes be held? When you arrive at the central library on Thursday evening, take the stairs or lift to the second floor. Classes meet in Seminar Room 4, which is situated directly across from the Multimedia Archives.",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 9
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Gordon",
+      "speakerId": "speaker_04",
+      "gender": "male",
+      "text": "Seminar Room 4 on the second floor, directly across from the Multimedia Archives. Got it. Is the room wheelchair accessible? My wife sometimes accompanies me and uses a walking cane on uneven surfaces.",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 10
+    },
+    {
+      "kind": "dialogue",
+      "speaker": "Officer",
+      "speakerId": "speaker_05",
+      "gender": "female",
+      "text": "Yes, absolutely! The library features wide automatic access ramps at the main entrance, two spacious elevators serving all floors, and step-free wide doorways into Seminar Room 4. In addition, large-print course handouts and ergonomic high-visibility tablet styluses are available upon request without extra charge.",
+      "pauseAfterMs": 380,
+      "deliveryProfile": "listening_dialogue",
+      "index": 11
+    }
+  ]
+}

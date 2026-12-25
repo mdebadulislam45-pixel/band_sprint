@@ -2750,7 +2750,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                           </div>
                         )}
 
-                      {/* Word-for-Word Transcript, Exact Mark-Loss Moments & Sample Answer to Compare */}
+                      {/* Speech-to-Text Transcript (may contain recognition errors), Exact Mark-Loss Moments & Sample Answer to Compare */}
                       {(() => {
                         const turnRecord = buildSpeakingAnswerRecord({
                           questionId: `cd_p2_${activeSet.id}`,
@@ -2782,7 +2782,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         return (
                           <SpeakingResultsBreakdown
                             allowRetake={false}
-                            title="Word-for-Word Transcript & Sample Comparison"
+                            title="Speech-to-Text Transcript (may contain recognition errors) & Sample Comparison"
                             subtitle="Diagnostic breakdown across Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, and Pronunciation."
                             results={enriched}
                           />
@@ -2801,7 +2801,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                           <Sparkles className="w-4 h-4 text-[#134E41]" />
                           {evaluation.assessmentStatus === 'evaluated' &&
                           typeof evaluation.overallBand === 'number' ? (
-                            <span>Overall Speaking Band: {evaluation.overallBand.toFixed(1)}</span>
+                            <span>Part 2 Diagnostic Band (not overall): {evaluation.overallBand.toFixed(1)}</span>
                           ) : typeof evaluation.partialThreeCriterionIndex === 'number' ? (
                             <span>
                               3-Criterion Transcript Index:{' '}

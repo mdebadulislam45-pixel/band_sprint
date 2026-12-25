@@ -973,7 +973,7 @@ export function mapDeepWritingResponseToDiagnostic(params: {
     evaluationSource:
       typeof data?.evaluationSource === 'string' && data.evaluationSource.trim()
         ? data.evaluationSource
-        : 'gemini-deep-examiner',
+        : 'ai-writing-evaluator',
     error: undefined,
     canRetry: false,
     wordCount:
@@ -1046,8 +1046,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   // the strict exam room: practice labs are reached by exiting the exam.
 }) => {
   const activeUser = getCurrentUser();
-  const candidateName = activeUser?.name || 'Ebadul Islam';
-  const candidateId = activeUser?.id ? activeUser.id.slice(-6).toUpperCase() : '894021';
+  const candidateName = activeUser?.name || 'Candidate';
+  const candidateId = activeUser?.id ? activeUser.id.slice(-6).toUpperCase() : '—';
   const targetBand = activeUser?.progress?.targetBand || 7.5;
 
   // Load persisted draft from localStorage ('cdielts_writing_draft' + Practice drafts)
@@ -1846,7 +1846,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     }
     saveDraftToStorage();
     setShowSubmitConfirmModal(false);
-    setIsTimerRunning(false);
+    /* timer keeps running during evaluation: strict CD clock */
     setGeminiEvalError(null);
 
     const precheck = buildWritingStructuralPrecheck(textToEvaluate, taskToScore, targetBand, currentSet);

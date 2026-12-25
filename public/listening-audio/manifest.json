@@ -1,0 +1,498 @@
+{
+  "version": "listening-audio-v1",
+  "generatedAt": "2026-12-25T05:21:44.607Z",
+  "providerOrder": [
+    "gemini-2.5-flash-preview-tts (distinct voice per speaker)",
+    "gemini-2.5-pro-preview-tts",
+    "Edge neural locale voice (labelled fallback)"
+  ],
+  "loudness": {
+    "integratedLufs": -16,
+    "truePeakDb": -1.5,
+    "loudnessRange": 11
+  },
+  "totals": {
+    "sets": 5,
+    "sections": 20,
+    "segments": 287,
+    "speakers": 35,
+    "estimatedMinutes": 130
+  },
+  "sections": [
+    {
+      "setId": "gt-test-1",
+      "setTitle": "General Training Practice Mock 1 · Complete GT Test",
+      "section": 1,
+      "title": "Section 1: Digital Literacy Night Courses",
+      "questionRange": "1-10",
+      "speakers": [
+        {
+          "label": "Officer",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        },
+        {
+          "label": "Gordon",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 4045,
+      "estimatedSeconds": 328,
+      "planHash": "863c594d",
+      "audioUrl": "/api/listening-audio/gt-test-1/1.mp3?v=863c594d",
+      "segmentCount": 27,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "gt-test-1",
+      "setTitle": "General Training Practice Mock 1 · Complete GT Test",
+      "section": 2,
+      "title": "Section 2: Oakwood Municipal Civic Hub & Makerspace Orientation",
+      "questionRange": "11-20",
+      "speakers": [
+        {
+          "label": "Clara",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 4568,
+      "estimatedSeconds": 356,
+      "planHash": "55831308",
+      "audioUrl": "/api/listening-audio/gt-test-1/2.mp3?v=55831308",
+      "segmentCount": 6,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "gt-test-1",
+      "setTitle": "General Training Practice Mock 1 · Complete GT Test",
+      "section": 3,
+      "title": "Section 3: Culinary Apprenticeship Review",
+      "questionRange": "21-30",
+      "speakers": [
+        {
+          "label": "Chef Marcus",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        },
+        {
+          "label": "David",
+          "speakerId": "speaker_01",
+          "gender": "male"
+        },
+        {
+          "label": "Gemma",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 4758,
+      "estimatedSeconds": 374,
+      "planHash": "05a11f17",
+      "audioUrl": "/api/listening-audio/gt-test-1/3.mp3?v=05a11f17",
+      "segmentCount": 20,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "gt-test-1",
+      "setTitle": "General Training Practice Mock 1 · Complete GT Test",
+      "section": 4,
+      "title": "Section 4: Warehouse Automation & Logistics Lecture",
+      "questionRange": "31-40",
+      "speakers": [
+        {
+          "label": "Dr. Sterling",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 5076,
+      "estimatedSeconds": 385,
+      "planHash": "d9cdadd3",
+      "audioUrl": "/api/listening-audio/gt-test-1/4.mp3?v=d9cdadd3",
+      "segmentCount": 3,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-16",
+      "setTitle": "Academic Practice Set 16 · Complete Examination",
+      "section": 1,
+      "title": "Section 1: Municipal Autonomous Depot",
+      "questionRange": "1-10",
+      "speakers": [
+        {
+          "label": "Planner",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        },
+        {
+          "label": "Callum",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 5554,
+      "estimatedSeconds": 432,
+      "planHash": "f2853b6b",
+      "audioUrl": "/api/listening-audio/practice-16/1.mp3?v=f2853b6b",
+      "segmentCount": 29,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-16",
+      "setTitle": "Academic Practice Set 16 · Complete Examination",
+      "section": 2,
+      "title": "Section 2: Community Sports Centre Tour",
+      "questionRange": "11-20",
+      "speakers": [
+        {
+          "label": "Sarah",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 5004,
+      "estimatedSeconds": 386,
+      "planHash": "1d422b8d",
+      "audioUrl": "/api/listening-audio/practice-16/2.mp3?v=1d422b8d",
+      "segmentCount": 6,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-16",
+      "setTitle": "Academic Practice Set 16 · Complete Examination",
+      "section": 3,
+      "title": "Section 3: Sustainable Urban Drainage Seminar",
+      "questionRange": "21-30",
+      "speakers": [
+        {
+          "label": "Dr. Langdon",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        },
+        {
+          "label": "Chloe",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        },
+        {
+          "label": "Ethan",
+          "speakerId": "speaker_02",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 4849,
+      "estimatedSeconds": 379,
+      "planHash": "da45c670",
+      "audioUrl": "/api/listening-audio/practice-16/3.mp3?v=da45c670",
+      "segmentCount": 16,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-16",
+      "setTitle": "Academic Practice Set 16 · Complete Examination",
+      "section": 4,
+      "title": "Section 4: Vertical Urban Farming Lecture",
+      "questionRange": "31-40",
+      "speakers": [
+        {
+          "label": "Professor Pendelton",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 5123,
+      "estimatedSeconds": 389,
+      "planHash": "3765e811",
+      "audioUrl": "/api/listening-audio/practice-16/4.mp3?v=3765e811",
+      "segmentCount": 3,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-17",
+      "setTitle": "Academic Practice Set 17 · Complete Examination",
+      "section": 1,
+      "title": "Section 1: Cotswold Heritage Arts Centre & Festival Registration",
+      "questionRange": "1-10",
+      "speakers": [
+        {
+          "label": "Coordinator",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        },
+        {
+          "label": "Beatrice",
+          "speakerId": "speaker_02",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 5068,
+      "estimatedSeconds": 400,
+      "planHash": "cb074d35",
+      "audioUrl": "/api/listening-audio/practice-17/1.mp3?v=cb074d35",
+      "segmentCount": 31,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-17",
+      "setTitle": "Academic Practice Set 17 · Complete Examination",
+      "section": 2,
+      "title": "Section 2: Coastal Nature Sanctuary & Wetland Trail Orientation",
+      "questionRange": "11-20",
+      "speakers": [
+        {
+          "label": "Warden Gregory",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 4937,
+      "estimatedSeconds": 381,
+      "planHash": "f1c4865a",
+      "audioUrl": "/api/listening-audio/practice-17/2.mp3?v=f1c4865a",
+      "segmentCount": 6,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-17",
+      "setTitle": "Academic Practice Set 17 · Complete Examination",
+      "section": 3,
+      "title": "Section 3: Micro-Hydroelectric Power Feasibility Study",
+      "questionRange": "21-30",
+      "speakers": [
+        {
+          "label": "Dr. Thorne",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        },
+        {
+          "label": "Fiona",
+          "speakerId": "speaker_02",
+          "gender": "female"
+        },
+        {
+          "label": "Dominic",
+          "speakerId": "speaker_18",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 5199,
+      "estimatedSeconds": 405,
+      "planHash": "c60c5b39",
+      "audioUrl": "/api/listening-audio/practice-17/3.mp3?v=c60c5b39",
+      "segmentCount": 21,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-17",
+      "setTitle": "Academic Practice Set 17 · Complete Examination",
+      "section": 4,
+      "title": "Section 4: Cognitive Science Lecture on Language Acquisition",
+      "questionRange": "31-40",
+      "speakers": [
+        {
+          "label": "Professor Vance",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 5169,
+      "estimatedSeconds": 392,
+      "planHash": "d9dc5c6f",
+      "audioUrl": "/api/listening-audio/practice-17/4.mp3?v=d9dc5c6f",
+      "segmentCount": 3,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-18",
+      "setTitle": "Academic Practice Set 18 · Full Pilot Test",
+      "section": 1,
+      "title": "Section 1: Community Center Venue Hire & Facility Registration",
+      "questionRange": "1-10",
+      "speakers": [
+        {
+          "label": "Coordinator",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        },
+        {
+          "label": "Julian",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 5590,
+      "estimatedSeconds": 436,
+      "planHash": "6391a2f9",
+      "audioUrl": "/api/listening-audio/practice-18/1.mp3?v=6391a2f9",
+      "segmentCount": 32,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-18",
+      "setTitle": "Academic Practice Set 18 · Full Pilot Test",
+      "section": 2,
+      "title": "Section 2: Riverside Heritage Park & Botanical Nature Reserve",
+      "questionRange": "11-20",
+      "speakers": [
+        {
+          "label": "Ranger Clara",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 5624,
+      "estimatedSeconds": 429,
+      "planHash": "26621e03",
+      "audioUrl": "/api/listening-audio/practice-18/2.mp3?v=26621e03",
+      "segmentCount": 6,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-18",
+      "setTitle": "Academic Practice Set 18 · Full Pilot Test",
+      "section": 3,
+      "title": "Section 3: Academic Seminar on Sustainable Urban Micro-Grids",
+      "questionRange": "21-30",
+      "speakers": [
+        {
+          "label": "Dr. Pendelton",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        },
+        {
+          "label": "Hannah",
+          "speakerId": "speaker_02",
+          "gender": "female"
+        },
+        {
+          "label": "Marcus",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 5485,
+      "estimatedSeconds": 425,
+      "planHash": "607674f3",
+      "audioUrl": "/api/listening-audio/practice-18/3.mp3?v=607674f3",
+      "segmentCount": 22,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "practice-18",
+      "setTitle": "Academic Practice Set 18 · Full Pilot Test",
+      "section": 4,
+      "title": "Section 4: University Lecture on Biomimetic Materials & Marine Bio-Fouling",
+      "questionRange": "31-40",
+      "speakers": [
+        {
+          "label": "Professor Vance",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 5260,
+      "estimatedSeconds": 398,
+      "planHash": "50b80851",
+      "audioUrl": "/api/listening-audio/practice-18/4.mp3?v=50b80851",
+      "segmentCount": 3,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "bc-practice-3",
+      "setTitle": "Advanced Academic Practice Exam 3 · Complete C1 Test",
+      "section": 1,
+      "title": "Section 1: Greenfield Eco-Resort Booking",
+      "questionRange": "1-10",
+      "speakers": [
+        {
+          "label": "Manager",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        },
+        {
+          "label": "Marcus",
+          "speakerId": "speaker_01",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 4849,
+      "estimatedSeconds": 383,
+      "planHash": "eed3c02d",
+      "audioUrl": "/api/listening-audio/bc-practice-3/1.mp3?v=eed3c02d",
+      "segmentCount": 27,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "bc-practice-3",
+      "setTitle": "Advanced Academic Practice Exam 3 · Complete C1 Test",
+      "section": 2,
+      "title": "Section 2: Textile Heritage Museum Tour",
+      "questionRange": "11-20",
+      "speakers": [
+        {
+          "label": "Brenda",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 4219,
+      "estimatedSeconds": 332,
+      "planHash": "59422023",
+      "audioUrl": "/api/listening-audio/bc-practice-3/2.mp3?v=59422023",
+      "segmentCount": 6,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "bc-practice-3",
+      "setTitle": "Advanced Academic Practice Exam 3 · Complete C1 Test",
+      "section": 3,
+      "title": "Section 3: Marine Microplastics Seminar",
+      "questionRange": "21-30",
+      "speakers": [
+        {
+          "label": "Dr. Vance",
+          "speakerId": "speaker_05",
+          "gender": "female"
+        },
+        {
+          "label": "Liam",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        },
+        {
+          "label": "Sophia",
+          "speakerId": "speaker_02",
+          "gender": "female"
+        }
+      ],
+      "spokenChars": 5160,
+      "estimatedSeconds": 401,
+      "planHash": "ac483feb",
+      "audioUrl": "/api/listening-audio/bc-practice-3/3.mp3?v=ac483feb",
+      "segmentCount": 17,
+      "status": "pending-generation"
+    },
+    {
+      "setId": "bc-practice-3",
+      "setTitle": "Advanced Academic Practice Exam 3 · Complete C1 Test",
+      "section": 4,
+      "title": "Section 4: Architectural Aerodynamics Lecture",
+      "questionRange": "31-40",
+      "speakers": [
+        {
+          "label": "Professor Sterling",
+          "speakerId": "speaker_04",
+          "gender": "male"
+        }
+      ],
+      "spokenChars": 4894,
+      "estimatedSeconds": 373,
+      "planHash": "d8949235",
+      "audioUrl": "/api/listening-audio/bc-practice-3/4.mp3?v=d8949235",
+      "segmentCount": 3,
+      "status": "pending-generation"
+    }
+  ]
+}

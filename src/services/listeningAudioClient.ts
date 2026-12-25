@@ -1,0 +1,89 @@
+/**
+ * Client for the pre-generated listening audio library.
+ * One mastered MP3 per section: exam mode plays it once (no seek/replay),
+ * practice mode may replay/seek. Downloaded sections live in Cache
+ * Storage so the offline pack works without live TTS.
+ */
+export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v1';
+
+export function listeningAudioUrl(setId: string, section: number): string {
+  return `/api/listening-audio/${encodeURIComponent(setId)}/${section}.mp3`;
+}
+
+export interface ListeningManifestSection {
+  setId: string; section: number; planHash: string; status: string; audioUrl: string; estimatedSeconds: number;
+}
+export async function fetchListeningManifest(): Promise<ListeningManifestSection[]> {
+  const res = await fetch('/api/listening-audio/manifest', { credentials: 'include' });
+  if (!res.ok) throw new Error(`Listening manifest ${res.status}`);
+  return (await res.json()).sections || [];
+}
+
+/** Download sections into Cache Storage for offline use. Returns honest counts. */
+export async function downloadListeningOfflinePack(
+  sections: Array<{ setId: string; section: number }>,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ downloaded: number; failed: number; total: number }> {
+  if (typeof caches === 'undefined') return { downloaded: 0, failed: sections.length, total: sections.length };
+  const cache = await caches.open(LISTENING_AUDIO_CACHE);
+  let downloaded = 0, failed = 0;
+  for (const [i, s] of sections.entries()) {
+    try {
+      const url = listeningAudioUrl(s.setId, s.section);
+      if (!(await cache.match(url))) {
+        const res = await fetch(url, { credentials: 'include' });
+        if (!res.ok) throw new Error(String(res.status));
+        await cache.put(url, res.clone());
+      }
+      downloaded++;
+    } catch { failed++; }
+    onProgress?.(i + 1, sections.length);
+  }
+  return { downloaded, failed, total: sections.length };
+}
+
+export async function cachedListeningBlob(setId: string, section: number): Promise<Blob | null> {
+  if (typeof caches === 'undefined') return null;
+  const hit = await (await caches.open(LISTENING_AUDIO_CACHE)).match(listeningAudioUrl(setId, section));
+  return hit ? hit.blob() : null;
+}
+
+export interface PlaySectionOptions {
+  mode: 'exam' | 'practice';
+  onStart?: () => void; onComplete?: () => void; onError?: (e: Error) => void;
+}
+const examPlayed = new Set<string>();
+let current: HTMLAudioElement | null = null;
+
+/**
+ * Play a pre-generated section. Exam: once per attempt key, no seek.
+ * Returns false when unavailable (caller falls back to live dialogue TTS).
+ */
+export async function playListeningSection(
+  setId: string, section: number, attemptKey: string, opts: PlaySectionOptions,
+): Promise<boolean> {
+  const key = `${attemptKey}:${setId}:${section}`;
+  if (opts.mode === 'exam' && examPlayed.has(key)) { opts.onError?.(new Error('Exam audio plays once only.')); return true; }
+  try {
+    const blob = await cachedListeningBlob(setId, section);
+    const src = blob ? URL.createObjectURL(blob) : listeningAudioUrl(setId, section);
+    const audio = new Audio(src);
+    audio.preload = 'auto';
+    if (opts.mode === 'exam') {
+      audio.addEventListener('seeking', () => { if (audio.currentTime > 0) audio.currentTime = Math.max(audio.currentTime, 0); });
+    }
+    current?.pause(); current = audio;
+    await new Promise<void>((resolve, reject) => {
+      audio.onplaying = () => { if (opts.mode === 'exam') examPlayed.add(key); opts.onStart?.(); };
+      audio.onended = () => { opts.onComplete?.(); resolve(); };
+      audio.onerror = () => reject(new Error('Pre-generated listening audio unavailable'));
+      audio.play().catch(reject);
+    });
+    return true;
+  } catch (e) {
+    if (opts.mode === 'exam') examPlayed.delete(key);
+    opts.onError?.(e as Error);
+    return false;
+  }
+}
+export function stopListeningSection() { current?.pause(); current = null; }

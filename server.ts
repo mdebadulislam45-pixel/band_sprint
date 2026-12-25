@@ -2341,7 +2341,7 @@ async function stitchDialogueMp3Segments(
       const pauseMs =
         i === validTurns.length - 1
           ? 0
-          : Math.max(120, Math.min(3500, Math.round(validTurns[i].pauseAfterMs ?? 360)));
+          : Math.max(120, Math.min(30000, Math.round(validTurns[i].pauseAfterMs ?? 360)));
       if (pauseMs > 0) {
         const padSec = (pauseMs / 1000).toFixed(3);
         filterStages.push(`[${i}:a]aresample=24000,apad=pad_dur=${padSec}[t${i}]`);
@@ -4718,7 +4718,7 @@ Target C1 phrases: ${safeTargets.length > 0 ? safeTargets.join(', ') : 'None spe
 Browser speech-to-text draft (may contain STT errors; trust the actual audio): "${safeTranscript || 'Not provided'}"
 
 Listen carefully to the actual audio recording for phoneme clarity, consonant clusters, final consonants, word stress, connected speech, and intonation.
-- Score pronunciationBand strictly from 4.0 to 9.0 in 0.5 increments based ONLY on what you actually hear.
+- Score pronunciationBand strictly from 1.0 to 9.0 in 0.5 increments based ONLY on what you actually hear.
 - Score wordStressScore and intonationScore from 0 to 100.
 - In mispronouncedWords, list up to 4 words that were actually spoken with noticeable phoneme/stress issues, providing the exact British RP IPA target (e.g., /ˌsʌbˈstæn.ʃəl/) and a crisp Bengali tip (fixTipBn) for a Bengali-speaking IELTS candidate. If pronunciation was very clean, return the 1–2 highest-leverage words to polish for Band 8.5+.
 - Never fabricate speech if the audio is silent or unintelligible; if silent, set pronunciationBand to 0 and explain in claritySummaryEn/Bn.\n- Also return heardTranscript (verbatim transcription of speech actually heard) and transcriptMatchesAudio (true only if heard speech substantially matches the supplied transcript/target).`
@@ -4801,7 +4801,7 @@ Listen carefully to the actual audio recording for phoneme clarity, consonant cl
       });
     }
 
-    const clampedBand = Math.round(Math.min(9.0, Math.max(4.0, rawBand)) * 2) / 2;
+    const clampedBand = Math.round(Math.min(9.0, Math.max(1.0, rawBand)) * 2) / 2;
     const clampedStress = Math.round(Math.min(100, Math.max(0, Number(parsed?.wordStressScore) || 0)));
     const clampedIntonation = Math.round(
       Math.min(100, Math.max(0, Number(parsed?.intonationScore) || 0))

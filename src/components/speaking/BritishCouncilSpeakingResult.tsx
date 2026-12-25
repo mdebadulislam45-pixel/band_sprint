@@ -533,7 +533,7 @@ export const BritishCouncilSpeakingResult: React.FC<BritishCouncilSpeakingResult
             <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm">
               <SpeakingResultsBreakdown
                 allowRetake={false}
-                title="Word-for-Word Transcript, Mark-Loss Moments & Sample Answer Comparison"
+                title="Speech-to-Text Transcript (may contain recognition errors), Mark-Loss Moments & Sample Answer Comparison"
                 subtitle="Detailed response breakdown across every spoken question."
                 results={buildEnrichedSpeakingResults({
                   turns: completedAnswers.map((ans) => ({

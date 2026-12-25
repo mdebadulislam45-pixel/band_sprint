@@ -1,6 +1,6 @@
 /**
  * IELTS SPRINT — EXPANDED CAMBRIDGE-STANDARD LISTENING QUESTION REPOSITORY
- * Over 160+ Rigorously Calibrated Questions across Sections 1 to 4:
+ * 85 Rigorously Calibrated Questions across Sections 1 to 4:
  * 
  * Section 1: Everyday Social Dialogue (Form completion, phone numbers, postcodes, spelling)
  * Section 2: Social/General Monologue (Maps, floor plans, facility guides, matching)

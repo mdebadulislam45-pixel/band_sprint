@@ -7,6 +7,7 @@ import {
   type OfflinePackStatus
 } from '../../services/offlinePackService';
 import { audioManager } from '../../services/AudioManager';
+import { downloadListeningOfflinePack, fetchListeningManifest } from '../../services/listeningAudioClient';
 
 interface OfflineAudioSettingsPanelProps {
   onShowToast: (msg: string) => void;
@@ -138,6 +139,17 @@ export const OfflineAudioSettingsPanel: React.FC<OfflineAudioSettingsPanelProps>
           <span>{status.isReady ? 'Update Offline Pack' : 'Download Offline Pack'}</span>
         </button>
 
+        <button type="button" disabled={isDownloading} onClick={async () => {
+          setIsDownloading(true);
+          try {
+            const sections = await fetchListeningManifest();
+            const res = await downloadListeningOfflinePack(sections, (done,total)=>setDownloadProgress({done,total}));
+            onShowToast(`Listening offline pack: ${res.downloaded}/${res.total} sections downloaded${res.failed ? `, ${res.failed} failed (generation may still be running)` : ''}.`);
+          } catch { onShowToast('Sign in and reconnect to download listening sections.'); }
+          finally { setIsDownloading(false); }
+        }} className="px-4 py-2.5 rounded-xl border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] font-bold text-xs flex items-center gap-2 cursor-pointer disabled:opacity-50">
+          <Download className="w-4 h-4" /><span>Download Listening Tests (20 sections)</span>
+        </button>
         {status.cachedAudioClipsCount > 0 && (
           <button
             type="button"

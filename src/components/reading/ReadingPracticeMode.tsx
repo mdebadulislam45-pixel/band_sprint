@@ -370,10 +370,10 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
                 Practice Paper Library
               </div>
               <h2 className="font-display text-lg sm:text-xl font-bold">
-                96 BandSprint Academic &amp; General Reading practice papers
+                Reading practice library — 48 Academic + 24 General Training unique questions
               </h2>
               <p className="text-xs text-[#EEF3F1]/85 leading-relaxed">
-                Pick any Volume (10–21), Edition, and Test (1–4) with 12-question sprints or full 40-question papers and auto-saved drafts.
+                Volume/Test combos reuse the unique question bank for rotation practice; counts above are the honest unique totals.
               </p>
             </div>
             <button

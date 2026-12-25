@@ -803,7 +803,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                     {(
                       [
                         { val: 0.8, label: '0.8x' },
-                        { val: 0.95, label: '1.0x' },
+                        { val: 0.95, label: '0.95x' },
                         { val: 1.15, label: '1.15x' },
                       ] as const
                     ).map((sp) => (

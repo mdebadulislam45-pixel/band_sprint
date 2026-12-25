@@ -49,6 +49,7 @@ import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 import { getCurrentUser } from '../../utils/userStorage';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
+import { listeningAudioUrl } from '../../services/listeningAudioClient';
 
 interface ListeningPracticeModeProps {
   onShowToast: (msg: string) => void;
@@ -243,6 +244,8 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setActiveCaptionIndex(0);
     setActiveCaptionLine(lines[0] || null);
 
+    let fellBack = false;
+    const playLiveDialogue = () => { if (fellBack) return; fellBack = true;
     void audioService.playDialogueSequentially(lines, {
       examId: activeSet.id,
       recordingId: `${activeSet.id}-part-${activePart}-practice`,
@@ -261,6 +264,11 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         const msg = err instanceof Error ? err.message : 'Unable to play audio stream.';
         onShowToast(msg);
       }
+    });
+    };
+    void audioService.playAuthorizedAudioUrl(listeningAudioUrl(activeSet.id, activePart), {
+      onEnd: () => { if (playbackTokenRef.current === token) onShowToast(`Finished Part ${activePart} recording. Press Replay anytime.`); },
+      onError: () => { if (playbackTokenRef.current === token) playLiveDialogue(); }
     });
   }, [activeSection.dialogueLines, activePart, activeSet.id, currentSetPartKey, officialAudioEntry, onShowToast]);
 
