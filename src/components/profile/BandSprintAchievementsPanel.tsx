@@ -283,7 +283,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
   return (
     <section
       data-testid="bandsprint-achievements-panel"
-      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6 space-y-6"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-6 space-y-6"
     >
       {/* Editorial Section Header & Level Progress */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25">
@@ -300,7 +300,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
         </div>
 
         {/* Tabular XP & Unlock Summary */}
-        <div className="flex flex-wrap items-center gap-6 shrink-0">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 sm:gap-6 min-w-0 max-w-full">
           <div>
             <div className="text-[11px] text-[#566664] dark:text-slate-400">Unlocked</div>
             <div className="font-mono text-lg font-bold text-[#0E1F1E] dark:text-white tabular-nums">
@@ -316,7 +316,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
               {stats.totalXp.toLocaleString()}
             </div>
           </div>
-          <div className="w-40 space-y-1">
+          <div className="w-full min-w-0 sm:w-40 space-y-1">
             <div className="flex items-center justify-between text-[11px] text-[#566664] dark:text-slate-400 tabular-nums">
               <span>Level {stats.level}</span>
               <span>{stats.levelProgressPercent}%</span>
@@ -368,7 +368,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
       {/* Segmented Category & Status Filter Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25"
+          className="inline-flex flex-nowrap sm:flex-wrap max-w-full overflow-x-auto sm:overflow-visible snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25"
           role="tablist"
           aria-label="Achievement categories"
         >
@@ -384,7 +384,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
                   soundManager.playBeep(520, 0.03);
                   setCategoryFilter(btn.id);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 snap-start px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#0F4C45] text-white'
                     : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -396,7 +396,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
           })}
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 self-start sm:self-auto">
+        <div className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 self-start sm:self-auto">
           {(
             [
               { id: 'all' as StatusFilter, label: 'All' },
@@ -413,7 +413,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
                   soundManager.playBeep(500, 0.025);
                   setStatusFilter(item.id);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 snap-start px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-white dark:bg-[#11201E] text-[#0E1F1E] dark:text-white shadow-xs'
                     : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E] dark:hover:text-white'

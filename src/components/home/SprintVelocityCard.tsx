@@ -44,7 +44,7 @@ export const SprintVelocityCard: React.FC<SprintVelocityCardProps> = ({
   return (
     <section
       data-testid="home-sprint-velocity-card"
-      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 space-y-4"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-5 space-y-4"
     >
       {/* Clean Header & Action */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">

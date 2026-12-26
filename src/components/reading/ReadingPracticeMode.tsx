@@ -457,12 +457,12 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
             data-testid="reading-practice-change-paper-btn"
             onClick={() => setShowSetPicker((v) => !v)}
-            className="px-2.5 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer max-w-[230px]"
+            className="min-h-[44px] min-w-0 flex-1 px-2.5 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer sm:max-w-[230px] sm:flex-none"
           >
             <LayoutGrid className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0" />
             <span className="truncate">{activeSet.title}</span>
@@ -519,7 +519,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
       </header>
 
       {showSetPicker && (
-        <div className="w-full max-h-[55vh] overflow-y-auto px-3 sm:px-5 py-3 bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 z-20">
+        <div className="w-full max-h-[55dvh] overflow-y-auto px-3 sm:px-5 py-3 bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 z-20">
           <div className="max-w-6xl mx-auto space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#F4A62A]">
@@ -894,8 +894,8 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
       </div>
 
       {/* Bottom Free Navigation Bar (All 40 Questions + Prev/Next Arrows) */}
-      <footer className="w-full px-3 sm:px-5 py-2 bg-white dark:bg-[#11201E] border-t border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 flex items-center justify-between gap-2">
-        <div className="flex-1 min-w-0 overflow-x-auto py-0.5">
+      <footer className="flex w-full shrink-0 items-center justify-between gap-2 border-t border-[#D3DDDA] bg-white px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-[#1F8A70]/30 dark:bg-[#11201E] sm:px-5">
+        <div className="flex-1 min-w-0 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="flex items-center gap-1 w-max mx-auto">
             {allQuestions.map((q, globalIdx) => {
               const displayNum = globalIdx + 1;
@@ -910,7 +910,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
                   key={q.id}
                   type="button"
                   onClick={() => jumpToQuestionIndex(globalIdx)}
-                  className={`w-7 h-7 flex items-center justify-center text-[11px] font-bold tabular-nums cursor-pointer transition shrink-0 ${
+                  className={`min-h-11 min-w-11 w-11 h-11 flex items-center justify-center text-[11px] font-bold tabular-nums cursor-pointer transition shrink-0 ${
                     isFlagged ? 'rounded-full border-2 border-[#F4A62A]' : 'rounded-md border'
                   } ${
                     isChecked
@@ -935,7 +935,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
             disabled={activeQuestionIdx <= 0}
             onClick={() => jumpToQuestionIndex(activeQuestionIdx - 1)}
             aria-label="Previous question"
-            className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] cursor-pointer disabled:opacity-35"
+            className="min-h-11 min-w-11 w-11 h-11 flex items-center justify-center rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] cursor-pointer disabled:opacity-35"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -944,7 +944,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
             disabled={activeQuestionIdx >= allQuestions.length - 1}
             onClick={() => jumpToQuestionIndex(activeQuestionIdx + 1)}
             aria-label="Next question"
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#0F4C45] text-white cursor-pointer disabled:opacity-35"
+            className="min-h-11 min-w-11 w-11 h-11 flex items-center justify-center rounded-lg bg-[#0F4C45] text-white cursor-pointer disabled:opacity-35"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

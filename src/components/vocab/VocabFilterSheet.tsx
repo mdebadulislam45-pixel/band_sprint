@@ -53,7 +53,7 @@ export const VocabFilterSheet: React.FC<VocabFilterSheetProps> = ({
   return (
     <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3.5">
       {/* Category selector row */}
-      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+      <div className="flex items-center gap-1.5 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
         {[
           { id: 'all' as const, label: 'All Items', icon: Layers },
           { id: 'word' as const, label: 'Words', icon: BookOpen },
@@ -84,7 +84,7 @@ export const VocabFilterSheet: React.FC<VocabFilterSheetProps> = ({
       </div>
 
       {/* CEFR Level filter pills */}
-      <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5">
+      <div className="flex items-center gap-2 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
         <span className="text-[11px] font-mono font-bold uppercase text-slate-400 shrink-0">
           CEFR Level:
         </span>
@@ -113,7 +113,7 @@ export const VocabFilterSheet: React.FC<VocabFilterSheetProps> = ({
       </div>
 
       {/* Topic selection pills */}
-      <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5">
+      <div className="flex items-center gap-2 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
         <span className="text-[11px] font-mono font-bold uppercase text-slate-400 shrink-0">
           Topic:
         </span>

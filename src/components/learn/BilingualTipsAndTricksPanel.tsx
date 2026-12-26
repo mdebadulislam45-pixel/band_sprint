@@ -103,7 +103,7 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
   return (
     <section
       data-testid="bilingual-tips-and-tricks-panel"
-      className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-5 sm:p-6 space-y-5"
+      className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-4 sm:p-6 space-y-5"
     >
       {/* Header + Language Switch */}
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 border-b border-[#D3DDDA] dark:border-[#1E3330] pb-4">
@@ -126,7 +126,7 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
 
         {/* Clean Segmented Language Switcher */}
         <div
-          className="inline-flex items-center p-1 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-[#D3DDDA] dark:border-[#1E3330] self-start shrink-0"
+          className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center p-1 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-[#D3DDDA] dark:border-[#1E3330] self-start shrink-0"
           role="group"
           aria-label="Tips language view"
         >
@@ -161,7 +161,7 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
 
       {/* Module Tabs + Search Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="flex items-center gap-1.5 max-w-full min-w-0 overflow-x-auto snap-x pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {MODULE_ORDER.map((mod) => {
             const Icon = getModuleIcon(mod);
             const active = activeModule === mod;
@@ -187,7 +187,7 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
                   audioManager.playUiClick('soft');
                   setActiveModule(mod);
                 }}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition inline-flex items-center gap-1.5 border cursor-pointer ${
+                className={`snap-start px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition inline-flex items-center gap-1.5 border cursor-pointer ${
                   active
                     ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                     : 'bg-[#F7F9F8] dark:bg-[#0B1716] text-[#0E1F1E] dark:text-[#EEF3F1] border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45]'
@@ -224,7 +224,7 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
 
       {/* Tips Cards Grid */}
       {filteredTips.length === 0 ? (
-        <div className="p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-dashed border-[#D3DDDA] dark:border-[#1E3330] text-center text-xs text-[#566664] dark:text-[#96B0AC]">
+        <div className="p-4 sm:p-6 rounded-xl break-words bg-[#F7F9F8] dark:bg-[#0B1716] border border-dashed border-[#D3DDDA] dark:border-[#1E3330] text-center text-xs text-[#566664] dark:text-[#96B0AC]">
           No tips match "{searchQuery}". Clear the search box or switch module tabs.
         </div>
       ) : (

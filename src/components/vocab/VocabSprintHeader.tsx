@@ -166,7 +166,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
       </div>
 
       {/* ================= PRIMARY NAVIGATION SEGMENT TABS ================= */}
-      <div className="w-full bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200 flex items-center gap-1 overflow-x-auto scrollbar-none">
+      <div className="w-full max-w-full bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200 flex items-center gap-1 overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
           { id: 'sprint' as const, label: "Today's Sprint", icon: Flame, badge: `${todayCompleted}/${todayTarget}` },
           { id: 'vocab' as const, label: 'Vocabulary', icon: BookOpen, badge: 'Words' },

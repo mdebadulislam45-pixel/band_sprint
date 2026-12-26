@@ -280,15 +280,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     return (
       <div className="w-full space-y-6 animate-fade-in pb-16">
         {/* Unified BandSprint Pine Header */}
-        <section className="p-5 sm:p-7 rounded-2xl bg-[#0F4C45] text-white border border-[#0B3833] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
+        <section className="p-4 sm:p-7 rounded-2xl bg-[#0F4C45] text-white border border-[#0B3833] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold break-words">
               {isGuest ? 'Guest — not signed in' : 'Candidate Account'} · {safeFormat} Track
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight break-words">
               {safeName}
             </h1>
-            <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed break-all sm:break-words">
               {safeEmail} · {safeTargetBand > 0 ? `Target Band ${safeTargetBand.toFixed(1)}` : 'Not assessed — no target set'}
             </p>
             <PinnedBadgesStrip user={effectiveUser} mistakeCount={mistakeCount} />
@@ -308,9 +308,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
         {/* Achievements: collapsed by default so Profile opens clean */}
         <details className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35">
-          <summary className="min-h-[52px] px-5 py-3.5 cursor-pointer font-display text-base font-bold text-[#0E1F1E] dark:text-white flex items-center justify-between gap-2">
+          <summary className="min-h-[52px] px-4 sm:px-5 py-3.5 cursor-pointer font-display text-base font-bold text-[#0E1F1E] dark:text-white flex items-center justify-between gap-2">
             <span>Achievements</span>
-            <span className="text-xs font-semibold text-[#566664] dark:text-slate-400">
+            <span className="text-xs font-semibold text-[#566664] dark:text-slate-400 text-right min-w-0">
               <AchievementsCountSummary user={effectiveUser} mistakeCount={mistakeCount} />
               {' · Tap to view badges'}
             </span>
@@ -338,7 +338,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   soundManager.playBeep(600, 0.035);
                   onNavigate(item.path);
                 }}
-                className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/70 transition text-left flex flex-col justify-between space-y-4 group cursor-pointer min-h-[144px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
+                className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/70 transition text-left flex flex-col justify-between space-y-4 group cursor-pointer min-h-[144px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -378,11 +378,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-20 select-none">
       {/* Subpage Header Card */}
-      <div className="bg-white dark:bg-[#101B32] rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-xs space-y-6">
+      <div className="bg-white dark:bg-[#101B32] rounded-3xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-8 shadow-xs space-y-6">
 
         {subpage === 'details' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-3 min-w-0 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 flex items-center justify-center font-bold">
                   <User className="w-5 h-5" />
@@ -396,7 +396,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenBandModal}
-                  className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                  className="shrink-0 whitespace-nowrap px-3 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
                 >
                   Edit Targets
                 </button>
@@ -406,12 +406,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
                 <div className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 uppercase">Full Name</div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white">{safeName}</div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white break-words">{safeName}</div>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
                 <div className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 uppercase">Email Address</div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white">{safeEmail}</div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white break-all">{safeEmail}</div>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
@@ -611,7 +611,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
         {subpage === 'help' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-3 min-w-0 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold">
                   <HelpCircle className="w-5 h-5" />

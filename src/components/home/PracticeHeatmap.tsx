@@ -410,12 +410,12 @@ export const PracticeHeatmap: React.FC<PracticeHeatmapProps> = ({
       </div>
 
       {/* ================= HEATMAP CANVAS ================= */}
-      <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/80 dark:border-slate-800/80 overflow-x-auto scrollbar-none">
+      <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/80 dark:border-slate-800/80 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {viewMode === 'github' ? (
           /* GitHub Contribution Flow: Week columns, Weekday rows */
           <div className="min-w-[480px]">
             {/* Top Month Header Markers */}
-            <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500 pb-2 px-6">
+            <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500 pb-2 px-2 sm:px-6 gap-2">
               <span>30 Days Ago</span>
               <span>2 Weeks Ago</span>
               <span>Last Week</span>

@@ -966,7 +966,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
     >
       {/* Top Bar: Candidate + CD Exam Mock badge on left, Flashing Timer at TOP CENTRE, Hide/Help/Settings/Submit on right */}
       <header
-        className={`w-full h-12 px-3 sm:px-5 border-b shrink-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-2 ${palette.header}`}
+        className={`flex min-h-12 w-full flex-wrap items-center gap-x-2 gap-y-1 border-b px-2.5 py-1 shrink-0 z-20 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-5 ${palette.header}`}
       >
         {/* Left: Exit + Candidate ID + Mode Label (NO module tabs, NO set selector) */}
         <div className="flex items-center gap-2.5 min-w-0">
@@ -980,7 +980,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             <span className="hidden sm:inline">Exit</span>
           </button>
 
-          <span className="px-2 py-0.5 rounded bg-[#1E293B] text-white text-[10px] font-mono font-bold uppercase tracking-wider shrink-0">
+          <span className="hidden px-2 py-0.5 rounded bg-[#1E293B] text-white text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 min-[560px]:inline">
             CD Exam Mock Test
           </span>
 
@@ -1018,7 +1018,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
         </div>
 
         {/* Right: Hide, Help, Settings (Font size + Background), Notes, Finish Test */}
-        <div className="flex items-center justify-end gap-1.5 sm:gap-2 relative">
+        <div className="relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
           <button
             type="button"
             data-testid="reading-hide-timer-btn"
@@ -1068,7 +1068,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             {showSettingsMenu && (
               <div
                 data-testid="reading-settings-panel"
-                className="absolute right-0 mt-1.5 w-72 bg-white text-[#111827] border border-[#CBD5E1] rounded-md shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans"
+                className="absolute right-0 mt-1.5 w-72 max-w-[calc(100vw-1.25rem)] max-h-[80dvh] overflow-y-auto bg-white text-[#111827] border border-[#CBD5E1] rounded-md shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans"
               >
                 <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
                   <span className="font-bold text-xs text-[#0F172A]">Test Settings</span>
@@ -1150,8 +1150,8 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
 
       {/* Active Part Instruction Banner */}
       <div className={`w-full px-3 sm:px-5 py-1.5 border-b shrink-0 text-xs ${palette.subBar}`}>
-        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-medium">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
             <span className="font-bold">
               {activeSet.format === 'General Training' ? `Section ${activePart}` : `Part ${activePart}`}
             </span>
@@ -1211,7 +1211,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               : 'hidden md:flex md:w-[var(--cd-left-width)] h-full'
           } min-h-0 overflow-y-auto flex-col border-b md:border-b-0 md:border-r p-4 sm:p-5 ${palette.paneBg} ${palette.border}`}
         >
-          <article className={`max-w-[760px] w-full mx-auto border shadow-2xs p-5 sm:p-7 space-y-5 ${palette.cardBg}`}>
+          <article className={`mx-auto w-full min-w-0 max-w-[760px] break-words border shadow-2xs p-3.5 sm:p-7 space-y-5 ${palette.cardBg}`}>
             <header className={`border-b pb-3 space-y-1 ${palette.border}`}>
               <div className="text-xs font-semibold uppercase tracking-wide opacity-70">
                 {activePartBundle.badge}
@@ -1422,7 +1422,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
       {/* ================= 40-QUESTION BOTTOM BAR WITH REVIEW SQUARE->CIRCLE & ARROWS ================= */}
       <footer
         data-testid="reading-bottom-bar"
-        className={`w-full border-t px-2.5 sm:px-4 py-2 shrink-0 select-none z-20 ${palette.footer}`}
+        className={`w-full border-t px-2.5 sm:px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shrink-0 select-none z-20 ${palette.footer}`}
       >
         <div className="w-full flex items-center justify-between gap-2">
           {/* Review Flag Checkbox/Button for Current Question (Square -> Circle) */}
@@ -1432,6 +1432,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             aria-pressed={isCurrentFlagged}
             onClick={() => toggleFlag(currentQuestionId)}
             title="Flag current question for review (changes square to circle)"
+            aria-label="Review: flag current question"
             className={`min-h-11 px-2.5 py-1.5 rounded border text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
               isCurrentFlagged
                 ? 'bg-amber-100 text-amber-900 border-amber-600'
@@ -1439,11 +1440,11 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             }`}
           >
             <Flag className={`w-3.5 h-3.5 ${isCurrentFlagged ? 'fill-current text-amber-700' : ''}`} />
-            <span>Review</span>
+            <span className="hidden min-[420px]:inline">Review</span>
           </button>
 
           {/* All 40 Question Buttons Grouped Across Parts 1-3 */}
-          <div className="flex-1 min-w-0 overflow-x-auto py-0.5">
+          <div className="flex-1 min-w-0 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div className="flex items-center gap-3 w-max mx-auto px-1">
               {partEntries.map((group) => {
                 const isViewed = group.partNum === activePart;
@@ -1485,7 +1486,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                               setMobilePane('right');
                             }
                           }}
-                          className={`min-h-11 w-7 h-7 flex items-center justify-center text-[11px] font-bold tabular-nums cursor-pointer transition shrink-0 ${
+                          className={`min-h-11 min-w-11 w-11 h-11 flex items-center justify-center text-[11px] font-bold tabular-nums cursor-pointer transition shrink-0 ${
                             isFlagged ? 'rounded-full border-2' : 'rounded-[2px] border'
                           } ${
                             isFlagged
@@ -1516,7 +1517,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               onClick={() => navigateToQuestionIndex(activeQuestionIdx - 1)}
               aria-label="Previous question"
               title="Previous Question (Alt+P)"
-              className={`min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${palette.btn}`}
+              className={`min-h-11 min-w-11 w-11 h-11 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${palette.btn}`}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -1527,7 +1528,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               onClick={() => navigateToQuestionIndex(activeQuestionIdx + 1)}
               aria-label="Next question"
               title="Next Question (Alt+N)"
-              className="min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]"
+              className="min-h-11 min-w-11 w-11 h-11 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -1546,7 +1547,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
             left: `${Math.min(Math.max(contextMenu.x, 12), (typeof window !== 'undefined' ? window.innerWidth : 1024) - 210)}px`,
             top: `${Math.min(Math.max(contextMenu.y, 12), (typeof window !== 'undefined' ? window.innerHeight : 768) - 180)}px`
           }}
-          className="fixed z-50 w-52 bg-white text-[#111827] border border-[#94A3B8] rounded shadow-xl p-1 text-xs font-sans"
+          className="fixed z-50 w-52 max-w-[calc(100vw-24px)] bg-white text-[#111827] border border-[#94A3B8] rounded shadow-xl p-1 text-xs font-sans"
         >
           {contextMenu.text && (
             <div className="px-2.5 py-1 text-[10px] font-mono text-[#64748B] border-b border-[#E2E8F0] truncate">

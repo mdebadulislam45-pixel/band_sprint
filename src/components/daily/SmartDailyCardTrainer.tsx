@@ -329,7 +329,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
     return (
       <div
         data-testid={testId}
-        className="p-6 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-center text-xs text-[#566664] dark:text-slate-400"
+        className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-center text-xs text-[#566664] dark:text-slate-400"
       >
         {emptyLabel}
       </div>
@@ -387,14 +387,14 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
       </div>
 
       {/* Main Interactive Drill Stage (Single-Level Card) */}
-      <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-7 space-y-5">
+      <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-7 space-y-5">
         {/* Progress Bar + Quiz Mode Switcher + Nav */}
         <div className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div
               role="tablist"
               aria-label={`${headingLabel} interactive modes`}
-              className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto scrollbar-none"
+              className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {(
                 [
@@ -717,7 +717,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
       {/* Masked Quiz vs Study Bank */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {(
               [
                 { id: 'all', label: `All (${items.length})` },

@@ -131,12 +131,12 @@ export const SentenceUpgradeClinic: React.FC<SentenceUpgradeClinicProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:shrink-0">
             <select
               aria-label="Writing Task Context"
               value={taskContext}
               onChange={(e) => setTaskContext(e.target.value)}
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1514] text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]"
+              className="min-h-[44px] min-w-0 max-w-full flex-1 px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1514] text-base font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] sm:text-xs md:flex-none"
             >
               <option value="Writing Task 2">Writing Task 2</option>
               <option value="Writing Task 1">Writing Task 1</option>
@@ -146,7 +146,7 @@ export const SentenceUpgradeClinic: React.FC<SentenceUpgradeClinicProps> = ({
               aria-label="Target Band"
               value={targetBand}
               onChange={(e) => setTargetBand(Number(e.target.value))}
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1514] text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]"
+              className="min-h-[44px] min-w-0 max-w-full flex-1 px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1514] text-base font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] sm:text-xs md:flex-none"
             >
               <option value={7.5}>Target Band 7.5</option>
               <option value={8.0}>Target Band 8.0</option>

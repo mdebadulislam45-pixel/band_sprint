@@ -251,7 +251,7 @@ export const DailyBandTrendChart: React.FC<DailyBandTrendChartProps> = ({
   return (
     <section
       data-testid="daily-band-trend-chart"
-      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6 space-y-5"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-6 space-y-5"
     >
       {/* Header & Range Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25">
@@ -268,7 +268,7 @@ export const DailyBandTrendChart: React.FC<DailyBandTrendChartProps> = ({
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 self-start md:self-auto">
+        <div className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 self-start md:self-auto">
           {rangeOptions.map((opt) => {
             const active = range === opt.id;
             return (
@@ -294,7 +294,7 @@ export const DailyBandTrendChart: React.FC<DailyBandTrendChartProps> = ({
 
       {/* Primary L / R / W Summary Metrics + Interactive Series Filter */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="grid grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-6 min-w-0 [&>*]:min-w-0">
           {(
             [
               { key: 'listening' as const, label: 'Listening', color: '#0F766E' },

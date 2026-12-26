@@ -118,7 +118,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-6">
+    <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-6">
       {/* Header with Level & Anti-Boredom Mini Blitz Trigger */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
         <div className="space-y-1">
@@ -190,7 +190,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
+      <div className="flex items-center gap-1.5 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
         {[
           { id: 'all', label: 'All Badges' },
           { id: 'unlocked', label: `Unlocked (${gamification.unlockedCount})` },

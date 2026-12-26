@@ -1642,3 +1642,43 @@ html { scroll-padding-top: calc(4.5rem + env(safe-area-inset-top)); }
 }
 .vocab-flip-face--front { transform: rotateY(0deg); }
 .vocab-flip-face--back { transform: rotateY(180deg); }
+
+/* Mobile shell slice (360-412px): global wrapping/overflow guards.
+   overflow-x: clip (above, on html/body) is the sticky-safe guard: unlike
+   hidden it creates no scroll container, so the sticky header keeps
+   working. These rules only stop content forcing the page wider than the
+   viewport; page-level layout stays with each page. */
+@layer base {
+  body { overflow-wrap: break-word; }
+  img, video, canvas, iframe { max-width: 100%; }
+  img, video { height: auto; }
+  svg { max-width: 100%; }
+  pre { max-width: 100%; overflow-x: auto; }
+  code { overflow-wrap: anywhere; }
+  table { max-width: 100%; }
+  /* Flex/grid children must be allowed to shrink below content size,
+     otherwise one long label widens the whole row past the viewport. */
+  .page-shell { min-width: 0; }
+  @media (max-width: 767px) {
+    /* Anchored/focused content scrolls clear of bottom nav + Barnaby
+       dock (80px offset + 124px footprint + safe-area), matching the
+       workspace bottom padding in App.tsx. */
+    html { scroll-padding-bottom: calc(13.75rem + env(safe-area-inset-bottom, 0px)); }
+  }
+  @media (max-width: 640px) {
+    /* <16px inputs make iOS Safari auto-zoom on focus, shifting layout. */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea { font-size: 16px; }
+  }
+  @media (max-width: 412px) {
+    .section-stack { gap: 1.125rem; }
+    .btn-primary, .btn-secondary {
+      max-width: 100%;
+      padding-inline: 1rem;
+      text-align: center;
+      overflow-wrap: break-word;
+    }
+    .card-bandsprint { border-radius: 14px; }
+  }
+}

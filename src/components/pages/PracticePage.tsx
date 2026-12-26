@@ -240,9 +240,9 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
   };
 
   return (
-    <div className="w-full space-y-7 animate-fade-in pb-16">
+    <div className="w-full min-w-0 space-y-7 animate-fade-in pb-16">
       {/* Practice header */}
-      <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-5">
+      <section className="rounded-2xl bg-[#0F4C45] text-white p-4 sm:p-7 border border-[#0B3833] space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
@@ -264,7 +264,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                 audioManager.playUiClick('check');
                 setIsSetupOpen(true);
               }}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] font-bold text-sm transition inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="min-h-[46px] max-w-full px-4 sm:px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] font-bold text-sm transition inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-[#0E1F1E]" />
               <span>Start a Full Mock Test</span>
@@ -279,7 +279,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                   .getElementById('practice-skills')
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl bg-white hover:bg-[#EEF3F1] text-[#0F4C45] font-bold text-sm transition inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="min-h-[46px] max-w-full px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-[#EEF3F1] text-[#0F4C45] font-bold text-sm transition inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <span>Practice a Skill</span>
             </button>
@@ -288,7 +288,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
         </div>
 
         {/* Clean Tabular Exam Setup Readout Strip */}
-        <div className="pt-4 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="pt-4 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs min-w-0 [&>*]:min-w-0 [&>*]:break-words">
           <div>
             <div className="text-[10px] font-mono uppercase tracking-wider text-[#EEF3F1]/65">
               Target Band
@@ -331,14 +331,14 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
         className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
         aria-label="The two practice modes"
       >
-        <div className="rounded-2xl bg-[#0F4C45] text-white p-5 space-y-2">
+        <div className="rounded-2xl bg-[#0F4C45] text-white p-4 sm:p-5 space-y-2 min-w-0">
           <h2 className="font-display text-base font-bold">CD Exam Mock Test (Computer-Delivered)</h2>
           <p className="text-xs sm:text-sm text-[#EEF3F1]/85 leading-relaxed">
             Strict, like test day: timed, audio plays once, no transcript, captions, or
             explanations until you finish.
           </p>
         </div>
-        <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 space-y-2">
+        <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-5 space-y-2 min-w-0">
           <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
             Practice
           </h2>
@@ -360,7 +360,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
             testId="practice-streak-badge"
           />
 
-          <div className="flex items-center gap-3 min-w-[200px]">
+          <div className="flex items-center gap-3 min-w-0 flex-1 sm:min-w-[200px]">
             <div className="space-y-1 flex-1">
               <div className="flex items-center justify-between gap-3 text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
                 <span>Weekly XP: {weeklyXp} / {WEEKLY_XP_GOAL}</span>
@@ -397,7 +397,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
       {/* Auto-Saved Resume Strip (only rendered when saved drafts exist) */}
       {resumeSessions.length > 0 && (
         <section data-testid="practice-resume-strip" className="space-y-2.5">
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 min-w-0">
             <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
               Pick Up Where You Left Off
             </h2>
@@ -674,7 +674,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
 
       {/* Section 2: Question bank (full mock entry is the header CTA) */}
       <section className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 min-w-0">
           <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
             Question Bank
           </h2>

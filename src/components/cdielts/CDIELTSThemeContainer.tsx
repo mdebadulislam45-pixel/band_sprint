@@ -165,18 +165,18 @@ export const CDIELTSThemeContainer: React.FC<CDIELTSThemeContainerProps> = ({
         className={`w-full min-h-dvh ${theme.bg} ${fontSizeClass} font-sans transition-colors duration-150 ${className}`}
       >
         {showTopBarControls && (
-          <div className={`w-full px-4 py-2 border-b ${theme.border} ${theme.headerBg} flex items-center justify-between text-xs font-mono`}>
+          <div className={`flex w-full flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs font-mono sm:px-4 ${theme.border} ${theme.headerBg}`}>
             <div className="flex items-center gap-2">
               <span className="font-bold uppercase tracking-wider">BandSprint Exam Display Controls</span>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
               {/* Font Size Selector */}
               <div className="flex items-center border border-current/40 rounded-md overflow-hidden">
                 {(['100%', '125%', '150%'] as CDIELTSZoomLevel[]).map((z) => (
                   <button
                     key={z}
                     onClick={() => setZoomLevel(z)}
-                    className={`px-2 py-0.5 font-bold cursor-pointer ${
+                    className={`min-h-11 px-2 py-0.5 font-bold cursor-pointer ${
                       zoomLevel === z ? 'bg-[#F4A62A] text-[#0E1F1E]' : 'opacity-80 hover:opacity-100'
                     }`}
                   >
@@ -189,7 +189,7 @@ export const CDIELTSThemeContainer: React.FC<CDIELTSThemeContainerProps> = ({
               <select
                 value={colorScheme}
                 onChange={(e) => setColorScheme(e.target.value as CDIELTSColorScheme)}
-                className="bg-black/30 text-current px-2 py-1 border border-current/30 rounded-md font-mono font-bold cursor-pointer"
+                className="min-h-11 min-w-0 max-w-full flex-1 bg-black/30 text-current px-2 py-1 border border-current/30 rounded-md font-mono text-base font-bold cursor-pointer sm:flex-none sm:text-xs"
               >
                 <option value="standard" className="bg-white text-[#0E1F1E]">Standard Contrast (BandSprint Paper)</option>
                 <option value="black-on-yellow" className="bg-[#FFF100] text-black">High Contrast (Black on Yellow)</option>

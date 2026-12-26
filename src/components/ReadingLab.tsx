@@ -2171,7 +2171,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
                     {activePassage.questions.map((q) => {
                       const qSecs = currentTiming.questionSeconds?.[q.num] || 0;
                       const userVal = currentAnswers[q.num] || '';
@@ -2236,9 +2236,9 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
         <div
           role="menu"
           aria-label="CD-IELTS Passage Highlight and Note Actions"
-          style={{ top: contextMenu.y, left: contextMenu.x }}
+          style={{ top: contextMenu.y, left: Math.min(contextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1024) - 240) }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed z-50 w-56 rounded-xl bg-white dark:bg-[#0E1B1A] border border-[#D3DDDA] dark:border-[#1F8A70]/50 shadow-xl p-1.5 space-y-1 text-xs animate-fade-in"
+          className="fixed z-50 w-56 max-w-[calc(100vw-24px)] rounded-xl bg-white dark:bg-[#0E1B1A] border border-[#D3DDDA] dark:border-[#1F8A70]/50 shadow-xl p-1.5 space-y-1 text-xs animate-fade-in"
         >
           <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25 truncate">
             &ldquo;{contextMenu.text.slice(0, 28)}

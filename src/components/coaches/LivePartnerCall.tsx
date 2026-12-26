@@ -258,7 +258,7 @@ export const LivePartnerCall: React.FC<{
 
   const live = status === 'live' || status === 'greeting';
   return (
-    <div className="rounded-2xl border-2 border-[#0F4C45]/30 dark:border-[#F4A62A]/30 bg-[#F7FAF9] dark:bg-[#0B1514] p-4 space-y-3">
+    <div className="min-w-0 max-w-full rounded-2xl border-2 border-[#0F4C45]/30 dark:border-[#F4A62A]/30 bg-[#F7FAF9] dark:bg-[#0B1514] p-3.5 sm:p-4 space-y-3">
       {/* Mobile: avatar+text row, Call button full-width below. The old
           flex-wrap row squeezed the text flex-1 to ~80px on OPPO widths
           (avatar 92 + button ~150), rendering one word per line. */}
@@ -278,31 +278,31 @@ export const LivePartnerCall: React.FC<{
             {status === 'fallback' && 'Live call unavailable right now.'}
           </p>
           {live && (
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="text-xs font-mono font-bold">{formatCallTimer(seconds)}</span>
-              <span className="h-1.5 w-32 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+              <span className="h-1.5 w-24 min-[420px]:w-32 max-w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                 <span className="block h-full bg-[#0F4C45] dark:bg-[#4DB6A4] transition-all duration-75" style={{ width: `${Math.round(micLevel * 100)}%` }} />
               </span>
             </div>
           )}
         </div>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {live && (
             <button type="button" aria-pressed={muted}
               onClick={() => { mutedRef.current = !muted; setMuted(!muted); }}
-              className="flex-1 sm:flex-none justify-center min-h-[48px] px-4 rounded-full border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
+              className="min-w-0 flex-1 sm:flex-none justify-center min-h-[48px] px-3 sm:px-4 rounded-full border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
               {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />} {muted ? 'Unmute' : 'Mute'}
             </button>
           )}
           {live || status === 'connecting' ? (
             <button type="button" onClick={() => { void endCall(); setStatus('ended'); }}
-              className="flex-1 sm:flex-none justify-center min-h-[48px] px-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
+              className="min-w-0 flex-1 sm:flex-none justify-center min-h-[48px] px-3 sm:px-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
               <PhoneOff className="w-4 h-4" /> End call
             </button>
           ) : (
             <button type="button" onClick={() => void startCall()}
-              className="flex-1 sm:flex-none justify-center min-h-[48px] px-5 rounded-full bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
+              className="min-w-0 flex-1 sm:flex-none justify-center min-h-[48px] px-3 sm:px-5 rounded-full bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
               <Phone className="w-4 h-4" /> Call {partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]}
             </button>
           )}
@@ -313,29 +313,29 @@ export const LivePartnerCall: React.FC<{
         <span className="text-[11px] font-bold text-slate-500">Explain in:</span>
         {([['auto', 'Auto'], ['bn', 'বাংলা + English'], ['en', 'English only']] as [ExplainLang, string][]).map(([v, label]) => (
           <button key={v} type="button" aria-pressed={explainLang === v} onClick={() => switchLang(v)}
-            className={`min-h-[36px] px-3 rounded-full text-xs font-bold cursor-pointer border ${explainLang === v ? 'bg-[#0F4C45] text-white border-[#0F4C45]' : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}>
+            className={`min-h-[44px] min-w-0 flex-1 justify-center px-2 sm:flex-none sm:px-3 rounded-full text-xs font-bold cursor-pointer border ${explainLang === v ? 'bg-[#0F4C45] text-white border-[#0F4C45]' : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}>
             {label}
           </button>
         ))}
-        <span className="text-[11px] text-slate-400">or just say “Bangla te bujhao”</span>
+        <span className="w-full text-[11px] text-slate-400 sm:w-auto">or just say “Bangla te bujhao”</span>
       </div>
       {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
       {error && <p className="text-xs text-rose-600" role="alert">{error}</p>}
 
       {timeline.length > 0 && (
-        <div ref={scrollRef} className="max-h-[55vh] overflow-y-auto space-y-2 pr-1" aria-live="polite" aria-label="Live call transcript">
+        <div ref={scrollRef} className="min-w-0 max-h-[50dvh] overflow-y-auto space-y-2 pr-1" aria-live="polite" aria-label="Live call transcript">
           {timeline.map((item) => item.kind === 'turn' ? (
             <div key={`t${item.turn.id}`} className={item.turn.role === 'you' ? 'flex justify-end' : 'flex'}>
-              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${item.turn.role === 'you' ? 'bg-[#0F4C45] text-white rounded-tr-md' : 'bg-white dark:bg-[#11201E] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-tl-md'}`}>
+              <div className={`min-w-0 max-w-[85%] break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${item.turn.role === 'you' ? 'bg-[#0F4C45] text-white rounded-tr-md' : 'bg-white dark:bg-[#11201E] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-tl-md'}`}>
                 <p className="text-[10px] font-bold opacity-70">{item.turn.role === 'you' ? 'You' : partner.name}</p>
                 <p>{item.turn.text}</p>
               </div>
             </div>
           ) : (
-            <details key={`c${item.id}`} className="ml-2 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 group">
+            <details key={`c${item.id}`} className="ml-0 min-w-0 break-words [overflow-wrap:anywhere] rounded-2xl border border-amber-200 sm:ml-2 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 group">
               <summary className="font-bold flex items-center gap-1.5 cursor-pointer min-h-[32px] list-none [&::-webkit-details-marker]:hidden">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span className="flex-1">Fix → Better answer → Drill → Next</span>
+                <span className="min-w-0 flex-1">Fix → Better answer → Drill → Next</span>
                 <ChevronDown className="w-4 h-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
               </summary>
               <div className="space-y-1 pb-1.5">
@@ -355,14 +355,14 @@ export const LivePartnerCall: React.FC<{
       )}
 
       {live && (
-        <div className="flex gap-2">
+        <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-10 flex gap-2 bg-[#F7FAF9] py-2 dark:bg-[#0B1514] sm:bottom-0">
           <input value={askText} onChange={(e) => setAskText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') ask(); }}
             placeholder={`Ask ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} anything — or just say it`}
             aria-label="Ask partner a question by text"
-            className="flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 text-sm text-slate-900 dark:text-white" />
+            className="min-w-0 flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 text-base sm:text-sm text-slate-900 dark:text-white" />
           <button type="button" disabled={!askText.trim()} onClick={ask}
-            className="min-h-[44px] px-4 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50">
+            className="min-h-[44px] shrink-0 px-3 sm:px-4 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50">
             <Send className="w-4 h-4" /> Ask
           </button>
         </div>

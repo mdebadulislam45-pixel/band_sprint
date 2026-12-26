@@ -2897,7 +2897,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
           </div>
 
           {/* Phase / Audio Indicator & Timers */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 shrink-0 sm:gap-2">
             {isExaminerSpeaking ? (
               <span className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-950/90 border border-blue-600 text-blue-300 font-mono text-[11px]">
                 <Volume2 className="w-3 h-3 animate-bounce" />
@@ -3301,16 +3301,16 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                   : 'Speak naturally into your microphone for a scored band. Typed or edited text stays unscored practice notes...'
               }
               rows={2}
-              className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-slate-400"
+              className="w-full min-w-0 max-w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-base font-mono text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-slate-400 sm:text-xs"
             />
           </div>
         </div>
 
         {/* 5. Docked Bottom Controls & Voice Status */}
         {!isPart2Prep && (
-          <div className="sticky bottom-0 z-20 bg-white/95 dark:bg-[#11201F]/95 backdrop-blur-md border-t border-[#D3DDDA] dark:border-[#1E3533] pt-3 pb-3 px-1 rounded-b-2xl mt-auto shrink-0 space-y-2.5">
+          <div className="sticky bottom-0 z-20 bg-white/95 dark:bg-[#11201F]/95 backdrop-blur-md border-t border-[#D3DDDA] dark:border-[#1E3533] pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+4.25rem))] sm:pb-3 px-1 rounded-b-2xl mt-auto shrink-0 space-y-2.5">
             {/* Responsive Compact Voice Orb + Audio Waveform */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="flex items-center gap-2.5">
               <div className="shrink-0">
                 <SpeakingVoiceOrb
                   compact={true}

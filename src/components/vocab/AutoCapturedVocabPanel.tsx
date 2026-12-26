@@ -71,7 +71,7 @@ export const AutoCapturedVocabPanel: React.FC<AutoCapturedVocabPanelProps> = ({
   return (
     <section
       data-testid="auto-captured-vocab-panel"
-      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 space-y-4"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-5 space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#D3DDDA]/70 dark:border-[#1F8A70]/25">
         <div className="space-y-1">
@@ -99,7 +99,7 @@ export const AutoCapturedVocabPanel: React.FC<AutoCapturedVocabPanelProps> = ({
       </div>
 
       {cards.length === 0 ? (
-        <div className="p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-dashed border-[#D3DDDA] dark:border-[#1F8A70]/30 text-center space-y-1.5">
+        <div className="p-4 sm:p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-dashed border-[#D3DDDA] dark:border-[#1F8A70]/30 text-center space-y-1.5">
           <div className="text-sm font-bold text-[#0E1F1E] dark:text-white">
             No auto-captured words yet
           </div>

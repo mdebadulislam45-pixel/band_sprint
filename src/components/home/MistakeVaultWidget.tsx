@@ -78,7 +78,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
       </div>
 
       {/* Retention Mini Telemetry Strip */}
-      <div className="grid grid-cols-3 gap-2 text-center font-mono">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center font-mono min-w-0 [&>*]:min-w-0 [&>*]:break-words">
         <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
           <span className="text-[9px] uppercase text-slate-400 block font-bold">Vault cards due</span>
           <span className={`text-xs font-black ${counts.due > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>

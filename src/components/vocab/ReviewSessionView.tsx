@@ -138,7 +138,7 @@ export const ReviewSessionView: React.FC<ReviewSessionViewProps> = ({
   return (
     <div className="w-full max-w-xl mx-auto space-y-6">
       {/* Mastery Levels Summary Panel */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-3">
+      <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <Award className="w-4 h-4 text-emerald-600" />
@@ -151,7 +151,7 @@ export const ReviewSessionView: React.FC<ReviewSessionViewProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-2 text-center text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs min-w-0">
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
             <div className="font-mono text-slate-400 text-[10px] font-bold">○ NOT MASTERED</div>
             <div className="font-mono font-bold text-slate-700">{unmastered}</div>
@@ -173,7 +173,7 @@ export const ReviewSessionView: React.FC<ReviewSessionViewProps> = ({
 
       {/* Active Spaced Review Card */}
       {currentCard ? (
-        <div className="bg-white rounded-3xl border-2 border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-6">
+        <div className="bg-white rounded-3xl border-2 border-slate-200/90 p-4 sm:p-8 shadow-xs space-y-6">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <span className="text-xs font-mono font-bold uppercase text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
               Review Item {currentIndex + 1} of {reviewQueue.length}
@@ -190,7 +190,7 @@ export const ReviewSessionView: React.FC<ReviewSessionViewProps> = ({
           </div>
 
           <div className="text-center py-4 space-y-2">
-            <h3 className="text-3xl font-black text-slate-900">{currentCard.item}</h3>
+            <h3 className="text-2xl sm:text-3xl font-black text-slate-900 break-words">{currentCard.item}</h3>
             {currentCard.partOfSpeech && (
               <span className="text-xs text-slate-500 font-mono italic">
                 {currentCard.partOfSpeech.toLowerCase()} · CEFR {currentCard.cefr}

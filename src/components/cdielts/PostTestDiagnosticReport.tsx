@@ -619,7 +619,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
               Statement of Results
             </h2>
             <p className="text-[11px] text-slate-400">Practice estimate only — not an official IELTS score.</p>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs text-slate-300 font-mono">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-2 text-xs text-slate-300 font-mono min-[420px]:grid-cols-2 [&>*]:min-w-0">
               <div>
                 <span className="text-slate-500 block">Candidate:</span>
                 <span className="font-bold text-white text-sm">{candidateName}</span>
@@ -640,7 +640,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
           </div>
 
           {/* Estimated Band Badge */}
-          <div className="flex flex-col items-center justify-center p-6 rounded-2xl bg-slate-950/80 border border-blue-500/40 text-center space-y-2 min-w-[200px] shadow-inner">
+          <div className="flex flex-col items-center justify-center p-6 rounded-2xl bg-slate-950/80 border border-blue-500/40 text-center space-y-2 w-full min-w-0 shadow-inner sm:w-auto sm:min-w-[200px]">
             <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest">
               {estimatedBand !== null ? 'Overall Estimated Band' : 'Objective Practice Score'}
             </span>

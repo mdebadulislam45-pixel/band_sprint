@@ -207,7 +207,7 @@ export const VocabFlashcardTrainer: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Banner */}
-      <div className="p-6 rounded-3xl bg-linear-to-r from-slate-900 via-blue-950 to-indigo-950 text-white shadow-lg border border-slate-800 relative overflow-hidden">
+      <div className="p-4 sm:p-6 rounded-3xl bg-linear-to-r from-slate-900 via-blue-950 to-indigo-950 text-white shadow-lg border border-slate-800 relative overflow-hidden">
         <div className="relative z-10 max-w-2xl space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-mono font-bold border border-emerald-400/30">
             <Sparkles className="w-3.5 h-3.5" />
@@ -242,7 +242,7 @@ export const VocabFlashcardTrainer: React.FC = () => {
       {/* Filter Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Status Filters */}
-        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 overflow-x-auto">
+        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             onClick={() => {
               setFilterStatus('all');
@@ -438,7 +438,7 @@ export const VocabFlashcardTrainer: React.FC = () => {
           </div>
 
           {/* SRS Action Buttons */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 min-w-0 [&>*]:min-w-0 [&>*]:break-words">
             <button
               onClick={() => setCardStatus('learning')}
               className="py-2.5 px-3 rounded-2xl bg-white dark:bg-[#101B32] border border-rose-200 dark:border-rose-900/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition flex items-center justify-center gap-1.5"

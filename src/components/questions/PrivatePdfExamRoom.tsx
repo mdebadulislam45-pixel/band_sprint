@@ -295,7 +295,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 setPublishMode('public');
                 setErrorMsg(null);
               }}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer ${
                 publishMode === 'public'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-[#EEF3F1]'
@@ -312,7 +312,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 setPublicDraft(null);
                 setErrorMsg(null);
               }}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer ${
                 publishMode === 'private'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-[#96B0AC] hover:text-[#0E1F1E] dark:hover:text-[#EEF3F1]'
@@ -338,7 +338,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 setInputSource('pdf');
                 setErrorMsg(null);
               }}
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition ${
                 inputSource === 'pdf'
                   ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                   : 'bg-[#F7F9F8] dark:bg-[#0B1716] text-[#566664] dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330]'
@@ -354,7 +354,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 setInputSource('paste');
                 setErrorMsg(null);
               }}
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition ${
                 inputSource === 'paste'
                   ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                   : 'bg-[#F7F9F8] dark:bg-[#0B1716] text-[#566664] dark:text-[#96B0AC] border-[#D3DDDA] dark:border-[#1E3330]'
@@ -414,7 +414,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                       setStartPage(val);
                       if (endPage < val) setEndPage(Math.min(totalPages, val + 2));
                     }}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
+                    className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
                   />
                 </label>
 
@@ -434,7 +434,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                       );
                       setEndPage(Math.min(val, startPage + 7));
                     }}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
+                    className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
                   />
                 </label>
 
@@ -445,7 +445,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                   <select
                     value={moduleHint}
                     onChange={(e) => setModuleHint(e.target.value as VerifiedModule | 'auto')}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
+                    className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
                   >
                     <option value="auto">Auto-Detect Section</option>
                     <option value="reading">Reading Passage</option>
@@ -470,7 +470,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                   onChange={(e) => setPastedLabel(e.target.value)}
                   maxLength={120}
                   placeholder="e.g., Volume 19 Test 2 Reading Passage 1"
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45]"
+                  className="w-full min-w-0 max-w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45]"
                 />
               </label>
 
@@ -481,7 +481,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 <select
                   value={moduleHint}
                   onChange={(e) => setModuleHint(e.target.value as VerifiedModule | 'auto')}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
+                  className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
                 >
                   <option value="auto">Auto-Detect Section</option>
                   <option value="reading">Reading Passage</option>
@@ -522,7 +522,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
               <select
                 value={examTrack}
                 onChange={(e) => setExamTrack(e.target.value as VerifiedExamTrack)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
               >
                 <option value="Academic">Academic</option>
                 <option value="General Training">General Training</option>
@@ -536,7 +536,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
               <select
                 value={targetBand}
                 onChange={(e) => setTargetBand(Number(e.target.value))}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
               >
                 {[6.0, 6.5, 7.0, 7.5, 8.0, 8.5].map((b) => (
                   <option key={b} value={b}>
@@ -564,7 +564,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
             type="button"
             disabled={!canExtract || isConverting || isInspecting}
             onClick={handleExtractOrConvert}
-            className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed"
+            className="min-h-[46px] w-full justify-center px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs sm:w-auto sm:px-5 sm:text-sm font-bold flex items-center gap-2 cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isConverting ? (
               <>
@@ -636,7 +636,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 value={publicDraft.title}
                 onChange={(e) => setPublicDraft({ ...publicDraft, title: e.target.value })}
                 maxLength={200}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-sm font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-sm font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]"
               />
             </label>
 
@@ -652,7 +652,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                     module: e.target.value as VerifiedModule
                   })
                 }
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
               >
                 <option value="reading">Reading</option>
                 <option value="listening">Listening</option>
@@ -673,7 +673,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                     examTrack: e.target.value as VerifiedExamTrack
                   })
                 }
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
               >
                 <option value="Academic">Academic</option>
                 <option value="General Training">General Training</option>
@@ -689,7 +689,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 value={publicDraft.topic}
                 onChange={(e) => setPublicDraft({ ...publicDraft, topic: e.target.value })}
                 maxLength={100}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
               />
             </label>
 
@@ -702,7 +702,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 onChange={(e) =>
                   setPublicDraft({ ...publicDraft, targetBand: Number(e.target.value) })
                 }
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
               >
                 {[6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0].map((b) => (
                   <option key={b} value={b}>
@@ -727,7 +727,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                     suggestedMinutes: Math.max(1, Math.min(180, Number(e.target.value) || 20))
                   })
                 }
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1]"
               />
             </label>
 
@@ -740,7 +740,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                 value={publicDraft.questionType}
                 onChange={(e) => setPublicDraft({ ...publicDraft, questionType: e.target.value })}
                 maxLength={120}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
+                className="w-full min-w-0 max-w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1]"
               />
             </div>
           </div>
@@ -789,7 +789,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
               type="button"
               disabled={isPublishing}
               onClick={handlePublishPublicDraft}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#E0951B] text-[#0E1F1E] text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
+              className="min-h-[46px] w-full justify-center px-4 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#E0951B] text-[#0E1F1E] text-xs sm:w-auto sm:px-5 sm:text-sm font-bold flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
             >
               {isPublishing ? (
                 <>
@@ -858,7 +858,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveExam(exam)}
-                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition"
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0D3833] text-white text-xs font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>Open CD Exam Mock Test</span>
@@ -885,7 +885,7 @@ export const PrivatePdfExamRoom: React.FC<PrivatePdfExamRoomProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(exam.id)}
-                        className="min-h-[40px] px-2.5 py-2 rounded-xl text-[#566664] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                        className="min-h-[44px] px-2.5 py-2 rounded-xl text-[#566664] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
                         title="Delete private PDF test"
                       >
                         <Trash2 className="w-4 h-4" />

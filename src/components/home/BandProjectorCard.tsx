@@ -84,8 +84,8 @@ export const BandProjectorCard: React.FC<BandProjectorCardProps> = ({
   return (
     <div className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0B1224] border border-slate-200/90 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-3.5">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 flex items-center justify-center">
             <Target className="w-4 h-4" />
           </div>
@@ -101,7 +101,7 @@ export const BandProjectorCard: React.FC<BandProjectorCardProps> = ({
 
         <button
           onClick={onOpenBandModal}
-          className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+          className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
           title="Open Calculator"
         >
           Calculator
@@ -109,7 +109,7 @@ export const BandProjectorCard: React.FC<BandProjectorCardProps> = ({
       </div>
 
       {/* Target Selector Buttons */}
-      <div className="grid grid-cols-5 gap-1.5 p-1 bg-slate-100 dark:bg-slate-900/60 rounded-xl">
+      <div className="grid grid-cols-5 gap-1 sm:gap-1.5 p-1 min-w-0 bg-slate-100 dark:bg-slate-900/60 rounded-xl">
         {['6.5', '7.0', '7.5', '8.0', '8.5'].map((bandKey) => {
           const isSelected = selectedBand === bandKey;
           return (

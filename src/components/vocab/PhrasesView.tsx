@@ -327,7 +327,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
       </div>
 
       {/* Search & Objective Pills */}
-      <div className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-5 space-y-4">
+      <div className="bg-white dark:bg-[#11201E] rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] p-4 sm:p-5 space-y-4">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -341,7 +341,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
         </div>
 
         {/* Objective Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
+        <div className="flex items-center gap-1.5 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
           <span className="text-[11px] font-mono font-bold uppercase text-slate-400 shrink-0">
             IELTS Purpose:
           </span>

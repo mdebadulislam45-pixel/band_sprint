@@ -78,7 +78,7 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
         <span>Quick Actions</span>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 min-w-0 [&>*]:min-w-0">
         {actions.map((item) => (
           <button
             key={item.id}

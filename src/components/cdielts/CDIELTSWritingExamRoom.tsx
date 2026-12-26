@@ -2138,7 +2138,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           </div>
         )}
 
-        <div className="w-full h-12 px-3 sm:px-5 flex items-center justify-between gap-3">
+        <div className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 sm:px-5">
           {/* Left: Exit + Candidate Identifier */}
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -2157,7 +2157,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Exit</span>
             </button>
-            <div className="min-w-0 truncate text-xs sm:text-sm font-semibold">
+            <div className="hidden min-w-0 truncate text-xs font-semibold min-[560px]:block sm:text-sm">
               <span>{candidateName}</span>
               <span className="hidden md:inline font-normal opacity-65 ml-2 tabular-nums">
                 ID {candidateId}
@@ -2228,7 +2228,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               </button>
 
               {showOptionsMenu && (
-                <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans max-h-[80vh] overflow-y-auto">
+                <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-1.25rem)] bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans max-h-[80dvh] overflow-y-auto">
                   <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
                     <span className="font-bold text-xs text-[#0F172A]">Display &amp; Practice Options</span>
                     <button
@@ -2271,7 +2271,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                       aria-label="CD-IELTS Display Contrast"
                       value={colorScheme}
                       onChange={(e) => handleSetColorScheme(e.target.value as CDIELTSColorScheme)}
-                      className="min-h-11 w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                      className="min-h-11 w-full min-w-0 max-w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-base sm:text-xs outline-none cursor-pointer"
                     >
                       <option value="standard">Black on white (Standard)</option>
                       <option value="black-on-yellow">Black on yellow</option>
@@ -2780,11 +2780,11 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         <div
           className={`${
             mobilePane === 'editor' ? 'flex w-full md:w-[var(--w-right-width)]' : 'hidden md:flex md:w-[var(--w-right-width)]'
-          } h-full min-h-0 flex-col p-4 sm:p-5 overflow-y-auto ${
+          } h-full min-h-0 flex-col p-3 sm:p-5 overflow-y-auto ${
             isHighContrast ? cdTheme.bg : 'bg-[#EAEEF2]'
           }`}
         >
-          <div className="max-w-[760px] w-full mx-auto flex-1 flex flex-col min-h-[360px] space-y-2.5">
+          <div className="mx-auto flex min-h-[280px] w-full max-w-[760px] flex-1 flex-col space-y-2.5 sm:min-h-[360px]">
             <textarea
               data-testid="writing-editor-textarea"
               disabled={editorLocked}
@@ -2802,7 +2802,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               data-gramm="false"
               aria-label={`Writing Part ${activeTask} response`}
               placeholder={`Type your Part ${activeTask} answer here...`}
-              className={`flex-1 w-full p-5 border rounded-[2px] leading-[1.7] font-sans outline-none resize-none select-text shadow-2xs ${cdFontSizeClass} ${
+              className={`min-w-0 flex-1 w-full p-3.5 sm:p-5 border rounded-[2px] leading-[1.7] font-sans outline-none resize-none select-text shadow-2xs ${cdFontSizeClass} ${
                 isHighContrast
                   ? `${cdTheme.inputBg} ${cdTheme.border} focus:ring-2 focus:ring-current`
                   : 'bg-white text-[#111827] border-[#94A3B8] focus:border-[#0066CC] focus:ring-2 focus:ring-[#0066CC]/20'
@@ -2810,7 +2810,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
             />
 
             {/* Authentic Inspera Word Count Line (Clean, No Distracting Coaching Banners) */}
-            <div className="flex items-center justify-between gap-2 px-0.5 text-xs sm:text-sm font-sans shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs sm:text-sm font-sans shrink-0">
               <div className="flex items-center gap-3">
                 <span className="font-semibold tabular-nums">
                   Words: {currentWordCount}
@@ -2836,19 +2836,19 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
       {/* ================= 2B. AUTHENTIC INSPERA BOTTOM PART 1 / PART 2 BAR ================= */}
       <footer
-        className={`w-full border-t px-3 sm:px-5 py-2 shrink-0 select-none z-10 font-sans ${
+        className={`w-full border-t px-2.5 sm:px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shrink-0 select-none z-10 font-sans ${
           !isHighContrast
             ? 'bg-[#F8FAFC] text-[#111827] border-[#CBD5E1]'
             : `${cdTheme.bg} ${cdTheme.border}`
         }`}
       >
-        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
               data-testid="writing-task1-tab"
               onClick={() => handleSwitchTask(1)}
-              className={`px-3 py-1.5 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition flex items-center gap-2 ${
+              className={`min-h-11 px-2.5 py-1.5 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition flex items-center gap-1.5 sm:px-3 sm:gap-2 ${
                 activeTask === 1
                   ? !isHighContrast
                     ? 'bg-[#1E293B] text-white border-[#1E293B]'
@@ -2868,7 +2868,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               type="button"
               data-testid="writing-task2-tab"
               onClick={() => handleSwitchTask(2)}
-              className={`px-3 py-1.5 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition flex items-center gap-2 ${
+              className={`min-h-11 px-2.5 py-1.5 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition flex items-center gap-1.5 sm:px-3 sm:gap-2 ${
                 activeTask === 2
                   ? !isHighContrast
                     ? 'bg-[#1E293B] text-white border-[#1E293B]'
@@ -2892,7 +2892,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               onClick={() => handleSwitchTask(1)}
               aria-label="Previous part"
               title="Part 1"
-              className={`w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+              className={`min-h-11 min-w-11 w-11 h-11 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                 !isHighContrast
                   ? 'bg-white text-[#1E293B] border-[#94A3B8] hover:bg-[#F1F5F9]'
                   : `${cdTheme.cardBg} ${cdTheme.border}`
@@ -2906,7 +2906,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               onClick={() => handleSwitchTask(2)}
               aria-label="Next part"
               title="Part 2"
-              className={`min-h-11 w-8 h-8 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
+              className={`min-h-11 min-w-11 w-11 h-11 flex items-center justify-center rounded border cursor-pointer disabled:opacity-35 ${
                 !isHighContrast
                   ? 'bg-[#1E293B] text-white border-[#1E293B] hover:bg-[#0F172A]'
                   : cdTheme.accentBtn
@@ -3010,7 +3010,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
               </div>
             </div>
           ) : (
-            <div className="w-full max-w-6xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+            <div className="w-full max-w-6xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh]">
               {/* Modal Header: Band Score & Target Band Comparison */}
               <div className="p-5 sm:p-6 bg-[#0F4C45] text-white border-b border-[#0B3833] flex flex-wrap items-center justify-between gap-4 shrink-0">
                 <div className="space-y-1">

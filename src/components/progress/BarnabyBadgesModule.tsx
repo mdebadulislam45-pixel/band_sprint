@@ -150,7 +150,7 @@ export const BarnabyBadgesModule: React.FC<BarnabyBadgesModuleProps> = ({
       aria-label="Barnaby Milestone Badges and Unlockable Animations"
     >
       {/* Live Barnaby Animation Reward Stage */}
-      <div className="rounded-2xl bg-[#0F4C45] dark:bg-[#0C2421] border border-[#0B3833] dark:border-[#1F8A70]/40 p-5 sm:p-6 text-white overflow-hidden">
+      <div className="rounded-2xl bg-[#0F4C45] dark:bg-[#0C2421] border border-[#0B3833] dark:border-[#1F8A70]/40 p-4 sm:p-6 text-white overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3 max-w-xl">
             <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
@@ -294,7 +294,7 @@ export const BarnabyBadgesModule: React.FC<BarnabyBadgesModuleProps> = ({
 
       {/* Badges Grid */}
       {filteredBadges.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-8 text-center space-y-2">
+        <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-8 text-center space-y-2">
           <p className="text-sm font-semibold text-[#0E1F1E] dark:text-white">
             {filter === 'unlocked'
               ? 'No animation badges unlocked yet.'

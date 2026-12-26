@@ -22,10 +22,10 @@ import { PartnerAvatar } from './PartnerAvatar';
  * always visible; tap a row to expand Fix → Better → Drill → Next.
  */
 
-const card = 'rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] p-4 sm:p-5 space-y-4';
+const card = 'min-w-0 max-w-full rounded-2xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] p-3.5 sm:p-5 space-y-4';
 const btn = 'min-h-[44px] px-4 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer';
 const btnGhost = 'min-h-[44px] px-4 rounded-xl border border-[#0F4C45] text-[#0F4C45] dark:text-[#F4A62A] dark:border-[#F4A62A]/50 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50';
-const input = 'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2.5 text-sm text-slate-900 dark:text-white';
+const input = 'w-full min-w-0 max-w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2.5 text-base sm:text-sm text-slate-900 dark:text-white';
 
 export const partnerFirstName = (name: string) =>
   name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i, '').split(' ')[0];
@@ -102,23 +102,23 @@ function ModeDifficultyControls({ mode, difficulty, onMode, onDifficulty }: {
   onMode: (m: PartnerMode) => void; onDifficulty: (d: Difficulty) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2 items-center">
-      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-        Mode{' '}
+    <div className="flex w-full min-w-0 flex-col gap-2 min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:items-end">
+      <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+        Mode
         <select value={mode} aria-label="Conversation mode"
           onChange={(e) => onMode(e.target.value as PartnerMode)}
-          className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm">
+          className="min-h-[44px] w-full min-w-0 max-w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 text-base sm:text-sm">
           <option value="free">Free talk</option>
           <option value="part1">Part 1</option>
           <option value="part2">Part 2 cue card</option>
           <option value="part3">Part 3 discussion</option>
         </select>
       </label>
-      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-        Difficulty{' '}
+      <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+        Difficulty
         <select value={difficulty} aria-label="Difficulty"
           onChange={(e) => onDifficulty(e.target.value as Difficulty)}
-          className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm">
+          className="min-h-[44px] w-full min-w-0 max-w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 text-base sm:text-sm">
           <option value="gentle">Gentle</option>
           <option value="standard">Standard</option>
           <option value="challenge">Challenge</option>
@@ -157,32 +157,32 @@ export const PartnerSelectionPage: React.FC<{
           const previewKey = `preview-${p.id}`;
           const previewing = voiceTurn?.key === previewKey;
           return (
-            <article key={p.id} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 flex flex-col gap-2">
+            <article key={p.id} className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 sm:p-4 flex flex-col gap-2">
               <span className="flex items-center gap-2.5">
                 <PartnerAvatar partnerId={p.id} name={p.name} size={56}
                   state={previewing && voiceTurn?.phase === 'playing' ? 'speaking' : 'idle'} />
                 <span className="min-w-0">
-                  <span className="block text-sm font-bold text-slate-900 dark:text-white">{p.name}</span>
+                  <span className="block break-words text-sm font-bold text-slate-900 dark:text-white">{p.name}</span>
                   <span className="block text-[11px] font-semibold text-[#0F4C45] dark:text-[#F4A62A]">{p.title} · {p.accent} voice</span>
                 </span>
               </span>
               <span className="block text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{p.personality}</span>
               <span className="block text-[11px] text-slate-400">Best for: {p.bestFor}{p.banglaSupport ? ' · Bangla help' : ''}</span>
-              <span className="mt-auto flex gap-2 pt-1">
+              <span className="mt-auto flex flex-wrap gap-2 pt-1">
                 {previewing ? (
-                  <button type="button" className={`${btnGhost} flex-1`} aria-pressed
+                  <button type="button" className={`${btnGhost} min-w-0 flex-1 px-2 sm:px-4`} aria-pressed
                     aria-busy={voiceTurn?.phase === 'loading'}
                     aria-label={`Stop ${p.name} voice preview`} onClick={stopPartnerVoice}>
                     <Square className="w-4 h-4" aria-hidden /> {voiceTurn?.phase === 'loading' ? 'Loading…' : 'Stop'}
                   </button>
                 ) : (
-                  <button type="button" className={`${btnGhost} flex-1`}
+                  <button type="button" className={`${btnGhost} min-w-0 flex-1 px-2 sm:px-4`}
                     aria-label={`Hear ${p.name} voice preview`}
                     onClick={() => void speakPartner(p, p.greeting, previewKey)}>
                     <Volume2 className="w-4 h-4" aria-hidden /> Hear {first}
                   </button>
                 )}
-                <button type="button" className={`${btn} flex-1`}
+                <button type="button" className={`${btn} min-w-0 flex-1 px-2 sm:px-4`}
                   aria-label={`Call ${p.name}`}
                   onClick={() => { stopPartnerVoice(); onNavigate(buildPartnerCallPath(p.id, mode, difficulty)); }}>
                   <Phone className="w-4 h-4" aria-hidden /> Call {first}
@@ -291,7 +291,7 @@ export const PartnerCallPage: React.FC<{
           onClick={() => { stopPartnerVoice(); stopMicCapture(); onNavigate(PARTNER_SELECTION_PATH); }}>
           <ArrowLeft className="w-4 h-4" aria-hidden /> All partners
         </button>
-        <h2 id="partner-call-h" className="text-lg font-extrabold text-slate-900 dark:text-white">
+        <h2 id="partner-call-h" className="min-w-0 break-words text-lg font-extrabold text-slate-900 dark:text-white">
           {partner.name}
         </h2>
         <span className="text-[11px] font-semibold text-[#0F4C45] dark:text-[#F4A62A]">
@@ -304,22 +304,22 @@ export const PartnerCallPage: React.FC<{
           mode={mode} difficulty={difficulty}
           onMode={(m) => { setMode(m); restart(m, difficulty); }}
           onDifficulty={(d) => { setDifficulty(d); restart(mode, d); }} />
-        <button type="button" className={btnGhost} onClick={() => restart()}>
+        <button type="button" className={`${btnGhost} w-full min-[480px]:w-auto`} onClick={() => restart()}>
           <RotateCcw className="w-4 h-4" aria-hidden /> New conversation
         </button>
-        <span className="text-[11px] text-slate-400">{partner.teachingStyle}</span>
+        <span className="min-w-0 break-words text-[11px] text-slate-400">{partner.teachingStyle}</span>
       </div>
 
       <LivePartnerCall partner={partner} mode={mode} difficulty={difficulty} onShowToast={onShowToast} />
       {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
 
       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Or chat turn-by-turn (fallback)</p>
-      <div ref={chatScrollRef} className="space-y-3 max-h-[70vh] overflow-y-auto pr-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
+      <div ref={chatScrollRef} className="min-w-0 space-y-3 max-h-[60dvh] overflow-y-auto pr-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
         {session.turns.map((turn, i) => turn.role === 'partner' ? (
           <div key={i} className="flex gap-2.5">
             <PartnerAvatar partnerId={partner.id} name={partner.name} size={40}
               state={voiceTurn?.key === `turn-${i}` && voiceTurn.phase === 'playing' ? 'speaking' : 'idle'} />
-            <div className="rounded-2xl rounded-tl-md bg-[#EEF3F1] dark:bg-[#0B1514] px-3.5 py-2.5 max-w-[85%]">
+            <div className="min-w-0 max-w-[85%] break-words [overflow-wrap:anywhere] rounded-2xl rounded-tl-md bg-[#EEF3F1] dark:bg-[#0B1514] px-3.5 py-2.5">
               <p className="text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A]">{partner.name}</p>
               <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">{turn.text}</p>
               {voiceTurn?.key === `turn-${i}` ? (
@@ -340,16 +340,16 @@ export const PartnerCallPage: React.FC<{
         ) : (
           <div key={i} className="space-y-2">
             <div className="flex justify-end">
-              <div className="rounded-2xl rounded-tr-md bg-[#0F4C45] text-white px-3.5 py-2.5 max-w-[85%]">
+              <div className="min-w-0 max-w-[85%] break-words [overflow-wrap:anywhere] rounded-2xl rounded-tr-md bg-[#0F4C45] text-white px-3.5 py-2.5">
                 <p className="text-[11px] font-bold opacity-80">You</p>
                 <p className="text-sm leading-relaxed">{turn.text}</p>
               </div>
             </div>
             {turn.correction && (
-              <details className="ml-11 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-slate-700 dark:text-slate-200 group">
+              <details className="ml-2 min-w-0 break-words [overflow-wrap:anywhere] rounded-2xl border border-amber-200 sm:ml-11 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-slate-700 dark:text-slate-200 group">
                 <summary className="font-bold flex items-center gap-1.5 cursor-pointer min-h-[32px] list-none [&::-webkit-details-marker]:hidden">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden />
-                  <span className="flex-1">{first}'s correction — Fix → Better answer → Drill → Next</span>
+                  <span className="min-w-0 flex-1">{first}'s correction — Fix → Better answer → Drill → Next</span>
                   <ChevronDown className="w-4 h-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
                 </summary>
                 <div className="space-y-1.5 pb-1.5">
@@ -382,22 +382,24 @@ export const PartnerCallPage: React.FC<{
       )}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={listening ? btnGhost : btn} aria-pressed={listening} onClick={toggleMic}>
+        <button type="button" className={`${listening ? btnGhost : btn} w-full sm:w-auto`} aria-pressed={listening} onClick={toggleMic}>
           {listening ? <MicOff className="w-4 h-4" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}
           {listening ? 'Stop & send answer' : `Answer ${first} by voice`}
         </button>
         {!supported && <span className="text-xs text-slate-500 self-center">Voice capture unsupported here — type below, same corrections.</span>}
       </div>
       {micError && <p className="text-xs text-rose-600" role="alert">{micError}</p>}
+      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-10 space-y-2 bg-white py-2 dark:bg-[#11201E] sm:bottom-0">
       <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
         Or type your answer
         <textarea className={`${input} mt-1 min-h-[80px]`} value={draft} onChange={(e) => setDraft(e.target.value)}
           placeholder={`Reply to ${partner.name}…`}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(draft, false); }} />
       </label>
-      <button type="button" className={btn} disabled={!draft.trim()} onClick={() => submit(draft, false)}>
+      <button type="button" className={`${btn} w-full sm:w-auto`} disabled={!draft.trim()} onClick={() => submit(draft, false)}>
         <Send className="w-4 h-4" aria-hidden /> Send answer
       </button>
+      </div>
     </section>
   );
 };

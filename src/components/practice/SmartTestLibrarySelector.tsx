@@ -193,7 +193,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
     <section
       data-testid="smart-test-library-selector"
       className={`rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 ${
-        compact ? 'p-4 space-y-4' : 'p-5 sm:p-6 space-y-5'
+        compact ? 'p-3.5 sm:p-4 space-y-4' : 'p-4 sm:p-6 space-y-5'
       }`}
     >
       {/* Top Bar: Title + Back + Length/Skill/Edition Switchers */}
@@ -229,7 +229,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           {/* 12-Q Sprint vs Full 40-Q Exam */}
           <div
             data-testid="smart-selector-length-toggle"
@@ -466,7 +466,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
 
       {/* Volume Shelf Grid (12 volumes: 21 -> 10) */}
       {volumeCards.length === 0 ? (
-        <div className="p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 text-center text-xs text-[#566664] dark:text-slate-400 space-y-2">
+        <div className="p-4 sm:p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 text-center text-xs text-[#566664] dark:text-slate-400 space-y-2">
           <div>No volumes match your current search or filters.</div>
           <button
             type="button"

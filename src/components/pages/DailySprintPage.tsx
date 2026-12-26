@@ -336,7 +336,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       {/* =====================================================================
           1. SMART DAILY SPRINT STUDIO HEADER
       ===================================================================== */}
-      <section className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-5 sm:p-7 space-y-5">
+      <section className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-4 sm:p-7 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#EEF3F1]/85">
@@ -388,8 +388,8 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
           </div>
 
           {/* Clean Tabular KPI Readout */}
-          <div className="grid grid-cols-3 gap-2.5 shrink-0">
-            <div className="px-3.5 py-3 rounded-xl bg-[#0B3833] border border-white/10">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5 min-w-0 [&>*]:min-w-0">
+            <div className="px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] break-words border border-white/10">
               <div className="text-[11px] text-[#EEF3F1]/75 flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-[#F4A62A]" />
                 <span>Focus Today</span>
@@ -402,7 +402,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
               </div>
             </div>
 
-            <div className="px-3.5 py-3 rounded-xl bg-[#0B3833] border border-white/10">
+            <div className="px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] break-words border border-white/10">
               <div className="text-[11px] text-[#EEF3F1]/75 flex items-center gap-1">
                 <Flame className="w-3.5 h-3.5 text-[#F4A62A]" />
                 <span>5 Targets</span>
@@ -415,7 +415,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
               </div>
             </div>
 
-            <div className="px-3.5 py-3 rounded-xl bg-[#0B3833] border border-white/10">
+            <div className="px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] break-words border border-white/10">
               <div className="text-[11px] text-[#EEF3F1]/75 flex items-center gap-1">
                 <Brain className="w-3.5 h-3.5 text-[#F4A62A]" />
                 <span>SR Queue (missed exam items)</span>
@@ -447,7 +447,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 [&>*]:min-w-0">
             <button
               type="button"
               data-testid="daily-sprint-intelligence-trigger"
@@ -514,7 +514,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       <div
         role="tablist"
         aria-label="Daily Sprint Studio Sections"
-        className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30"
+        className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 p-1.5 rounded-2xl max-w-full overflow-x-auto sm:overflow-visible snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30"
       >
         {studioTabs.map((tab) => {
           const Icon = tab.icon;
@@ -530,7 +530,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                 audioManager.playUiClick('tab');
                 setActiveStudioTab(tab.id);
               }}
-              className={`relative flex-1 min-w-[140px] min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+              className={`relative shrink-0 snap-start sm:flex-1 min-w-[132px] sm:min-w-[140px] min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
                 isActive
                   ? 'text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -590,7 +590,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
               <MistakeRescueSession onShowToast={onShowToast} onNavigate={onNavigate} />
             <section
               data-testid="spaced-repetition-warmup-queue"
-              className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-6 space-y-5"
+              className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-6 space-y-5"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25">
                 <div className="space-y-1">
@@ -767,7 +767,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
           {activeStudioTab === 'speaking' && activeSpeakingCard && (
             <section
               data-testid="speaking-bangla-confidence-hub"
-              className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-6 space-y-5"
+              className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-6 space-y-5"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25">
                 <div className="space-y-1">

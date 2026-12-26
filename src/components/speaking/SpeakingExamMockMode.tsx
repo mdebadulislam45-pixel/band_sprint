@@ -1101,7 +1101,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       className={`${overlayClassName} h-dvh max-h-dvh w-full bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] flex flex-col font-sans`}
     >
       {/* Top Bar */}
-      <header className="w-full h-14 bg-[#0F4C45] text-white border-b border-[#0B3833] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
+      <header className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 bg-[#0F4C45] px-3 py-1.5 text-white border-b border-[#0B3833] shrink-0 sm:px-6">
         <div className="flex items-center gap-2.5 min-w-0">
           {onBack && (
             <button
@@ -1116,13 +1116,13 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
               <span>Exit</span>
             </button>
           )}
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="px-2.5 py-0.5 rounded bg-white text-[#0F4C45] text-[11px] font-mono font-bold uppercase tracking-wider shrink-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+            <span className="px-2 py-0.5 rounded bg-white text-[#0F4C45] text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 sm:px-2.5 sm:text-[11px]">
               CD Exam Mock Test
             </span>
             <span
               data-testid="speaking-practice-simulation-badge"
-              className="px-2.5 py-0.5 rounded bg-[#F4A62A] text-[#0E1F1E] text-[11px] font-mono font-bold uppercase tracking-wider shrink-0"
+              className="px-2 py-0.5 rounded bg-[#F4A62A] text-[#0E1F1E] text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 sm:px-2.5 sm:text-[11px]"
             >
               Practice Simulation
             </span>
@@ -1164,7 +1164,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 pb-16">
+      <main className="flex-1 min-h-0 overflow-y-auto px-3 py-4 pb-[max(4rem,calc(env(safe-area-inset-bottom)+4.25rem))] sm:px-6 sm:py-6 sm:pb-16">
         <div className="max-w-4xl mx-auto space-y-6">
           {/* ==================== STAGE 0: BRIEFING ==================== */}
           {stage === 'briefing' && (
@@ -1306,7 +1306,7 @@ export const SpeakingExamMockMode: React.FC<SpeakingExamMockModeProps> = ({
             stage === 'part3') && (
             <>
               {/* Stage Stepper */}
-              <div className="grid grid-cols-4 gap-2 text-xs">
+              <div className="grid grid-cols-2 gap-2 text-xs min-[480px]:grid-cols-4">
                 {[
                   { id: 'part1', label: '1. Part 1 (4–5m)' },
                   { id: 'part2_prep', label: '2. Prep (1m)' },

@@ -1496,17 +1496,17 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
           {/* ================= Native Mobile App Header Card ================= */}
           <div className="w-full bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
             {/* App Squircle Icon */}
             <div className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-md shrink-0 border border-white/20">
               <Sparkles className="w-7 h-7 text-amber-300" />
             </div>
             <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 border border-purple-200 text-purple-800 text-[11px] font-bold">
+              <div className="inline-flex max-w-full items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 border border-purple-200 text-purple-800 text-[11px] font-bold">
                 <span className="w-1.5 h-1.5 rounded-full bg-purple-600 animate-pulse"></span>
                 <span>শব্দ, বাক্যাংশ ও বাগধারা বাংলা অর্থসহ</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5">
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 break-words">
                 Band 8+ Vocab, Collocations & Idioms
               </h2>
               <p className="text-xs text-slate-500 max-w-xl">
@@ -1518,14 +1518,14 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
           {/* Right Status Stats & View Switcher */}
           <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
             {/* View Mode Toggle (Topic Packs vs Flashcard vs List vs C1/C2 Quiz) */}
-            <div className="flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs font-bold flex-wrap gap-0.5">
+            <div className="flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs font-bold flex-nowrap sm:flex-wrap gap-0.5 max-w-full overflow-x-auto sm:overflow-visible snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 onClick={() => {
                   setViewMode('packs');
                   setSelectedTopic('All');
                   soundManager.playBeep(600, 0.04);
                 }}
-                className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                className={`shrink-0 snap-start whitespace-nowrap px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'packs'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-900'
@@ -1541,7 +1541,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   setViewMode('card');
                   soundManager.playBeep(600, 0.04);
                 }}
-                className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                className={`shrink-0 snap-start whitespace-nowrap px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'card'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-900'
@@ -1557,7 +1557,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   setViewMode('list');
                   soundManager.playBeep(600, 0.04);
                 }}
-                className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                className={`shrink-0 snap-start whitespace-nowrap px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-900'
@@ -1573,7 +1573,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   setActiveTab('savedQuiz');
                   soundManager.playBeep(640, 0.04);
                 }}
-                className="px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200"
+                className="shrink-0 snap-start whitespace-nowrap px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200"
                 title="Saved Vocabulary Bangla-to-English Practice Quiz"
               >
                 <Bookmark className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
@@ -1585,7 +1585,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   setViewMode('quiz');
                   soundManager.playBeep(620, 0.04);
                 }}
-                className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                className={`shrink-0 snap-start whitespace-nowrap px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'quiz'
                     ? 'bg-indigo-600 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -1598,13 +1598,13 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
             </div>
 
             {/* Mastered Progress Badge */}
-            <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-2xl">
+            <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-2xl max-w-full min-w-0">
               <div className="w-7 h-7 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
               <div className="text-left">
                 <div className="text-[9px] text-emerald-800 font-bold uppercase tracking-wider">মুখস্থ সম্পন্ন</div>
-                <div className="text-xs font-mono font-black text-emerald-950">
+                <div className="text-xs font-mono font-black text-emerald-950 break-words">
                   {vocabMasteredUnion.total} mastered (deck + Daily Sprint) · {masteredCount}/{cards.length} in deck
                 </div>
               </div>
@@ -1649,7 +1649,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         </div>
         <div className="pt-1 flex flex-col md:flex-row gap-3 items-stretch">
           {/* Dual-Language Search Input */}
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -1672,7 +1672,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
           </div>
 
           {/* Category Tabs with App Badges */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl overflow-x-auto border border-slate-200/80">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border border-slate-200/80">
             {[
               { id: 'all', label: 'সব আইটেম', count: cards.length, icon: Layers },
               { id: 'word', label: 'উচ্চমানের শব্দ', count: wordCount, icon: BookOpen },
@@ -1712,7 +1712,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         </div>
 
         {/* 1. Difficulty Level Filter Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none pt-0.5">
+        <div className="flex items-center gap-2 max-w-full overflow-x-auto snap-x pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-0.5">
           <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap shrink-0 flex items-center gap-1 font-mono uppercase">
             <Sliders className="w-3.5 h-3.5 text-purple-600" />
             লেভেল / Level:
@@ -1757,7 +1757,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         </div>
 
         {/* 2. Topic Filter Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 scrollbar-none">
+        <div className="flex items-center gap-2 max-w-full overflow-x-auto snap-x pb-1 pt-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap shrink-0 flex items-center gap-1 font-mono uppercase">
             <Filter className="w-3.5 h-3.5 text-blue-600" />
             বিষয় / Topic:
@@ -1877,7 +1877,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
       {/* Empty State when no card matches filter */}
       {viewMode !== 'packs' && filteredCards.length === 0 && (
-        <div className="w-full bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 text-center space-y-4 shadow-xs">
+        <div className="w-full bg-white rounded-3xl border border-slate-200 p-5 sm:p-12 text-center space-y-4 shadow-xs">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto">
             <Search className="w-7 h-7 text-amber-500" />
           </div>
@@ -2028,7 +2028,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                     )}
                   </div>
 
-                  <h3 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                  <h3 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight break-words">
                     "{activeCard.item}"
                   </h3>
 
@@ -2078,7 +2078,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               </div>
 
               {/* BACK OF CARD (Definition, Detailed Bangla Usage, Example) - Bright High-Contrast Styling */}
-              <div aria-hidden={!isFlipped} className={`vocab-flip-face vocab-flip-face--back absolute inset-0 w-full h-full bg-gradient-to-br from-white via-indigo-50/60 to-purple-50/60 text-slate-900 rounded-3xl border-2 border-indigo-300 p-5 sm:p-7 flex flex-col justify-between shadow-xl overflow-y-auto ${isFlipped ? '' : 'pointer-events-none'}`}>
+              <div aria-hidden={!isFlipped} className={`vocab-flip-face vocab-flip-face--back absolute inset-0 w-full h-full bg-gradient-to-br from-white via-indigo-50/60 to-purple-50/60 text-slate-900 rounded-3xl border-2 border-indigo-300 p-4 sm:p-7 flex flex-col justify-between shadow-xl overflow-y-auto ${isFlipped ? '' : 'pointer-events-none'}`}>
                 {/* Back Top Bar */}
                 <div className="flex items-center justify-between pb-2 border-b border-indigo-100">
                   <div className="flex items-center gap-2">
@@ -2116,7 +2116,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 {/* Back Center Body */}
                 <div className="space-y-3 my-auto py-2">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+                    <h3 className="text-xl sm:text-2xl font-black text-slate-900 break-words">
                       "{activeCard.item}"
                     </h3>
                   </div>
@@ -2255,7 +2255,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
           {filteredCards.map((card, idx) => (
             <div
               key={card.id}
-              className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition space-y-3.5 flex flex-col justify-between"
+              className="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs min-w-0 hover:shadow-md transition space-y-3.5 flex flex-col justify-between"
             >
               {/* Card Header with Badges & Action Buttons */}
               <div className="flex items-start justify-between gap-2">
@@ -2521,7 +2521,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
             <div className="space-y-2">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                  <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight break-words">
                     {selectedDetailCard.item}
                   </h2>
                   {selectedDetailCard.partOfSpeech && (

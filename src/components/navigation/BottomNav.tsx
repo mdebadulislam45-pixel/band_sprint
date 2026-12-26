@@ -53,7 +53,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     <nav
       role="navigation"
       aria-label="Main Bottom Navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#11201E]/95 backdrop-blur border-t border-[#D3DDDA] dark:border-[#1F8A70]/35 pt-1 px-2 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] select-none shadow-[0_-4px_16px_-8px_rgba(15,76,69,0.18)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 max-w-[100dvw] bg-white/95 dark:bg-[#11201E]/95 backdrop-blur border-t border-[#D3DDDA] dark:border-[#1F8A70]/35 pt-1 px-2 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] select-none shadow-[0_-4px_16px_-8px_rgba(15,76,69,0.18)]"
     >
       {items.map((item) => {
         const Icon = item.icon;
@@ -70,7 +70,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             onClick={() => handleTabClick(item.path)}
             onMouseEnter={() => prefetchRoute(item.path)}
             onFocus={() => prefetchRoute(item.path)}
-            className="relative flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl min-w-0 min-h-[44px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C45]"
+            className="relative flex-1 flex flex-col items-center justify-center py-1 px-0.5 min-[413px]:px-1 rounded-xl min-w-0 min-h-[44px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C45]"
           >
             {isActive && (
               <motion.div

@@ -201,14 +201,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   }, [diagnostic, normalizedDiagnostic, activeSession, weakestLabel, targetBand, surveyWeakest, dailyPaceMins]);
 
   return (
-    <div className="w-full space-y-6 pb-24 md:pb-16 select-none animate-fade-in">
+    <div className="w-full min-w-0 space-y-6 pb-24 md:pb-16 select-none animate-fade-in">
       {/* =====================================================================
           1. FOCUSED COMMAND HEADER (Single Dominant Focal Anchor)
       ===================================================================== */}
       <section
         data-testid="daily-command-center-hero"
         data-barnaby-avoid="true"
-        className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-5 sm:p-7"
+        className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-4 sm:p-7"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           {/* Left: Greeting + Next Best Action */}
@@ -216,7 +216,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             <p className="text-xs font-medium text-[#EEF3F1]/80">
               {`${intendedFormat} Track · Today’s plan`}
             </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white break-words">
               {`Welcome back, ${sanitizedFirstName}`}
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/85 leading-relaxed max-w-xl">
@@ -350,7 +350,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         <FadeInSection immediate delay={0.08} y={10} className="lg:col-span-8 space-y-6">
           <section
             data-testid="home-daily-sprint-launcher"
-            className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
           >
             <div className="flex items-start sm:items-center gap-4 min-w-0">
               {/* Homescreen App Icon Shortcut for Daily Sprint */}

@@ -980,7 +980,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
       className={`${overlayClassName} h-dvh max-h-dvh w-full bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] flex flex-col font-sans`}
     >
       {/* Top Practice Header */}
-      <header className="w-full h-14 bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
+      <header className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#D3DDDA] bg-white px-3 py-1.5 shrink-0 dark:border-[#1F8A70]/30 dark:bg-[#11201E] sm:px-6">
         <div className="flex items-center gap-2.5 min-w-0">
           {onBack && (
             <button
@@ -998,7 +998,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
           <span className="px-2.5 py-0.5 rounded bg-[#F4A62A] text-[#0E1F1E] text-[11px] font-mono font-bold uppercase tracking-wider shrink-0">
             Practice
           </span>
-          <span className="text-xs sm:text-sm font-semibold text-[#566664] dark:text-slate-300 truncate">
+          <span className="hidden min-w-0 truncate text-xs font-semibold text-[#566664] dark:text-slate-300 min-[560px]:inline sm:text-sm">
             Untimed practice with retakes and tips — not a timed exam
           </span>
         </div>
@@ -1012,10 +1012,11 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
           <button
             type="button"
             onClick={() => setShowStudyClock((v) => !v)}
-            className="px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            aria-label={showStudyClock ? 'Hide Timer' : 'Show Timer'}
           >
             {showStudyClock ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            <span>{showStudyClock ? 'Hide Timer' : 'Show Timer'}</span>
+            <span className="hidden min-[420px]:inline">{showStudyClock ? 'Hide Timer' : 'Show Timer'}</span>
           </button>
         </div>
       </header>
@@ -1035,19 +1036,19 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
         </div>
       </div>
 
-      <main className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 pb-16">
+      <main className="flex-1 min-h-0 overflow-y-auto px-3 py-4 pb-[max(4rem,calc(env(safe-area-inset-bottom)+4.25rem))] sm:px-6 sm:py-6 sm:pb-16">
         <div className="max-w-5xl mx-auto space-y-5">
           {/* Controls Strip: Part Switcher + Scannable Set & Volumes Drawer + Reset */}
           <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 space-y-3 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 [&>button]:min-w-0 [&>button]:flex-1 sm:w-auto sm:[&>button]:flex-none">
                 {([1, 2, 3] as SpeakingPart[]).map((partNum) => (
                   <button
                     key={partNum}
                     type="button"
                     data-testid={`speaking-practice-part-${partNum}`}
                     onClick={() => setActivePart(partNum)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer sm:px-3.5 ${
                       activePart === partNum
                         ? 'bg-[#0F4C45] text-white'
                         : 'bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-slate-200 hover:border-[#0F4C45] border border-[#D3DDDA] dark:border-[#1F8A70]/30'

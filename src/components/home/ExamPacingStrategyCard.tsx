@@ -121,12 +121,12 @@ export const ExamPacingStrategyCard: React.FC<ExamPacingStrategyCardProps> = ({
         </div>
 
         {/* Module Switcher Tabs */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900/60 rounded-xl self-start sm:self-auto">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900/60 rounded-xl self-start sm:self-auto max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(['writing', 'reading', 'listening'] as PacingModule[]).map((mod) => (
             <button
               key={mod}
               onClick={() => handleModuleSelect(mod)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold capitalize transition cursor-pointer ${
+              className={`shrink-0 snap-start whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold capitalize transition cursor-pointer ${
                 selectedModule === mod
                   ? 'bg-white dark:bg-[#0B1224] text-blue-600 dark:text-blue-400 shadow-2xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'

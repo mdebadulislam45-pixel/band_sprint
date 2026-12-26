@@ -653,11 +653,11 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
             <button
               type="button"
               onClick={() => openTutorDrawer('warmup')}
-              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#134E41]/15 dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#134E41]/15 dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5 text-[#F4A62A]" />
               <span>60s Warm-Up</span>
@@ -666,7 +666,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
               type="button"
               onClick={() => openTutorDrawer('coach')}
               aria-label="Ask Barnaby"
-              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#134E41] hover:bg-[#0D3A30] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#134E41] hover:bg-[#0D3A30] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>Ask Barnaby</span>
@@ -717,7 +717,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
                 onClick={() => openTutorDrawer('coach')}
                 aria-label="Open Ask Barnaby tutor drawer"
                 title="Tap to open Ask Barnaby"
-                className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-transparent flex items-center justify-center shrink-0 overflow-visible cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E41]"
+                className="relative w-16 h-16 min-[413px]:w-20 min-[413px]:h-20 sm:w-24 sm:h-24 rounded-2xl bg-transparent flex items-center justify-center shrink-0 overflow-visible cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E41]"
               >
                 <motion.div
                   className="w-full h-full"
@@ -890,7 +890,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
               }}
               className={`${
                 compactStrip ? 'flex-1 lg:flex-initial' : 'flex-1'
-              } min-h-[40px] px-4 py-2 rounded-xl bg-[#134E41] hover:bg-[#0D3A30] active:scale-[0.99] text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer`}
+              } min-h-[44px] px-4 py-2 rounded-xl bg-[#134E41] hover:bg-[#0D3A30] active:scale-[0.99] text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer`}
             >
               <span className="truncate">{briefing.ctaLabel}</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -900,7 +900,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
               type="button"
               data-testid="barnaby-60s-warmup-btn"
               onClick={() => openTutorDrawer('warmup')}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#134E41]/15 dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] hover:border-[#134E41]/45 text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#134E41]/15 dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] hover:border-[#134E41]/45 text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
               <span>60s Warm-Up</span>
@@ -911,7 +911,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
               onClick={() => openTutorDrawer('coach')}
               aria-expanded={isDrawerOpen}
               aria-label="Open Ask Barnaby tutor drawer"
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
                 isDrawerOpen
                   ? 'bg-[#F59E0B]/15 border-[#F59E0B]/40 text-[#B45309] dark:text-[#FBBF24]'
                   : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#134E41]/15 dark:border-[#1F8A70]/30 text-[#134E41] dark:text-[#EEF3F1] hover:border-[#134E41]/40'
@@ -951,13 +951,13 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
               {streakRescue.freezesAvailable > 0 && (
                 <button
                   type="button"
                   data-testid="apply-streak-freeze-btn"
                   onClick={handleUseStreakFreeze}
-                  className="min-h-[34px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#0F4C45]/25 dark:border-[#1F8A70]/40 text-[#0F4C45] dark:text-[#6EE7B7] font-semibold text-[11px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] transition"
+                  className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#0F4C45]/25 dark:border-[#1F8A70]/40 text-[#0F4C45] dark:text-[#6EE7B7] font-semibold text-[11px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] transition"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-[#F4A62A]" />
                   <span>Use Freeze ({streakRescue.freezesAvailable})</span>
@@ -969,7 +969,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
                   type="button"
                   data-testid="complete-streak-rescue-btn"
                   onClick={handleCompleteRescueQuest}
-                  className="min-h-[34px] px-3 py-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#0D3A30] text-white font-semibold text-[11px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition"
+                  className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#0D3A30] text-white font-semibold text-[11px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition"
                 >
                   <span>Heal Streak (+20 XP)</span>
                 </button>

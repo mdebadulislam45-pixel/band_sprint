@@ -531,7 +531,7 @@ export const LexicalTopicPackGrid: React.FC<LexicalTopicPackGridProps> = ({
                   soundManager.playBeep(640, 0.04);
                   onStartPack(pack);
                 }}
-                className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/60 p-5 flex flex-col justify-between gap-4 transition cursor-pointer group"
+                className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/60 p-4 sm:p-5 flex flex-col justify-between min-w-0 gap-4 transition cursor-pointer group"
               >
                 <div className="flex items-start gap-3.5">
                   <div

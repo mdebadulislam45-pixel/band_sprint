@@ -1252,7 +1252,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
                 setSelectedVoice(e.target.value as any);
                 soundManager.playBeep(600, 0.03);
               }}
-              className="min-h-[38px] bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3330] text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#0F4C45]"
+              className="min-h-[44px] w-full min-w-0 max-w-full bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3330] text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#0F4C45] sm:w-auto sm:text-xs"
               title="Select authentic British Model Voice"
             >
               <option value="speaker_04">Prof. Arthur · Male British RP</option>

@@ -130,7 +130,7 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
   return (
     <section
       data-testid="weekly-readiness-digest-card"
-      className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 space-y-4"
+      className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 space-y-4"
     >
       <div className="flex items-start justify-between gap-2">
         <div>

@@ -1419,12 +1419,12 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   // ================= RENDER LIVE ACTIVE EXAM =================
   if (examState === 'active') {
     return (
-      <div className="space-y-4 pb-20 sm:pb-8 animate-fadeIn">
+      <div className="space-y-4 pb-[max(5rem,calc(env(safe-area-inset-bottom)+4.25rem))] sm:pb-8 animate-fadeIn">
         {/* Top Floating Exam Status Bar */}
-        <div className="sticky top-16 z-30 bg-slate-900 text-white rounded-2xl p-3 sm:p-4 shadow-lg flex items-center justify-between gap-3 border border-slate-800">
-          <div className="flex items-center gap-2 sm:gap-4">
+        <div className="sticky top-16 z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-2.5 text-white shadow-lg sm:gap-3 sm:p-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
             {/* Section Badges */}
-            <div className="flex gap-1">
+            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {(['listening', 'reading', 'writing', 'speaking'] as const).map(sec => (
                 <button
                   key={sec}
@@ -1436,7 +1436,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                       setCurrentQuestionIndex(rIdx !== -1 ? rIdx : 0);
                     }
                   }}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-bold capitalize transition ${currentSection === sec ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-800 text-slate-400 hover:text-white'}`}
+                  className={`min-h-[44px] shrink-0 whitespace-nowrap px-2.5 py-1 rounded-xl text-[11px] font-bold capitalize transition ${currentSection === sec ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-800 text-slate-400 hover:text-white'}`}
                 >
                   {sec === 'speaking' ? '🎙️ Speaking' : sec}
                 </button>
@@ -1446,7 +1446,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
             {/* Question Palette Trigger for Mobile */}
             <button
               onClick={() => setShowPalette(!showPalette)}
-              className="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5"
+              className="min-h-[44px] shrink-0 px-2.5 py-1 rounded-xl bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5"
             >
               <Grid className="w-3.5 h-3.5 text-amber-400" />
               <span className="hidden sm:inline">Palette</span>
@@ -1454,7 +1454,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
             </button>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {/* Quick Simulation Button for Testing Timer Auto-Submission */}
             <button
               onClick={() => {
@@ -1477,7 +1477,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
             {/* Submit Exam Button */}
             <button
               onClick={() => setShowSubmitModal(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition"
+              className="min-h-[44px] shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition sm:px-3.5"
             >
               Finish & Review
             </button>
@@ -1628,7 +1628,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                 ✕ Close
               </button>
             </div>
-            <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+            <div className="grid grid-cols-5 gap-1.5 min-[420px]:gap-2 sm:grid-cols-10">
               {questions.map((q, idx) => {
                 const isAnswered = !!answers[q.id];
                 const isFlagged = !!flagged[q.id];

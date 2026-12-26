@@ -217,7 +217,7 @@ export const AcademicCollocationFinder: React.FC<AcademicCollocationFinderProps>
       </div>
 
       {/* Theme Selection Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(Object.keys(THEME_COLLOCATIONS) as IELTSTheme[]).map((themeKey) => {
           const item = THEME_COLLOCATIONS[themeKey];
           const isSelected = activeTheme === themeKey;

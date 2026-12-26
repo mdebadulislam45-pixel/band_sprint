@@ -249,7 +249,7 @@ export const ProgressDonutCard: React.FC<ProgressDonutCardProps> = ({
       </div>
 
       {/* 4-Module Interactive Skill Breakdown */}
-      <div className="grid grid-cols-4 gap-1.5 pt-1">
+      <div className="grid grid-cols-4 gap-1 sm:gap-1.5 pt-1 min-w-0">
         {skillPills.map((pill) => (
           <button
             key={pill.id}
@@ -258,10 +258,10 @@ export const ProgressDonutCard: React.FC<ProgressDonutCardProps> = ({
               soundManager.playBeep(580, 0.04);
               onNavigate?.(pill.id);
             }}
-            className={`p-2 rounded-xl border ${pill.bg} ${pill.border} text-center transition cursor-pointer group`}
+            className={`min-w-0 p-1.5 sm:p-2 rounded-xl border ${pill.bg} ${pill.border} text-center transition cursor-pointer group`}
             title={`Practice ${pill.label} (${pill.score !== '—' ? `Band ${pill.score}` : 'Not assessed'})`}
           >
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold block group-hover:text-slate-800 dark:group-hover:text-white">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold block break-words group-hover:text-slate-800 dark:group-hover:text-white">
               {pill.short}
             </span>
             <span className={`text-xs font-mono font-black ${pill.text} block mt-0.5`}>

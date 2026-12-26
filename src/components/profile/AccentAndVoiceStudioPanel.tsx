@@ -341,7 +341,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 min-w-0 [&>*]:min-w-0">
           {IELTS_ACCENTS.map((accent) => {
             const meta = ACCENT_METADATA[accent];
             const isActive = voiceFilter === 'accent' && selectedAccent === accent;
@@ -501,7 +501,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="w-full sm:w-auto min-w-[180px]"><PWAInstallButton variant="drawer" /></div>
+          <div className="w-full sm:w-auto min-w-0 sm:min-w-[180px]"><PWAInstallButton variant="drawer" /></div>
           <button
             type="button"
             data-testid="download-offline-pack-btn"

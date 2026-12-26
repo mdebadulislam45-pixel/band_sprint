@@ -50,7 +50,7 @@ export const WritingModeSelector: React.FC<WritingModeSelectorProps> = ({
         {/* MODE A: CD Exam Mock Test */}
         <div
           data-testid="writing-mode-card-exam"
-          className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-6 flex flex-col justify-between space-y-5 shadow-2xs"
+          className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-6 flex flex-col min-w-0 justify-between space-y-5 shadow-2xs"
         >
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -104,7 +104,7 @@ export const WritingModeSelector: React.FC<WritingModeSelectorProps> = ({
         {/* MODE B: Practice */}
         <div
           data-testid="writing-mode-card-practice"
-          className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-6 flex flex-col justify-between space-y-5 shadow-2xs"
+          className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-6 flex flex-col min-w-0 justify-between space-y-5 shadow-2xs"
         >
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">

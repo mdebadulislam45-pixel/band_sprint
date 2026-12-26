@@ -1124,7 +1124,7 @@ function AppContent() {
         className={
           isFullScreenSection
             ? fullScreenLayout.workspaceClassName
-            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-[calc(10.5rem+env(safe-area-inset-bottom,0px))] md:pb-32'
+            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-[calc(13.75rem+env(safe-area-inset-bottom,0px))] md:pb-32'
         }
       >
         {/* App Header (hidden in CD exam: room has its own header) */}
@@ -1153,7 +1153,7 @@ function AppContent() {
           className={
             isFullScreenSection
               ? `${fullScreenLayout.scrollClassName} px-4 sm:px-6 lg:px-8 py-5 sm:py-6`
-              : 'flex-1 w-full px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6'
+              : 'flex-1 w-full min-w-0 px-3 min-[413px]:px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6'
           }
         >
           {/* Lazy-Loaded Route Content with crisp editorial transition */}

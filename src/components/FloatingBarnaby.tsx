@@ -3126,7 +3126,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                   '--barnaby-stride-cycle': '0.52s',
                 } as React.CSSProperties
               }
-              className={`fixed bg-transparent z-30 barnaby-dock-in origin-bottom-right select-none group [--barnaby-dock-bottom:80px] md:[--barnaby-dock-bottom:24px] ${
+              className={`fixed bg-transparent z-30 pointer-events-none barnaby-dock-in origin-bottom-right select-none group [--barnaby-dock-bottom:80px] md:[--barnaby-dock-bottom:24px] ${
                 prefersReducedMotion ? 'barnaby-anim-paused' : ''
               }`}
             >
@@ -3149,7 +3149,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 style={{ touchAction: 'none' }}
                 aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions."
                 title="Ask Barnaby · Right-click for Quick Actions"
-                className={`relative w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] p-[6px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
+                className={`pointer-events-auto relative ml-auto w-16 h-16 min-[413px]:w-[76px] min-[413px]:h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] p-[6px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
                   isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
               >
@@ -3235,7 +3235,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           gazeRef={gazeRef}
                           testId="floating-barnaby-rig"
                           className="relative w-full h-full bg-transparent"
-                          canvasClassName="w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] pointer-events-none select-none bg-transparent"
+                          canvasClassName="w-16 h-16 min-[413px]:w-[76px] min-[413px]:h-[76px] sm:w-[92px] sm:h-[92px] md:w-[104px] md:h-[104px] pointer-events-none select-none bg-transparent"
                         />
                         </React.Suspense>
                       </div>
@@ -3285,7 +3285,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                     e.stopPropagation();
                     dismissForSession();
                   }}
-                  className="absolute top-0 right-0 z-30 flex h-7 w-7 items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
+                  className="absolute top-0 right-0 z-30 flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-2 after:content-[''] border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

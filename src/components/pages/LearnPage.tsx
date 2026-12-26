@@ -195,7 +195,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
           audioManager.playUiClick('soft');
           onNavigate(item.path);
         }}
-        className={`p-5 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between space-y-4 group cursor-pointer min-h-[146px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
+        className={`p-4 sm:p-5 min-w-0 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between space-y-4 group cursor-pointer min-h-[146px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
       >
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -226,9 +226,9 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="w-full space-y-7 animate-fade-in pb-16">
+    <div className="w-full min-w-0 space-y-7 animate-fade-in pb-16">
       {/* Unified BandSprint Pine Header */}
-      <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-2">
+      <section className="rounded-2xl bg-[#0F4C45] text-white p-4 sm:p-7 border border-[#0B3833] space-y-2">
         <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
           Learn · Bilingual EN / বাংলা
         </div>
@@ -242,7 +242,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
 
       {/* Labs first: language foundations */}
       <section className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 min-w-0">
           <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
             Vocabulary, Grammar &amp; Spelling
           </h2>
@@ -258,7 +258,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
 
       {/* Labs: speaking, marking criteria & guides */}
       <section className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 min-w-0">
           <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-white">
             Model Answers, Speaking &amp; Guides
           </h2>
@@ -279,7 +279,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
             audioManager.playUiClick('check');
             onNavigate('/learn/diagnostic');
           }}
-          className={`p-5 ${LEARN_CARD_ELEVATION_CLASS} border-[#0F4C45]/40 dark:border-[#F4A62A]/40 text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
+          className={`p-4 sm:p-5 min-w-0 ${LEARN_CARD_ELEVATION_CLASS} border-[#0F4C45]/40 dark:border-[#F4A62A]/40 text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
         >
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -314,7 +314,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
             audioManager.playUiClick('soft');
             onNavigate('/learn/study-plan');
           }}
-          className={`p-5 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
+          className={`p-4 sm:p-5 min-w-0 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
         >
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
@@ -343,7 +343,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
             } catch {}
             onNavigate('/learn/daily-sprint');
           }}
-          className={`p-5 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
+          className={`p-4 sm:p-5 min-w-0 ${LEARN_CARD_ELEVATION_CLASS} text-left flex flex-col justify-between gap-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]`}
         >
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">

@@ -248,7 +248,7 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
       </div>
 
       {/* Focus Mode Segmented Controls */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA]/80 dark:border-[#1F8A70]/25">
+      <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 p-1 rounded-xl max-w-full overflow-x-auto sm:overflow-visible snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA]/80 dark:border-[#1F8A70]/25">
         {FOCUS_TABS.map((tab) => {
           const isActive = focusMode === tab.id;
           return (
@@ -257,7 +257,7 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
               type="button"
               data-testid={`ai-smart-coach-tab-${tab.id}`}
               onClick={() => handleSelectMode(tab.id)}
-              className={`flex-1 min-w-[100px] min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`shrink-0 snap-start sm:flex-1 min-w-[100px] min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 isActive
                   ? 'bg-[#0F4C45] text-white shadow-xs'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -271,7 +271,7 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
 
       {/* Interactive Coach Body */}
       {isLoading && !brief ? (
-        <div className="p-5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 flex items-center gap-3 text-xs text-[#566664] dark:text-slate-300">
+        <div className="p-4 sm:p-5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 flex items-center gap-3 text-xs text-[#566664] dark:text-slate-300">
           <Loader2 className="w-4 h-4 animate-spin text-[#0F4C45] dark:text-[#6EE7B7] shrink-0" />
           <span>Reviewing your Band history, Mistake Vault patterns, and daily sprint pace...</span>
         </div>

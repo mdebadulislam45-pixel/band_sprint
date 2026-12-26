@@ -77,7 +77,7 @@ export const TestPaperLibrary: React.FC<Props> = ({
           </p>
         </div>
         {/* Exam strict vs Practice help — never merged */}
-        <div role="tablist" aria-label="Library mode" className="flex p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25">
+        <div role="tablist" aria-label="Library mode" className="flex max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25">
           {([
             { id: 'exam' as const, label: 'CD Exam Mock Test', icon: ShieldCheck },
             { id: 'practice' as const, label: 'Practice (with help)', icon: LifeBuoy },
@@ -86,7 +86,7 @@ export const TestPaperLibrary: React.FC<Props> = ({
               key={id} type="button" role="tab" aria-selected={mode === id}
               data-testid={`library-mode-${id}`}
               onClick={() => setMode(id)}
-              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+              className={`shrink-0 snap-start whitespace-nowrap min-h-[44px] px-3 sm:px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
                 mode === id ? 'bg-[#0F4C45] text-white' : 'text-[#566664] dark:text-slate-300'
               }`}
             >
@@ -127,13 +127,13 @@ export const TestPaperLibrary: React.FC<Props> = ({
         </button>
       )}
 
-      <div className="flex gap-2" role="tablist" aria-label="Track">
+      <div className="flex gap-2 max-w-full overflow-x-auto snap-x pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Track">
         {(['Academic', 'General Training', 'All'] as const).map((t) => (
           <button
             key={t} type="button" role="tab" aria-selected={track === t}
             data-testid={`library-track-${t === 'All' ? 'all' : t === 'Academic' ? 'academic' : 'gt'}`}
             onClick={() => setTrack(t)}
-            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer border transition ${
+            className={`shrink-0 snap-start whitespace-nowrap min-h-[44px] px-3 sm:px-4 py-2 rounded-xl text-xs font-bold cursor-pointer border transition ${
               track === t
                 ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                 : 'bg-white dark:bg-[#11201E] text-[#566664] dark:text-slate-300 border-[#D3DDDA] dark:border-[#1E3330]'
@@ -156,7 +156,7 @@ export const TestPaperLibrary: React.FC<Props> = ({
               <article
                 key={card.setId}
                 data-testid={`library-paper-${card.setId}`}
-                className={`p-4 rounded-2xl bg-white dark:bg-[#11201E] border transition ${
+                className={`p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11201E] border transition ${
                   selected ? 'border-[#F4A62A] shadow-sm' : 'border-[#D3DDDA] dark:border-[#1E3330]'
                 }`}
               >

@@ -787,7 +787,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       className={`${overlayClassName} flex flex-col overflow-hidden font-sans select-none ${themeSurface.shell}`}
     >
       {/* 1. TOP WORKSTATION HEADER WITH MODE LABEL & TIMER AT THE TOP */}
-      <header className={`w-full h-12 px-3 sm:px-5 border-b flex items-center justify-between gap-3 shrink-0 ${themeSurface.header}`}>
+      <header className={`flex min-h-12 w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-2.5 py-1 shrink-0 sm:px-5 ${themeSurface.header}`}>
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -800,7 +800,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
           <span
             data-testid="listening-mode-badge"
-            className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#0F172A] text-white rounded-[2px] shrink-0"
+            className="hidden px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#0F172A] text-white rounded-[2px] shrink-0 min-[520px]:inline"
           >
             CD Exam Mock Test
           </span>
@@ -824,8 +824,8 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
         </div>
 
         {/* Right: Volume + Help + Display Options (NO practice aids!) + Finish */}
-        <div className="flex items-center gap-2 shrink-0 relative">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#CBD5E1] bg-[#F8FAFC] text-[#111827]">
+        <div className="relative flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 px-1.5 py-1 rounded border border-[#CBD5E1] bg-[#F8FAFC] text-[#111827] sm:gap-1.5 sm:px-2.5">
             <button
               type="button"
               onClick={() => {
@@ -851,7 +851,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 audioService.setVolume(val);
               }}
               aria-label="Headset Volume"
-              className="min-h-11 w-16 accent-[#0066CC] cursor-pointer h-1.5"
+              className="min-h-11 w-12 min-[420px]:w-16 accent-[#0066CC] cursor-pointer h-1.5"
             />
           </div>
 
@@ -877,7 +877,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             </button>
 
             {showOptionsMenu && (
-              <div className="absolute right-0 mt-1.5 w-64 bg-white text-[#111827] border border-[#CBD5E1] rounded shadow-xl p-3.5 space-y-3 z-50 text-xs">
+              <div className="absolute right-0 mt-1.5 w-64 max-w-[calc(100vw-1.25rem)] max-h-[80dvh] overflow-y-auto bg-white text-[#111827] border border-[#CBD5E1] rounded shadow-xl p-3.5 space-y-3 z-50 text-xs">
                 <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-1.5">
                   <span className="font-bold">Display Settings</span>
                   <button type="button" onClick={() => setShowOptionsMenu(false)} className="min-h-11 p-0.5 cursor-pointer">
@@ -911,7 +911,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                     id="mock-contrast-select"
                     value={colorScheme}
                     onChange={(e) => setColorScheme(e.target.value as ColorScheme)}
-                    className="w-full px-2 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs"
+                    className="min-h-11 w-full min-w-0 max-w-full px-2 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-base sm:text-xs"
                   >
                     <option value="standard">Black on white (Standard)</option>
                     <option value="black-on-yellow">Black on yellow</option>
@@ -927,7 +927,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             type="button"
             data-testid="mock-finish-test-btn"
             onClick={() => setShowSubmitModal(true)}
-            className="min-h-11 px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer whitespace-nowrap"
+            className="min-h-11 px-2.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer whitespace-nowrap sm:px-3.5"
           >
             Finish Test
           </button>
@@ -958,14 +958,14 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
               {/* SINGLE PLAY BUTTON: Enabled ONLY while 'ready'. Once clicked, plays once with NO pause, NO replay, NO scrub */}
               <button
                 type="button"
                 data-testid="mock-single-play-btn"
                 onClick={handleSinglePlayPart}
                 disabled={currentPartStatus !== 'ready'}
-                className={`min-h-11 px-3.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition ${
+                className={`min-h-11 min-w-0 flex-1 justify-center px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition sm:flex-none sm:px-3.5 ${
                   currentPartStatus === 'ready'
                     ? 'bg-[#0066CC] hover:bg-[#0052A3] text-white cursor-pointer'
                     : 'bg-[#CBD5E1] text-[#475569] cursor-not-allowed'
@@ -982,7 +982,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               </button>
 
               {isFinalCheckPhase && (
-                <span className="text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-1 rounded border border-amber-300 tabular-nums">
+                <span className="w-full text-center text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-1 rounded border border-amber-300 tabular-nums sm:w-auto">
                   Final Answer Check: {formatTimerClock(finalCheckRemainingSec)}
                 </span>
               )}
@@ -1074,10 +1074,10 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       </main>
 
       {/* 4. BOTTOM SECTION TABS (PARTS 1-4 IN ORDER) & ORDERED QUESTION STATUS */}
-      <footer className={`w-full border-t px-3 sm:px-5 py-2 shrink-0 ${themeSurface.footer}`}>
+      <footer className={`w-full border-t px-2.5 sm:px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shrink-0 ${themeSurface.footer}`}>
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
           {/* Parts 1-4 Tabs (Strictly locked to current active Part — no jumping out of order) */}
-          <div className="flex items-center gap-2 overflow-x-auto py-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto py-0.5 flex-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {([1, 2, 3, 4] as const).map((partNum) => {
               const isCurrentPart = activePart === partNum;
               const isCompletedPart = partNum < activePart;
@@ -1093,7 +1093,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                         ? `Current Section: Part ${partNum}`
                         : 'Parts must be completed in order (1 → 4)'
                     }
-                    className={`px-2.5 py-1 text-xs font-bold rounded border flex items-center gap-1 whitespace-nowrap ${
+                    className={`min-h-11 shrink-0 px-2.5 py-1 text-xs font-bold rounded border flex items-center gap-1 whitespace-nowrap ${
                       isCurrentPart
                         ? 'bg-[#1E293B] text-white border-[#1E293B]'
                         : isCompletedPart
@@ -1118,7 +1118,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                             key={q.id}
                             data-testid={`mock-q-indicator-${displayNum}`}
                             aria-current={isCurrentQ ? 'step' : undefined}
-                            className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-xs font-bold tabular-nums rounded-[3px] border shrink-0 ${
+                            className={`min-h-11 min-w-11 w-11 h-11 flex items-center justify-center text-xs font-bold tabular-nums rounded-[3px] border shrink-0 ${
                               isAnswered
                                 ? 'bg-[#1E293B] text-white border-[#1E293B]'
                                 : 'bg-white text-[#1E293B] border-[#94A3B8]'
@@ -1136,7 +1136,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
           </div>
 
           {/* Strict Forward-Only Progression Controls */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex w-full flex-wrap items-center gap-2 shrink-0 sm:w-auto [&>button]:min-w-0 [&>button]:flex-1 sm:[&>button]:flex-none">
             <span className="hidden sm:inline text-xs font-medium text-[#475569] tabular-nums">
               {answeredCount}/{allQuestions.length} Answered
             </span>
@@ -1219,7 +1219,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <p>Answered: <strong>{answeredCount}</strong> of <strong>{allQuestions.length}</strong> questions</p>
               <p>Submitting now will lock your answers and calculate your Band score.</p>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowSubmitModal(false)}
@@ -1248,7 +1248,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             <p className="text-xs text-[#334155]">
               Your active audio session will stop if you exit before submitting.
             </p>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowExitModal(false)}

@@ -601,7 +601,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
           <div
             role="tablist"
             aria-label="Smart spelling drill modes"
-            className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto scrollbar-none"
+            className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {(
               [
@@ -1143,7 +1143,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
       {/* Unspoiled Smart Word Bank */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {(
               [
                 { id: 'all', label: `All (${items.length})` },

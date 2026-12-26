@@ -1637,7 +1637,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
     >
       {/* ================= 1. TOP WORKSTATION HEADER (UNIFIED INSPERA EXAM INTERFACE) ================= */}
       <header
-        className={`w-full h-12 px-3 sm:px-5 border-b shrink-0 z-20 flex items-center justify-between gap-3 ${
+        className={`flex min-h-12 w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-2.5 py-1 shrink-0 z-20 sm:px-5 ${
           isStandard
             ? 'bg-white text-[#111827] border-[#CBD5E1]'
             : `${theme.headerBg} ${theme.border}`
@@ -1659,7 +1659,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             <span>Exit</span>
           </button>
 
-          <div className="min-w-0 truncate text-xs sm:text-sm font-semibold">
+          <div className="hidden min-w-0 truncate text-xs font-semibold min-[560px]:block sm:text-sm">
             <span>{candidateName}</span>
             <span className="hidden md:inline font-normal opacity-65 ml-2 tabular-nums">
               ID {candidateId}
@@ -1784,7 +1784,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                     aria-label="Speaking Display Contrast"
                     value={colorScheme}
                     onChange={(e) => setColorScheme(e.target.value as CDIELTSColorScheme)}
-                    className="min-h-11 w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                    className="min-h-11 w-full min-w-0 max-w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-base sm:text-xs outline-none cursor-pointer"
                   >
                     <option value="standard">Black on white (Standard)</option>
                     <option value="black-on-yellow">Black on yellow</option>
@@ -1866,7 +1866,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                         id="speaking-topic-set-select"
                         value={selectedTopicSetIdx}
                         onChange={(e) => handleSwitchTopicSet(parseInt(e.target.value, 10))}
-                        className="min-h-11 w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                        className="min-h-11 w-full min-w-0 max-w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-base sm:text-xs outline-none cursor-pointer"
                       >
                         {SPEAKING_TEST_SETS.map((s, idx) => (
                           <option key={s.id} value={idx}>
@@ -2071,7 +2071,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
                   id="intro-speaking-set"
                   value={selectedTopicSetIdx}
                   onChange={(e) => handleSwitchTopicSet(parseInt(e.target.value, 10))}
-                  className={`w-full px-3 py-2 border rounded text-xs outline-none cursor-pointer ${
+                  className={`min-h-11 w-full min-w-0 max-w-full px-3 py-2 border rounded text-base sm:text-xs outline-none cursor-pointer ${
                     isStandard
                       ? 'bg-white text-[#111827] border-[#CBD5E1]'
                       : `${theme.inputBg} ${theme.border}`
@@ -3189,7 +3189,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
       {/* ================= 4. AUTHENTIC INSPERA BOTTOM NAVIGATION BAR ================= */}
       {stage !== 'intro' && (
         <footer
-          className={`w-full border-t px-3 sm:px-5 py-2 shrink-0 select-none z-10 font-sans ${
+          className={`w-full border-t px-2.5 sm:px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shrink-0 select-none z-10 font-sans ${
             isStandard
               ? 'bg-[#F8FAFC] text-[#111827] border-[#CBD5E1]'
               : `${theme.bg} ${theme.border}`
@@ -3197,7 +3197,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
         >
           <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
             {/* Left: 5-Step Speaking Stage Indicator */}
-            <nav aria-label="Speaking interview progress" className="flex items-center gap-1.5 overflow-x-auto py-0.5 flex-1 min-w-0">
+            <nav aria-label="Speaking interview progress" className="flex items-center gap-1.5 overflow-x-auto py-0.5 flex-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {stageSteps.map((step, idx) => {
                 const isCurrent = step.id === stage;
                 const isDone = activeStepIdx > idx;
@@ -3227,7 +3227,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             </nav>
 
             {/* Right: Contextual Primary Exam Progression Button */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex w-full flex-wrap items-center gap-2 shrink-0 sm:w-auto [&>button]:min-w-0 [&>button]:flex-1 sm:[&>button]:flex-none">
               {stage === 'part1' &&
                 (part1QuestionIdx < part1Questions.length - 1 ? (
                   <button

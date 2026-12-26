@@ -79,7 +79,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
   return (
     <section
       data-testid="guided-study-roadmap"
-      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-6 space-y-4"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-6 space-y-4"
     >
       {/* Header & Track Selector */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25">
@@ -96,7 +96,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
           </h3>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {TRACK_OPTIONS.map((days) => (
             <button
               key={days}
@@ -136,7 +136,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
       </div>
 
       {/* Day strip: current week by default, expand for the full track */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 max-w-full overflow-x-auto sm:overflow-visible snap-x pb-1 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(showAllDays
           ? plan
           : plan.filter(
@@ -152,7 +152,7 @@ export const GuidedStudyRoadmapPanel: React.FC<GuidedStudyRoadmapPanelProps> = (
               key={d.dayNumber}
               type="button"
               onClick={() => setActiveDay(d.dayNumber)}
-              className={`min-w-[54px] min-h-[44px] px-2.5 py-1 rounded-lg border font-mono text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition tabular-nums ${
+              className={`snap-start min-w-[54px] min-h-[44px] px-2.5 py-1 rounded-lg border font-mono text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition tabular-nums ${
                 active
                   ? 'bg-[#F4A62A] border-[#F4A62A] text-[#0E1F1E]'
                   : allDone

@@ -248,7 +248,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#0B1716] rounded-xl overflow-x-auto border border-slate-200/80 dark:border-[#1E3330]">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#0B1716] rounded-xl max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border border-slate-200/80 dark:border-[#1E3330]">
           {['all', 'B1', 'B2', 'C1', 'C2'].map((diff) => (
             <button
               key={diff}
@@ -278,7 +278,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Focused Idiom Card (Dedicated IELTS Treatment) */}
-          <div className="lg:col-span-8 bg-white rounded-3xl border-2 border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-5">
+          <div className="lg:col-span-8 bg-white rounded-3xl border-2 border-slate-200/90 p-4 sm:p-8 shadow-xs space-y-5">
             {/* Header with Badges & Actions */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 gap-2">
               <div className="flex items-center gap-2">
@@ -450,7 +450,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
           </div>
 
           {/* Right Column: Browseable Idiom Library List */}
-          <div className="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-3">
+          <div className="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h4 className="text-xs font-mono font-bold uppercase text-slate-700">
                 All Idioms ({filtered.length})

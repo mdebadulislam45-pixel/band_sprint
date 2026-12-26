@@ -264,7 +264,7 @@ export const TypeWiseDrillHub: React.FC<TypeWiseDrillHubProps> = ({ onShowToast 
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}
                   placeholder="Type your exact answer..."
-                  className={`flex-1 min-w-[200px] min-h-[44px] px-3.5 rounded-xl border-2 font-mono text-sm font-bold ${palette.input}`}
+                  className={`flex-1 min-w-0 sm:min-w-[200px] min-h-[44px] px-3.5 rounded-xl border-2 font-mono text-sm font-bold ${palette.input}`}
                 />
                 {submitted === null && (
                   <button

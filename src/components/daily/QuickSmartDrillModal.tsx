@@ -817,7 +817,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 min-w-0 [&>*]:min-w-0 [&>*]:break-words">
                       {(['TRUE', 'FALSE', 'NOT GIVEN'] as const).map((choice) => {
                         const isPicked = selectedTfng === choice;
                         const isRight = answeredState !== 'idle' && choice === currentItem.question.correct;

@@ -385,7 +385,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
   const renderSidebarSection = () => (
     <>
       {/* WEEKLY MOMENTUM: STREAK, TODAY'S GOAL & WEEKLY XP (single momentum widget) */}
-      <section className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-4">
+      <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
             Weekly Momentum
@@ -399,7 +399,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         </div>
 
         {/* 7-Day Activity Strip */}
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5 min-w-0">
           {weekDays.map((d) => (
             <div
               key={d.dayName}
@@ -461,7 +461,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       </section>
 
       {/* MISTAKE VAULT SUMMARY */}
-      <section className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
+      <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-[#F4A62A]" />
@@ -492,7 +492,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       </section>
 
       {/* WORD OF THE DAY (With British Audio & বাংলা) */}
-      <section className="p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
+      <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
         <div className="flex items-center justify-between text-xs text-[#566664] dark:text-slate-400">
           <span className="font-semibold text-[#0F4C45] dark:text-[#1F8A70]">Word of the Day</span>
           <span>{wordOfTheDay.partOfSpeech}</span>

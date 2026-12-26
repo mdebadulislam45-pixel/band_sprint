@@ -49,7 +49,7 @@ test('Barnaby bubble is narrower on phones and its buttons are tappable', () => 
   assert.match(dock, /h-16 w-16/); // 64px living-character dock target (72px desktop)
   assert.match(dock, /flex h-7 w-7/); // 28px hide, was 20px
   assert.ok(!dock.includes('flex h-5 w-5'));
-  assert.match(dock, /calc\(14px \+ env\(safe-area-inset-right/); // hide-x not clipped at edge
+  assert.match(dock, /calc\(20px \+ env\(safe-area-inset-right/); // hide-x not clipped at edge
 });
 
 test('header back/avatar and chart range buttons meet tap-target size', () => {
@@ -67,5 +67,5 @@ test('home skill descriptions wrap instead of truncating on mobile', () => {
 
 test('progress tabs scroll without a visible scrollbar', () => {
   const progress = read('src/components/pages/ProgressPage.tsx');
-  assert.match(progress, /overflow-x-auto \[scrollbar-width:none\]/);
+  assert.match(progress, /overflow-x-auto snap-x \[scrollbar-width:none\]/);
 });

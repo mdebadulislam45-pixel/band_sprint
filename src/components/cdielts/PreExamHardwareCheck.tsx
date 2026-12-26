@@ -478,11 +478,11 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md">
       <div
-        className={`relative w-full max-w-2xl ${theme.bg} ${fontSizeClass} border-2 ${theme.border} shadow-2xl overflow-hidden animate-fade-in font-sans flex flex-col max-h-[92vh]`}
+        className={`relative w-full max-w-2xl ${theme.bg} ${fontSizeClass} border-2 ${theme.border} shadow-2xl overflow-hidden animate-fade-in font-sans flex flex-col max-h-[92dvh]`}
       >
         {/* ================= 1. OFFICIAL CD-IELTS WORKSTATION HEADER ================= */}
         <header
-          className={`px-4 sm:px-6 py-3 border-b-2 ${theme.border} ${theme.headerBg} flex items-center justify-between shrink-0 font-mono`}
+          className={`flex flex-wrap items-center justify-between gap-2 border-b-2 px-3 py-3 shrink-0 font-mono sm:px-6 ${theme.border} ${theme.headerBg}`}
         >
           <div className="flex items-center gap-3">
             <div className="p-1.5 bg-[#F4A62A] text-[#0E1F1E] rounded-md">
@@ -498,12 +498,12 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
             {/* Contrast Mode Selector */}
             <select
               value={colorScheme}
               onChange={(e) => setColorScheme(e.target.value as CDIELTSColorScheme)}
-              className="bg-black text-white text-xs font-mono font-bold p-1 border border-gray-600 outline-none cursor-pointer hidden sm:block"
+              className="min-h-11 min-w-0 max-w-full flex-1 bg-black text-white text-base font-mono font-bold p-1 border border-gray-600 outline-none cursor-pointer sm:flex-none sm:text-xs"
               title="Display Contrast Mode"
             >
               <option value="standard">Standard Contrast</option>
@@ -517,7 +517,7 @@ export const PreExamHardwareCheck: React.FC<PreExamHardwareCheckProps> = ({
                 stopLiveMicMonitoring();
                 onClose();
               }}
-              className="p-1.5 hover:bg-gray-700 text-gray-300 border border-gray-600 cursor-pointer"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center hover:bg-gray-700 text-gray-300 border border-gray-600 cursor-pointer"
               title="Cancel and Exit Pre-Exam Check"
             >
               <X className="w-4 h-4" />

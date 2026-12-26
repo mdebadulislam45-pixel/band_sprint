@@ -529,7 +529,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
         {/* Quiz Mode, CEFR Level & Deck Size Selectors */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           {/* Challenge Type Switcher */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {[
               { id: 'dual_meaning' as const, label: 'Definition + বাংলা অর্থ' },
               { id: 'bangla' as const, label: 'বাংলা অর্থ (Bangla)' },
@@ -612,7 +612,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
 
         {/* Category Filter Sub-Row */}
         <div className="flex items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-1.5 max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {[
               { id: 'all' as const, label: 'সব (All C1/C2)', icon: Layers },
               { id: 'word' as const, label: 'C1/C2 Words', icon: BookOpen },

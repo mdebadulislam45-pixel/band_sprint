@@ -154,9 +154,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   ];
 
   return (
-    <div className="w-full space-y-6 animate-fade-in pb-16">
+    <div className="w-full min-w-0 space-y-6 animate-fade-in pb-16">
       {/* Unified BandSprint Pine Header */}
-      <section className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-5 overflow-visible min-w-0">
+      <section className="rounded-2xl bg-[#0F4C45] text-white p-4 sm:p-7 border border-[#0B3833] space-y-5 overflow-visible min-w-0">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl flex-1 min-w-0">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
@@ -268,7 +268,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
             Your progress in detail
           </h2>
-          <div className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] p-1 border border-[#D3DDDA] dark:border-[#1F8A70]/25">
+          <div className="inline-flex max-w-full overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] p-1 border border-[#D3DDDA] dark:border-[#1F8A70]/25">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -279,7 +279,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     soundManager.playBeep(560, 0.03);
                     setActiveTab(tab.id);
                   }}
-                  className={`relative min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`relative shrink-0 snap-start min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'text-white'
                       : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'

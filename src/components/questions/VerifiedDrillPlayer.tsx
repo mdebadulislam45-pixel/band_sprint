@@ -106,7 +106,7 @@ const Task1SvgChart: React.FC<{ data: Task1ChartData }> = ({ data }) => {
       <div className="w-full overflow-x-auto">
         <svg
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          className="w-full min-w-[340px] h-auto select-none"
+          className="h-auto w-full min-w-0 max-w-full select-none"
           role="img"
           aria-label={data.title}
         >
@@ -505,9 +505,9 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
   const draftWordCount = writtenDraft.trim() ? writtenDraft.trim().split(/\s+/).length : 0;
 
   return (
-    <div className="w-full space-y-4 animate-fade-in pb-16">
+    <div className="w-full min-w-0 space-y-4 animate-fade-in pb-[max(4rem,calc(env(safe-area-inset-bottom)+4.25rem))] sm:pb-16">
       {/* Sticky Computer-Delivered IELTS Top Bar */}
-      <div className="sticky top-2 z-20 bg-white/95 dark:bg-[#11201E]/95 backdrop-blur-sm border border-[#D3DDDA] dark:border-[#1E3330] rounded-2xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky top-2 z-20 bg-white/95 dark:bg-[#11201E]/95 backdrop-blur-sm border border-[#D3DDDA] dark:border-[#1E3330] rounded-2xl px-3 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2 sm:px-4 sm:gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -544,7 +544,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
         </div>
 
         {/* CD-IELTS Exam Tools: Highlighter, Timer, Report */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {activePassage && (
             <button
               type="button"
@@ -618,7 +618,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
             <select
               value={reportIssueType}
               onChange={(e) => setReportIssueType(e.target.value)}
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs text-[#0E1F1E] dark:text-[#EEF3F1]"
+              className="min-h-[44px] w-full min-w-0 max-w-full px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-xs text-[#0E1F1E] dark:text-[#EEF3F1]"
             >
               <option value="Ambiguous Answer Key">Ambiguous Answer Key</option>
               <option value="Evidence Quote Mismatch">Evidence Quote Mismatch</option>
@@ -631,7 +631,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
               onChange={(e) => setReportComment(e.target.value)}
               placeholder="Optional note (e.g., Q3 could also be Not Given)..."
               maxLength={400}
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-xs text-[#0E1F1E] dark:text-[#EEF3F1]"
+              className="min-h-[44px] w-full min-w-0 max-w-full px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-[#F7F9F8] dark:bg-[#0B1716] text-base sm:text-xs text-[#0E1F1E] dark:text-[#EEF3F1]"
             />
           </div>
 
@@ -700,7 +700,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
       {/* Split-Screen CD-IELTS Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT PANE: Passage / Listening Audio / Chart / Writing Prompt */}
-        <div className="lg:col-span-7 bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] rounded-2xl p-5 sm:p-6 space-y-5 lg:max-h-[76vh] lg:overflow-y-auto">
+        <div className="lg:col-span-7 bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] rounded-2xl p-5 sm:p-6 space-y-5 lg:max-h-[76dvh] lg:overflow-y-auto">
           {/* Prompt / Instructions Header */}
           {activePrompt && (
             <div className="p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1716] border border-[#D3DDDA] dark:border-[#1E3330] space-y-1.5">
@@ -899,7 +899,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
         </div>
 
         {/* RIGHT PANE: Interactive Questions + Grading & Evidence */}
-        <div className="lg:col-span-5 bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] rounded-2xl p-5 sm:p-6 space-y-5 lg:max-h-[76vh] lg:overflow-y-auto">
+        <div className="lg:col-span-5 bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] rounded-2xl p-5 sm:p-6 space-y-5 lg:max-h-[76dvh] lg:overflow-y-auto">
           <div className="flex items-center justify-between border-b border-[#D3DDDA] dark:border-[#1E3330] pb-3">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">

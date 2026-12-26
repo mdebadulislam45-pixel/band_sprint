@@ -382,7 +382,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
         </div>
 
         {/* Telemetry Dashboard Cards */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 min-w-0 [&>*]:min-w-0 [&>*]:break-words">
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-0.5">
             <div className="text-[10px] uppercase font-mono text-slate-400 font-bold">Accuracy</div>
             <div className="text-xl sm:text-2xl font-black text-indigo-600 font-mono">{accuracy}%</div>

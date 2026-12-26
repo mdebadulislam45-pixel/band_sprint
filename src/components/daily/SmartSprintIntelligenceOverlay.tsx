@@ -186,7 +186,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
             {/* Scrollable Analytical Workspace */}
             <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
               {/* 1. Key Velocity & Target Calibration KPIs */}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 min-w-0 [&>*]:min-w-0 [&>*]:break-words">
                 <div className="p-3.5 rounded-xl bg-[#F7F9F8] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30">
                   <div className="text-[11px] font-mono text-[#566664] dark:text-slate-400">
                     Sprint Velocity

@@ -146,7 +146,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-[#0B1514] hover:bg-slate-200 dark:hover:bg-[#182C29] text-slate-700 dark:text-slate-200 cursor-pointer"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-slate-100 dark:bg-[#0B1514] hover:bg-slate-200 dark:hover:bg-[#182C29] text-slate-700 dark:text-slate-200 cursor-pointer"
             aria-label="Close exam setup"
           >
             <X className="w-5 h-5" />
@@ -161,12 +161,12 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </p>
 
         {/* Step 1 — Exam type */}
-        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-5 space-y-4">
+        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#0F4C45] text-white text-xs font-black flex items-center justify-center">1</span>
             <h2 className="text-base font-black text-slate-900 dark:text-white">Which exam are you preparing for?</h2>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
             {(['Academic', 'General Training'] as ExamMode[]).map((mode) => (
               <button
                 key={mode}
@@ -198,7 +198,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </section>
 
         {/* Step 2 — Aim band */}
-        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-5 space-y-4">
+        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#0F4C45] text-white text-xs font-black flex items-center justify-center">2</span>
             <h2 className="text-base font-black text-slate-900 dark:text-white">What is your aim band?</h2>
@@ -261,7 +261,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </section>
 
         {/* Step 3 — Exam date (optional) */}
-        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-5 space-y-4">
+        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#0F4C45] text-white text-xs font-black flex items-center justify-center">3</span>
             <h2 className="text-base font-black text-slate-900 dark:text-white">When is your exam? <span className="text-xs font-bold text-slate-400">(optional)</span></h2>
@@ -328,7 +328,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </section>
 
         {/* Step 4 — What to practise */}
-        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-5 space-y-4">
+        <section className="bg-white dark:bg-[#11201E] rounded-2xl border border-slate-200 dark:border-[#1E3330] p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#0F4C45] text-white text-xs font-black flex items-center justify-center">4</span>
             <h2 className="text-base font-black text-slate-900 dark:text-white">What do you want to practise?</h2>
@@ -401,7 +401,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
         </section>
 
         {/* Start */}
-        <div className="sticky bottom-4 space-y-2">
+        <div className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] space-y-2">
           <div className="flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"

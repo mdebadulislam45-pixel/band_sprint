@@ -2366,7 +2366,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 your overall band, which will be labelled Partial. This cannot be
                 undone for this mock.
               </p>
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowSkipSpeakingConfirm(false)}
@@ -2541,7 +2541,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             </div>
           )}
 
-          <div className="w-full h-12 px-3 sm:px-5 flex items-center justify-between gap-3">
+          <div className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 sm:px-5">
             {/* Left: Exit + Candidate Identifier */}
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -2557,7 +2557,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Exit</span>
               </button>
-              <div className="min-w-0 truncate text-xs sm:text-sm font-semibold">
+              <div className="hidden min-w-0 truncate text-xs font-semibold min-[560px]:block sm:text-sm">
                 <span>{candidateName}</span>
                 <span className="hidden md:inline font-normal opacity-65 ml-2 tabular-nums">
                   ID {candidateId}
@@ -2569,7 +2569,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               <div
                 data-testid="exam-countdown-timer"
-                className={`flex items-center gap-2 px-3 py-1 rounded border text-xs sm:text-sm font-semibold tabular-nums whitespace-nowrap ${
+                className={`flex items-center gap-1.5 px-2 py-1 rounded border text-xs sm:gap-2 sm:px-3 sm:text-sm font-semibold tabular-nums whitespace-nowrap ${
                   timeRemainingSec <= 300
                     ? 'bg-rose-50 text-rose-700 border-rose-400'
                     : timeRemainingSec <= 600
@@ -2638,7 +2638,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                       audioService.setVolume(val);
                       setIsListeningMuted(val === 0);
                     }}
-                    className="min-h-11 w-16 md:w-20 accent-[#0066CC] cursor-pointer h-1.5"
+                    className="min-h-11 w-12 min-[420px]:w-16 md:w-20 accent-[#0066CC] cursor-pointer h-1.5"
                     aria-label="Listening Headset Volume"
                   />
                 </div>
@@ -2694,7 +2694,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 </button>
 
                 {showListeningOptionsMenu && (
-                  <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] max-h-[80vh] overflow-y-auto bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans">
+                  <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-1.25rem)] max-h-[80dvh] overflow-y-auto bg-white text-[#111827] border border-[#CBD5E1] rounded-lg shadow-xl p-3.5 space-y-3.5 z-50 text-xs font-sans">
                     <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
                       <span className="font-bold text-xs text-[#0F172A]">Display &amp; Practice Options</span>
                       <button
@@ -2736,7 +2736,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         id="exam-contrast-select"
                         value={colorScheme}
                         onChange={(e) => setColorScheme(e.target.value as ColorScheme)}
-                        className="min-h-11 w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-xs outline-none cursor-pointer"
+                        className="min-h-11 w-full min-w-0 max-w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white text-[#111827] text-base sm:text-xs outline-none cursor-pointer"
                       >
                         <option value="standard">Black on white (Standard)</option>
                         <option value="black-on-yellow">Black on yellow</option>
@@ -2958,7 +2958,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     setShowReviewModal(true);
                   }
                 }}
-                className="min-h-11 px-3.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0"
+                className="min-h-11 px-2.5 py-1 bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs rounded cursor-pointer transition whitespace-nowrap shrink-0 sm:px-3.5"
               >
                 {isStrictExam && !standaloneSkill && examStage === 'writing'
                   ? 'Next: Speaking'
@@ -3069,8 +3069,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
       {/* ================= 2. FULL-MOCK MODULE SWITCHER (ONLY IN MULTI-SKILL MOCK) ================= */}
       {!standaloneSkill && (
-        <div className={`w-full px-3 sm:px-4 py-1.5 border-b ${theme.border} flex items-center justify-between gap-2 shrink-0 ${colorScheme === 'standard' ? 'bg-[#E9EFEC] text-[#0F4C45]' : theme.cardBg} font-mono select-none overflow-x-auto`}>
-          <div className="flex items-center gap-1.5 text-xs">
+        <div className={`w-full px-3 sm:px-4 py-1.5 border-b ${theme.border} flex flex-wrap items-center justify-between gap-2 shrink-0 ${colorScheme === 'standard' ? 'bg-[#E9EFEC] text-[#0F4C45]' : theme.cardBg} font-mono select-none`}>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               aria-disabled={isStrictExam && !standaloneSkill && activeSkill !== 'listening'}
@@ -3078,7 +3078,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 ? (completedSections.includes('listening') ? 'Section finished — locked in CD Exam Mock' : 'Sections run in order — finish the current section first')
                 : '1. Listening'}
               onClick={() => handleSwitchModule('listening')}
-              className={`px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
+              className={`min-h-11 shrink-0 px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
                 activeSkill === 'listening' ? theme.activeTile : `${theme.cardBg} ${theme.border} hover:opacity-90`
               }`}
             >
@@ -3093,7 +3093,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 ? (completedSections.includes('reading') ? 'Section finished — locked in CD Exam Mock' : 'Sections run in order — finish the current section first')
                 : '2. Reading'}
               onClick={() => handleSwitchModule('reading')}
-              className={`px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
+              className={`min-h-11 shrink-0 px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
                 activeSkill === 'reading' ? theme.activeTile : `${theme.cardBg} ${theme.border} hover:opacity-90`
               }`}
             >
@@ -3108,7 +3108,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 ? (completedSections.includes('writing') ? 'Section finished — locked in CD Exam Mock' : 'Sections run in order — finish the current section first')
                 : '3. Writing'}
               onClick={() => handleSwitchModule('writing')}
-              className={`px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
+              className={`min-h-11 shrink-0 px-2.5 py-1 font-bold border rounded flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
                 activeSkill === 'writing' ? theme.activeTile : `${theme.cardBg} ${theme.border} hover:opacity-90`
               }`}
             >
@@ -3147,7 +3147,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           </div>
 
           <div className="flex items-center gap-2 text-[11px] font-bold shrink-0">
-            <span className="opacity-75 tabular-nums">Saved {lastAutoSavedTime}</span>
+            <span className="hidden opacity-75 tabular-nums min-[560px]:inline">Saved {lastAutoSavedTime}</span>
             {activeSkill === 'listening' && (
               <button
                 type="button"
@@ -3789,7 +3789,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
       {/* ================= 4. BOTTOM QUESTION NAVIGATION DOCK (UNIFIED INSPERA BAR) ================= */}
       <footer
-        className={`w-full border-t px-3 sm:px-5 py-2 shrink-0 select-none z-10 font-sans ${
+        className={`w-full border-t px-2.5 sm:px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shrink-0 select-none z-10 font-sans ${
           colorScheme === 'standard'
             ? 'bg-[#F8FAFC] text-[#111827] border-[#CBD5E1]'
             : `${theme.bg} ${theme.border}`
@@ -3797,7 +3797,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       >
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
           {/* Parts Bar with Active Part Expanded Numbered Squares (Listening/Reading) or Part 1 / Part 2 Tabs (Writing) */}
-          <div className="flex items-center gap-2 overflow-x-auto py-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto py-0.5 flex-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {activeSkill === 'writing' ? (
               <div className="flex items-center gap-2">
                 {([1, 2] as const).map((partNum) => {
@@ -3812,7 +3812,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         if (leftPaneScrollRef.current) leftPaneScrollRef.current.scrollTop = 0;
                         soundManager.playBeep(520, 0.02);
                       }}
-                      className={`px-3 py-1.5 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition flex items-center gap-2 ${
+                      className={`min-h-11 px-2.5 py-1.5 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition flex items-center gap-1.5 sm:px-3 sm:gap-2 ${
                         isActive
                           ? colorScheme === 'standard'
                             ? 'bg-[#1E293B] text-white border-[#1E293B]'
@@ -3851,7 +3851,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                             }
                             soundManager.playBeep(520, 0.02);
                           }}
-                          className={`px-2.5 py-1 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition ${
+                          className={`min-h-11 shrink-0 px-2.5 py-1 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition ${
                             isViewedPart
                               ? colorScheme === 'standard'
                                 ? 'bg-[#1E293B] text-white border-[#1E293B]'
@@ -3926,7 +3926,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                             }
                             soundManager.playBeep(520, 0.02);
                           }}
-                          className={`px-2.5 py-1 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition ${
+                          className={`min-h-11 shrink-0 px-2.5 py-1 text-xs font-bold rounded border cursor-pointer whitespace-nowrap transition ${
                             isViewedPart
                               ? colorScheme === 'standard'
                                 ? 'bg-[#1E293B] text-white border-[#1E293B]'
@@ -3991,7 +3991,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
             {/* Palette legend (authentic CD tile meanings) */}
             {activeSkill !== 'writing' && (
-              <div className="flex items-center gap-3 text-[11px] shrink-0" aria-label="Question palette legend">
+              <div className="hidden items-center gap-3 text-[11px] shrink-0 lg:flex" aria-label="Question palette legend">
                 <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-[3px] bg-[#1E293B] inline-block" aria-hidden /> Answered</span>
                 <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-[3px] bg-white border border-[#94A3B8] inline-block" aria-hidden /> Unanswered</span>
                 <span className="inline-flex items-center gap-1"><span className="w-3.5 h-3.5 rounded-full border-2 border-[#D97706] bg-amber-50 inline-block" aria-hidden /> Flagged</span>
@@ -4209,7 +4209,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               </p>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setShowExitConfirmModal(false)}
                 className="min-h-11 px-3.5 py-2 border border-black font-bold text-xs cursor-pointer"
@@ -4272,7 +4272,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setShowReviewModal(false)}
                 className="min-h-11 px-4 py-2 border border-black font-bold text-xs cursor-pointer"
@@ -4295,7 +4295,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           unreachable mid-exam in strict CD Exam Mock */}
       {practiceHelpAllowed && activePracticeModal && (
         <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Practice help" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="bg-white text-slate-900 p-6 border-2 border-slate-900 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-4 shadow-2xl font-sans">
+          <div className="bg-white text-slate-900 p-6 border-2 border-slate-900 rounded-2xl max-w-2xl w-full max-h-[85dvh] overflow-y-auto space-y-4 shadow-2xl font-sans">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3 font-mono">
               <div className="flex items-center gap-2 font-bold text-sm uppercase text-[#0F4C45]">
                 <Sparkles className="w-5 h-5 text-amber-500" />

@@ -445,14 +445,14 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         data-testid="listening-practice-initial-picker"
         className={`${overlayClassName} h-dvh max-h-dvh overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans`}
       >
-        <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 py-3">
+        <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-3 py-3 sm:px-6">
           <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               {onBack && (
                 <button
                   type="button"
                   onClick={onBack}
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer shrink-0"
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold flex items-center gap-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] cursor-pointer shrink-0"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>Back</span>
@@ -539,7 +539,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       className={`${overlayClassName} h-dvh max-h-dvh bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] overflow-y-auto font-sans`}
     >
       {/* Top Bar: Mode Identity ("Practice"), Set Switcher, Optional Hideable Timer */}
-      <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-4 sm:px-6 py-3">
+      <header className="sticky top-0 z-20 w-full bg-white dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/30 px-3 py-3 sm:px-6">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             {onBack && (
@@ -568,7 +568,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:gap-2.5">
             {/* Optional Hideable Study Timer (No timer pressure) */}
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-[#EEF3F1] dark:bg-[#0B1514] text-xs">
               <Clock className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
@@ -594,7 +594,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               type="button"
               data-testid="listening-practice-change-paper-btn"
               onClick={() => setShowSetPicker((v) => !v)}
-              className="px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer max-w-[240px]"
+              className="min-h-[44px] min-w-0 flex-1 px-3 py-1.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] hover:border-[#0F4C45] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer sm:max-w-[240px] sm:flex-none"
             >
               <LayoutGrid className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0" />
               <span className="truncate">{activeSet.title}</span>
@@ -998,7 +998,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   )}
 
                   {/* Per-Question Check Answer Action */}
-                  <div className="pl-10 flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 pl-2 sm:pl-10">
                     <button
                       type="button"
                       data-testid={`practice-check-q-${displayNum}`}
@@ -1013,7 +1013,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   {isChecked && (
                     <div
                       data-testid={`practice-explanation-${displayNum}`}
-                      className={`ml-10 p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                      className={`ml-2 p-3.5 rounded-xl border text-xs space-y-1.5 sm:ml-10 ${
                         isCorrect
                           ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 text-emerald-950 dark:text-emerald-200'
                           : 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 text-amber-950 dark:text-amber-200'
@@ -1054,7 +1054,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   {checkedInPartCount}/{partQuestions.length} checked
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-5 gap-1.5 min-[420px]:gap-2">
                 {partQuestions.map((q, idx) => {
                   const displayNum = partStartNum + idx;
                   const answered = Boolean((userAnswers[q.id] || '').trim());
@@ -1065,7 +1065,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                       key={q.id}
                       type="button"
                       onClick={() => questionRefs.current[q.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                      className={`min-h-[38px] rounded-lg border text-xs font-mono font-bold cursor-pointer transition ${
+                      className={`min-h-[44px] min-w-0 rounded-lg border text-xs font-mono font-bold cursor-pointer transition ${
                         checked && right
                           ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
                           : checked

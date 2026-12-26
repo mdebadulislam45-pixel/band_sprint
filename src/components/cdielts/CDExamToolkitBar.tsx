@@ -88,7 +88,7 @@ export const CDExamToolkitBar: React.FC<CDExamToolkitBarProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onThemeChange(opt.id)}
-                  className={`px-2.5 py-1 text-[11px] font-mono font-bold cursor-pointer whitespace-nowrap transition ${
+                  className={`min-h-11 px-2.5 py-1 text-[11px] font-mono font-bold cursor-pointer whitespace-nowrap transition ${
                     theme === opt.id
                       ? 'bg-[#0F4C45] text-white'
                       : 'bg-white dark:bg-[#11201E] text-[#566664] dark:text-slate-300'
@@ -117,7 +117,7 @@ export const CDExamToolkitBar: React.FC<CDExamToolkitBarProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onTextScaleChange(opt.id)}
-                  className={`px-2.5 py-1 text-[11px] font-mono font-bold cursor-pointer whitespace-nowrap transition ${
+                  className={`min-h-11 px-2.5 py-1 text-[11px] font-mono font-bold cursor-pointer whitespace-nowrap transition ${
                     textScale === opt.id
                       ? 'bg-[#0F4C45] text-white'
                       : 'bg-white dark:bg-[#11201E] text-[#566664] dark:text-slate-300'
@@ -134,7 +134,7 @@ export const CDExamToolkitBar: React.FC<CDExamToolkitBarProps> = ({
           <button
             type="button"
             onClick={() => setNotesOpen((v) => !v)}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition ${
+            className={`min-h-11 px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition ${
               notesOpen
                 ? 'bg-[#F4A62A] border-[#F4A62A] text-[#0E1F1E]'
                 : 'bg-white dark:bg-[#11201E] border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7]'
@@ -164,7 +164,7 @@ export const CDExamToolkitBar: React.FC<CDExamToolkitBarProps> = ({
             value={notes}
             onChange={(e) => onNotesChange(e.target.value)}
             placeholder="Jot down keywords, paragraph summaries, or listening clues..."
-            className="w-full rounded-lg bg-white dark:bg-[#0B1514] border border-amber-200 dark:border-[#1F8A70]/30 p-2.5 text-xs text-[#0E1F1E] dark:text-white focus:outline-none focus:border-[#0F4C45]"
+            className="w-full min-w-0 max-w-full rounded-lg bg-white dark:bg-[#0B1514] border border-amber-200 dark:border-[#1F8A70]/30 p-2.5 text-base text-[#0E1F1E] dark:text-white focus:outline-none focus:border-[#0F4C45] sm:text-xs"
           />
         </div>
       )}

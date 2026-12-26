@@ -156,7 +156,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
   return (
     <section
       data-testid="mistake-rescue-sprint"
-      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] p-5 sm:p-6 space-y-5"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] p-4 sm:p-6 space-y-5"
     >
       {/* Top Header + 5-Min Countdown */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#EEF3F1] dark:border-[#1E3330]">
@@ -262,7 +262,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
 
       {/* Active Rescue Drill Card or Clear State */}
       {!currentItem ? (
-        <div className="p-6 rounded-2xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3330] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-4 sm:p-6 rounded-2xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1E3330] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -347,7 +347,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
                   onChange={(e) => setSpellingDraft(e.target.value)}
                   placeholder="Type exact spelling..."
                   aria-label="Type exact spelling"
-                  className="flex-1 min-w-[200px] min-h-[44px] px-4 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45]"
+                  className="flex-1 min-w-0 sm:min-w-[200px] min-h-[44px] px-4 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] text-sm font-mono text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45]"
                 />
                 <button
                   type="submit"

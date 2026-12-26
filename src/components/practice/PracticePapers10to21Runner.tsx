@@ -706,7 +706,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
 
         {/* Section Tabs + Quick Score */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-1.5 overflow-x-auto max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {paper.sections.map((sec, sIdx) => (
               <button
                 key={sec.sectionNumber}

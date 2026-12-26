@@ -203,9 +203,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const currentTitle = getPageTitle(currentPage);
 
   return (
-    <header className="sticky top-0 z-40 w-full h-14 sm:h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-0 z-40 w-full min-h-14 sm:min-h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2 min-[413px]:px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
       {/* ================= LEFT: BRANDING / HAMBURGER / BACK / BREADCRUMB ================= */}
-      <div className="flex items-center gap-1 sm:gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-0.5 min-[413px]:gap-1 sm:gap-3 min-w-0 flex-1">
         <button
           type="button"
           onClick={() => {
@@ -256,7 +256,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <BandSprintMark size={32} />
           <span
             className={`font-display font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tracking-tight text-sm sm:text-base lg:text-lg truncate min-w-0 ${
-              canGoBack ? 'hidden min-[430px]:inline' : ''
+              canGoBack ? 'hidden min-[430px]:inline' : 'hidden min-[413px]:inline'
             }`}
           >
             BandSprint
@@ -282,7 +282,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </div>
 
       {/* ================= RIGHT: THEME TOGGLE, SEARCH & CONTROLS ================= */}
-      <div className="flex items-center gap-1 sm:gap-2 shrink-0 relative" ref={menuRef}>
+      <div className="flex items-center gap-0.5 min-[413px]:gap-1 sm:gap-2 shrink-0 relative" ref={menuRef}>
         <button
           type="button"
           onClick={() => {
@@ -395,7 +395,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <ChevronDown className="w-3.5 h-3.5 text-[#566664] dark:text-slate-400 hidden sm:inline" />
               </>
             ) : (
-              <span className="text-xs font-semibold whitespace-nowrap px-0.5">
+              <span className="text-[11px] min-[413px]:text-xs font-semibold whitespace-nowrap px-0">
                 Sign In
               </span>
             )}
@@ -405,7 +405,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <div
               id="account-menu"
               role="menu"
-              className="absolute right-0 mt-2 w-60 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/40 shadow-lg py-2 z-50"
+              className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-16px)] rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/40 shadow-lg py-2 z-50"
             >
               <div className="px-4 py-2.5 border-b border-[#EEF3F1] dark:border-[#1F8A70]/20">
                 <div className="text-xs font-bold text-[#0E1F1E] dark:text-white truncate">

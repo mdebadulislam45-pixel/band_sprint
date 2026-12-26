@@ -864,7 +864,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   return (
     <section
       data-testid="pomodoro-daily-sprint-hub"
-      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-6 space-y-6"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-6 space-y-6"
     >
       {/* =====================================================================
           1. CLEAN STUDIO HEADER & QUOTA SELECTOR
@@ -963,7 +963,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           <div
             role="group"
             aria-label="Daily Sprint Quota Selector"
-            className="inline-flex p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30"
+            className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30"
           >
             <button
               type="button"
@@ -1276,7 +1276,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
 
         {/* Calm Control Bar: Search + Pending Filter + Flashcard/List Toggle + Mark All */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-          <div className="flex items-center gap-2 flex-1 min-w-[210px]">
+          <div className="flex items-center gap-2 flex-1 min-w-0 sm:min-w-[210px]">
             <div className="relative flex-1 max-w-xs">
               <Search className="w-3.5 h-3.5 text-[#566664] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -1462,7 +1462,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           <div
             role="tablist"
             aria-label="Spelling and Dictation Power-Up Labs"
-            className="flex items-center gap-1.5 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto scrollbar-none"
+            className="flex items-center gap-1.5 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {(
               [
@@ -1547,7 +1547,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       {activeTab === 'grammar' && (
         <div data-testid="sprint-panel-grammar">
           {filteredGrammarList.length === 0 ? (
-            <div className="p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] text-center text-xs text-[#566664] dark:text-slate-400">
+            <div className="p-4 sm:p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] text-center text-xs text-[#566664] dark:text-slate-400">
               No matching grammar rules left under your current filter.
             </div>
           ) : (
@@ -1802,7 +1802,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="relative z-10 w-full max-w-xl mx-auto flex flex-col items-center justify-center text-center gap-7 my-auto"
             >
-              <div className="inline-flex p-1 rounded-xl bg-white/10 border border-white/10">
+              <div className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden p-1 rounded-xl bg-white/10 border border-white/10">
                 <button
                   type="button"
                   onClick={() => handleSwitchPhase('focus')}

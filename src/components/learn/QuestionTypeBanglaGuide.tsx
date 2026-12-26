@@ -79,7 +79,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
   return (
     <section
       data-testid="learn-question-type-guide"
-      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-5 sm:p-6 space-y-5"
+      className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-6 space-y-5"
     >
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -113,7 +113,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
       <LearnBanglaToggleBar showBangla={showBangla} onToggle={toggleBangla} />
 
       {/* 4-Skill Module Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 max-w-full overflow-x-auto sm:overflow-visible snap-x pb-1 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {moduleTabs.map((tab) => {
           const isActive = selectedModule === tab.id;
           const Icon = tab.id === 'all' ? null : MODULE_ICONS[tab.id];
@@ -126,7 +126,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
                 audioManager.playUiClick('soft');
                 setSelectedModule(tab.id);
               }}
-              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border transition whitespace-nowrap ${
+              className={`shrink-0 snap-start min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border transition whitespace-nowrap ${
                 isActive
                   ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                   : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-slate-300 border-[#D3DDDA] dark:border-[#1F8A70]/25 hover:border-[#0F4C45]'
@@ -147,7 +147,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
 
       {/* Question Type Cards */}
       {filteredItems.length === 0 ? (
-        <div className="p-6 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 text-center text-xs text-[#566664] dark:text-slate-400">
+        <div className="p-4 sm:p-6 rounded-xl break-words bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 text-center text-xs text-[#566664] dark:text-slate-400">
           No question types match &ldquo;{searchQuery}&rdquo;. Try clearing your filter.
         </div>
       ) : (
