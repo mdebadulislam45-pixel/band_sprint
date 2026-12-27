@@ -1585,6 +1585,17 @@ summary:focus-visible {
   color: #64748B;
 }
 
+/* Phase 2/3 contrast: dark:text-slate-500 is #566664 in this palette —
+   2.8:1 on the dark surface (#11201E), below AA for the small labels and
+   headings that use it (36 sites). In dark mode render it at the
+   slate-400 value #7E9E98 (~5.7:1 on #11201E, 6.4:1 on #0B1514).
+   dark:text-slate-600 (#384543, ~1.6:1) is decorative-only today; lift
+   it the same way so a future text use cannot silently fail. */
+.dark .dark\:text-slate-500,
+.dark .dark\:text-slate-600 {
+  color: #7E9E98;
+}
+
 /* Wave C accessibility preferences (toggled from Report/Friends hub) */
 .bandsprint-reduce-motion *,
 .bandsprint-reduce-motion *::before,

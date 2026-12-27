@@ -18,7 +18,9 @@ import {
   Sliders,
   Calendar,
   Layers,
-  Check
+  Check,
+  Download,
+  Settings
 } from 'lucide-react';
 import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
@@ -30,6 +32,7 @@ import {
   globalSearchDestination,
   stashGlobalSearchTerm
 } from '../../utils/globalSearchHandoff';
+import { useExamDialogFocusTrap } from '../../hooks/useExamDialogFocusTrap';
 import {
   PARTNER_SEARCH_INDEX,
   PARTNER_SEARCH_DESTINATION
@@ -75,6 +78,29 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     }
   }, [isOpen]);
 
+  // aria-modal must behave like one: Tab cycles inside the dialog and
+  // focus returns to the search button on close (shared trap hook).
+  useExamDialogFocusTrap(isOpen);
+
+  // Escape closes from anywhere in the dialog, not only the input
+  // (focus on the close/retry button used to swallow it).
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  // Arrow-key selection must stay visible in the scrolling list.
+  useEffect(() => {
+    if (!isOpen) return;
+    document
+      .getElementById(`global-search-option-${selectedIndex}`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen, selectedIndex]);
+
   useEffect(() => {
     if (!isOpen || !query.trim()) return;
     if (cachedCombinedVocab) {
@@ -116,7 +142,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         onClose();
       },
       category: 'AI Assistant',
-      badge: 'Interactive'
+      badge: 'Interactive',
+      keywords: 'barnaby tutor ask mentor ai coach companion help',
+      path: '/practice/ai-tools'
     },
     {
       id: 'cmd_theme',
@@ -181,6 +209,47 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       category: 'Preferences',
       keywords: 'settings notifications reminders voice accent studio',
       path: '/profile/settings'
+    },
+    {
+      id: 'cmd_settings',
+      title: 'App Settings',
+      sub: 'Voice studio, Barnaby, reminders, theme and install — in Profile settings',
+      icon: Settings,
+      action: () => { onNavigate('/profile/settings'); onClose(); },
+      category: 'Preferences',
+      keywords: 'settings preferences profile voice barnaby notifications reminders theme dark mode install',
+      path: '/profile/settings'
+    },
+    {
+      id: 'cmd_install',
+      title: 'Install BandSprint App',
+      sub: 'Add to home screen for offline drills — install button in Profile settings',
+      icon: Download,
+      action: () => { onNavigate('/profile/settings'); onClose(); },
+      category: 'Preferences',
+      badge: 'PWA',
+      keywords: 'install app pwa offline download home screen add to home screen',
+      path: '/profile/settings'
+    },
+    {
+      id: 'cmd_exam_rooms',
+      title: 'CD Exam Rooms — Full Mock Tests',
+      sub: 'Timed computer-delivered Listening, Reading, Writing & Speaking rooms',
+      icon: GraduationCap,
+      action: () => { onNavigate('/practice/mock-tests'); onClose(); },
+      category: 'Practice Arena',
+      keywords: 'exam room exam rooms cd exam computer delivered mock test timed simulator',
+      path: '/practice/mock-tests'
+    },
+    {
+      id: 'cmd_barnaby',
+      title: 'Barnaby — Tutor, Voice & Badges',
+      sub: 'Ask the AI tutor, set Barnaby voice/reminders, or see Barnaby badges',
+      icon: Sparkles,
+      action: () => { onNavigate('/practice/ai-tools'); onClose(); },
+      category: 'AI Assistant',
+      keywords: 'barnaby companion tutor voice badges reminders mascot',
+      path: '/practice/ai-tools'
     },
     {
       id: 'cmd_reading',
@@ -272,7 +341,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     '/practice/listening', '/learn/coaches', '/progress/community',
     '/profile/settings', '/practice/reading', '/practice/speaking',
     '/practice/writing', '/learn/shadowing', '/learn/model-answers',
-    '/learn/study-plan', '/home'
+    '/learn/study-plan'
   ]);
   const routeCommands = SEARCHABLE_ROUTES.filter((r) => !coveredPaths.has(r.path)).map((r) => ({
     id: `route_${r.path}`,
@@ -354,6 +423,12 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         const item = matchedVocab[selectedIndex - filteredCommands.length];
         if (item) openVocabItem(item);
       }
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setSelectedIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setSelectedIndex(Math.max(0, allItemsCount - 1));
     } else if (e.key === 'Escape') {
       onClose();
     }
@@ -369,6 +444,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
+        data-focus-trap-dialog="true"
         aria-label="Search BandSprint"
         onClick={(e) => e.stopPropagation()}
         className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-4 sm:p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 animate-fade-in text-slate-900 dark:text-slate-100"
@@ -413,6 +489,12 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
           </div>
         </div>
 
+        <p role="status" aria-live="polite" className="sr-only">
+          {q
+            ? `${allItemsCount} result${allItemsCount === 1 ? '' : 's'} for ${query}`
+            : 'Quick actions and navigation'}
+        </p>
+
         {/* Results Container */}
         <div id="global-search-results" role="listbox" aria-label="Search results" className="max-h-[60vh] overflow-y-auto space-y-4 pr-1">
           {/* Quick Action Commands */}
@@ -433,6 +515,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       key={cmd.id}
                       id={`global-search-option-${idx}`}
                       role="option"
+                      tabIndex={-1}
                       aria-selected={isSelected}
                       onClick={() => {
                         soundManager.playBeep(600, 0.04);
@@ -502,6 +585,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       key={item.id}
                       id={`global-search-option-${globalIdx}`}
                       role="option"
+                      tabIndex={-1}
                       aria-selected={isSelected}
                       onClick={() => {
                         soundManager.playBeep(600, 0.04);

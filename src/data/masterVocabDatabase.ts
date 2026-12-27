@@ -578,6 +578,9 @@ for (const base of THEMATIC_TERMS) {
   return allItems as VocabCard[];
 }
 
-export const MASTER_1000_VOCAB_DATABASE: VocabCard[] = buildMasterVocabDatabase();
+/** Hand-authored master bank (193 entries at last count — the old
+ *  MASTER_1000 name overstated it; kept as a deprecated alias only). */
+export const MASTER_VOCAB_DATABASE: VocabCard[] = buildMasterVocabDatabase();
+export const MASTER_1000_VOCAB_DATABASE = MASTER_VOCAB_DATABASE;
 
-export const MASTER_VOCAB_COUNT = MASTER_1000_VOCAB_DATABASE.length;
+export const MASTER_VOCAB_COUNT = MASTER_VOCAB_DATABASE.length;

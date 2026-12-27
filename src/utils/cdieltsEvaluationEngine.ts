@@ -1,4 +1,4 @@
-import { analyzeTextQualitySignals } from './scoringIntegrity';
+import { analyzeTextQualitySignals, assessTopicRelevance } from './scoringIntegrity';
 import {
   auditAndFixSentenceAllErrors,
   normalizeLineByLineCorrections,
@@ -463,6 +463,12 @@ export function evaluateSingleWritingTask(
     if (wordCount >= minWordsRequired + 40 && keywordCoverage >= 0.35) baseTA += 0.5;
     if (isUnderLength) baseTA -= underLengthPenalty;
     if (isMemorizedOrOffTopic) baseTA -= 1.0;
+    // Clearly off-topic (near-zero prompt overlap in a sustained script):
+    // TA/TR is capped, not merely docked — polish on the wrong topic is
+    // not Task Response. Heuristic limits: see assessTopicRelevance.
+    if (assessTopicRelevance(essayText, promptText).isClearlyOffTopic) {
+      baseTA = Math.min(baseTA, 4.5);
+    }
     if (textSignals.isHighlyRepetitive || textSignals.repeatedSentenceRatio >= 0.35) baseTA -= 2.5;
     taBand = roundIELTSBand(Math.max(1.0, Math.min(9.0, baseTA)));
 

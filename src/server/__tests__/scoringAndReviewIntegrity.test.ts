@@ -344,7 +344,7 @@ async function runScoringAndReviewIntegrityTests() {
   // ================= 4. BAND CONVERSION INTEGRITY =================
   console.log('\n[Test Suite 4]: Band Conversion Practice Benchmarks');
   assert.equal(calculateOfficialListeningBand(0), 0.0, 'Listening 0 -> Band 0.0');
-  assert.equal(calculateOfficialListeningBand(1), 2.0, 'Listening 1 -> Band 2.0');
+  assert.equal(calculateOfficialListeningBand(1), 1.0, 'Listening 1 -> Band 1.0 canonical (was inflated 2.0 in the old local table)');
   assert.equal(calculateOfficialListeningBand(16), 5.0, 'Listening 16 -> Band 5.0');
   assert.equal(calculateOfficialListeningBand(23), 6.0, 'Listening 23 -> Band 6.0');
   assert.equal(calculateOfficialListeningBand(30), 7.0, 'Listening 30 -> Band 7.0');

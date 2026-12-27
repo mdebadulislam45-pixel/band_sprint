@@ -17,7 +17,11 @@ export function useExamDialogFocusTrap(anyDialogOpen: boolean): void {
     const previouslyFocused = document.activeElement as HTMLElement | null;
 
     const getDialog = (): HTMLElement | null => {
-      const dialogs = document.querySelectorAll<HTMLElement>('[data-exam-dialog]');
+      // [data-focus-trap-dialog] is the same contract for non-exam
+      // dialogs (global search) that reuse this trap.
+      const dialogs = document.querySelectorAll<HTMLElement>(
+        '[data-exam-dialog], [data-focus-trap-dialog]'
+      );
       return dialogs.length > 0 ? dialogs[dialogs.length - 1] : null;
     };
     const getFocusables = (dialog: HTMLElement): HTMLElement[] =>

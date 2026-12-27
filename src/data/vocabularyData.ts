@@ -1,6 +1,7 @@
 /**
  * BandSprint - Comprehensive Master Vocabulary Database
- * Contains 1080+ structured entries spanning words, phrases, and idioms.
+ * Structured entries spanning words, phrases, and idioms; counts are
+ * derived from the arrays, never hardcoded in prose.
  *
  * Each entry provides complete academic and conversational attributes:
  * - word: English term, phrase, or idiom
@@ -34,7 +35,7 @@ export interface VocabularyEntry {
   ielts_usage?: string;
 }
 
-import { MASTER_1000_VOCAB_DATABASE } from './masterVocabDatabase';
+import { MASTER_VOCAB_DATABASE } from './masterVocabDatabase';
 import { EXPANSION_DECK_ENTRIES, normalizeLexicalTerm } from './lexicalExpansion';
 
 const CORE_VOCABULARY_ENTRIES: VocabularyEntry[] = [
@@ -1697,7 +1698,7 @@ function buildCompleteVocabularyData(): VocabularyEntry[] {
       ? { ...e, pronunciation_bn: undefined }
       : e
   );
-  for (const m of MASTER_1000_VOCAB_DATABASE) {
+  for (const m of MASTER_VOCAB_DATABASE) {
     if (!seenWords.has(normalizeLexicalTerm(m.item))) {
       seenWords.add(normalizeLexicalTerm(m.item));
       mapped.push({

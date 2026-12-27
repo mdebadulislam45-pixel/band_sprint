@@ -168,7 +168,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="space-y-1.5">
                 <h3 className="font-bold text-slate-900 dark:text-white text-sm">4. Data Deletion Rights</h3>
                 <p>
-                  Candidates may reset their study record, mistake vault, and profile history through the Profile Settings tab. The full Privacy Policy at /privacy explains what deletion covers and what it cannot reach yet.
+                  Candidates may export their full account data, reset their study record, or delete their account and server data through Profile & Settings (Data Backup card). The full Privacy Policy at /privacy explains what deletion covers and its provider limits.
                 </p>
               </div>
             </div>

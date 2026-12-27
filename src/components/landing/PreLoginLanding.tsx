@@ -26,6 +26,7 @@ import { LandingInteractiveSandbox } from './LandingInteractiveSandbox';
 import { LandingFooter } from './LandingFooter';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { FULL_MOCK_SET_COUNT, MODEL_ANSWER_COUNT, MODEL_ANSWER_FULL_LENGTH_COUNT } from '../../data/contentCounts';
+import { allocateMinutes, estimateWeeksForBandGap, STUDY_DAYS_PER_WEEK, SURVEY_DAILY_MINUTES, type SurveyDailyMinutes } from '../../data/studyPlanNumbers';
 
 let loadedAudioService: typeof import('../../services/audioService')['audioService'] | null = null;
 async function getAudioService() {
@@ -59,7 +60,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
   const [plannerTrack, setPlannerTrack] = useState<'Academic' | 'General Training'>('Academic');
   const [currentBand, setCurrentBand] = useState<number>(6.0);
   const [targetBand, setTargetBand] = useState<number>(7.5);
-  const [dailyMinutes, setDailyMinutes] = useState<30 | 60 | 90>(60);
+  const [dailyMinutes, setDailyMinutes] = useState<SurveyDailyMinutes>(60);
 
   // Interactive 4-Skill Sandbox state
   const [activePreviewTab, setActivePreviewTab] = useState<PreviewTabId>('writing');
@@ -76,25 +77,27 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
   const studyBlueprint = useMemo(() => {
     const effectiveTarget = Math.max(currentBand + 0.5, targetBand);
     const bandGap = Math.max(0.5, Number((effectiveTarget - currentBand).toFixed(1)));
-    // Practical study estimate: ~28 focused hours per +0.5 band step
-    const totalHours = Math.round((bandGap / 0.5) * 28);
-    const weeklyHours = (dailyMinutes * 6) / 60; // 6 study days/week
-    const estimatedWeeks = Math.max(2, Math.min(24, Math.ceil(totalHours / weeklyHours)));
+    // Shared rough assumption (studyPlanNumbers) — same figure the
+    // generated study plan uses, labelled an estimate, never capped.
+    const weeklyHours = (dailyMinutes * STUDY_DAYS_PER_WEEK) / 60;
+    const estimatedWeeks = estimateWeeksForBandGap(bandGap, dailyMinutes);
 
-    const skillSplit =
+    const splitDef =
       plannerTrack === 'Academic'
         ? [
-            { skill: 'Writing (Task 1 & 2)', pct: 32, mins: Math.round(dailyMinutes * 0.32) },
-            { skill: 'Reading (Academic)', pct: 26, mins: Math.round(dailyMinutes * 0.26) },
-            { skill: 'Speaking (Parts 1–3)', pct: 22, mins: Math.round(dailyMinutes * 0.22) },
-            { skill: 'Listening (Sections 1–4)', pct: 20, mins: Math.round(dailyMinutes * 0.2) }
+            { skill: 'Writing (Task 1 & 2)', pct: 32 },
+            { skill: 'Reading (Academic)', pct: 26 },
+            { skill: 'Speaking (Parts 1–3)', pct: 22 },
+            { skill: 'Listening (Sections 1–4)', pct: 20 }
           ]
         : [
-            { skill: 'Writing (Letters & Essays)', pct: 30, mins: Math.round(dailyMinutes * 0.3) },
-            { skill: 'Speaking (Parts 1–3)', pct: 28, mins: Math.round(dailyMinutes * 0.28) },
-            { skill: 'Listening (Sections 1–4)', pct: 22, mins: Math.round(dailyMinutes * 0.22) },
-            { skill: 'Reading (General)', pct: 20, mins: Math.round(dailyMinutes * 0.2) }
+            { skill: 'Writing (Letters & Essays)', pct: 30 },
+            { skill: 'Speaking (Parts 1–3)', pct: 28 },
+            { skill: 'Listening (Sections 1–4)', pct: 22 },
+            { skill: 'Reading (General)', pct: 20 }
           ];
+    const splitMins = allocateMinutes(dailyMinutes, splitDef.map((r) => r.pct));
+    const skillSplit = splitDef.map((r, i) => ({ ...r, mins: splitMins[i] }));
 
     return {
       effectiveTarget,
@@ -218,7 +221,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
         targetBand: studyBlueprint.effectiveTarget
       });
       const existingSurvey = loadOnboardingSurvey();
-      const mappedDaily: 15 | 30 | 45 | 60 = dailyMinutes <= 30 ? 30 : 60;
+      const mappedDaily: SurveyDailyMinutes = dailyMinutes;
       const timeline = existingSurvey?.examTimeline || '60_days';
       saveOnboardingSurvey({
         purpose: existingSurvey?.purpose || (plannerTrack === 'General Training' ? 'immigration_pr' : 'study_abroad'),
@@ -339,7 +342,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               {/* Clean Typographic Capability Summary (No pill chips, no nested boxes) */}
               <div className="pt-5 border-t border-[#D3DDDA] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs sm:text-sm text-[#566664]">
                 <div>
-                  <div className="font-semibold text-[#0E1F1E]">5 Full Mock Sets</div>
+                  <div className="font-semibold text-[#0E1F1E]">{FULL_MOCK_SET_COUNT} Full Mock Sets</div>
                   <div className="mt-0.5">40-question Listening &amp; timed Reading rooms</div>
                 </div>
                 <div>
@@ -348,7 +351,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 </div>
                 <div>
                   <div className="font-semibold text-[#0E1F1E]">English + বাংলা Clarity</div>
-                  <div className="mt-0.5">Trap explanations &amp; B2–C2 vocabulary decks</div>
+                  <div className="mt-0.5">Trap explanations &amp; mostly B2–C1 vocabulary decks</div>
                 </div>
               </div>
             </motion.div>
@@ -448,8 +451,8 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   {/* Daily Time Selector */}
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-[#566664]">Daily Study Time</label>
-                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#EEF3F1]">
-                      {([30, 60, 90] as const).map((mins) => (
+                    <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#EEF3F1]">
+                      {SURVEY_DAILY_MINUTES.map((mins) => (
                         <button
                           key={mins}
                           type="button"
@@ -507,7 +510,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
                   <p className="text-[11px] text-[#566664] text-center">
-                    Planning estimate only · Exact allocation adapts after your 4-skill diagnostic.
+                    Rough planning estimate only (assumes 6 study days a week) · Exact allocation adapts after your 4-skill diagnostic.
                   </p>
                 </div>
               </div>
@@ -615,17 +618,17 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               <div className="md:col-span-7 p-6 sm:p-7 rounded-2xl bg-[#0F4C45] text-white flex flex-col justify-between gap-5">
                 <div className="space-y-2.5">
                   <p className="text-xs font-medium text-[#F4A62A]">
-                    B1–C2 Lexicon · English &amp; বাংলা
+                    Mostly B2–C1 Lexicon · English &amp; বাংলা
                   </p>
                   <h3 className="font-display text-xl sm:text-2xl font-bold">
                     Vocabulary, Idioms &amp; Spelling
                   </h3>
                   <p className="text-sm text-[#EEF3F1]/85 leading-relaxed max-w-xl">
-                    Unique academic words and phrases (no duplicate filler), B2–C2 speaking idioms with clear Writing usage warnings, and British pronunciation audio — paired with natural বাংলা meanings so you remember nuance, not just translations.
+                    Deduped academic words and phrases, B1–C2 speaking idioms with Writing usage warnings where authored, and generated British-style pronunciation audio — paired with বাংলা meanings so you remember nuance, not just translations.
                   </p>
                 </div>
                 <div className="pt-3 border-t border-white/15 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#EEF3F1]/90 font-medium">
-                  <span>B2–C2 Idioms</span>
+                  <span>B1–C2 Idioms</span>
                   <span>Topic Collocations</span>
                   <span>Spelling Trap Drills</span>
                 </div>
@@ -637,7 +640,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   <p className="text-xs font-medium text-[#0F4C45]">Writing &amp; Speaking Mechanics</p>
                   <h3 className="font-display text-xl font-bold text-[#0E1F1E]">Grammar</h3>
                   <p className="text-sm text-[#566664] leading-relaxed">
-                    Targeted structures that actually raise Grammatical Range &amp; Accuracy: inversion, relative clauses, conditionals, and article fixes for common South Asian error patterns.
+                    Targeted structures for Grammatical Range &amp; Accuracy: inversion, relative clauses, conditionals, agreement, and punctuation traps.
                   </p>
                 </div>
                 <span className="text-xs font-medium text-[#566664]">
@@ -651,7 +654,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   kicker: 'Task 2 & Part 3',
                   title: 'Collocations & Useful Phrases',
                   description:
-                    'Natural academic verb-noun pairings and discourse frames organised by common IELTS themes.'
+                    'Natural academic verb, adjective and noun pairings plus discourse frames, organised by common IELTS themes.'
                 },
                 {
                   kicker: 'Bilingual Companion',
@@ -690,7 +693,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   Why candidates switch from offline coaching centers
                 </p>
                 <h2 className="font-display text-2xl sm:text-4xl font-bold text-[#0E1F1E] tracking-tight">
-                  Everything a coaching center promises — without the ৳20,000 fee or 5-day wait
+                  Practice support without a coaching-center fee or a long feedback wait
                 </h2>
               </div>
             </div>

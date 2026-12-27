@@ -31,7 +31,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
   const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const types = ['All', 'Verb + Noun', 'Adjective + Noun', 'Adverb + Adjective'];
+  const types = ['All', 'Verb + Noun', 'Adjective + Noun', 'Adverb + Adjective', 'Noun + Noun'];
   const topics = [
     'All',
     'Society & Culture',
@@ -52,7 +52,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
         const meta =
           top === 'All'
             ? {
-                description: 'Complete IELTS Academic collocation dictionary for Band 8–9 Lexical Resource.',
+                description: 'IELTS Academic collocation practice set for Lexical Resource work.',
                 iconKey: 'all' as const
               }
             : resolveLexicalTopicMeta(top);

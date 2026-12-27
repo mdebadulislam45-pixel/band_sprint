@@ -13,6 +13,7 @@
 
 import {
   analyzeTextQualitySignals,
+  assessTopicRelevance,
   roundOfficialIELTSBand
 } from '../utils/scoringIntegrity';
 
@@ -128,7 +129,8 @@ export function checkWritingWordThreshold(
  */
 export function evaluateWritingSubmission(
   text: string,
-  taskType: 'task1' | 'task2' = 'task2'
+  taskType: 'task1' | 'task2' = 'task2',
+  promptText?: string
 ): WritingEvaluationReport {
   const gate = checkWritingWordThreshold(text, taskType);
   const targetWords = taskType === 'task1' ? 150 : 250;
@@ -318,6 +320,12 @@ export function evaluateWritingSubmission(
   if (wordCount < targetWords * 0.6) rawGra -= 0.5;
   if (signals.isHighlyRepetitive || signals.repeatedSentenceRatio >= 0.35) rawGra -= 2.0;
 
+  // Off-topic gate (heuristic, see assessTopicRelevance limits): a
+  // polished essay answering a different question caps TA/TR only.
+  const topicRelevance = assessTopicRelevance(cleanText, promptText);
+  const isClearlyOffTopic = topicRelevance.isClearlyOffTopic;
+  if (isClearlyOffTopic) rawTa = Math.min(rawTa, 4.5);
+
   if (signals.isHighlyRepetitive || signals.repeatedSentenceRatio >= 0.5) {
     rawTa = Math.min(rawTa, 3.5);
     rawCc = Math.min(rawCc, 3.5);
@@ -351,6 +359,9 @@ export function evaluateWritingSubmission(
 
   const repetitionNote = signals.isHighlyRepetitive
     ? ' High repetition / low lexical diversity detected; scores are capped accordingly.'
+    : '';
+  const offTopicNote = isClearlyOffTopic
+    ? ' This response shows near-zero topical overlap with the set prompt, so Task Achievement/Response is capped — answer the exact question asked.'
     : '';
 
   // Evidence-based lexical upgrades strictly matched against actual candidate phrasing
@@ -404,11 +415,11 @@ export function evaluateWritingSubmission(
     lrScore,
     graScore,
     feedbackTitle: `Sprint ${taskType === 'task1' ? 'Task 1' : 'Task 2'} Heuristic Diagnostic Report`,
-    feedbackEn: `Evaluated ${wordCount} words across 4 IELTS criteria.${underTargetNote}${repetitionNote}`,
+    feedbackEn: `Evaluated ${wordCount} words across 4 IELTS criteria.${underTargetNote}${repetitionNote}${offTopicNote}`,
     feedbackBn: `আপনার ${wordCount} শব্দের লেখাটি IELTS-এর ৪টি মানদণ্ডে (TA/TR, CC, LR, GRA) মূল্যায়ন করা হয়েছে।`,
     annotations,
     lexicalUpgrades: dynamicLexicalUpgrades,
-    examinerSummary: `Your ${taskType === 'task1' ? 'Task 1 report' : 'Task 2 essay'} (${wordCount} words) received a heuristic diagnostic estimate of Band ${overallBand.toFixed(1)}.${underTargetNote}${repetitionNote}`,
+    examinerSummary: `Your ${taskType === 'task1' ? 'Task 1 report' : 'Task 2 essay'} (${wordCount} words) received a heuristic diagnostic estimate of Band ${overallBand.toFixed(1)}.${underTargetNote}${repetitionNote}${offTopicNote}`,
     banglaSummary: `আপনার ${wordCount} শব্দের ড্রাফটটি বিশ্লেষণ করে সম্ভাব্য Band ${overallBand.toFixed(1)} নির্ধারণ করা হয়েছে। ${
       wordCount < targetWords
         ? `পূর্ণ স্কোর পেতে কমপক্ষে ${targetWords} শব্দ লেখার চেষ্টা করুন।`

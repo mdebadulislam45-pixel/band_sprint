@@ -25,7 +25,9 @@ import {
   MODEL_ANSWER_COUNT,
   MODEL_ANSWER_FULL_LENGTH_COUNT,
   SPELLING_TRAP_COUNT,
-  VOCAB_ITEM_COUNT
+  VOCAB_ITEM_COUNT,
+  IDIOM_LAB_COUNT,
+  USEFUL_PHRASE_COUNT
 } from '../../utils/contentCounts';
 import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
 import { BilingualTipsAndTricksPanel } from '../learn/BilingualTipsAndTricksPanel';
@@ -100,7 +102,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       shortName: 'Phrase packs',
       description: 'Useful phrase packs for essays & speaking — a separate set from the larger Vocabulary phrase bank.',
       icon: MessageSquareQuote,
-      meta: 'Discourse'
+      meta: `${USEFUL_PHRASE_COUNT} phrases`
     },
     {
       id: 'idioms',
@@ -109,14 +111,14 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       shortName: 'Idioms',
       description: 'Natural English idiomatic expressions for Speaking Parts 2 & 3. Some also appear in the Vocabulary deck — counts overlap.',
       icon: Lightbulb,
-      meta: 'B1–C2 Idioms'
+      meta: `${IDIOM_LAB_COUNT} idioms · B1–C2`
     },
     {
       id: 'collocations',
       path: '/learn/collocations',
       title: 'Academic Collocations',
       shortName: 'Collocations',
-      description: 'Natural verb-noun and adjective-noun pairings to lift your vocabulary score.',
+      description: 'Natural verb, adjective and noun pairings for academic writing and speaking.',
       icon: Sparkles,
       meta: `${ACADEMIC_COLLOCATION_COUNT} pairings`
     },
@@ -134,7 +136,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       path: '/learn/spelling',
       title: 'Spelling & Dictation',
       shortName: 'Spelling',
-      description: 'British voice dictation across top examiner traps and the full academic word bank.',
+      description: 'Generated British-style voice dictation across core spelling traps, listening words and the academic word bank.',
       icon: Layers,
       meta: `${SPELLING_TRAP_COUNT.toLocaleString()} Words`
     }

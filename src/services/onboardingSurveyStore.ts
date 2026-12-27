@@ -1,4 +1,5 @@
 import { saveExamSetup, loadExamSetup } from './examSetupService';
+import { allocateMinutes, SURVEY_DAILY_MINUTES, type SurveyDailyMinutes } from '../data/studyPlanNumbers';
 
 export type OnboardingPurpose =
   | 'study_abroad'
@@ -26,7 +27,7 @@ export interface OnboardingSurveyData {
   coachingPainPoint: CoachingPainPoint;
   examTimeline: ExamTimelineId;
   examDate: string | null;
-  dailyMinutes: 15 | 30 | 45 | 60;
+  dailyMinutes: SurveyDailyMinutes;
   miniCheckAnswered?: boolean;
   miniCheckCorrect?: boolean;
   completedAt: number;
@@ -65,13 +66,13 @@ export const WEAK_SKILL_META: Record<
     label: 'Speaking',
     route: '/practice/speaking',
     actionLabel: 'Start Speaking Fluency Drill',
-    focusSummary: 'Daily Part 1–3 voice simulations, pronunciation shadowing & Band 8+ upgrades'
+    focusSummary: 'Daily Part 1–3 voice simulations, pronunciation shadowing & phrasing upgrades'
   },
   writing: {
     label: 'Writing',
     route: '/practice/writing',
     actionLabel: 'Start Writing Rubric Practice',
-    focusSummary: 'Timed Task 1 & Task 2 essays with instant 4-criteria feedback & sentence fixes'
+    focusSummary: 'Timed Task 1 & Task 2 essays with 4-criteria practice feedback & sentence fixes'
   },
   reading: {
     label: 'Reading',
@@ -92,18 +93,18 @@ export const PAIN_POINT_META: Record<
   { label: string; coachingProblem: string; bandSprintFix: string }
 > = {
   high_fees: {
-    label: 'Expensive coaching fees (৳15,000–৳25,000+)',
-    coachingProblem: 'Offline batches charge ৳15,000–৳25,000+ upfront for fixed 2-month lectures.',
+    label: 'Expensive coaching fees',
+    coachingProblem: 'Offline batches can charge a large fee upfront for a fixed lecture schedule.',
     bandSprintFix: 'Everything is free right now: full mocks, AI feedback and all features unlocked at ৳0 — no card needed.'
   },
   slow_feedback: {
     label: 'Waiting days for essay or speaking feedback',
-    coachingProblem: 'Teachers take 3–7 days to return essays with vague comments like "improve grammar".',
-    bandSprintFix: 'Get instant 4-criteria Band breakdowns, exact grammar fixes, and Band 8+ rewrites in seconds.'
+    coachingProblem: 'Essay feedback can take days and come back as vague comments like "improve grammar".',
+    bandSprintFix: 'Get 4-criteria practice breakdowns with grammar fixes and model rewrites when the AI service is available.'
   },
   crowded_batch: {
     label: 'Crowded batches that ignore my weak skill',
-    coachingProblem: '30–50 students sit through the same generic lecture whether they need Band 6.0 or 8.0.',
+    coachingProblem: 'A whole batch sits through the same generic lecture whether they need Band 6.0 or 8.0.',
     bandSprintFix: 'Your study plan adapts directly to your current level, target band, and weakest module.'
   },
   rigid_schedule: {
@@ -113,8 +114,8 @@ export const PAIN_POINT_META: Record<
   },
   speaking_fear: {
     label: 'Hesitation speaking in front of other students',
-    coachingProblem: 'Limited 5-minute speaking turns in class create anxiety instead of real fluency.',
-    bandSprintFix: 'Practise privately 24/7 with an AI British Examiner, live grammar HUD, and shadowing drills.'
+    coachingProblem: 'Short speaking turns in front of a class can create anxiety instead of real fluency.',
+    bandSprintFix: 'Practise privately in the app with speaking partners, a grammar HUD, and shadowing drills.'
   }
 };
 
@@ -150,9 +151,9 @@ export function loadOnboardingSurvey(): OnboardingSurveyData | null {
           : parsed.examTimeline
           ? computeExamDateFromTimeline(parsed.examTimeline)
           : null,
-      dailyMinutes: ([15, 30, 45, 60].includes(Number(parsed.dailyMinutes))
+      dailyMinutes: ((SURVEY_DAILY_MINUTES as readonly number[]).includes(Number(parsed.dailyMinutes))
         ? parsed.dailyMinutes
-        : 30) as 15 | 30 | 45 | 60,
+        : 30) as SurveyDailyMinutes,
       miniCheckAnswered: Boolean(parsed.miniCheckAnswered),
       miniCheckCorrect: Boolean(parsed.miniCheckCorrect),
       completedAt: parsed.completedAt || Date.now()
@@ -208,11 +209,14 @@ export function buildPersonalizedSkillAllocation(weakest: OnboardingWeakSkill, d
   weights[others[2]] = 18;
 
   const order: OnboardingWeakSkill[] = [weakest, ...others];
-  return order.map((skill) => ({
+  // Parts sum to exactly the chosen daily minutes (no 5-minute floor
+  // inflating a 15-minute day to 21 minutes).
+  const mins = allocateMinutes(dailyMinutes, order.map((skill) => weights[skill]));
+  return order.map((skill, i) => ({
     skill,
     label: WEAK_SKILL_META[skill].label,
     pct: weights[skill],
-    minsPerDay: Math.max(5, Math.round((dailyMinutes * weights[skill]) / 100)),
+    minsPerDay: mins[i],
     isPriority: skill === weakest
   }));
 }

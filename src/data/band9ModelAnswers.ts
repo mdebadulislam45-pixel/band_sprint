@@ -52,7 +52,7 @@ export interface ModelAnswerItem {
   keyVocabulary: { word: string; meaning_bn: string; definition: string }[];
 }
 
-const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShortened' | 'needsChart'>> = [
+const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'wordCount' | 'minWords' | 'isShortened' | 'needsChart'>> = [
   {
     id: 'ma_t2_1',
     taskType: 'Task 2',
@@ -60,7 +60,6 @@ const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShor
     title: 'University Education vs Practical Skills',
     prompt:
       'Some people believe that university education should be free for everyone, while others argue that students should pay tuition fees. To what extent do you agree or disagree?',
-    wordCount: 288,
     overviewSummary:
       'Argues strongly for state-funded higher education while advocating for academic merit thresholds to maintain economic sustainability.',
     annotatedParagraphs: [
@@ -155,7 +154,7 @@ const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShor
       lexicalResource:
         'Rare lexical items are used with natural precision: "democratization of intellectual capital", "unfettered expenditure", "cognitive aptitude", "fiscal conservatism".',
       grammarAccuracy:
-        'Features an impeccable range of complex structures including reduced participle clauses, clefting, and inverted third conditionals with zero grammatical errors.'
+        'Demonstrates a range of complex structures including reduced participle clauses and concession clauses.'
     },
     keyVocabulary: [
       {
@@ -187,7 +186,6 @@ const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShor
     title: 'Energy Production by Fuel Source (1980–2030)',
     prompt:
       'The graph below shows energy consumption in the US from 1980 to 2010, with projections until 2030. Summarise the information by selecting and reporting the main features, and make comparisons where relevant.',
-    wordCount: 194,
     overviewSummary:
       'Reports key trends across fossil fuels and renewables, highlighting fossil dominance alongside rapid prospective clean energy acceleration.',
     annotatedParagraphs: [
@@ -289,7 +287,6 @@ const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShor
     title: 'Manufacturing of Recycled Paper Pulp',
     prompt:
       'The diagram below shows the industrial process of recycling waste paper to produce usable pulp. Summarise the information by selecting and reporting the main features.',
-    wordCount: 182,
     overviewSummary:
       'Details a cyclical five-stage linear manufacturing sequence from sorting and de-inking to mechanical pulping and bleaching.',
     annotatedParagraphs: [
@@ -336,15 +333,15 @@ const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShor
       'The schematic diagram delineates the multi-stage linear cycle through which discarded paper is mechanically and chemically transformed into refined, reusable cellulose pulp.\n\nOverall, the recycling protocol encompasses five primary sequential phases, beginning with manual and automated sorting, advancing through intensive contaminant de-inking, and culminating in chemical bleaching and slurry filtration.\n\nIn the preliminary stage, accumulated waste paper is sorted to segregate unsuitable cardboard and polymer residues. Subsequently, the selected paper sheets are submerged into a mechanical hydrapulper vat containing lukewarm water and surfactants. Inside this chamber, rotating impellers disintegrate the paper into fibrous mush.\n\nFollowing pulping, the mixture undergoes a crucial de-inking procedure where pressurized air bubbles are injected into a flotation cell, causing hydrophobic ink particles to adhere and rise as surface froth for removal. Finally, the purified fiber slurry is treated with hydrogen peroxide bleach before being drained, pressed, and converted into rolls of pristine paper pulp.',
     examinerCommentary: {
       overall:
-        'A masterclass in IELTS Process Diagram writing. Impeccable use of passive voice, sequential connectors, and technical descriptive precision.',
+        'An original BandSprint process-diagram sample written to a Band 9 target (not examiner-marked; shortened — see word count). It demonstrates passive voice, sequential connectors, and technical vocabulary.',
       taskAchievement:
-        'Every single step illustrated in the diagram is chronicled in logical chronological sequence.',
+        'The main stages described in the prompt are presented in chronological sequence (the diagram itself is not reproduced here).',
       coherenceCohesion:
         'Sequential markers ("In the preliminary stage", "Subsequently", "Following pulping", "Finally") create a seamless narrative flow.',
       lexicalResource:
         'Superb industrial vocabulary: "delineates", "segregate", "surfactants", "disintegrate", "flotation cell", "slurry".',
       grammarAccuracy:
-        '100% error-free passive voice implementation suited to impersonal scientific reporting.'
+        'Passive forms suit the impersonal process-reporting style.'
     },
     keyVocabulary: [
       {
@@ -371,7 +368,6 @@ const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShor
     title: 'Technology and Human Relationships',
     prompt:
       'Some people believe that modern communication technologies have brought people closer together, while others argue that they lead to social isolation. Discuss both views and give your own opinion.',
-    wordCount: 312,
     overviewSummary:
       'Analyzes the dual nature of hyper-connectivity versus superficial digital alienation, concluding with a nuanced synthesis.',
     annotatedParagraphs: [
@@ -444,7 +440,7 @@ const BAND_9_MODEL_ANSWERS_RAW: Array<Omit<ModelAnswerItem, 'minWords' | 'isShor
       coherenceCohesion:
         'Every paragraph builds logically upon the previous. Transitions are organic and avoid mechanical textbook markers.',
       lexicalResource:
-        'Vocabulary is sophisticated and completely natural: "pervasive proliferation", "communicative scaffolding", "visceral companionship", "egalitarian bridges".',
+        'Topic vocabulary includes "pervasive proliferation", "communicative scaffolding" and "visceral companionship" — use such phrases only where they fit naturally.',
       grammarAccuracy:
         'Full range of complex clause structures used with absolute precision and stylistic confidence.'
     },

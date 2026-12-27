@@ -1249,8 +1249,8 @@ function AppContent() {
           }
         >
           {/* Lazy-Loaded Route Content with crisp editorial transition */}
-          <ErrorBoundary key={`${currentPath}:${user?.id || 'guest'}`} label="this page">
-            <Suspense fallback={<PageLoader />}>
+          <ErrorBoundary key={`${currentPath}:${user?.id || 'guest'}`} label={routeInfo ? `${routeInfo.title} page` : 'page'}>
+            <Suspense fallback={<PageLoader label={routeInfo ? `Loading ${routeInfo.title}…` : 'Loading…'} />}>
               {/* No opacity-0 start: a route must never depend on an
                   animation running to become visible (Speaking rendered
                   blank after 404 → Home when the fade never progressed).

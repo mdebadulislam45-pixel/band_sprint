@@ -41,6 +41,7 @@ import {
   buildPersonalizedSkillAllocation
 } from '../../services/onboardingSurveyStore';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
+import { SURVEY_DAILY_MINUTES, type SurveyDailyMinutes } from '../../data/studyPlanNumbers';
 
 export interface PreAuthOnboardingFunnelProps {
   isOpen: boolean;
@@ -64,7 +65,7 @@ interface FunnelDraft {
   weakestSkill: OnboardingWeakSkill;
   coachingPainPoint: CoachingPainPoint;
   examTimeline: ExamTimelineId;
-  dailyMinutes: 15 | 30 | 45 | 60;
+  dailyMinutes: SurveyDailyMinutes;
   selectedMicroOption: string | null;
 }
 
@@ -209,19 +210,19 @@ const BAND_DESCRIPTIONS: Record<number, string> = {
 const COACHING_VS_BANDSPRINT = [
   {
     feature: 'Cost & Commitment',
-    coaching: '৳15,000–৳25,000+ upfront for 2 months',
+    coaching: 'Upfront batch fees before you know if it fits',
     bandsprint: 'Everything free right now — all features unlocked, ৳0',
     painKey: 'high_fees' as CoachingPainPoint
   },
   {
     feature: 'Writing & Speaking Feedback',
-    coaching: '3–7 days wait; short general remarks',
-    bandsprint: 'Instant 4-criteria rubric, grammar fixes & Band 8+ rewrites',
+    coaching: 'Feedback can take days; remarks may stay general',
+    bandsprint: 'On-demand 4-criteria rubric feedback with grammar notes',
     painKey: 'slow_feedback' as CoachingPainPoint
   },
   {
     feature: 'Study Personalization',
-    coaching: 'Same lecture for 30–50 students at once',
+    coaching: 'Same lecture for the whole batch at once',
     bandsprint: 'Adaptive plan weighted toward your exact weakest module',
     painKey: 'crowded_batch' as CoachingPainPoint
   },
@@ -267,7 +268,7 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
   const [examTimeline, setExamTimeline] = useState<ExamTimelineId>(
     draft?.examTimeline || existing?.examTimeline || '60_days'
   );
-  const [dailyMinutes, setDailyMinutes] = useState<15 | 30 | 45 | 60>(
+  const [dailyMinutes, setDailyMinutes] = useState<SurveyDailyMinutes>(
     draft?.dailyMinutes || existing?.dailyMinutes || 30
   );
   const [selectedMicroOption, setSelectedMicroOption] = useState<string | null>(draft?.selectedMicroOption ?? null);
@@ -829,20 +830,20 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
                     {[
                       {
                         id: 'high_fees' as CoachingPainPoint,
-                        title: 'High coaching fees (৳15,000–৳25,000+ per batch)',
+                        title: 'High upfront coaching fees',
                         sub: 'Paying huge upfront fees before even seeing if the method works',
                         icon: Wallet
                       },
                       {
                         id: 'slow_feedback' as CoachingPainPoint,
                         title: 'Waiting days for essay or speaking feedback',
-                        sub: 'Getting vague remarks like "improve grammar" with no Band 8 rewrite',
+                        sub: 'Getting vague remarks like "improve grammar" with no worked example',
                         icon: Clock
                       },
                       {
                         id: 'crowded_batch' as CoachingPainPoint,
                         title: 'Crowded batches that teach everyone the same thing',
-                        sub: '30–50 students in one room while your specific weak area gets skipped',
+                        sub: 'A full room while your specific weak area gets skipped',
                         icon: Users
                       },
                       {
@@ -1000,7 +1001,7 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
                         Daily study commitment
                       </label>
                       <div className="grid grid-cols-2 gap-2">
-                        {([15, 30, 45, 60] as const).map((mins) => (
+                        {SURVEY_DAILY_MINUTES.map((mins) => (
                           <button
                             key={mins}
                             type="button"
@@ -1162,7 +1163,7 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
                   <div className="p-3.5 rounded-xl bg-[#FDF6E7] border border-[#F4A62A]/40 flex items-start gap-2.5 text-xs text-[#6B4200]">
                     <ShieldCheck className="w-4 h-4 text-[#C27D0E] shrink-0 mt-0.5" />
                     <p className="leading-relaxed">
-                      <strong>Everything is free right now (৳0):</strong> full mocks, 10-min 4-skill diagnostic, AI Speaking + Writing evaluations, and বাংলা trap explanations — all features unlocked, save ৳15,000+ vs. offline coaching batches.
+                      <strong>Everything is free right now (৳0):</strong> full mocks, 10-min 4-skill diagnostic, AI Speaking + Writing evaluations, and বাংলা trap explanations — all features unlocked, with no upfront batch fee.
                     </p>
                   </div>
 

@@ -54,6 +54,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
 }) => {
   
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const openedAtPageRef = useRef<string | null>(null);
@@ -71,6 +72,29 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onCloseRef.current();
+        return;
+      }
+      // aria-modal drawer: Tab/Shift+Tab cycle inside it instead of
+      // wandering into the page behind the backdrop.
+      if (e.key !== 'Tab' || !drawerRef.current) return;
+      const focusables = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !drawerRef.current.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -158,6 +182,7 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
             transition={{ duration: 0.26, ease: EASE_EDITORIAL }}
+            ref={drawerRef as React.RefObject<HTMLElement>}
             data-testid="mobile-sidebar-drawer"
             role="dialog"
             aria-modal="true"

@@ -225,6 +225,142 @@ export function analyzeTextQualitySignals(text: string): TextQualitySignals {
 }
 
 // ============================================================================
+// TOPIC-RELEVANCE (OFF-TOPIC) HEURISTIC GATE
+// ============================================================================
+
+/**
+ * Conservative, deterministic off-topic check: stemmed content-word
+ * overlap between the task prompt and the candidate response.
+ *
+ * Honest limits: this is a lexical heuristic, NOT semantic understanding.
+ * A heavily paraphrased on-topic essay that shares almost no vocabulary
+ * with the prompt can be flagged, and an off-topic essay that sprinkles
+ * prompt keywords can pass. It therefore only fires on near-zero overlap
+ * in a sustained response, and callers cap Task Achievement/Response
+ * (never zero the whole script) so a false positive costs TA/TR only.
+ * It is not a human examiner judgement and must not be presented as one.
+ */
+export interface TopicRelevanceResult {
+  /** False when there is too little prompt/response text to judge. */
+  assessable: boolean;
+  isClearlyOffTopic: boolean;
+  promptContentStems: string[];
+  matchedStems: string[];
+  /** matched / prompt stems, 0 when not assessable. */
+  coverageRatio: number;
+}
+
+const TOPIC_STOPWORDS = new Set(
+  ('the a an and or but if than then so such as at by for from in into of on to with without within ' +
+   'is are was were be been being do does did have has had will would can could should may might must ' +
+   'i you he she we they it this that these those my your his her our their me him us them ' +
+   'what which who whom whose when where why how all any some no not only own same too very just ' +
+   'more most many much other others one two first second extent agree disagree discuss opinion view views ' +
+   'write writing essay words least minutes task question following statement below above given').split(' ')
+);
+
+function stemTopicWord(word: string): string {
+  let w = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (w.length > 5 && w.endsWith('ies')) w = `${w.slice(0, -3)}y`;
+  else if (w.length > 6 && w.endsWith('ing')) w = w.slice(0, -3);
+  else if (w.length > 5 && w.endsWith('ed')) w = w.slice(0, -2);
+  else if (w.length > 4 && w.endsWith('es')) w = w.slice(0, -2);
+  else if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1);
+  // Collapse a doubled final consonant left by -ing/-ed stripping
+  // (stopping -> stopp -> stop) so inflections still match.
+  if (w.length > 4 && w[w.length - 1] === w[w.length - 2] && !'aeiou'.includes(w[w.length - 1])) {
+    w = w.slice(0, -1);
+  }
+  return w;
+}
+
+/**
+ * Small topical synonym clusters for common IELTS themes. A prompt stem
+ * counts as matched when the response uses any cluster-mate, so a
+ * paraphrase ("municipal transit", "fare barriers") is not mistaken
+ * for irrelevance merely for avoiding the prompt's exact words.
+ * Deliberately short: this blunts false positives, it does not make
+ * the heuristic semantic.
+ */
+const TOPIC_SYNONYM_CLUSTERS: string[][] = [
+  ['transport', 'transit', 'commuter', 'vehicle', 'bus', 'train', 'rail', 'traffic', 'congestion', 'gridlock', 'car'],
+  ['city', 'metropolitan', 'urban', 'municipal', 'town'],
+  ['free', 'fare', 'ticket', 'subsidiz', 'subsidis'],
+  ['university', 'tuition', 'degree', 'campus', 'lecturer', 'professor'],
+  ['environment', 'emission', 'pollution', 'climate', 'carbon', 'waste'],
+  ['technology', 'internet', 'computer', 'digital', 'online', 'device', 'software', 'artificial', 'intelligence'],
+  ['health', 'hospital', 'doctor', 'disease', 'medical', 'patient', 'exercise', 'diet'],
+  ['work', 'job', 'employ', 'career', 'salary', 'worker', 'office', 'business'],
+  ['crime', 'criminal', 'prison', 'punish', 'police', 'law', 'court'],
+  ['child', 'children', 'parent', 'family', 'teenager'],
+  ['government', 'policy', 'tax', 'authority', 'council'],
+  ['money', 'income', 'wealth', 'poverty', 'economic', 'economy', 'financial']
+];
+
+function topicContentStems(text: string): Set<string> {
+  const stems = new Set<string>();
+  for (const raw of (text || '').toLowerCase().match(/[a-z']+/g) ?? []) {
+    const clean = raw.replace(/'/g, '');
+    if (clean.length < 3 || TOPIC_STOPWORDS.has(clean)) continue;
+    const stem = stemTopicWord(clean);
+    if (stem.length >= 3) stems.add(stem);
+  }
+  return stems;
+}
+
+export function assessTopicRelevance(
+  responseText: string,
+  promptText?: string | null,
+  options?: { minResponseWords?: number }
+): TopicRelevanceResult {
+  const minResponseWords = options?.minResponseWords ?? 50;
+  const promptStems = topicContentStems(promptText || '');
+  const responseWordCount = (responseText || '').trim().split(/\s+/).filter(Boolean).length;
+  if (promptStems.size < 4 || responseWordCount < minResponseWords) {
+    return {
+      assessable: false,
+      isClearlyOffTopic: false,
+      promptContentStems: [...promptStems],
+      matchedStems: [],
+      coverageRatio: 0
+    };
+  }
+  const responseStems = topicContentStems(responseText || '');
+  const stemMatches = (stem: string) =>
+    responseStems.has(stem) ||
+    TOPIC_SYNONYM_CLUSTERS.some(
+      (cluster) => cluster.includes(stem) && cluster.some((mate) => responseStems.has(mate))
+    );
+  const matchedStems = [...promptStems].filter(stemMatches);
+  const coverageRatio = matchedStems.length / promptStems.size;
+  // Count matched topic GROUPS, not stems: prompt stems sharing one
+  // synonym cluster ("university / education / students") are one
+  // topic, so a single stray cluster-mate in an unrelated essay
+  // cannot inflate coverage threefold.
+  const promptGroups = new Map<string, string[]>();
+  for (const stem of promptStems) {
+    const clusterIdx = TOPIC_SYNONYM_CLUSTERS.findIndex((c) => c.includes(stem));
+    const key = clusterIdx >= 0 ? `cluster:${clusterIdx}` : `stem:${stem}`;
+    promptGroups.set(key, [...(promptGroups.get(key) ?? []), stem]);
+  }
+  const matchedGroups = [...promptGroups.values()].filter((group) =>
+    group.some(stemMatches)
+  ).length;
+  const groupCoverage = promptGroups.size > 0 ? matchedGroups / promptGroups.size : 0;
+  // Near-zero lexical contact with the prompt in a sustained response.
+  // One shared generic topic (e.g. "people") is not topical engagement.
+  const isClearlyOffTopic =
+    matchedGroups === 0 || (matchedGroups <= 1 && groupCoverage <= 0.34);
+  return {
+    assessable: true,
+    isClearlyOffTopic,
+    promptContentStems: [...promptStems],
+    matchedStems,
+    coverageRatio: Number(coverageRatio.toFixed(3))
+  };
+}
+
+// ============================================================================
 // SPEAKING AI PAYLOAD VALIDATOR (ANTI-FABRICATION & ANTI-INFLATION)
 // ============================================================================
 
@@ -561,6 +697,18 @@ export function validateWritingAiPayload(
     if (lr > 6.5) lr = 6.5;
     calibrationNotes.push(
       `Memorized cliché template detected (${signals.memorizedTemplateHits[0]}); TA/LR moderated.`
+    );
+  }
+
+  // Off-topic gate: the model is told to penalise irrelevance, but its
+  // TA/TR is not trusted blindly — a polished essay on the wrong topic
+  // must not keep a high Task Response. Heuristic limits are documented
+  // on assessTopicRelevance; only TA/TR is capped, other criteria stand.
+  const topic = assessTopicRelevance(context.essayText, context.promptText);
+  if (topic.isClearlyOffTopic && ta > 4.5) {
+    ta = 4.5;
+    calibrationNotes.push(
+      'Response shows near-zero topical overlap with the prompt (heuristic check); Task Achievement/Response capped at 4.5. Answer the set question directly.'
     );
   }
 

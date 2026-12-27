@@ -41,8 +41,9 @@ interface IdiomItem {
   speaking_suitability?: string;
 }
 
-export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast }) => {
-  const allIdioms: IdiomItem[] = React.useMemo(() => {
+/** Cross-bank idiom list, deduped by normalized term. Exported so the
+ *  headline IDIOM_LAB_COUNT is asserted against the real list. */
+export function buildAllIdioms(): IdiomItem[] {
     const list: IdiomItem[] = [];
     const seen = new Set<string>();
 
@@ -130,7 +131,10 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
     }
 
     return list;
-  }, []);
+}
+
+export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast }) => {
+  const allIdioms: IdiomItem[] = React.useMemo(buildAllIdioms, []);
 
   // Global-search handoff: land on the tapped idiom, not the pack browser.
   const [searchQuery, setSearchQuery] = useState<string>(() => consumeGlobalSearchTerm('idioms'));

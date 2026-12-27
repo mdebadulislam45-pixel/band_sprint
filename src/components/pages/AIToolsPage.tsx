@@ -60,7 +60,7 @@ import {
   PART_2_CUE_CARD_BANK,
   PART_3_DISCUSSION_BANK
 } from '../../data/speakingComprehensiveBank';
-import { MASTER_1000_VOCAB_DATABASE } from '../../data/masterVocabDatabase';
+import { MASTER_VOCAB_DATABASE } from '../../data/masterVocabDatabase';
 import { SpeakingVoiceOrb } from '../audio/SpeakingVoiceOrb';
 import { Icon3D, Icon3DVariant } from '../common/Icon3D';
 import { GeminiLiveAndTranscribeHub } from '../ai/GeminiLiveAndTranscribeHub';

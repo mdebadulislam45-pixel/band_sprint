@@ -843,18 +843,18 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                     {[
                       {
                         icon: Wallet,
-                        title: 'Free to Start vs. ৳15,000–৳25,000 Batch Fees',
+                        title: 'Free to Start',
                         desc: 'Everything free right now: full mocks, 10-min diagnostic, and AI Speaking + Writing checks at ৳0 — all features unlocked.'
                       },
                       {
                         icon: PenTool,
-                        title: 'Instant Rubric Fixes vs. 5-Day Teacher Wait',
-                        desc: 'Exact Task Response, Coherence, Lexical & Grammar scoring with Band 8+ rewrites.'
+                        title: 'Rubric Feedback Without Waiting for a Class',
+                        desc: 'Task Response, Coherence, Lexical & Grammar feedback with a stronger rewrite to learn from.'
                       },
                       {
                         icon: Mic,
-                        title: 'Private 24/7 AI Examiner vs. Crowded Classroom',
-                        desc: 'Unlimited speaking fluency, pronunciation shadowing, and zero stage fright.'
+                        title: 'Private AI Speaking Practice',
+                        desc: 'Speaking practice, pronunciation shadowing, and feedback whenever you study.'
                       },
                       {
                         icon: Target,

@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { Icon3D, Icon3DVariant } from '../common/Icon3D';
-import { ACADEMIC_COLLOCATION_COUNT } from '../../data/contentCounts';
+import { VOCAB_ITEM_COUNT } from '../../utils/contentCounts';
 
 interface AdvancedLabsDockProps {
   onNavigate: (module: string) => void;
@@ -61,9 +61,9 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
     },
     {
       id: 'sentencetransformer',
-      name: 'Sentence Sentence Transformer',
+      name: 'Sentence Transformer',
       category: 'Grammar C1/C2',
-      description: 'Turn Band 6 simple sentences into Band 8+ inversions and cleft clauses',
+      description: 'Practise inversions and cleft clauses for complex sentence variety',
       icon: Repeat,
       route: 'sentencetransformer',
       variant: 'emerald'
@@ -72,7 +72,7 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
       id: 'vocabflashcards',
       name: 'Spaced Repetition Flashcards',
       category: 'Lexical Resource',
-      description: `${ACADEMIC_COLLOCATION_COUNT} high-frequency Practice Academic collocations with audio`,
+      description: `${VOCAB_ITEM_COUNT.toLocaleString()} vocabulary cards with Bangla meanings and generated audio`,
       icon: Layers,
       route: 'vocabflashcards',
       variant: 'amber'
@@ -81,7 +81,7 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
       id: 'speaking',
       name: 'AI Speaking Interviewer',
       category: 'Oral Exam',
-      description: 'Part 1, 2, 3 oral simulation with natural British voice examiner feedback',
+      description: 'Part 1, 2, 3 oral simulation with generated British-style voice prompts',
       icon: Mic2,
       route: 'speaking',
       variant: 'rose'

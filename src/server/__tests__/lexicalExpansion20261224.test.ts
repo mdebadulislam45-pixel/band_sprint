@@ -16,14 +16,14 @@ import { buildCombinedUsefulPhrases } from '../../components/pages/UsefulPhrases
 
 const BANGLA = /[\u0980-\u09FF]/;
 
-test('lexical expansion: exactly 1997 new unique terms across resources', () => {
+test('lexical expansion: unique terms across resources (plural variants deduped)', () => {
   const all = new Set([
     ...EXPANSION_DECK_ENTRIES.map((e) => normalizeLexicalTerm(e.word)),
     ...EXPANSION_COLLOCATIONS.map((c) => normalizeLexicalTerm(c.phrase)),
   ]);
-  assert.equal(all.size, 1997);
+  assert.equal(all.size, 1995);
   assert.equal(EXPANSION_DECK_ENTRIES.length, 1697);
-  assert.equal(EXPANSION_COLLOCATIONS.length, 300);
+  assert.equal(EXPANSION_COLLOCATIONS.length, 298);
   // Per-category authored counts (after within-category dedupe)
   assert.ok(EXPANSION_VOCAB_WORDS.length >= 1000, `vocab words ${EXPANSION_VOCAB_WORDS.length}`);
   assert.ok(EXPANSION_IDIOMS.length >= 280, `idioms ${EXPANSION_IDIOMS.length}`);
@@ -45,15 +45,15 @@ test('lexical expansion: schema quality — Bangla, definition, example, level, 
     assert.ok(BANGLA.test(c.meaning_bn), c.phrase);
     assert.ok(c.definition.trim().length > 5, c.phrase);
     assert.ok(c.ieltsExample.trim().length > 20, c.phrase);
-    assert.ok(['Verb + Noun', 'Adjective + Noun', 'Adverb + Adjective'].includes(c.type), c.phrase);
+    assert.ok(['Verb + Noun', 'Adjective + Noun', 'Adverb + Adjective', 'Noun + Noun'].includes(c.type), c.phrase);
   }
   // Examples are not one repeated template
   const examples = EXPANSION_DECK_ENTRIES.map((e) => e.example.toLowerCase());
   assert.ok(new Set(examples).size / examples.length > 0.98, 'examples must be near-unique');
 });
 
-test('lexical expansion: deck grew 797 -> 2787 unique, counts derived', () => {
-  assert.equal(ALL_COMBINED_VOCAB.length, 2787);
+test('lexical expansion: deck unique after alias dedupe, counts derived', () => {
+  assert.equal(ALL_COMBINED_VOCAB.length, 2768);
   const terms = ALL_COMBINED_VOCAB.map((c) => normalizeVocabTerm(c.item));
   assert.equal(new Set(terms).size, terms.length);
   const byCategory = ALL_COMBINED_VOCAB.reduce<Record<string, number>>((m, c) => {
@@ -65,8 +65,8 @@ test('lexical expansion: deck grew 797 -> 2787 unique, counts derived', () => {
   assert.ok(byCategory.phrase >= 950, JSON.stringify(byCategory));
 });
 
-test('lexical expansion: collocation lab 15 -> 315, useful phrases include expansion', () => {
-  assert.equal(ACADEMIC_COLLOCATIONS.length, 315);
+test('lexical expansion: collocation lab count, useful phrases include expansion', () => {
+  assert.equal(ACADEMIC_COLLOCATIONS.length, 313);
   const keys = ACADEMIC_COLLOCATIONS.map((c) => normalizeLexicalTerm(c.phrase));
   assert.equal(new Set(keys).size, keys.length);
   const phrases = buildCombinedUsefulPhrases();

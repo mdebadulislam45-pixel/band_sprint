@@ -18,6 +18,7 @@ import {
   type VoiceFallbackStatus
 } from '../../config/voiceTruth.ts';
 import { enforceQuota, maybePruneTtsDiskCache } from '../quota.ts';
+import { recordAudioOutcome } from '../reliabilityCounters.ts';
 
 export type TtsProviderId =
   | 'gemini-neural-tts'
@@ -124,6 +125,19 @@ export function createTtsRouter(deps: TtsRouterDeps) {
     stitchDialogueMp3Segments,
     ieltsCharacters
   } = deps;
+
+  // Aggregate reliability counters (counts only, no user/text/IP):
+  // success = audio actually served (2xx), provider from the truth
+  // header this router itself stamps. /speakers is not audio.
+  router.use((req, res, next) => {
+    if (req.path !== '/speakers') {
+      res.on('finish', () => {
+        const ok = res.statusCode >= 200 && res.statusCode < 300;
+        recordAudioOutcome('tts', ok, ok ? String(res.getHeader('X-Audio-Provider') || '') || null : null);
+      });
+    }
+    next();
+  });
 
   // One disclosure, for the provider that actually served the audio:
   // Gemini primary (elders shared), Edge fallback (Scottish/Northern

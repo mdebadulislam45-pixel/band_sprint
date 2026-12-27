@@ -81,6 +81,8 @@ import {
   handleAdminRejectAiDraft
 } from './src/server/routes/adminDraftRoutes.ts';
 import { createTtsRouter } from './src/server/routes/ttsRoutes.ts';
+import { createAccountDataRouter } from './src/server/routes/accountDataRoutes.ts';
+import { audioReliabilitySnapshot, recordAudioOutcome } from './src/server/reliabilityCounters.ts';
 import { ListeningAudioLibrary, parseByteRangeHeader } from './src/server/listeningAudioLibrary.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { logger } from './src/server/utils/logger.ts';
@@ -279,7 +281,19 @@ app.use((req, res, next) => {
   // (Firebase/Google auth, Stripe, Unsplash images, Google Fonts, Translate)
   // is allowlisted below; bKash/D-ID calls are server-side only.
   // ENFORCE_CSP=false is the emergency opt-out back to Report-Only.
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  const isHttpsRequest =
+    req.headers['x-forwarded-proto'] === 'https' || req.protocol === 'https';
+  if (isHttpsRequest || process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  // Credential/session-bearing API surfaces must never be stored by
+  // browsers or shared caches. (TTS audio keeps its own cache policy.)
+  if (
+    req.path.startsWith('/api/auth/') ||
+    req.path.startsWith('/api/account')
+  ) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -293,7 +307,11 @@ app.use((req, res, next) => {
   const cspHeaderName = process.env.ENFORCE_CSP === 'false'
     ? 'Content-Security-Policy-Report-Only'
     : 'Content-Security-Policy';
-  res.setHeader(cspHeaderName, CSP_REPORT_ONLY_POLICY);
+  // Production-only: never force-upgrade localhost/http dev subresources.
+  const cspPolicy = process.env.NODE_ENV === 'production'
+    ? `${CSP_REPORT_ONLY_POLICY}; upgrade-insecure-requests`
+    : CSP_REPORT_ONLY_POLICY;
+  res.setHeader(cspHeaderName, cspPolicy);
 
   const origin = req.headers.origin;
   let isAllowedOrigin = !origin;
@@ -447,6 +465,9 @@ export function extractAuthUser(req: express.Request): { user: ServerUser; sessi
     // are honoured whenever the store survived.
     const claims = verifySignedSessionToken(token);
     if (!claims || serverDb.isSessionJtiRevoked(claims.jti)) continue;
+    // Self-deleted account: the tombstone wins over rehydration, so a
+    // pre-deletion token can never resurrect the erased user.
+    if (!serverDb.findUserById(claims.sub) && serverDb.isAccountDeleted(claims.sub)) continue;
     let user = serverDb.findUserById(claims.sub);
     if (user && claims.epoch < (typeof user.sessionEpoch === 'number' ? user.sessionEpoch : 0)) continue;
     if (!user) {
@@ -3708,17 +3729,38 @@ export const listeningAudioLibrary = new ListeningAudioLibrary(
   stitchDialogueMp3Segments,
 );
 app.get('/api/listening-audio/manifest', async (req, res) => {
-  if (!extractAuthUser(req)) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  const auth = extractAuthUser(req);
+  if (!auth) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  if (!checkRateLimit(`listening_manifest_${auth.user.id}`, ttsRateLimitMap, 120, 60_000)) {
+    return sendRateLimited(res, 'Too many listening-audio requests. Please wait a moment.');
+  }
   return res.json(await listeningAudioLibrary.manifest());
 });
 app.post('/api/listening-audio/prewarm', async (req, res) => {
-  if (!extractAuthUser(req)) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  const auth = extractAuthUser(req);
+  if (!auth) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  // Prewarm triggers paid synthesis: tight per-user cap (the daily
+  // segment budget still applies underneath).
+  if (!checkRateLimit(`listening_prewarm_${auth.user.id}`, ttsRateLimitMap, 6, 60 * 60_000)) {
+    return sendRateLimited(res, 'Listening audio is already warming up. Please try again later.', 3600);
+  }
   const limit = Math.max(1, Math.min(20, Number(req.body?.limit) || 20));
   void listeningAudioLibrary.prewarm(limit);
   return res.status(202).json({ status: 'generating', limit, note: 'Sections become ready in the manifest as each mastered MP3 completes.' });
 });
 app.get('/api/listening-audio/:setId/:section.mp3', async (req, res) => {
-  if (!extractAuthUser(req)) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  const auth = extractAuthUser(req);
+  if (!auth) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  // A cache miss here synthesizes a whole section: bound per user
+  // (generous — range/retry requests from one player are normal).
+  if (!checkRateLimit(`listening_mp3_${auth.user.id}`, ttsRateLimitMap, 240, 60_000)) {
+    return sendRateLimited(res, 'Too many listening-audio requests. Please wait a moment.');
+  }
+  res.on('finish', () => {
+    const ok = res.statusCode === 200 || res.statusCode === 206 || res.statusCode === 304;
+    const providers = String(res.getHeader('X-Listening-Providers') || '').split(',')[0] || null;
+    recordAudioOutcome('listeningAudio', ok, ok ? providers : null);
+  });
   const plan = listeningAudioLibrary.find(req.params.setId, Number(req.params.section));
   if (!plan) return res.status(404).json({ error: 'Unknown listening section.' });
   const audio = await listeningAudioLibrary.readAudio(plan);
@@ -6067,6 +6109,20 @@ app.use(
   })
 );
 
+app.use(
+  '/api',
+  createAccountDataRouter({
+    extractAuthUser,
+    checkRateLimit,
+    rateLimitMap: authRateLimitMap,
+    onAccountDeleted: (userId) => {
+      delete analyticsState.loggedInUsers[userId];
+      analyticsState.recentLogins = analyticsState.recentLogins.filter((r) => r.userId !== userId);
+      analyticsStore.saveAnalytics();
+    }
+  })
+);
+
 app.use('/api/push', createPushRouter({ extractAuthUser }));
 app.use('/api', createExamSessionRouter({ extractAuthUser }));
 startReminderScheduler();
@@ -7794,6 +7850,9 @@ app.get('/api/health', (req, res) => {
       geminiTtsModel: process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
       edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
       cacheNamespace: 'v28_partner_level_studio',
+      // Aggregate success/error counts since process start only —
+      // no user, text, IP or per-request data (reliabilityCounters).
+      reliability: audioReliabilitySnapshot(),
     }
   });
 });

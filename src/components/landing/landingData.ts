@@ -1,4 +1,4 @@
-import { analyzeTextQualitySignals } from '../../utils/scoringIntegrity';
+import { analyzeTextQualitySignals, assessTopicRelevance } from '../../utils/scoringIntegrity';
 
 export type PreviewTabId = 'listening' | 'reading' | 'writing' | 'speaking';
 
@@ -34,7 +34,7 @@ export const SPEAKING_SAMPLE_PARTS = [
     sampleResponse:
       'For deep academic study I strongly prefer printed texts because physical page layout aids spatial memory, whereas for daily international news I rely on digital editions.',
     rubricNote:
-      'Lexical Resource (Band 8.0 est.): Uses precise collocations ("spatial memory", "deep academic study") and clear contrastive subordination ("whereas") without hesitation.'
+      'Lexical Resource note (short sample, not examiner-marked): uses collocations ("spatial memory", "deep academic study") and contrastive subordination ("whereas").'
   },
   {
     part: 'Part 2 · Individual Long Turn (Cue Card)',
@@ -43,7 +43,7 @@ export const SPEAKING_SAMPLE_PARTS = [
     sampleResponse:
       'A pivotal skill I acquired independently was touch-typing and structured note-taking during university lectures, which doubled my drafting speed for timed essays.',
     rubricNote:
-      'Coherence & Cohesion (Band 8.0 est.): Establishes clear context immediately and links the learned skill directly to measurable academic outcomes.'
+      'Coherence note (opening only — a full Part 2 turn runs 1–2 minutes): establishes context and links the skill to a practical outcome.'
   },
   {
     part: 'Part 3 · Two-Way Abstract Discussion',
@@ -52,7 +52,7 @@ export const SPEAKING_SAMPLE_PARTS = [
     sampleResponse:
       'Rather than treating them as mutually exclusive, curricula should integrate analytical writing with collaborative oral defense so graduates can articulate complex findings clearly.',
     rubricNote:
-      'Grammatical Range & Accuracy (Band 8.5 est.): Employs non-finite framing ("Rather than treating...") and balanced complex clauses accurately.'
+      'Grammar note (short sample, not examiner-marked): non-finite framing ("Rather than treating...") with balanced complex clauses.'
   }
 ];
 
@@ -81,15 +81,37 @@ export function evaluateWritingParagraphLive(text: string) {
     };
   }
 
-  if (analyzeTextQualitySignals(cleaned).isGibberish) {
-    return {
-      words: cleaned.split(/\s+/).filter(Boolean).length,
-      sentences: 0,
-      uniqueRatio: 0,
-      linkersFound: [] as string[],
-      scores: { tr: 0, cc: 0, lr: 0, gra: 0, overall: 0 },
-      summary: 'This does not read as assessable English yet, so no band estimate is shown. Write real sentences about the topic and the estimate will appear.'
-    };
+  const demoSignals = analyzeTextQualitySignals(cleaned);
+  const demoWordCount = cleaned.split(/\s+/).filter(Boolean).length;
+  const noEstimate = (summary: string) => ({
+    words: demoWordCount,
+    sentences: 0,
+    uniqueRatio: 0,
+    linkersFound: [] as string[],
+    scores: { tr: 0, cc: 0, lr: 0, gra: 0, overall: 0 },
+    summary
+  });
+  if (demoSignals.isGibberish) {
+    return noEstimate('This does not read as assessable English yet, so no band estimate is shown. Write real sentences about the topic and the estimate will appear.');
+  }
+  // A paragraph demo needs a paragraph: a few words cannot evidence a
+  // band, however polished. (Previously any non-gibberish text was
+  // floored at Band 4.5+ by the clamp below.)
+  if (demoWordCount < 20) {
+    return noEstimate(`Write at least 20 words (a short paragraph) for a demo estimate — ${demoWordCount} written so far. This is a heuristic preview, not an examiner band.`);
+  }
+  if (demoSignals.isHighlyRepetitive || demoSignals.repeatedSentenceRatio >= 0.35) {
+    return noEstimate('This repeats the same sentence or phrases, so no band estimate is shown. Write original sentences that develop the idea.');
+  }
+  // The demo topic is free public transport; an unrelated paragraph
+  // must not collect a Task Response estimate for answering it.
+  const demoTopic = assessTopicRelevance(
+    cleaned,
+    'Should public transport be free in big cities? Discuss traffic, buses, trains, fares and the environment.',
+    { minResponseWords: 20 }
+  );
+  if (demoTopic.isClearlyOffTopic) {
+    return noEstimate('This paragraph does not address the demo topic (free public transport in big cities), so no band estimate is shown. Write about that topic to see the preview.');
   }
   const wordTokens: string[] = cleaned.toLowerCase().match(/[a-z']+/g) ?? [];
   const words = wordTokens.length;
@@ -103,7 +125,7 @@ export function evaluateWritingParagraphLive(text: string) {
   const linkersFound = ACADEMIC_LINKERS.filter((l) => lower.includes(l));
   const mechanicalLinkers = ['firstly', 'secondly', 'thirdly', 'lastly'].filter((l) => lower.includes(l));
 
-  const clampBand = (val: number) => Math.round(Math.min(8.5, Math.max(4.5, val)) * 2) / 2;
+  const clampBand = (val: number) => Math.round(Math.min(8.5, Math.max(3.5, val)) * 2) / 2;
 
   const tr = clampBand(5.0 + (words >= 35 ? 1.5 : words / 25) + (longWords >= 6 ? 1.5 : longWords >= 4 ? 1.0 : longWords * 0.2));
   const cc = clampBand(5.5 + linkersFound.length * 1.0 - mechanicalLinkers.length * 0.4 + (sentences >= 2 ? 0.5 : 0) + (longWords >= 6 && mechanicalLinkers.length === 0 ? 1.0 : 0));
@@ -135,22 +157,22 @@ export function evaluateWritingParagraphLive(text: string) {
 export const COACHING_COMPARISON_ROWS = [
   {
     factor: 'Course Fee & Risk',
-    coaching: '৳15,000–৳25,000+ paid upfront for a fixed 2-month batch.',
+    coaching: 'A large fee can be due upfront for a fixed batch schedule.',
     bandsprint: 'Everything is free right now (৳0): all features unlocked, full mocks and AI feedback included, no card needed.'
   },
   {
     factor: 'Writing Essay Checking',
-    coaching: 'Wait 3–7 days for a teacher to write general comments like "improve cohesion".',
-    bandsprint: 'Instant 4-criteria IELTS rubric breakdown (TR, CC, LR, GRA), exact grammar fixes & Band 8+ rewrites.'
+    coaching: 'Essay feedback can take days and arrive as general comments like "improve cohesion".',
+    bandsprint: '4-criteria practice breakdown (TR, CC, LR, GRA) with grammar fixes and model rewrites when the AI service is available.'
   },
   {
     factor: 'Speaking Practice',
-    coaching: '5–10 minutes per week in front of 35 classmates, causing hesitation.',
-    bandsprint: 'Private 24/7 AI British Examiner (Parts 1–3), live grammar HUD & pronunciation shadowing drills.'
+    coaching: 'Short speaking turns in front of a whole class, which can cause hesitation.',
+    bandsprint: 'Private in-app speaking practice (Parts 1–3) with a grammar HUD and pronunciation shadowing drills.'
   },
   {
     factor: 'Study Plan & Focus',
-    coaching: 'One-size-fits-all syllabus — Band 5.5 and Band 7.5 students sit through the same slides.',
+    coaching: 'One-size-fits-all syllabus — lower- and higher-band students sit through the same slides.',
     bandsprint: 'Adaptive roadmap built around your Aim Band, exam countdown, and #1 weakest module.'
   },
   {

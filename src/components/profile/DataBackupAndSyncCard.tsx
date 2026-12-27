@@ -8,12 +8,15 @@ import {
   RefreshCw,
   ShieldCheck,
   AlertCircle,
+  Trash2,
+  Server,
 } from 'lucide-react';
-import { exportAllUserData, getCurrentUser, BACKUP_SCOPE_LABEL } from '../../utils/userStorage';
+import { exportAllUserData, getCurrentUser, deleteUserAccount, BACKUP_SCOPE_LABEL } from '../../utils/userStorage';
 import { getMistakes } from '../../utils/vaultStorage';
 import { loadSpellingProgress } from '../../utils/spellingProgressStore';
 import { loadVocabProgress } from '../../utils/vocabProgressStore';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
+import { logoutCandidate } from '../../services/authService';
 import { soundManager } from '../../utils/audioEffects';
 import { getStreakState } from '../../services/streakService';
 import {
@@ -203,6 +206,86 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
     }
   };
 
+  const [serverExportState, setServerExportState] = useState<'idle' | 'working'>('idle');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteState, setDeleteState] = useState<'idle' | 'working' | 'done'>('idle');
+  const [deleteMessage, setDeleteMessage] = useState('');
+
+  // Full export: server-store account records + this device's local
+  // backup in one file, each labelled with its own scope.
+  const handleDownloadServerExport = async () => {
+    if (serverExportState === 'working') return;
+    setServerExportState('working');
+    try {
+      const res = await fetch('/api/account/export', {
+        credentials: 'same-origin',
+        signal: AbortSignal.timeout(20_000)
+      });
+      if (res.status === 401) {
+        onShowToast('Sign in first — server account export needs your signed-in account.');
+        return;
+      }
+      if (!res.ok) throw new Error(`export ${res.status}`);
+      const serverData = await res.json();
+      let deviceData: unknown = null;
+      try { deviceData = JSON.parse(exportAllUserData()); } catch { /* local part optional */ }
+      const stamp = new Date().toISOString().slice(0, 10);
+      triggerFileDownload(
+        JSON.stringify({ exportedAt: new Date().toISOString(), serverAccount: serverData, deviceBackup: deviceData }, null, 2),
+        `bandsprint-full-export-${stamp}.json`,
+        'application/json;charset=utf-8'
+      );
+      soundManager.playSuccess();
+      onShowToast('Downloaded full export (server account + this device; no passwords or tokens).');
+    } catch {
+      onShowToast('Could not export server account data right now. Local backup above still works.');
+    } finally {
+      setServerExportState('idle');
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteState === 'working' || deleteConfirmText.trim() !== 'DELETE') return;
+    setDeleteState('working');
+    setDeleteMessage('');
+    try {
+      // 1) Firestore-synced study data first, while the Firebase
+      //    identity can still authorise its own deletion.
+      const cloud = await firebaseSyncService.deleteCloudUserData();
+      // 2) Server account + records; revokes every session.
+      const res = await fetch('/api/account', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmation: 'DELETE' }),
+        signal: AbortSignal.timeout(20_000)
+      });
+      if (res.status === 401) {
+        setDeleteState('idle');
+        setDeleteMessage('You are not signed in to a server account on this device, so there is no server account to delete here.');
+        return;
+      }
+      if (!res.ok) throw new Error(`delete ${res.status}`);
+      const body = await res.json().catch(() => ({}));
+      // 3) Local sign-out + this device's profile for the account.
+      const localUser = getCurrentUser();
+      await firebaseSyncService.signOut().catch(() => {});
+      // Also clear the stored Supabase session so it cannot silently
+      // re-bridge into a fresh account after deletion.
+      await logoutCandidate().catch(() => {});
+      if (localUser?.id) deleteUserAccount(localUser.id);
+      setDeleteState('done');
+      setDeleteMessage(
+        `${body?.note || 'Server account deleted.'} ${cloud.detail} ` +
+        'Device-only study stores (drafts, vocab, vault) remain in this browser until you clear site data.'
+      );
+      onShowToast('Account deleted. You have been signed out.');
+    } catch {
+      setDeleteState('idle');
+      setDeleteMessage('Account deletion did not complete. Nothing was confirmed deleted — check your connection and try again.');
+    }
+  };
+
   const handleDownloadCsv = () => {
     try {
       const csv = buildProgressCsvReport();
@@ -301,12 +384,73 @@ export const DataBackupAndSyncCard: React.FC<DataBackupAndSyncCardProps> = ({
             <FileSpreadsheet className="w-3.5 h-3.5 text-[#F4A62A]" />
             <span>Export CSV Summary</span>
           </button>
+
+          <button
+            type="button"
+            data-testid="export-server-account-btn"
+            onClick={handleDownloadServerExport}
+            disabled={serverExportState === 'working'}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 transition"
+          >
+            {serverExportState === 'working'
+              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              : <Server className="w-3.5 h-3.5 text-[#F4A62A]" />}
+            <span>Export Full Account Data</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px] text-[#566664] dark:text-slate-400 tabular-nums">
           <ShieldCheck className="w-3.5 h-3.5 text-[#1F8A70]" />
           <span>{lastBackupAt ? `Last backup: ${lastBackupAt}` : 'No local backup downloaded yet'}</span>
         </div>
+      </div>
+
+      <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/20 p-4 space-y-3">
+        <div className="space-y-1">
+          <h4 className="text-sm font-bold text-red-800 dark:text-red-200 inline-flex items-center gap-1.5">
+            <Trash2 className="w-4 h-4" /> Delete account &amp; server data
+          </h4>
+          <p className="text-xs leading-relaxed text-red-900/80 dark:text-red-200/80">
+            Permanently erases your BandSprint server account and its records, deletes
+            cloud-synced study data, and signs you out everywhere. It does not delete your
+            Google/Firebase/Supabase sign-in identity or AI-provider processing logs, and
+            rotating server backups age out on rotation. Signing in again with the same
+            provider creates a fresh, empty account. Export first if you want a copy.
+          </p>
+        </div>
+        {deleteState === 'done' ? (
+          <p data-testid="delete-account-done" className="text-xs leading-relaxed text-red-900 dark:text-red-100">{deleteMessage}</p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs font-bold text-red-800 dark:text-red-200" htmlFor="delete-account-confirm">
+              Type DELETE to confirm
+            </label>
+            <input
+              id="delete-account-confirm"
+              data-testid="delete-account-confirm-input"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              autoComplete="off"
+              className="min-h-[40px] px-3 rounded-xl border border-red-300 dark:border-red-800 bg-white dark:bg-[#0B1514] text-sm font-mono text-slate-900 dark:text-white"
+              placeholder="DELETE"
+            />
+            <button
+              type="button"
+              data-testid="delete-account-btn"
+              onClick={handleDeleteAccount}
+              disabled={deleteState === 'working' || deleteConfirmText.trim() !== 'DELETE'}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition"
+            >
+              {deleteState === 'working'
+                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                : <Trash2 className="w-3.5 h-3.5" />}
+              <span>Delete my account</span>
+            </button>
+          </div>
+        )}
+        {deleteMessage && deleteState !== 'done' && (
+          <p className="text-xs leading-relaxed text-red-900 dark:text-red-100">{deleteMessage}</p>
+        )}
       </div>
     </section>
   );

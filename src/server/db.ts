@@ -425,6 +425,15 @@ class DatabaseStore {
     reminderSchedules?: Record<string, import('./pushService.ts').ReminderScheduleRecord>;
     /** Denylist for logged-out signed-session jtis: jti -> token exp. */
     revokedSessionJtis?: Record<string, number>;
+    /**
+     * Tombstones for self-deleted accounts: userId -> {deletedAt,
+     * sessionEpoch}. Without this, a still-valid signed session token
+     * would rehydrate (resurrect) the deleted user in extractAuthUser.
+     * A fresh provider sign-in may re-register the same id; saveUser then
+     * bumps sessionEpoch past the tombstone so pre-deletion tokens stay
+     * revoked. Contains no personal data beyond the opaque user id.
+     */
+    deletedAccounts?: Record<string, { deletedAt: number; sessionEpoch: number }>;
   } = {
     users: {},
     sessions: {},
@@ -443,7 +452,8 @@ class DatabaseStore {
     publicPdfExams: {},
     pushSubscriptions: {},
     reminderSchedules: {},
-    revokedSessionJtis: {}
+    revokedSessionJtis: {},
+    deletedAccounts: {}
   };
 
   constructor() {
@@ -516,6 +526,7 @@ class DatabaseStore {
         if (!this.data.analyticsIdempotencyIndex) this.data.analyticsIdempotencyIndex = {};
         if (!this.data.pushSubscriptions) this.data.pushSubscriptions = {};
         if (!isPlainStoreObject(this.data.revokedSessionJtis)) this.data.revokedSessionJtis = {};
+        if (!isPlainStoreObject(this.data.deletedAccounts)) this.data.deletedAccounts = {};
         if (loaded.source === 'backup') {
           // Persist the restored backup as the new primary right away.
           this.persistSync();
@@ -646,6 +657,16 @@ class DatabaseStore {
   public listReminderSchedules() { return Object.values(this.data.reminderSchedules || {}); }
 
   public saveUser(user: ServerUser): ServerUser {
+    // Re-registration after self-deletion: clear the tombstone but keep
+    // every pre-deletion signed token revoked via a higher epoch.
+    const tombstone = this.data.deletedAccounts?.[user.id];
+    if (tombstone && !this.data.users[user.id]) {
+      user.sessionEpoch = Math.max(
+        typeof user.sessionEpoch === 'number' ? user.sessionEpoch : 0,
+        (tombstone.sessionEpoch || 0) + 1
+      );
+      delete this.data.deletedAccounts![user.id];
+    }
     user.updatedAt = Date.now();
     this.data.users[user.id] = user;
 
@@ -1381,6 +1402,117 @@ class DatabaseStore {
     return Object.values(this.data.publicPdfExams).sort((a: any, b: any) =>
       String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
     );
+  }
+  public isAccountDeleted(userId: string): boolean {
+    return Boolean(userId && this.data.deletedAccounts?.[userId]);
+  }
+
+  /**
+   * Everything the server store holds about one user, for the
+   * authenticated data-export endpoint. Credential material (password
+   * hash/salt, OTP hashes, session tokens, push endpoints/keys) is
+   * never exported; sessions are reduced to count + timestamps.
+   */
+  public exportUserData(userId: string): Record<string, any> | null {
+    const user = this.data.users[userId];
+    if (!user) return null;
+    const { passwordHash: _ph, passwordSalt: _ps, passwordIterations: _pi, ...safeUser } = user;
+    const sessions = Object.values(this.data.sessions).filter((x) => x?.userId === userId);
+    return {
+      account: safeUser,
+      subscription: this.data.subscriptions[userId] || null,
+      sessions: {
+        activeCount: sessions.length,
+        createdAt: sessions.map((x) => x.createdAt),
+        expiresAt: sessions.map((x) => x.expiresAt)
+      },
+      dailyUsage: this.data.dailyUsage?.[userId] || {},
+      promoRedemptions: this.data.promoRedemptions?.[userId] || [],
+      paymentOrders: this.getUserPaymentOrders(userId),
+      aiDraftExams: this.getUserAiDraftExams(userId),
+      analyticsEvents: Object.values(this.data.analyticsEvents || {})
+        .filter((e: any) => e?.userId === userId),
+      questionProblemReports: Object.values(this.data.questionProblemReports || {})
+        .filter((r) => r?.studentUserId === userId),
+      publicPdfExams: Object.values(this.data.publicPdfExams || {})
+        .filter((e: any) => e?.createdBy === userId),
+      pushSubscriptions: this.listPushSubscriptionsForUser(userId)
+        .map((r: any) => ({ createdAt: r.createdAt ?? null, updatedAt: r.updatedAt ?? null })),
+      reminderSchedule: this.getReminderSchedule(userId),
+      phoneOtpChallenge: this.data.otpChallenges?.[userId]
+        ? { phone: this.data.otpChallenges[userId].phone, createdAt: this.data.otpChallenges[userId].createdAt }
+        : null
+    };
+  }
+
+  /**
+   * Erase one account and every server-store record keyed to it, then
+   * persist synchronously (which also syncs the erased store to the
+   * Supabase KV mirror when configured). Rotating local backups still
+   * hold pre-deletion copies until they rotate out — the route/UI say
+   * so plainly. Returns per-collection removal counts, or null when
+   * the user does not exist.
+   */
+  public deleteUserAccount(userId: string): Record<string, number> | null {
+    const user = this.data.users[userId];
+    if (!user) return null;
+    const counts: Record<string, number> = {};
+    const drop = (name: string, n: number) => { counts[name] = n; };
+
+    drop('sessions', this.deleteSessionsForUser(userId));
+    delete this.data.users[userId]; drop('account', 1);
+    if (this.data.subscriptions[userId]) { delete this.data.subscriptions[userId]; drop('subscription', 1); } else drop('subscription', 0);
+    if (this.data.dailyUsage?.[userId]) { delete this.data.dailyUsage[userId]; drop('dailyUsage', 1); } else drop('dailyUsage', 0);
+    drop('promoRedemptions', this.data.promoRedemptions?.[userId]?.length || 0);
+    if (this.data.promoRedemptions) delete this.data.promoRedemptions[userId];
+    let n = 0;
+    for (const [id, o] of Object.entries(this.data.paymentOrders || {})) {
+      if (o?.userId === userId) { delete this.data.paymentOrders![id]; n += 1; }
+    }
+    drop('paymentOrders', n);
+    n = 0;
+    for (const [id, d] of Object.entries(this.data.aiDraftExams || {})) {
+      if (d?.userId === userId) { delete this.data.aiDraftExams![id]; n += 1; }
+    }
+    drop('aiDraftExams', n);
+    n = 0;
+    for (const [id, e] of Object.entries(this.data.analyticsEvents || {})) {
+      if ((e as any)?.userId === userId) { delete this.data.analyticsEvents![id]; n += 1; }
+    }
+    drop('analyticsEvents', n);
+    if (this.data.analyticsIdempotencyIndex) {
+      for (const key of Object.keys(this.data.analyticsIdempotencyIndex)) {
+        if (key.startsWith(`${userId}:`)) delete this.data.analyticsIdempotencyIndex[key];
+      }
+    }
+    n = 0;
+    for (const [id, r] of Object.entries(this.data.questionProblemReports || {})) {
+      if (r?.studentUserId === userId) { delete this.data.questionProblemReports![id]; n += 1; }
+    }
+    drop('questionProblemReports', n);
+    n = 0;
+    for (const [id, e] of Object.entries(this.data.publicPdfExams || {})) {
+      if ((e as any)?.createdBy === userId) { delete this.data.publicPdfExams![id]; n += 1; }
+    }
+    drop('publicPdfExams', n);
+    n = 0;
+    for (const [endpoint, r] of Object.entries(this.data.pushSubscriptions || {})) {
+      if ((r as any)?.userId === userId) { delete this.data.pushSubscriptions![endpoint]; n += 1; }
+    }
+    drop('pushSubscriptions', n);
+    if (this.data.reminderSchedules?.[userId]) { delete this.data.reminderSchedules[userId]; drop('reminderSchedule', 1); } else drop('reminderSchedule', 0);
+    if (this.data.otpChallenges?.[userId]) { delete this.data.otpChallenges[userId]; drop('phoneOtpChallenge', 1); } else drop('phoneOtpChallenge', 0);
+    if (this.data.adminDailyGenerations) {
+      for (const day of Object.values(this.data.adminDailyGenerations)) delete day[userId];
+    }
+    if (!this.data.deletedAccounts) this.data.deletedAccounts = {};
+    this.data.deletedAccounts[userId] = {
+      deletedAt: Date.now(),
+      sessionEpoch: typeof user.sessionEpoch === 'number' ? user.sessionEpoch : 0
+    };
+    if (this.saveTimeout) { clearTimeout(this.saveTimeout); this.saveTimeout = null; }
+    this.persistSync();
+    return counts;
   }
 }
 

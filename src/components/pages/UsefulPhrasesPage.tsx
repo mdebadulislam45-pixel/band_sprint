@@ -54,7 +54,8 @@ export const USEFUL_PHRASE_CATEGORIES = [
   'Agreement',
   'Disagreement',
   'Examples',
-  'Comparison'
+  'Comparison',
+  'Writing'
 ] as const;
 
 /** Each phrase belongs to exactly one pack, so pack counts partition the total. */
@@ -88,11 +89,11 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
           category: normalizePhraseCategory(p.category),
           example: p.exampleSentence,
           explanation: p.explanation || '',
-          situation: p.situation || 'IELTS Speaking Part 3 and Academic Writing Task 2 discussion.',
-          formality: p.formality || 'Formal / Neutral',
-          ielts_speaking: p.ieltsSpeakingUsefulness || 'Prevents hesitation pauses and demonstrates natural conversational rhythm.',
-          ielts_writing: p.ieltsWritingUsefulness || 'High-yield cohesive connector for Task 2 academic essays.',
-          warning: 'Ensure varied opening structures rather than starting multiple consecutive sentences with the same phrase.'
+          situation: p.situation || undefined,
+          formality: p.formality || undefined,
+          ielts_speaking: p.ieltsSpeakingUsefulness || undefined,
+          ielts_writing: p.ieltsWritingUsefulness || undefined,
+          warning: undefined
         });
       }
     }
@@ -117,11 +118,11 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
           category: cat,
           example: item.example,
           explanation: item.definition || '', // no English gloss authored for this bank; do not template one
-          situation: item.topic || 'Speaking Part 2/3 and Academic Writing Task 2.',
-          formality: 'Formal / Neutral',
-          ielts_speaking: item.ielts_usage || 'Use naturally to express complex logical relationships without robotic pauses.',
-          ielts_writing: 'Suitable for Task 2 academic essays to boost Coherence & Cohesion.',
-          warning: item.warning || 'Do not overuse; use naturally according to the argument flow.'
+          situation: item.topic || undefined,
+          formality: undefined,
+          ielts_speaking: item.ielts_usage || undefined,
+          ielts_writing: undefined,
+          warning: item.warning || undefined
         });
       }
     }
@@ -135,7 +136,8 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
         if (w.includes('opinion') || w.includes('view') || w.includes('standpoint') || w.includes('perspective')) cat = 'Opinion';
         else if (w.includes('contrast') || w.includes('whereas') || w.includes('comparison') || w.includes('unlike')) cat = 'Comparison';
         else if (w.includes('instance') || w.includes('example') || w.includes('illustrat')) cat = 'Examples';
-        else if (item.topic === 'IELTS Writing' || item.topic === 'Academic English') cat = 'IELTS Part 3';
+        else if (item.topic === 'IELTS Writing' || item.topic === 'Academic English') cat = 'Writing';
+        else if (item.topic === 'IELTS Speaking') cat = 'Speaking';
         list.push({
           id: item.id,
           phrase: item.word,
@@ -144,10 +146,10 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
           example: item.example,
           explanation: item.definition,
           situation: item.topic,
-          formality: 'Formal / Neutral',
-          ielts_speaking: 'Use naturally to structure opinions and examples in Speaking Part 3.',
-          ielts_writing: 'Suitable for Task 2 academic essays to boost Coherence & Cohesion.',
-          warning: 'Do not overuse; use naturally according to the argument flow.'
+          formality: undefined,
+          ielts_speaking: item.ielts_usage || undefined,
+          ielts_writing: undefined,
+          warning: item.warning || undefined
         });
       }
     }
@@ -479,7 +481,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                   {selectedPhrase.category}
                 </span>
                 <span className="text-[10px] font-mono font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                  {selectedPhrase.formality || 'Formal / Band 8+'}
+                  {selectedPhrase.formality || selectedPhrase.category}
                 </span>
               </div>
               <button
@@ -570,25 +572,29 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                 </div>
               )}
 
-              {/* IELTS Speaking Application */}
+              {/* IELTS Speaking Application (only when authored) */}
+              {selectedPhrase.ielts_speaking && (
               <div className="bg-rose-50/80 p-3 rounded-2xl border border-rose-200">
                 <span className="text-[10px] uppercase font-bold text-rose-700 block mb-1 font-mono">
-                  🗣️ IELTS Speaking Application (Band 8+)
+                  🗣️ IELTS Speaking Application
                 </span>
                 <p className="text-slate-800 leading-relaxed font-medium">
-                  {selectedPhrase.ielts_speaking || 'Use smoothly to transition between complex thoughts and display natural native cadence.'}
+                  {selectedPhrase.ielts_speaking}
                 </p>
               </div>
+              )}
 
-              {/* IELTS Writing Application */}
+              {/* IELTS Writing Application (only when authored) */}
+              {selectedPhrase.ielts_writing && (
               <div className="bg-purple-50/80 p-3 rounded-2xl border border-purple-200">
                 <span className="text-[10px] uppercase font-bold text-purple-700 block mb-1 font-mono">
                   ✍️ IELTS Writing Application (Task 2)
                 </span>
                 <p className="text-slate-800 leading-relaxed font-medium">
-                  {selectedPhrase.ielts_writing || 'Suitable for thesis statements, counter-arguments, and conclusion transitions in Academic Writing.'}
+                  {selectedPhrase.ielts_writing}
                 </p>
               </div>
+              )}
 
               {/* Candidate Pitfall / Warning */}
               {selectedPhrase.warning && (

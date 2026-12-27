@@ -5,6 +5,7 @@
  */
 
 import { DailyStudyTask, THIRTY_DAY_STUDY_PLAN } from '../data/studyPlanData';
+import { HOURS_PER_BAND_POINT } from '../data/studyPlanNumbers';
 
 export interface StudyPlanConfig {
   targetBand: number; // e.g. 7.5
@@ -72,12 +73,12 @@ export async function generatePersonalizedStudyPlan(
   const weeksRemaining = Math.max(1, Math.round(daysUntil / 7));
   const totalPlannedHours = Math.round((daysUntil * config.dailyMinutes) / 60);
 
-  // Hours-coverage estimate only: planned hours vs a rough 90h-per-band
-  // rule of thumb. This is NOT a probability of achieving the target band
-  // and is labelled as coverage wherever it is shown.
+  // Hours-coverage estimate only: planned hours vs the shared rough
+  // hours-per-band assumption (studyPlanNumbers). This is NOT a
+  // probability of achieving the target band and is labelled as
+  // coverage wherever it is shown.
   const bandGap = Math.max(0, config.targetBand - config.currentBand);
-  const hoursPerBandPointNeeded = 90;
-  const neededHours = bandGap * hoursPerBandPointNeeded;
+  const neededHours = bandGap * HOURS_PER_BAND_POINT;
   const readiness = neededHours > 0
     ? Math.min(100, Math.round((totalPlannedHours / neededHours) * 100))
     : 100;
@@ -97,51 +98,42 @@ export async function generatePersonalizedStudyPlan(
       : { ...base, day: i + 1, title: `Review cycle ${cycle}: ${base.title}` };
   });
 
-  // Construct customized tasks prioritizing candidate's deficit
-  const customizedTasks: DailyStudyTask[] = scaledBase.map((base) => {
-    const isWeaknessDay =
-      (config.weakness === 'writing' && base.focusSkill === 'Writing') ||
-      (config.weakness === 'speaking' && base.focusSkill === 'Speaking') ||
-      (config.weakness === 'reading' && base.focusSkill === 'Reading') ||
-      (config.weakness === 'listening' && base.focusSkill === 'Listening');
+  // Each day costs exactly the chosen daily budget, so task minutes
+  // sum to totalPlannedHours. (Weakness days previously ran 15% over
+  // budget while the headline hours ignored the overrun.)
+  const customizedTasks: DailyStudyTask[] = scaledBase.map((base) => ({
+    ...base,
+    estimatedMinutes: config.dailyMinutes
+  }));
 
-    // Dynamically adjust minutes based on user daily budget
-    const adjustedMinutes = isWeaknessDay
-      ? Math.round(config.dailyMinutes * 1.15)
-      : Math.round(config.dailyMinutes * 0.9);
-
-    return {
-      ...base,
-      estimatedMinutes: adjustedMinutes
-    };
-  });
-
-  const weeklyThemes = [
+  // One theme per actual week of the plan (previously always 4, even
+  // for a 7-day or 180-day plan), with no guaranteed outcomes.
+  const themeCycle = [
     {
-      week: 1,
       title: 'Diagnostic Baseline & Macro Structure',
       focus: config.weakness === 'writing' ? 'Task 1 Overview + Task 2 Skeletons' : 'Listening & Reading Core Traps',
-      targetMilestone: `Establish diagnostic benchmark for Band ${config.targetBand}`
+      targetMilestone: `Establish a diagnostic benchmark toward Band ${config.targetBand}`
     },
     {
-      week: 2,
       title: 'Speed, Precision & Distractor Defense',
       focus: config.weakness === 'speaking' ? 'Part 2 Cue Card Fluency' : 'Matching Headings & True/False/Not Given',
-      targetMilestone: 'Reduce unforced errors in Section 1 & 2 by 80%'
+      targetMilestone: 'Review Section 1 & 2 errors and log the patterns in your Mistake Vault'
     },
     {
-      week: 3,
       title: 'Complex Synthesis & Lexical Nuance',
       focus: 'Passage 3 Reasoning & Inversion Syntax',
-      targetMilestone: `Reach consistent Band ${config.targetBand} across timed mock papers`
+      targetMilestone: `Practise timed papers and compare estimates with Band ${config.targetBand}`
     },
     {
-      week: 4,
-      title: 'Full Exam Simulation & Peak Taper',
-      focus: 'Uninterrupted 2h 45m Sprint Mocks + Taper',
-      targetMilestone: `Secure Band ${config.targetBand} with calm mental endurance`
+      title: 'Full Exam Simulation & Review',
+      focus: 'Timed Sprint Mocks + Mistake Review',
+      targetMilestone: `Sit a full timed mock and review every logged error`
     }
   ];
+  const weeklyThemes = Array.from({ length: weeksRemaining }, (_, i) => ({
+    week: i + 1,
+    ...themeCycle[i % themeCycle.length]
+  }));
 
   const plan: GeneratedCustomPlan = {
     id: `plan_${Date.now()}`,

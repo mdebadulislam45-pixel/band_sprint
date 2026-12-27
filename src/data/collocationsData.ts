@@ -1,13 +1,13 @@
 /**
  * IELTS Academic Collocations Database
  * High-yield Band 8.0-9.0 collocations for Writing Task 2 and Speaking Parts 2-3.
- * Divided into Verb+Noun, Adjective+Noun, and Adverb+Adjective.
+ * Divided into Verb+Noun, Adjective+Noun, Adverb+Adjective and Noun+Noun.
  */
 
 export interface CollocationItem {
   id: string;
   phrase: string;
-  type: 'Verb + Noun' | 'Adjective + Noun' | 'Adverb + Adjective';
+  type: 'Verb + Noun' | 'Adjective + Noun' | 'Adverb + Adjective' | 'Noun + Noun';
   meaning_bn: string;
   definition: string;
   ieltsExample: string;
@@ -175,11 +175,21 @@ const CORE_COLLOCATIONS: CollocationItem[] = [
 
 import { EXPANSION_COLLOCATIONS } from './lexicalExpansion';
 
-/** Core 15 + 300 expansion collocations (2026-12-24), deduped by normalized phrase. */
+/** Core 15 + expansion collocations, deduped by normalized phrase.
+ *  Plural variants ("ethnic minorities"/"ethnic minority",
+ *  "automated systems"/"automated system") are one pairing, matching
+ *  the vocabulary deck's dedupe. */
 export const ACADEMIC_COLLOCATIONS: CollocationItem[] = (() => {
   const seen = new Set<string>();
   return [...CORE_COLLOCATIONS, ...EXPANSION_COLLOCATIONS].filter((c) => {
-    const key = c.phrase.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
+    const key = c.phrase
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .split(' ')
+      .map((w) => (w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith('s') && !/(?:ss|us|is|ics)$/.test(w) ? w.slice(0, -1) : w))
+      .join(' ');
     if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;

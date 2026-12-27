@@ -15,7 +15,7 @@ import {
   DailySprintVocabItem,
   SprintQuotaTier
 } from '../data/dailyBanglaSprintData';
-import { MASTER_1000_VOCAB_DATABASE } from '../data/masterVocabDatabase';
+import { MASTER_VOCAB_DATABASE } from '../data/masterVocabDatabase';
 import {
   EXPANSION_COLLOCATIONS,
   EXPANSION_IDIOMS,
@@ -92,7 +92,7 @@ export function getFullVocabPool(): DailySprintVocabItem[] {
   );
   const extras: DailySprintVocabItem[] = [];
 
-  for (const card of MASTER_1000_VOCAB_DATABASE) {
+  for (const card of MASTER_VOCAB_DATABASE) {
     const cleanWord = (card.item || '').trim();
     if (
       !cleanWord ||
@@ -127,7 +127,7 @@ export function getFullVocabPool(): DailySprintVocabItem[] {
     if (extras.length >= 100) break;
   }
 
-  // Expanded lexical pool (~1,000 words): without it the daily rotation
+  // Expanded lexical pool: without it the daily rotation
   // exhausted in ~6 days and content visibly repeated.
   for (const entry of EXPANSION_VOCAB_WORDS) {
     const cleanWord = entry.word.trim();

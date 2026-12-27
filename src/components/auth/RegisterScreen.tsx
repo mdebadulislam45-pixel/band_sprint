@@ -43,6 +43,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   const [touched, setTouched] = useState<{ name?: boolean; email?: boolean; password?: boolean }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [confirmPendingNotice, setConfirmPendingNotice] = useState<string | null>(null);
 
   // Password strength calculations
   const calculatePasswordStrength = (pwd: string) => {
@@ -106,12 +107,18 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       intendedFormat: 'Academic',
       targetCountry: 'United Kingdom / Canada / Australia',
       phone: phone.trim() ? normalizeBangladeshPhoneClient(phone).e164 : undefined,
-      phoneConsent: phone.trim() ? phoneConsent : undefined
+      phoneConsent: phone.trim() ? phoneConsent : undefined,
+      termsAcceptedAt: new Date().toISOString()
     });
 
     setIsSubmitting(false);
 
-    if (result.success && result.user) {
+    if (result.success && result.needsEmailConfirm) {
+      // Account created, confirmation pending: this is success, not a
+      // failure — never report it as "Registration failed".
+      setGeneralError(null);
+      setConfirmPendingNotice('Account created — check your email (and spam) to confirm, then log in.');
+    } else if (result.success && result.user) {
       onSuccess(result.user, true); // Directs to email verification step
     } else {
       setGeneralError(result.error || 'Registration failed. Please check your details.');
@@ -165,6 +172,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
             <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>{generalError}</span>
+            </div>
+          )}
+          {confirmPendingNotice && (
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs flex items-center gap-2.5" role="status">
+              <span>{confirmPendingNotice}</span>
             </div>
           )}
 

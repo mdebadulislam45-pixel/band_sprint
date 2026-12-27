@@ -57,7 +57,7 @@ export const IELTS_GRAMMAR_DATA: GrammarRule[] = [
     bandTarget: 'Band 7.0+',
     formula: 'Although + Clause 1, Clause 2 (NEVER use "but" with Although)',
     explanation_en:
-      'Subordinating conjunctions of concession connect an opposing idea directly to your main thesis. This single structure instantly elevates your sentence complexity score in Writing Task 2 and Speaking Part 3.',
+      'Subordinating conjunctions of concession connect an opposing idea directly to your main thesis. Used accurately, this structure shows the sentence variety examiners look for in Writing Task 2 and Speaking Part 3.',
     explanation_bn:
       'Although বা Even though দিয়ে দুটি বিপরীতধর্মী বাক্যকে যুক্ত করা হয়। মনে রাখবেন, একই বাক্যে Although এবং But কখনো একসাথে বসে না।',
     weakExample: 'Although technology saves time, but it causes distraction.',
@@ -513,7 +513,7 @@ export const IELTS_GRAMMAR_DATA: GrammarRule[] = [
         'Electric cars are silent, therefore urban noise pollution declines.',
         'Electric vehicles emit zero exhaust fumes; consequently, urban atmospheric purity is preserved.',
         'Electric vehicles emit zero exhaust fumes, consequently urban atmospheric purity is preserved.',
-        'Electric vehicles emit zero fumes; therefore urban noise declines.'
+        'Electric vehicles emit zero fumes; therefore, because urban noise declines.'
       ],
       correctIndex: 1,
       explanation:

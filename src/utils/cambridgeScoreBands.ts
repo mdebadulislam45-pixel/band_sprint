@@ -1,3 +1,9 @@
+import {
+  convertListeningRawScoreToBand,
+  convertAcademicReadingRawScoreToBand,
+  convertGeneralTrainingReadingRawScoreToBand
+} from './ieltsBandConversion';
+
 export type ByobModule = 'listening' | 'reading_academic' | 'reading_gt';
 
 export const BYOB_ATTEMPTS_KEY = 'bandsprint_byob_attempts_v1';
@@ -19,63 +25,20 @@ export interface ByobAttemptRecord {
 export const CAMBRIDGE_VOLUMES: number[] = Array.from({ length: 12 }, (_, i) => 21 - i); // 21..10
 
 /**
- * Standard indicative IELTS raw (/40) -> Band conversion tables.
+ * Standard indicative IELTS raw (/40) -> Band conversion.
+ * Delegates to the canonical tables in ieltsBandConversion so BYOB /
+ * practice-paper bands can never drift from mock Listening/Reading
+ * bands (the previous local copy inflated low raw scores, e.g.
+ * Listening 1/40 -> 2.0 and GT Reading 2-3/40 -> 2.0).
+ * Raw 0 returns 0.0 here for storage compatibility; callers that need
+ * attempted-vs-unattempted semantics use evaluateRawScoreDetailed.
  */
 export function convertRawToIeltsBand(rawScore: number, module: ByobModule): number {
-  const raw = Math.max(0, Math.min(40, Math.floor(rawScore)));
-
-  if (module === 'listening') {
-    if (raw >= 39) return 9.0;
-    if (raw >= 37) return 8.5;
-    if (raw >= 35) return 8.0;
-    if (raw >= 32) return 7.5;
-    if (raw >= 30) return 7.0;
-    if (raw >= 26) return 6.5;
-    if (raw >= 23) return 6.0;
-    if (raw >= 18) return 5.5;
-    if (raw >= 16) return 5.0;
-    if (raw >= 13) return 4.5;
-    if (raw >= 10) return 4.0;
-    if (raw >= 8) return 3.5;
-    if (raw >= 6) return 3.0;
-    if (raw >= 4) return 2.5;
-    return raw > 0 ? 2.0 : 0;
-  }
-
-  if (module === 'reading_gt') {
-    if (raw >= 40) return 9.0;
-    if (raw >= 39) return 8.5;
-    if (raw >= 37) return 8.0;
-    if (raw >= 36) return 7.5;
-    if (raw >= 34) return 7.0;
-    if (raw >= 32) return 6.5;
-    if (raw >= 30) return 6.0;
-    if (raw >= 27) return 5.5;
-    if (raw >= 23) return 5.0;
-    if (raw >= 19) return 4.5;
-    if (raw >= 15) return 4.0;
-    if (raw >= 12) return 3.5;
-    if (raw >= 9) return 3.0;
-    if (raw >= 6) return 2.5;
-    return raw > 0 ? 2.0 : 0;
-  }
-
-  // Academic Reading
-  if (raw >= 39) return 9.0;
-  if (raw >= 37) return 8.5;
-  if (raw >= 35) return 8.0;
-  if (raw >= 33) return 7.5;
-  if (raw >= 30) return 7.0;
-  if (raw >= 27) return 6.5;
-  if (raw >= 23) return 6.0;
-  if (raw >= 19) return 5.5;
-  if (raw >= 15) return 5.0;
-  if (raw >= 13) return 4.5;
-  if (raw >= 10) return 4.0;
-  if (raw >= 8) return 3.5;
-  if (raw >= 6) return 3.0;
-  if (raw >= 4) return 2.5;
-  return raw > 0 ? 2.0 : 0;
+  if (typeof rawScore !== 'number' || !Number.isFinite(rawScore) || rawScore <= 0) return 0;
+  const raw = Math.min(40, Math.floor(rawScore));
+  if (module === 'listening') return convertListeningRawScoreToBand(raw);
+  if (module === 'reading_gt') return convertGeneralTrainingReadingRawScoreToBand(raw);
+  return convertAcademicReadingRawScoreToBand(raw);
 }
 
 export function normalizeAnswerToken(value: string): string {

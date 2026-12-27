@@ -1,7 +1,11 @@
 /**
  * BandSprint IELTS Spelling & Dictation Database
- * Combines 30 hand-crafted high-risk examiner spelling traps with all
- * single-word academic & everyday entries from BandSprint's vocabulary banks.
+ * Combines 30 hand-crafted core spelling traps, the listening-words
+ * list, and single-word entries from BandSprint's vocabulary banks.
+ * Synonym/antonym lists are NOT spelling entries: they previously
+ * added ~1,550 template-dictation cards whose "meaning" was inherited
+ * from another word. Generated misspellings are flagged
+ * (commonErrorIsAuthored=false) so the UI never calls them "common".
  */
 
 import { VOCABULARY_DATA } from './vocabularyData';
@@ -34,6 +38,9 @@ export interface SpellingTrapItem {
   cefr?: string;
   topic?: string;
   isCoreTrap?: boolean;
+  /** True only for the hand-authored core traps; generated examples are
+   *  plausible misspellings to avoid, not observed "common" errors. */
+  commonErrorIsAuthored?: boolean;
   isListening1200?: boolean;
   listeningCategory?: string;
   listeningCategoryBn?: string;
@@ -666,7 +673,7 @@ function extractListeningSpellingTerm(raw: string): string | null {
 }
 
 function buildFullSpellingBank(): SpellingTrapItem[] {
-  const result: SpellingTrapItem[] = CORE_SPELLING_TRAPS.map((item) => ({ ...item }));
+  const result: SpellingTrapItem[] = CORE_SPELLING_TRAPS.map((item) => ({ ...item, commonErrorIsAuthored: true }));
   const indexByKey = new Map<string, number>();
   result.forEach((item, idx) => {
     indexByKey.set(item.word.toLowerCase(), idx);
@@ -724,6 +731,7 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
       cefr: entry.cefr,
       topic: entry.vocabTopic,
       isCoreTrap: false,
+      commonErrorIsAuthored: false,
       isListening1200: true,
       listeningCategory: entry.category,
       listeningCategoryBn: entry.categoryBn,
@@ -794,7 +802,8 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
       hint,
       cefr: params.cefr,
       topic: params.topic,
-      isCoreTrap: false
+      isCoreTrap: false,
+      commonErrorIsAuthored: false
     });
   };
 
@@ -891,49 +900,11 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
     });
   }
 
-  // 5. Unique academic single-word synonyms & antonyms from BandSprint's vocabulary banks
-  for (const entry of VOCABULARY_DATA) {
-    if (entry.synonyms) {
-      for (const syn of entry.synonyms) {
-        tryAdd({
-          rawWord: syn,
-          meaningBn: `${entry.meaning_bn} (${entry.word}-এর সমার্থক)`,
-          example: `In formal IELTS writing, "${syn.toLowerCase()}" can serve as an academic equivalent to "${entry.word.toLowerCase()}".`,
-          cefr: entry.level,
-          topic: entry.topic
-        });
-      }
-    }
-    if (entry.antonyms) {
-      for (const ant of entry.antonyms) {
-        tryAdd({
-          rawWord: ant,
-          meaningBn: `${entry.word}-এর বিপরীত শব্দ`,
-          example: `Examiners reward lexical contrast when candidates distinguish "${ant.toLowerCase()}" from "${entry.word.toLowerCase()}".`,
-          cefr: entry.level,
-          topic: entry.topic
-        });
-      }
-    }
-  }
-
-  for (const card of EXTENDED_VOCAB_DATABASE) {
-    if (card.synonyms) {
-      for (const syn of card.synonyms) {
-        tryAdd({
-          rawWord: syn,
-          meaningBn: `${card.banglaMeaning} (${card.item}-এর সমার্থক)`,
-          example: `Strong Band 8 essays vary vocabulary by using "${syn.toLowerCase()}" alongside "${card.item.toLowerCase()}".`,
-          cefr: card.cefr,
-          topic: card.topic
-        });
-      }
-    }
-  }
-
   return result;
 }
 
 export const IELTS_SPELLING_TRAPS: SpellingTrapItem[] = buildFullSpellingBank();
 export const LISTENING_1200_TRAPS_COUNT = IELTS_SPELLING_TRAPS.filter((w) => w.isListening1200).length;
+/** Honest name: the listening list ships 918 entries, not 1,200. */
+export const LISTENING_SPELLING_COUNT = LISTENING_1200_TRAPS_COUNT;
 export const LISTENING_1200_CATEGORIES: string[] = IELTS_LISTENING_1200_CATEGORY_NAMES;

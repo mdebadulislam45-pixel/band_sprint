@@ -627,6 +627,34 @@ class FirebaseSyncService {
   }
 
   /**
+   * Erase this account's Firestore-synced study data (profile doc +
+   * mistakes/submissions/chats/studyState subcollections) while still
+   * signed in to Firebase — Firestore rules only allow the owner to
+   * delete. Called before the server account deletion so a later
+   * sign-in cannot rehydrate the old study history. Returns an honest
+   * status: 'signed-out' means there was no Firebase identity on this
+   * device to purge (e.g. Supabase-only sign-in), not a success claim.
+   */
+  public async deleteCloudUserData(): Promise<{ status: 'deleted' | 'signed-out' | 'failed'; detail: string }> {
+    const fbUser = this.currentUser;
+    if (!fbUser) {
+      return { status: 'signed-out', detail: 'No Firebase cloud identity on this device; nothing to purge there.' };
+    }
+    try {
+      for (const sub of ['mistakes', 'submissions', 'chats', 'studyState']) {
+        const snap = await getDocs(
+          query(collection(db, 'users', fbUser.uid, sub), where('userId', '==', fbUser.uid))
+        );
+        await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+      }
+      await deleteDoc(doc(db, 'users', fbUser.uid));
+      return { status: 'deleted', detail: 'Cloud-synced study data deleted from Firebase.' };
+    } catch {
+      return { status: 'failed', detail: 'Cloud-synced study data could not be deleted; it may reappear if you sign in again.' };
+    }
+  }
+
+  /**
    * Sign out of both Firebase and Express server session
    */
   public async signOut(): Promise<void> {

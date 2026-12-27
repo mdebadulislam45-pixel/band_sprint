@@ -264,9 +264,9 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     let active = true;
     import('../../data/masterVocabDatabase')
       .then((mod) => {
-        if (!active || !mod.MASTER_1000_VOCAB_DATABASE?.length) return;
+        if (!active || !mod.MASTER_VOCAB_DATABASE?.length) return;
         const dayOfYear = Math.floor(Date.now() / (1000 * 60 * 60 * 24));
-        const item: VocabCard = mod.MASTER_1000_VOCAB_DATABASE[dayOfYear % mod.MASTER_1000_VOCAB_DATABASE.length];
+        const item: VocabCard = mod.MASTER_VOCAB_DATABASE[dayOfYear % mod.MASTER_VOCAB_DATABASE.length];
         setWordOfTheDay({
           word: item.item || 'Eloquent',
           meaning: item.definition || 'Advanced academic vocabulary item.',

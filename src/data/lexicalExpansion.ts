@@ -1,10 +1,9 @@
 /**
- * Lexical expansion (2026-12-24): 1,997 new unique lexical items authored
- * in src/data/lexical/*.ts as compact tuples, mapped here into the existing
+ * Lexical expansion (2026-12-24): unique lexical items authored in
+ * src/data/lexical/*.ts as compact tuples, mapped here into the existing
  * schemas. Every term was deduped against all pre-existing resources and
- * across waves (first occurrence wins); counts are derived, never hardcoded.
- * Split: 1,000 vocabulary words (+81 top-up replacing cross-wave duplicates),
- * 284 idioms, 300 collocations, 200 useful phrases, 200 phrasal verbs.
+ * across waves (first occurrence wins); counts are derived in
+ * LEXICAL_EXPANSION_COUNTS, never hardcoded in prose.
  * (Three idiom entries that duplicated phrasal verbs — splash out on
  * something / fall out with someone / make up with someone — were removed
  * 2026-12-27; the phrasal-verb entries are the ones kept.)
@@ -101,18 +100,42 @@ export const EXPANSION_PHRASAL_VERBS: VocabularyEntry[] = dedupeEntries(
   PHRASAL_VERBS.map((t, i) => vocabTupleToEntry(t, 'phrase', 'lxv', i)),
 );
 
+/**
+ * Phrases authored as "Adjective + Noun" whose first element is a noun
+ * (carbon emissions, data privacy, unemployment rate…). The type enum
+ * previously had no Noun + Noun, so they were mislabelled in the lab.
+ */
+const NOUN_NOUN_COLLOCATIONS = new Set([
+  'job satisfaction', 'labour market', 'income inequality', 'trade deficit',
+  'carbon emissions', 'greenhouse gases', 'air pollution', 'water scarcity',
+  'soil erosion', 'habitat loss', 'species extinction', 'waste disposal',
+  'energy consumption', 'machine learning', 'data privacy',
+  'information overload', 'space exploration', 'school attendance',
+  'distance learning', 'tuition fees', 'curriculum reform',
+  'teacher shortage', 'work-life balance', 'budget surplus', 'tax revenue',
+  'export market', 'inflation rate', 'unemployment rate', 'voter turnout',
+  'government intervention', 'government regulation', 'household income',
+  'climate resilience', 'coastal flooding'
+]);
+
 export const EXPANSION_COLLOCATIONS: CollocationItem[] = (() => {
   const seen = new Set<string>();
   const out: CollocationItem[] = [];
   [...COLLOCATIONS_A, ...COLLOCATIONS_B].forEach((t, i) => {
     const [phrase, type, bangla, definition, example, topic, alternatives] = t;
-    const key = normalizeLexicalTerm(phrase);
+    // Plural variants are one pairing ("ethnic minorities"/"minority").
+    const key = normalizeLexicalTerm(phrase)
+      .split(' ')
+      .map((w) => (w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith('s') && !/(?:ss|us|is|ics)$/.test(w) ? w.slice(0, -1) : w))
+      .join(' ');
     if (!key || seen.has(key)) return;
     seen.add(key);
     out.push({
       id: `lxc_${i + 1}`,
       phrase,
-      type: type as CollocationItem['type'],
+      type: (NOUN_NOUN_COLLOCATIONS.has(phrase.toLowerCase())
+        ? 'Noun + Noun'
+        : type) as CollocationItem['type'],
       meaning_bn: bangla,
       definition,
       ieltsExample: example,

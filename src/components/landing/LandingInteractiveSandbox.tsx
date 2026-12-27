@@ -96,11 +96,11 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
             Interactive Feedback Sandbox · No account required
           </p>
           <h2 className="font-display text-2xl sm:text-4xl font-bold text-[#0E1F1E] tracking-tight">
-            Test all four IELTS modules before you sign up
+            Try one sample question from each IELTS module
           </h2>
         </div>
         <p className="text-sm text-[#566664] max-w-md">
-          Try live Writing rubric scoring on your own paragraph, play British Listening &amp; Speaking prompts, or inspect split-screen Reading evidence.
+          Try a heuristic Writing estimate on your own paragraph, play one Listening dialogue and Speaking prompts, or inspect Reading evidence for one question.
         </p>
       </div>
 
@@ -162,7 +162,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
               {activePreviewTab === 'writing' && 'Writing Task 2 · Live 4-Criteria Rubric Estimator'}
               {activePreviewTab === 'listening' && 'Section 1 · Library Archival Workshop Dialogue'}
               {activePreviewTab === 'reading' && 'Academic Passage 1 · TRUE / FALSE / NOT GIVEN'}
-              {activePreviewTab === 'speaking' && 'Speaking Parts 1–3 · British Examiner Prompts'}
+              {activePreviewTab === 'speaking' && 'Speaking Parts 1–3 · Sample Examiner Prompts'}
             </span>
           </div>
           <button
@@ -192,8 +192,8 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     </span>
                     <div className="inline-flex rounded-xl bg-[#EEF3F1] p-1 border border-[#D3DDDA]">
                       {[
-                        { id: 'band6' as const, label: 'Band 6.0 Draft' },
-                        { id: 'band8' as const, label: 'Band 8.0 Revision' },
+                        { id: 'band6' as const, label: 'Simpler Draft' },
+                        { id: 'band8' as const, label: 'Stronger Revision' },
                         { id: 'custom' as const, label: 'Write Your Own' }
                       ].map((mode) => (
                         <button
@@ -266,7 +266,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                   )}
 
                   <p className="text-xs text-[#566664] leading-relaxed">
-                    Local heuristic preview for instant testing. Inside your free account, AI Writing evaluates full Task 1 &amp; Task 2 essays with line-by-line grammar corrections and Band 9 rewrites.
+                    Local heuristic preview on one paragraph — not an examiner score. Inside your free account, AI Writing evaluates full Task 1 &amp; Task 2 essays with grammar corrections and model rewrites when available.
                   </p>
                 </div>
 
@@ -394,7 +394,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
 
                 <div className="lg:col-span-5 p-5 rounded-xl bg-white border border-[#D3DDDA] space-y-4">
                   <div className="space-y-1">
-                    <p className="text-xs font-mono text-[#566664]">Question 1 · Note Completion</p>
+                    <p className="text-xs font-mono text-[#566664]">Question 1 · Time Choice (demo)</p>
                     <h3 className="text-base font-bold text-[#0E1F1E]">
                       What time does Saturday registration actually begin?
                     </h3>
@@ -500,7 +500,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
 
                 <div className="lg:col-span-5 p-5 rounded-xl bg-white border border-[#D3DDDA] space-y-4">
                   <div className="space-y-1">
-                    <p className="text-xs font-mono text-[#566664]">Question 7 · TRUE / FALSE / NOT GIVEN</p>
+                    <p className="text-xs font-mono text-[#566664]">Sample Question · TRUE / FALSE / NOT GIVEN</p>
                     <p className="text-sm font-semibold text-[#0E1F1E] leading-snug">
                       “Ventilated courtyard corridors lowered both midday and night-time temperatures inside stone buildings.”
                     </p>
@@ -620,7 +620,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                   {speakingSampleRevealedFor === selectedSpeakingPartIndex ? (
                   <>
                   <div className="text-xs font-semibold text-[#566664]">
-                    Sample Band 8.0+ Response &amp; Criterion Note
+                    Short Sample Response &amp; Criterion Note (not examiner-marked)
                   </div>
                   <p className="text-sm text-[#0E1F1E] leading-relaxed">
                     “{SPEAKING_SAMPLE_PARTS[selectedSpeakingPartIndex].sampleResponse}”
@@ -635,7 +635,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                         Sample response hidden
                       </div>
                       <p className="text-xs text-[#566664] leading-relaxed">
-                        Answer the prompt out loud first — then reveal the sample Band 8.0+ response and criterion note to compare.
+                        Answer the prompt out loud first — then reveal the short sample response and criterion note to compare. Part 2 samples here are openings, not full 1–2 minute turns.
                       </p>
                       <button
                         type="button"

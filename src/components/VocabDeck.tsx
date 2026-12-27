@@ -67,7 +67,7 @@ import {
   RICH_PHRASES_DATABASE,
   RICH_IDIOMS_DATABASE
 } from '../data/richVocabulary';
-import { MASTER_1000_VOCAB_DATABASE } from '../data/masterVocabDatabase';
+import { MASTER_VOCAB_DATABASE } from '../data/masterVocabDatabase';
 import { VOCABULARY_DATA_AS_CARDS } from '../data/vocabularyData';
 import { BAND_7_9_AS_CARDS } from '../data/band7to9PhrasesAndIdioms';
 import { C1_IDIOMS_AND_PHRASES } from '../data/c1IdiomsAndPhrasesData';
@@ -904,7 +904,7 @@ export const COMPREHENSIVE_VOCAB_ITEMS: VocabCard[] = [
 
 // Adapt rich phrases to VocabCard format
 /**
- * Browse All renders the whole deck (2,787 cards) as rich list cards.
+ * Browse All renders the whole deck as rich list cards.
  * Rendering every card at once froze low-end phones, so the list view
  * paginates: this many cards first, then "Show more" reveals the next
  * page. UI only — the vocab data and filtering are unchanged.
@@ -954,7 +954,7 @@ const C1_C2_AS_CARDS: VocabCard[] = C1_IDIOMS_AND_PHRASES.map((entry) => ({
   item: entry.phrase.replace(/\s*\(C[12] Vocabulary\)\s*/i, ''),
   partOfSpeech: entry.type,
   banglaMeaning: entry.banglaMeaning,
-  banglaExplanation: `${entry.banglaMeaning} — Suitability: ${entry.ieltsSuitability}`,
+  banglaExplanation: `Suitability: ${entry.ieltsSuitability}`,
   definition: '',
   exampleSentence: entry.exampleSentence,
   ieltsSkill: entry.ieltsSuitability,
@@ -976,7 +976,7 @@ const B2_AS_CARDS: VocabCard[] = B2_IDIOMS_AND_WORDS.map((entry) => ({
   item: entry.phrase.replace(/\s*\(B2 Vocabulary\)\s*/i, ''),
   partOfSpeech: entry.type,
   banglaMeaning: entry.banglaMeaning,
-  banglaExplanation: `${entry.banglaMeaning} — Suitability: ${entry.ieltsSuitability}`,
+  banglaExplanation: `Suitability: ${entry.ieltsSuitability}`,
   definition: '',
   exampleSentence: entry.exampleSentence,
   ieltsSkill: entry.ieltsSuitability,
@@ -1010,8 +1010,38 @@ const COLLOCATION_AS_CARDS: VocabCard[] = EXPANSION_COLLOCATIONS.map((c) => ({
  * (news, means, robotics…) are not plurals and stay intact.
  */
 const NON_PLURAL_S_WORDS = new Set(['news', 'means', 'goods', 'clothes', 'series', 'species', 'thanks']);
-export const normalizeVocabTerm = (t: string) =>
-  t
+/**
+ * Placeholder/object variants of the same item, canonicalised so the
+ * deck, Idiom Lab and Useful Phrases count each once instead of
+ * shipping both spellings as separate cards (e.g. "meet halfway" and
+ * "meet someone halfway" carried the identical Bangla gloss).
+ */
+const VOCAB_TERM_ALIASES: Record<string, string> = {
+  'come out of the blue': 'out of the blue',
+  'hold someone accountable': 'hold accountable',
+  'take something for granted': 'take for granted',
+  'take initiative': 'take the initiative',
+  'meet someone halfway': 'meet halfway',
+  'get along like a house on fire': 'get on like a house on fire',
+  'burn yourself out': 'burn out',
+  'know somewhere like the back of your hand': 'know something like the back of your hand',
+  'that is a rather intriguing question to consider': 'that is an intriguing question to consider',
+  'it is widely contended that whereas my own conviction is that':
+    'it is widely contended that whereas my own view is',
+  'pave the way for breakthrough innovation': 'pave the way for',
+  'pave the way for sustainable development': 'pave the way for',
+  'in term of affordability': 'in term of',
+  'in the wider context of society': 'in the context of',
+  'in comparison with': 'in comparison to',
+  'stand one ground': 'hold one ground',
+  'take its toll': 'take toll',
+  'take a toll on': 'take toll',
+  'put thing into perspective': 'put into perspective',
+  'feel on top of the world': 'on top of the world'
+};
+
+export const normalizeVocabTerm = (t: string) => {
+  const base = t
     .toLowerCase()
     .replace(/\s*\([^)]*\)\s*$/, '')
     .replace(/[^a-z0-9 ]/g, '')
@@ -1020,11 +1050,15 @@ export const normalizeVocabTerm = (t: string) =>
     .replace(/^(?:a|the|to) (?=\S)/, '')
     .split(' ')
     .map((w) =>
-      w.length > 3 && w.endsWith('s') && !/(?:ss|us|is|ics)$/.test(w) && !NON_PLURAL_S_WORDS.has(w)
+      w.endsWith('ies')
+        ? `${w.slice(0, -3)}y`
+        : w.length > 3 && w.endsWith('s') && !/(?:ss|us|is|ics)$/.test(w) && !NON_PLURAL_S_WORDS.has(w)
         ? w.slice(0, -1)
         : w
     )
     .join(' ');
+  return VOCAB_TERM_ALIASES[base] ?? base;
+};
 
 export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
   const map = new Map<string, VocabCard>();
@@ -1038,7 +1072,7 @@ export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
     ...IDIOM_VOCAB_ITEMS,
     ...VOCABULARY_DATA_AS_CARDS,
     ...COLLOCATION_AS_CARDS,
-    ...MASTER_1000_VOCAB_DATABASE
+    ...MASTER_VOCAB_DATABASE
   ].forEach((card) => {
     // Dedupe by normalized term; prefer the richer definition (a real
     // English definition beats a Bangla-only/template one) so template

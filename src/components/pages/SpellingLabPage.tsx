@@ -275,7 +275,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
         id: '__ALL__',
         title: `All ${LISTENING_1200_TRAPS_COUNT.toLocaleString()} Listening Words`,
         description:
-          `Complete ${LISTENING_1200_CATEGORIES.length}-topic IELTS Listening spelling deck with British dictation and Bangla clues.`,
+          `${LISTENING_1200_CATEGORIES.length}-topic IELTS Listening spelling deck with generated British-style dictation; Bangla meanings where authored.`,
         iconKey: 'all',
         primaryCountLabel: `${listeningItems.length} words`,
         secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
@@ -323,8 +323,8 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
             : 'Complete Spelling Bank',
         description:
           deckMode === 'core'
-            ? 'The highest-risk examiner spelling traps across Listening and Writing.'
-            : 'Every BandSprint academic and everyday word trained for exact British spelling.',
+            ? 'Hand-authored core spelling traps across Listening and Writing.'
+            : 'BandSprint academic and everyday spelling entries (core traps, listening words and vocabulary-bank words).',
         iconKey: 'all',
         primaryCountLabel: `${sourceItems.length} words`,
         secondaryCountLabel: 'UK voice on tap (generated, not recorded)',
@@ -834,7 +834,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
               Train accurate British spelling under dictation
             </h1>
             <p className="text-sm text-[#EEF3F1]/80 leading-relaxed">
-              Listening Section 1–4 answers are marked wrong for a single missing letter. Pick a Topic Pack below to drill all {LISTENING_1200_TRAPS_COUNT.toLocaleString()} IELTS Listening words across {LISTENING_1200_CATEGORIES.length} categories, the {CORE_SPELLING_TRAPS_COUNT} highest-risk traps, or all {IELTS_SPELLING_TRAPS.length.toLocaleString()} BandSprint entries.
+              Listening Section 1–4 answers are marked wrong for a single missing letter. Pick a Topic Pack below to drill all {LISTENING_1200_TRAPS_COUNT.toLocaleString()} IELTS Listening words across {LISTENING_1200_CATEGORIES.length} categories, the {CORE_SPELLING_TRAPS_COUNT} hand-authored core traps, or all {IELTS_SPELLING_TRAPS.length.toLocaleString()} BandSprint entries.
             </p>
           </div>
 
@@ -927,7 +927,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           onSearchChange={setPackSearchQuery}
           searchPlaceholder={
             deckMode === 'listening1200'
-              ? 'Search 37 listening spelling packs...'
+              ? `Search ${LISTENING_1200_CATEGORIES.length} listening spelling packs...`
               : 'Search spelling packs...'
           }
           onBrowseAll={() => {
@@ -1439,7 +1439,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
 
                 <div className="text-left sm:text-right">
                   <div className="text-[10px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400">
-                    Common Misspelling Trap
+                    {currentWord.commonErrorIsAuthored ? 'Common Misspelling Trap' : 'Misspelling to Avoid (generated example)'}
                   </div>
                   <div className="text-sm font-mono line-through text-red-600 dark:text-red-400">
                     {currentWord.commonError}
@@ -1769,7 +1769,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                       )}
                     </div>
                     <div className="text-[11px] font-mono text-red-600 dark:text-red-400 truncate">
-                      Trap: <span className="line-through">{item.commonError}</span>
+                      Avoid: <span className="line-through">{item.commonError}</span>
                     </div>
                     {item.meaning_bn && (
                       <div className="text-[11px] text-[#566664] dark:text-slate-400 truncate">

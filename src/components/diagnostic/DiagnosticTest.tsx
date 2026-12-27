@@ -23,7 +23,7 @@ import {
 import { generatePersonalizedStudyPlan } from '../../services/aiStudyPlanService';
 import { soundManager } from '../../utils/audioEffects';
 import { speakDialogue, stopSpeech } from '../../utils/britishVoice';
-import { analyzeTextQualitySignals, roundOfficialIELTSBand } from '../../utils/scoringIntegrity';
+import { analyzeTextQualitySignals, assessTopicRelevance, roundOfficialIELTSBand } from '../../utils/scoringIntegrity';
 import {
   deriveDiagnosticSpeaking,
   saveDiagnosticResult,
@@ -158,6 +158,13 @@ const READING_QS: Mcq[] = [
 
 /* ---------------- Scoring ---------------- */
 
+/**
+ * Diagnostic-only estimate from 5 questions. This is deliberately NOT
+ * the 40-question Listening/Reading conversion table and is capped at
+ * 7.5: five easy items cannot evidence a higher band, and presenting
+ * a scaled mock conversion here would overclaim. The results screen
+ * labels it a diagnostic estimate, never a mock/official band.
+ */
 function rawToBand(correct: number, total: number): number {
   if (total <= 0 || correct <= 0) return 1.0;
   const ratio = correct / total;
@@ -215,6 +222,15 @@ function scoreWriting(text: string): { band: number; words: number; feedback: st
   if (signals.memorizedTemplateHits.length > 0) {
     band -= 0.5;
   }
+  // Off-topic gate against the fixed diagnostic prompt: a fluent essay
+  // on another subject is not evidence for this Task 2.
+  const offTopic = assessTopicRelevance(
+    text,
+    'Some people think university education should be free for all students. To what extent do you agree or disagree?'
+  ).isClearlyOffTopic;
+  if (offTopic) {
+    band = Math.min(band, 4.0);
+  }
 
   band = roundOfficialIELTSBand(Math.max(1.0, Math.min(8.0, band)));
 
@@ -225,6 +241,7 @@ function scoreWriting(text: string): { band: number; words: number; feedback: st
   else feedback.push('Clear paragraph structure.');
   if (linking < 2) feedback.push('Add linking words — however, furthermore, for example, in conclusion.');
   else feedback.push(`Good linking — ${linking} linking phrases found.`);
+  if (offTopic) feedback.push('Your essay does not appear to address the set question (free university education) — Task Response is capped. Answer the exact prompt.');
   if (signals.isHighlyRepetitive) feedback.push('High sentence or word repetition detected — write original ideas without repeating lines.');
   else if (lexicalRatio <= 0.55) feedback.push('Vary your vocabulary — avoid repeating the same words.');
   return { band, words: wordCount, feedback };
@@ -605,6 +622,12 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
             <p className="text-xs text-slate-500 mt-2">
               Listening {listeningCorrect}/5 correct · Reading {readingCorrect}/5 correct · Writing {result.writingWords} words (heuristic estimate) · Speaking: {result.speakingSelfRated ? `Self-Estimated${result.speakingRecorded ? ' (audio recorded locally, not AI-scored)' : ' (self-rated only)'}` : 'not self-rated — move the sliders to rate yourself'}
             </p>
+            <p className="text-xs text-slate-500 mt-1">
+              Diagnostic estimate from 5-question Listening/Reading checks (capped, not the 40-question mock conversion)
+              {result.scores.writing <= 0 || !result.speakingSelfRated
+                ? ' — averaged over the assessed skills only; unassessed skills are excluded, so this is not a four-skill overall band.'
+                : ' — a starting-point estimate, not a full mock or official overall band.'}
+            </p>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
@@ -616,7 +639,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
                     {skill === 'speaking' && result.speakingSelfRated ? ' (Self-Rated)' : ''}
                     {result.weakest === skill ? ' · focus here' : ''}
                   </span>
-                  <span className="font-black text-lg text-[#0F4C45] dark:text-[#F4A62A]">{skill === 'speaking' && !result.speakingSelfRated ? 'Not self-rated' : `Band ${result.scores[skill].toFixed(1)}`}</span>
+                  <span className="font-black text-lg text-[#0F4C45] dark:text-[#F4A62A]">{skill === 'speaking' && !result.speakingSelfRated ? 'Not self-rated' : skill === 'writing' && result.scores.writing <= 0 ? 'Not assessed' : `Band ${result.scores[skill].toFixed(1)}`}</span>
                 </div>
                 <div className="h-2 bg-slate-200 dark:bg-white/10 rounded-full mt-2 overflow-hidden">
                   <div className="h-full bg-[#0F4C45] rounded-full" style={{ width: `${(result.scores[skill] / 9) * 100}%` }} />

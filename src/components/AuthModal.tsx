@@ -80,6 +80,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [regCountry, setRegCountry] = useState('Canada / UK / Australia');
   const [regDate, setRegDate] = useState('');
   const [regPass, setRegPass] = useState('');
+  const [regPassConfirm, setRegPassConfirm] = useState('');
+  // Terms consent must be an explicit opt-in, never pre-ticked.
+  const [agreeTerms, setAgreeTerms] = useState(false);
 
   // Edit target band state
   const [editingGoal, setEditingGoal] = useState(false);
@@ -246,8 +249,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onShowToast('Please enter both name and email.');
       return;
     }
-    if (regPass && regPass.length > 0 && regPass.length < 6) {
-      onShowToast('Please use at least 6 characters for your password.');
+    if (!regPass || regPass.length < 6) {
+      onShowToast('Please create a password of at least 6 characters.');
+      return;
+    }
+    if (regPass !== regPassConfirm) {
+      onShowToast('Passwords do not match — retype the same password in both fields.');
+      return;
+    }
+    if (!agreeTerms) {
+      onShowToast('Please agree to the Terms of Service and Privacy Policy to create your account.');
       return;
     }
 
@@ -290,8 +301,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             password: regPass,
             targetBand: regBand,
             intendedFormat: regFormat,
-            targetCountry: regCountry
+            targetCountry: regCountry,
+            termsAcceptedAt: new Date().toISOString()
           });
+          if (srvReg.success && srvReg.needsEmailConfirm) {
+            // Confirmation pending is success — do NOT fall through to
+            // local registration, which would bypass email confirmation.
+            setIsLoading(false);
+            setActiveTab('login');
+            setLoginEmail(regEmail.trim());
+            onShowToast('Account created — check your email (and spam) to confirm, then log in.');
+            return;
+          }
           if (srvReg.success && srvReg.user) {
             setIsLoading(false);
             setUser(srvReg.user);
@@ -1005,6 +1026,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               )}
             </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                Confirm Password (পাসওয়ার্ড আবার লিখুন) *
+              </label>
+              <div className="relative">
+                <Lock className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
+                <input
+                  type="password"
+                  value={regPassConfirm}
+                  onChange={(e) => setRegPassConfirm(e.target.value)}
+                  placeholder="Retype your password"
+                  className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+                  required
+                />
+              </div>
+              {regPassConfirm && regPass !== regPassConfirm && (
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">Passwords do not match.</p>
+              )}
+            </div>
+
+            <label className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" checked={agreeTerms} onChange={(e) => setAgreeTerms(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600" />
+              <span>
+                I agree to the <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-blue-600 dark:text-blue-400 underline" onClick={(e) => e.stopPropagation()}>Terms of Service</a> and <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-blue-600 dark:text-blue-400 underline" onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
+              </span>
+            </label>
 
             <div className="pt-2 flex items-center justify-between">
               <button

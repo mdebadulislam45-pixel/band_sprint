@@ -91,14 +91,14 @@ describe('mock/content counts honesty', () => {
     assert.doesNotMatch(reading, /48 Academic \+ 24 General Training/);
     assert.match(reading, /PRACTICE_UNIQUE_QUESTION_COUNTS\.readingAcademic/);
 
-    for (const rel of [
-      'src/components/home/AcademicCollocationFinder.tsx',
-      'src/components/home/AdvancedLabsDock.tsx'
-    ]) {
-      const src = readSrc(rel);
-      assert.doesNotMatch(src, /500\+/, rel);
-      assert.match(src, /ACADEMIC_COLLOCATION_COUNT/, rel);
-    }
+    const finder = readSrc('src/components/home/AcademicCollocationFinder.tsx');
+    assert.doesNotMatch(finder, /500\+/);
+    assert.match(finder, /ACADEMIC_COLLOCATION_COUNT/);
+    // The dock's flashcards card routes to /learn/vocabulary, so its
+    // count is the vocab deck count, not the collocation count.
+    const dock = readSrc('src/components/home/AdvancedLabsDock.tsx');
+    assert.doesNotMatch(dock, /500\+/);
+    assert.match(dock, /VOCAB_ITEM_COUNT/);
 
     const landing = readSrc('src/components/landing/PreLoginLanding.tsx');
     assert.doesNotMatch(landing, /Sit 5 full/);

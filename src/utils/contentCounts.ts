@@ -19,11 +19,18 @@ export {
   ACADEMIC_COLLOCATION_COUNT,
   MODEL_ANSWER_COUNT,
   MODEL_ANSWER_FULL_LENGTH_COUNT,
-  GRAMMAR_RULE_COUNT
+  GRAMMAR_RULE_COUNT,
+  IDIOM_LAB_COUNT,
+  USEFUL_PHRASE_COUNT
 } from '../data/contentCounts';
 
 /** Combined vocab deck items shipped (ALL_COMBINED_VOCAB in VocabDeck). */
-export const VOCAB_ITEM_COUNT = 2787;
+export const VOCAB_ITEM_COUNT = 2768;
 
-/** Spelling traps shipped (IELTS_SPELLING_TRAPS in ieltsSpellingData). */
-export const SPELLING_TRAP_COUNT = 3660;
+/** Spelling entries shipped (IELTS_SPELLING_TRAPS in ieltsSpellingData):
+ *  30 hand-authored core traps + 918 listening words + vocabulary-bank
+ *  words. Synonym/antonym template cards were removed 2026-12-27. */
+export const SPELLING_TRAP_COUNT = 2109;
+
+/** Listening-words spelling entries shipped (918, not 1,200). */
+export const LISTENING_SPELLING_COUNT = 918;

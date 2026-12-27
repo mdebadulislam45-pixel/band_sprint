@@ -155,6 +155,10 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    * Initiates Google OAuth 2.0 redirect flow
    */
   router.get('/google/url', (req, res) => {
+    if (!checkRateLimit(`google_url_ip_${req.ip || 'unknown'}`, authRateLimitMap, 120, 15 * 60 * 1000)) {
+      res.setHeader('Retry-After', '900');
+      return res.status(429).json({ error: 'Too many sign-in attempts. Please wait a few minutes and try again.', retryAfter: 900 });
+    }
     try {
       if (!isGoogleOAuthConfigured()) {
         return res.status(503).json({
@@ -192,6 +196,10 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    * Google OAuth 2.0 callback endpoint
    */
   router.get('/google/callback', async (req, res) => {
+    if (!checkRateLimit(`google_callback_ip_${req.ip || 'unknown'}`, authRateLimitMap, 120, 15 * 60 * 1000)) {
+      res.setHeader('Retry-After', '900');
+      return res.status(429).json({ error: 'Too many sign-in attempts. Please wait a few minutes and try again.', retryAfter: 900 });
+    }
     const baseUrl = resolveAuthBaseUrl(req);
     try {
       const { code, error, error_description, state } = req.query;

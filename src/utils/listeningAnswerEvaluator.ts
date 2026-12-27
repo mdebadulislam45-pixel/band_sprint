@@ -1,3 +1,8 @@
+import {
+  convertListeningRawScoreToBand,
+  convertAcademicReadingRawScoreToBand,
+  convertGeneralTrainingReadingRawScoreToBand
+} from './ieltsBandConversion';
 import { IELTSQuestion } from '../services/QuestionEngine';
 import { IELTS_SPEAKERS } from '../services/audioService';
 import { inferSpeechDeliveryProfile, SpeechDeliveryProfileId } from '../config/speechDirection';
@@ -1307,99 +1312,40 @@ export function validateAndCoalesceDialogueSequence(
 }
 
 /**
- * IELTS Indicative Listening Raw Score (out of 40) to Band Score Conversion Table.
- * Calibrated against published IELTS/IDP/the IELTS partners indicative benchmarks.
- * Note on Equating & Practice Estimations:
- * Raw score-to-band conversions published by test partners represent typical difficulty benchmarks.
- * In live IELTS administrations, operational boundaries may fluctuate slightly (typically ±1 raw mark)
- * due to psychometric scaling and form equating across different test versions.
- * Therefore, results are indicative practice estimates rather than guaranteed official test-day scores.
- * If totalQuestions != 40, scales the raw score proportionally to the 40-question Sprint scale.
- * Strictly returns 0.0 when correctCount <= 0 or totalQuestions <= 0.
+ * Indicative IELTS raw-score -> band conversion for Listening and
+ * Reading (Academic / General Training). All three delegate to the
+ * canonical tables in ieltsBandConversion — one table per module for
+ * the whole app. (The previous local Listening copy diverged at the
+ * low end: 7/40 -> 3.5, 4-6/40 -> 3.0, 1/40 -> 2.0, inflating weak
+ * scripts versus the mock conversion.)
+ *
+ * Published conversions are indicative: operational boundaries vary
+ * slightly between test versions, so these are practice estimates,
+ * never official scores. Non-40 totals are scaled proportionally to
+ * the 40-question scale before conversion. Returns 0.0 when nothing
+ * was answered correctly / no questions; attempted-0 semantics live
+ * in evaluateRawScoreDetailed.
  */
+function scaledRaw40(correctCount: number, totalQuestions: number): number {
+  if (typeof correctCount !== 'number' || !Number.isFinite(correctCount) || correctCount <= 0) return 0;
+  if (typeof totalQuestions !== 'number' || !Number.isFinite(totalQuestions) || totalQuestions <= 0) return 0;
+  const scaled = totalQuestions === 40 ? correctCount : Math.round((correctCount / totalQuestions) * 40);
+  return Math.max(0, Math.min(40, Math.floor(scaled)));
+}
+
 export function calculateOfficialListeningBand(correctCount: number, totalQuestions: number = 40): number {
-  if (correctCount <= 0 || totalQuestions <= 0) return 0.0;
-  const scaledRaw = totalQuestions === 40 ? correctCount : Math.round((correctCount / totalQuestions) * 40);
-
-  if (scaledRaw >= 39) return 9.0;
-  if (scaledRaw >= 37) return 8.5;
-  if (scaledRaw >= 35) return 8.0;
-  if (scaledRaw >= 32) return 7.5;
-  if (scaledRaw >= 30) return 7.0;
-  if (scaledRaw >= 26) return 6.5;
-  if (scaledRaw >= 23) return 6.0;
-  if (scaledRaw >= 18) return 5.5;
-  if (scaledRaw >= 16) return 5.0;
-  if (scaledRaw >= 13) return 4.5;
-  if (scaledRaw >= 10) return 4.0;
-  if (scaledRaw >= 7) return 3.5;
-  if (scaledRaw >= 4) return 3.0;
-  if (scaledRaw >= 2) return 2.5;
-  if (scaledRaw >= 1) return 2.0;
-  return 0.0;
+  const raw = scaledRaw40(correctCount, totalQuestions);
+  return raw <= 0 ? 0.0 : convertListeningRawScoreToBand(raw);
 }
 
-/**
- * IELTS Indicative Academic Reading Raw Score (out of 40) to Band Score Conversion Table.
- * Calibrated against published IELTS/IDP/the IELTS partners indicative benchmarks:
- * Example benchmarks: 39-40 = 9.0, 37-38 = 8.5, 35-36 = 8.0, 33-34 = 7.5, 30-32 = 7.0,
- * 27-29 = 6.5, 23-26 = 6.0, 16-22 = 5.5, 13-15 = 5.0, 10-12 = 4.5, 8-9 = 4.0, 6-7 = 3.5, 4-5 = 3.0, 0 = 0.0.
- * Note on Equating & Practice Estimations:
- * Raw score boundaries vary slightly across specific test versions in live administrations.
- * Results generated are indicative practice estimates.
- */
 export function calculateOfficialAcademicReadingBand(correctCount: number, totalQuestions: number = 40): number {
-  if (correctCount <= 0 || totalQuestions <= 0) return 0.0;
-  const scaledRaw = totalQuestions === 40 ? correctCount : Math.round((correctCount / totalQuestions) * 40);
-
-  if (scaledRaw >= 39) return 9.0;
-  if (scaledRaw >= 37) return 8.5;
-  if (scaledRaw >= 35) return 8.0;
-  if (scaledRaw >= 33) return 7.5;
-  if (scaledRaw >= 30) return 7.0;
-  if (scaledRaw >= 27) return 6.5;
-  if (scaledRaw >= 23) return 6.0;
-  if (scaledRaw >= 19) return 5.5;
-  if (scaledRaw >= 15) return 5.0;
-  if (scaledRaw >= 13) return 4.5;
-  if (scaledRaw >= 10) return 4.0;
-  if (scaledRaw >= 8) return 3.5;
-  if (scaledRaw >= 6) return 3.0;
-  if (scaledRaw >= 4) return 2.5;
-  if (scaledRaw >= 2) return 2.0;
-  if (scaledRaw >= 1) return 1.0;
-  return 0.0;
+  const raw = scaledRaw40(correctCount, totalQuestions);
+  return raw <= 0 ? 0.0 : convertAcademicReadingRawScoreToBand(raw);
 }
 
-/**
- * IELTS Indicative General Training Reading Raw Score (out of 40) to Band Score Conversion Table.
- * Calibrated against published IELTS/IDP/the IELTS partners indicative benchmarks:
- * Benchmarks: 40 = 9.0, 39 = 8.5, 37-38 = 8.0, 36 = 7.5, 34-35 = 7.0, 32-33 = 6.5, 30-31 = 6.0,
- * 27-29 = 5.5, 23-26 = 5.0, 19-22 = 4.5, 15-18 = 4.0, 12-14 = 3.5, 9-11 = 3.0, 6-8 = 2.5, 4-5 = 2.0, 0 = 0.0.
- * Note on Equating & Practice Estimations:
- * Raw score boundaries vary slightly across specific test versions in live administrations.
- * Results generated are indicative practice estimates.
- */
 export function calculateOfficialGeneralTrainingReadingBand(correctCount: number, totalQuestions: number = 40): number {
-  if (correctCount <= 0 || totalQuestions <= 0) return 0.0;
-  const scaledRaw = totalQuestions === 40 ? correctCount : Math.round((correctCount / totalQuestions) * 40);
-
-  if (scaledRaw >= 40) return 9.0;
-  if (scaledRaw >= 39) return 8.5;
-  if (scaledRaw >= 37) return 8.0;
-  if (scaledRaw >= 36) return 7.5;
-  if (scaledRaw >= 34) return 7.0;
-  if (scaledRaw >= 32) return 6.5;
-  if (scaledRaw >= 30) return 6.0;
-  if (scaledRaw >= 27) return 5.5;
-  if (scaledRaw >= 23) return 5.0;
-  if (scaledRaw >= 19) return 4.5;
-  if (scaledRaw >= 15) return 4.0;
-  if (scaledRaw >= 12) return 3.5;
-  if (scaledRaw >= 9) return 3.0;
-  if (scaledRaw >= 6) return 2.5;
-  if (scaledRaw >= 4) return 2.0;
-  return 1.0;
+  const raw = scaledRaw40(correctCount, totalQuestions);
+  return raw <= 0 ? 0.0 : convertGeneralTrainingReadingRawScoreToBand(raw);
 }
 
 export type ListeningExamPacingMode = 'authentic' | 'quick';

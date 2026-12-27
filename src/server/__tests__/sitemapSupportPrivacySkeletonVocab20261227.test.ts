@@ -91,8 +91,10 @@ test('privacy: contact, cookies, AI/speech providers, retention, deletion, child
   assert.match(content, /no advertising or cross-site tracking cookies/);
   // No stale overclaims.
   assert.doesNotMatch(content, /encrypted browser storage|256-bit/);
-  // Deletion limit stated, children + rights covered.
-  assert.match(content, /no self-service button or email route that erases a synced server account/);
+  // Self-service export/deletion stated with honest provider limits.
+  assert.match(content, /Export Full Account Data/);
+  assert.match(content, /Delete my account/);
+  assert.match(content, /does not erase your Google\/Firebase\/Supabase sign-in identity/);
   assert.match(content, /not directed at children under 13/);
   assert.match(content, /complain to your local data-protection authority/);
 });
