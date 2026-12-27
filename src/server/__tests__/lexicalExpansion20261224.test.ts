@@ -52,8 +52,8 @@ test('lexical expansion: schema quality — Bangla, definition, example, level, 
   assert.ok(new Set(examples).size / examples.length > 0.98, 'examples must be near-unique');
 });
 
-test('lexical expansion: deck grew 797 -> 2797 unique, counts derived', () => {
-  assert.equal(ALL_COMBINED_VOCAB.length, 2797);
+test('lexical expansion: deck grew 797 -> 2792 unique, counts derived', () => {
+  assert.equal(ALL_COMBINED_VOCAB.length, 2792);
   const terms = ALL_COMBINED_VOCAB.map((c) => normalizeVocabTerm(c.item));
   assert.equal(new Set(terms).size, terms.length);
   const byCategory = ALL_COMBINED_VOCAB.reduce<Record<string, number>>((m, c) => {

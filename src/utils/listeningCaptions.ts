@@ -106,15 +106,25 @@ export function captionIndexAtProgress(
   return lines.length - 1;
 }
 
-/** Speaker label for a caption line; never invents a name. */
+/**
+ * A bare "Speaker" is not a name — it is the old unnamed-line placeholder.
+ * Unnamed lines are the narrator's, so they read "Narrator" in transcripts
+ * and captions instead of the meaningless "Speaker".
+ */
+function realSpeakerName(raw: string): string {
+  const label = raw.trim();
+  return label && label.toLowerCase() !== 'speaker' ? label : '';
+}
+
+/** Speaker label for a caption line; unnamed lines are the Narrator. */
 export function captionSpeakerLabel(line: CaptionLine | null | undefined): string {
-  return String(line?.speaker || line?.speakerName || '').trim() || 'Speaker';
+  return realSpeakerName(String(line?.speaker || line?.speakerName || '')) || 'Narrator';
 }
 
 /**
  * Speaker label that is ALWAYS visible in the captions box: the active
  * line's speaker while playing/paused, otherwise the next (first) line's
- * speaker, otherwise a plain "Speaker". The label used to vanish before
+ * speaker, otherwise "Narrator". The label used to vanish before
  * Play, between turns and after finishing, so students could not tell
  * who was about to speak.
  */
@@ -122,13 +132,14 @@ export function captionSpeakerDisplay(
   ...candidates: Array<CaptionLine | string | null | undefined>
 ): string {
   for (const candidate of candidates) {
-    const label =
+    const label = realSpeakerName(
       typeof candidate === 'string'
-        ? candidate.trim()
-        : String(candidate?.speaker || candidate?.speakerName || '').trim();
+        ? candidate
+        : String(candidate?.speaker || candidate?.speakerName || '')
+    );
     if (label) return label;
   }
-  return 'Speaker';
+  return 'Narrator';
 }
 
 /**

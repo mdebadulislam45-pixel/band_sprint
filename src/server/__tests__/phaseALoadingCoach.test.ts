@@ -23,7 +23,8 @@ describe('Phase A4 — coach timeout, non-blocking loaders, headset test', () =>
     // Wave 1 speed superseded the Phase A idle-preload of all five hubs:
     // it competed with the open page. Hover/focus prefetch (with the
     // saveData/2G guard in prefetchRoute) is the warming mechanism now.
-    assert.doesNotMatch(app, /requestIdleCallback/);
+    // Barnaby's idle deferral is allowed; idle hub preloading is not.
+    assert.doesNotMatch(app, /requestIdleCallback\(\(\) =>[^)]*prefetch/);
     const router = read('src/router/useAppRouter.ts');
     assert.match(router, /export function prefetchRoute/);
     assert.match(router, /saveData/);

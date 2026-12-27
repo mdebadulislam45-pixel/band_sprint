@@ -46,7 +46,7 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
               See your 4-skill estimated band &amp; weakest-skill drill
             </h2>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-              Complete the 10-minute diagnostic or a full mock test to see your estimated overall band, individual skill forecasts, and direct next-drill guidance.
+              Complete the ~10-minute diagnostic (estimate) or a full mock test to see your estimated overall band, individual skill forecasts, and direct next-drill guidance.
             </p>
           </div>
 
@@ -61,7 +61,7 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
               className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition"
             >
               <Compass className="w-4 h-4 text-[#F4A62A]" />
-              <span>Start 10-Minute Diagnostic</span>
+              <span>Start Diagnostic (~10 min est.)</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />
             </button>
 

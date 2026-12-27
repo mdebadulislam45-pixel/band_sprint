@@ -2,6 +2,9 @@ import { useEffect, useRef, useCallback } from 'react';
 import { getUserScopedKey } from '../utils/userStorage';
 
 export interface CDIELTSSessionData {
+  /** Provenance: which room mode produced this cache. Absent = legacy
+   *  unprovenanced — a strict CD room must not restore it as exam work. */
+  mode?: 'cd_exam' | 'practice';
   selectedSetIdx: number;
   activeSkill: 'reading' | 'listening' | 'writing';
   userAnswers: Record<number, string>;

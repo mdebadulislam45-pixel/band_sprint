@@ -1279,6 +1279,25 @@ export function correctAnswer(partner: SpeakingPartner, answer: string, hadAudio
   const betterSentence = hits.length
     ? `Try saying: "${betterSentenceFrom(cleaned)}"`
     : null;
+  // A greeting ("hello", "hi, how are you") is not an exam answer: no
+  // grammar lecture, no word-count scolding, no extension drill.
+  const isGreetingOnly =
+    analysis.wordCount <= 6 &&
+    /^\s*(hi|hello|hey|assalamu alaikum|salam|good (morning|afternoon|evening))\b/i.test(answer) &&
+    !/\b(because|i think|i live|i am from|my name)\b/i.test(answer);
+  if (isGreetingOnly) {
+    return {
+      praise: 'Hello! Lovely to meet you.',
+      fixes: [],
+      vocabUpgrade: null,
+      pronunciationTip: hadAudio
+        ? 'Warm, clear greeting — keep that friendly tone.'
+        : 'Tip: greetings sound best spoken aloud — try the call when you are ready.',
+      betterSentence: null,
+      drill: 'No drill for a greeting — just answer my first question in two or three sentences.',
+      bandNote: 'Greetings are not scored — your band-relevant feedback starts with your first real answer.'
+    };
+  }
   return {
     praise: `${praiseByStyle[partner.correctionStyle]} (${analysis.wordCount} words${analysis.wordsPerMinute ? `, ${analysis.wordsPerMinute} wpm` : ''})`,
     fixes,

@@ -46,6 +46,22 @@ const MEMORIZED_TEMPLATE_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
 
 const SPOKEN_FILLER_REGEX = /\b(um+|uh+|er+|erm+|ah+|like|you know|i mean|basically|actually|sort of|kind of)\b/gi;
 
+// Function/common words that appear in virtually every real English text.
+// Vowel-plausible invented words ("flumora brendalix ...") pass the shape
+// check but contain almost none of these — that gap is the gibberish tell
+// that previously let nonsense essays reach a Band 6.
+const COMMON_ENGLISH_WORDS = new Set(
+  ('the of and a an in to is are was were be been being it its this that these those i you he she we they me him her us them my your his our their ' +
+    'for on with as at by from or but if than then so such because although however therefore also not no yes do does did done have has had will would can could should may might must ' +
+    'more most many much other others some any all each every one two first second new people time year years way day man world life hand part child school state family student group country problem ' +
+    'about into over after before between through during without within under again further once here there when where why how what which who whom whose ' +
+    'very just only own same too really often always never sometimes now today many few less better best good well high low long great small large important different able ' +
+    'think say said get make made take know see come go work use used using way ways thing things point case fact question government system program number night point home water room mother area money story ' +
+    'education society development technology children parents teachers health environment energy future change increase result reason example opinion view agree disagree believe argue discuss conclusion ' +
+    'because since while whereas moreover furthermore nevertheless consequently instead rather quite rather almost already still even back up down out off per via among across behind beyond plus except around'
+  ).split(' ')
+);
+
 /**
  * Official IELTS Rounding Rule:
  * - Fractional < 0.25 -> floor whole band
@@ -175,11 +191,17 @@ export function analyzeTextQualitySignals(text: string): TextQualitySignals {
     (p) => p.label
   );
 
+  const commonWordCount = alphaWords.filter((w) => COMMON_ENGLISH_WORDS.has(w)).length;
+  const commonWordRatio = alphaWordCount > 0 ? commonWordCount / alphaWordCount : 0;
+
   const isGibberish =
     wordCount > 0 &&
     (alphaWordCount < Math.min(4, Math.ceil(wordCount * 0.5)) ||
       plausibleRatio < 0.65 ||
-      (wordCount >= 12 && uniqueWordCount < 4));
+      (wordCount >= 12 && uniqueWordCount < 4) ||
+      // Real English (even weak Band 4-5) is 30%+ function/common words.
+      // Vowel-shaped invented vocabulary sits near 0%.
+      (alphaWordCount >= 25 && commonWordRatio < 0.18));
 
   const isHighlyRepetitive =
     (sentenceCount >= 3 && repeatedSentenceRatio >= 0.45) ||

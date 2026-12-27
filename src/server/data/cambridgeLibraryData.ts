@@ -2125,7 +2125,10 @@ export function resolveCambridgeListeningPartAudio(
       const lines = (parsedTurns || [])
         .filter((t) => Boolean(t && t.text && t.text.trim()))
         .map((t) => {
-          const speakerLabel = t.speakerName || t.speaker || 'Speaker';
+          const statedLabel = [t.speakerName, t.speaker]
+          .map((n) => String(n || '').trim())
+          .find((n) => n && n.toLowerCase() !== 'speaker');
+        const speakerLabel = statedLabel || 'Narrator';
           const speakerId = t.speakerId || 'speaker_04';
           const gender: 'male' | 'female' =
             t.gender ||
@@ -2191,7 +2194,10 @@ export function resolveCambridgeListeningPartAudio(
     const lines = chunked
       .filter((t) => Boolean(t && t.text && t.text.trim()))
       .map((t, idx) => {
-        const speakerLabel = t.speakerName || t.speaker || 'Speaker';
+        const statedLabel = [t.speakerName, t.speaker]
+          .map((n) => String(n || '').trim())
+          .find((n) => n && n.toLowerCase() !== 'speaker');
+        const speakerLabel = statedLabel || 'Narrator';
         const speakerId = t.speakerId || (idx % 2 === 0 ? 'speaker_04' : 'speaker_05');
         const gender: 'male' | 'female' =
           t.gender ||

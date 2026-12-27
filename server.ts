@@ -119,7 +119,7 @@ import { contentPipelineService, DAILY_ADMIN_GENERATION_CAP } from './src/server
 import { TOPIC_BANK, getTopicById } from './src/server/contentPipeline/topics.ts';
 import type { QuestionProblemReport } from './src/server/db.ts';
 import helmet from 'helmet';
-import { renderSeoShell, buildSitemapXml } from './src/server/seoShell.ts';
+import { renderSeoShell, buildSitemapXml, spaShellStatusForPath } from './src/server/seoShell.ts';
 import {
   registerGeminiSmartRoutes,
   attachGeminiLiveWebSockets,
@@ -1279,15 +1279,15 @@ export function resolveCharacterVoice(
     aLower.includes('bengali') ||
     aLower.includes('bangla')
   ) {
-    if (genderHint === 'female') {
+    // Explicit bn speaker beats a stray gender hint.
+    if (sLower.includes('speaker_bn_f') || sLower.includes('nabanita')) {
       return IELTS_CHARACTERS['speaker_bn_f'];
     }
-    if (genderHint === 'male' || sLower.includes('_m') || sLower.includes('pradeep')) {
+    if (sLower.includes('speaker_bn_m') || sLower.includes('pradeep')) {
       return IELTS_CHARACTERS['speaker_bn_m'];
     }
-    if (sLower.includes('_f') || sLower.includes('nabanita')) {
-      return IELTS_CHARACTERS['speaker_bn_f'];
-    }
+    if (genderHint === 'female') return IELTS_CHARACTERS['speaker_bn_f'];
+    if (genderHint === 'male') return IELTS_CHARACTERS['speaker_bn_m'];
     return IELTS_CHARACTERS['speaker_bn_m'];
   }
 
@@ -2613,8 +2613,9 @@ async function synthesizeWithGeminiNeuralTts(
             partPayload.speechMetadata = { style: stylePrompt };
           }
 
-          const runGenerate = (parts: any[]) =>
-            ai.models.generateContent({
+          const runGenerate = (parts: any[]): Promise<any> =>
+            Promise.race([
+              ai.models.generateContent({
               model: modelName,
               contents: [{ role: 'user', parts }],
               config: {
@@ -2625,7 +2626,11 @@ async function synthesizeWithGeminiNeuralTts(
                   }
                 }
               }
-            });
+              }),
+              new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('Gemini TTS timeout after 30s')), 30000)
+              )
+            ]);
 
           let resp;
           try {
@@ -3204,9 +3209,19 @@ export async function getOrGenerateAudio(
     forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback';
   }
 ): Promise<GeneratedAudioArtifact | null> {
-  const character = resolveCharacterVoice(speakerId, genderOverride, cacheContext?.accent);
-  const preserveBangla = character.accent === 'Bengali';
-  const cleanText = (preserveBangla ? text : text.replace(/[\u0980-\u09FF]+/g, ''))
+  let character = resolveCharacterVoice(speakerId, genderOverride, cacheContext?.accent);
+  // Bangla script is never stripped: if the requested speaker is not a
+  // Bengali voice, route the utterance to the same-gender bn-BD studio
+  // voice (which code-switches embedded English) instead of deleting
+  // the Bangla and speaking the remainder in the wrong accent.
+  if (/[\u0980-\u09FF]/.test(text) && character.accent !== 'Bengali') {
+    character = resolveCharacterVoice(
+      character.gender === 'female' ? 'speaker_bn_f' : 'speaker_bn_m',
+      character.gender,
+      'bn-BD'
+    );
+  }
+  const cleanText = text
     .replace(/[*_#`~]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -3736,7 +3751,15 @@ app.get('/api/listening-audio/:setId/:section.mp3', async (req, res) => {
   res.setHeader('Content-Length', String(audio.buffer.length));
   return res.send(audio.buffer);
 });
-if (process.env.LISTENING_AUDIO_PREWARM === '1') {
+// Cold-cache defence: the listening cache lives on ephemeral disk, so
+// every deploy/restart starts empty. Prewarm by default in production
+// (daily segment budget still caps synthesis); LISTENING_AUDIO_PREWARM=0
+// opts out. Previously this required an env var nobody had set, so the
+// first student after each deploy paid full synthesis / device fallback.
+if (
+  process.env.LISTENING_AUDIO_PREWARM === '1' ||
+  (process.env.NODE_ENV === 'production' && process.env.LISTENING_AUDIO_PREWARM !== '0')
+) {
   setTimeout(() => { void listeningAudioLibrary.prewarm(); }, 5000).unref?.();
 }
 
@@ -7984,7 +8007,9 @@ async function startServer() {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
-            res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
+            // Unknown extensionless path: shell still served (in-app 404
+            // page renders) but with a real 404 status, not soft-404 200.
+            res.status(spaShellStatusForPath(req.path)).set({ 'Content-Type': 'text/html' }).end(template);
           } else {
             next();
           }
@@ -8040,9 +8065,11 @@ async function startServer() {
           const { body, encoding } = compressHtmlShell(rendered, req.headers['accept-encoding']);
           res.setHeader('Vary', 'Accept-Encoding');
           if (encoding) res.setHeader('Content-Encoding', encoding);
-          res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(body);
+          // Unknown extensionless path: shell still served (in-app 404
+          // page renders) but with a real 404 status, not soft-404 200.
+          res.status(spaShellStatusForPath(req.path)).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(body);
         } else {
-          res.status(200).send('<!doctype html><html><body><div id="root"></div></body></html>');
+          res.status(spaShellStatusForPath(req.path)).send('<!doctype html><html><body><div id="root"></div></body></html>');
         }
       });
     }

@@ -158,7 +158,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
   const effectiveCompletedSet = useMemo(() => {
     const set = new Set<string>(completedMissionIds);
     if (
-      sprintState.masteredVocabIds.length >= 3 ||
+      (sprintState.masteredTodayIds ?? []).length >= 3 ||
       sprintState.masteredIdiomIds.length >= 2
     ) {
       set.add('sprint_vocab_idioms');
@@ -234,7 +234,7 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
     if (result.allCompletedNow) {
       onShowToast?.('Daily Sprint goal reached! +20 bonus XP earned.');
     } else if (result.isNowCompleted) {
-      onShowToast?.(`Completed "${task.label}" (+${task.minutes}m, +10 XP)`);
+      onShowToast?.(`Completed "${task.label}" (+10 XP)`);
     }
   };
 

@@ -131,3 +131,46 @@ export function shuffleOptionsWithKeys(options: string[], seedKey: string): Shuf
     displayLetter: 'ABCD'[displayIndex] || String(displayIndex + 1),
   }));
 }
+
+const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+
+/**
+ * Explanations are authored against the ORIGINAL option order
+ * ("Option B correctly…", "Options A, C, and D…", "সঠিক উত্তর ৩ নম্বরটি").
+ * After display shuffling those references point at the wrong option —
+ * the correct answer can sit first while the explanation says Option B.
+ * Remap every authored letter/position reference to the display letter/
+ * position of that same option. Displayed options must carry A/B/C/D
+ * labels for the remapped references to be followable.
+ */
+export function remapOptionRefsInExplanation(
+  text: string,
+  shuffled: ShuffledOption[]
+): string {
+  if (!text || shuffled.length === 0) return text;
+  const displayLetterForOriginal = (originalIndex: number): string | null => {
+    const hit = shuffled.find((s) => s.originalIndex === originalIndex);
+    return hit ? hit.displayLetter : null;
+  };
+  let out = text.replace(
+    /\bOptions?\s+([A-D](?:\s*,\s*(?:and\s+)?[A-D]|\s+and\s+[A-D])*)/g,
+    (match, list: string) => {
+      const remapped = list.replace(/[A-D]/g, (letter) => {
+        const originalIndex = 'ABCD'.indexOf(letter);
+        return displayLetterForOriginal(originalIndex) || letter;
+      });
+      return match.replace(list, remapped);
+    }
+  );
+  // Bangla position references: "৩ নম্বরটি" / "3 নম্বর" = authored option #3.
+  out = out.replace(/([০-৯0-9])\s*নম্বর/g, (match, digit: string) => {
+    const authoredPos = BANGLA_DIGITS.indexOf(digit) >= 0
+      ? BANGLA_DIGITS.indexOf(digit)
+      : Number(digit);
+    if (!authoredPos || authoredPos > shuffled.length) return match;
+    const hit = shuffled.find((s) => s.originalIndex === authoredPos - 1);
+    if (!hit) return match;
+    return `${BANGLA_DIGITS[hit.displayIndex + 1]} নম্বর`;
+  });
+  return out;
+}

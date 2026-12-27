@@ -649,9 +649,17 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
             <h3 className="text-xl sm:text-2xl font-bold text-[#0E1F1E] dark:text-white tracking-tight">
               {currentItem.banglaMeaning}
             </h3>
-            <div className="text-xs font-mono text-[#566664] dark:text-slate-400">
-              {currentItem.phonetic}
-            </div>
+            {/* IPA stays hidden until the answer is checked — showing it
+                (or a fabricated /word/ fallback) under the clue spoils
+                the spelling before typing. */}
+            {feedback !== 'idle' &&
+              currentItem.phonetic &&
+              currentItem.phonetic.replace(/\//g, '').toLowerCase() !==
+                currentItem.word.toLowerCase() && (
+                <div className="text-xs font-mono text-[#566664] dark:text-slate-400">
+                  {currentItem.phonetic}
+                </div>
+              )}
           </div>
 
           {/* Primary Audio Action Cluster */}

@@ -44,7 +44,9 @@ import {
   DailySprintProgressState,
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress,
-  saveDailySprintProgress
+  markVocabMasteredToday,
+  saveDailySprintProgress,
+  toggleMasteredVocab
 } from '../../utils/dailySprintProgressStore';
 import {
   BanglaVoiceGender,
@@ -72,7 +74,10 @@ import { PhoneticConfusionDrillPanel } from './PhoneticConfusionDrillPanel';
 import { SentenceDictationReplayPanel } from './SentenceDictationReplayPanel';
 import { WeakSpotWarmupPanel } from './WeakSpotWarmupPanel';
 import { UserProfile } from '../../types';
-import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
+import {
+  remapOptionRefsInExplanation,
+  shuffleOptionsWithKeys
+} from '../../utils/optionShuffle';
 
 export type DailySprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar';
 
@@ -538,6 +543,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   ) => {
     audioManager.playUiClick('check');
     updateSprintState((prev) => {
+      // Vocab keeps permanent + dated today sets in sync (today counts must
+      // never read the permanent union); other categories are daily-only.
+      if (field === 'masteredVocabIds') return toggleMasteredVocab(prev, id);
       const exists = prev[field].includes(id);
       const nextList = exists ? prev[field].filter((x) => x !== id) : [...prev[field], id];
       return { ...prev, [field]: nextList };
@@ -548,12 +556,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     audioManager.playPomodoroComplete();
     updateSprintState((prev) => {
       if (tab === 'vocabulary') {
-        return {
-          ...prev,
-          masteredVocabIds: Array.from(
-            new Set([...prev.masteredVocabIds, ...activeVocabList.map((v) => v.id)])
-          )
-        };
+        return markVocabMasteredToday(prev, activeVocabList.map((v) => v.id));
       }
       if (tab === 'idioms') {
         return {
@@ -1594,6 +1597,10 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   const selectedAnswer = grammarAnswers[rule.id];
                   const isCorrect = selectedAnswer === rule.quickCheck.correctIndex;
                   const adaptiveMeta = pools.adaptivePath.priorityByItemId[rule.id];
+                  const shuffledGrammarOptions = shuffleOptionsWithKeys(
+                    rule.quickCheck.options,
+                    rule.id
+                  );
 
                   return (
                     <div
@@ -1683,7 +1690,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                           Quick Practice Check: {rule.quickCheck.question}
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {shuffleOptionsWithKeys(rule.quickCheck.options, rule.id).map((shuffled) => {
+                          {shuffledGrammarOptions.map((shuffled) => {
                             const opt = shuffled.display;
                             const optIdx = shuffled.originalIndex;
                             const isChosen = selectedAnswer === optIdx;
@@ -1711,7 +1718,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                                     : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45]'
                                 }`}
                               >
-                                {opt}
+                                <span className="font-bold">{shuffled.displayLetter})</span> {opt}
                               </button>
                             );
                           })}
@@ -1725,7 +1732,10 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                             }`}
                           >
                             {isCorrect ? '✓ সঠিক উত্তর! ' : '✗ লক্ষ্য করুন: '}
-                            {rule.quickCheck.explanationBangla}
+                            {remapOptionRefsInExplanation(
+                              rule.quickCheck.explanationBangla,
+                              shuffledGrammarOptions
+                            )}
                           </div>
                         )}
                       </div>

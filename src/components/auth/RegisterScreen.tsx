@@ -34,7 +34,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(true);
+  // Terms consent must be an explicit opt-in, never pre-ticked.
+  const [agreeTerms, setAgreeTerms] = useState(false);
   const [phone, setPhone] = useState('');
   const [phoneConsent, setPhoneConsent] = useState(false);
 
@@ -334,8 +335,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 className="mt-0.5 w-4 h-4 rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-blue-500"
               />
               <span className="text-xs text-slate-400 leading-snug">
-                I agree to the <span className="text-blue-400 underline">Terms of Service</span> and{' '}
-                <span className="text-blue-400 underline">Privacy Policy</span>.
+                I agree to the{' '}
+                <a href="/terms" target="_blank" rel="noreferrer" className="text-blue-400 underline" onClick={(e) => e.stopPropagation()}>Terms of Service</a> and{' '}
+                <a href="/privacy" target="_blank" rel="noreferrer" className="text-blue-400 underline" onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
               </span>
             </label>
 

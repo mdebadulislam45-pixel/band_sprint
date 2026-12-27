@@ -269,7 +269,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
     {
       module: 'listening' as const,
       title: 'Listening CD-IELTS Mock',
-      meta: '40 Questions · 30 mins · Single-play British audio',
+      meta: '40 Questions · 30:54 clock (approx. 22:34 audio + buffers) · Single-play British audio',
       icon: Headphones
     },
     {
@@ -287,7 +287,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
     {
       module: 'speaking' as const,
       title: 'Speaking Mock Interview',
-      meta: 'Parts 1, 2 & 3 · 11–14 mins · Voice examiner',
+      meta: 'Parts 1, 2 & 3 · 11–14 min interview · 20-min stage window · Voice examiner',
       icon: Mic
     }
   ];

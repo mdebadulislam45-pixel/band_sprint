@@ -88,7 +88,10 @@ export function checkWritingWordThreshold(
   const alphaWords = cleanWords.filter((w) => /[a-zA-Z]{2,}/.test(w));
   const uniqueLower = new Set(alphaWords.map((w) => w.toLowerCase()));
   const isGibberish =
-    wordCount > 0 && (alphaWords.length < Math.min(5, wordCount * 0.5) || uniqueLower.size < 4);
+    wordCount > 0 &&
+    (alphaWords.length < Math.min(5, wordCount * 0.5) ||
+      uniqueLower.size < 4 ||
+      analyzeTextQualitySignals(text || '').isGibberish);
 
   if (wordCount < minRequiredWords || isGibberish) {
     return {

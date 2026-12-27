@@ -1,3 +1,5 @@
+import { analyzeTextQualitySignals } from '../../utils/scoringIntegrity';
+
 export type PreviewTabId = 'listening' | 'reading' | 'writing' | 'speaking';
 
 export interface ListeningTurn {
@@ -79,6 +81,16 @@ export function evaluateWritingParagraphLive(text: string) {
     };
   }
 
+  if (analyzeTextQualitySignals(cleaned).isGibberish) {
+    return {
+      words: cleaned.split(/\s+/).filter(Boolean).length,
+      sentences: 0,
+      uniqueRatio: 0,
+      linkersFound: [] as string[],
+      scores: { tr: 0, cc: 0, lr: 0, gra: 0, overall: 0 },
+      summary: 'This does not read as assessable English yet, so no band estimate is shown. Write real sentences about the topic and the estimate will appear.'
+    };
+  }
   const wordTokens: string[] = cleaned.toLowerCase().match(/[a-z']+/g) ?? [];
   const words = wordTokens.length;
   const sentences = cleaned.split(/[.!?]+/).filter((s) => s.trim().length > 3).length || 1;
@@ -152,7 +164,7 @@ export const FAQ_ITEMS = [
   {
     question: 'Is BandSprint really free?',
     answer:
-      'Yes — everything is free right now. Every account gets all features unlocked at ৳0 with no card: the 10-minute 4-skill diagnostic, a personalised daily study plan, full original mock tests, the full Learn library (Vocabulary with বাংলা meanings, Grammar, Idioms & Phrases, Collocations, Spelling, Bangla IELTS Guide, Beginner 101), and AI Speaking and Writing evaluations. Paid plans may come later; if they do, pricing will be announced in the app before anything is charged.'
+      'Yes — everything is free right now. Every account gets all features unlocked at ৳0 with no card: the ~10-minute (estimated) 4-skill diagnostic, a personalised daily study plan, full original mock tests, the full Learn library (Vocabulary with বাংলা meanings, Grammar, Idioms & Phrases, Collocations, Spelling, Bangla IELTS Guide, Beginner 101), and AI Speaking and Writing evaluations. Paid plans may come later; if they do, pricing will be announced in the app before anything is charged.'
   },
   {
     question: 'Does BandSprint support both Academic and General Training formats?',

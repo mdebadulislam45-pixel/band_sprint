@@ -185,7 +185,7 @@ export const ExamReadinessCurveCard: React.FC<ExamReadinessCurveCardProps> = ({
           Complete a diagnostic or full mock to see your readiness
         </h3>
         <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed max-w-2xl">
-          Your exam-day forecast appears here once a 10-minute diagnostic or a full mock
+          Your exam-day forecast appears here once a ~10-minute diagnostic (estimate) or a full mock
           establishes your current band — we never guess a starting score.
           {plan.daysUntilExam !== null
             ? ` Exam date: ${formattedExamDate} (${plan.daysUntilExam}d left).`

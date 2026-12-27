@@ -631,7 +631,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
       }
       return finish(intent, lines.join(' '), [
         action('Open Progress', '/progress', 'progress'),
-        g.hasBaseline ? practiceAction(weakest) : action('Take the 10-minute diagnostic', '/learn/diagnostic', 'learn'),
+        g.hasBaseline ? practiceAction(weakest) : action('Take the diagnostic (~10 min, estimate)', '/learn/diagnostic', 'learn'),
       ], { skill: weakest, topic: 'progress', openerIndex: opener.index });
     }
 
@@ -646,7 +646,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
         facts.push(`targetBand=${g.targetBand.toFixed(1)}`, 'overallBand=null (not assessed)');
         return finish(intent,
           `Your target is Band ${g.targetBand.toFixed(1)}, but you have no assessed band on record yet — anyone who quotes you a gap right now is guessing. Ten minutes of diagnostic gives us the real starting line.`,
-          [action('Take the 10-minute diagnostic', '/learn/diagnostic', 'learn')],
+          [action('Take the diagnostic (~10 min, estimate)', '/learn/diagnostic', 'learn')],
           { topic: 'band_gap' });
       }
       const gap = Number((g.targetBand - g.overallBand).toFixed(1));
@@ -667,7 +667,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
       if (!focus) {
         return finish(intent,
           `No skill has been assessed yet (${skillBandLines(g)}), so naming a weakest skill would be theatre, not coaching.${g.topWeaknessLabel ? ` Your recorded focus area is "${g.topWeaknessLabel}" — we can start there while we get real bands.` : ''} The diagnostic settles it in ten minutes.`,
-          [action('Take the 10-minute diagnostic', '/learn/diagnostic', 'learn')],
+          [action('Take the diagnostic (~10 min, estimate)', '/learn/diagnostic', 'learn')],
           { topic: 'weak_skill' });
       }
       const band = g.skillBands[focus];
@@ -779,7 +779,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
         facts.push(`mistakesDue=${g.mistakesDue}`);
       }
       if (!g.hasBaseline) {
-        steps.push(`${steps.length + 1}. Take the 10-minute diagnostic so we coach from real bands, not guesses.`);
+        steps.push(`${steps.length + 1}. Take the diagnostic (~10 min, estimate) so we coach from real bands, not guesses.`);
         actions.push(action('Take the diagnostic', '/learn/diagnostic', 'learn'));
       } else if (weakest) {
         steps.push(`${steps.length + 1}. One focused set on ${weakestSkillsLabel(g)} — your lowest assessed skill${deriveWeakestSkills(g.skillBands).length > 1 ? 's, tied' : ''} (${overallTargetLabel(g)}).`);
@@ -796,7 +796,7 @@ export function answerAsBarnaby(input: BarnabyAnswerInput): BarnabyAgentReply {
       facts.push(`completedFullMocks=${g.completedFullMocks}`, `hasBaseline=${g.hasBaseline}`);
       if (!g.hasBaseline) {
         return finish(intent,
-          'Drill first, briefly: you have no diagnostic or full-mock baseline on record, so a full mock now would mostly measure surprise. Take the 10-minute diagnostic, then a mock becomes a measurement instead of a guess.',
+          'Drill first, briefly: you have no diagnostic or full-mock baseline on record, so a full mock now would mostly measure surprise. Take the diagnostic (~10 min, estimate), then a mock becomes a measurement instead of a guess.',
           [action('Take the diagnostic', '/learn/diagnostic', 'learn')],
           { topic: 'mock_or_drill' });
       }

@@ -231,7 +231,7 @@ export function getWeeklyXp(state: StreakState = getStreakState()): number {
   return total;
 }
 
-/** Study minutes logged today from completed daily tasks, blitz sprints, diagnostics, and mocks. */
+/** Study minutes logged today — measured/elapsed time only, never per-activity constants. */
 export function getTodayMinutes(state: StreakState = getStreakState()): number {
   const today = localDateKey();
   // Explicitly logged minutes only — never fabricate minutes from XP.
@@ -403,7 +403,6 @@ export function completeStreakRescueQuest(): { rescued: boolean; restoredStreak:
     brokenStreakDate: null,
   };
   next.xpByDate[today] = (next.xpByDate[today] || 0) + XP_STREAK_RESCUE;
-  next.minutesByDate[today] = (next.minutesByDate[today] || 0) + 3;
   next.awarded[today] = Array.from(new Set([...(next.awarded[today] || []), 'streak_rescue']));
 
   maybeGrantWeeklyFreeze(next);
@@ -493,7 +492,8 @@ export function recordActivity(
 
 /**
  * Atomically checks or unchecks a Today's Study Task, keeping completed IDs,
- * Today's Goal minutes, Weekly XP, and all-missions bonus strictly in sync.
+ * Weekly XP, and all-missions bonus strictly in sync. Crediting no study
+ * minutes: a checkbox is not a timer (minutesDelta is always 0).
  */
 export function toggleMissionProgress(
   missionId: string,
@@ -520,6 +520,9 @@ export function toggleMissionProgress(
     awarded: { ...state.awarded },
   };
 
+  // A checkbox tick measures no study time: minutesDelta stays 0 either way.
+  // missionMinutes is the planned duration label only, never credited.
+  void missionMinutes;
   const awardedToday = new Set<string>(next.awarded[today] || []);
   const missionKey = `mission:${missionId}`;
   const bonusKey = 'mission_bonus';
@@ -530,7 +533,6 @@ export function toggleMissionProgress(
 
   if (wasCompleted) {
     nextCompleted = currentCompleted.filter((id) => id !== missionId);
-    minutesDelta = -Math.max(0, missionMinutes);
     if (awardedToday.has(missionKey)) {
       awardedToday.delete(missionKey);
       xpDelta -= XP_PER_MISSION;
@@ -541,7 +543,6 @@ export function toggleMissionProgress(
     }
   } else {
     nextCompleted = Array.from(new Set([...currentCompleted, missionId]));
-    minutesDelta = Math.max(0, missionMinutes);
 
     if (!awardedToday.has(missionKey)) {
       awardedToday.add(missionKey);
@@ -616,7 +617,7 @@ export function toggleMissionProgress(
   };
 }
 
-export function recordMissionComplete(missionId: string, minutes: number = 10): StreakState {
+export function recordMissionComplete(missionId: string, minutes: number = 0): StreakState {
   return recordActivity('mission', XP_PER_MISSION, `mission:${missionId}`, minutes);
 }
 
@@ -625,16 +626,16 @@ export function recordAllMissionsBonus(): StreakState {
 }
 
 export function recordDailyChallengeComplete(): StreakState {
-  return recordActivity('challenge', XP_DAILY_CHALLENGE, 'challenge', 5);
+  return recordActivity('challenge', XP_DAILY_CHALLENGE, 'challenge', 0);
 }
 
 export function recordHintRecoveryXp(questionKey: string): StreakState {
   const cleanKey = questionKey.trim() || 'practice_q';
-  return recordActivity('practice_hint_recovery', XP_HINT_RECOVERY, `hint_recovery:${cleanKey}`, 1);
+  return recordActivity('practice_hint_recovery', XP_HINT_RECOVERY, `hint_recovery:${cleanKey}`, 0);
 }
 
 export function recordSpokenWarmupComplete(): StreakState {
-  return recordActivity('spoken_warmup', XP_SPOKEN_WARMUP, 'spoken_warmup_daily', 2);
+  return recordActivity('spoken_warmup', XP_SPOKEN_WARMUP, 'spoken_warmup_daily', 0);
 }
 
 export interface CompletionActivityInput {

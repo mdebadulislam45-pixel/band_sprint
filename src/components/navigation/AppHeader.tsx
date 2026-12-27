@@ -160,7 +160,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/practice/ai-tools') return 'AI Coach';
     if (clean === '/learn') return 'Learn';
     if (clean === '/learn/daily-sprint') return 'Daily Sprint';
-    if (clean === '/learn/diagnostic') return '10-Minute Diagnostic';
+    if (clean === '/learn/diagnostic') return 'Diagnostic (~10 min est.)';
     if (clean === '/learn/study-plan') return '30-Day Study Plan';
     if (clean === '/learn/spelling') return 'Spelling';
     if (clean === '/learn/vocabulary') return 'Vocabulary';
@@ -471,7 +471,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   className="w-full min-h-[44px] px-4 py-2.5 text-left text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#0B1514] flex items-center gap-2.5 transition cursor-pointer"
                 >
                   <Target className="w-4 h-4 text-[#0F4C45] dark:text-[#F4A62A]" />
-                  <span>10-Minute Diagnostic</span>
+                  <span>Diagnostic (~10 min est.)</span>
                 </button>
               </div>
 

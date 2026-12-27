@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -42,11 +42,11 @@ export interface LandingInteractiveSandboxProps {
   };
   isPlayingSampleAudio: boolean;
   onPlayListeningSample: () => void;
-  selectedListeningAnswer: string;
+  selectedListeningAnswer: string | null;
   onSelectListeningAnswer: (val: string) => void;
   showReadingEvidence: boolean;
   onToggleReadingEvidence: () => void;
-  selectedReadingAnswer: 'TRUE' | 'FALSE' | 'NOT GIVEN';
+  selectedReadingAnswer: 'TRUE' | 'FALSE' | 'NOT GIVEN' | null;
   onSelectReadingAnswer: (choice: 'TRUE' | 'FALSE' | 'NOT GIVEN') => void;
   selectedSpeakingPartIndex: number;
   onSelectSpeakingPartIndex: (idx: number) => void;
@@ -77,7 +77,17 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
   selectedSpeakingPartIndex,
   onSelectSpeakingPartIndex,
   onPlaySpeakingPrompt
-}) => (
+}) => {
+  // Demos start unsolved: feedback, transcript, evidence and sample
+  // answers stay hidden until the visitor has actually attempted each one.
+  const [writingAttempted, setWritingAttempted] = useState(false);
+  const [listeningAttempted, setListeningAttempted] = useState(false);
+  const [speakingSampleRevealedFor, setSpeakingSampleRevealedFor] = useState<number | null>(null);
+  const writingFeedbackVisible = writingAttempted && activeWritingText.trim().length > 0;
+  const listeningTranscriptVisible = listeningAttempted || selectedListeningAnswer !== null;
+  const readingAttempted = selectedReadingAnswer !== null;
+  const evidenceVisible = showReadingEvidence && readingAttempted;
+  return (
   <section id="practice" className="py-16 sm:py-24 border-t border-[#D3DDDA] bg-white">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -190,10 +200,8 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                           key={mode.id}
                           type="button"
                           onClick={() => {
+                            setWritingAttempted(true);
                             onChangeWritingDraftMode(mode.id);
-                            if (mode.id === 'custom' && !customParagraph.trim()) {
-                              onChangeCustomParagraph(SAMPLE_BAND6_DRAFT);
-                            }
                           }}
                           className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
                             writingDraftMode === mode.id
@@ -211,7 +219,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     <div className="space-y-2">
                       <textarea
                         value={customParagraph}
-                        onChange={(e) => onChangeCustomParagraph(e.target.value)}
+                        onChange={(e) => { setWritingAttempted(true); onChangeCustomParagraph(e.target.value); }}
                         rows={6}
                         placeholder="Write or paste a Task 2 body paragraph here to test live rubric scoring..."
                         className={`w-full p-4 rounded-xl bg-white border border-[#D3DDDA] text-sm text-[#0E1F1E] leading-relaxed resize-y ${focusRing}`}
@@ -222,7 +230,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                         </span>
                         <button
                           type="button"
-                          onClick={() => onChangeCustomParagraph(SAMPLE_BAND6_DRAFT)}
+                          onClick={() => { setWritingAttempted(true); onChangeCustomParagraph(SAMPLE_BAND6_DRAFT); }}
                           className="inline-flex min-h-[44px] items-center gap-1 px-1 text-[#0F4C45] font-semibold hover:underline cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
@@ -246,6 +254,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                       <button
                         type="button"
                         onClick={() => {
+                          setWritingAttempted(true);
                           onChangeCustomParagraph(activeWritingText);
                           onChangeWritingDraftMode('custom');
                         }}
@@ -269,10 +278,12 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                         <div className="text-[11px] text-[#566664] mt-0.5">Live heuristic preview</div>
                       </div>
                       <div className="font-mono text-2xl font-bold text-[#0F4C45] tabular-nums">
-                        {liveWritingEval.scores.overall > 0 ? liveWritingEval.scores.overall.toFixed(1) : '—'}
+                        {writingFeedbackVisible && liveWritingEval.scores.overall > 0 ? liveWritingEval.scores.overall.toFixed(1) : '—'}
                       </div>
                     </div>
 
+                    {writingFeedbackVisible ? (
+                    <>
                     <div className="grid grid-cols-2 gap-3">
                       {[
                         { code: 'TR', label: 'Task Response', score: liveWritingEval.scores.tr },
@@ -296,6 +307,25 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                       <div className="text-xs font-semibold text-[#0E1F1E]">Diagnostic Feedback</div>
                       <p className="text-xs text-[#566664] leading-relaxed">{liveWritingEval.summary}</p>
                     </div>
+                    </>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-xs text-[#566664] leading-relaxed">
+                          {activeWritingText.trim()
+                            ? 'Read the draft first, then reveal the rubric feedback — or edit it / write your own paragraph and the feedback appears.'
+                            : 'Write your own paragraph first — rubric feedback appears once you have attempted a draft.'}
+                        </p>
+                        {activeWritingText.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setWritingAttempted(true)}
+                            className={`min-h-[44px] px-4 py-2 rounded-xl border border-[#0F4C45] text-[#0F4C45] text-xs font-semibold hover:bg-[#EEF3F1] transition-colors cursor-pointer ${focusRing}`}
+                          >
+                            Show rubric feedback
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <button
@@ -322,7 +352,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     </div>
                     <button
                       type="button"
-                      onClick={onPlayListeningSample}
+                      onClick={() => { setListeningAttempted(true); onPlayListeningSample(); }}
                       className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
                         isPlayingSampleAudio
                           ? 'bg-rose-700 hover:bg-rose-800 text-white'
@@ -343,6 +373,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     </button>
                   </div>
 
+                  {listeningTranscriptVisible ? (
                   <div className="divide-y divide-[#EEF3F1] rounded-xl bg-white border border-[#D3DDDA] overflow-hidden">
                     {LISTENING_SAMPLE_TURNS.map((turn, idx) => (
                       <div key={idx} className="p-4 space-y-1">
@@ -354,6 +385,11 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                       </div>
                     ))}
                   </div>
+                  ) : (
+                    <div className="p-4 rounded-xl bg-white border border-[#D3DDDA] text-xs text-[#566664] leading-relaxed">
+                      Transcript hidden until you attempt it — play the dialogue and answer from what you hear first. The transcript appears after you play it or choose an answer.
+                    </div>
+                  )}
                 </div>
 
                 <div className="lg:col-span-5 p-5 rounded-xl bg-white border border-[#D3DDDA] space-y-4">
@@ -365,8 +401,8 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                   </div>
 
                   <div className="space-y-2">
-                    {['9:30 AM (Original Flyer Time)', '10:15 AM (Revised Curator Time)', '11:00 AM'].map((option) => {
-                      const shortVal = option.split(' ')[0] + ' ' + option.split(' ')[1];
+                    {['9:30 AM', '10:15 AM', '11:00 AM'].map((option) => {
+                      const shortVal = option;
                       const isSelected = selectedListeningAnswer === shortVal;
                       const isCorrectOption = shortVal === '10:15 AM';
                       return (
@@ -397,6 +433,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     })}
                   </div>
 
+                  {selectedListeningAnswer !== null ? (
                   <div className="pt-3 border-t border-[#EEF3F1] space-y-1.5 text-xs">
                     <div className="font-semibold text-[#0E1F1E]">
                       {selectedListeningAnswer === '10:15 AM'
@@ -410,6 +447,11 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                       বাংলা ব্যাখ্যা: ফ্লায়ারে ৯:৩০ লেখা থাকলেও কিউরেটর সময় পরিবর্তন করে ১০:১৫ করেছেন। তাই সঠিক উত্তর ১০:১৫।
                     </p>
                   </div>
+                  ) : (
+                    <p className="pt-3 border-t border-[#EEF3F1] text-xs text-[#566664]">
+                      Choose an answer to see feedback.
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -423,14 +465,20 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     </span>
                     <button
                       type="button"
+                      disabled={!readingAttempted}
+                      title={readingAttempted ? undefined : 'Answer the question first, then reveal the evidence'}
                       onClick={onToggleReadingEvidence}
                       className={`min-h-[44px] text-xs font-semibold px-3 py-1 rounded-lg border transition-colors cursor-pointer ${focusRing} ${
-                        showReadingEvidence
+                        evidenceVisible
                           ? 'bg-[#FEF6E8] border-[#F4A62A] text-[#0E1F1E]'
-                          : 'bg-[#F7F9F8] border-[#D3DDDA] text-[#566664]'
+                          : 'bg-[#F7F9F8] border-[#D3DDDA] text-[#566664] disabled:opacity-60 disabled:cursor-not-allowed'
                       }`}
                     >
-                      {showReadingEvidence ? 'Evidence Highlight: On' : 'Evidence Highlight: Off'}
+                      {!readingAttempted
+                        ? 'Evidence Highlight: answer first'
+                        : evidenceVisible
+                        ? 'Evidence Highlight: On'
+                        : 'Evidence Highlight: Off'}
                     </button>
                   </div>
                   <h3 className="font-display text-lg font-bold text-[#0E1F1E]">
@@ -440,7 +488,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     Throughout the nineteenth century, municipal engineers assumed that dense limestone facades merely trapped solar radiation. However, archival thermal measurements from 1894 demonstrate that{' '}
                     <span
                       className={
-                        showReadingEvidence
+                        evidenceVisible
                           ? 'bg-[#FEF6E8] text-[#0E1F1E] px-1 py-0.5 rounded font-medium'
                           : 'text-[#0E1F1E]'
                       }
@@ -481,6 +529,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     })}
                   </div>
 
+                  {readingAttempted ? (
                   <div className="pt-3 border-t border-[#EEF3F1] space-y-1.5 text-xs">
                     <div className="font-semibold text-[#0E1F1E]">
                       {selectedReadingAnswer === 'FALSE'
@@ -495,6 +544,11 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                       বাংলা ব্যাখ্যা: প্যাসেজে স্পষ্ট বলা হয়েছে রাতের তাপমাত্রা অপরিবর্তিত ছিল (“remained unchanged”), তাই “both midday and night-time” দাবিটি FALSE।
                     </p>
                   </div>
+                  ) : (
+                    <p className="pt-3 border-t border-[#EEF3F1] text-xs text-[#566664]">
+                      Choose TRUE, FALSE or NOT GIVEN to see feedback and unlock the evidence highlight.
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -563,6 +617,8 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                 </div>
 
                 <div className="lg:col-span-5 p-5 rounded-xl bg-white border border-[#D3DDDA] space-y-3">
+                  {speakingSampleRevealedFor === selectedSpeakingPartIndex ? (
+                  <>
                   <div className="text-xs font-semibold text-[#566664]">
                     Sample Band 8.0+ Response &amp; Criterion Note
                   </div>
@@ -572,6 +628,24 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                   <div className="pt-3 border-t border-[#EEF3F1] text-xs text-[#566664] leading-relaxed">
                     {SPEAKING_SAMPLE_PARTS[selectedSpeakingPartIndex].rubricNote}
                   </div>
+                  </>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="text-xs font-semibold text-[#566664]">
+                        Sample response hidden
+                      </div>
+                      <p className="text-xs text-[#566664] leading-relaxed">
+                        Answer the prompt out loud first — then reveal the sample Band 8.0+ response and criterion note to compare.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSpeakingSampleRevealedFor(selectedSpeakingPartIndex)}
+                        className={`min-h-[44px] px-4 py-2 rounded-xl border border-[#0F4C45] text-[#0F4C45] text-xs font-semibold hover:bg-[#EEF3F1] transition-colors cursor-pointer ${focusRing}`}
+                      >
+                        I&apos;ve tried answering — show sample
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -580,4 +654,5 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
       </div>
     </div>
   </section>
-);
+  );
+};

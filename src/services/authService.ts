@@ -679,12 +679,14 @@ export async function registerCandidateWithServer(details: {
   targetCountry?: string;
   phone?: string;
   phoneConsent?: boolean;
+  termsAcceptedAt?: string;
 }): Promise<AuthResult> {
   if (details.password) {
     const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
     if (sb.isSupabaseAuthConfigured()) {
       try {
-        const { session, needsEmailConfirm } = await sb.supabaseSignUp(details.email.trim().toLowerCase(), details.password, details.name);
+        const { session, needsEmailConfirm, alreadyRegistered } = await sb.supabaseSignUp(details.email.trim().toLowerCase(), details.password, details.name, details.termsAcceptedAt);
+        if (alreadyRegistered) return { success: false, error: 'This email already has an account — log in instead.', errorCode: 'EMAIL_EXISTS' };
         if (needsEmailConfirm) return { success: true, needsEmailConfirm: true, message: 'Account created — check your email (and spam) to confirm, then sign in.' };
         if (session) {
           const bridged = await bridgeSupabaseSessionWithServer(session.accessToken, { name: details.name, targetBand: details.targetBand, intendedFormat: details.intendedFormat, targetCountry: details.targetCountry });
@@ -1322,13 +1324,31 @@ export async function logoutCandidate(): Promise<void> {
       credentials: 'same-origin',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined
     });
-  } catch {}
+  } catch (err) {
+    // Local sign-out still proceeds below; surface the failure instead
+    // of silently leaving a live server cookie behind.
+    console.warn('Server logout request failed; clearing local session anyway.', err);
+  }
+
+  // Supabase is the primary provider: its stored refresh token must die
+  // here, or validate/ensure-session silently re-authenticates on the
+  // next reload or voice preflight and sign-out is cosmetic.
+  try {
+    const sb = await withAuthTimeout(import('../lib/supabaseAuth'), 8000, 'Sign-in module');
+    await sb.supabaseSignOut();
+  } catch (err) {
+    console.warn('Supabase sign-out failed; removing stored session anyway.', err);
+  }
 
   clearSessionToken();
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(ACTIVE_USER_KEY);
     localStorage.removeItem('ielts_active_user_profile_v1');
     localStorage.removeItem(LEGACY_AUTH_SESSION_KEY);
+    localStorage.removeItem('bandsprint_supabase_session_v1');
+  }
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.removeItem('bandsprint_supabase_recovery');
   }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('user_auth_updated', { detail: null }));

@@ -4,7 +4,7 @@
  * The SPA shell previously shipped the homepage title/canonical/OG tags on
  * every route, so deep links all canonicalised to "/". The server now
  * rewrites title, description, canonical, OpenGraph/Twitter tags and the
- * robots directive per route for the 28 public sitemap routes. Any other
+ * robots directive per route for the public sitemap routes. Any other
  * route (exam rooms, profile, admin) is served with its own canonical and
  * `noindex, follow` so private/app surfaces stay out of the index.
  *
@@ -53,15 +53,124 @@ export const ROUTE_SEO: RouteSeo[] = [
   { path: '/progress/calendar', title: `Sprint Calendar — ${SITE}`, description: `Your study calendar, streaks and exam countdown.` },
   { path: '/privacy', title: `Privacy Policy — ${SITE}`, description: 'How BandSprint handles candidate credentials, speech recordings, local progress storage, deletion rights and security.' },
   { path: '/terms', title: `Terms of Service — ${SITE}`, description: 'BandSprint terms for IELTS preparation practice, diagnostic AI band estimates, fair use, trademarks and free access.' },
+  { path: '/support', title: `Help & Support — ${SITE}`, description: 'BandSprint help and support: account, audio and practice help, plus privacy and terms.' },
   { path: '/profile', title: `Profile — ${SITE}`, description: `Your BandSprint account, target band and app settings.` },
 ];
 
 const SEO_BY_PATH = new Map(ROUTE_SEO.map((r) => [r.path, r]));
 
+/**
+ * Every real SPA route (mirrors ROUTE_MAP in src/router/useAppRouter.ts
+ * plus the auth URLs App handles outside the map). The SPA fallback
+ * serves the shell for all of these with 200; an unknown extensionless
+ * path still gets the shell (so the in-app 404 page renders) but with a
+ * real 404 status instead of a soft-404 200. Keep in sync with the
+ * router — a parity test compares the two lists.
+ */
+export const KNOWN_SPA_PATHS: string[] = [
+  '/',
+  '/home',
+  '/practice',
+  '/practice/listening',
+  '/practice/listening/exam',
+  '/practice/listening/practice',
+  '/practice/reading',
+  '/practice/reading/exam',
+  '/practice/reading/practice',
+  '/practice/writing',
+  '/practice/writing/exam',
+  '/practice/writing/practice',
+  '/practice/speaking',
+  '/practice/speaking/exam',
+  '/practice/speaking/practice',
+  '/practice/mock-tests',
+  '/practice/question-bank',
+  '/practice/sprint',
+  '/practice/speed-reading',
+  '/practice/ai-tools',
+  '/learn',
+  '/learn/daily-sprint',
+  '/learn/vocabulary',
+  '/learn/phrases',
+  '/learn/idioms',
+  '/learn/collocations',
+  '/learn/grammar',
+  '/learn/spelling',
+  '/learn/shadowing',
+  '/learn/model-answers',
+  '/learn/band-descriptors',
+  '/learn/diagnostic',
+  '/learn/study-plan',
+  '/learn/coaches',
+  '/learn/coaches/partners',
+  '/learn/coaches/partners/call',
+  '/learn/bangla-guide',
+  '/learn/beginner-101',
+  '/learn/slide-guide',
+  '/learn/task1-visualizer',
+  '/learn/argument-matrix',
+  '/progress',
+  '/progress/analytics',
+  '/progress/history',
+  '/progress/saved',
+  '/progress/mistakes',
+  '/progress/calendar',
+  '/progress/badges',
+  '/progress/community',
+  '/progress/admin-analytics',
+  '/profile',
+  '/profile/details',
+  '/profile/settings',
+  '/profile/subscription',
+  '/profile/help',
+  '/privacy',
+  '/terms',
+  '/support',
+  '/login',
+  '/signin',
+  '/signup',
+  '/register'
+];
+
+const KNOWN_SPA_PATH_SET = new Set(KNOWN_SPA_PATHS);
+
+/** Short aliases the router resolves; canonicalised before lookup. */
+const SPA_PATH_ALIASES: Record<string, string> = {
+  '/help': '/support',
+  '/vocabulary': '/learn/vocabulary',
+  '/vocab': '/learn/vocabulary',
+  '/learn/vocab': '/learn/vocabulary',
+  '/learn/voice-studio': '/learn/shadowing',
+  '/learn/vault': '/progress/mistakes',
+  '/learn/speed-reading': '/practice/speed-reading',
+  '/daily-sprint': '/learn/daily-sprint'
+};
+
 export function normalizeSeoPath(pathname: string): string {
-  const clean = (pathname || '/').split('?')[0].split('#')[0];
-  if (clean.length > 1 && clean.endsWith('/')) return clean.slice(0, -1);
-  return clean || '/';
+  let clean = (pathname || '/').split('?')[0].split('#')[0].trim();
+  try {
+    clean = decodeURIComponent(clean);
+  } catch { /* malformed % escape: keep raw, it will 404 honestly */ }
+  clean = clean.toLowerCase().replace(/\/{2,}/g, '/');
+  if (!clean.startsWith('/')) clean = `/${clean}`;
+  if (clean.length > 1 && clean.endsWith('/')) clean = clean.slice(0, -1);
+  return SPA_PATH_ALIASES[clean] || clean || '/';
+}
+
+export function isKnownSpaPath(pathname: string): boolean {
+  return KNOWN_SPA_PATH_SET.has(normalizeSeoPath(pathname));
+}
+
+/**
+ * HTTP status for the SPA shell fallback: 200 for a known route, a real
+ * 404 for an unknown extensionless path (shell body still served so the
+ * in-app NotFound page renders). Asset-like paths never reach here in
+ * production (they 404 as JSON first).
+ */
+export function spaShellStatusForPath(pathname: string): 200 | 404 {
+  if (isKnownSpaPath(pathname)) return 200;
+  const lastSegment = normalizeSeoPath(pathname).split('/').pop() || '';
+  return /\.[a-z0-9]{2,12}$/i.test(lastSegment) ? 200 : 404;
 }
 
 export function seoForPath(pathname: string): RouteSeo & { indexable: boolean } {
@@ -73,10 +182,16 @@ export function seoForPath(pathname: string): RouteSeo & { indexable: boolean } 
     const indexable = !path.startsWith('/profile') && !path.startsWith('/progress');
     return { ...known, indexable };
   }
+  // Unknown route: say so in the shell head too (the fallback serves
+  // this with a real 404 status), never homepage metadata in disguise.
+  // Known app routes without SEO copy keep the generic title, noindex.
+  const knownRoute = KNOWN_SPA_PATH_SET.has(path);
   return {
     path,
-    title: `${SITE} — AI IELTS Preparation`,
-    description: `Computer-delivered IELTS practice with AI feedback and Bangla explanations. ${NOT_OFFICIAL}`,
+    title: knownRoute ? `${SITE} — AI IELTS Preparation` : `Page not found (404) — ${SITE}`,
+    description: knownRoute
+      ? `Computer-delivered IELTS practice with AI feedback and Bangla explanations. ${NOT_OFFICIAL}`
+      : 'This BandSprint page does not exist. Head home to keep practising.',
     indexable: false,
   };
 }

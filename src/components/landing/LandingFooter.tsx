@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileText, Mail, ShieldCheck } from 'lucide-react';
+import { FileText, HelpCircle, Mail, ShieldCheck } from 'lucide-react';
 import { BandSprintMark } from '../common/BandSprintMark';
 
 export interface LandingFooterProps {
@@ -104,6 +104,15 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Privacy Policy</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="/support"
+                className={`inline-flex min-h-[44px] items-center gap-1.5 hover:text-[#0E1F1E] transition-colors cursor-pointer ${focusRing}`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>Help &amp; Support</span>
               </a>
             </li>
             <li>

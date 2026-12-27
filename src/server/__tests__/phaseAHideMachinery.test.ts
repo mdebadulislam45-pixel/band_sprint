@@ -23,7 +23,7 @@ describe('Phase A5 — no internal/engineering labels on student screens', () =>
   it('voice label is plain language and never leaks a raw voice ID', () => {
     assert.equal(
       formatAudioVoiceLabel(null),
-      'Practice audio uses computer voices, not real exam recordings.'
+      'Practice audio uses studio computer voices, not real exam recordings.'
     );
     const label = formatAudioVoiceLabel({
       requestedVoice: 'en-GB-RyanNeural',

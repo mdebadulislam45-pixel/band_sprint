@@ -714,7 +714,12 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                             <SoundWaveIndicator active={isSpeakingTrap} size="sm" tone="pine" />
                           </div>
                           <div className="text-xs text-[#566664] dark:text-slate-400 mt-0.5">
-                            Meaning: <strong>{currentItem.trap.meaning_bn}</strong> ({currentItem.trap.phonetic})
+                            Meaning: <strong>{currentItem.trap.meaning_bn}</strong>
+                            {answeredState !== 'idle' &&
+                              currentItem.trap.phonetic &&
+                              currentItem.trap.phonetic.replace(/\//g, '').toLowerCase() !==
+                                currentItem.trap.word.toLowerCase() &&
+                              ` (${currentItem.trap.phonetic})`}
                           </div>
                         </div>
 

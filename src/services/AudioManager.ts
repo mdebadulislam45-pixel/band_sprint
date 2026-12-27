@@ -377,7 +377,7 @@ export class AudioManagerService {
    * effective underlying voice models across dialogue participants.
    */
   public assignDistinctSpeakerProfiles(
-    dialogue: Array<{ speaker?: string; text: string; gender?: 'male' | 'female'; pauseAfterMs?: number; speakerId?: string }>
+    dialogue: Array<{ speaker?: string; speakerName?: string; role?: string; text: string; gender?: 'male' | 'female'; pauseAfterMs?: number; speakerId?: string }>
   ): DialogueLine[] {
     const speakerMap = new Map<string, string>();
     const malePool = [
@@ -426,7 +426,12 @@ export class AudioManagerService {
     usedVoiceIds.add(SPEAKER_EFFECTIVE_VOICE_MAP['speaker_04']);
 
     return dialogue.map((line) => {
-      const rawName = line.speaker || 'Speaker';
+      // Unnamed lines belong to the narrator (or their stated role) —
+      // never the meaningless placeholder "Speaker" in transcripts.
+      const statedName = [line.speaker, line.speakerName, line.role]
+        .map((n) => String(n || '').trim())
+        .find((n) => n && n.toLowerCase() !== 'speaker');
+      const rawName = statedName || 'Narrator';
 
       // If an explicit valid speakerId is provided, preserve it and register its voice
       if (line.speakerId && line.speakerId !== 'default') {

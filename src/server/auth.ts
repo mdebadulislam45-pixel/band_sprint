@@ -67,10 +67,13 @@ export function isReservedAdminEmail(
   return parseAdminEmails(adminEmailsEnv).includes(normalized);
 }
 
-export function hasNonPasswordProvider(user: Pick<ServerUser, 'googleId' | 'firebaseUid'>): boolean {
+export function hasNonPasswordProvider(
+  user: Pick<ServerUser, 'googleId' | 'firebaseUid' | 'supabaseUid'>
+): boolean {
   return Boolean(
     (typeof user.googleId === 'string' && user.googleId.trim()) ||
-      (typeof user.firebaseUid === 'string' && user.firebaseUid.trim())
+      (typeof user.firebaseUid === 'string' && user.firebaseUid.trim()) ||
+      (typeof user.supabaseUid === 'string' && user.supabaseUid.trim())
   );
 }
 
@@ -115,7 +118,7 @@ export function enforceVerifiedAdmin(
  * attacker who pre-registered (squatted) the victim's email would keep
  * password/session access to the now-linked account.
  */
-function revokePasswordAndSessionsOnLink(user: ServerUser): void {
+export function revokePasswordAndSessionsOnLink(user: ServerUser): void {
   if (user.passwordHash || user.passwordSalt || user.passwordIterations) {
     user.passwordHash = undefined;
     user.passwordSalt = undefined;

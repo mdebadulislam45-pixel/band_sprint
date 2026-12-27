@@ -178,7 +178,7 @@ export function computeLearningPathNodes(
       progressPct: diagDone ? 100 : 0,
       summary: input.diagnostic
         ? `Calibrated at Band ${input.diagnostic.scores.overall.toFixed(1)} · Priority focus: ${input.diagnostic.weakest}.`
-        : 'Take the 10-minute 4-skill diagnostic to map your starting band and weakest criterion.',
+        : 'Take the ~10-minute (estimated) 4-skill diagnostic to map your starting band and weakest criterion.',
       criterionFocus: '4-Skill Baseline & Target Calibration',
       actionLabel: diagDone ? 'Review Diagnostic' : 'Start Diagnostic',
       canManualToggle: true,

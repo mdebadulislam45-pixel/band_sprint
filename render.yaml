@@ -84,6 +84,8 @@ services:
       # learner presses play is not capped). 0 disables prewarm
       # synthesis; "unlimited" removes the cap. See
       # docs/LISTENING-AUDIO-CACHE.md.
+      - key: LISTENING_AUDIO_PREWARM
+        value: "1"
       - key: LISTENING_AUDIO_PREWARM_BUDGET
         value: "100"
       # Uncomment together with the `disk:` block above (Starter+ plan

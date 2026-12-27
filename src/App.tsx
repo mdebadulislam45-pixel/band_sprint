@@ -10,11 +10,11 @@ import {
 } from './services/authService';
 
 // Router & Common UI
-import { useAppRouter, postAuthDestination, routeDocumentTitle, isCdExamPath, isListeningPath, isPartnerCallPath, setIdFromSearch } from './router/useAppRouter';
+import { useAppRouter, postAuthDestination, persistPendingPostAuthRoute, consumePendingPostAuthRoute, clearPendingPostAuthRoute, routeDocumentTitle, isCdExamPath, isListeningPath, isPartnerCallPath, setIdFromSearch } from './router/useAppRouter';
 import { useFullScreenSection } from './hooks/useFullScreenSection';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { PageLoader } from './components/common/LoadingStates';
+import { PageLoader, ModalLoadingFallback } from './components/common/LoadingStates';
 import { OfflineStatusIndicator } from './components/common/OfflineStatusIndicator';
 
 // Top-Level Navigation & Layout
@@ -105,6 +105,10 @@ const ContactSupportModal = lazyWithRetry(() => import('./components/commercial/
 const PreExamHardwareCheck = lazyWithRetry(() => import('./components/cdielts/PreExamHardwareCheck').then(m => ({ default: m.PreExamHardwareCheck })));
 const OnboardingDiagnosticFunnel = lazyWithRetry(() => import('./components/onboarding/OnboardingDiagnosticFunnel').then(m => ({ default: m.OnboardingDiagnosticFunnel })));
 const PreAuthOnboardingFunnel = lazyWithRetry(() => import('./components/onboarding/PreAuthOnboardingFunnel').then(m => ({ default: m.PreAuthOnboardingFunnel })));
+// Public pages also reachable by SPA navigation/popstate (not only the
+// pre-auth main.tsx render): legal + support must never fall to the 404.
+const LegalPage = lazyWithRetry(() => import('./components/pages/LegalPage').then(m => ({ default: m.LegalPage })));
+const SupportPage = lazyWithRetry(() => import('./components/pages/SupportPage').then(m => ({ default: m.SupportPage })));
 
 // Lazy-Loaded Main Hubs & Pages for Maximum Mobile Performance
 const PracticePage = lazyWithRetry(() => import('./components/pages/PracticePage').then(m => ({ default: m.PracticePage })));
@@ -174,6 +178,10 @@ function AppContent() {
   const [authRestoring, setAuthRestoring] = useState<boolean>(() => {
     try {
       if (getCurrentUser()) return false;
+      // A real 404 (and the public support/legal pages) render instantly:
+      // holding them behind session restore showed a blank loader for a
+      // URL that needs no session at all.
+      if (isNotFound || ['/support', '/privacy', '/terms'].includes(currentPath)) return false;
       return Boolean(
         // Cookie-only session has no local hint: a deep-link reload
         // still waits for the cookie check instead of landing signed-out.
@@ -223,6 +231,25 @@ function AppContent() {
       ? postAuthDestination(window.location.pathname + window.location.search)
       : null
   );
+  // Google OAuth full-page redirect leaves the app: persist the pending
+  // destination in sessionStorage so it survives the round-trip, and
+  // consume it once on boot (below) instead of landing on Home.
+  const bootPendingRouteRef = React.useRef<string | null>(null);
+  const bootPendingConsumedRef = React.useRef(false);
+  useEffect(() => {
+    if (bootPendingConsumedRef.current) return;
+    bootPendingConsumedRef.current = true;
+    const stored = consumePendingPostAuthRoute();
+    if (!stored) return;
+    // A fresh deep link in the URL is newer intent than the stored one.
+    if (pendingPostAuthRoute && pendingPostAuthRoute !== '/') return;
+    bootPendingRouteRef.current = stored;
+    setPendingPostAuthRoute(stored);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (pendingPostAuthRoute) persistPendingPostAuthRoute(pendingPostAuthRoute);
+  }, [pendingPostAuthRoute]);
 
   // Modal States
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -274,7 +301,44 @@ function AppContent() {
   const hideFloatingBarnaby =
     hideExamChrome || isListeningPath(currentPath) || isPartnerCallPath(currentPath);
 
+  // Barnaby's rig chunk carries ~380KB of pose art. Mounting it on first
+  // paint made every page pay that download before content settled.
+  // Defer to browser idle (2.5s cap) — he still appears, just after the
+  // page itself is usable.
+  const [barnabyReady, setBarnabyReady] = React.useState(false);
+  React.useEffect(() => {
+    if (barnabyReady) return;
+    let idleId: number | undefined;
+    const timer = window.setTimeout(() => setBarnabyReady(true), 2500);
+    if ('requestIdleCallback' in window) {
+      idleId = window.requestIdleCallback(() => setBarnabyReady(true), { timeout: 2500 });
+    }
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId !== undefined && 'cancelIdleCallback' in window) {
+        window.cancelIdleCallback(idleId);
+      }
+    };
+  }, [barnabyReady]);
+
   const isLoggedIn = Boolean(user && user.id && user.id !== 'default_candidate');
+  // Returning from OAuth already signed in at Home/auth URL: go to the
+  // consumed destination once. If the redirect returned to the deep
+  // link itself, just clear the pending state.
+  useEffect(() => {
+    const bootRoute = bootPendingRouteRef.current;
+    if (!isLoggedIn || !bootRoute) return;
+    if (['/', '/home', '/login', '/signin', '/signup', '/register'].includes(currentPath)) {
+      bootPendingRouteRef.current = null;
+      clearPendingPostAuthRoute();
+      setPendingPostAuthRoute(null);
+      navigate(postAuthDestination(bootRoute), true);
+    } else if (currentPath === bootRoute.split('?')[0]) {
+      bootPendingRouteRef.current = null;
+      clearPendingPostAuthRoute();
+      setPendingPostAuthRoute(null);
+    }
+  }, [isLoggedIn, currentPath, navigate]);
   const isSigningOutRef = React.useRef(false);
 
   const handleSignOut = useCallback(async () => {
@@ -308,6 +372,8 @@ function AppContent() {
         console.warn('[Auth] Local storage sign-out cleanup warning:', err);
       }
       setPendingPostAuthRoute(null);
+      clearPendingPostAuthRoute();
+      bootPendingRouteRef.current = null;
       setIsGoogleAuthOpen(false);
       setIsPreAuthSurveyOpen(false);
       setIsMobileMenuOpen(false);
@@ -626,7 +692,7 @@ function AppContent() {
     }
   }, [currentPath, isFullScreenSection]);
 
-  if (!isLoggedIn && authRestoring) {
+  if (!isLoggedIn && authRestoring && !isNotFound) {
     return (
       <div className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans" aria-busy="true">
         <PageLoader label="Restoring your session…" />
@@ -657,6 +723,21 @@ function AppContent() {
             {toastMessage && <div role="status" className="sr-only">{toastMessage}</div>}
           </div>
         </div>
+      );
+    }
+
+    // Public support/legal pages render signed-out, never the landing
+    // page or a 404 (SPA navigation/popstate can reach them here even
+    // though a fresh load of /privacy|/terms renders in main.tsx).
+    if (currentPath === '/support' || currentPath === '/privacy' || currentPath === '/terms') {
+      return (
+        <Suspense fallback={<PageLoader label="Loading…" />}>
+          {currentPath === '/support' ? (
+            <SupportPage />
+          ) : (
+            <LegalPage tab={currentPath === '/privacy' ? 'privacy' : 'terms'} />
+          )}
+        </Suspense>
       );
     }
 
@@ -735,6 +816,8 @@ function AppContent() {
                 setUser(active);
                 const destination = postAuthDestination(pendingPostAuthRoute || currentPath);
                 setPendingPostAuthRoute(null);
+                clearPendingPostAuthRoute();
+                bootPendingRouteRef.current = null;
                 navigate(destination);
               }}
             />
@@ -745,7 +828,7 @@ function AppContent() {
         )}
 
       {isLegalOpen && (
-          <Suspense fallback={null}>
+          <Suspense fallback={<ModalLoadingFallback label="Loading legal information…" />}>
             <TermsAndPrivacyModal
               isOpen={isLegalOpen}
               onClose={() => setIsLegalOpen(false)}
@@ -754,7 +837,7 @@ function AppContent() {
           </Suspense>
         )}
         {isContactOpen && (
-          <Suspense fallback={null}>
+          <Suspense fallback={<ModalLoadingFallback label="Loading contact form…" />}>
             <ContactSupportModal
               isOpen={isContactOpen}
               onClose={() => setIsContactOpen(false)}
@@ -1072,6 +1155,14 @@ function AppContent() {
           />
         );
 
+      // Public pages via SPA navigation: real pages, not the 404.
+      case '/support':
+        return <SupportPage />;
+      case '/privacy':
+        return <LegalPage tab="privacy" />;
+      case '/terms':
+        return <LegalPage tab="terms" />;
+
       default:
         return (
           <NotFoundPage
@@ -1125,7 +1216,7 @@ function AppContent() {
         className={
           isFullScreenSection
             ? fullScreenLayout.workspaceClassName
-            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-[calc(13.75rem+env(safe-area-inset-bottom,0px))] md:pb-32'
+            : 'flex-1 flex flex-col min-w-0 min-h-dvh md:pl-64 lg:pl-72 pb-[calc(13.75rem+env(safe-area-inset-bottom,0px))] md:pb-[calc(11rem+env(safe-area-inset-bottom,0px))]'
         }
       >
         {/* App Header (hidden in CD exam: room has its own header) */}
@@ -1185,7 +1276,7 @@ function AppContent() {
 
       {/* Conditionally Mounted & Lazy-Loaded Modals */}
       {isSearchOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingFallback label="Loading search…" />}>
           <GlobalSearchModal
             isOpen={isSearchOpen}
             onClose={() => setIsSearchOpen(false)}
@@ -1195,7 +1286,7 @@ function AppContent() {
       )}
 
       {isVaultOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingFallback label="Loading Mistake Vault…" />}>
           <MistakeVault
             isModal
             isOpen={isVaultOpen}
@@ -1206,7 +1297,7 @@ function AppContent() {
       )}
 
       {isBandModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingFallback label="Loading band calculator…" />}>
           <BandCalculatorModal
             isOpen={isBandModalOpen}
             onClose={() => setIsBandModalOpen(false)}
@@ -1215,7 +1306,7 @@ function AppContent() {
       )}
 
       {isAuthModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingFallback label="Loading sign-in…" />}>
           <AuthModal
             isOpen={isAuthModalOpen}
             onClose={() => setIsAuthModalOpen(false)}
@@ -1226,15 +1317,7 @@ function AppContent() {
 
 
       {isLegalOpen && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="status">
-              <span className="rounded-xl bg-white dark:bg-[#11201E] px-4 py-3 text-sm font-semibold text-[#0E1F1E] dark:text-white">
-                Loading…
-              </span>
-            </div>
-          }
-        >
+        <Suspense fallback={<ModalLoadingFallback label="Loading legal information…" />}>
           <TermsAndPrivacyModal
             isOpen={isLegalOpen}
             onClose={() => setIsLegalOpen(false)}
@@ -1244,7 +1327,7 @@ function AppContent() {
       )}
 
       {isContactOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingFallback label="Loading contact form…" />}>
           <ContactSupportModal
             isOpen={isContactOpen}
             onClose={() => setIsContactOpen(false)}
@@ -1255,7 +1338,7 @@ function AppContent() {
 
 
       {isOnboardingOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingFallback label="Loading onboarding…" />}>
           <OnboardingDiagnosticFunnel
             isOpen={isOnboardingOpen}
             onClose={() => setIsOnboardingOpen(false)}
@@ -1270,7 +1353,7 @@ function AppContent() {
       )}
 
       {isHardwareCheckOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingFallback label="Loading hardware check…" />}>
           <PreExamHardwareCheck
             isOpen={isHardwareCheckOpen}
             onClose={() => setIsHardwareCheckOpen(false)}
@@ -1311,7 +1394,7 @@ function AppContent() {
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-4 right-auto z-50 w-[min(24rem,calc(100vw-7.5rem))] bg-[#0F4C45] dark:bg-[#EEF3F1] text-white dark:text-[#0E1F1E] border border-[#1F8A70]/60 dark:border-[#D3DDDA] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-semibold select-none"
+            className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-4 md:left-[17rem] lg:left-[19rem] right-auto z-50 w-[min(24rem,calc(100vw-7.5rem))] bg-[#0F4C45] dark:bg-[#EEF3F1] text-white dark:text-[#0E1F1E] border border-[#1F8A70]/60 dark:border-[#D3DDDA] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-semibold select-none"
           >
             <span className="w-2 h-2 rounded-full bg-[#F4A62A] shrink-0" />
             <span>{toastMessage}</span>
@@ -1344,7 +1427,7 @@ function AppContent() {
           on CD exam routes, while an exam overlay is active, or on any
           listening route — a timed room and the listening player/
           captions/answers get no companion covering them. */}
-      {!hideFloatingBarnaby && (
+      {!hideFloatingBarnaby && barnabyReady && (
       <Suspense fallback={null}>
         <FloatingBarnaby
           currentPath={currentPath}

@@ -23,7 +23,7 @@ export {
 } from '../data/contentCounts';
 
 /** Combined vocab deck items shipped (ALL_COMBINED_VOCAB in VocabDeck). */
-export const VOCAB_ITEM_COUNT = 2797;
+export const VOCAB_ITEM_COUNT = 2792;
 
 /** Spelling traps shipped (IELTS_SPELLING_TRAPS in ieltsSpellingData). */
 export const SPELLING_TRAP_COUNT = 3660;

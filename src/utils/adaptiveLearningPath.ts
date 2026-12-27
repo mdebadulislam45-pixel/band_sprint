@@ -600,7 +600,7 @@ export function computeSmartSprintIntelligence(
   );
   const totalTargetsToday = sprintState.quotaTier === 'standard' ? 86 : 44;
   const completedTargetsToday =
-    sprintState.masteredVocabIds.length +
+    (sprintState.masteredTodayIds ?? []).length +
     sprintState.masteredIdiomIds.length +
     sprintState.masteredPhraseIds.length +
     sprintState.masteredSpellingIds.length +
@@ -664,11 +664,10 @@ export function computeSmartSprintIntelligence(
   const recentAvg = recentThree.reduce((s, v) => s + v, 0) / Math.max(1, recentThree.length);
   const velocityScore = Math.min(100, Math.round(todayVelocity * 0.65 + recentAvg * 0.35));
 
+  // No baseline => no delta claim. A first active day is not "+100%".
   const velocityDeltaPct =
     prevSixAvg > 0
       ? Math.round(((velocityScore - prevSixAvg) / Math.max(10, prevSixAvg)) * 100)
-      : velocityScore > 0
-      ? 100
       : 0;
 
   // Compute linear slope across recent 4 days for predictive trajectory
@@ -678,7 +677,6 @@ export function computeSmartSprintIntelligence(
       ? (slopeWindow[slopeWindow.length - 1] - slopeWindow[0]) / (slopeWindow.length - 1)
       : 0;
   const clampedSlope = Math.max(-6, Math.min(8, slopeRaw));
-  const streakMomentumBoost = streak.currentStreak >= 3 ? 2.2 : streak.currentStreak >= 1 ? 1.1 : 0.4;
 
   // Build 5-day predictive trend points (+1d ... +5d)
   const predictivePoints: VelocityTrendPoint[] = [];
@@ -687,10 +685,12 @@ export function computeSmartSprintIntelligence(
     const d = new Date(now);
     d.setDate(now.getDate() + futureOffset);
     const dk = localDateKey(d);
-    const stepDelta = clampedSlope * 0.45 + streakMomentumBoost;
+    // Honest projection: slope only — no floor, no guaranteed streak boost.
+    // Zero activity forecasts zero.
+    const stepDelta = clampedSlope * 0.45;
     runningPrediction = Math.max(
-      18,
-      Math.min(100, Math.round(runningPrediction + (stepDelta === 0 ? 1.5 : stepDelta)))
+      0,
+      Math.min(100, Math.round(runningPrediction + stepDelta))
     );
     predictivePoints.push({
       dateKey: dk,
@@ -792,7 +792,7 @@ export function computeSmartSprintIntelligence(
   );
 
   const projectedWeeklyCompletions = Math.max(
-    1,
+    0,
     Math.min(7, Math.round((projectedSevenDayReadiness / 100) * 7))
   );
 

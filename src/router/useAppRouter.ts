@@ -8,6 +8,8 @@ export interface RouteInfo {
   subpage?: string;
   title: string;
   isHub: boolean;
+  /** Extra global-search terms (synonyms the title/path do not carry). */
+  keywords?: string;
 }
 
 const ROUTE_MAP: Record<string, RouteInfo> = {
@@ -43,13 +45,13 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/learn/collocations': { path: '/learn/collocations', hub: 'learn', subpage: 'collocations', title: 'Academic Collocations', isHub: false },
   '/learn/grammar': { path: '/learn/grammar', hub: 'learn', subpage: 'grammar', title: 'Grammar', isHub: false },
   '/learn/spelling': { path: '/learn/spelling', hub: 'learn', subpage: 'spelling', title: 'Spelling', isHub: false },
-  '/learn/shadowing': { path: '/learn/shadowing', hub: 'learn', subpage: 'shadowing', title: 'Shadowing & Pronunciation', isHub: false },
+  '/learn/shadowing': { path: '/learn/shadowing', hub: 'learn', subpage: 'shadowing', title: 'Shadowing & Pronunciation', isHub: false, keywords: 'voice studio accent pronunciation speak aloud' },
   '/learn/model-answers': { path: '/learn/model-answers', hub: 'learn', subpage: 'model-answers', title: 'Band 9 Model Answers', isHub: false },
   '/learn/band-descriptors': { path: '/learn/band-descriptors', hub: 'learn', subpage: 'band-descriptors', title: 'Band Descriptors', isHub: false },
-  '/learn/diagnostic': { path: '/learn/diagnostic', hub: 'learn', subpage: 'diagnostic', title: '10-Minute Diagnostic', isHub: false },
+  '/learn/diagnostic': { path: '/learn/diagnostic', hub: 'learn', subpage: 'diagnostic', title: 'Diagnostic (~10 min est.)', isHub: false },
   '/learn/study-plan': { path: '/learn/study-plan', hub: 'learn', subpage: 'study-plan', title: '30-Day Study Plan', isHub: false },
-  '/learn/coaches': { path: '/learn/coaches', hub: 'learn', subpage: 'coaches', title: 'Coaches & Trainers', isHub: false },
-  '/learn/coaches/partners': { path: '/learn/coaches/partners', hub: 'learn', subpage: 'speaking-partners', title: 'Choose Your Speaking Partner', isHub: false },
+  '/learn/coaches': { path: '/learn/coaches', hub: 'learn', subpage: 'coaches', title: 'Coaches & Trainers', isHub: false, keywords: 'partner voice speaking partner accent trainer' },
+  '/learn/coaches/partners': { path: '/learn/coaches/partners', hub: 'learn', subpage: 'speaking-partners', title: 'Choose Your Speaking Partner', isHub: false, keywords: 'partner voice accent speaking partner call conversation' },
   '/learn/coaches/partners/call': { path: '/learn/coaches/partners/call', hub: 'learn', subpage: 'partner-call', title: 'Speaking Partner Call', isHub: false },
   '/learn/bangla-guide': { path: '/learn/bangla-guide', hub: 'learn', subpage: 'bangla-guide', title: 'Bangla IELTS Guide', isHub: false },
   '/learn/beginner-101': { path: '/learn/beginner-101', hub: 'learn', subpage: 'beginner-101', title: 'Beginner 101', isHub: false },
@@ -69,15 +71,17 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/progress/admin-analytics': { path: '/progress/admin-analytics', hub: 'progress', subpage: 'admin-analytics', title: 'Operational Analytics', isHub: false },
 
   // Profile & Subpages
-  '/profile': { path: '/profile', hub: 'profile', title: 'Profile', isHub: true },
+  '/profile': { path: '/profile', hub: 'profile', title: 'Profile', isHub: true, keywords: 'voice studio accent settings account profile' },
   '/profile/details': { path: '/profile/details', hub: 'profile', subpage: 'details', title: 'Candidate Profile', isHub: false },
-  '/profile/settings': { path: '/profile/settings', hub: 'profile', subpage: 'settings', title: 'App Settings', isHub: false },
+  '/profile/settings': { path: '/profile/settings', hub: 'profile', subpage: 'settings', title: 'App Settings', isHub: false, keywords: 'voice studio accent settings examiner voice barnaby voice notifications partner voice' },
   '/profile/subscription': { path: '/profile/subscription', hub: 'profile', subpage: 'subscription', title: 'Free Access', isHub: false },
-  '/profile/help': { path: '/profile/help', hub: 'profile', subpage: 'help', title: 'Help & Support', isHub: false },
+  '/profile/help': { path: '/profile/help', hub: 'profile', subpage: 'help', title: 'Help & Support', isHub: false, keywords: 'support help contact settings' },
 
   // Public legal pages (rendered pre-auth in main.tsx; no login)
   '/privacy': { path: '/privacy', hub: 'home', subpage: 'privacy', title: 'Privacy Policy', isHub: false },
-  '/terms': { path: '/terms', hub: 'home', subpage: 'terms', title: 'Terms of Service', isHub: false }
+  '/terms': { path: '/terms', hub: 'home', subpage: 'terms', title: 'Terms of Service', isHub: false },
+  // Public support page (rendered signed-out in App; no login)
+  '/support': { path: '/support', hub: 'home', subpage: 'support', title: 'Help & Support', isHub: false, keywords: 'support help contact' }
 };
 
 // Legacy page key map for backwards compatibility with onNavigate('listening') style calls
@@ -161,7 +165,8 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'subscription': '/profile/subscription',
   'help': '/profile/help',
   'privacy': '/privacy',
-  'terms': '/terms'
+  'terms': '/terms',
+  'support': '/support'
 };
 
 const ROUTE_PATH_ALIASES: Record<string, string> = {
@@ -169,7 +174,11 @@ const ROUTE_PATH_ALIASES: Record<string, string> = {
   '/learn/voice-studio': '/learn/shadowing',
   '/learn/vocab': '/learn/vocabulary',
   '/learn/vault': '/progress/mistakes',
-  '/daily-sprint': '/learn/daily-sprint'
+  '/daily-sprint': '/learn/daily-sprint',
+  // Short public aliases people actually type/share.
+  '/help': '/support',
+  '/vocabulary': '/learn/vocabulary',
+  '/vocab': '/learn/vocabulary'
 };
 
 /** Every real route, for global search coverage and route titles. */
@@ -219,10 +228,13 @@ export function routeDocumentTitle(raw: string): string {
  * known route itself, never silently Home; unknown/auth paths go Home.
  */
 /**
- * The chosen-paper deep link (?set=practice-17) is the ONLY query param
- * navigation preserves. Everything else (auth tokens, tracking, …) is
- * dropped, so preserving it can never plant a session or leak state.
- * Set ids are short slugs; anything else is ignored, not propagated.
+ * Only whitelisted query params survive navigation: the chosen-paper
+ * deep link (?set=practice-17), a shared summary (?share=…), a referral
+ * code (?ref=BS-XXXXXX) and a page tab (?tab=review). Everything else
+ * (auth tokens, tracking, …) is dropped, so preserving these can never
+ * plant a session or leak state. Values must be slugs (share codes are
+ * the base64url summary encoding, hence the longer cap); anything else
+ * is ignored, not propagated.
  */
 export function setIdFromSearch(search: string | null | undefined): string | undefined {
   if (!search) return undefined;
@@ -268,10 +280,37 @@ export function partnerCallParamsFromSearch(
   }
 }
 
+const WHITELISTED_SLUG_PARAMS: Record<string, RegExp> = {
+  share: /^[A-Za-z0-9][A-Za-z0-9_-]{0,3999}$/,
+  ref: /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/,
+  tab: /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+};
+
+export function whitelistedParamsFromSearch(
+  search: string | null | undefined
+): Record<string, string> {
+  if (!search) return {};
+  try {
+    const query = search.includes('?') ? search.split('?').slice(1).join('?') : search;
+    const params = new URLSearchParams(query);
+    const kept: Record<string, string> = {};
+    for (const [name, pattern] of Object.entries(WHITELISTED_SLUG_PARAMS)) {
+      const value = String(params.get(name) || '').trim();
+      if (pattern.test(value)) kept[name] = value;
+    }
+    return kept;
+  } catch {
+    return {};
+  }
+}
+
 function withSetParam(path: string, rawTarget: string): string {
   const kept = new URLSearchParams();
   const setId = setIdFromSearch(rawTarget);
   if (setId) kept.set('set', setId);
+  for (const [name, value] of Object.entries(whitelistedParamsFromSearch(rawTarget))) {
+    kept.set(name, value);
+  }
   if (path === '/learn/coaches/partners/call') {
     const { partner, mode, difficulty } = partnerCallParamsFromSearch(rawTarget);
     if (partner) kept.set('partner', partner);
@@ -286,16 +325,68 @@ export function postAuthDestination(raw: string | null | undefined): string {
   if (!raw) return '/';
   const path = normalizeRoutePath(raw);
   if (['/login', '/signin', '/signup', '/register'].includes(path)) return '/';
-  // Keep ?set= so a signed-out deep link into a chosen practice paper
-  // still opens THAT paper after sign-in, not the saved/default one.
+  // Keep whitelisted params (?set=/?share=/?ref=/?tab=) so a signed-out
+  // deep link still opens THAT paper/share/tab after sign-in.
   return ROUTE_MAP[path] ? withSetParam(path, raw) : '/';
+}
+
+/**
+ * Pending post-auth route persistence. Google OAuth (full-page redirect)
+ * leaves the app entirely, so the in-memory pending route would be lost
+ * and the student would land on Home instead of their deep link. The
+ * validated destination is kept in sessionStorage before the redirect
+ * and consumed once on boot; only postAuthDestination output is stored,
+ * so a tampered value can never become an open redirect.
+ */
+export const PENDING_POST_AUTH_ROUTE_KEY = 'bandsprint_pending_post_auth_route';
+
+export function persistPendingPostAuthRoute(raw: string | null | undefined): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    const destination = raw ? postAuthDestination(raw) : '/';
+    if (destination === '/') {
+      sessionStorage.removeItem(PENDING_POST_AUTH_ROUTE_KEY);
+    } else {
+      sessionStorage.setItem(PENDING_POST_AUTH_ROUTE_KEY, destination);
+    }
+  } catch { /* storage unavailable: in-memory pending route still works */ }
+}
+
+export function consumePendingPostAuthRoute(): string | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const stored = sessionStorage.getItem(PENDING_POST_AUTH_ROUTE_KEY);
+    if (stored) sessionStorage.removeItem(PENDING_POST_AUTH_ROUTE_KEY);
+    if (!stored) return null;
+    const destination = postAuthDestination(stored);
+    return destination === '/' ? null : destination;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingPostAuthRoute(): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(PENDING_POST_AUTH_ROUTE_KEY);
+    }
+  } catch { /* ignore */ }
 }
 
 export function normalizeRoutePath(raw: string): string {
   if (!raw) return '/';
-  const withoutQueryOrHash = raw.split('?')[0].split('#')[0].trim();
-  if (!withoutQueryOrHash || withoutQueryOrHash === '/') return '/';
-  const cleaned = withoutQueryOrHash.replace(/\/+$/, '');
+  let withoutQueryOrHash = raw.split('?')[0].split('#')[0].trim();
+  // Shared/typed links arrive percent-encoded, upper-cased and with
+  // doubled slashes (//learn//vocabulary, /PRIVACY, /learn%2Fgrammar):
+  // decode (never throw on a malformed escape), lowercase and collapse
+  // slashes so they resolve to the real route instead of a false 404.
+  try {
+    withoutQueryOrHash = decodeURIComponent(withoutQueryOrHash);
+  } catch { /* malformed % escape: keep the raw text, it will 404 honestly */ }
+  const collapsed = withoutQueryOrHash.toLowerCase().replace(/\/{2,}/g, '/');
+  if (!collapsed || collapsed === '/') return '/';
+  const withLeadingSlash = collapsed.startsWith('/') ? collapsed : `/${collapsed}`;
+  const cleaned = withLeadingSlash.replace(/\/+$/, '');
   return ROUTE_PATH_ALIASES[cleaned] || cleaned || '/';
 }
 

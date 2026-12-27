@@ -68,6 +68,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   const [authError, setAuthError] = useState('');
   const [showLoginInstead, setShowLoginInstead] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [confirmPendingEmail, setConfirmPendingEmail] = useState('');
   const [surveyData, setSurveyData] = useState<OnboardingSurveyData | null>(() => loadOnboardingSurvey());
 
   // Email/password fields
@@ -437,6 +439,10 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
       setAuthError('Password must be at least 6 characters long.');
       return;
     }
+    if (authMode === 'register' && !agreeTerms) {
+      setAuthError('Please agree to the Terms of Service and Privacy Policy to create your account.');
+      return;
+    }
     if (authMode === 'register' && !fullName.trim()) {
       setAuthError('Please enter your full name to create your account.');
       return;
@@ -452,9 +458,17 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
           password,
           targetBand: selectedTargetBand,
           intendedFormat: selectedTrack,
-          targetCountry: 'United Kingdom / Canada / Australia'
+          targetCountry: 'United Kingdom / Canada / Australia',
+          termsAcceptedAt: new Date().toISOString()
         });
 
+        if (serverRes.success && serverRes.needsEmailConfirm) {
+          setConfirmPendingEmail(cleanEmail);
+          setAuthNotice('Account created — check your email (and spam) to confirm, then log in.');
+          setAuthMode('signin');
+          setIsLoading(false);
+          return;
+        }
         if (!serverRes.success || !serverRes.user) {
           const isServerUnavailable =
             serverRes.error === 'SERVER_UNAVAILABLE' ||
@@ -527,6 +541,13 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
           password
         });
 
+        if (serverRes.success && serverRes.needsEmailConfirm) {
+          setConfirmPendingEmail(cleanEmail);
+          setAuthNotice('Please confirm your email first — check your inbox and spam for the confirmation link.');
+          setAuthMode('signin');
+          setIsLoading(false);
+          return;
+        }
         if (!serverRes.success || !serverRes.user) {
           try {
             const fbProfile = await firebaseSyncService.loginWithEmail(cleanEmail, password);
@@ -960,7 +981,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                         ? 'Continue your study plan, mock tests, and daily band tracker.'
                         : surveyData
                         ? `Unlock your Band ${surveyData.targetBand.toFixed(1)} roadmap, full mocks, and AI feedback — everything free right now.`
-                        : 'Start free with your 10-minute diagnostic, full mocks, and AI Speaking & Writing feedback — everything free right now.'
+                        : 'Start free with your ~10-minute diagnostic (estimate), full mocks, and AI Speaking & Writing feedback — everything free right now.'
                       : `Signed in as ${authenticatedUser?.email || 'Candidate'}. Optionally link your mobile number.`}
                   </p>
                 </div>
@@ -1155,6 +1176,19 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                         </div>
                       )}
 
+                      {authMode === 'register' && (
+                        <label className="flex items-start gap-2.5 cursor-pointer">
+                          <input type="checkbox" checked={agreeTerms} onChange={(e) => setAgreeTerms(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#0F4C45]" />
+                          <span className="text-xs text-[#566664] leading-snug">
+                            I agree to the <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-[#0F4C45] underline" onClick={(e) => e.stopPropagation()}>Terms of Service</a> and <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-[#0F4C45] underline" onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
+                          </span>
+                        </label>
+                      )}
+                      {confirmPendingEmail && (
+                        <button type="button" className="text-xs font-bold text-[#0F4C45] underline" onClick={async () => { try { const sb = await import('../../lib/supabaseAuth'); await sb.supabaseResendConfirmation(confirmPendingEmail); setAuthNotice('Confirmation email resent — check your inbox and spam.'); } catch { setAuthError('Could not resend right now — wait a minute and try again.'); } }}>
+                          Resend confirmation email
+                        </button>
+                      )}
                       <button
                         type="submit"
                         disabled={isLoading}

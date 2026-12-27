@@ -268,7 +268,7 @@ export const LivePartnerCall: React.FC<{
           state={live ? (partnerSpeaking ? 'speaking' : 'listening') : 'idle'} /></span>
         <div className="min-w-0 flex-1">
           <p className="font-extrabold text-slate-900 dark:text-white">{partner.name}</p>
-          <p className="text-xs text-[#0F4C45] dark:text-[#F4A62A] font-semibold">{partner.title} · {partner.accent} voice · real-time call</p>
+          <p className="text-xs text-[#0F4C45] dark:text-[#F4A62A] font-semibold">{partner.title} · {partner.accent} voice · real-time call · <span className="rounded bg-amber-100 dark:bg-amber-900/40 px-1.5 py-0.5">AI partner — not a real person</span></p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1" aria-live="polite">
             {status === 'idle' && `Tap call and just speak — ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} answers in real time, you can interrupt anytime.`}
             {status === 'connecting' && 'Connecting… verifying sign-in, allow microphone if asked.'}

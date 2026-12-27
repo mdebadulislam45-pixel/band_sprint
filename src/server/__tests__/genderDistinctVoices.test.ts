@@ -84,7 +84,7 @@ describe('gender/accent distinct provider voices', () => {
   });
 
   it('old same-audio caches busted by namespace bumps', () => {
-    assert.match(read('server.ts'), /v27_gender_distinct_studio/);
+    assert.match(read('server.ts'), /v28_partner_level_studio/);
     assert.match(read('server.ts'), /v9_barnaby_foxcat_studio/);
     assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v4_/);
     assert.match(read('src/services/ttsClient.ts'), /tts-cache-v6-gender-distinct/);

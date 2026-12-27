@@ -1067,6 +1067,8 @@ class FirebaseSyncService {
         pomodoroBlocksCompleted: ds.pomodoroBlocksCompleted,
         pomodoroFocusMinutesLogged: ds.pomodoroFocusMinutesLogged,
         masteredVocabIds: ds.masteredVocabIds,
+        masteredTodayIds: ds.masteredTodayIds,
+        masteredTodayDateKey: ds.masteredTodayDateKey,
         masteredIdiomIds: ds.masteredIdiomIds,
         masteredPhraseIds: ds.masteredPhraseIds,
         masteredSpellingIds: ds.masteredSpellingIds,

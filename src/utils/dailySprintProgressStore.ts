@@ -32,7 +32,13 @@ export interface DailySprintProgressState {
   quotaTier: SprintQuotaTier;
   pomodoroBlocksCompleted: number;
   pomodoroFocusMinutesLogged: number;
+  /** Permanent mastered-vocab union across all days. Never a "today" count. */
   masteredVocabIds: string[];
+  /** Vocab mastered on masteredTodayDateKey only (subset of masteredVocabIds).
+   *  This — not the permanent union — is what "mastered today" counts read. */
+  masteredTodayIds: string[];
+  /** Local YYYY-MM-DD masteredTodayIds belong to; stale date => empty today set. */
+  masteredTodayDateKey: string;
   masteredIdiomIds: string[];
   masteredPhraseIds: string[];
   masteredSpellingIds: string[];
@@ -175,6 +181,8 @@ export function createDefaultDailySprintProgress(
     pomodoroBlocksCompleted: 0,
     pomodoroFocusMinutesLogged: 0,
     masteredVocabIds: [],
+    masteredTodayIds: [],
+    masteredTodayDateKey: getTodayDateKey(),
     masteredIdiomIds: [],
     masteredPhraseIds: [],
     masteredSpellingIds: [],
@@ -214,6 +222,18 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
   const examForToday =
     rawExam && isTodayDateKey(rawExam.dateKey) ? { ...rawExam, dateKey: todayKey } : null;
 
+  const masteredVocabIds = sanitizeIdArray(r.masteredVocabIds, MAX_DAILY_MASTERED_VOCAB_IDS);
+  // Today set is dated: only ids stamped with today's key count as mastered
+  // today. Legacy records have no stamp, so their permanent union cannot be
+  // attributed to today — honest zero, permanent ids are still preserved.
+  // Intersect with the permanent union so today can never exceed permanent.
+  const permanentSet = new Set(masteredVocabIds);
+  const masteredTodayIds = isTodayDateKey(r.masteredTodayDateKey)
+    ? sanitizeIdArray(r.masteredTodayIds, MAX_DAILY_MASTERED_VOCAB_IDS).filter((id) =>
+        permanentSet.has(id)
+      )
+    : [];
+
   // Daily counters roll over automatically on a new date while preserving quotaTier & Spaced-Repetition queue.
   // A stored legacy UTC key for today is the same day — keep, don't roll over.
   if (!isTodayDateKey(storedDateKey)) {
@@ -221,7 +241,9 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
       ...createDefaultDailySprintProgress(quotaTier),
       // Mastered vocab is permanent learning, not a daily counter —
       // preserving it stops mastered 8 -> 0 at day rollover.
-      masteredVocabIds: sanitizeIdArray(r.masteredVocabIds, MAX_DAILY_MASTERED_VOCAB_IDS),
+      masteredVocabIds,
+      masteredTodayIds,
+      masteredTodayDateKey: todayKey,
       reviewQueueIds,
       reviewSchedule,
       lastExamSummary: examForToday
@@ -243,7 +265,9 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
       r.pomodoroFocusMinutesLogged >= 0
         ? Math.min(5000, Math.floor(r.pomodoroFocusMinutesLogged))
         : 0,
-    masteredVocabIds: sanitizeIdArray(r.masteredVocabIds, MAX_DAILY_MASTERED_VOCAB_IDS),
+    masteredVocabIds,
+    masteredTodayIds,
+    masteredTodayDateKey: todayKey,
     masteredIdiomIds: sanitizeIdArray(r.masteredIdiomIds, 50),
     masteredPhraseIds: sanitizeIdArray(r.masteredPhraseIds, 50),
     masteredSpellingIds: sanitizeIdArray(r.masteredSpellingIds, 100),
@@ -343,6 +367,10 @@ export function mergeDailySprintProgress(
       remote.pomodoroFocusMinutesLogged
     ),
     masteredVocabIds: unionIds(remote.masteredVocabIds, local.masteredVocabIds, MAX_DAILY_MASTERED_VOCAB_IDS),
+    // Both sides were sanitized to today above, so unioning cannot resurrect
+    // a previous day's mastered ids into today's count.
+    masteredTodayIds: unionIds(remote.masteredTodayIds, local.masteredTodayIds, MAX_DAILY_MASTERED_VOCAB_IDS),
+    masteredTodayDateKey: getTodayDateKey(),
     masteredIdiomIds: unionIds(remote.masteredIdiomIds, local.masteredIdiomIds, 50),
     masteredPhraseIds: unionIds(remote.masteredPhraseIds, local.masteredPhraseIds, 50),
     masteredSpellingIds: unionIds(remote.masteredSpellingIds, local.masteredSpellingIds, 100),
@@ -351,6 +379,43 @@ export function mergeDailySprintProgress(
     reviewSchedule: mergedSchedule,
     lastExamSummary: mergedExam
   });
+}
+
+/**
+ * Toggles one vocab item's mastered state, keeping the permanent union and
+ * the dated today set in sync: mastering adds to both (stamped today),
+ * un-mastering removes from both.
+ */
+export function toggleMasteredVocab(
+  state: DailySprintProgressState,
+  id: string
+): DailySprintProgressState {
+  const clean = sanitizeDailySprintProgress(state);
+  const exists = clean.masteredVocabIds.includes(id);
+  return {
+    ...clean,
+    masteredVocabIds: exists
+      ? clean.masteredVocabIds.filter((x) => x !== id)
+      : [...clean.masteredVocabIds, id],
+    masteredTodayIds: exists
+      ? clean.masteredTodayIds.filter((x) => x !== id)
+      : Array.from(new Set([...clean.masteredTodayIds, id])),
+    masteredTodayDateKey: getTodayDateKey()
+  };
+}
+
+/** Marks vocab items mastered today (bulk): adds to permanent + today sets. */
+export function markVocabMasteredToday(
+  state: DailySprintProgressState,
+  ids: string[]
+): DailySprintProgressState {
+  const clean = sanitizeDailySprintProgress(state);
+  return {
+    ...clean,
+    masteredVocabIds: Array.from(new Set([...clean.masteredVocabIds, ...ids])),
+    masteredTodayIds: Array.from(new Set([...clean.masteredTodayIds, ...ids])),
+    masteredTodayDateKey: getTodayDateKey()
+  };
 }
 
 /**

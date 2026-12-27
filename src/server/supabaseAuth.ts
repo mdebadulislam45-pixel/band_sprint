@@ -14,6 +14,7 @@
  * New keys are not JWTs: apikey header only, never Authorization: Bearer.
  */
 import { serverDb, type ServerUser } from './db.ts';
+import { isReservedAdminEmail, revokePasswordAndSessionsOnLink } from './auth.ts';
 import { SUPABASE_PUBLIC_URL, SUPABASE_PUBLIC_PUBLISHABLE_KEY } from '../config/supabasePublic.ts';
 
 export interface VerifiedSupabaseIdentity {
@@ -65,7 +66,34 @@ export function findOrCreateSupabaseUser(
   verified: VerifiedSupabaseIdentity,
   hints?: { name?: string; targetBand?: number; intendedFormat?: 'Academic' | 'General Training'; targetCountry?: string }
 ): ServerUser {
-  let user = serverDb.findUserBySupabaseUid(verified.supabaseUid) || serverDb.findUserByEmail(verified.email);
+  // 1. Exact lookup by Supabase UID — a previously linked identity.
+  let user = serverDb.findUserBySupabaseUid(verified.supabaseUid);
+  let linkedExistingAccount = false;
+  // 2. Linking to a pre-existing account by email ONLY when Supabase
+  //    verified that email. An unverified signup with someone else's
+  //    email must never bridge into their account (mirrors the Firebase
+  //    path in auth.ts findOrCreateFirebaseUser).
+  if (!user) {
+    const existingByEmail = serverDb.findUserByEmail(verified.email);
+    if (existingByEmail) {
+      if (verified.emailVerified !== true) {
+        throw new Error(
+          'An account with this email already exists. Please verify your email address before linking providers.'
+        );
+      }
+      if (existingByEmail.supabaseUid && existingByEmail.supabaseUid !== verified.supabaseUid) {
+        throw new Error(
+          'This account is already linked to a different sign-in identity. Sign in with your original method.'
+        );
+      }
+      user = existingByEmail;
+      linkedExistingAccount = true;
+    }
+  }
+  // Reserved admin emails may only be claimed with a verified address.
+  if (!user && isReservedAdminEmail(verified.email) && verified.emailVerified !== true) {
+    throw new Error('This email is reserved. Sign in with a verified account to continue.');
+  }
   if (!user) {
     user = {
       id: `usr_sb_${verified.supabaseUid.replace(/-/g, '').slice(0, 24)}`,
@@ -81,6 +109,12 @@ export function findOrCreateSupabaseUser(
       updatedAt: Date.now()
     };
   } else {
+    // First verified link to a pre-existing account: revoke its password
+    // credential + sessions (squatted-registration defence). Repeat
+    // sign-ins by the same Supabase UID do not revoke.
+    if (linkedExistingAccount && verified.emailVerified === true) {
+      revokePasswordAndSessionsOnLink(user);
+    }
     user.supabaseUid = verified.supabaseUid;
     if (verified.emailVerified) user.emailVerified = true;
     if (!user.avatarUrl && verified.avatarUrl) user.avatarUrl = verified.avatarUrl;

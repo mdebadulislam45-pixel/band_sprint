@@ -119,6 +119,16 @@ export interface SpeakerDefinition {
 }
 
 export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
+  speaker_bn_f: {
+    id: 'speaker_bn_f', name: 'Nabanita (Bangla explanation)', role: 'Bangladeshi Bengali female coach',
+    accent: 'Bengali (bn-BD)', gender: 'female', edgeVoiceName: 'bn-BD-NabanitaNeural',
+    geminiVoiceName: 'Sulafat', defaultRate: 0.98, defaultPitch: 1.0
+  },
+  speaker_bn_m: {
+    id: 'speaker_bn_m', name: 'Pradeep (Bangla explanation)', role: 'Bangladeshi Bengali male coach',
+    accent: 'Bengali (bn-BD)', gender: 'male', edgeVoiceName: 'bn-BD-PradeepNeural',
+    geminiVoiceName: 'Sadaltager', defaultRate: 0.98, defaultPitch: 1.0
+  },
   // British English (RP)
   speaker_04: {
     id: 'speaker_04',
@@ -549,8 +559,10 @@ export function assignDialogueSpeakerId(label: string, gender: 'male' | 'female'
 
 export function cleanSpeechText(raw: string): string {
   if (!raw) return '';
+  // Bangla script is preserved: the server routes Bangla utterances to
+  // the bn-BD studio voice. Stripping it here silently deleted every
+  // Bangla explanation before synthesis.
   return raw
-    .replace(/[\u0980-\u09FF]+/g, '')
     .replace(/[*_#`~]+/g, ' ')
     .replace(/\[(?:\d+|_+|\.{2,}|\s+)\]/g, ' ')
     .replace(/_{2,}/g, ' ')
@@ -3521,6 +3533,9 @@ class AudioService {
       const effectiveGender = isBarnaby ? BARNABY_VOICE_PROFILE.gender : gender;
       const persona = resolveExaminerVoiceProfile(effectiveGender);
       const speakerAccentLocale = (() => {
+        // Bangla text on the device fallback needs a bn-BD voice/locale,
+        // whatever accent the English persona carries.
+        if (/[\u0980-\u09FF]/.test(text)) return 'bn-BD';
         const meta = IELTS_SPEAKERS[options?.speakerId || this.state.currentSpeakerId || ''];
         const map: Record<string, string> = {
           British: 'en-GB', Australian: 'en-AU', American: 'en-US',
@@ -3791,7 +3806,8 @@ class AudioService {
       } catch {}
     }
     this.stopRoomTone();
-    this.updateState({ isPlaying: false, isPaused: true });
+    // Paused must never read as stuck "Loading…" in the UI.
+    this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
   }
 
   public getCurrentPlaylistIndex(): number {

@@ -93,7 +93,12 @@ export interface BarnabyCoachRequest {
   message: string;
   history?: Array<{ role: 'user' | 'model'; text: string }>;
   context?: Record<string, unknown>;
+  /** Caller cancellation (e.g. drawer closed); combined with the timeout below. */
+  signal?: AbortSignal;
 }
+
+/** A Barnaby reply that takes longer than this is treated as unreachable. */
+export const BARNABY_COMPANION_TIMEOUT_MS = 30_000;
 
 export interface BarnabyCoachResponse {
   reply: string;
@@ -110,35 +115,61 @@ export async function askBarnabyCompanion(
   req: BarnabyCoachRequest
 ): Promise<BarnabyCoachResponse> {
   return withBarnabyThinking(async () => {
-    const response = await fetch('/api/tutor/chat', {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        message: req.message,
-        history: req.history || [],
-        persona: 'lexical_barnaby',
-        mode: GEMINI_AI_MODES.BARNABY_COMPANION,
-        context: req.context || {},
-      }),
-    });
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err?.error || `Barnaby request failed (${response.status})`);
+    // Never hang the drawer on a dead request: abort after ~30s, and
+    // honour caller cancellation (drawer closed) immediately.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, BARNABY_COMPANION_TIMEOUT_MS);
+    const onCallerAbort = () => controller.abort(req.signal?.reason);
+    if (req.signal) {
+      if (req.signal.aborted) onCallerAbort();
+      else req.signal.addEventListener('abort', onCallerAbort, { once: true });
     }
+    try {
+      const response = await fetch('/api/tutor/chat', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        signal: controller.signal,
+        body: JSON.stringify({
+          message: req.message,
+          history: req.history || [],
+          persona: 'lexical_barnaby',
+          mode: GEMINI_AI_MODES.BARNABY_COMPANION,
+          context: req.context || {},
+        }),
+      });
 
-    const data = await response.json();
-    return {
-      reply: enforceBarnabyCompanionConstraints(String(data?.reply || '')),
-      strategyTip: data?.strategyTip
-        ? enforceBarnabyCompanionConstraints(String(data.strategyTip))
-        : undefined,
-      suggestedNextAction: data?.suggestedNextAction,
-      bengaliTip: data?.bengaliTip
-        ? enforceBarnabyCompanionConstraints(String(data.bengaliTip))
-        : undefined,
-      isAiPowered: Boolean(data?.isAiPowered),
-    };
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err?.error || `Barnaby request failed (${response.status})`);
+      }
+
+      const data = await response.json();
+      return {
+        reply: enforceBarnabyCompanionConstraints(String(data?.reply || '')),
+        strategyTip: data?.strategyTip
+          ? enforceBarnabyCompanionConstraints(String(data.strategyTip))
+          : undefined,
+        suggestedNextAction: data?.suggestedNextAction,
+        bengaliTip: data?.bengaliTip
+          ? enforceBarnabyCompanionConstraints(String(data.bengaliTip))
+          : undefined,
+        isAiPowered: Boolean(data?.isAiPowered),
+      };
+    } catch (err) {
+      if (timedOut) {
+        throw new Error(
+          `Barnaby request timed out after ${Math.round(BARNABY_COMPANION_TIMEOUT_MS / 1000)}s`
+        );
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      req.signal?.removeEventListener('abort', onCallerAbort);
+    }
   }, 'barnaby_companion');
 }
 

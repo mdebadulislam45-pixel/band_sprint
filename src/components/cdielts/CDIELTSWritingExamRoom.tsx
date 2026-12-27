@@ -54,6 +54,7 @@ import {
 } from '../../services/adaptivePreferencesStore';
 import {
   clearWritingTaskFromBothStores,
+  isTrustedCdWritingDraft,
   readCDWritingDraftStorage,
   ResolvedWritingDraftResult,
   resolveWritingTaskDraft,
@@ -1088,9 +1089,17 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     survey: loadOnboardingSurvey()?.targetBand
   }).band;
 
-  // Load persisted draft from localStorage ('cdielts_writing_draft' + Practice drafts)
-  const savedDraft = useMemo(() => readCDWritingDraftStorage(), []);
-  const savedLabDrafts = useMemo(() => loadActiveLabDrafts(), []);
+  // Provenance gate: a strict CD room only resumes drafts stamped
+  // cd_exam. Practice/lab drafts and legacy unprovenanced drafts stay
+  // in Practice — they must never seed (or auto-evaluate in) an exam.
+  const savedDraft = useMemo(() => {
+    const raw = readCDWritingDraftStorage();
+    return mode === 'practice' || isTrustedCdWritingDraft(raw) ? raw : null;
+  }, [mode]);
+  const savedLabDrafts = useMemo(
+    () => (mode === 'practice' ? loadActiveLabDrafts() : null),
+    [mode]
+  );
   const allStandardSets = useMemo(
     () => [...ACADEMIC_WRITING_SETS, ...GENERAL_TRAINING_WRITING_SETS],
     []
@@ -1443,6 +1452,12 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
       writeCDWritingDraftStorage({
         ...existingCd,
+        provenance: {
+          mode,
+          source: 'cd_writing_room',
+          setId: currentSet.id,
+          updatedAt: nowMs
+        },
         examFormat,
         selectedSetIdx,
         activeTask,
@@ -1459,7 +1474,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         updatedAt: nowMs
       });
 
-      if (task1Text.trim() || task2Text.trim()) {
+      // Exam text does not leak into the Practice lab store either.
+      if (mode === 'practice' && (task1Text.trim() || task2Text.trim())) {
         saveActiveLabDrafts({
           activeModule: 'writing',
           ...(task1Text.trim()
@@ -1493,7 +1509,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     currentSet,
     timeRemainingSec,
     task1Override,
-    task2Override
+    task2Override,
+    mode
   ]);
 
   // Debounced autosave on keystroke + 5s backup interval for instant refresh recovery
@@ -1548,17 +1565,27 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     if (typeof window === 'undefined' || customPilotSet) return;
     const handleSyncHydrate = () => {
       if (hasCandidateTypedRef.current || task1Text.trim() || task2Text.trim()) return;
+      // Same provenance gate as initial load: cloud/lab drafts never
+      // inject Practice text into a strict CD editor mid-exam.
+      const rawCd = readCDWritingDraftStorage();
+      const trustedCd =
+        mode === 'practice' || isTrustedCdWritingDraft(rawCd) ? rawCd : null;
+      const trustedLab = mode === 'practice' ? loadActiveLabDrafts() : null;
       const t2Res = resolveWritingTaskDraft({
         taskType: 2,
         initialText,
         initialPrompt,
         examSets: allStandardSets,
-        preferExamFormat: examFormat
+        preferExamFormat: examFormat,
+        cdDraftOverride: trustedCd,
+        labDraftsOverride: trustedLab
       });
       const t1Res = resolveWritingTaskDraft({
         taskType: 1,
         examSets: allStandardSets,
-        preferExamFormat: examFormat
+        preferExamFormat: examFormat,
+        cdDraftOverride: trustedCd,
+        labDraftsOverride: trustedLab
       });
       if (!t1Res.draftText.trim() && !t2Res.draftText.trim()) return;
 
@@ -1597,7 +1624,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
       window.removeEventListener('bandsprint_cloud_sync_updated', handleSyncHydrate);
       window.removeEventListener(ACTIVE_LAB_DRAFTS_SAVED_EVENT, handleSyncHydrate);
     };
-  }, [customPilotSet, initialText, initialPrompt, allStandardSets, examFormat, task1Text, task2Text]);
+  }, [customPilotSet, initialText, initialPrompt, allStandardSets, examFormat, task1Text, task2Text, mode]);
 
   // Academic/GT format and paper are locked once this CD Exam Mock
   // attempt starts. Changing them requires exiting and starting a new
@@ -1855,7 +1882,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           wordCount: mapped.wordCount,
           correctCount: 0,
           totalQuestions: 0,
-          submissionType: 'manual'
+          submissionType: 'manual',
+          format: examFormat,
+          setId: currentSet.id,
+          provenance: { mode, source: 'cd_writing_room', setId: currentSet.id }
         });
         soundManager.playSuccess();
         onShowToast(

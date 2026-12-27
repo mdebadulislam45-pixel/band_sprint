@@ -886,6 +886,11 @@ function isHistorySpeakingBlocked(test: ExamHistoryRecord): boolean {
 function isHistoryWritingBlocked(test: ExamHistoryRecord): boolean {
   const ext = test as ExamHistoryRecord & Record<string, unknown>;
   return (
+    test.sampleTextExcluded === true ||
+    // Practice-provenance Writing can inform a practice diagnostic, but
+    // must never satisfy a strict full-mock / partial-LRW Writing band.
+    (test.provenance?.mode === 'practice' &&
+      (test.examType === 'full_mock' || test.examType === 'partial_lrw')) ||
     (typeof ext.writingAssessmentStatus === 'string' &&
       HISTORY_NON_EVALUATED_STATUSES.has(ext.writingAssessmentStatus)) ||
     ext.writingEvaluationSource === 'structural_precheck' ||

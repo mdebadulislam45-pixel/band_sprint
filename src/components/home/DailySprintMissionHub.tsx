@@ -119,15 +119,15 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
     soundManager.playSuccess();
     if (result.allCompletedNow) {
       onShowToast(
-        `All 3 daily tasks completed (+${XP_PER_MISSION * 3 + XP_ALL_MISSIONS_BONUS} XP, +${mission.minutes} min logged).`
+        `All 3 daily tasks completed (+${XP_PER_MISSION * 3 + XP_ALL_MISSIONS_BONUS} XP).`
       );
       dispatchBarnabyEvent('achievement', {
-        message: 'All three daily study tasks are complete. Your goal minutes and weekly XP are updated.'
+        message: 'All three daily study tasks are complete. Your weekly XP is updated.'
       });
     } else {
-      onShowToast(`Task completed (+${XP_PER_MISSION} XP, +${mission.minutes} min logged).`);
+      onShowToast(`Task completed (+${XP_PER_MISSION} XP).`);
       dispatchBarnabyEvent('task_completed', {
-        message: `Task logged (+${mission.minutes} min, +${XP_PER_MISSION} XP). Keep this steady pace.`
+        message: `Task logged (+${XP_PER_MISSION} XP). Keep this steady pace.`
       });
     }
   };

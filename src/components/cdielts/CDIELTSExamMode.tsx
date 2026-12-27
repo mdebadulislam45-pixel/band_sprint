@@ -59,6 +59,7 @@ import {
   SPRINT_18_PART_AUDIO_SECONDS,
   EXAM_SECTION_AUDIO_DURATIONS,
   getExamSectionAudioDurations,
+  CDIELTS_LISTENING_AUDIO_TOTAL_SECONDS,
   CDIELTS_LISTENING_EXACT_TOTAL_SECONDS,
   CDIELTS_LISTENING_INITIAL_CLOCK_SECONDS,
   CDIELTSListeningTimerState,
@@ -216,6 +217,10 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         localStorage.getItem('cdielts_session_data');
       if (saved) {
         const parsed = JSON.parse(saved);
+        // Provenance gate: strict CD restores only cd_exam-stamped
+        // caches; Practice/legacy text is never laundered into an exam.
+        if (isStrictExam && parsed?.mode !== 'cd_exam') return null;
+        if (!isStrictExam && parsed?.mode === 'cd_exam') return null;
         if (
           initialSetId &&
           requestedSetIdx >= 0 &&
@@ -241,7 +246,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       // ignore
     }
     return null;
-  }, [customPilotSet, initialSetId, requestedSetIdx, standaloneSkill, initialSkill]);
+  }, [customPilotSet, initialSetId, requestedSetIdx, standaloneSkill, initialSkill, isStrictExam]);
 
   // Strict CD session restore (sequencing persistence): the persisted
   // full session wins over the legacy autosave cache. Refresh restores
@@ -604,6 +609,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   // 30-Second Background Auto-Save Hook (Preserves questions, essays, timer, and notes against accidental refreshes)
   const { saveNow } = useCDIELTSAutoSave(
     {
+      mode: examMode,
       selectedSetIdx,
       activeSkill,
       userAnswers,
@@ -921,7 +927,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           onLineStart: (_index, line) => {
             if (activePlaybackTokenRef.current === playbackToken) {
               setIsAudioPlaying(true);
-              setCurrentSpokenLine(`${line.speakerName || 'Speaker'}: "${line.text}"`);
+              // Strict CD: never hold the transcript line in state (leak surface).
+              setCurrentSpokenLine(isStrictExam ? 'Audio playing…' : `${line.speakerName || 'Narrator'}: "${line.text}"`);
             }
           },
           onComplete: handleSectionAudioSuccess,
@@ -1913,14 +1920,12 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
     // Sample/model text must never be scored or recorded as the
     // candidate's own work, however it reached the editor.
-    const task1IsSampleText = isSampleOrModelText(task1Essay, [
-      currentSet.task1Model,
-      currentSet.modelEssay
-    ]);
-    const task2IsSampleText = isSampleOrModelText(task2Essay, [
-      currentSet.modelEssay,
-      currentSet.task1Model
-    ]);
+    // Corpus = every set's models, not just the current paper: a
+    // cross-set sample is still sample text.
+    const sampleCorpus = MOCK_EXAM_SETS.flatMap((s) => [s.task1Model, s.modelEssay]);
+    const task1IsSampleText = isSampleOrModelText(task1Essay, sampleCorpus);
+    const task2IsSampleText = isSampleOrModelText(task2Essay, sampleCorpus);
+    const sampleTextExcluded = task1IsSampleText || task2IsSampleText;
     if (task1IsSampleText || task2IsSampleText) {
       onShowToast(
         'Sample/model text was detected in the Writing editor and excluded from scoring — it is not recorded as your work.'
@@ -1942,7 +1947,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       : null;
 
     const wBand =
-      writingEvaluation && writingEvaluation.overallWritingBand > 0
+      !sampleTextExcluded &&
+      writingEvaluation &&
+      writingEvaluation.overallWritingBand > 0
         ? writingEvaluation.overallWritingBand
         : null;
 
@@ -1967,7 +1974,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     const completedSkills = {
       listening: scoredSkills.includes('listening'),
       reading: scoredSkills.includes('reading'),
-      writing: scoredSkills.includes('writing'),
+      // Sample text is not a completed Writing skill.
+      writing: scoredSkills.includes('writing') && !sampleTextExcluded,
       speaking: effectiveSpeakingOutcome === 'completed'
     };
     const examType =
@@ -2017,7 +2025,17 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       listeningBand: lBand,
       writingBand: wBand,
       speakingBand,
-      wordCount: scoresWriting ? task2WordCount + task1WordCount : 0,
+      // Sample words never count toward the candidate's word total.
+      wordCount: scoresWriting
+        ? (task2IsSampleText ? 0 : task2WordCount) +
+          (task1IsSampleText ? 0 : task1WordCount)
+        : 0,
+      sampleTextExcluded,
+      provenance: {
+        mode: examMode,
+        source: 'cd_exam_mode',
+        setId: currentSet?.id
+      },
       submissionType: 'manual',
       correctCount: listeningCorrect + readingCorrect,
       totalQuestions: listeningTotal + readingTotal,
@@ -2440,7 +2458,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       ? {
           title: `Listening — Part ${listeningSection} of 4`,
           need: `For Band ${examSetup.targetBand.toFixed(1)} you need approximately ${correctAnswersNeeded(examSetup.targetBand)} correct out of 40 in Listening.`,
-          time: '30 minutes of audio + 2 minutes to check your answers. The audio plays ONCE — there are no replays.',
+          time: `Single-play audio runs about ${formatTimer(Math.round(CDIELTS_LISTENING_AUDIO_TOTAL_SECONDS))}, plus pre-read and checking buffers (including the 2-minute final check) — the Listening clock is ${formatTimer(CDIELTS_LISTENING_INITIAL_CLOCK_SECONDS)} in total. The audio plays ONCE — there are no replays.`,
           trap: 'Most common trap: spelling. Write exactly what you hear — numbers, dates and names are where marks disappear.',
         }
       : activeSkill === 'reading'

@@ -71,7 +71,7 @@ describe('provider truth: one disclosure, per provider', () => {
     assert.match(arthur.geminiSummary, /Charon.*unique to this persona/); // Reginald moved to Schedar: partners must not sound alike
     assert.equal(
       formatAudioVoiceLabel({ isConfirmed: true, actualVoice: 'gemini:Charon', provider: 'gemini-neural-tts', fallbackStatus: 'primary' }),
-      'Practice audio uses computer voices, not real exam recordings.'
+      'Practice audio uses studio computer voices, not real exam recordings.'
     );
     assert.match(
       formatAudioVoiceLabel({ isConfirmed: true, actualVoice: 'en-GB-RyanNeural', provider: 'edge-neural', fallbackStatus: 'edge-fallback' }),
@@ -105,7 +105,7 @@ describe('non-primary cache: short TTL, never persistent', () => {
   });
 
   it('persistent offline cache is v4 and provider-stamped primary only', async () => {
-    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v4');
+    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v5');
     const mk = (provider?: string) =>
       new Response(new Uint8Array(1024), {
         headers: {

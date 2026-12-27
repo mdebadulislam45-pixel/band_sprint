@@ -1,0 +1,114 @@
+import React, { useEffect } from 'react';
+import { ArrowLeft, FileText, HelpCircle, Lock, LogIn } from 'lucide-react';
+
+/**
+ * Public support page (/support, alias /help): rendered signed-out, no
+ * account needed. Honest contact only — BandSprint has no support
+ * mailbox connected yet (same disclosure as ContactSupportModal), so
+ * this page offers no send form and invents no email address. It points
+ * to the in-app Help & Support page, sign-in, and the legal pages.
+ */
+export const SupportPage: React.FC = () => {
+  useEffect(() => {
+    document.title = 'Help & Support — BandSprint';
+    const setMeta = (selector: string, attr: string, value: string) => {
+      document.querySelector(selector)?.setAttribute(attr, value);
+    };
+    setMeta(
+      'meta[name="description"]',
+      'content',
+      'BandSprint help and support: account, audio and practice help, plus privacy and terms.'
+    );
+    setMeta('meta[name="robots"]', 'content', 'index, follow');
+    setMeta('meta[property="og:title"]', 'content', 'Help & Support — BandSprint');
+    setMeta('meta[property="og:url"]', 'content', 'https://band-sprint.onrender.com/support');
+    setMeta('link[rel="canonical"]', 'href', 'https://band-sprint.onrender.com/support');
+  }, []);
+
+  return (
+    <main className="min-h-dvh bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans px-4 py-8 sm:py-12">
+      <article className="mx-auto w-full min-w-0 max-w-3xl rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1224] shadow-sm p-5 sm:p-10">
+        <a href="/" className="inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">
+          <ArrowLeft className="w-4 h-4" /> BandSprint home
+        </a>
+        <header className="mt-4 flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-teal-50 dark:bg-teal-950 text-[#0F4C45] dark:text-teal-300 flex items-center justify-center shrink-0">
+            <HelpCircle className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-black break-words">Help &amp; Support</h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Everything on BandSprint is free right now — no card, no payment, so no billing
+              reference is ever needed for help.
+            </p>
+          </div>
+        </header>
+
+        <div className="mt-6 space-y-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          <section className="space-y-1">
+            <h2 className="font-bold text-sm text-slate-900 dark:text-white">Contacting us</h2>
+            <p>
+              Honest note: BandSprint does not have a support mailbox connected yet, so there is
+              no email address or message form here that would actually reach the team — we will
+              not pretend otherwise. When a real support channel opens, it will be listed on this
+              page.
+            </p>
+          </section>
+
+          <section className="space-y-1">
+            <h2 className="font-bold text-sm text-slate-900 dark:text-white">Help inside the app</h2>
+            <p>
+              Signed-in students get the full Help &amp; Support page with account, audio/voice
+              and practice guidance. Sign in once and you stay signed in — audio never asks you
+              to log in again.
+            </p>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <a
+                href="/profile/help"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C45] px-4 text-sm font-bold text-white hover:opacity-90"
+              >
+                <HelpCircle className="w-4 h-4" /> Open Help &amp; Support
+              </a>
+              <a
+                href="/login"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-sm font-bold text-[#0F4C45] dark:text-teal-300 hover:underline"
+              >
+                <LogIn className="w-4 h-4" /> Sign in
+              </a>
+            </div>
+          </section>
+
+          <section className="space-y-1">
+            <h2 className="font-bold text-sm text-slate-900 dark:text-white">Common questions</h2>
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">Forgot your password?</strong>{' '}
+                Use “Forgot password” on the sign-in page, or continue with Google if you signed
+                up that way.
+              </li>
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">No voice or wrong accent?</strong>{' '}
+                After signing in, open Profile → Settings for the voice studio and examiner accent
+                choices.
+              </li>
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">Is this the official IELTS test?</strong>{' '}
+                No — BandSprint is original IELTS-style practice with diagnostic band estimates,
+                not affiliated with Cambridge, British Council, or IDP.
+              </li>
+            </ul>
+          </section>
+
+          <nav aria-label="Legal pages" className="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-100 dark:border-slate-800 pt-4">
+            <a href="/terms" className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">
+              <FileText className="w-4 h-4" /> Terms of Service
+            </a>
+            <a href="/privacy" className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">
+              <Lock className="w-4 h-4" /> Privacy Policy
+            </a>
+          </nav>
+        </div>
+      </article>
+    </main>
+  );
+};

@@ -188,7 +188,7 @@ const BOND_LEVELS = [
   { level: 1, minXp: 0, title: 'Diagnostic Starter' },
   { level: 2, minXp: 40, title: 'Pattern Explorer' },
   { level: 3, minXp: 110, title: 'Targeted Strategist' },
-  { level: 4, minXp: 220, title: 'Band Analyst' },
+  { level: 4, minXp: 220, title: 'Sprint Analyst' },
   { level: 5, minXp: 380, title: 'Independent Scholar' }
 ];
 

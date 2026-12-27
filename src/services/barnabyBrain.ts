@@ -296,7 +296,7 @@ export function getBarnabyProgressionSnapshot(): BarnabyProgressionSnapshot {
     roleLabel: 'Diagnostic Guide',
     description:
       'Welcome to BandSprint. Barnaby starts by mapping your honest four-skill baseline before recommending drills.',
-    nextMilestoneHint: 'Finish the 10-minute Diagnostic or your first practice drill to reach Stage 2.',
+    nextMilestoneHint: 'Finish the ~10-minute diagnostic (estimate) or your first practice drill to reach Stage 2.',
     milestones,
   };
 }
@@ -524,7 +524,7 @@ export function buildBarnabyScreenBriefing(input: BarnabyBriefingInput): Barnaby
       focusLabel: 'Library guide',
       headline: `Build Band ${targetStr} foundations`,
       message:
-        'Start with the 10-minute diagnostic to identify your exact weak spot, or sharpen paraphrase accuracy in the Vocabulary Deck.',
+        'Start with the ~10-minute diagnostic (estimate) to identify your exact weak spot, or sharpen paraphrase accuracy in the Vocabulary Deck.',
       ctaLabel: input.currentEstimate === null ? 'Take 10-Min Diagnostic' : `Open ${deck.title}`,
       ctaRoute: input.currentEstimate === null ? '/learn/diagnostic' : deck.route,
     });
@@ -538,7 +538,7 @@ export function buildBarnabyScreenBriefing(input: BarnabyBriefingInput): Barnaby
         situation: 'baseline_needed',
         focusLabel: 'Baseline needed',
         headline: 'No verified band trend yet',
-        message: `Complete the 10-minute diagnostic or a full mock sitting so we can measure your true gap to Band ${targetStr} honestly.`,
+        message: `Complete the ~10-minute diagnostic (estimate) or a full mock sitting so we can measure your true gap to Band ${targetStr} honestly.`,
         ctaLabel: 'Start 10-Min Diagnostic',
         ctaRoute: '/learn/diagnostic',
       });
@@ -630,7 +630,7 @@ export function buildBarnabyScreenBriefing(input: BarnabyBriefingInput): Barnaby
       situation: 'baseline_needed',
       focusLabel: 'Stage 1 · Baseline',
       headline: `I'm Barnaby, your IELTS companion`,
-      message: `Your four-skill band is not assessed yet. Run the 10-minute diagnostic so we can chart your clearest path to Band ${targetStr}${
+      message: `Your four-skill band is not assessed yet. Run the ~10-minute diagnostic (estimate) so we can chart your clearest path to Band ${targetStr}${
         typeof input.daysRemaining === 'number' && input.daysRemaining > 0
           ? ` over the next ${input.daysRemaining} days`
           : ''

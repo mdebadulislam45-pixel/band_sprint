@@ -104,7 +104,7 @@ describe('CD exam routes — Barnaby and duplicate chrome hidden', () => {
     assert.match(app, /\{!hideExamChrome && \(\s+<AppHeader/);
     // Barnaby gate is exam chrome OR any listening route (he covered
     // the listening player/captions/answers in practice too).
-    assert.match(app, /const hideFloatingBarnaby = hideExamChrome \|\| isListeningPath\(currentPath\)/);
+    assert.match(app, /hideFloatingBarnaby =\s*\n?\s*hideExamChrome \|\| isListeningPath\(currentPath\)/);
     assert.match(app, /\{!hideFloatingBarnaby && \(\s+<Suspense fallback=\{null\}>\s+<FloatingBarnaby/);
     assert.doesNotMatch(app, /!currentPath\.endsWith\('\/exam'\)/);
     // FloatingBarnaby internal gate uses the same single source of truth.

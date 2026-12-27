@@ -205,6 +205,9 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   const [socraticMode, setSocraticMode] = useState(false);
   const [input, setInput] = useState('');
   const [isReplying, setIsReplying] = useState(false);
+  // Waiting = no reply text yet (typing indicator); revealing = reply is
+  // streaming in, so the typing indicator must already be gone.
+  const [replyPhase, setReplyPhase] = useState<'idle' | 'waiting' | 'revealing'>('idle');
   const [pose, setPose] = useState<BarnabyPoseState>('studying');
   const [progression, setProgression] = useState<BarnabyProgressionSnapshot>(() =>
     getBarnabyProgressionSnapshot()
@@ -264,6 +267,35 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   const agentMemoryRef = useRef<BarnabySessionMemory>(EMPTY_BARNABY_MEMORY);
   const streamTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // In-flight reply cancellation: closing the drawer aborts the tutor
+  // request, stops the reveal stream and invalidates the generation so a
+  // late response can never append to (or reset) a reopened drawer.
+  const replyAbortRef = useRef<AbortController | null>(null);
+  const replyGenerationRef = useRef(0);
+  const streamResolveRef = useRef<(() => void) | null>(null);
+
+  const emitUserTyping = (typing: boolean) => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(
+      new CustomEvent('bandsprint_barnaby_user_typing', { detail: { typing } })
+    );
+  };
+
+  const cancelReplyStream = () => {
+    replyGenerationRef.current += 1;
+    replyAbortRef.current?.abort();
+    replyAbortRef.current = null;
+    if (streamTimerRef.current) {
+      clearTimeout(streamTimerRef.current);
+      streamTimerRef.current = null;
+    }
+    streamResolveRef.current?.();
+    streamResolveRef.current = null;
+    setIsReplying(false);
+    setReplyPhase('idle');
+    setWarmupEvaluating(false);
+    emitUserTyping(false);
+  };
 
   // Sync activeTab when drawer opens with a requested initialTab
   useEffect(() => {
@@ -396,19 +428,22 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     setIsListeningMic(false);
   };
 
-  // Stop mic & speech cleanly on close or unmount
+  // Stop mic, speech and any in-flight reply cleanly on close or unmount
   useEffect(() => {
     if (!isOpen) {
       stopWarmupMic();
       lipStop();
+      cancelReplyStream();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, lipStop]);
 
   useEffect(() => {
     return () => {
       stopWarmupMic();
-      if (streamTimerRef.current) clearTimeout(streamTimerRef.current);
+      cancelReplyStream();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleToggleMessageAudio = (msgId: string, text: string) => {
@@ -492,7 +527,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, isReplying, warmupTurns]);
+  }, [messages, isReplying, replyPhase, warmupTurns]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -560,13 +595,21 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     };
   };
 
-  /** Progressive reveal so replies feel typed by Barnaby, not dumped. */
+  /**
+   * Progressive reveal so replies feel typed by Barnaby, not dumped.
+   * Entering the reveal ends the waiting phase, so the typing indicator
+   * hides the moment reply text starts streaming. Closing the drawer
+   * settles the promise via streamResolveRef instead of leaving it hung.
+   */
   const revealBarnabyReply = (
     replyId: string,
     fullText: string,
-    extra: Partial<DrawerMessage>
+    extra: Partial<DrawerMessage>,
+    generation: number
   ): Promise<void> =>
     new Promise((resolve) => {
+      setReplyPhase('revealing');
+      streamResolveRef.current = resolve;
       setMessages((prev) => [
         ...prev,
         { id: replyId, role: 'barnaby', text: '', ...extra },
@@ -574,6 +617,10 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
       const chunks = fullText.split(/(\s+)/);
       let shown = 0;
       const step = () => {
+        if (generation !== replyGenerationRef.current) {
+          resolve();
+          return;
+        }
         shown = Math.min(chunks.length, shown + 7);
         const partial = chunks.slice(0, shown).join('');
         setMessages((prev) =>
@@ -583,6 +630,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
           streamTimerRef.current = setTimeout(step, 26);
         } else {
           streamTimerRef.current = null;
+          streamResolveRef.current = null;
           resolve();
         }
       };
@@ -613,7 +661,12 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
     setMessages((prev) => [...prev, userMsg]);
     if (!rawText) setInput('');
+    emitUserTyping(false);
+    const generation = ++replyGenerationRef.current;
+    const abortController = new AbortController();
+    replyAbortRef.current = abortController;
     setIsReplying(true);
+    setReplyPhase('waiting');
     setPose('analyzing');
 
     const resolvedPose: BarnabyPoseState =
@@ -638,6 +691,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
         detected.intent === 'lexical_lookup' ||
         (detected.intent === 'follow_up' && Boolean(agentMemoryRef.current.lastTerm));
       const lexicalEntries = needsLexical ? await loadBarnabyLexicalEntries() : undefined;
+      if (generation !== replyGenerationRef.current) return; // drawer closed mid-send
       const localReply = answerAsBarnaby({
         message: query,
         grounding,
@@ -651,14 +705,12 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
         (localReply.answeredLocally && !options?.forceDirectWalkthrough);
 
       if (useLocal) {
-        // Brief typing beat, then a streamed reveal in Barnaby's voice.
-        await new Promise((resolve) => setTimeout(resolve, 420));
         setPose(localReply.suppressed ? 'studying' : resolvedPose);
         const replyId = `b-${Date.now()}`;
         const replyText = enforceBarnabyCompanionConstraints(localReply.text);
         await revealBarnabyReply(replyId, replyText, {
           actions: localReply.actions,
-        });
+        }, generation);
         if (speakAloudEnabled) {
           setSpokenMessageId(replyId);
           lipSpeak(replyText);
@@ -668,6 +720,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
       try {
         const response = await askBarnabyCompanion({
+          signal: abortController.signal,
           message: options?.forceDirectWalkthrough
             ? `Now provide the complete, direct Band 8.0+ walkthrough for: ${query}`
             : query,
@@ -711,28 +764,34 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
           actions: localReply.actions,
           isSocraticHint: useSocratic,
           originalQuestion: query,
-        });
+        }, generation);
 
         if (speakAloudEnabled) {
           setSpokenMessageId(replyId);
           lipSpeak(replyText);
         }
       } catch {
-        // Live tutor unreachable (offline / signed out): Barnaby still
-        // answers from his local brain instead of a dead-end apology.
+        // Drawer closed while waiting: stay cancelled, no fallback reveal.
+        if (generation !== replyGenerationRef.current) return;
+        // Live tutor unreachable (offline / signed out / timed out): Barnaby
+        // still answers from his local brain instead of a dead-end apology.
         setPose('encouraging');
         const replyId = `b-local-${Date.now()}`;
         const replyText = enforceBarnabyCompanionConstraints(localReply.text);
         await revealBarnabyReply(replyId, replyText, {
           actions: localReply.actions,
-        });
+        }, generation);
         if (speakAloudEnabled) {
           setSpokenMessageId(replyId);
           lipSpeak(replyText);
         }
       }
     } finally {
-      setIsReplying(false);
+      if (generation === replyGenerationRef.current) {
+        replyAbortRef.current = null;
+        setIsReplying(false);
+        setReplyPhase('idle');
+      }
     }
   };
 
@@ -822,8 +881,12 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
 
     const currentPrompt = WARMUP_PROMPTS[warmupStep] || WARMUP_PROMPTS[0];
     let feedbackText = 'Good momentum—aim to add one specific example and a natural discourse marker.';
+    const generation = ++replyGenerationRef.current;
+    const abortController = new AbortController();
+    replyAbortRef.current = abortController;
     try {
       const res = await askBarnabyCompanion({
+        signal: abortController.signal,
         message: `Spoken Warm-Up Question: "${currentPrompt}"\nCandidate Spoken Answer: "${answer}"`,
         context: {
           module: 'speaking',
@@ -841,6 +904,8 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     } catch {
       // Keep calm built-in fallback feedback
     }
+    if (generation !== replyGenerationRef.current) return; // drawer closed mid-warm-up
+    replyAbortRef.current = null;
 
     const nextTurns = [
       ...warmupTurns,
@@ -1154,7 +1219,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                 </div>
               ))}
 
-              {isReplying && (
+              {isReplying && replyPhase === 'waiting' && (
                 <div className="flex items-center gap-2 text-xs text-[#566664] dark:text-slate-400">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#134E41] dark:text-[#FBBF24]" />
                   <span>Barnaby is typing...</span>

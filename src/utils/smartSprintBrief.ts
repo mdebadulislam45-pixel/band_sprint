@@ -128,7 +128,7 @@ export function computeSmartSprintBrief(
   // Compute today's smart readiness percentage (Pomodoro + Targets + Clear SR Queue)
   const quotaTargetCount = sprintState.quotaTier === 'standard' ? 86 : 44;
   const doneCount =
-    sprintState.masteredVocabIds.length +
+    (sprintState.masteredTodayIds ?? []).length +
     sprintState.masteredIdiomIds.length +
     sprintState.masteredPhraseIds.length +
     sprintState.masteredSpellingIds.length +

@@ -990,8 +990,33 @@ const COLLOCATION_AS_CARDS: VocabCard[] = EXPANSION_COLLOCATIONS.map((c) => ({
   mastered: false
 }));
 
+/**
+ * Dedupe key for lexical terms, shared by the vocab deck, Idiom Lab and
+ * Useful Phrases so all three collapse the same duplicates. Beyond
+ * case/punctuation it strips ONE leading article/infinitive marker
+ * ("A change of heart" = "Change of heart", "To strike a balance" =
+ * "Strike a balance"; "to the point" keeps its "the" so it never merges
+ * with "point") and a plural/3rd-person -s on each word ("Costs an arm
+ * and a leg" = "Cost an arm and a leg", "automated systems" =
+ * "automated system"). -ss/-us/-is/-ics endings and non-plural -s words
+ * (news, means, robotics…) are not plurals and stay intact.
+ */
+const NON_PLURAL_S_WORDS = new Set(['news', 'means', 'goods', 'clothes', 'series', 'species', 'thanks']);
 export const normalizeVocabTerm = (t: string) =>
-  t.toLowerCase().replace(/\s*\([^)]*\)\s*$/, '').replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
+  t
+    .toLowerCase()
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/[^a-z0-9 ]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^(?:a|the|to) (?=\S)/, '')
+    .split(' ')
+    .map((w) =>
+      w.length > 3 && w.endsWith('s') && !/(?:ss|us|is|ics)$/.test(w) && !NON_PLURAL_S_WORDS.has(w)
+        ? w.slice(0, -1)
+        : w
+    )
+    .join(' ');
 
 export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
   const map = new Map<string, VocabCard>();

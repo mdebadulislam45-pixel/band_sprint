@@ -71,7 +71,7 @@ describe('Track A pages — Barnaby rig lazy, not on exam routes', () => {
   it('App does not mount FloatingBarnaby on exam routes', () => {
     const app = read('src/App.tsx');
     // Exam chrome OR any listening route: Barnaby is not mounted at all.
-    assert.match(app, /const hideFloatingBarnaby = hideExamChrome \|\| isListeningPath\(currentPath\)/);
+    assert.match(app, /hideFloatingBarnaby =\s*\n?\s*hideExamChrome \|\| isListeningPath\(currentPath\)/);
     assert.match(app, /\{!hideFloatingBarnaby && \(\s+<Suspense fallback=\{null\}>\s+<FloatingBarnaby/);
   });
 });

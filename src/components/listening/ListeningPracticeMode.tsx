@@ -57,6 +57,7 @@ import { listeningAudioUrl } from '../../services/listeningAudioClient';
 import {
   captionIndexAtProgress,
   captionSpeakerDisplay,
+  captionSpeakerLabel,
   DEFAULT_LISTENING_SPEED,
   formatSpeedLabel,
   isTransientVoiceLabel,
@@ -1161,7 +1162,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">
-                            {line.speaker || line.speakerName || 'Speaker'}
+                            {captionSpeakerLabel(line)}
                           </span>
                           <button
                             type="button"

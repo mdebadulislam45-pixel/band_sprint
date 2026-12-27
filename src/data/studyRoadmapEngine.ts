@@ -31,7 +31,7 @@ const DAILY_THEMES: Array<{
     strategyBn: 'অডিও শুরুর আগেই প্রশ্নের সংখ্যা, তারিখ বা noun সংকেতগুলো দাগিয়ে নিন।',
     tasks: [
       { label: '5-Min Weak-Spot Warm-Up', durationMin: 5, route: '/learn/daily-sprint', skillTag: 'Review' },
-      { label: '60s Section 1 Speed Sprint + Sound-Alikes', durationMin: 15, route: '/learn/daily-sprint', skillTag: 'Listening' },
+      { label: 'Section 1 Speed Sprints (60s each) + Sound-Alikes', durationMin: 15, route: '/learn/daily-sprint', skillTag: 'Listening' },
       { label: 'Transcript Trap Review (Self-Corrections)', durationMin: 15, route: '/practice/mock-tests', skillTag: 'Listening' },
     ],
   },
@@ -69,7 +69,7 @@ const DAILY_THEMES: Array<{
     strategyEn: 'Never skip post-test review: every wrong answer logged prevents losing the same band twice.',
     strategyBn: 'মক টেস্টের পর ভুল বিশ্লেষণ কখনো বাদ দেবেন না—একই ভুল দ্বিতীয়বার আর হবে না।',
     tasks: [
-      { label: 'Complete 1 Full Mock or BandSprint practice set', durationMin: 60, route: '/practice/mock-tests', skillTag: 'Mock' },
+      { label: 'Complete 1 single-skill practice set (a full 4-skill mock takes ~2h45 — split it)', durationMin: 60, route: '/practice/mock-tests', skillTag: 'Mock' },
       { label: 'Log Weak Questions to Mistake Vault', durationMin: 15, route: '/progress/saved', skillTag: 'Review' },
     ],
   },

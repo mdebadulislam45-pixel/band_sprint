@@ -145,7 +145,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       icon: Sparkles,
       action: () => { onNavigate('/learn/coaches'); onClose(); },
       category: 'Learn',
-      badge: 'Free'
+      badge: 'Free',
+      keywords: 'partner voice speaking partner accent trainer',
+      path: '/learn/coaches'
     },
     {
       id: 'cmd_community',
@@ -157,12 +159,24 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       badge: 'Free'
     },
     {
+      id: 'cmd_voice_studio',
+      title: 'Voice Studio & Accent Settings',
+      sub: 'Examiner accent, studio voices, Barnaby voice — in Profile settings',
+      icon: Mic,
+      action: () => { onNavigate('/profile/settings'); onClose(); },
+      category: 'Profile',
+      keywords: 'voice studio accent settings partner voice profile examiner',
+      path: '/profile/settings'
+    },
+    {
       id: 'cmd_notifications',
       title: 'Barnaby Reminders & Mobile Number',
       sub: 'Notification categories, quiet hours, push opt-in, optional BD mobile',
       icon: Sliders,
       action: () => { onNavigate('/profile/settings'); onClose(); },
-      category: 'Preferences'
+      category: 'Preferences',
+      keywords: 'settings notifications reminders voice accent studio',
+      path: '/profile/settings'
     },
     {
       id: 'cmd_reading',
@@ -184,7 +198,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         onNavigate('speaking');
         onClose();
       },
-      category: 'Practice Arena'
+      category: 'Practice Arena',
+      keywords: 'voice partner speaking accent cue cards',
+      path: '/practice/speaking'
     },
     {
       id: 'cmd_writing',
@@ -218,7 +234,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         onNavigate('shadowing');
         onClose();
       },
-      category: 'English Fluency'
+      category: 'English Fluency',
+      keywords: 'voice studio accent pronunciation shadowing',
+      path: '/learn/shadowing'
     },
     {
       id: 'cmd_modelanswers',
@@ -259,18 +277,28 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     icon: BookOpen,
     action: () => { onNavigate(r.path); onClose(); },
     category: r.hub.charAt(0).toUpperCase() + r.hub.slice(1),
-    badge: undefined as string | undefined
+    badge: undefined as string | undefined,
+    keywords: r.keywords || '',
+    path: r.path
   }));
   const allCommands = [...quickCommands, ...routeCommands];
 
-  // Filter commands
-  const filteredCommands = (q ? allCommands : quickCommands).filter(
-    (c) =>
-      !q ||
-      c.title.toLowerCase().includes(q) ||
-      c.sub.toLowerCase().includes(q) ||
-      c.category.toLowerCase().includes(q)
-  );
+  // Filter commands: title/sub/category plus keywords and route path,
+  // so 'voice' finds the voice studio/profile settings and 'partner'
+  // finds speaking partners even though neither word is in every title.
+  // Multi-word queries match token by token ('voice studio').
+  const queryTokens = q.split(/\s+/).filter(Boolean);
+  const filteredCommands = (q ? allCommands : quickCommands).filter((c) => {
+    if (!q) return true;
+    const haystack = [
+      c.title,
+      c.sub,
+      c.category,
+      'keywords' in c ? c.keywords || '' : '',
+      'path' in c ? c.path || '' : ''
+    ].join(' ').toLowerCase();
+    return queryTokens.every((token) => haystack.includes(token));
+  });
 
   // Search lexical database (loaded lazily on query)
   const matchedVocab = q

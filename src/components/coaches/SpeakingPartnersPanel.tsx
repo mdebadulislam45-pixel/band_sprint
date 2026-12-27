@@ -167,8 +167,8 @@ export const PartnerSelectionPage: React.FC<{
       <div>
         <h2 id="partners-h" className="text-lg font-extrabold text-slate-900 dark:text-white">Choose your speaking partner</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Real conversation partners — each with their own personality, voice and teaching style.
-          Hear the voice first, then tap Call: the call opens on its own page with just you and your partner.
+          AI speaking partners (not real people) — each with their own personality, AI voice and teaching style.
+          Hear the voice first, then tap Call: the call opens on its own page with just you and your AI partner.
           Practice only: CD Exam Mock stays strict with no correction during the exam.
         </p>
       </div>

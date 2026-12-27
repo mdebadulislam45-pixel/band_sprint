@@ -86,18 +86,42 @@ function toSession(data: any): SupabaseSession {
   };
 }
 
-export async function supabaseSignUp(email: string, password: string, name?: string): Promise<{ session: SupabaseSession | null; needsEmailConfirm: boolean }> {
-  const data = await authFetch('/signup', {
+export async function supabaseSignUp(
+  email: string,
+  password: string,
+  name?: string,
+  termsAcceptedAt?: string
+): Promise<{ session: SupabaseSession | null; needsEmailConfirm: boolean; alreadyRegistered?: boolean }> {
+  const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/?emailConfirmed=1` : undefined;
+  const data = await authFetch(`/signup${redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : ''}`, {
     method: 'POST',
-    body: JSON.stringify({ email, password, data: name ? { name } : undefined })
+    body: JSON.stringify({
+      email,
+      password,
+      data: { ...(name ? { name } : {}), ...(termsAcceptedAt ? { terms_accepted_at: termsAcceptedAt, terms_version: '2026-12-27' } : {}) }
+    })
   });
   if (data.access_token) {
     const session = toSession(data);
     storeSession(session);
     return { session, needsEmailConfirm: false };
   }
+  // Supabase anti-enumeration: an already-registered email returns a user
+  // with EMPTY identities and sends no email. That is not confirm-pending.
+  const identities = data?.identities ?? data?.user?.identities;
+  if (Array.isArray(identities) && identities.length === 0) {
+    return { session: null, needsEmailConfirm: false, alreadyRegistered: true };
+  }
   // Email confirmation enabled: account created, no session until confirmed.
   return { session: null, needsEmailConfirm: true };
+}
+
+export async function supabaseResendConfirmation(email: string): Promise<void> {
+  const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/?emailConfirmed=1` : undefined;
+  await authFetch('/resend', {
+    method: 'POST',
+    body: JSON.stringify({ type: 'signup', email, ...(redirectTo ? { redirect_to: redirectTo } : {}) })
+  });
 }
 
 export async function supabaseSignIn(email: string, password: string): Promise<SupabaseSession> {
@@ -150,6 +174,18 @@ export function captureSupabaseRecoveryTokens(): { accessToken: string; refreshT
   const refreshToken = params.get('refresh_token') || '';
   if (!accessToken) return null;
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  // Only a recovery link opens the set-new-password flow. A signup-confirm
+  // return (type=signup) is a normal signed-in session: store it so the
+  // bridge can mint the server session, never treat it as a reset.
+  if (params.get('type') !== 'recovery') {
+    storeSession({
+      accessToken,
+      refreshToken,
+      expiresAt: Date.now() + Number(params.get('expires_in') || 3600) * 1000,
+      user: { id: '', emailVerified: true }
+    });
+    return null;
+  }
   return { accessToken, refreshToken };
 }
 

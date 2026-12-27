@@ -12,7 +12,7 @@ describe('Phase C4 / Prompt 11 — Listening voice honesty + audio caching', () 
   it('label describes the actual voice state in plain language', () => {
     assert.equal(
       formatAudioVoiceLabel(null),
-      'Practice audio uses computer voices, not real exam recordings.'
+      'Practice audio uses studio computer voices, not real exam recordings.'
     );
     assert.equal(
       formatAudioVoiceLabel({
@@ -29,7 +29,7 @@ describe('Phase C4 / Prompt 11 — Listening voice honesty + audio caching', () 
         actualVoice: 'browser-speech-synthesis',
         provider: 'browser-speech-synthesis',
       }),
-      'Practice audio uses computer voices (browser voice), not real exam recordings.'
+      'Practice audio uses studio computer voices (browser voice), not real exam recordings.'
     );
     // No raw voice IDs ever reach the label.
     const label = formatAudioVoiceLabel({

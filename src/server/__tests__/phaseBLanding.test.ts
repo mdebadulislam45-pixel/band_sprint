@@ -41,7 +41,7 @@ describe('Phase B4 — landing one primary CTA, honest diagnostic claim', () => 
     const landing = read('src/components/landing/PreLoginLanding.tsx');
     assert.match(
       landing,
-      /Create a free account, then take a real 10-minute diagnostic/
+      /Create a free account, then take a real diagnostic \(about 10 minutes — an estimate; it is untimed\)/
     );
     // Phase F: everything free for now — no tier sales on the landing.
     assert.match(landing, /Everything is free right now/);

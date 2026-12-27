@@ -39,7 +39,7 @@ export type { DiagnosticResult, DiagnosticSkill } from '../../services/diagnosti
 export { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 
 /**
- * BandSprint Diagnostic Test — a real 10-minute skills test, not a questionnaire.
+ * BandSprint Diagnostic Test — a real four-skill mini-test (about 10 minutes for most people; that is an estimate — it is untimed), not a questionnaire.
  * Listening (audio via device speech, British voice when available), Reading,
  * Writing (Task 2, locally scored with a transparent rubric estimate) and
  * Speaking (cue-card recording + self-rating). All original BandSprint content.
@@ -443,7 +443,7 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
         <div className="flex items-center gap-2 text-xs font-semibold text-[#F4A62A]"><Target className="w-4 h-4" /> BandSprint Diagnostic · short 4-skill check</div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-2">Find your starting band</h1>
         <p className="text-sm text-[#EEF3F1]/90 mt-2 leading-relaxed">
-          A real mini-test in all four skills. Answer honestly — your result builds your personal study plan.
+          A real mini-test in all four skills — about 10 minutes for most people (an estimate; it is untimed, so take the time you need). Answer honestly — your result builds your personal study plan.
           Scores are diagnostic estimates, not official IELTS results.
         </p>
         <div className="flex items-center gap-4 mt-4 text-xs text-[#EEF3F1]/80">

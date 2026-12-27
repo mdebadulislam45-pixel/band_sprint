@@ -22,6 +22,7 @@ import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from 
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 import { plural } from '../../utils/studentNumbers';
 import { consumeGlobalSearchTerm } from '../../utils/globalSearchHandoff';
+import { normalizeVocabTerm } from '../VocabDeck';
 
 interface UsefulPhrasesPageProps {
   onBack: () => void;
@@ -78,8 +79,8 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
 
     // 1. From RICH_PHRASES_DATABASE
     for (const p of RICH_PHRASES_DATABASE) {
-      if (!seen.has(p.phrase.toLowerCase())) {
-        seen.add(p.phrase.toLowerCase());
+      if (!seen.has(normalizeVocabTerm(p.phrase))) {
+        seen.add(normalizeVocabTerm(p.phrase));
         list.push({
           id: p.id,
           phrase: p.phrase,
@@ -98,8 +99,8 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
 
     // 2. From BAND_7_9_PHRASES_AND_IDIOMS (type phrase)
     for (const item of BAND_7_9_PHRASES_AND_IDIOMS) {
-      if (item.category === 'phrase' && !seen.has(item.word.toLowerCase())) {
-        seen.add(item.word.toLowerCase());
+      if (item.category === 'phrase' && !seen.has(normalizeVocabTerm(item.word))) {
+        seen.add(normalizeVocabTerm(item.word));
         let cat = 'Speaking';
         const w = item.word.toLowerCase();
         if (w.includes('opinion') || w.includes('perspective') || w.includes('concerned')) cat = 'Opinion';
@@ -127,8 +128,8 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
 
     // 3. Lexical expansion phrases (2026-12-24)
     for (const item of EXPANSION_PHRASES) {
-      if (!seen.has(item.word.toLowerCase())) {
-        seen.add(item.word.toLowerCase());
+      if (!seen.has(normalizeVocabTerm(item.word))) {
+        seen.add(normalizeVocabTerm(item.word));
         const w = item.word.toLowerCase();
         let cat = 'Speaking';
         if (w.includes('opinion') || w.includes('view') || w.includes('standpoint') || w.includes('perspective')) cat = 'Opinion';

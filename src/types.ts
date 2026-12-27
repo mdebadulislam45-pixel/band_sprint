@@ -154,6 +154,15 @@ export interface ExamHistoryRecord {
   format?: 'Academic' | 'General Training';
   /** Test paper (mock set) this attempt used; absent on older records. */
   setId?: string;
+  /** Where this attempt was produced. Absent = legacy/unprovenanced;
+   *  practice attempts must never aggregate as strict CD results. */
+  provenance?: {
+    mode: 'cd_exam' | 'practice';
+    source: string;
+    setId?: string;
+  };
+  /** Sample/model text was detected and excluded from scoring. */
+  sampleTextExcluded?: boolean;
   /** Actual measured elapsed seconds, when the flow timed the attempt. */
   elapsedSeconds?: number;
 }

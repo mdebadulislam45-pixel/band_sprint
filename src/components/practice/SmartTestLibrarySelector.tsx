@@ -540,17 +540,11 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
             <div className="text-xs font-mono text-[#566664] dark:text-slate-300">
               <strong className="text-[#0E1F1E] dark:text-white">BandSprint Practice Sets {focusedVolume.vol} (original practice, not Cambridge)</strong>
               {' · '}
-              {focusedVolume.year}
-              {' · '}
-              {focusedVolume.tier === 'contemporary'
-                ? 'Band 6.5–9.0 Contemporary'
-                : focusedVolume.tier === 'standard'
-                ? 'Band 6.0–8.5 Standard'
-                : 'Band 5.5–8.0 Foundation'}
+              {'Rotation set — same original question bank, reshuffled (not a yearly edition)'}
             </div>
             <div className="text-[11px] text-[#566664] dark:text-slate-400 inline-flex items-center gap-1 font-mono">
               <Clock className="w-3 h-3" />
-              <span>{skill === 'listening' ? '30m Timed' : '60m Timed'} · {fullLengthMode ? 'Full 40 Qs' : '12-Q Sprint'}</span>
+              <span>{skill === 'listening' ? '~31m Timed' : '60m Timed'} · {fullLengthMode ? (skill === 'reading' && selectedEdition === 'General Training' ? 'Full set (24 Qs — GT bank size)' : 'Full 40 Qs') : '12-Q Sprint'}</span>
             </div>
           </div>
 

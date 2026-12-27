@@ -20,7 +20,10 @@ import {
 } from 'lucide-react';
 import { IELTS_GRAMMAR_DATA, GRAMMAR_CATEGORIES, GrammarRule } from '../../data/grammarData';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
-import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
+import {
+  remapOptionRefsInExplanation,
+  shuffleOptionsWithKeys
+} from '../../utils/optionShuffle';
 import { soundManager } from '../../utils/audioEffects';
 import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
 
@@ -405,7 +408,9 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
                                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                             }`}
                           >
-                            <span>{opt}</span>
+                            <span>
+                              <strong>{shuffled.displayLetter})</strong> {opt}
+                            </span>
                             {isCorrect && (
                               <Check className="w-4 h-4 text-emerald-700 shrink-0 ml-2" />
                             )}
@@ -420,7 +425,10 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
                     {hasAnswered && (
                       <div className="p-3 bg-white rounded-xl border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
                         <strong className="text-slate-900">Explanation: </strong>
-                        {rule.practiceQuestion.explanation}
+                        {remapOptionRefsInExplanation(
+                          rule.practiceQuestion.explanation,
+                          shuffleOptionsWithKeys(rule.practiceQuestion.options, rule.id)
+                        )}
                       </div>
                     )}
                   </div>

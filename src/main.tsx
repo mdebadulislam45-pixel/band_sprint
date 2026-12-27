@@ -79,8 +79,14 @@ if (typeof window !== 'undefined') {
 
 // Public legal pages render before App/auth: /privacy and /terms must
 // open with no login, session restore, or landing-page gate.
+// Case/encoding/slash variants (/PRIVACY, //terms, /%70rivacy) are the
+// same public page, not a 404: normalize like the router does.
 const legalPath = typeof window !== 'undefined'
-  ? window.location.pathname.replace(/\/+$/, '')
+  ? (() => {
+      let raw = window.location.pathname;
+      try { raw = decodeURIComponent(raw); } catch { /* keep raw */ }
+      return raw.toLowerCase().replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+    })()
   : '';
 const legalTab = legalPath === '/privacy' ? 'privacy' : legalPath === '/terms' ? 'terms' : null;
 

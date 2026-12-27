@@ -23,6 +23,7 @@ import { VocabVisualBanner } from '../vocab/VocabVisualCue';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from '../vocab/LexicalTopicPackGrid';
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 import { consumeGlobalSearchTerm } from '../../utils/globalSearchHandoff';
+import { normalizeVocabTerm } from '../VocabDeck';
 
 interface IdiomLabPageProps {
   onBack: () => void;
@@ -47,8 +48,8 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
 
     // 1. From RICH_IDIOMS_DATABASE
     for (const item of RICH_IDIOMS_DATABASE) {
-      if (!seen.has(item.idiom.toLowerCase())) {
-        seen.add(item.idiom.toLowerCase());
+      if (!seen.has(normalizeVocabTerm(item.idiom))) {
+        seen.add(normalizeVocabTerm(item.idiom));
         list.push({
           id: item.id,
           idiom: item.idiom,
@@ -64,8 +65,8 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
 
     // 2. From BAND_7_9_PHRASES_AND_IDIOMS (type idiom)
     for (const item of BAND_7_9_PHRASES_AND_IDIOMS) {
-      if (item.category === 'idiom' && !seen.has(item.word.toLowerCase())) {
-        seen.add(item.word.toLowerCase());
+      if (item.category === 'idiom' && !seen.has(normalizeVocabTerm(item.word))) {
+        seen.add(normalizeVocabTerm(item.word));
         list.push({
           id: item.id,
           idiom: item.word,
@@ -81,8 +82,8 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
 
     // 3. From B2_IDIOMS_AND_WORDS (B2 idioms — the B2 ladder below C1/C2)
     for (const item of B2_IDIOMS_AND_WORDS) {
-      if (item.type === 'Idiom' && !seen.has(item.phrase.toLowerCase())) {
-        seen.add(item.phrase.toLowerCase());
+      if (item.type === 'Idiom' && !seen.has(normalizeVocabTerm(item.phrase))) {
+        seen.add(normalizeVocabTerm(item.phrase));
         list.push({
           id: `b2_${item.id}`,
           idiom: item.phrase,
@@ -97,8 +98,8 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
 
     // 4. From C1_IDIOMS_AND_PHRASES (C1/C2 idioms — were never shown here before)
     for (const item of C1_IDIOMS_AND_PHRASES) {
-      if (item.type === 'Idiom' && !seen.has(item.phrase.toLowerCase())) {
-        seen.add(item.phrase.toLowerCase());
+      if (item.type === 'Idiom' && !seen.has(normalizeVocabTerm(item.phrase))) {
+        seen.add(normalizeVocabTerm(item.phrase));
         const level = item.cefrLevel || (item.category === 'C2 Band-9 Mastery' ? 'C2' : 'C1');
         list.push({
           id: `c1c2_${item.id}`,
@@ -114,8 +115,8 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
 
     // 5. Lexical expansion idioms (2026-12-24)
     for (const item of EXPANSION_IDIOMS) {
-      if (!seen.has(item.word.toLowerCase())) {
-        seen.add(item.word.toLowerCase());
+      if (!seen.has(normalizeVocabTerm(item.word))) {
+        seen.add(normalizeVocabTerm(item.word));
         list.push({
           id: item.id,
           idiom: item.word,

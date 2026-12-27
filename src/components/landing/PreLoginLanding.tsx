@@ -63,12 +63,12 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
 
   // Interactive 4-Skill Sandbox state
   const [activePreviewTab, setActivePreviewTab] = useState<PreviewTabId>('writing');
-  const [selectedListeningAnswer, setSelectedListeningAnswer] = useState<string>('10:15 AM');
+  const [selectedListeningAnswer, setSelectedListeningAnswer] = useState<string | null>(null);
   const [isPlayingSampleAudio, setIsPlayingSampleAudio] = useState(false);
-  const [selectedReadingAnswer, setSelectedReadingAnswer] = useState<'TRUE' | 'FALSE' | 'NOT GIVEN'>('FALSE');
-  const [showReadingEvidence, setShowReadingEvidence] = useState(true);
-  const [writingDraftMode, setWritingDraftMode] = useState<'band6' | 'band8' | 'custom'>('band8');
-  const [customParagraph, setCustomParagraph] = useState<string>(SAMPLE_BAND8_DRAFT);
+  const [selectedReadingAnswer, setSelectedReadingAnswer] = useState<'TRUE' | 'FALSE' | 'NOT GIVEN' | null>(null);
+  const [showReadingEvidence, setShowReadingEvidence] = useState(false);
+  const [writingDraftMode, setWritingDraftMode] = useState<'band6' | 'band8' | 'custom'>('band6');
+  const [customParagraph, setCustomParagraph] = useState<string>('');
   const [selectedSpeakingPartIndex, setSelectedSpeakingPartIndex] = useState<number>(0);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
@@ -295,7 +295,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               </h1>
 
               <p className="text-[#566664] text-base sm:text-lg leading-relaxed max-w-xl">
-                Create a free account, then take a real 10-minute diagnostic across Listening, Reading, Writing, and Speaking. Get a study plan built around your weakest skill, then practise daily with rubric feedback and বাংলা trap explanations.
+                Create a free account, then take a real diagnostic (about 10 minutes — an estimate; it is untimed) across Listening, Reading, Writing, and Speaking. Get a study plan built around your weakest skill, then practise daily with rubric feedback and বাংলা trap explanations.
               </p>
 
               {/* Primary & Secondary CTAs */}
@@ -332,7 +332,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               <div className="space-y-2 pt-1">
                 <p className="text-sm text-[#0E1F1E]">
                   <span className="font-semibold text-[#0F4C45]">Everything is free right now — no card needed:</span>{' '}
-                  full mock tests, the 10-minute diagnostic, and AI Speaking and Writing evaluations are all unlocked for every account.
+                  full mock tests, the ~10-minute diagnostic (estimate), and AI Speaking and Writing evaluations are all unlocked for every account.
                 </p>
               </div>
 
@@ -560,7 +560,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               {[
                 {
                   step: '01.',
-                  title: 'Take the 10-minute diagnostic',
+                  title: 'Take the diagnostic (~10 min, estimate)',
                   description:
                     'A real mini-test across Listening, Reading, Writing, and Speaking — not a personality quiz. Pinpoint your baseline band and weakest skill immediately.',
                 },
@@ -761,7 +761,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               </div>
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5 text-sm text-[#EEF3F1]">
                 {[
-                  '10-minute 4-skill diagnostic & personal study plan',
+                  '~10-minute (estimated) 4-skill diagnostic & personal study plan',
                   'Full original mock tests (Listening, Reading, Writing, Speaking)',
                   'Full Learn library (Vocabulary, Grammar, Idioms, বাংলা Guide)',
                   'AI Speaking evaluations with the British voice examiner',

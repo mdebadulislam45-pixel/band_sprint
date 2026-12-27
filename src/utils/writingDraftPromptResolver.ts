@@ -60,7 +60,17 @@ export interface ResolvedWritingDraftResult {
   note?: string;
 }
 
+export interface WritingDraftProvenance {
+  mode: 'cd_exam' | 'practice';
+  source: string;
+  setId?: string;
+  updatedAt: number;
+}
+
 export interface CDWritingDraftPayload {
+  /** Origin of the draft text. Absent = legacy/unprovenanced: a strict
+   *  CD room must not trust it as exam work. */
+  provenance?: WritingDraftProvenance;
   examFormat?: 'Academic' | 'General Training';
   selectedSetIdx?: number;
   activeTask?: 1 | 2;
@@ -635,6 +645,14 @@ export function readCDWritingDraftStorage(): CDWritingDraftPayload | null {
   }
 }
 
+/** A CD draft is trusted as exam work only when stamped cd_exam.
+ *  Legacy/unprovenanced and Practice-stamped drafts are not. */
+export function isTrustedCdWritingDraft(
+  draft: CDWritingDraftPayload | null | undefined
+): draft is CDWritingDraftPayload {
+  return Boolean(draft && draft.provenance?.mode === 'cd_exam');
+}
+
 export function writeCDWritingDraftStorage(payload: CDWritingDraftPayload): void {
   if (typeof localStorage === 'undefined') return;
   try {
@@ -966,32 +984,45 @@ export function syncWritingTaskToBothStores(params: {
   selectedSetIdx?: number;
   activeTask?: 1 | 2;
   timeRemainingSec?: number;
+  /** Origin of this draft. Default 'practice': Practice text is written
+   *  to the lab store ONLY and must never seed a strict CD exam. Only a
+   *  genuine CD-exam caller may write the CD draft store. */
+  provenanceMode?: 'cd_exam' | 'practice';
+  provenanceSource?: string;
 }): void {
   const now = Date.now();
-  const existingCd = readCDWritingDraftStorage() || {};
+  const provenanceMode = params.provenanceMode ?? 'practice';
 
-  const nextCd: CDWritingDraftPayload = {
-    ...existingCd,
-    examFormat: params.examFormat ?? existingCd.examFormat ?? 'Academic',
-    selectedSetIdx: params.selectedSetIdx ?? existingCd.selectedSetIdx ?? 0,
-    activeTask: params.activeTask ?? existingCd.activeTask ?? params.taskType,
-    timeRemainingSec: params.timeRemainingSec ?? existingCd.timeRemainingSec ?? 3600,
-    updatedAt: now
-  };
+  if (provenanceMode === 'cd_exam') {
+    const existingCd = readCDWritingDraftStorage() || {};
+    const nextCd: CDWritingDraftPayload = {
+      ...existingCd,
+      provenance: {
+        mode: 'cd_exam',
+        source: params.provenanceSource || 'cd_writing_room',
+        updatedAt: now
+      },
+      examFormat: params.examFormat ?? existingCd.examFormat ?? 'Academic',
+      selectedSetIdx: params.selectedSetIdx ?? existingCd.selectedSetIdx ?? 0,
+      activeTask: params.activeTask ?? existingCd.activeTask ?? params.taskType,
+      timeRemainingSec: params.timeRemainingSec ?? existingCd.timeRemainingSec ?? 3600,
+      updatedAt: now
+    };
 
-  if (params.taskType === 2) {
-    nextCd.task2Text = params.draftText;
-    nextCd.task2Prompt = params.promptText;
-    nextCd.task2PromptId = params.promptId || existingCd.task2PromptId || '';
-    nextCd.task2PromptVerified = Boolean(params.promptVerified);
-  } else {
-    nextCd.task1Text = params.draftText;
-    nextCd.task1Prompt = params.promptText;
-    nextCd.task1PromptId = params.promptId || existingCd.task1PromptId || '';
-    nextCd.task1PromptVerified = Boolean(params.promptVerified);
+    if (params.taskType === 2) {
+      nextCd.task2Text = params.draftText;
+      nextCd.task2Prompt = params.promptText;
+      nextCd.task2PromptId = params.promptId || existingCd.task2PromptId || '';
+      nextCd.task2PromptVerified = Boolean(params.promptVerified);
+    } else {
+      nextCd.task1Text = params.draftText;
+      nextCd.task1Prompt = params.promptText;
+      nextCd.task1PromptId = params.promptId || existingCd.task1PromptId || '';
+      nextCd.task1PromptVerified = Boolean(params.promptVerified);
+    }
+
+    writeCDWritingDraftStorage(nextCd);
   }
-
-  writeCDWritingDraftStorage(nextCd);
 
   const labUpdate: Partial<ActiveLabDraftsState> = {
     activeModule: 'writing',

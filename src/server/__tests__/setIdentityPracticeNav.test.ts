@@ -104,7 +104,7 @@ test('floating Barnaby is hidden on listening routes and the library listening r
   assert.equal(isListeningPath('/practice/mock-tests'), false);
   assert.equal(isListeningPath('/'), false);
   const app = read('src/App.tsx');
-  assert.match(app, /const hideFloatingBarnaby = hideExamChrome \|\| isListeningPath\(currentPath\)/);
+  assert.match(app, /hideFloatingBarnaby =\s*\n?\s*hideExamChrome \|\| isListeningPath\(currentPath\)/);
   assert.match(app, /\{!hideFloatingBarnaby && \(/);
   const floating = read('src/components/FloatingBarnaby.tsx');
   assert.match(floating, /const isListeningRoute = isListeningPath\(normalizedPath\)/);
@@ -114,10 +114,11 @@ test('floating Barnaby is hidden on listening routes and the library listening r
   assert.match(page, /barnaby-float-hide/);
 });
 
-test('caption speaker is always visible (active, next, or plain Speaker)', () => {
+test('caption speaker is always visible (active, next, or Narrator)', () => {
   assert.equal(captionSpeakerDisplay({ speaker: 'Amelia', text: 'hi' }), 'Amelia');
   assert.equal(captionSpeakerDisplay(null, { speakerName: 'Tom', text: 'hi' }), 'Tom');
-  assert.equal(captionSpeakerDisplay('', '  ', null, undefined), 'Speaker');
+  assert.equal(captionSpeakerDisplay('', '  ', null, undefined), 'Narrator');
+  assert.equal(captionSpeakerDisplay({ speaker: 'Speaker', text: 'hi' }), 'Narrator');
   assert.equal(captionSpeakerDisplay(undefined, 'Narrator'), 'Narrator');
 
   const listening = read('src/components/listening/ListeningPracticeMode.tsx');

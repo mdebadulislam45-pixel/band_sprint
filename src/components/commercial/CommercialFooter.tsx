@@ -181,6 +181,15 @@ export const CommercialFooter: React.FC<CommercialFooterProps> = ({
                   <span>Privacy Policy & Security</span>
                 </a>
               </li>
+              <li>
+                <a
+                  href="/support"
+                  className="hover:text-blue-600 dark:hover:text-blue-400 transition flex items-center gap-1.5"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  <span>Help & Support</span>
+                </a>
+              </li>
               <li className="pt-1 text-[11px] text-slate-400 dark:text-slate-500">
                 IELTS-aligned standards.
               </li>

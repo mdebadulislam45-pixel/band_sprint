@@ -309,7 +309,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
       ) : (
         <div className="rounded-2xl bg-white dark:bg-[#11201E] border border-slate-200 dark:border-[#1F8A70]/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <p className="text-sm text-slate-700 dark:text-slate-200">
-            <strong>No diagnostic yet.</strong> Take the 10-minute test and this plan will be rebuilt around your real starting band and weakest skill.
+            <strong>No diagnostic yet.</strong> Take the diagnostic (~10 min, estimate) and this plan will be rebuilt around your real starting band and weakest skill.
           </p>
           {onOpenDiagnostic && (
             <button type="button" onClick={onOpenDiagnostic} className="shrink-0 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] text-white text-sm font-bold cursor-pointer">Take the diagnostic</button>

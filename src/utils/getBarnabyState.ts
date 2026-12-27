@@ -236,7 +236,7 @@ export function getBarnabyGuidanceCopy(
       return {
         focusLabel: 'Baseline needed',
         headline: `Welcome, ${firstName}`,
-        message: targetStr ? `Your four-skill band estimate is not assessed yet. Run the 10-minute diagnostic so we can pinpoint your highest-leverage path to Band ${targetStr}.` : 'Your four-skill band estimate is not assessed yet and no target band is set. Run the 10-minute diagnostic and set your target so we can pinpoint your highest-leverage path.',
+        message: targetStr ? `Your four-skill band estimate is not assessed yet. Run the ~10-minute diagnostic (estimate) so we can pinpoint your highest-leverage path to Band ${targetStr}.` : 'Your four-skill band estimate is not assessed yet and no target band is set. Run the ~10-minute diagnostic (estimate) and set your target so we can pinpoint your highest-leverage path.',
         ctaLabel: 'Start 10-Min Diagnostic',
         ctaRoute: '/learn/diagnostic',
       };

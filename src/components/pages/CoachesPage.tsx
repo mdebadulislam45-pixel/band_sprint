@@ -251,7 +251,7 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
         <section className={card} aria-labelledby="partners-launch-h">
           <h2 id="partners-launch-h" className="font-bold text-slate-900 dark:text-white">AI Speaking Partners</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {SPEAKING_PARTNERS.length} real conversation partners with their own voice and personality. Choose your partner on
+            {SPEAKING_PARTNERS.length} AI speaking partners (not real people) with their own AI voice and personality. Choose your partner on
             the partners page — the live call then opens on its own page, so the chat is never buried
             under cards. They correct you after every answer; Bangla help included.
           </p>

@@ -378,11 +378,8 @@ export const BarnabyBadgesModule: React.FC<BarnabyBadgesModuleProps> = ({
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <span className="font-mono text-[11px] font-bold text-[#9A630B] dark:text-[#F4A62A] tabular-nums">
-                        +{badge.xpReward} XP
-                      </span>
-                    </div>
+                    {/* No +XP label: animation badges credit no XP (the
+                        milestone badge itself is the reward record). */}
                   </div>
 
                   {/* Unlocked Animation Reward Strip */}

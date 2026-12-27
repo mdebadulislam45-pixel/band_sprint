@@ -329,7 +329,12 @@ async function speakWithBrowserBangla(
     const preferredGender = options?.speaker || getPreferredBanglaVoiceGender();
     const { voice: bnVoice, isExplicitMaleMatch } = pickBestBanglaVoice(voices, preferredGender);
 
-    if (bnVoice || !englishPhoneticFallback) {
+    // The Bangla button always speaks the Bangla script. It must never
+    // substitute the English explanation just because this device has
+    // no bn voice installed — bn-BD lang lets the platform voice try,
+    // and the label stays honest about device fallback.
+    void englishPhoneticFallback;
+    {
       const normalized = normalizeBanglaForSpeech(banglaText);
       const chunks = splitBanglaChunks(normalized, 190);
       audioService.noteDeviceVoicePlayback(
@@ -363,22 +368,6 @@ async function speakWithBrowserBangla(
       return bnVoice ? 'bangla' : 'fallback';
     }
 
-    const utter = new SpeechSynthesisUtterance(englishPhoneticFallback.trim());
-    const gbVoice = pickVoice(voices, ['en-GB', 'en-US']);
-    if (gbVoice) utter.voice = gbVoice;
-    utter.lang = gbVoice?.lang || 'en-GB';
-    utter.rate = 0.92;
-    utter.onstart = () => options?.onStart?.();
-    utter.onend = () => {
-      releaseSpeechLease(lease);
-      options?.onEnd?.();
-    };
-    utter.onerror = () => {
-      releaseSpeechLease(lease);
-      options?.onEnd?.();
-    };
-    window.speechSynthesis.speak(utter);
-    return 'fallback';
   } catch {
     releaseSpeechLease(lease);
     options?.onEnd?.();
@@ -581,7 +570,7 @@ export async function precacheDailyAudioPack(
         accent: englishAccent,
         speed: 0.94,
         deliveryProfile: 'pronunciation_model',
-        contentVersion: 'bn_v4'
+        contentVersion: 'bn_v5'
       });
     }
     if (item.bangla?.trim()) {
@@ -592,7 +581,7 @@ export async function precacheDailyAudioPack(
         accent: 'bn-BD',
         speed: 0.95,
         deliveryProfile: 'friendly_conversation',
-        contentVersion: 'bn_v4'
+        contentVersion: 'bn_v5'
       });
     }
     if (requests.length >= 60) break;
@@ -655,7 +644,7 @@ export function speakEnglishTerm(text: string, rate = 0.94): SpeechPlaybackMode 
     accent: getPreferredAccent(),
     speed: rate,
     deliveryProfile: 'pronunciation_model',
-    contentVersion: 'bn_v4'
+    contentVersion: 'bn_v5'
   };
   void playSynthesized(request, lease, (label) => {
     speakWithBrowserEnglish(trimmed, rate, lease, undefined, label);
@@ -689,7 +678,7 @@ export function speakBanglaCue(
     accent: 'bn-BD',
     speed: opts.speed ?? 0.95,
     deliveryProfile: 'friendly_conversation',
-    contentVersion: 'bn_v4'
+    contentVersion: 'bn_v5'
   };
   void playSynthesized(
     request,

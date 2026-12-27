@@ -427,7 +427,7 @@ export function evaluateAchievements(
   ).length;
   const quotaStd = dailySprint.quotaTier === 'standard';
   const dailySprintCompletedToday =
-    dailySprint.masteredVocabIds.length >= (quotaStd ? 20 : 10) &&
+    (dailySprint.masteredTodayIds ?? []).length >= (quotaStd ? 20 : 10) &&
     dailySprint.masteredGrammarIds.length >= (quotaStd ? 6 : 4);
   const dailyTargetDaysCompleted = Math.max(
     fullMissionDaysCount,
@@ -445,7 +445,7 @@ export function evaluateAchievements(
     (streakState.xpByDate[todayKey] || 0) > 0 ||
     (streakState.minutesByDate[todayKey] || 0) > 0 ||
     dailySprint.pomodoroBlocksCompleted > 0 ||
-    dailySprint.masteredVocabIds.length > 0 ||
+    (dailySprint.masteredTodayIds ?? []).length > 0 ||
     dailySprint.masteredGrammarIds.length > 0;
   const earnedEarlyBirdNow = hasEarlyExam || (nowHour >= 4 && nowHour < 9 && hasActiveToday);
 
@@ -876,12 +876,12 @@ export function getGamificationStats(
 
   const levels = [
     { level: 1, minXp: 0, maxXp: 400, title: 'Novice Aspirant' },
-    { level: 2, minXp: 400, maxXp: 900, title: 'Band 6.5 Challenger' },
-    { level: 3, minXp: 900, maxXp: 1600, title: 'Band 7.0 Explorer' },
-    { level: 4, minXp: 1600, maxXp: 2600, title: 'Band 7.5 Scholar' },
-    { level: 5, minXp: 2600, maxXp: 4000, title: 'Band 8.0 Virtuoso' },
-    { level: 6, minXp: 4000, maxXp: 6000, title: 'Band 8.5 Master' },
-    { level: 7, minXp: 6000, maxXp: 10000, title: 'Sprint Grandmaster (Band 9.0)' }
+    { level: 2, minXp: 400, maxXp: 900, title: 'XP Challenger' },
+    { level: 3, minXp: 900, maxXp: 1600, title: 'XP Explorer' },
+    { level: 4, minXp: 1600, maxXp: 2600, title: 'XP Scholar' },
+    { level: 5, minXp: 2600, maxXp: 4000, title: 'XP Virtuoso' },
+    { level: 6, minXp: 4000, maxXp: 6000, title: 'XP Master' },
+    { level: 7, minXp: 6000, maxXp: 10000, title: 'Sprint Grandmaster' }
   ];
 
   let currentLevel = levels[0];

@@ -107,7 +107,7 @@ export function getFullVocabPool(): DailySprintVocabItem[] {
     extras.push({
       id: `mv_${card.id}`,
       word: cleanWord,
-      phonetic: card.banglaPronunciation ? `[${card.banglaPronunciation}]` : `/${cleanWord.toLowerCase()}/`,
+      phonetic: card.banglaPronunciation ? `[${card.banglaPronunciation}]` : '',
       pos: mapPos(card.partOfSpeech),
       bandLevel: mapBandLevel(card.cefr),
       banglaMeaning: card.banglaMeaning,
@@ -136,7 +136,7 @@ export function getFullVocabPool(): DailySprintVocabItem[] {
     extras.push({
       id: `lx_${entry.id}`,
       word: cleanWord,
-      phonetic: entry.pronunciation_bn ? `[${entry.pronunciation_bn}]` : `/${cleanWord.toLowerCase()}/`,
+      phonetic: entry.pronunciation_bn ? `[${entry.pronunciation_bn}]` : '',
       pos: mapPos(entry.part_of_speech),
       bandLevel: entry.level === 'C2' ? 'Band 9.0' : entry.level === 'C1' ? 'Band 8.5' : entry.level === 'B2' ? 'Band 8.0' : 'Band 7.5',
       banglaMeaning: entry.meaning_bn,
@@ -269,7 +269,7 @@ export function getListening1200SpellingItems(category?: string): DailySprintSpe
       (item) => ({
         id: `sp_${item.id}`,
         word: item.word,
-        phonetic: item.phonetic || `/${item.word.toLowerCase()}/`,
+        phonetic: item.phonetic || '', // never fabricate IPA from the answer word
         banglaMeaning: item.meaning_bn,
         trapNote: item.memoryTrick_bn || item.memoryTrick || item.hint,
         sectionContext: item.sectionTag || 'Listening Sec 1'
@@ -306,7 +306,7 @@ export function getFullSpellingPool(): DailySprintSpellingItem[] {
     extras.push({
       id: `sp_${item.id}`,
       word: w,
-      phonetic: item.phonetic || `/${w.toLowerCase()}/`,
+      phonetic: item.phonetic || '', // never fabricate IPA from the answer word
       banglaMeaning: item.meaning_bn,
       trapNote: item.memoryTrick_bn || item.memoryTrick || item.hint,
       sectionContext

@@ -96,3 +96,23 @@ export const SectionLoader: React.FC<{ label?: string }> = ({
     <LoadingSpinner label={label} />
   </div>
 );
+
+/**
+ * Shared fallback for user-triggered lazy modals/dialogs: clicking a
+ * button must never appear to do nothing while its chunk loads.
+ * (Background mounts — Barnaby, reminders — keep a null fallback.)
+ */
+export const ModalLoadingFallback: React.FC<{ label?: string }> = ({
+  label = 'Loading…'
+}) => (
+  <div
+    className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4"
+    role="status"
+    aria-live="polite"
+    aria-label={label}
+  >
+    <span className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/40 px-5 py-4 shadow-2xl">
+      <LoadingSpinner label={label} />
+    </span>
+  </div>
+);

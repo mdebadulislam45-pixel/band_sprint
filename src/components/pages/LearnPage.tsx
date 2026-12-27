@@ -239,7 +239,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
           Build the vocabulary, grammar, and habits behind Band 8+
         </h1>
         <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed max-w-2xl">
-          Every deck, grammar rule, spelling drill, and bilingual guide is free to study at your own pace. Start with the 10-minute diagnostic if you have not mapped your weakest skill yet.
+          Every deck, grammar rule, spelling drill, and bilingual guide is free to study at your own pace. Start with the ~10-minute diagnostic (estimate) if you have not mapped your weakest skill yet.
         </p>
       </section>
 
@@ -306,7 +306,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
             </p>
           </div>
           <div className="text-xs font-bold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
-            <span>{diagnostic ? 'Review or Retake Diagnostic' : 'Take 10-Minute Diagnostic'}</span>
+            <span>{diagnostic ? 'Review or Retake Diagnostic' : 'Take Diagnostic (~10 min est.)'}</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
           </div>
         </button>
