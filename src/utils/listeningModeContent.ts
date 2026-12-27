@@ -38,6 +38,14 @@ export interface ListeningModeTestSet {
   listeningTitle: string;
   sections: Record<1 | 2 | 3 | 4, ListeningSectionBundle>;
   allQuestions: QuestionItem[];
+  /**
+   * Estimated seconds of the four pre-rendered section files summed,
+   * baked reading/group/check pauses included (Part 4's file already
+   * contains the final 2-minute check pause). This — not the
+   * dialogue-only table — is what a file-playing exam clock must
+   * cover; the old dialogue sum gave Set 16 a 24:10 clock for
+   * ~29:31 of audio, auto-submitting mid-Part-4.
+   */
   totalAudioSeconds: number;
 }
 
@@ -71,13 +79,20 @@ function buildSectionDialogueLines(script: string): DialogueLine[] {
   if (!trimmed) return [];
   const parsed = audioManager.parseMultiSpeakerScript(trimmed);
   if (parsed && parsed.length > 0) {
-    return parsed.map((line) => ({
-      speakerId: line.speakerId || 'speaker_04',
-      speakerName: line.speaker,
-      speaker: line.speaker,
-      gender: line.gender,
-      text: line.text
-    }));
+    return parsed.map((line) => {
+      // parseMultiSpeakerScript returns DialogueLine[] whose name lives
+      // in speakerName; reading line.speaker here dropped every name,
+      // so transcripts/captions showed generic "Narrator" for all turns.
+      const name = line.speakerName || line.speaker || 'Narrator';
+      return {
+        speakerId: line.speakerId || 'speaker_04',
+        speakerName: name,
+        speaker: name,
+        gender: line.gender,
+        text: line.text,
+        pauseAfterMs: line.pauseAfterMs
+      };
+    });
   }
   return [
     {
@@ -128,10 +143,10 @@ function buildTestSetBundle(examSet: MockExamSet): ListeningModeTestSet {
   };
 
   const totalAudioSeconds =
-    sections[1].estimatedDurationSec +
-    sections[2].estimatedDurationSec +
-    sections[3].estimatedDurationSec +
-    sections[4].estimatedDurationSec;
+    sections[1].fileEstimatedDurationSec +
+    sections[2].fileEstimatedDurationSec +
+    sections[3].fileEstimatedDurationSec +
+    sections[4].fileEstimatedDurationSec;
 
   return {
     id: examSet.id,
@@ -227,4 +242,30 @@ export function evaluateListeningExam(
     perPart,
     details
   };
+}
+
+/** m:ss for a duration in seconds (exam clocks / honest labels). */
+export function formatListeningClock(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds || 0));
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
+}
+
+/**
+ * A restored standalone CD-listening session whose deadline already
+ * passed before the candidate re-entered. Such a session must never
+ * auto-submit on entry and present a pre-existing "COMPLETED 0/40
+ * Band 1.0" result (and record it) before the candidate does
+ * anything — the UI offers submit-or-discard explicitly instead.
+ */
+export function isRestoredListeningSessionExpired(
+  session: { deadlineAt?: number; finalCheckDeadlineAt?: number | null } | null | undefined,
+  now: number
+): boolean {
+  if (!session || typeof session.deadlineAt !== 'number') return false;
+  const finalCheck = session.finalCheckDeadlineAt;
+  const effectiveDeadline =
+    typeof finalCheck === 'number' && finalCheck > session.deadlineAt
+      ? finalCheck
+      : session.deadlineAt;
+  return effectiveDeadline <= now;
 }

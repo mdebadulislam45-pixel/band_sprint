@@ -2,14 +2,16 @@ import React, { useEffect, useState } from 'react';
 
 /**
  * Shared loading UI for Suspense fallbacks and async views.
- * One look everywhere: a branded spinner and a short, honest label.
- * No fake skeleton cards: the old pulsing placeholder layout matched
- * no real page (hub, modal and auth fallbacks all showed the same
- * invented dashboard), so it read as content that never arrived.
+ * One look everywhere: an immediate, clearly-labelled skeleton (neutral
+ * bars, aria-hidden, with a spinner + honest label) so a route change
+ * or cold load never shows a blank white page. The skeleton is generic
+ * on purpose — it claims no specific content — and it renders on the
+ * first frame, not after a delay: the old 250ms invisible placeholder
+ * was exactly the blank flash students reported.
  *
- * Wave 1 speed: a page must never sit on a silent loader forever. After
- * ~13s the loader says it is taking long, suggests checking the
- * connection, and offers a Retry (reload) button.
+ * A page must never sit on a silent loader forever either: after ~13s
+ * the loader says it is taking long, suggests checking the connection,
+ * and offers a Retry (reload) button.
  */
 
 export const PAGE_LOADER_SLOW_MS = 13_000;
@@ -33,37 +35,47 @@ export const LoadingSpinner: React.FC<{ label?: string; className?: string }> = 
   </span>
 );
 
-export const PAGE_LOADER_DELAY_MS = 250;
 export const PageLoader: React.FC<{ label?: string }> = ({
   label = 'Loading BandSprint…'
 }) => {
   const [isTakingLong, setIsTakingLong] = useState(false);
-  // Keep-previous: fast route loads never flash a loader that then
-  // lingers in perception; only show loading UI after a short delay.
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), PAGE_LOADER_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
-  // Hooks must run unconditionally — this effect previously sat after the
-  // early return below, crashing (React #310) any route whose chunk took
-  // longer than PAGE_LOADER_DELAY_MS, looping the error boundary on reload.
   useEffect(() => {
     const timer = window.setTimeout(() => setIsTakingLong(true), PAGE_LOADER_SLOW_MS);
     return () => window.clearTimeout(timer);
   }, []);
-  if (!visible) return <div aria-hidden="true" className="min-h-[60vh]" />;
 
   return (
     <div
       role="status"
       aria-live="polite"
+      aria-busy="true"
       aria-label={isTakingLong ? 'This is taking longer than usual' : label}
-      className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-16 flex flex-col items-center gap-6 select-none min-h-[60vh] bg-[#F7F9F8] dark:bg-[#0B1514] rounded-3xl"
+      data-testid="page-loader-skeleton"
+      className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-8 sm:py-12 min-h-[60vh] bg-[#F7F9F8] dark:bg-[#0B1514] rounded-3xl"
     >
-      <LoadingSpinner label={label} />
+      <div className="flex items-center gap-3 pb-6">
+        <LoadingSpinner label={label} />
+      </div>
+      {/* Neutral skeleton bars: shape only, no invented content. */}
+      <div aria-hidden="true" className="space-y-4">
+        <div className="h-8 w-2/5 max-w-xs rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+        <div className="h-4 w-3/5 max-w-md rounded-lg bg-slate-200/80 dark:bg-slate-800/80 animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div
+              key={i}
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11201E] p-4 space-y-3"
+            >
+              <div className="h-10 w-10 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+              <div className="h-4 w-3/4 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
+              <div className="h-3 w-full rounded-lg bg-slate-200/80 dark:bg-slate-800/80 animate-pulse" />
+              <div className="h-3 w-2/3 rounded-lg bg-slate-200/80 dark:bg-slate-800/80 animate-pulse" />
+            </div>
+          ))}
+        </div>
+      </div>
       {isTakingLong && (
-        <div className="flex flex-col items-center gap-3 text-center max-w-md">
+        <div className="flex flex-col items-center gap-3 text-center max-w-md mx-auto pt-8">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             This is taking longer than usual.
           </p>

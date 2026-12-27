@@ -86,6 +86,8 @@ describe('Wave C accessibility + language', () => {
     assert.match(search, /cmd_community/);
     const sitemap = fs.readFileSync(path.join(repoRoot, 'public/sitemap.xml'), 'utf8');
     assert.match(sitemap, /learn\/coaches/);
-    assert.match(sitemap, /progress\/community/);
+    // /progress/* is a personal, robots-disallowed surface: the served
+    // (generated) sitemap excludes it, so the static copy must too.
+    assert.doesNotMatch(sitemap, /progress\/community/);
   });
 });

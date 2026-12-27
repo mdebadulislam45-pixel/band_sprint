@@ -16,13 +16,13 @@ import { buildCombinedUsefulPhrases } from '../../components/pages/UsefulPhrases
 
 const BANGLA = /[\u0980-\u09FF]/;
 
-test('lexical expansion: exactly 2000 new unique terms across resources', () => {
+test('lexical expansion: exactly 1997 new unique terms across resources', () => {
   const all = new Set([
     ...EXPANSION_DECK_ENTRIES.map((e) => normalizeLexicalTerm(e.word)),
     ...EXPANSION_COLLOCATIONS.map((c) => normalizeLexicalTerm(c.phrase)),
   ]);
-  assert.equal(all.size, 2000);
-  assert.equal(EXPANSION_DECK_ENTRIES.length, 1700);
+  assert.equal(all.size, 1997);
+  assert.equal(EXPANSION_DECK_ENTRIES.length, 1697);
   assert.equal(EXPANSION_COLLOCATIONS.length, 300);
   // Per-category authored counts (after within-category dedupe)
   assert.ok(EXPANSION_VOCAB_WORDS.length >= 1000, `vocab words ${EXPANSION_VOCAB_WORDS.length}`);
@@ -52,8 +52,8 @@ test('lexical expansion: schema quality — Bangla, definition, example, level, 
   assert.ok(new Set(examples).size / examples.length > 0.98, 'examples must be near-unique');
 });
 
-test('lexical expansion: deck grew 797 -> 2792 unique, counts derived', () => {
-  assert.equal(ALL_COMBINED_VOCAB.length, 2792);
+test('lexical expansion: deck grew 797 -> 2787 unique, counts derived', () => {
+  assert.equal(ALL_COMBINED_VOCAB.length, 2787);
   const terms = ALL_COMBINED_VOCAB.map((c) => normalizeVocabTerm(c.item));
   assert.equal(new Set(terms).size, terms.length);
   const byCategory = ALL_COMBINED_VOCAB.reduce<Record<string, number>>((m, c) => {
@@ -79,4 +79,68 @@ test('lexical expansion: vocabulary data contains expansion, no normalized dupes
   const keys = VOCABULARY_DATA.map((e) => normalizeLexicalTerm(e.word));
   assert.equal(new Set(keys).size, keys.length);
   assert.ok(VOCABULARY_DATA.length >= 1900, `${VOCABULARY_DATA.length}`);
+});
+
+// --- Vocab data-quality integrity (2026-12-27) ---
+import { MASTER_1000_VOCAB_DATABASE } from '../../data/masterVocabDatabase';
+import { resolveLexicalTopicMeta } from '../../components/vocab/LexicalTopicPackGrid';
+import { IELTS_LISTENING_1200_CATEGORY_NAMES } from '../../data/ieltsListening1200Words';
+import { readFileSync } from 'node:fs';
+
+test('vocab quality: no trailing-preposition/pronoun duplicate cards', () => {
+  const items = ALL_COMBINED_VOCAB.map((c) => c.item.toLowerCase());
+  // One card each: the variant forms were duplicates of the kept entry.
+  assert.equal(items.filter((i) => i.startsWith('strike a chord')).length, 1);
+  assert.equal(items.filter((i) => i.startsWith('see eye to eye')).length, 1);
+  assert.equal(items.filter((i) => i.startsWith('splash out on')).length, 1);
+  assert.equal(items.filter((i) => i.startsWith('fall out with')).length, 1);
+  assert.equal(items.filter((i) => i.startsWith('make up with')).length, 1);
+});
+
+test('vocab quality: no template-generated example sentences', () => {
+  const templates = [
+    /understanding how to .+ issues is paramount/i,
+    /routinely .+ critical data when investigating/i,
+    /emphasize that .+ dynamics require/i,
+    /modern society faces multifaceted challenges/i,
+    /digital automation is .+ for employment stability/i,
+    /\b(\w+) \1\b/i, // doubled word, e.g. "pave the way for for"
+  ];
+  for (const card of [...MASTER_1000_VOCAB_DATABASE, ...ALL_COMBINED_VOCAB]) {
+    for (const re of templates) {
+      assert.ok(!re.test(card.exampleSentence || ''), `${card.item}: ${card.exampleSentence}`);
+    }
+    assert.ok((card.exampleSentence || '').trim().length > 15, `${card.item}: example missing`);
+  }
+  // Master examples are authored per item, not one repeated template.
+  const masterExamples = MASTER_1000_VOCAB_DATABASE.map((c) => c.exampleSentence);
+  assert.equal(new Set(masterExamples).size, masterExamples.length);
+});
+
+test('vocab quality: no filler glosses or fake pronunciations in deck', () => {
+  for (const card of ALL_COMBINED_VOCAB) {
+    assert.ok(
+      !/natural british conversational idiom used in|lexical resource keyword|high-frequency academic word list term indispensable/i.test(
+        `${card.definition || ''} ${card.ieltsUsage || ''}`,
+      ),
+      card.item,
+    );
+    if (card.banglaPronunciation) {
+      assert.ok(BANGLA.test(card.banglaPronunciation), `${card.item}: pronunciation repeats the term`);
+    }
+  }
+});
+
+test('vocab quality: collocations are 5 topic packs + All; spelling pack descriptions unique', () => {
+  const topics = new Set(ACADEMIC_COLLOCATIONS.map((c) => c.topic));
+  assert.equal(topics.size, 5);
+  const page = readFileSync(new URL('../../components/pages/CollocationLabPage.tsx', import.meta.url), 'utf8');
+  assert.match(page, /topic packs \+ All/);
+  assert.doesNotMatch(page, /\$\{packs\.length\} Packs/);
+
+  const descriptions = IELTS_LISTENING_1200_CATEGORY_NAMES.map(
+    (name) => resolveLexicalTopicMeta(name).description,
+  );
+  assert.equal(new Set(descriptions).size, descriptions.length, 'spelling pack descriptions must not repeat');
+  assert.doesNotMatch(resolveLexicalTopicMeta('Transportations').description, /sports/i);
 });

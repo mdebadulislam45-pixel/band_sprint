@@ -1,39 +1,37 @@
 import { MockExamSet } from '../mockExams';
 
 const SECTION_1_SCRIPT = `International English Language Testing System. Listening Practice Simulation.
-Section 1. You will hear an engineering consultation between a municipal transport planner and a technical contractor inspecting an autonomous electric vehicle charging depot.
+Section 1. You will hear a phone conversation between Emma, who works at a community centre, and Callum, who wants to book the main hall for a family party.
 First, you have some time to look at questions 1 to 5.
 Now listen carefully and answer questions 1 to 5.
 
-Planner: "Good morning, North Midlands Municipal Transport and Fleet Logistics Depot. Senior Infrastructure Engineer Davies speaking. How can I help you today?"
-Callum: "Good morning, Engineer Davies. This is Callum from Volt-Grid Infrastructure Solutions. I'm calling to finalize the technical installation inspection logs and safety compliance records for our municipality's rapid charging hub."
-Planner: "Splendid! We have been awaiting your site sign-off before our joint municipal audit review next week. First, for our civil procurement audit and compliance register, may I confirm the lead electrical contractor surname, please?"
-Callum: "Yes, certainly. My surname is Trevithick. That is spelled T-R-E-V-I-T-H-I-C-K. And my given name is Callum."
-Planner: "Thank you, Mr. Trevithick: that is T-R-E-V-I-T-H-I-C-K. And what is your direct radio link or mobile contact where the substation control room can reach you on site during commissioning?"
-Callum: "You can reach me at 07822 550198... Ah, apologies, Engineer Davies! The last three digits were updated following our recent substation relocation. My active direct site number is 07822 550443."
-Planner: "Right, let me make that amendment immediately in our municipal dispatch system: 07822 550443. Perfect. Now, regarding the energy storage trial across the heavy charging bays: did your team deploy the Lithium Iron Phosphate cells or the Sodium Solid-State cells?"
-Callum: "We initially tested the Lithium Iron Phosphate packs in our preliminary pilot, but after rigorous thermodynamic modeling in sub-zero and peak heat conditions, we finalized the Sodium Solid-State cells due to their exceptional high temperature stability and non-flammable properties."
-Planner: "Superb! Sodium Solid-State cells are indeed the safest option for municipal infrastructure located in dense urban zones. We want to avoid any chemical thermal runaway risks near residential zones. And how many municipal transit minibuses can undergo simultaneous rapid overnight charging?"
-Callum: "The heavy-duty bus depot has been calibrated to charge exactly 12 vehicles per bay."
-Planner: "Understood: exactly 12 vehicles per bay across the covered parking apron. That gives our municipal fleet plenty of overnight turnaround headroom. And lastly, for our statutory fire and emergency safety inspection: where exactly is the master Emergency Power Cutoff switch located?"
-Callum: "When inspectors enter through the heavy blast doors into the main electrical conduit room, it is not on the north console where the old switches were. Instead, it is housed inside the red safety vault installed immediately beside the ventilation intake."
-Planner: "Inside the red safety vault beside the ventilation intake. Splendid! That meets all statutory guidelines and fire safety codes. Thank you very much, Mr. Trevithick."
+Emma: "Good morning, Riverside Community Centre, Emma speaking. How can I help you?"
+Callum: "Good morning, Emma. My name is Callum, and I am hoping to book your main hall for my parents' anniversary party. A friend told me the hall is popular, so I wanted to check the details before I choose a date."
+Emma: "Of course, I can help with that. First, can I take your full name for the booking form, please?"
+Callum: "Yes, it is Callum Trevithick. My surname is spelled T-R-E-V-I-T-H-I-C-K."
+Emma: "Thank you, Mr Trevithick — T-R-E-V-I-T-H-I-C-K. And what is the best mobile number for us to reach you on if we need to confirm anything?"
+Callum: "You can call me on 07822 550198. Oh, sorry, that was my old number. I changed it last month. My new number is 07822 550443."
+Emma: "No problem, I have updated that: 07822 550443. Now, we offer three booking packages. The basic package gives you the hall only. The standard package includes the hall, tables and chairs. The party package includes the hall, tables, chairs and the kitchen. Which one would you like?"
+Callum: "I think the party package sounds best, because we want to serve hot food and make tea and coffee for everyone."
+Emma: "Good choice. Most families choose that one. And how many guests are you expecting?"
+Callum: "At first we thought about ten people, but more relatives are coming now, so it will be twelve people in total, including my parents."
+Emma: "Twelve people is fine — the hall is comfortable for up to forty. When you arrive, you will need to collect the hall keys. Please do not go to the side door, because it is locked at weekends. Instead, come to the reception desk at the main entrance, and we will give you the keys there."
+Callum: "That is helpful, thank you. We will arrive a little early to put up some photos and balloons before my parents get there."
 
 Now look at questions 6 to 10.
 Listen carefully and answer questions 6 to 10.
 
-Planner: "Now, regarding testing schedule deadlines: when will the full high-voltage transformer commissioning trial take place?"
-Callum: "The national grid operator confirmed the high-voltage energization test for Tuesday, the 24th of October."
-Planner: "Tuesday, 24th October recorded on the calendar. And what is the peak charging capacity per transformer unit?"
-Callum: "Each unit delivers 350 kilowatts of rapid continuous direct current."
-Planner: "350 kilowatts DC. That will easily recharge our municipal transit fleet during short turnaround windows between morning and evening commuter services. And regarding facility maintenance access: where should technician vans park during weekly servicing?"
-Callum: "Technician vehicles must park in Bay 3 directly adjacent to the control tower."
-Planner: "Bay 3 adjacent to control tower. Excellent! That keeps the main perimeter roadway clear for autonomous sweeping machines and snowplows in winter. And what is the emergency hotline number for the substation engineer on duty?"
-Callum: "The direct hotline is 0800 449 1102."
-Planner: "0800 449 1102. Perfect. And what is the statutory servicing frequency for technician vans to conduct preventive maintenance checks?"
-Callum: "Our engineering contract stipulates weekly inspections of coolant levels, contact points, and high-voltage cable insulation."
-Planner: "Weekly servicing access confirmed. In addition, our civil electrical engineering inspectors will accompany your technician team during the initial four weeks to verify that harmonic distortions on the municipal power feed remain well within statutory grid tolerance margins. We have also installed optical infrared thermal cameras above each bus bay to monitor charging cable temperatures in real time, transmitting alerts directly to your operations console if heat anomalies are detected. The municipal transport authority considers this autonomous bus depot the centerpiece of our regional green transit corridor. Our engineering facilities supervisor will ensure Bay 3 is kept clear for your vans every Monday morning, and security badges will be pre-authorized at the main gate. Furthermore, our environmental health inspector will attend to verify zero fluid leaks from the transformer oil reservoirs. We have also installed automated seismic vibration sensors around the transformer slab to detect earth tremors. The depot management appreciates your thorough cooperation in ensuring that our regional electrification milestone is delivered on schedule without compromising grid stability."
-Callum: "You are most welcome, Engineer Davies. Our technicians take tremendous pride in building clean, durable public infrastructure. We will see your inspection team on site on the 24th. Goodbye!"
+Emma: "Now, which date would you like to book the hall for?"
+Callum: "We were thinking about Saturday the twentieth of October, but my sister cannot travel that weekend. Could we book Tuesday the twenty-fourth of October instead?"
+Emma: "Let me check the diary. Yes, Tuesday the twenty-fourth of October is free. The hall is yours from five o'clock in the afternoon until ten o'clock at night. And the total cost for the party package is three hundred and fifty pounds. That includes a fifty-pound deposit, which we return after the party if the hall is clean and tidy."
+Callum: "Three hundred and fifty pounds in total. That sounds reasonable. Can we pay by card when we come in this week?"
+Emma: "Yes, card or cash is fine. Now, about parking: some guests will drive, so we will reserve a space for you in the car park. Please use bay three, which is close to the main entrance. Bays one and two are kept for staff."
+Callum: "Bay three, close to the entrance. My father does not walk very far these days, so that will really help. What about music? Can we play our own music in the hall?"
+Emma: "Yes, you can bring a small speaker. We only ask that the music stops at half past nine, because there are houses nearby. If you need anything during the party, or if there is a problem with the hall, you can call our booking hotline on 0800 449 1102. Someone answers that number until eleven o'clock at night."
+Callum: "0800 449 1102. I will save that in my phone. One more thing — my mother would like to join your gentle exercise class after the party. How often does that class meet?"
+Emma: "The gentle exercise class meets weekly, every Thursday morning at ten o'clock. It is very friendly, and the first class is free, so she is welcome to come and try it."
+Callum: "Weekly on Thursday mornings — she will be pleased. Thank you for all your help, Emma. I will come in tomorrow to pay and sign the form."
+Emma: "You are very welcome, Mr Trevithick. We look forward to seeing you tomorrow, and I hope your parents have a lovely party."
 
 That is the end of Section 1. You now have half a minute to check your answers.`;
 
@@ -130,10 +128,10 @@ export const SPRINT_16_SET: MockExamSet = {
   badge: 'Complete Mock Exam · Academic',
   level: 'B2-C1',
   format: 'Academic',
-  listeningTitle: 'Municipal Autonomous Fleet Logistics & Charging Depot',
+  listeningTitle: 'Booking a Community Hall for a Family Party',
   listeningScript: FULL_LISTENING_SCRIPT,
   listeningSections: {
-    1: { sectionNumber: 1, title: 'Section 1: Municipal Autonomous Depot', isAvailable: true, script: SECTION_1_SCRIPT },
+    1: { sectionNumber: 1, title: 'Section 1: Booking a Community Hall', isAvailable: true, script: SECTION_1_SCRIPT },
     2: { sectionNumber: 2, title: 'Section 2: Community Sports Centre Tour', isAvailable: true, script: SECTION_2_SCRIPT },
     3: { sectionNumber: 3, title: 'Section 3: Sustainable Urban Drainage Seminar', isAvailable: true, script: SECTION_3_SCRIPT },
     4: { sectionNumber: 4, title: 'Section 4: Vertical Urban Farming Lecture', isAvailable: true, script: SECTION_4_SCRIPT }
@@ -185,16 +183,16 @@ Furthermore, replacing physical education exacerbates the global epidemic of juv
 In conclusion, although the demands of modern academic curricula are formidable, excising physical activity undermines the physiological and neurological foundation upon which intellectual excellence depends. It is therefore an unequivocally detrimental educational policy that modern secondary institutions must resist.`,
   questions: [
     // 40 Listening Qs
-    { id: 1, section: 'listening', type: 'Form Completion', prompt: '1. Electrical contractor surname:', correctAnswer: 'TREVITHICK', explanation: 'Spelled T-R-E-V-I-T-H-I-C-K.' },
-    { id: 2, section: 'listening', type: 'Phone', prompt: '2. Active direct site contact number:', correctAnswer: '07822550443', explanation: 'Updated direct site number 07822 550443.' },
-    { id: 3, section: 'listening', type: 'Multiple Choice', prompt: '3. Selected cell technology for thermal stability:', options: ['A) Lithium Iron', 'B) Sodium Solid-State', 'C) Lead Acid'], correctAnswer: 'B) Sodium Solid-State', explanation: 'Sodium Solid-State cells chosen for thermal stability.' },
-    { id: 4, section: 'listening', type: 'Short Answer', prompt: '4. Minibus charging capacity per bay:', correctAnswer: '12 vehicles', acceptableAnswers: ['12', 'TWELVE'], explanation: 'Calibrated for 12 vehicles per bay.' },
-    { id: 5, section: 'listening', type: 'Short Answer', prompt: '5. Emergency Cutoff switch location beside:', correctAnswer: 'ventilation intake', explanation: 'Housed beside the ventilation intake.' },
-    { id: 6, section: 'listening', type: 'Short Answer', prompt: '6. Transformer energization test date:', correctAnswer: '24TH OCTOBER', acceptableAnswers: ['24 OCTOBER', 'OCTOBER 24'], explanation: 'Confirmed for Tuesday, 24th October.' },
-    { id: 7, section: 'listening', type: 'Short Answer', prompt: '7. Transformer peak DC capacity (kW):', correctAnswer: '350', explanation: 'Delivers 350 kilowatts DC.' },
-    { id: 8, section: 'listening', type: 'Short Answer', prompt: '8. Technician parking bay number:', correctAnswer: 'Bay 3', explanation: 'Technicians park in Bay 3.' },
-    { id: 9, section: 'listening', type: 'Phone', prompt: '9. Emergency substation hotline:', correctAnswer: '08004491102', explanation: 'Hotline 0800 449 1102.' },
-    { id: 10, section: 'listening', type: 'Short Answer', prompt: '10. Servicing frequency for technician vans:', correctAnswer: 'WEEKLY', explanation: 'Weekly servicing access.' },
+    { id: 1, section: 'listening', type: 'Form Completion', prompt: "1. Caller's surname:", correctAnswer: 'TREVITHICK', explanation: 'Spelled T-R-E-V-I-T-H-I-C-K.' },
+    { id: 2, section: 'listening', type: 'Phone', prompt: '2. Mobile number:', correctAnswer: '07822550443', explanation: 'His new number is 07822 550443 (the first number he gave was his old one).' },
+    { id: 3, section: 'listening', type: 'Multiple Choice', prompt: '3. Which booking package does Callum choose?', options: ['A) Basic package (hall only)', 'B) Standard package (hall, tables and chairs)', 'C) Party package (hall, tables, chairs and kitchen)'], correctAnswer: 'C) Party package (hall, tables, chairs and kitchen)', explanation: 'He chooses the party package so they can serve hot food and drinks.' },
+    { id: 4, section: 'listening', type: 'Short Answer', prompt: '4. Number of guests:', correctAnswer: '12 people', acceptableAnswers: ['12', 'TWELVE'], explanation: 'Twelve people in total, including his parents.' },
+    { id: 5, section: 'listening', type: 'Short Answer', prompt: '5. Collect the hall keys from the:', correctAnswer: 'reception desk', acceptableAnswers: ['RECEPTION'], explanation: 'Keys are collected from the reception desk at the main entrance, not the side door.' },
+    { id: 6, section: 'listening', type: 'Short Answer', prompt: '6. Date of the party:', correctAnswer: '24TH OCTOBER', acceptableAnswers: ['24 OCTOBER', 'OCTOBER 24', 'TUESDAY 24TH OCTOBER'], explanation: 'Booked for Tuesday, 24th October (not Saturday 20th).' },
+    { id: 7, section: 'listening', type: 'Short Answer', prompt: '7. Total cost of the booking (£):', correctAnswer: '350', acceptableAnswers: ['£350', '350 POUNDS'], explanation: 'The total cost is £350, including a £50 deposit.' },
+    { id: 8, section: 'listening', type: 'Short Answer', prompt: '8. Reserved parking bay:', correctAnswer: 'Bay 3', acceptableAnswers: ['3', 'BAY THREE'], explanation: 'Bay three, close to the main entrance.' },
+    { id: 9, section: 'listening', type: 'Phone', prompt: '9. Booking hotline number:', correctAnswer: '08004491102', explanation: 'Hotline 0800 449 1102.' },
+    { id: 10, section: 'listening', type: 'Short Answer', prompt: '10. How often the gentle exercise class meets:', correctAnswer: 'WEEKLY', acceptableAnswers: ['EVERY WEEK', 'ONCE A WEEK'], explanation: 'The class meets weekly, every Thursday morning.' },
 
     { id: 11, section: 'listening', type: 'Map Labelling', prompt: '11. Point B on sports centre map:', options: ['A) 50m Pool', 'B) Thermal Spa', 'C) Climbing Wall'], correctAnswer: 'A) 50m Pool', explanation: 'Point B is 50-meter competition pool.' },
     { id: 12, section: 'listening', type: 'Map Labelling', prompt: '12. Point C on sports centre map:', options: ['A) Hydrotherapy Spa', 'B) Gymnasium', 'C) Atrium'], correctAnswer: 'A) Hydrotherapy Spa', explanation: 'Point C is Hydrotherapy & Thermal Spa.' },

@@ -299,7 +299,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
       return (
         <div
           data-testid="reading-library-first-picker"
-          className={`${overlayClassName} overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] p-4 sm:p-6`}
+          className={`${overlayClassName} overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] p-4 sm:p-6`}
         >
           <div className="max-w-6xl mx-auto">
             <SmartTestLibrarySelector
@@ -321,7 +321,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
     }
 
     return (
-      <div className={`${overlayClassName} overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514]`}>
+      <div className={`${overlayClassName} overflow-y-auto bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1]`}>
         <PracticePapers10to21Runner
           key={`r-${pickedPaper10to21.volume}-${pickedPaper10to21.edition}-${pickedPaper10to21.testNumber}-${pickedPaper10to21.fullLength ? '40' : '12'}`}
           skill="reading"
@@ -360,7 +360,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
                 Practice
               </span>
               <span aria-hidden="true" className="text-[#566664]/50 shrink-0">·</span>
-              <h1 className="font-display text-sm sm:text-base font-bold truncate">
+              <h1 className="font-display text-sm sm:text-base font-bold truncate text-[#0E1F1E] dark:text-white">
                 Choose a Reading Test
               </h1>
             </div>
@@ -373,7 +373,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
               <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
                 Practice Paper Library
               </div>
-              <h2 className="font-display text-lg sm:text-xl font-bold">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-white">
                 Reading practice library — {PRACTICE_UNIQUE_QUESTION_COUNTS.readingAcademic}{' '}
                 Academic + {PRACTICE_UNIQUE_QUESTION_COUNTS.readingGeneral} General Training
                 unique questions
@@ -399,7 +399,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
 
           <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6 space-y-4">
             <div className="space-y-1">
-              <h2 className="font-display text-base sm:text-lg font-bold">
+              <h2 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
                 Full 40-Question Reading Practice Sets
               </h2>
               <p className="text-xs text-[#566664] dark:text-slate-300">
@@ -639,7 +639,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>{activePartBundle.badge}</span>
               </div>
-              <h1 className="font-display text-lg sm:text-xl font-bold leading-snug">
+              <h1 className="font-display text-lg sm:text-xl font-bold leading-snug text-[#0E1F1E] dark:text-white">
                 {activePartBundle.title}
               </h1>
             </header>

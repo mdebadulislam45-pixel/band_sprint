@@ -7,7 +7,7 @@
 import { VocabularyEntry } from './vocabularyData';
 import { VocabCard } from '../types';
 
-export const BAND_7_9_PHRASES_AND_IDIOMS: VocabularyEntry[] = [
+const BAND_7_9_RAW: VocabularyEntry[] = [
   {
     "id": "ielts_200_1",
     "word": "break the ice",
@@ -3264,6 +3264,22 @@ export const BAND_7_9_PHRASES_AND_IDIOMS: VocabularyEntry[] = [
     "ielts_usage": "IELTS Speaking Part 1, 2 & 3: প্রাকৃতিক বাচনভঙ্গি প্রকাশ করতে আদর্শ।"
   }
 ];
+
+/**
+ * The source list repeats the English term as its own "Bangla
+ * pronunciation" and copies the Bangla meaning into the English
+ * definition field for every entry. Both are filler glosses, so they
+ * are stripped here: no pronunciation is better than a fake one, and
+ * an empty definition is honest where no English gloss was authored.
+ */
+export const BAND_7_9_PHRASES_AND_IDIOMS: VocabularyEntry[] = BAND_7_9_RAW.map((entry) => ({
+  ...entry,
+  pronunciation_bn:
+    entry.pronunciation_bn && /[\u0980-\u09FF]/.test(entry.pronunciation_bn)
+      ? entry.pronunciation_bn
+      : undefined,
+  definition: entry.definition === entry.meaning_bn ? '' : entry.definition
+}));
 
 export const BAND_7_9_AS_CARDS: VocabCard[] = BAND_7_9_PHRASES_AND_IDIOMS.map((entry) => ({
   id: entry.id,

@@ -43,7 +43,7 @@ export const LegalPage: React.FC<{ tab: LegalTab }> = ({ tab }) => {
           </div>
           <div className="min-w-0">
             <h1 className="text-2xl sm:text-3xl font-black break-words">{meta.heading}</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">BandSprint™ Commercial Policies (v2.4) · Effective: October 2026 · BandSprint Global</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">BandSprint™ Commercial Policies (v2.5) · Effective: 27 December 2026 · BandSprint Global</p>
           </div>
         </header>
         <nav aria-label="Legal pages" className="mt-6 flex flex-wrap gap-x-2 gap-y-1 border-b border-slate-100 dark:border-slate-800">

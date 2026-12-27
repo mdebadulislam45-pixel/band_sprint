@@ -23,10 +23,12 @@ export const SpeakingModeSelector: React.FC<SpeakingModeSelectorProps> = ({
   onSelectPractice,
   onBack
 }) => {
+  // No fade-in animation here (opacity-0 keyframe, fill both): if the
+  // animation never progresses the whole Speaking page is blank.
   return (
     <div
       data-testid="speaking-mode-selector"
-      className="w-full max-w-5xl mx-auto py-4 sm:py-6 space-y-6 animate-fade-in"
+      className="w-full max-w-5xl mx-auto py-4 sm:py-6 space-y-6"
     >
       <div className="rounded-2xl bg-[#0F4C45] text-white p-5 sm:p-7 border border-[#0B3833] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -126,8 +126,6 @@ export const IDIOMS_B: IdiomTuple[] = [
   ["talk behind someone's back", "কারো অনুপস্থিতিতে তার সম্পর্কে খারাপ কথা বলা", "to say unkind things about someone when they are not present", "I dislike people who talk behind their friends' backs.", "B2", "Relationships"],
   ["keep someone at arm's length", "কারো সঙ্গে দূরত্ব বজায় রাখা", "to avoid becoming close or friendly with someone", "She keeps new colleagues at arm's length until she trusts them.", "C1", "Relationships"],
   ["be on good terms with someone", "কারো সঙ্গে ভালো সম্পর্ক থাকা", "to have a friendly relationship with someone", "I am on good terms with all my neighbours.", "B2", "Relationships"],
-  ["fall out with someone", "ঝগড়া করে সম্পর্ক নষ্ট হওয়া", "to have an argument and stop being friendly", "They fell out over money and have not spoken since.", "B2", "Relationships"],
-  ["make up with someone", "ঝগড়ার পর আবার মিল হয়ে যাওয়া", "to become friendly again after an argument", "It took a week for them to make up with each other.", "B2", "Relationships"],
   ["drift apart", "ধীরে ধীরে দূরত্ব তৈরি হওয়া", "to gradually become less close in a relationship", "Old school friends often drift apart after moving away.", "B2", "Relationships"],
   ["be joined at the hip", "সবসময় একসঙ্গে থাকা", "to spend almost all your time together", "Those two sisters are joined at the hip.", "C1", "Relationships"],
   ["two peas in a pod", "দেখতে বা স্বভাবে প্রায় একরকম দুজন", "two people who are very similar", "The twins are like two peas in a pod.", "B2", "Relationships"],

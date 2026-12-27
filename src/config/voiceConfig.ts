@@ -1469,7 +1469,12 @@ const NON_STUDIO_PERSONA_FACTS: PersonaVoiceFacts[] = [
   { speakerId: 'speaker_bn_m', personaName: 'Pradeep', gender: 'male', claimedAccent: 'Bengali', edgeVoice: 'bn-BD-PradeepNeural', geminiVoice: 'Sadaltager' }
 ];
 
-/** The one disclosure for a studio persona (full-roster sharing). */
+/**
+ * The one disclosure for a studio persona (full-roster sharing).
+ * Summary text only names personas in the studio grid the student is
+ * looking at; sharing with non-grid personas (Alistair, Northern
+ * variants, …) is disclosed generically instead of as ghost names.
+ */
 export function getStudioVoiceDisclosure(persona: StudioVoicePersona): VoiceDisclosure {
   const toFacts = (v: StudioVoicePersona): PersonaVoiceFacts => ({
     speakerId: v.speakerId,
@@ -1481,10 +1486,11 @@ export function getStudioVoiceDisclosure(persona: StudioVoicePersona): VoiceDisc
     pitchShiftHz: v.pitchShiftHz,
     isElderPersona: v.voiceCategory === 'elder' || isElderSpeakerId(v.speakerId)
   });
-  return buildVoiceDisclosure(toFacts(persona), [
-    ...PROFESSIONAL_STUDIO_VOICES.map(toFacts),
-    ...NON_STUDIO_PERSONA_FACTS
-  ]);
+  return buildVoiceDisclosure(
+    toFacts(persona),
+    [...PROFESSIONAL_STUDIO_VOICES.map(toFacts), ...NON_STUDIO_PERSONA_FACTS],
+    { displayPersonaNames: new Set(PROFESSIONAL_STUDIO_VOICES.map((v) => v.name)) }
+  );
 }
 
 export const STORAGE_KEY_STUDIO_SPEAKER = 'ielts_sprint_preferred_studio_speaker_v1';

@@ -1604,33 +1604,6 @@ const CORE_VOCABULARY_ENTRIES: VocabularyEntry[] = [
     "pronunciation_bn": "Strike a delicate balance between"
   },
   {
-    "id": "add_i_64",
-    "word": "See eye to eye with",
-    "meaning_bn": "সম্পূর্ণ একমত হওয়া / সমমনোভাবাপন্ন হওয়া",
-    "definition": "To agree fully with someone on a topic, philosophy, or course of action.",
-    "synonyms": [
-      "Concur with",
-      "Share the same view as",
-      "Be in total accord with"
-    ],
-    "antonyms": [
-      "Disagree with",
-      "Be at loggerheads with"
-    ],
-    "example": "My parents and I do not always see eye to eye regarding modern career paths, but we respect each other's opinions.",
-    "level": "B1",
-    "topic": "Society & Relationships",
-    "category": "idiom",
-    "part_of_speech": "Idiom",
-    "collocations": [
-      "rarely see eye to eye",
-      "see eye to eye on key matters"
-    ],
-    "ielts_usage": "Speaking Part 1 and Part 2 family or friend questions.",
-    "warning": "⚠️ Too informal for Academic Writing Task 2. Write 'concur with' or 'share a common consensus' instead.",
-    "pronunciation_bn": "See eye to eye with"
-  },
-  {
     "id": "add_i_65",
     "word": "Bite off more than one can chew",
     "meaning_bn": "সাধ্যের অতিরিক্ত কাজ হাতে নেওয়া",
@@ -1717,7 +1690,13 @@ function buildCompleteVocabularyData(): VocabularyEntry[] {
     if (!key || seenWords.has(key)) return false;
     seenWords.add(key);
     return true;
-  });
+  }).map((e) =>
+    // A "Bangla pronunciation" that repeats the English term in Latin
+    // script is filler, not a pronunciation: drop it rather than show it.
+    e.pronunciation_bn && !/[\u0980-\u09FF]/.test(e.pronunciation_bn)
+      ? { ...e, pronunciation_bn: undefined }
+      : e
+  );
   for (const m of MASTER_1000_VOCAB_DATABASE) {
     if (!seenWords.has(normalizeLexicalTerm(m.item))) {
       seenWords.add(normalizeLexicalTerm(m.item));
@@ -1725,7 +1704,7 @@ function buildCompleteVocabularyData(): VocabularyEntry[] {
         id: m.id,
         word: m.item,
         meaning_bn: m.banglaMeaning,
-        pronunciation_bn: m.banglaPronunciation || m.item,
+        pronunciation_bn: m.banglaPronunciation && /[\u0980-\u09FF]/.test(m.banglaPronunciation) ? m.banglaPronunciation : undefined,
         definition: m.definition || '',
         synonyms: m.synonyms || [],
         antonyms: m.antonyms || [],
@@ -1740,7 +1719,7 @@ function buildCompleteVocabularyData(): VocabularyEntry[] {
       });
     }
   }
-  // Lexical expansion 2026-12-24: ~1,700 new words/idioms/phrases/phrasal
+  // Lexical expansion 2026-12-24: 1,697 new words/idioms/phrases/phrasal
   // verbs, deduped against everything already in the deck by normalized term.
   const seenNormalized = new Set(mapped.map((e) => normalizeLexicalTerm(e.word)));
   for (const entry of EXPANSION_DECK_ENTRIES) {
@@ -1764,8 +1743,12 @@ export const VOCABULARY_DATA_AS_CARDS: VocabCard[] = VOCABULARY_DATA.map((entry)
   category: entry.category,
   item: entry.word,
   banglaMeaning: entry.meaning_bn,
-  banglaPronunciation: entry.pronunciation_bn,
-  definition: entry.definition,
+  banglaPronunciation:
+    entry.pronunciation_bn && /[\u0980-\u09FF]/.test(entry.pronunciation_bn)
+      ? entry.pronunciation_bn
+      : undefined,
+  // A definition identical to the Bangla meaning is the same gloss twice.
+  definition: entry.definition === entry.meaning_bn ? '' : entry.definition,
   synonyms: entry.synonyms,
   antonyms: entry.antonyms,
   exampleSentence: entry.example,

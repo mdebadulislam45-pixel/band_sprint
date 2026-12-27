@@ -206,7 +206,17 @@ function edgeVoiceLocale(edgeVoice: string): string {
 
 export function buildVoiceDisclosure(
   facts: PersonaVoiceFacts,
-  allPersonas: PersonaVoiceFacts[]
+  allPersonas: PersonaVoiceFacts[],
+  options?: {
+    /**
+     * Names the surface actually lists (e.g. the voice-settings grid).
+     * Sharing with personas outside that list is still disclosed, but
+     * generically — naming "ghost" personas the student cannot find on
+     * the page (Alistair, the Northern variants) read as broken text.
+     * The shared* arrays always keep the full roster either way.
+     */
+    displayPersonaNames?: ReadonlySet<string>;
+  }
 ): VoiceDisclosure {
   const others = allPersonas.filter((p) => p.speakerId !== facts.speakerId);
   const sharedEdgeVoiceWith = others
@@ -238,17 +248,29 @@ export function buildVoiceDisclosure(
         : `Edge fallback pitch offset: ${facts.edgeVoice} shifted by ${facts.pitchShiftHz}Hz.`
       : null;
 
+  const describeSharers = (names: string[]): string => {
+    const display = options?.displayPersonaNames;
+    if (!display) return names.join(', ');
+    const listed = names.filter((n) => display.has(n));
+    const unlisted = names.length - listed.length;
+    const generic =
+      unlisted > 0
+        ? `other BandSprint persona${unlisted === 1 ? '' : 's'} not listed here`
+        : '';
+    return [...listed, ...(generic ? [generic] : [])].join(', ');
+  };
+
   const geminiSummary =
     `Gemini studio voice (primary): ${facts.geminiVoice}, accent-directed toward ${facts.claimedAccent}` +
     (geminiSharedElderVoice
-      ? `, shared with ${sharedGeminiVoiceWith.join(', ')} as an elder persona (elder style direction, not a separate recorded elder voice).`
+      ? `, shared with ${describeSharers(sharedGeminiVoiceWith)} as an elder persona (elder style direction, not a separate recorded elder voice).`
       : sharedGeminiVoiceWith.length > 0
-        ? `; the same Gemini voice is also used, elder-directed, for ${sharedGeminiVoiceWith.join(', ')}.`
+        ? `; the same Gemini voice is also used, elder-directed, for ${describeSharers(sharedGeminiVoiceWith)}.`
         : ', unique to this persona.');
   const edgeSummary =
     `Edge locale voice (fallback): ${facts.edgeVoice}` +
     (sharedEdgeVoiceWith.length > 0
-      ? `, shared with ${sharedEdgeVoiceWith.join(', ')}`
+      ? `, shared with ${describeSharers(sharedEdgeVoiceWith)}`
       : ', unique to this persona') +
     '.' +
     (accentApproximation ? ` ${accentApproximation}` : '') +

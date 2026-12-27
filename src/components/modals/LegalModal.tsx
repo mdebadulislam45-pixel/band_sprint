@@ -141,7 +141,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           {activeTab === 'privacy' && (
             <div className="space-y-3.5 animate-fade-in">
               <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-950 dark:text-emerald-200 text-xs">
-                <strong>Your Privacy is Sacred:</strong> Zero data reselling, encrypted telemetry, and strict GDPR-compliant data processing.
+                <strong>Your Privacy is Sacred:</strong> Zero data reselling. The full Privacy Policy at /privacy lists what is collected, which providers process it, and your rights.
               </div>
 
               <div className="space-y-1.5">
@@ -168,7 +168,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="space-y-1.5">
                 <h3 className="font-bold text-slate-900 dark:text-white text-sm">4. Data Deletion Rights</h3>
                 <p>
-                  Candidates may reset their entire study record, mistake vault, and profile history at any time through the Profile Settings tab with 1-click irreversible deletion.
+                  Candidates may reset their study record, mistake vault, and profile history through the Profile Settings tab. The full Privacy Policy at /privacy explains what deletion covers and what it cannot reach yet.
                 </p>
               </div>
             </div>
@@ -198,14 +198,14 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="space-y-1.5">
                 <h3 className="font-bold text-slate-900 dark:text-white text-sm">3. If You Were Charged in Error</h3>
                 <p>
-                  BandSprint does not currently charge anyone. If you ever see a charge you believe came from BandSprint, contact support in the app with the date and amount so it can be investigated.
+                  BandSprint does not currently charge anyone. If you ever see a charge you believe came from BandSprint, check the Help &amp; Support page (/support) — BandSprint has no support mailbox connected yet, and no charge from BandSprint is expected while everything is free.
                 </p>
               </div>
 
               <div className="space-y-1.5">
                 <h3 className="font-bold text-slate-900 dark:text-white text-sm">4. How to Reach Us</h3>
                 <p>
-                  Use the in-app Contact &amp; Candidate Support form. There is no billing mailbox, because no payments are taken currently.
+                  BandSprint does not have a support mailbox connected yet, so there is no contact form that reaches the team — see the Help &amp; Support page (/support) for what help exists today. There is no billing mailbox either, because no payments are taken currently.
                 </p>
               </div>
             </div>
@@ -226,7 +226,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <span className="font-mono text-[10px] uppercase text-slate-400 block mb-0.5">General Inquiries:</span>
                     <span className="font-bold text-slate-700 dark:text-slate-200">
-                      Use the in-app Contact &amp; Candidate Support form
+                      No support mailbox connected yet — see /support
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
@@ -245,12 +245,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   </div>
                   <div>
                     <h4 className="font-bold text-slate-900 dark:text-white text-xs">Candidate Support Desk</h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Direct assistance for practice, mock exams & vouchers</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">No mailbox connected yet — help guidance lives on /support and in-app Help</p>
                   </div>
                 </div>
 
                 <span className="px-4 py-2 rounded-xl bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5">
-                  <span>Open Contact &amp; Candidate Support in the app</span>
+                  <a href="/support" className="hover:underline">Open Help &amp; Support (/support)</a>
                 </span>
               </div>
             </div>

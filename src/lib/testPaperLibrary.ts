@@ -32,7 +32,7 @@ export interface TestPaperCard {
 }
 
 export const LIBRARY_SKILLS: { id: LibrarySkill; label: string; meta: string; practicePath: string }[] = [
-  { id: 'listening', label: 'Listening', meta: '40 Qs · 30 min', practicePath: '/practice/listening/practice' },
+  { id: 'listening', label: 'Listening', meta: '40 Qs · 27–33 min by set', practicePath: '/practice/listening/practice' },
   { id: 'reading', label: 'Reading', meta: '40 Qs · 60 min', practicePath: '/practice/reading/practice' },
   { id: 'writing', label: 'Writing', meta: 'Task 1 & 2 · 60 min', practicePath: '/practice/writing/practice' },
   { id: 'speaking', label: 'Speaking', meta: 'Parts 1–3 · 11–14 min', practicePath: '/practice/speaking/practice' },

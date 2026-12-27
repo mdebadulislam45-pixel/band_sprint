@@ -146,9 +146,13 @@ describe('studio voice phrase/partner surfaces report real phases', () => {
 });
 
 describe('loading skeletons do not linger or fake content', () => {
-  it('PageLoader has no fake skeleton cards and the dead PageSkeleton is gone', () => {
+  it('PageLoader shows an immediate labelled skeleton and the dead PageSkeleton is gone', () => {
     const loader = read('src/components/common/LoadingStates.tsx');
-    assert.doesNotMatch(loader, /animate-pulse/);
+    // Skeleton renders on the first frame (no invisible delay = no blank
+    // white route), is aria-hidden shape-only, and carries a real label.
+    assert.match(loader, /data-testid="page-loader-skeleton"/);
+    assert.match(loader, /animate-pulse/);
+    assert.doesNotMatch(loader, /PAGE_LOADER_DELAY_MS|if \(!visible\)/);
     assert.match(loader, /PAGE_LOADER_SLOW_MS = 13_000/);
     assert.match(loader, /Retry/);
     assert.equal(fs.existsSync('src/components/common/PageSkeleton.tsx'), false);

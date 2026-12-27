@@ -1,6 +1,7 @@
 import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Captions,
   CheckCircle2,
@@ -133,7 +134,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // own attached recording (no script captions — never faked).
   const [playbackKind, setPlaybackKind] = useState<'file' | 'dialogue' | 'official' | null>(null);
   const [activePlaybackSetPartKey, setActivePlaybackSetPartKey] = useState<string | null>(null);
+  // Persistent, in-player failure state: a toast alone left Play stuck
+  // at 00:00 with no visible error and no retry affordance.
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const playbackTokenRef = useRef<number>(0);
+  const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dialogueLineStartedRef = useRef<boolean>(false);
   const questionRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const { overlayClassName } = useFullScreenSection(true);
 
@@ -161,6 +167,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   useEffect(() => {
     return () => {
       playbackTokenRef.current += 1;
+      if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
       audioService.stop();
     };
   }, []);
@@ -237,6 +244,11 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
   const stopPartAudio = useCallback(() => {
     playbackTokenRef.current += 1;
+    if (startWatchdogRef.current) {
+      clearTimeout(startWatchdogRef.current);
+      startWatchdogRef.current = null;
+    }
+    setPlaybackError(null);
     audioService.stop();
     setPlaybackKind(null);
     setHasStartedCurrentPart(false);
@@ -247,6 +259,25 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
   const startPartAudioFromBeginning = useCallback((seekTargetSec?: number) => {
     const token = ++playbackTokenRef.current;
+    setPlaybackError(null);
+    dialogueLineStartedRef.current = false;
+    if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+    // Bounded start: file watchdog (15s) + live-dialogue fallback get
+    // room, but playback that never advances past 00:00 must surface
+    // an error with Retry instead of sitting dead forever.
+    startWatchdogRef.current = setTimeout(() => {
+      if (playbackTokenRef.current !== token) return;
+      const svc = audioService.getState();
+      if (dialogueLineStartedRef.current || svc.currentTime > 0.25 || svc.isPaused) return;
+      playbackTokenRef.current += 1;
+      audioService.stop();
+      setPlaybackKind(null);
+      setHasStartedCurrentPart(false);
+      setActivePlaybackSetPartKey(null);
+      setPlaybackError(
+        'Audio did not start. Check your connection and device volume, then press Retry.'
+      );
+    }, 35000);
     audioService.unlockAudio();
     setCurrentPlaybackPracticeVoiceLabel('');
     setHasStartedCurrentPart(true);
@@ -263,7 +294,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         },
         onError: () => {
           if (playbackTokenRef.current !== token) return;
-          onShowToast('Could not play your attached audio file or link. Please check the file or link.');
+          setHasStartedCurrentPart(false);
+          setActivePlaybackSetPartKey(null);
+          setPlaybackKind(null);
+          setPlaybackError(
+            'Could not play your attached audio file or link. Check the file or link, then press Retry.'
+          );
         }
       });
       return;
@@ -271,7 +307,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
     const lines = activeSection.dialogueLines;
     if (!lines || lines.length === 0) {
-      onShowToast(`Dialogue script for Part ${activePart} is unavailable.`);
+      setHasStartedCurrentPart(false);
+      setActivePlaybackSetPartKey(null);
+      setPlaybackError(`Audio script for Part ${activePart} is unavailable.`);
       return;
     }
 
@@ -291,6 +329,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       requireAllLinesComplete: false,
       onLineStart: (idx, line) => {
         if (playbackTokenRef.current !== token) return;
+        dialogueLineStartedRef.current = true;
         setActiveCaptionIndex(idx);
         setActiveCaptionLine(line);
       },
@@ -301,7 +340,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       onError: (err) => {
         if (playbackTokenRef.current !== token) return;
         const msg = err instanceof Error ? err.message : 'Unable to play audio stream.';
-        onShowToast(msg);
+        setHasStartedCurrentPart(false);
+        setActivePlaybackSetPartKey(null);
+        setPlaybackKind(null);
+        setPlaybackError(`${msg} Press Retry to try again.`);
       }
     });
     };
@@ -317,6 +359,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
   const handlePlayOrPause = () => {
     audioService.unlockAudio();
+    if (playbackError) {
+      startPartAudioFromBeginning();
+      return;
+    }
     // Pause while playing AND while loading/synthesizing: tapping the
     // button during buffering used to restart the part from the top.
     if (isThisPartActiveStream && (audioState.isPlaying || audioState.isLoading) && !audioState.isPaused) {
@@ -755,7 +801,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
             <div className="flex items-center justify-between text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
               <span>{formatElapsedTime(currentTime)}</span>
               <span>
-                {isAudioBuffering
+                {playbackError
+                  ? 'Audio failed to start'
+                  : isAudioBuffering
                   ? 'Loading audio…'
                   : isAudioActivelyPlaying
                   ? 'Playing Practice Audio'
@@ -763,7 +811,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   ? 'Paused'
                   : 'Ready · Replay & Pause Enabled'}
               </span>
-              <span>{formatElapsedTime(totalDuration)}</span>
+              <span title={isThisPartActiveStream && audioState.duration > 0 ? undefined : 'Estimated part length, including reading and checking pauses'}>
+                {isThisPartActiveStream && audioState.duration > 0 ? '' : '≈'}
+                {formatElapsedTime(totalDuration)}
+              </span>
             </div>
           </div>
 
@@ -871,6 +922,28 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               </button>
             </div>
           </div>
+
+          {playbackError && (
+            <div
+              role="alert"
+              data-testid="practice-audio-error"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/40 px-3.5 py-3 text-xs text-rose-900 dark:text-rose-200"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{playbackError}</span>
+              </span>
+              <button
+                type="button"
+                data-testid="practice-audio-retry-btn"
+                onClick={() => startPartAudioFromBeginning()}
+                className="min-h-[40px] px-4 py-2 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
 
           <OfficialAudioAttachBar
             storageKey={officialAudioKey}

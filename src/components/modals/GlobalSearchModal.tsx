@@ -30,6 +30,10 @@ import {
   globalSearchDestination,
   stashGlobalSearchTerm
 } from '../../utils/globalSearchHandoff';
+import {
+  PARTNER_SEARCH_INDEX,
+  PARTNER_SEARCH_DESTINATION
+} from '../../utils/partnerSearchIndex';
 
 let cachedCombinedVocab: VocabCard[] | null = null;
 
@@ -281,7 +285,21 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     keywords: r.keywords || '',
     path: r.path
   }));
-  const allCommands = [...quickCommands, ...routeCommands];
+  // Speaking partners are searchable by name/title/accent ("Clara" finds
+  // Dr. Clara Sterling). Results land on the selection page, where the
+  // per-card AI label sits before Call — never straight into a call.
+  const partnerCommands = PARTNER_SEARCH_INDEX.map((p) => ({
+    id: `partner_${p.id}`,
+    title: `${p.name} — AI speaking partner`,
+    sub: `${p.title} · ${p.accent} voice · choose & call from Speaking Partners`,
+    icon: Mic,
+    action: () => { onNavigate(PARTNER_SEARCH_DESTINATION); onClose(); },
+    category: 'Speaking Partners',
+    badge: 'AI' as string | undefined,
+    keywords: `partner call ai speaking ${p.name} ${p.title} ${p.accent}`,
+    path: PARTNER_SEARCH_DESTINATION
+  }));
+  const allCommands = [...quickCommands, ...partnerCommands, ...routeCommands];
 
   // Filter commands: title/sub/category plus keywords and route path,
   // so 'voice' finds the voice studio/profile settings and 'partner'

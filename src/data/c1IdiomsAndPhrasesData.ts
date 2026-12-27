@@ -2336,16 +2336,6 @@ const C1_IDIOMS_RAW: C1IdiomPhrase[] = [
     category: 'Opinion & Argument'
   },
   {
-    id: 251,
-    phrase: 'Strike a chord',
-    cefrLevel: 'C1',
-    type: 'Idiom',
-    banglaMeaning: 'মানুষের মনে গভীরভাবে দাগ কাটা বা আবেগের সাথে মিলে যাওয়া',
-    exampleSentence: 'The documentary on marine plastic pollution struck a powerful chord with younger voters.',
-    ieltsSuitability: 'Speaking (Recommended)',
-    category: 'Opinion & Argument'
-  },
-  {
     id: 252,
     phrase: 'Turn a blind eye to',
     cefrLevel: 'C1',
@@ -2544,7 +2534,7 @@ export function dedupeIdiomEntries(entries: C1IdiomPhrase[]): C1IdiomPhrase[] {
   const out: C1IdiomPhrase[] = [];
   for (const e of entries) {
     const phrase = e.phrase.replace(/\s*\((?:[ABC][12] Vocabulary|adjective|noun|verb|adverb)\)\s*$/i, '').trim();
-    const key = phrase.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
+    const key = phrase.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ').replace(/ (?:someone|something|oneself)$/, '');
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(phrase === e.phrase ? e : { ...e, phrase });

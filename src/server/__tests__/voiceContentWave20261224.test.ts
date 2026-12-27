@@ -52,7 +52,11 @@ describe('provider truth: one disclosure, per provider', () => {
     const d = getStudioVoiceDisclosure(reginald);
     assert.equal(d.isElderPersona, true);
     assert.equal(d.geminiSharedElderVoice, true);
-    assert.match(d.geminiSummary, /shared with .*Alistair.*elder persona/); // Schedar, distinct from Arthur's Charon
+    // Schedar is shared with non-grid Alistair: sharing is disclosed, but
+    // the voice-settings summary must not name ghost personas (2026-12-27).
+    assert.match(d.geminiSummary, /shared with other BandSprint personas? not listed here as an elder persona/);
+    assert.doesNotMatch(d.summary, /Alistair/);
+    assert.ok(d.sharedGeminiVoiceWith.some((n) => n.includes('Alistair')), d.summary);
     assert.doesNotMatch(d.geminiSummary, /-16Hz/);
     assert.match(d.edgeSummary, /pitch-shifted elder persona: en-GB-RyanNeural shifted by -16Hz/);
     // Graham's Orus is shared with non-studio Thomas (full-roster disclosure).

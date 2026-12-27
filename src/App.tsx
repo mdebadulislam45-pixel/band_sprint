@@ -837,7 +837,7 @@ function AppContent() {
           </Suspense>
         )}
         {isContactOpen && (
-          <Suspense fallback={<ModalLoadingFallback label="Loading contact form…" />}>
+          <Suspense fallback={<ModalLoadingFallback label="Loading support…" />}>
             <ContactSupportModal
               isOpen={isContactOpen}
               onClose={() => setIsContactOpen(false)}
@@ -1251,10 +1251,15 @@ function AppContent() {
           {/* Lazy-Loaded Route Content with crisp editorial transition */}
           <ErrorBoundary key={`${currentPath}:${user?.id || 'guest'}`} label="this page">
             <Suspense fallback={<PageLoader />}>
+              {/* No opacity-0 start: a route must never depend on an
+                  animation running to become visible (Speaking rendered
+                  blank after 404 → Home when the fade never progressed).
+                  Content is visible on first paint; the loader covers
+                  lazy chunks. */}
               <motion.div
                 key={`${currentPath}:${user?.id || 'guest'}`}
-                initial={isFullScreenSection ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                animate={isFullScreenSection ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                initial={false}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 className="page-shell"
               >
@@ -1327,7 +1332,7 @@ function AppContent() {
       )}
 
       {isContactOpen && (
-        <Suspense fallback={<ModalLoadingFallback label="Loading contact form…" />}>
+        <Suspense fallback={<ModalLoadingFallback label="Loading support…" />}>
           <ContactSupportModal
             isOpen={isContactOpen}
             onClose={() => setIsContactOpen(false)}

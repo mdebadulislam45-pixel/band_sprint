@@ -126,7 +126,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
           <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">COLLOCATION LAB</div>
           <div className="text-[11px] text-[#566664] dark:text-[#96B0AC]">
             {isPackBrowserView
-              ? `${ACADEMIC_COLLOCATIONS.length} Pairings · ${packs.length} Packs`
+              ? `${ACADEMIC_COLLOCATIONS.length} Pairings · ${topics.length - 1} topic packs + All`
               : `${filteredCollocations.length} Pairings`}
           </div>
         </div>

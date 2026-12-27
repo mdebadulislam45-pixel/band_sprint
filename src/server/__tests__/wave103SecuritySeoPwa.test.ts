@@ -152,8 +152,8 @@ test('unknown /api routes and malformed JSON return JSON errors', async () => {
 
 // --- SEO shell ---------------------------------------------------------------
 
-test('SEO shell templates all 31 routes and noindexes private surfaces', () => {
-  assert.equal(ROUTE_SEO.length, 31);
+test('SEO shell templates all 32 routes and noindexes private surfaces', () => {
+  assert.equal(ROUTE_SEO.length, 32);
   const shell = read('index.html');
   assert.ok(!shell.includes('SearchAction'), 'dead SearchAction dropped');
   for (const route of ROUTE_SEO) {
@@ -172,7 +172,7 @@ test('SEO shell templates all 31 routes and noindexes private surfaces', () => {
   const sitemap = buildSitemapXml(undefined, '2026-12-23');
   assert.ok(!sitemap.includes('/profile'), 'sitemap excludes profile');
   assert.ok(!sitemap.includes('/progress'), 'sitemap excludes progress');
-  assert.equal((sitemap.match(/<url>/g) || []).length, 26);
+  assert.equal((sitemap.match(/<url>/g) || []).length, 27);
 });
 
 // --- DB durability -----------------------------------------------------------

@@ -17,7 +17,7 @@ test('public /privacy and /terms render pre-auth with shared modal content', () 
   assert.match(modal, /<LegalContent tab=\{activeTab\} \/>/);
   assert.match(page, /<LegalContent tab=\{tab\} \/>/);
   const content = read('src/components/commercial/legalContent.tsx');
-  assert.match(content, /Candidate Privacy Commitment/);
+  assert.match(content, /Who We Are & How to Contact Us/);
   assert.match(content, /Acceptance of Terms/);
   assert.doesNotMatch(page, /auth|login|signIn/i);
 });

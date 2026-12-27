@@ -903,6 +903,14 @@ export const COMPREHENSIVE_VOCAB_ITEMS: VocabCard[] = [
 ];
 
 // Adapt rich phrases to VocabCard format
+/**
+ * Browse All renders the whole deck (2,787 cards) as rich list cards.
+ * Rendering every card at once froze low-end phones, so the list view
+ * paginates: this many cards first, then "Show more" reveals the next
+ * page. UI only — the vocab data and filtering are unchanged.
+ */
+export const VOCAB_LIST_PAGE_SIZE = 48;
+
 const PHRASE_VOCAB_ITEMS: VocabCard[] = RICH_PHRASES_DATABASE.map(p => ({
   id: p.id,
   topic: `Phrases: ${p.category}`,
@@ -947,7 +955,7 @@ const C1_C2_AS_CARDS: VocabCard[] = C1_IDIOMS_AND_PHRASES.map((entry) => ({
   partOfSpeech: entry.type,
   banglaMeaning: entry.banglaMeaning,
   banglaExplanation: `${entry.banglaMeaning} — Suitability: ${entry.ieltsSuitability}`,
-  definition: entry.banglaMeaning,
+  definition: '',
   exampleSentence: entry.exampleSentence,
   ieltsSkill: entry.ieltsSuitability,
   cefr: entry.cefrLevel || (entry.category === 'C2 Band-9 Mastery' ? 'C2' : 'C1'),
@@ -969,7 +977,7 @@ const B2_AS_CARDS: VocabCard[] = B2_IDIOMS_AND_WORDS.map((entry) => ({
   partOfSpeech: entry.type,
   banglaMeaning: entry.banglaMeaning,
   banglaExplanation: `${entry.banglaMeaning} — Suitability: ${entry.ieltsSuitability}`,
-  definition: entry.banglaMeaning,
+  definition: '',
   exampleSentence: entry.exampleSentence,
   ieltsSkill: entry.ieltsSuitability,
   cefr: 'B2',
@@ -1139,6 +1147,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
     });
   };
   const [viewMode, setViewMode] = useState<'packs' | 'card' | 'list' | 'quiz'>(() => (globalSearchTerm ? 'list' : 'packs'));
+  const [listVisibleCount, setListVisibleCount] = useState<number>(VOCAB_LIST_PAGE_SIZE);
   const [packSearchQuery, setPackSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'word' | 'phrase' | 'idiom'>('all');
   const [selectedTopic, setSelectedTopic] = useState<string>('All');
@@ -1277,6 +1286,12 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
       .filter((p) => !q || p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
   }, [cards, packSearchQuery]);
 
+  // Any filter/search change restarts list pagination at page one, so a
+  // deep "Show more" scroll never leaks into a different result set.
+  useEffect(() => {
+    setListVisibleCount(VOCAB_LIST_PAGE_SIZE);
+  }, [selectedCategory, selectedTopic, selectedLevel, searchQuery]);
+
   const filteredCards = cards.filter((c) => {
     const matchCategory = selectedCategory === 'all' || c.category === selectedCategory;
     const matchLevel = selectedLevel === 'all' || c.cefr === selectedLevel;
@@ -1295,6 +1310,9 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
     return matchCategory && matchLevel && matchTopic && matchSearch;
   });
+
+  const visibleListCards = filteredCards.slice(0, listVisibleCount);
+  const hasMoreListCards = visibleListCards.length < filteredCards.length;
 
   const handleResetFilters = () => {
     setSelectedCategory('all');
@@ -2170,9 +2188,11 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                     )}
                   </div>
 
-                  <p className="text-xs text-slate-700 leading-relaxed">
-                    <strong className="text-slate-900 font-bold">Definition:</strong> {activeCard.definition}
-                  </p>
+                  {activeCard.definition && (
+                    <p className="text-xs text-slate-700 leading-relaxed">
+                      <strong className="text-slate-900 font-bold">Definition:</strong> {activeCard.definition}
+                    </p>
+                  )}
 
                   {/* Example sentence */}
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-serif italic text-slate-800 leading-relaxed">
@@ -2280,8 +2300,9 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
       {/* ================= VIEW MODE 2: COMPREHENSIVE APP LIST GRID ================= */}
       {viewMode === 'list' && (
+        <>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredCards.map((card, idx) => (
+          {visibleListCards.map((card) => (
             <div
               key={card.id}
               className="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs min-w-0 hover:shadow-md transition space-y-3.5 flex flex-col justify-between"
@@ -2412,9 +2433,11 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
               {/* English Definition & Example Sentence */}
               <div className="space-y-1.5 text-xs">
-                <p className="text-slate-600 leading-relaxed">
-                  <strong className="text-slate-900">Definition:</strong> {card.definition}
-                </p>
+                {card.definition && (
+                  <p className="text-slate-600 leading-relaxed">
+                    <strong className="text-slate-900">Definition:</strong> {card.definition}
+                  </p>
+                )}
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-serif italic text-slate-700 text-[11px] leading-relaxed">
                   "{card.exampleSentence}"
                 </div>
@@ -2473,6 +2496,26 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
             </div>
           ))}
         </div>
+        {filteredCards.length > 0 && (
+          <div className="flex flex-col items-center gap-2 pt-5 pb-2 text-center">
+            <p className="text-xs font-semibold text-slate-500" role="status">
+              Showing {visibleListCards.length} of {filteredCards.length} cards
+            </p>
+            {hasMoreListCards && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playBeep(620, 0.04);
+                  setListVisibleCount((prev) => prev + VOCAB_LIST_PAGE_SIZE);
+                }}
+                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm transition active:scale-[0.99] cursor-pointer"
+              >
+                Show more ({Math.min(VOCAB_LIST_PAGE_SIZE, filteredCards.length - visibleListCards.length)} more)
+              </button>
+            )}
+          </div>
+        )}
+        </>
       )}
 
       {/* ================= VIEW MODE 3: INTERACTIVE C1/C2 FLASHCARD QUIZ ================= */}
@@ -2642,12 +2685,14 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               </div>
 
               {/* English Definition */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed">
-                <strong className="text-slate-900 font-bold block mb-0.5 font-mono text-[10px] uppercase">
-                  Practice Definition & Nuance:
-                </strong>
-                {selectedDetailCard.definition}
-              </div>
+              {selectedDetailCard.definition && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed">
+                  <strong className="text-slate-900 font-bold block mb-0.5 font-mono text-[10px] uppercase">
+                    Practice Definition & Nuance:
+                  </strong>
+                  {selectedDetailCard.definition}
+                </div>
+              )}
 
               {/* Example in Context with Audio */}
               <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-1.5">

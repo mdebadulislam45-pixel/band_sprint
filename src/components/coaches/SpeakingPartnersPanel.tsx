@@ -193,6 +193,17 @@ export const PartnerSelectionPage: React.FC<{
               </span>
               <span className="block text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{p.personality}</span>
               <span className="block text-[11px] text-slate-400">Best for: {p.bestFor}{p.banglaSupport ? ' · Bangla help' : ''}</span>
+              {/* Per-card AI label, before Call: the page header alone was
+                  easy to miss, and a Call button beside a named person
+                  reads as a real person waiting online. */}
+              <span className="block">
+                <span className="inline-block rounded bg-amber-100 dark:bg-amber-900/40 px-1.5 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                  AI partner — not a real person
+                </span>
+                <span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">
+                  No one is online or waiting — this AI starts when you tap Call.
+                </span>
+              </span>
               <span className="mt-auto flex flex-wrap gap-2 pt-1">
                 {previewing ? (
                   <button type="button" className={`${btnGhost} min-w-0 flex-1 px-2 sm:px-4`} aria-pressed
@@ -208,7 +219,7 @@ export const PartnerSelectionPage: React.FC<{
                   </button>
                 )}
                 <button type="button" className={`${btn} min-w-0 flex-1 px-2 sm:px-4`}
-                  aria-label={`Call ${p.name}`}
+                  aria-label={`Call ${p.name}, AI partner (not a real person)`}
                   onClick={() => { stopPartnerVoice(); onNavigate(buildPartnerCallPath(p.id, mode, difficulty)); }}>
                   <Phone className="w-4 h-4" aria-hidden /> Call {first}
                 </button>

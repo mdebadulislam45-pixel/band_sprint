@@ -31,5 +31,5 @@ test('phone Save/OTP gated on valid+consent; coaches in nav; scroll padding', ()
   assert.ok(read('src/components/navigation/DesktopSidebar.tsx').includes('/learn/coaches'));
   assert.ok(read('src/components/navigation/MobileSidebarDrawer.tsx').includes('/learn/coaches'));
   assert.ok(read('src/index.css').includes('scroll-padding-top'));
-  assert.ok(read('src/components/common/LoadingStates.tsx').includes('PAGE_LOADER_DELAY_MS'));
+  assert.ok(read('src/components/common/LoadingStates.tsx').includes('page-loader-skeleton'));
 });

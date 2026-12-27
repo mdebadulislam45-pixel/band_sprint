@@ -154,9 +154,46 @@
       ]
     }
     </script>
+    <!-- Inline shell skeleton: painted before any JS/CSS bundle arrives so
+         a cold load is never a blank white page. React replaces #root on
+         mount. Self-contained (no Tailwind yet), theme-aware, motion-safe. -->
+    <style>
+      .bs-shell{max-width:64rem;margin:0 auto;padding:2rem 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#0E1F1E}
+      .bs-shell .bs-brand{display:flex;align-items:center;gap:.75rem;font-weight:800;font-size:1.05rem;margin-bottom:1.5rem}
+      .bs-shell .bs-dot{width:2.25rem;height:2.25rem;border-radius:.75rem;background:#0F4C45;color:#fff;display:flex;align-items:center;justify-content:center;font-size:1rem}
+      .bs-shell .bs-bar{border-radius:.75rem;background:#E2E8F0;animation:bs-pulse 1.4s ease-in-out infinite}
+      .bs-shell .bs-title{height:2rem;width:min(20rem,60%);margin-bottom:.75rem}
+      .bs-shell .bs-sub{height:1rem;width:min(28rem,80%);margin-bottom:1.5rem;opacity:.75}
+      .bs-shell .bs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem}
+      .bs-shell .bs-card{border:1px solid #E2E8F0;border-radius:1rem;background:#fff;padding:1rem}
+      .bs-shell .bs-card .bs-bar{height:.85rem;margin-bottom:.65rem}
+      .bs-shell .bs-card .bs-bar:first-child{width:2.5rem;height:2.5rem;border-radius:.65rem}
+      .bs-shell .bs-note{margin-top:1.25rem;font-size:.85rem;color:#566664}
+      @keyframes bs-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+      @media (prefers-color-scheme:dark){
+        .bs-shell{color:#EEF3F1}.bs-shell .bs-bar{background:#1E3330}
+        .bs-shell .bs-card{background:#11201E;border-color:#1E3330}.bs-shell .bs-note{color:#96B0AC}
+      }
+      @media (prefers-reduced-motion:reduce){.bs-shell .bs-bar{animation:none}}
+    </style>
   </head>
   <body class="bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] min-h-dvh">
-    <div id="root"></div>
+    <div id="root">
+      <div class="bs-shell" role="status" aria-label="Loading BandSprint">
+        <div class="bs-brand"><span class="bs-dot" aria-hidden="true">B</span>BandSprint</div>
+        <div aria-hidden="true">
+          <div class="bs-bar bs-title"></div>
+          <div class="bs-bar bs-sub"></div>
+          <div class="bs-grid">
+            <div class="bs-card"><div class="bs-bar"></div><div class="bs-bar"></div><div class="bs-bar"></div></div>
+            <div class="bs-card"><div class="bs-bar"></div><div class="bs-bar"></div><div class="bs-bar"></div></div>
+            <div class="bs-card"><div class="bs-bar"></div><div class="bs-bar"></div><div class="bs-bar"></div></div>
+          </div>
+        </div>
+        <p class="bs-note">Loading BandSprint…</p>
+      </div>
+    </div>
+    <noscript><p style="padding:1rem;font-family:system-ui,sans-serif">BandSprint needs JavaScript enabled to run IELTS practice. Please enable JavaScript and reload.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

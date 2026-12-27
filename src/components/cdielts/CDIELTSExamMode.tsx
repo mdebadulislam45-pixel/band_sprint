@@ -2115,6 +2115,29 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     if (!restoredResolution?.expiredStage) return;
     const label = CD_STAGE_LABELS[restoredResolution.expiredStage];
     if (restoredResolution.sequenceComplete) {
+      // An untouched attempt that expired before re-entry must not
+      // auto-submit into a pre-existing COMPLETED 0/40 Band 1.0
+      // result (and record it). Discard it and start fresh instead;
+      // attempts with actual answers still submit as before.
+      const hasAnyWork =
+        Object.values(userAnswers).some((v) => String(v || '').trim().length > 0) ||
+        task1Essay.trim().length > 0 ||
+        task2Essay.trim().length > 0;
+      if (!hasAnyWork) {
+        try {
+          clearCdExamSession(
+            localStorage,
+            getUserScopedKey(CD_EXAM_SESSION_STORAGE_BASE_KEY)
+          );
+          localStorage.removeItem(getUserScopedKey('cdielts_session_data'));
+          localStorage.removeItem('cdielts_session_data');
+        } catch {}
+        onShowToast(
+          'A previous untouched attempt expired and was discarded — no result was recorded. Start fresh when ready.'
+        );
+        onExit();
+        return;
+      }
       onShowToast(`${label} time expired while you were away. Answers locked and submitted.`);
       finalSubmitRef.current();
     } else {
@@ -2458,7 +2481,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       ? {
           title: `Listening — Part ${listeningSection} of 4`,
           need: `For Band ${examSetup.targetBand.toFixed(1)} you need approximately ${correctAnswersNeeded(examSetup.targetBand)} correct out of 40 in Listening.`,
-          time: `Single-play audio runs about ${formatTimer(Math.round(CDIELTS_LISTENING_AUDIO_TOTAL_SECONDS))}, plus pre-read and checking buffers (including the 2-minute final check) — the Listening clock is ${formatTimer(CDIELTS_LISTENING_INITIAL_CLOCK_SECONDS)} in total. The audio plays ONCE — there are no replays.`,
+          // Per-paper durations: the old text hard-coded Set 18's
+          // 22:34 audio / 30:54 clock for every paper.
+          time: `Single-play audio for this paper runs about ${formatTimer(Math.round(currentExamAudioDurations[1] + currentExamAudioDurations[2] + currentExamAudioDurations[3] + currentExamAudioDurations[4]))}, plus pre-read and checking buffers (including the 2-minute final check) — the Listening clock is ${formatTimer(getCDIELTSSkillDurationSec('listening', currentExamAudioDurations))} in total. The audio plays ONCE — there are no replays.`,
           trap: 'Most common trap: spelling. Write exactly what you hear — numbers, dates and names are where marks disappear.',
         }
       : activeSkill === 'reading'

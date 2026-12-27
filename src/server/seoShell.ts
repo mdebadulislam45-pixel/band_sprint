@@ -47,6 +47,7 @@ export const ROUTE_SEO: RouteSeo[] = [
   { path: '/learn/band-descriptors', title: `IELTS Band Descriptors — ${SITE}`, description: `What each IELTS band means for Writing and Speaking, in plain language.` },
   { path: '/learn/bangla-guide', title: `Bangla IELTS Guide — ${SITE}`, description: `IELTS preparation guidance explained in Bangla for Bangladeshi candidates.` },
   { path: '/learn/beginner-101', title: `IELTS Beginner 101 — ${SITE}`, description: `Start IELTS preparation from zero: test format, skills, bands and a first study routine.` },
+  { path: '/learn/coaches', title: `IELTS Speaking Coaches — ${SITE}`, description: `Meet the BandSprint speaking coaches and practice partners for IELTS Speaking Parts 1–3.` },
   { path: '/progress', title: `Your IELTS Progress — ${SITE}`, description: `Band trends, streaks and skill readiness from your own practice history.` },
   { path: '/progress/analytics', title: `IELTS Candidate Analytics — ${SITE}`, description: `Skill-by-skill analytics from your recorded practice attempts.` },
   { path: '/progress/history', title: `Practice History — ${SITE}`, description: `Your recorded mock and practice attempts, stored on this device and synced when signed in.` },

@@ -1,10 +1,13 @@
 /**
- * Lexical expansion (2026-12-24): ~2,000 new unique lexical items authored
+ * Lexical expansion (2026-12-24): 1,997 new unique lexical items authored
  * in src/data/lexical/*.ts as compact tuples, mapped here into the existing
  * schemas. Every term was deduped against all pre-existing resources and
  * across waves (first occurrence wins); counts are derived, never hardcoded.
  * Split: 1,000 vocabulary words (+81 top-up replacing cross-wave duplicates),
- * 300 idioms, 300 collocations, 200 useful phrases, 200 phrasal verbs.
+ * 284 idioms, 300 collocations, 200 useful phrases, 200 phrasal verbs.
+ * (Three idiom entries that duplicated phrasal verbs — splash out on
+ * something / fall out with someone / make up with someone — were removed
+ * 2026-12-27; the phrasal-verb entries are the ones kept.)
  */
 import type { VocabularyEntry } from './vocabularyData';
 import type { CollocationItem } from './collocationsData';
@@ -21,7 +24,16 @@ import { PHRASES_NEW } from './lexical/phrases';
 import { PHRASAL_VERBS } from './lexical/phrasalVerbs';
 
 export const normalizeLexicalTerm = (t: string) =>
-  t.toLowerCase().replace(/\s*\([^)]*\)\s*$/, '').replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, ' ');
+  t
+    .toLowerCase()
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/[^a-z0-9 ]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    // Placeholder-object variants are the same item: "splash out on
+    // something" = "splash out on", "fall out with someone" = "fall out
+    // with". Without this, idiom and phrasal-verb lists shipped both.
+    .replace(/ (?:someone|something|oneself)$/, '');
 
 type VocabTuple = readonly string[];
 const splitCsv = (s: string) =>

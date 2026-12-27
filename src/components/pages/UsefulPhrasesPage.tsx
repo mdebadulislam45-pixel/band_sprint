@@ -87,7 +87,7 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
           meaning_bn: p.banglaMeaning,
           category: normalizePhraseCategory(p.category),
           example: p.exampleSentence,
-          explanation: p.explanation || 'Band 8+ conversational and academic discourse device.',
+          explanation: p.explanation || '',
           situation: p.situation || 'IELTS Speaking Part 3 and Academic Writing Task 2 discussion.',
           formality: p.formality || 'Formal / Neutral',
           ielts_speaking: p.ieltsSpeakingUsefulness || 'Prevents hesitation pauses and demonstrates natural conversational rhythm.',
@@ -116,7 +116,7 @@ export function buildCombinedUsefulPhrases(): PhraseItem[] {
           meaning_bn: item.meaning_bn,
           category: cat,
           example: item.example,
-          explanation: item.definition && !item.definition.includes('পরিস্থিতি') ? item.definition : 'High-impact lexical device to improve cohesion, range, and band descriptors in IELTS.',
+          explanation: item.definition || '', // no English gloss authored for this bank; do not template one
           situation: item.topic || 'Speaking Part 2/3 and Academic Writing Task 2.',
           formality: 'Formal / Neutral',
           ielts_speaking: item.ielts_usage || 'Use naturally to express complex logical relationships without robotic pauses.',
@@ -546,15 +546,17 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                 </p>
               </div>
 
-              {/* Academic Meaning & Explanation */}
-              <div className="bg-blue-50/70 p-3 rounded-2xl border border-blue-200">
-                <span className="text-[10px] uppercase font-bold text-blue-800 block mb-1 font-mono">
-                  📖 Academic English Nuance & Purpose
-                </span>
-                <p className="text-slate-800 leading-relaxed font-medium">
-                  {selectedPhrase.explanation || 'Band 7.5–9 discourse marker to maintain coherence and analytical sophistication.'}
-                </p>
-              </div>
+              {/* Academic Meaning & Explanation (only when authored) */}
+              {selectedPhrase.explanation && (
+                <div className="bg-blue-50/70 p-3 rounded-2xl border border-blue-200">
+                  <span className="text-[10px] uppercase font-bold text-blue-800 block mb-1 font-mono">
+                    📖 Academic English Nuance & Purpose
+                  </span>
+                  <p className="text-slate-800 leading-relaxed font-medium">
+                    {selectedPhrase.explanation}
+                  </p>
+                </div>
+              )}
 
               {/* Exam Timing & Situation */}
               {selectedPhrase.situation && (

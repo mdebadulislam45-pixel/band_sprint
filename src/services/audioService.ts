@@ -853,6 +853,10 @@ class AudioService {
   /** Set on dialogue 401: remaining lines use device voice, no re-POST. */
   private dialogueAuthRequired = false;
   private listeningPreflightDone = false;
+  /** Cancels a pending listening-session preflight when playback stops/changes. */
+  private authorizedStartToken = 0;
+  /** File play requested while paused during session preflight; resume() starts it. */
+  private pendingAuthorizedPlay: { url: string; options?: SpeakOptions } | null = null;
   private dialogueReauthCancelled = false;
   private dialogueActiveGeneration = -1;
 
@@ -1544,15 +1548,55 @@ class AudioService {
     // path stays the honest fallback.
     if (url.includes('/api/listening-audio/') && typeof window !== 'undefined' && !this.listeningPreflightDone) {
       this.listeningPreflightDone = true;
+      const startToken = ++this.authorizedStartToken;
+      // Loading must be visible from the click: the session ensure can
+      // take seconds, and with no state change the player sat at
+      // Play / 00:00 looking dead (and re-clicks raced the preflight).
+      this.updateState({
+        isLoading: true,
+        isPlaying: true,
+        isPaused: false,
+        currentTime: 0,
+        duration: 0,
+        error: null,
+        activeVoiceLabel:
+          options?.voiceLabel ||
+          'Practice audio uses computer voices, not real exam recordings.'
+      });
       return (async () => {
         try {
           const auth = await import('./authService');
-          const ensured = await auth.ensureServerSessionOnce();
-          if (!ensured.ok) {
+          // Bounded wait: if the ensure wedges, attempt playback anyway
+          // (the cookie may already work; the element error path and the
+          // caller's fallback stay honest) instead of hanging at 00:00.
+          const ensured = await Promise.race([
+            auth.ensureServerSessionOnce(),
+            new Promise<null>((resolve) => {
+              const t = setTimeout(
+                () => resolve(null),
+                Math.min(this.loadTimeoutMs, 10000)
+              );
+              (t as any)?.unref?.();
+            })
+          ]);
+          if (ensured && !ensured.ok) {
             console.warn('[audioService] Listening session ensure failed:', ensured.reason);
           }
         } catch (err) {
           console.warn('[audioService] Listening session ensure error:', err);
+        }
+        // Stopped / superseded while ensuring: never resurrect playback.
+        if (this.authorizedStartToken !== startToken) {
+          this.listeningPreflightDone = false;
+          return;
+        }
+        // Paused during preflight: hold the request; resume() starts it
+        // instead of the audio bursting in after the user paused.
+        if (this.pausedDuringLoad || this.state.isPaused) {
+          this.listeningPreflightDone = false;
+          this.pendingAuthorizedPlay = { url, options };
+          this.updateState({ isLoading: false, isPlaying: false, isPaused: true });
+          return;
         }
         return this.playAuthorizedAudioUrl(url, options);
       })();
@@ -1650,8 +1694,12 @@ class AudioService {
         clearLoadTimer();
         if (this.playbackGeneration === myGen) {
           this.detachAudioHandlers(audio);
+          // Silence the element: a late buffering completion must not
+          // start zombie playback after we already reported failure.
+          try { audio.pause(); } catch {}
           this.stopTimeUpdater();
           this.stopRoomTone();
+          this.releasePlaybackLease();
           this.updateState({
             isPlaying: false,
             isPaused: false,
@@ -1663,22 +1711,45 @@ class AudioService {
         settlePromise();
       };
 
+      // Start/stall watchdog: metadata or a bare `play` event is NOT
+      // proof of playback — the element can sit at 00:00 buffering
+      // forever after both. Only an advancing clock clears/re-arms
+      // this; otherwise it fails loudly so callers can fall back /
+      // offer retry instead of leaving a dead Play button at 00:00.
+      let lastProgressSec = 0;
       const armAuthorizedLoadTimer = () => {
         clearLoadTimer();
         loadTimer = setTimeout(() => {
           if (settled || this.playbackGeneration !== myGen) return;
-          if (this.state.isPaused || this.pausedDuringLoad) {
+          if (this.state.isPaused || this.pausedDuringLoad || audio.paused) {
+            // User-paused (or pause-during-load) is not a stall. But a
+            // paused element nobody paused is exactly the stuck case:
+            // only re-arm when the pause is the user's.
+            if (this.state.isPaused || this.pausedDuringLoad) {
+              armAuthorizedLoadTimer();
+              return;
+            }
+          }
+          const nowSec = audio.currentTime || 0;
+          if (nowSec > lastProgressSec + 0.05) {
+            lastProgressSec = nowSec;
             armAuthorizedLoadTimer();
             return;
           }
-          failPlayback(new Error('Audio load timeout'));
-        }, this.loadTimeoutMs);
+          failPlayback(
+            new Error(
+              hasFiredStart || nowSec > 0
+                ? 'Audio stalled — playback stopped advancing. Please retry.'
+                : 'Audio did not start in time. Please check your connection and retry.'
+            )
+          );
+        }, Math.min(this.loadTimeoutMs, 15000));
       };
       armAuthorizedLoadTimer();
 
       const applyFileMetadata = () => {
         if (this.playbackGeneration !== myGen || settled) return;
-        clearLoadTimer();
+        // Metadata alone must not clear the start watchdog (see above).
         try {
           audio.muted = false;
           audio.playbackRate = Math.max(0.75, Math.min(1.5, this.state.playbackRate || 1.0));
@@ -1696,8 +1767,10 @@ class AudioService {
           this.pendingSeekSec = null;
           try { audio.currentTime = target; } catch {}
         }
+        const userPaused = this.state.isPaused || this.pausedDuringLoad;
         this.updateState({
-          isLoading: false,
+          // Still loading until the clock actually advances.
+          isLoading: !userPaused && (audio.currentTime || 0) <= 0,
           isPlaying: !audio.paused,
           ...(dur > 0 ? { duration: dur } : {})
         });
@@ -1707,8 +1780,13 @@ class AudioService {
 
       audio.onplay = () => {
         if (this.playbackGeneration !== myGen || settled) return;
-        clearLoadTimer();
-        this.updateState({ isLoading: false, isPlaying: true, isPaused: false });
+        // `play` can fire while buffering at 00:00 — watchdog stays
+        // armed until ontimeupdate shows the clock advancing.
+        this.updateState({
+          isLoading: (audio.currentTime || 0) <= 0,
+          isPlaying: true,
+          isPaused: false
+        });
         if (!hasFiredStart) {
           hasFiredStart = true;
           options?.onStart?.();
@@ -1717,15 +1795,19 @@ class AudioService {
 
       audio.ontimeupdate = () => {
         if (this.playbackGeneration !== myGen || settled) return;
-        clearLoadTimer();
+        const nowSec = audio.currentTime || 0;
+        if (nowSec > lastProgressSec + 0.05) {
+          lastProgressSec = nowSec;
+          armAuthorizedLoadTimer();
+        }
         const dur =
           audio.duration && isFinite(audio.duration) && audio.duration > 0
             ? audio.duration
             : 0;
         this.updateState({
-          isLoading: false,
+          isLoading: nowSec <= 0 && !audio.paused,
           isPlaying: !audio.paused,
-          currentTime: audio.currentTime || 0,
+          currentTime: nowSec,
           ...(dur > 0 && dur !== this.state.duration ? { duration: dur } : {})
         });
       };
@@ -1961,6 +2043,8 @@ class AudioService {
    * nobody does) — never while another owner (exam) is speaking.
    */
   private stopActiveSync(options?: { cancelSynthesis?: boolean }): number {
+    this.authorizedStartToken += 1;
+    this.pendingAuthorizedPlay = null;
     this.pendingSeekSec = null;
     this.playbackGeneration += 1;
     const gen = this.playbackGeneration;
@@ -3837,6 +3921,12 @@ class AudioService {
     // Pause-during-load: synthesis/line loop is holding; just release it.
     if (this.pausedDuringLoad) {
       this.pausedDuringLoad = false;
+      if (this.pendingAuthorizedPlay) {
+        const pending = this.pendingAuthorizedPlay;
+        this.pendingAuthorizedPlay = null;
+        void this.playAuthorizedAudioUrl(pending.url, pending.options);
+        return;
+      }
       this.updateState({ isPlaying: true, isPaused: false, error: null });
       if (
         this.currentPlaylist.length === 0 &&

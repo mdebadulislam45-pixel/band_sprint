@@ -22,7 +22,9 @@ import { CDIELTSListeningSheet } from '../cdielts/CDIELTSListeningSheet';
 import type { ColorScheme, ZoomLevel } from '../cdielts/CDIELTSExamMode';
 import {
   evaluateListeningExam,
+  formatListeningClock,
   getListeningModeSets,
+  isRestoredListeningSessionExpired,
   type ListeningExamEvaluationSummary,
   type ListeningModeTestSet
 } from '../../utils/listeningModeContent';
@@ -31,8 +33,6 @@ import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDraft
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 import { getCurrentUser, getUserScopedKey, recordExamAttempt } from '../../utils/userStorage';
 import { remainingSecFromDeadline, resolveExamDeadline } from '../../utils/examIntegrity';
-import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
-import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 import { listeningAudioUrl } from '../../services/listeningAudioClient';
 import { isTransientVoiceLabel } from '../../utils/listeningCaptions';
 
@@ -88,12 +88,27 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const sets = useMemo(() => getListeningModeSets(), []);
   // A persisted in-progress session resumes exactly where it left off:
   // played parts stay played (no replay), deadline kept running.
-  const [restoredSession] = useState<ListeningMockSession | null>(() => {
+  const [initialSession] = useState<ListeningMockSession | null>(() => {
     const session = loadListeningMockSession();
     return session && sets.some((set) => set.id === session.setId) ? session : null;
   });
+  // A session that expired before re-entry must not auto-submit and
+  // present a pre-existing COMPLETED 0/40 Band 1.0 (recording it)
+  // before the candidate does anything. It waits in the lobby as an
+  // explicit submit-or-discard choice instead.
+  const [expiredSession, setExpiredSession] = useState<ListeningMockSession | null>(() =>
+    initialSession && isRestoredListeningSessionExpired(initialSession, Date.now())
+      ? initialSession
+      : null
+  );
+  const [restoredSession] = useState<ListeningMockSession | null>(() =>
+    initialSession && !isRestoredListeningSessionExpired(initialSession, Date.now())
+      ? initialSession
+      : null
+  );
   const [selectedSetId, setSelectedSetId] = useState<string>(() =>
     restoredSession?.setId ??
+    expiredSession?.setId ??
     // Track-correct default (Phase A2): never preselect the wrong module.
     resolveTrackDefaultSetId(sets, {
       initialSetId,
@@ -139,9 +154,14 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const [isFinalCheckPhase, setIsFinalCheckPhase] = useState<boolean>(restoredSession?.isFinalCheckPhase ?? false);
   const [finalCheckRemainingSec, setFinalCheckRemainingSec] = useState<number>(FINAL_CHECK_SECONDS);
 
-  const examDurationSec =
-    (sets.find((set) => set.id === selectedSetId)?.totalAudioSeconds || 1680) +
+  // Clock covers the actual section files (baked reading/check pauses
+  // included) plus the final 2-minute check phase after Part 4.
+  // totalAudioSeconds is that file sum; the old dialogue-only sum
+  // gave Set 16 a 24:10 clock for ~29:31 of audio.
+  const examClockSecFor = (setId: string) =>
+    Math.ceil(sets.find((set) => set.id === setId)?.totalAudioSeconds || 1680) +
     FINAL_CHECK_SECONDS;
+  const examDurationSec = examClockSecFor(selectedSetId);
   const deadlineRef = useRef<number>(
     restoredSession
       ? resolveExamDeadline({
@@ -180,15 +200,6 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const currentQuestion = allQuestions[activeQuestionIdx] || allQuestions[0];
   const partStartIdx = (activePart - 1) * 10;
   const partEndIdx = Math.min(allQuestions.length - 1, partStartIdx + 9);
-  const officialAudioKey = `${activeSet.id}-part-${activePart}`;
-  const [officialAudioEntry, setOfficialAudioEntry] = useState<OfficialAudioEntry | null>(() =>
-    getOfficialAudio(`${activeSet.id}-part-${activePart}`)
-  );
-
-  useEffect(() => {
-    setOfficialAudioEntry(getOfficialAudio(officialAudioKey));
-  }, [officialAudioKey]);
-
   // Suppress floating companion throughout entire exam room lifecycle
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -326,6 +337,59 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     soundManager.playBeep(660, 0.15);
   }, [allQuestions, userAnswers, examDurationSec]);
 
+
+  // Explicit choice for a session that expired before re-entry:
+  // submit it now (only on the candidate's click) or discard it.
+  // It is never auto-submitted into a pre-existing result.
+  const discardExpiredSession = useCallback(() => {
+    setExpiredSession(null);
+    try {
+      localStorage.removeItem(listeningSessionKey());
+    } catch {}
+    onShowToast('Expired attempt discarded. Start a fresh CD Exam Mock Test when ready.');
+  }, [onShowToast]);
+
+  const submitExpiredSession = useCallback(() => {
+    if (!expiredSession || hasSubmittedRef.current) return;
+    hasSubmittedRef.current = true;
+    const expiredSet =
+      sets.find((set) => set.id === expiredSession.setId) || activeSet;
+    const result = evaluateListeningExam(
+      expiredSet.allQuestions,
+      expiredSession.userAnswers || {}
+    );
+    setSelectedSetId(expiredSet.id);
+    setUserAnswers(expiredSession.userAnswers || {});
+    setEvaluationResult(result);
+    setExpiredSession(null);
+    setStage('results');
+    try {
+      localStorage.removeItem(listeningSessionKey());
+    } catch {}
+    try {
+      recordExamAttempt({
+        id: `listening_${expiredSession.deadlineAt}`,
+        examType: 'listening_only',
+        overallBand: null,
+        listeningBand: result.bandScore,
+        readingBand: null,
+        writingBand: null,
+        speakingBand: null,
+        wordCount: 0,
+        submissionType: 'manual',
+        correctCount: result.correctCount,
+        totalQuestions: result.totalQuestions,
+        elapsedSeconds: examClockSecFor(expiredSet.id),
+        completedSkills: {
+          listening: true,
+          reading: false,
+          writing: false,
+          speaking: false,
+        },
+      });
+    } catch {}
+  }, [expiredSession, sets, activeSet]);
+
   // Persist the live session (answers, played parts, absolute
   // deadline) so refresh/exit resumes without pausing or replaying.
   useEffect(() => {
@@ -408,10 +472,13 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     setIsFinalCheckPhase(false);
     setFinalCheckRemainingSec(FINAL_CHECK_SECONDS);
     hasSubmittedRef.current = false;
-    deadlineRef.current =
-      Date.now() + ((activeSet.totalAudioSeconds || 1680) + FINAL_CHECK_SECONDS) * 1000;
+    setExpiredSession(null);
+    try {
+      localStorage.removeItem(listeningSessionKey());
+    } catch {}
+    deadlineRef.current = Date.now() + examClockSecFor(activeSet.id) * 1000;
     finalCheckDeadlineRef.current = null;
-    setTimeRemainingSec((activeSet.totalAudioSeconds || 1680) + FINAL_CHECK_SECONDS);
+    setTimeRemainingSec(examClockSecFor(activeSet.id));
     setEvaluationResult(null);
     setStage('active');
     onShowToast('CD Exam Mock Test started. Press Play in the audio bar when ready for Part 1.');
@@ -432,36 +499,6 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     audioService.unlockAudio();
     audioService.setPlaybackRate(1.0);
     audioService.setVolume(isMuted ? 0 : volume);
-
-    if (officialAudioEntry?.url) {
-      setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'playing' }));
-      void audioService.playAuthorizedAudioUrl(officialAudioEntry.url, {
-        onEnd: () => {
-          if (playbackTokenRef.current !== token) return;
-          setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
-          if (activePart === 4) {
-            setIsFinalCheckPhase(true);
-            finalCheckDeadlineRef.current = Date.now() + FINAL_CHECK_SECONDS * 1000;
-            setFinalCheckRemainingSec(FINAL_CHECK_SECONDS);
-            onShowToast('Part 4 audio completed. You have 2 minutes to check your answers (no 10-minute transfer time).');
-          } else {
-            onShowToast(`Part ${activePart} audio completed. Proceed to Part ${activePart + 1} in order.`);
-          }
-        },
-        onError: (err) => {
-          if (playbackTokenRef.current !== token) return;
-          const msg = err instanceof Error ? err.message : 'Could not play your attached audio file.';
-          setPartAudioError(msg);
-          retryCountRef.current[activePart] = (retryCountRef.current[activePart] || 0) + 1;
-          setPartAudioStatus((prev) => ({
-            ...prev,
-            [activePart]: prev[activePart] === 'played' || retryCountRef.current[activePart] > 2 ? 'played' : 'ready'
-          }));
-          if (retryCountRef.current[activePart] > 2) setPartAudioError('Audio failed after 2 retries. This part is now locked, as in the real exam.');
-        }
-      });
-      return;
-    }
 
     const lines = activePartSection.dialogueLines;
     if (!lines || lines.length === 0) {
@@ -622,6 +659,46 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             )}
           </div>
 
+
+          {expiredSession && (
+            <div
+              role="alert"
+              data-testid="cd-listening-expired-session"
+              className="border border-amber-500 bg-amber-50 p-4 space-y-3 text-xs text-amber-950 leading-relaxed"
+            >
+              <div className="font-bold uppercase tracking-wide">
+                Previous attempt expired
+              </div>
+              <p>
+                An earlier CD Listening attempt
+                {sets.find((set) => set.id === expiredSession.setId)
+                  ? ` (${sets.find((set) => set.id === expiredSession.setId)!.title})`
+                  : ''}{' '}
+                ran out of time before you came back. It has{' '}
+                <strong>not</strong> been submitted or scored. Submit it
+                now to see its result, or discard it and start fresh.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="cd-listening-submit-expired-btn"
+                  onClick={submitExpiredSession}
+                  className="min-h-11 px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold cursor-pointer"
+                >
+                  Submit expired attempt
+                </button>
+                <button
+                  type="button"
+                  data-testid="cd-listening-discard-expired-btn"
+                  onClick={discardExpiredSession}
+                  className="min-h-11 px-4 py-2 border border-[#94A3B8] bg-white hover:bg-[#F1F5F9] text-[#1E293B] text-xs font-bold cursor-pointer"
+                >
+                  Discard and start fresh
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-2">
             <div className="text-xs font-bold uppercase tracking-wide text-[#475569]">
               Select Listening Exam Paper
@@ -650,6 +727,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <li>Type or select your answers directly on the worksheet while listening.</li>
               <li>No transcript button and no live captions are available.</li>
               <li>Includes a 2-minute check at the end of Part 4. There is <strong>no 10-minute transfer time</strong> on computer IELTS.</li>
+              <li>
+                Clock for this paper: about <strong>{formatListeningClock(examClockSecFor(selectedSetId))}</strong>{' '}
+                (section audio with reading/checking pauses, plus the final 2-minute check). Other papers differ.
+              </li>
+              <li>BandSprint audio only in this strict exam — attaching your own recording is available in Practice, never here.</li>
             </ul>
           </div>
 
@@ -1010,18 +1092,6 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               style={{ width: `${progressPercentage}%` }}
             />
           </div>
-
-          <OfficialAudioAttachBar
-            compact
-            storageKey={officialAudioKey}
-            currentEntry={officialAudioEntry}
-            disabled={currentPartStatus !== 'ready'}
-            onChange={(next) => {
-              setPartAudioError(null);
-              setOfficialAudioEntry(next);
-            }}
-            onNotify={onShowToast}
-          />
 
           {partAudioError && (
             <div className="px-3 py-1.5 rounded border border-amber-500 bg-amber-50 text-amber-950 text-xs flex items-center justify-between gap-2">

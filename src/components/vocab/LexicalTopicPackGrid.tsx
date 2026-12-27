@@ -178,10 +178,59 @@ const ICON_ACCENT_MAP: Record<LexicalIconKey, string> = {
   all: 'bg-[#0F4C45]/10 text-[#0F4C45] dark:bg-[#0F4C45]/30 dark:text-[#7CD4C4]'
 };
 
+/**
+ * Exact descriptions for the 37 IELTS Listening spelling categories.
+ * Substring matching gave unrelated packs identical text (Transportations
+ * matched "sport" and got the sports description; Architecture, Homes and
+ * In the City all shared one urban-planning line), so these titles are
+ * matched exactly and every description is unique.
+ */
+const EXACT_PACK_META: Record<string, { description: string; iconKey: LexicalIconKey }> = {
+  "Days of the Week": { description: "Monday to Sunday, weekdays and weekends — capital letters and the tricky Wednesday spelling.", iconKey: "calendar" },
+  "Months of the Year": { description: "January to December, including February and September, where silent and doubled letters catch candidates.", iconKey: "calendar" },
+  "Money Matters": { description: "Cash, cards, fees, deposits and refunds dictated in Section 1 form-filling.", iconKey: "economy" },
+  "Academic Subjects": { description: "School and university subjects, from biology and chemistry to history and geography.", iconKey: "study" },
+  "Studying at College & University": { description: "Lectures, assignments, enrolment and campus services for Sections 2 and 3.", iconKey: "study" },
+  "Marketing & Business": { description: "Brands, advertising, customers and company vocabulary from business talks.", iconKey: "economy" },
+  "Health & Nutrition": { description: "Food groups, diet, vitamins and healthy-eating terms dictated in health talks.", iconKey: "food" },
+  "Nature & Landforms": { description: "Mountains, rivers, coasts and other physical geography from Section 4 lectures.", iconKey: "environment" },
+  "The Environment & Energy": { description: "Pollution, recycling, climate and renewable-energy terms for environment topics.", iconKey: "environment" },
+  "The Animal Kingdom": { description: "Wildlife species, habitats and conservation words dictated in nature talks.", iconKey: "wildlife" },
+  "Plants & Botany": { description: "Trees, crops, seeds and gardening vocabulary from ecology lectures.", iconKey: "environment" },
+  "Continents": { description: "The seven continents and their adjectives, with capital-letter accuracy.", iconKey: "global" },
+  "Countries": { description: "Country names and nationalities that must be capitalised and spelled exactly.", iconKey: "global" },
+  "Languages & Linguistics": { description: "Language names, accents and grammar terms used in academic discussions.", iconKey: "communication" },
+  "Architecture & Buildings": { description: "Building types, rooms and structural features for map and plan labelling.", iconKey: "cities" },
+  "Homes & Accommodation": { description: "Housing types, rent, rooms and facilities dictated in Section 1 enquiries.", iconKey: "cities" },
+  "In the City": { description: "Streets, public buildings and directions vocabulary for map labelling.", iconKey: "cities" },
+  "Workplaces & Careers": { description: "Offices, professions and workplace routines from career talks.", iconKey: "work" },
+  "Rating & Qualities": { description: "Adjectives for judging quality, size and value in survey and feedback tasks.", iconKey: "opinion" },
+  "Touring & Travel": { description: "Trips, hotels, tickets and sightseeing words from travel announcements.", iconKey: "travel" },
+  "High-Frequency Verbs": { description: "Common action verbs whose past forms and endings are often misspelled.", iconKey: "academic" },
+  "High-Frequency Adjectives": { description: "Everyday describing words with tricky vowel and double-letter patterns.", iconKey: "opinion" },
+  "Hobbies & Crafts": { description: "Leisure activities, clubs and craft materials from Section 1 conversations.", iconKey: "lifestyle" },
+  "Sports & Fitness": { description: "Sports, equipment, venues and fitness activities for Listening Parts 1–2.", iconKey: "sports" },
+  "Shapes & Geometry": { description: "Geometric figures and spatial shapes tested in diagram labelling.", iconKey: "shapes" },
+  "Measurement & Dimensions": { description: "Units, distances, weights and sizes dictated in form-filling tasks.", iconKey: "measurement" },
+  "Transportations": { description: "Buses, trains, flights and other ways of travelling between places.", iconKey: "vehicles" },
+  "Vehicles": { description: "Cars, bicycles and vehicle parts named in transport announcements.", iconKey: "vehicles" },
+  "Weather & Climate": { description: "Forecasts, seasons and temperature words from Section 2 weather reports.", iconKey: "weather" },
+  "Places & Venues": { description: "Public venues and landmarks you must locate and spell on a map.", iconKey: "places" },
+  "Equipment & Tools": { description: "Workshop gear, lab apparatus and practical items for campus projects.", iconKey: "tools" },
+  "The Arts & Media": { description: "Film, music, theatre and media vocabulary from arts talks.", iconKey: "media" },
+  "Materials & Substances": { description: "Wood, metal, plastic and chemical substances named in science lectures.", iconKey: "science" },
+  "Works & Jobs": { description: "Job titles and duties dictated in employment and volunteering talks.", iconKey: "work" },
+  "Colors": { description: "Colour names and British spellings used in form and diagram tasks.", iconKey: "colors" },
+  "Expressions & Time": { description: "Time phrases, durations and scheduling words dictated in Section 1.", iconKey: "time" },
+  "Essential IELTS Exam Terms": { description: "Exam instructions, forms and academic terms tested across all four sections.", iconKey: "academic" },
+};
+
 export function resolveLexicalTopicMeta(rawTitle: string): {
   description: string;
   iconKey: LexicalIconKey;
 } {
+  const exact = EXACT_PACK_META[rawTitle.trim()];
+  if (exact) return exact;
   const lower = rawTitle.toLowerCase();
   // Exact pack titles first — substring traps made Media match "ai" in
   // Entertainment and Food match Health via "nutrition".
@@ -239,7 +288,7 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
       iconKey: 'weather'
     };
   }
-  if (lower.includes('sport') || lower.includes('fitness')) {
+  if (/\bsports?\b/.test(lower) || lower.includes('fitness')) {
     return {
       description: 'Sports clubs, equipment, venues, and fitness activities for Listening Part 1–2.',
       iconKey: 'sports'
@@ -433,7 +482,7 @@ export function resolveLexicalTopicMeta(rawTitle: string): {
   }
 
   return {
-    description: 'Curated Band 7–9 words with British dictation, memory tricks, and Bangla notes.',
+    description: `Curated Band 7–9 ${rawTitle.trim()} words with British dictation, memory tricks, and Bangla notes.`,
     iconKey: 'academic'
   };
 }

@@ -88,7 +88,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
           id: `b2_${item.id}`,
           idiom: item.phrase,
           banglaMeaning: item.banglaMeaning,
-          englishMeaning: `B2 idiom for IELTS ${item.ieltsSuitability} — see the example sentence for its meaning in context.`,
+          englishMeaning: '', // B2 source authors no English gloss; do not template one
           example: item.exampleSentence,
           difficulty: 'B2',
           speaking_suitability: item.ieltsSuitability
@@ -105,7 +105,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
           id: `c1c2_${item.id}`,
           idiom: item.phrase,
           banglaMeaning: item.banglaMeaning,
-          englishMeaning: `${level} idiom for IELTS ${item.ieltsSuitability} — see the example sentence for its meaning in context.`,
+          englishMeaning: '', // C1/C2 source authors no English gloss; do not template one
           example: item.exampleSentence,
           difficulty: level,
           speaking_suitability: item.ieltsSuitability
@@ -470,9 +470,11 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
                   compact={true}
                 />
 
-                <p className="text-xs text-slate-600 dark:text-[#96B0AC] leading-relaxed">
-                  {item.englishMeaning}
-                </p>
+                {item.englishMeaning && (
+                  <p className="text-xs text-slate-600 dark:text-[#96B0AC] leading-relaxed">
+                    {item.englishMeaning}
+                  </p>
+                )}
 
                 {/* Inline Expansion (No Black Screen) */}
                 {isExpanded && (
@@ -618,10 +620,12 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
                 </div>
               </div>
 
-              <div className="text-xs text-slate-600 mt-2 leading-relaxed">
-                <span className="font-bold text-slate-700">English Definition: </span>
-                {selectedIdiom.englishMeaning}
-              </div>
+              {selectedIdiom.englishMeaning && (
+                <div className="text-xs text-slate-600 mt-2 leading-relaxed">
+                  <span className="font-bold text-slate-700">English Definition: </span>
+                  {selectedIdiom.englishMeaning}
+                </div>
+              )}
             </div>
 
             <div className="space-y-3 text-xs max-h-[45vh] overflow-y-auto pr-1">

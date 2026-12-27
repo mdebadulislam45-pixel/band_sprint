@@ -43,7 +43,11 @@ import {
   resumeDeadlineFromSession,
   resumeTargetFromSession,
 } from '../../lib/testPaperLibrary';
-import { CD_EXAM_SESSION_STORAGE_BASE_KEY } from '../../lib/cdExamSession';
+import { CD_EXAM_SESSION_STORAGE_BASE_KEY, CD_SPEAKING_STAGE_SEC } from '../../lib/cdExamSession';
+import {
+  getCDIELTSSkillDurationSec,
+  getExamSectionAudioDurations,
+} from '../../utils/cdieltsEvaluationEngine';
 import { getUserScopedKey } from '../../utils/userStorage';
 
 import {
@@ -186,6 +190,22 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
   const selectedSet =
     MOCK_EXAM_SETS.find((s) => s.id === selectedSetId) || MOCK_EXAM_SETS[0];
 
+  // Honest per-paper durations, computed from the same timing table
+  // the CD exam clock uses. The old cards hard-coded Set 18's
+  // 30:54 / 22:34 and a 2h 45m total that its own blueprint
+  // (30 + 60 + 60 + 14 = 2h 44m) contradicted.
+  const listeningDurations = getExamSectionAudioDurations(selectedSet?.id);
+  const listeningAudioSec = Math.round(
+    listeningDurations[1] + listeningDurations[2] + listeningDurations[3] + listeningDurations[4]
+  );
+  const listeningClockSec = getCDIELTSSkillDurationSec('listening', listeningDurations);
+  const fullMockStageSec =
+    listeningClockSec + 60 * 60 + 60 * 60 + CD_SPEAKING_STAGE_SEC;
+  const fmtClock = (sec: number) =>
+    `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+  const fmtStageTotal = (sec: number) =>
+    `${Math.floor(sec / 3600)}h ${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}m`;
+
   const startExamSession = useCallback(
     (mode: CDMockModule, explicitSetId?: string) => {
       const targetSetId =
@@ -269,7 +289,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
     {
       module: 'listening' as const,
       title: 'Listening CD-IELTS Mock',
-      meta: '40 Questions · 30:54 clock (approx. 22:34 audio + buffers) · Single-play British audio',
+      meta: `40 Questions · ${fmtClock(listeningClockSec)} clock for this paper (approx. ${fmtClock(listeningAudioSec)} audio + buffers) · Single-play audio`,
       icon: Headphones
     },
     {
@@ -414,10 +434,10 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
           {/* 4-Skill Blueprint Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
             {[
-              { label: 'Listening', value: '40 Qs · 30m', icon: Headphones },
+              { label: 'Listening', value: `40 Qs · ${fmtClock(listeningClockSec)}`, icon: Headphones },
               { label: 'Reading', value: '40 Qs · 60m', icon: BookOpen },
               { label: 'Writing', value: '2 Tasks · 60m', icon: PenTool },
-              { label: 'Speaking', value: '3 Parts · 14m', icon: Mic }
+              { label: 'Speaking', value: '3 Parts · 11–14m', icon: Mic }
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -487,7 +507,13 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
           <div className="flex flex-wrap items-center gap-5 text-xs text-white/85 font-mono tabular-nums">
             <span className="flex items-center gap-1.5">
               <Clock className="w-4 h-4 text-[#F4A62A]" />
-              Total duration: <strong className="text-white">2h 45m</strong>
+              Total stage time for this paper:{' '}
+              <strong className="text-white">about {fmtStageTotal(fullMockStageSec)}</strong>
+              <span className="text-white/70">
+                {' '}(Listening {fmtClock(listeningClockSec)} + Reading 60m + Writing 60m +
+                Speaking stage window {Math.round(CD_SPEAKING_STAGE_SEC / 60)}m; the interview
+                itself is 11–14m)
+              </span>
             </span>
             <span className="flex items-center gap-1.5">
               <Award className="w-4 h-4 text-[#F4A62A]" />

@@ -128,7 +128,20 @@ export default defineConfig({
         ],
         globIgnores: ['assets/barnaby/**', 'assets/barnaby-3d/**', 'assets/examiners/**', 'sw.js', 'workbox-*.js'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // Real files must never be answered with the SPA shell: with only
+        // /api/ denylisted, an in-browser navigation to /sitemap.xml (or
+        // /robots.txt, /manifest.json, /favicon.ico) returned index.html
+        // from the service worker even though the server serves real XML.
+        // SPA routes are extensionless, so any dotted final segment is a
+        // file request and goes to the network untouched.
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/sitemap\.xml$/,
+          /^\/robots\.txt$/,
+          /^\/manifest\.(?:json|webmanifest)$/,
+          /^\/favicon\.ico$/,
+          /\.[a-z0-9]{2,12}$/i
+        ],
         runtimeCaching: [
           {
             // Hashed build assets (labs, data chunks, vendor chunks):

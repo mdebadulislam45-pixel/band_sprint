@@ -143,7 +143,6 @@ export const IDIOMS_A: IdiomTuple[] = [
   ["hit the jackpot", "বড় পুরস্কার বা সাফল্য পাওয়া", "to win a large prize or achieve great success", "She hit the jackpot with her first novel, which became a bestseller.", "B2", "Money & Success"],
   ["bring home the bacon", "পরিবারের জন্য অর্থ উপার্জন করা", "to earn money to support your family", "In many families, both parents work to bring home the bacon.", "C1", "Money & Success"],
   ["live from hand to mouth", "দিন এনে দিন খেয়ে কোনোমতে বেঁচে থাকা", "to have just enough money for basic needs, with nothing saved", "Many low-paid workers live from hand to mouth.", "C1", "Money & Success"],
-  ["splash out on something", "কোনো কিছুর জন্য প্রচুর অর্থ খরচ করা", "to spend a lot of money on something enjoyable", "We splashed out on a nice hotel for our anniversary.", "B2", "Money & Success"],
   ["break the bank", "অতিরিক্ত ব্যয়বহুল হওয়া", "to cost too much money", "A short holiday does not have to break the bank.", "B2", "Money & Success"],
   ["pay through the nose", "অত্যধিক দাম দেওয়া", "to pay far too much for something", "Tourists often pay through the nose for food near famous landmarks.", "C1", "Money & Success"],
   ["rip someone off", "কাউকে ঠকিয়ে অতিরিক্ত দাম নেওয়া", "to cheat someone by charging too much", "The taxi driver ripped us off by taking a longer route.", "B2", "Money & Success"],
