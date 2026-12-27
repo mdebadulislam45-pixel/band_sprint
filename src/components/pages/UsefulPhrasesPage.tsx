@@ -4,6 +4,7 @@ import {
   Search,
   Volume2,
   VolumeX,
+  Loader2,
   MessageSquare,
   Copy,
   Check,
@@ -14,12 +15,13 @@ import {
 import { RICH_PHRASES_DATABASE } from '../../data/richVocabulary';
 import { BAND_7_9_PHRASES_AND_IDIOMS } from '../../data/band7to9PhrasesAndIdioms';
 import { EXPANSION_PHRASES } from '../../data/lexicalExpansion';
-import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
+import { useLexicalVoice } from '../vocab/useLexicalVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
 import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from '../vocab/LexicalTopicPackGrid';
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 import { plural } from '../../utils/studentNumbers';
+import { consumeGlobalSearchTerm } from '../../utils/globalSearchHandoff';
 
 interface UsefulPhrasesPageProps {
   onBack: () => void;
@@ -156,11 +158,13 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
   const combinedPhrases = React.useMemo(buildCombinedUsefulPhrases, []);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [hasOpenedPack, setHasOpenedPack] = useState<boolean>(false);
+  // Global-search handoff: land on the tapped phrase, not the pack browser.
+  const [searchQuery, setSearchQuery] = useState<string>(() => consumeGlobalSearchTerm('phrases'));
+  const [hasOpenedPack, setHasOpenedPack] = useState<boolean>(() => searchQuery.trim().length > 0);
   const [packSearchQuery, setPackSearchQuery] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedPhrase, setSelectedPhrase] = useState<PhraseItem | null>(null);
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const voice = useLexicalVoice();
+  const playingId = voice.activeId;
   const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -212,17 +216,13 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
 
   const handlePlayVoice = (item: PhraseItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (playingId === item.id) {
-      stopSpeech();
-      setPlayingId(null);
-      return;
-    }
-    setPlayingId(item.id);
-    speakWithWebSpeech(`${item.phrase}. For example: ${item.example}`, {
-      rate: isSlowRate ? 0.75 : 0.96,
-      onEnd: () => setPlayingId(null),
-      onError: () => setPlayingId(null)
+    voice.play(item.id, `${item.phrase}. For example: ${item.example}`, {
+      rate: isSlowRate ? 0.75 : 0.96
     });
+  };
+  const closeSelectedPhrase = () => {
+    voice.stop();
+    setSelectedPhrase(null);
   };
 
   const handleCopy = (text: string, id: string, e?: React.MouseEvent) => {
@@ -354,7 +354,9 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           isSlowRate={isSlowRate}
           onToggleSlowRate={() => setIsSlowRate((s) => !s)}
           activeId={playingId}
-          onActiveIdChange={setPlayingId}
+          onActiveIdChange={voice.onBatchActiveChange}
+          onActiveStart={voice.onBatchStart}
+          stopKey={voice.batchStopKey}
           nounLabel="phrases"
         />
       </div>
@@ -379,8 +381,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                     className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 transition cursor-pointer"
                     title="Listen in British English"
                   >
-                    {playingId === item.id ? (
-                      <VolumeX className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
+                    {playingId === item.id && voice.voiceTurn?.phase === 'loading' ? (
+                      <Loader2 className="w-3.5 h-3.5 text-blue-600 animate-spin" />
+                    ) : playingId === item.id ? (
+                      <VolumeX className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
                       <Volume2 className="w-3.5 h-3.5" />
                     )}
@@ -457,7 +461,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
       {selectedPhrase && (
         <div
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedPhrase(null);
+            if (e.target === e.currentTarget) closeSelectedPhrase();
           }}
           className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in"
         >
@@ -479,7 +483,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedPhrase(null)}
+                onClick={closeSelectedPhrase}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition active:scale-95"
                 title="Close dialog"
                 aria-label="Close dialog"
@@ -501,8 +505,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                   title="Listen in British accent"
                   aria-label="Pronounce in British accent"
                 >
-                  {playingId === selectedPhrase.id ? (
-                    <VolumeX className="w-4 h-4 text-blue-600 animate-pulse" />
+                  {playingId === selectedPhrase.id && voice.voiceTurn?.phase === 'loading' ? (
+                    <Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
+                  ) : playingId === selectedPhrase.id ? (
+                    <VolumeX className="w-4 h-4 text-blue-600" />
                   ) : (
                     <Volume2 className="w-4 h-4" />
                   )}
@@ -616,7 +622,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
 
               <button
                 type="button"
-                onClick={() => setSelectedPhrase(null)}
+                onClick={closeSelectedPhrase}
                 className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition active:scale-95"
               >
                 Close

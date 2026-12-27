@@ -122,6 +122,32 @@ export function detectFfmpegVersion(
   } catch { return null; }
 }
 
+/**
+ * Parse a single-range `Range: bytes=...` header for media seeking.
+ * Without 206 responses Android Chrome cannot seek beyond the buffered
+ * region of the section MP3 (it re-requests with Range and a plain 200
+ * full-body reply makes the seek snap back / restart). Returns null
+ * for no/invalid/multi range (serve full body), 'unsatisfiable' for a
+ * well-formed range outside the file (416). Pure.
+ */
+export function parseByteRangeHeader(
+  header: string | undefined | null, totalBytes: number,
+): { start: number; end: number } | 'unsatisfiable' | null {
+  if (!header || totalBytes <= 0) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  if (m[1] === '') {
+    const suffix = Number(m[2]);
+    if (!Number.isFinite(suffix) || suffix <= 0) return null;
+    return { start: Math.max(0, totalBytes - suffix), end: totalBytes - 1 };
+  }
+  const start = Number(m[1]);
+  if (!Number.isFinite(start) || start >= totalBytes) return 'unsatisfiable';
+  const end = m[2] === '' ? totalBytes - 1 : Math.min(totalBytes - 1, Number(m[2]));
+  if (!Number.isFinite(end) || end < start) return 'unsatisfiable';
+  return { start, end };
+}
+
 export interface ListeningAudioLibraryOptions {
   env?: Record<string, string | undefined>;
   /** Startup/prewarm log sink; defaults to console. */

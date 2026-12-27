@@ -1,6 +1,8 @@
 import { recordCompletionActivity, XP_VOCAB_WORD } from '../services/streakService';
 
 export const VOCAB_PROGRESS_KEY = 'bandsprint_vocab_progress_v1';
+/** Must exceed the shipped deck (2,797 items) or mastered counts silently cap. */
+export const MAX_MASTERED_VOCAB_IDS = 4000;
 export const VOCAB_PROGRESS_SAVED_EVENT = 'bandsprint_vocab_progress_saved';
 export const VOCAB_PROGRESS_SYNCED_EVENT = 'bandsprint_vocab_progress_synced';
 
@@ -22,7 +24,7 @@ function sanitizeMasteredAt(raw: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) out[k.slice(0, 64)] = v;
-    if (Object.keys(out).length >= 2000) break;
+    if (Object.keys(out).length >= MAX_MASTERED_VOCAB_IDS) break;
   }
   return out;
 }
@@ -52,7 +54,7 @@ export function sanitizeVocabProgress(raw: unknown): VocabProgressState {
     };
   }
   const obj = raw as Record<string, unknown>;
-  const masteredVocabIds = sanitizeIdArray(obj.masteredVocabIds, 750);
+  const masteredVocabIds = sanitizeIdArray(obj.masteredVocabIds, MAX_MASTERED_VOCAB_IDS);
   const savedVocabIds = sanitizeIdArray(obj.savedVocabIds, 300);
   const c1MasteredIds = sanitizeIdArray(obj.c1MasteredIds, 500);
   const updatedAt =
@@ -84,7 +86,7 @@ function hydrateFromLegacyKeys(): VocabProgressState {
           masteredVocabIds = parsed
             .filter((c: any) => Boolean(c?.mastered) && typeof c?.id === 'string')
             .map((c: any) => String(c.id))
-            .slice(0, 750);
+            .slice(0, MAX_MASTERED_VOCAB_IDS);
         }
       }
     } catch {}

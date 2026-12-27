@@ -12,6 +12,7 @@ import { aggregateExamHistory } from '../utils/historyAggregation';
 import { getStreakState, localDateKey } from './streakService';
 import { loadDailySprintProgress } from '../utils/dailySprintProgressStore';
 import { deriveActivitySummary } from '../utils/studentNumbers';
+import { loadVocabProgress } from '../utils/vocabProgressStore';
 
 const QUESTION_ATTEMPTS_STORAGE_KEY = 'ielts_sprint_question_attempts_v2';
 
@@ -367,29 +368,15 @@ export function evaluateAchievements(
   const dailySprint = loadDailySprintProgress();
   const todayKey = localDateKey();
 
-  // Compute total vocabulary words mastered across Vocab Deck + Daily Sprint
-  let vocabMasteredCount = 0;
-  let totalSavedVocab = 0;
-  if (typeof localStorage !== 'undefined') {
-    try {
-      const savedVocab =
-        localStorage.getItem('ielts_vocab_cards_v5') || localStorage.getItem('ielts_vocab_cards_v4');
-      if (savedVocab) {
-        const cards = JSON.parse(savedVocab);
-        if (Array.isArray(cards)) {
-          totalSavedVocab = cards.length;
-          vocabMasteredCount = cards.filter((c: { mastered?: boolean }) => c.mastered).length;
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  const dailyVocabCount = dailySprint.masteredVocabIds.length;
-  // Mastered only, union across stores — saved-but-unmastered cards and
-  // completed-module credits are not mastered words.
-  const masteredIdSet = new Set<string>(dailySprint.masteredVocabIds);
+  // Mastered only, deduped union across every store that records it:
+  // canonical vocab progress + Daily Sprint + legacy deck flags. The old
+  // Math.max(set, rawFlagCount, dailyCount) could exceed the union when
+  // legacy cards carried duplicate ids, and ignored the canonical store
+  // entirely (badges lagged the deck count after a cloud restore).
+  const masteredIdSet = new Set<string>([
+    ...dailySprint.masteredVocabIds,
+    ...loadVocabProgress().masteredVocabIds
+  ]);
   if (typeof localStorage !== 'undefined') {
     try {
       const savedVocab =
@@ -402,8 +389,8 @@ export function evaluateAchievements(
       }
     } catch { /* ignore */ }
   }
-  const effectiveVocabCount = Math.max(masteredIdSet.size, vocabMasteredCount, dailyVocabCount);
-  void totalSavedVocab; void completedModules;
+  const effectiveVocabCount = masteredIdSet.size;
+  void completedModules;
 
   // Listening highest score (strictly from validated evaluated history)
   const highestListeningBand = historyAgg.skills.listening.best ?? 0;
@@ -559,7 +546,10 @@ export function evaluateAchievements(
       tier: 'diamond',
       iconName: 'Zap',
       milestoneGoal: 14,
-      currentValue: Math.max(effectiveStreakDays, Math.min(14, Math.round((dailyTargetDaysCompleted / 5) * 14))),
+      // Honest unit: streak days actually recorded. The 5-target-day
+      // alternative unlocks via customCondition; it must not be rescaled
+      // into invented "days" (1 target day used to display as 3 days).
+      currentValue: effectiveStreakDays,
       unit: 'days',
       xpReward: 1000,
       howToEarn: 'Reach a 14-day study streak or hit 100% daily targets on 5 separate days.',
@@ -604,7 +594,9 @@ export function evaluateAchievements(
       tier: 'gold',
       iconName: 'BookOpenCheck',
       milestoneGoal: 6,
-      currentValue: isGrammarGuru ? 6 : masteredGrammarCount,
+      // Honest unit: rules actually mastered. The 85%-exam alternative
+      // unlocks via customCondition without inventing 6 mastered rules.
+      currentValue: masteredGrammarCount,
       unit: 'rules',
       xpReward: 550,
       howToEarn: 'Master 6 Band 8+ grammar rules in Daily Sprint or score 85%+ on the Daily Mastery Exam.',

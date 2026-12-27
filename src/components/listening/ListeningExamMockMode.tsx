@@ -249,14 +249,21 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     }
   }, [volume]);
 
+  const partAudioStatusRef = useRef(partAudioStatus);
+  partAudioStatusRef.current = partAudioStatus;
+
   // Subscribe to audioService for progress bar time/duration and confirmed voice telemetry
   useEffect(() => {
     const unsub = audioService.subscribe((s: AudioPlaybackState) => {
       setAudioProgressState({
         currentTime: s.currentTime || 0,
-        duration: s.duration || activePartSection.estimatedDurationSec || 1
+        // File estimate (intro + baked pauses + outro) until the
+        // element reports the real duration.
+        duration: s.duration || activePartSection.fileEstimatedDurationSec || 1
       });
-      if (s.activeVoiceLabel) {
+      // Only this part's own playing stream may set its voice label;
+      // other surfaces' labels must not be persisted onto the part.
+      if (s.activeVoiceLabel && partAudioStatusRef.current[activePart] === 'playing') {
         setCurrentPlaybackVoiceLabel(s.activeVoiceLabel);
         if (!isTransientVoiceLabel(s.activeVoiceLabel)) {
           setPartVoiceLabels((prev) => ({
@@ -267,7 +274,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       }
     });
     return unsub;
-  }, [activePart, activePartSection.estimatedDurationSec]);
+  }, [activePart, activePartSection.fileEstimatedDurationSec]);
 
   const currentVoiceLabel =
     (partAudioStatus[activePart] === 'playing' && currentPlaybackVoiceLabel) ||
@@ -518,7 +525,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       const nextStartIdx = (nextPart - 1) * 10;
       setActiveQuestionIdx(nextStartIdx);
       setPartAudioError(null);
-      setAudioProgressState({ currentTime: 0, duration: activeSet.sections[nextPart].estimatedDurationSec });
+      setAudioProgressState({ currentTime: 0, duration: activeSet.sections[nextPart].fileEstimatedDurationSec });
       const firstQ = allQuestions[nextStartIdx];
       if (firstQ) {
         setScrollTrigger({ questionId: firstQ.id, nonce: Date.now() });
@@ -542,9 +549,9 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const progressPercentage = useMemo(() => {
     if (partAudioStatus[activePart] === 'played') return 100;
     if (partAudioStatus[activePart] === 'ready') return 0;
-    const dur = audioProgressState.duration || activePartSection.estimatedDurationSec || 1;
+    const dur = audioProgressState.duration || activePartSection.fileEstimatedDurationSec || 1;
     return Math.min(100, Math.max(0, (audioProgressState.currentTime / dur) * 100));
-  }, [activePart, partAudioStatus, audioProgressState, activePartSection.estimatedDurationSec]);
+  }, [activePart, partAudioStatus, audioProgressState, activePartSection.fileEstimatedDurationSec]);
 
   const themeSurface = useMemo(() => {
     switch (colorScheme) {

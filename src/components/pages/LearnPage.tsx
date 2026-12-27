@@ -21,6 +21,9 @@ import { audioManager } from '../../services/AudioManager';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import {
   ACADEMIC_COLLOCATION_COUNT,
+  GRAMMAR_RULE_COUNT,
+  MODEL_ANSWER_COUNT,
+  MODEL_ANSWER_FULL_LENGTH_COUNT,
   SPELLING_TRAP_COUNT,
   VOCAB_ITEM_COUNT
 } from '../../utils/contentCounts';
@@ -77,16 +80,16 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       path: '/learn/coaches',
       title: 'Coaches & Trainers',
       shortName: 'Coaches',
-      description: 'Speaking partner + pronunciation heatmap, writing rewrite coach, reading speed, dictation/shadowing, Vault SRS queue, adaptive plan, speaking simulator, map & headings trainers.',
+      description: 'AI speaking partners you can call, plus pronunciation heatmap, writing rewrite coach, reading speed, dictation/shadowing, Vault SRS queue, adaptive plan, speaking simulator, map & headings trainers.',
       icon: Target,
-      meta: 'Free · Practice'
+      meta: 'Speaking partners · Free'
     },
     {
       id: 'vocabulary',
       path: '/learn/vocabulary',
       title: 'Vocabulary',
       shortName: 'Vocabulary',
-      description: 'High-yield B2–C2 academic word lists with Bangla meanings and spaced review.',
+      description: 'Mostly B2–C1 words, phrases and idioms with Bangla meanings and spaced review.',
       icon: BookOpen,
       meta: `${VOCAB_ITEM_COUNT.toLocaleString()} items`
     },
@@ -124,7 +127,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       shortName: 'Grammar',
       description: 'Complex clauses, passive voice, conditionals, and common error drills.',
       icon: PenTool,
-      meta: 'Grammar rules'
+      meta: `${GRAMMAR_RULE_COUNT} rules`
     },
     {
       id: 'spelling',
@@ -152,9 +155,9 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       path: '/learn/model-answers',
       title: 'Model Answers (Band 9 target)',
       shortName: 'Model Answers',
-      description: 'Annotated high-band sample responses for Writing Task 1, Task 2, and Speaking.',
+      description: `Annotated Writing Task 1 & Task 2 samples (${MODEL_ANSWER_FULL_LENGTH_COUNT} full-length, ${MODEL_ANSWER_COUNT - MODEL_ANSWER_FULL_LENGTH_COUNT} shortened) — no Speaking samples in this set.`,
       icon: Award,
-      meta: 'Band 8–9'
+      meta: `${MODEL_ANSWER_COUNT} samples`
     },
     {
       id: 'band-descriptors',

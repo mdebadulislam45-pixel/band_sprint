@@ -56,6 +56,7 @@ import {
   isCdExamPath,
   isInteractiveObstructed,
   isListeningPath,
+  isPartnerCallPath,
   pickSafeParkSpot,
 } from './barnaby/barnabyGuard';
 import {
@@ -2603,6 +2604,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   // Listening lab/practice: Barnaby covered the player, captions and
   // answers, so he is absent there too (App also skips mounting him).
   const isListeningRoute = isListeningPath(normalizedPath);
+  // Partner call: dock would cover the sticky call/composer bar (mobile).
+  const isPartnerCallRoute = isPartnerCallPath(normalizedPath);
 
   const showCollapsedCrest = isFocusModeActive || isMinimized || visibility === 'minimal_badge';
   // Corner-anchored: the drawer (z-[45]) simply covers Barnaby (z-30);
@@ -2623,6 +2626,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     globalExamActive ||
     isCdExamRoute ||
     isListeningRoute ||
+    isPartnerCallRoute ||
     visibility === 'hidden_focus_only' ||
     isSessionDismissed
   ) {
@@ -3285,7 +3289,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                     e.stopPropagation();
                     dismissForSession();
                   }}
-                  className="absolute top-0 right-0 z-30 flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-2 after:content-[''] border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
+                  className="absolute top-0 right-0 z-30 flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-1 after:content-[''] border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

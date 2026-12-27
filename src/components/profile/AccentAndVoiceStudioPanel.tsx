@@ -26,7 +26,7 @@ import {
   resolveSpeakerForAccentAndGender,
   StudioVoicePersona,
 } from '../../config/voiceConfig';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { useLexicalVoice } from '../vocab/useLexicalVoice';
 import { soundManager } from '../../utils/audioEffects';
 import {
   clearOfflineStudyPack,
@@ -54,8 +54,9 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
   const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>(() =>
     getPreferredStudioSpeakerId()
   );
-  const [playingSpeakerId, setPlayingSpeakerId] = useState<string | null>(null);
-  const [loadingSpeakerId, setLoadingSpeakerId] = useState<string | null>(null);
+  const voice = useLexicalVoice();
+  const playingSpeakerId = voice.voiceTurn?.phase === 'playing' ? voice.activeId : null;
+  const loadingSpeakerId = voice.voiceTurn?.phase === 'loading' ? voice.activeId : null;
 
   // Offline-first Mobile PWA Pack state
   const [packStatus, setPackStatus] = useState<OfflinePackStatus>({
@@ -82,7 +83,6 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
     window.addEventListener('ielts_accent_changed', onVoicePrefSync);
     window.addEventListener('ielts_voice_gender_changed', onVoicePrefSync);
     return () => {
-      stopSpeech();
       window.removeEventListener('ielts_accent_changed', onVoicePrefSync);
       window.removeEventListener('ielts_voice_gender_changed', onVoicePrefSync);
     };
@@ -99,8 +99,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
   // explicit Save / Set Active buttons persist (reaudit: audition saved).
   const [previewSpeakerId, setPreviewSpeakerId] = useState<string | null>(null);
   const handleSelectAccent = (accent: OfficialIELTSAccent) => {
-    stopSpeech();
-    setPlayingSpeakerId(null);
+    voice.stop();
     setVoiceFilter('accent');
     setSelectedAccent(accent);
     soundManager.playBeep(580, 0.035);
@@ -116,9 +115,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
   };
 
   const handleSelectVoiceGender = (nextGender: 'male' | 'female') => {
-    stopSpeech();
-    setPlayingSpeakerId(null);
-    setLoadingSpeakerId(null);
+    voice.stop();
     setVoiceGender(nextGender);
     if (nextGender === 'female' && voiceFilter === 'elder') setVoiceFilter('accent');
     soundManager.playBeep(nextGender === 'male' ? 520 : 620, 0.035);
@@ -136,41 +133,30 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
     }
   };
 
-  const handleAuditionVoice = (voice: StudioVoicePersona) => {
+  const handleAuditionVoice = (persona: StudioVoicePersona) => {
     soundManager.playBeep(520, 0.03);
-    if (playingSpeakerId === voice.speakerId) {
-      stopSpeech();
-      setPlayingSpeakerId(null);
-      setLoadingSpeakerId(null);
-      return;
-    }
-    stopSpeech();
-    setLoadingSpeakerId(voice.speakerId);
-    speakBritish(voice.sampleLine, {
-      speakerId: voice.speakerId,
-      accent: voice.accent,
-      gender: voice.gender,
+    // Tap again stops — including while loading. The old button was
+    // disabled during loading, so a slow/hung synthesis left a spinner
+    // the student could not cancel; stale callbacks could also clear
+    // the next voice's state. useLexicalVoice guards both.
+    voice.play(persona.speakerId, persona.sampleLine, {
+      speakerId: persona.speakerId,
+      accent: persona.accent,
+      gender: persona.gender,
       deliveryProfile: 'natural_conversation',
       onStart: () => {
-        setLoadingSpeakerId(null);
-        setPlayingSpeakerId(voice.speakerId);
-        onShowToast(`Playing ${voice.name} preview — not saved until you Set Active.`);
+        onShowToast(`Playing ${persona.name} preview — not saved until you Set Active.`);
       },
-      onEnd: () => {
-        setLoadingSpeakerId(null);
-        setPlayingSpeakerId(null);
-      },
-      onError: (err?: any) => {
-        setLoadingSpeakerId(null);
-        setPlayingSpeakerId(null);
+      onError: (err) => {
+        const e = err as { name?: string; authRequired?: boolean } | undefined;
         // Auth failure already surfaced the session-restore prompt; do not
         // overwrite it with a misleading "could not stream" message.
-        if (err?.name === 'TtsAuthRequiredError' || err?.authRequired) {
-          onShowToast(`${voice.name} needs your signed-in session restored — sign in once, then tap Play again.`);
+        if (e?.name === 'TtsAuthRequiredError' || e?.authRequired) {
+          onShowToast(`${persona.name} needs your signed-in session restored — sign in once, then tap Play again.`);
         } else {
-          onShowToast(`Could not stream ${voice.name} right now—try tapping Play again.`);
+          onShowToast(`Could not stream ${persona.name} right now—try tapping Play again.`);
         }
-      },
+      }
     });
   };
 
@@ -242,15 +228,15 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
 
         <button
           type="button"
-          disabled={loadingSpeakerId === previewPersona.speakerId}
           aria-busy={loadingSpeakerId === previewPersona.speakerId}
+          aria-pressed={Boolean(loadingSpeakerId === previewPersona.speakerId || playingSpeakerId === previewPersona.speakerId)}
           onClick={() => handleAuditionVoice(previewPersona)}
           className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition"
         >
           {loadingSpeakerId === previewPersona.speakerId ? (
             <>
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F4A62A]" />
-              <span>Loading voice…</span>
+              <span>Loading voice… tap to stop</span>
             </>
           ) : playingSpeakerId === previewPersona.speakerId ? (
             <>
@@ -327,6 +313,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
             aria-pressed={voiceFilter === 'elder'}
             onClick={() => {
               soundManager.playBeep(540, 0.035);
+              voice.stop();
               setVoiceFilter((prev) => (prev === 'elder' ? 'accent' : 'elder'));
             }}
             className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
@@ -424,7 +411,8 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
 
                   <button
                     type="button"
-                    disabled={isLoading}
+                    aria-busy={isLoading}
+                    aria-pressed={isLoading || isPlaying}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleAuditionVoice(voice);
@@ -442,7 +430,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
                     ) : (
                       <Volume2 className="w-3 h-3" />
                     )}
-                    <span>{isPlaying ? 'Stop' : 'Sample'}</span>
+                    <span>{isLoading ? 'Loading… stop' : isPlaying ? 'Stop' : 'Sample'}</span>
                   </button>
                 </div>
 

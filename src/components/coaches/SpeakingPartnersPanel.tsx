@@ -8,8 +8,10 @@ import { buildPartnerCallPath, PARTNER_SELECTION_PATH } from '../../utils/livePa
 import { partnerCallParamsFromSearch } from '../../router/useAppRouter';
 import { audioService } from '../../services/audioService';
 import { classifyVoiceLabel } from '../../utils/listeningCaptions';
+import { subscribePlaybackOwner } from '../../services/playbackArbiter';
 import { LivePartnerCall } from './LivePartnerCall';
 import { PartnerAvatar } from './PartnerAvatar';
+import { Breadcrumbs } from '../common/Breadcrumbs';
 
 /**
  * Speaking partners live on TWO separate pages (2026-12-25, user report:
@@ -47,17 +49,31 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
   const stopPartnerVoice = () => {
     voiceGenRef.current += 1;
     setVoiceTurn(null);
-    if (!audioService.stopOwner('examiner') && audioService.getActiveOwner() !== 'exam') {
-      try { window.speechSynthesis?.cancel(); } catch {}
-    }
+    // Owner-scoped only. The old fallback cancelled ALL device speech
+    // whenever the partner was not the current owner — e.g. tapping
+    // Stop after a phrase clip preempted the partner killed the
+    // phrase's device fallback too.
+    audioService.stopOwner('examiner');
   };
 
   useEffect(() => () => {
     voiceGenRef.current += 1;
-    if (!audioService.stopOwner('examiner') && audioService.getActiveOwner() !== 'exam') {
-      try { window.speechSynthesis?.cancel(); } catch {}
-    }
+    audioService.stopOwner('examiner');
   }, []);
+
+  // Preempted by another owner (phrase practice, exam): the partner
+  // clip's onEnd may never fire, so clear the loading/playing state
+  // instead of leaving it up.
+  useEffect(
+    () =>
+      subscribePlaybackOwner((owner) => {
+        if (owner && owner !== 'examiner') {
+          voiceGenRef.current += 1;
+          setVoiceTurn(null);
+        }
+      }),
+    []
+  );
 
   const speakPartner = async (partner: SpeakingPartner, text: string, key: string) => {
     const gen = ++voiceGenRef.current;
@@ -66,6 +82,7 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
     setVoiceTurn({ key, phase: 'loading' });
     try {
       await audioService.speakText(text, partner.speakerId, {
+        owner: 'examiner',
         gender: partner.gender,
         accent: partner.accent,
         rate: 1.0,
@@ -139,6 +156,14 @@ export const PartnerSelectionPage: React.FC<{
 
   return (
     <section className={card} aria-labelledby="partners-h">
+      <Breadcrumbs
+        onNavigate={onNavigate}
+        items={[
+          { label: 'Learn', path: '/learn' },
+          { label: 'Coaches & Trainers', path: '/learn/coaches' },
+          { label: 'Speaking Partners' }
+        ]}
+      />
       <div>
         <h2 id="partners-h" className="text-lg font-extrabold text-slate-900 dark:text-white">Choose your speaking partner</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -245,6 +270,32 @@ export const PartnerCallPage: React.FC<{
     setDraft('');
   };
 
+  // Back/forward (or a fresh deep link) can change ?partner/mode/
+  // difficulty while this page stays mounted — App keys the route by
+  // pathname only. Session/mode/difficulty were initialised once, so
+  // the header showed the new partner while the chat, corrections and
+  // voice still belonged to the previous one. Resync on URL change;
+  // local mode/difficulty taps do not change the URL, so they are
+  // not reverted by this.
+  const urlKey = `${params.partner || ''}|${params.mode || ''}|${params.difficulty || ''}`;
+  const lastUrlKeyRef = useRef(urlKey);
+  useEffect(() => {
+    if (lastUrlKeyRef.current === urlKey) return;
+    lastUrlKeyRef.current = urlKey;
+    const nextMode = (params.mode as PartnerMode) || 'free';
+    const nextDifficulty = (params.difficulty as Difficulty) || 'standard';
+    stopPartnerVoice();
+    stopMicCapture();
+    setVoiceNote(null);
+    setMode(nextMode);
+    setDifficulty(nextDifficulty);
+    setSession(startSession(partner.id, nextMode, nextDifficulty));
+    setDraft('');
+    setMicError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlKey]);
+
+
   const submit = (text: string, hadAudio: boolean, secs?: number) => {
     const clean = text.trim();
     if (!clean) return;
@@ -286,6 +337,15 @@ export const PartnerCallPage: React.FC<{
 
   return (
     <section className={card} aria-labelledby="partner-call-h">
+      <Breadcrumbs
+        onNavigate={onNavigate}
+        items={[
+          { label: 'Learn', path: '/learn' },
+          { label: 'Coaches & Trainers', path: '/learn/coaches' },
+          { label: 'Speaking Partners', path: PARTNER_SELECTION_PATH },
+          { label: `Call with ${partner.name}` }
+        ]}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={btnGhost}
           onClick={() => { stopPartnerVoice(); stopMicCapture(); onNavigate(PARTNER_SELECTION_PATH); }}>

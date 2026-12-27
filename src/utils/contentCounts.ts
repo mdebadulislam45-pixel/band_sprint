@@ -16,7 +16,10 @@
  */
 export {
   FULL_MOCK_SET_COUNT,
-  ACADEMIC_COLLOCATION_COUNT
+  ACADEMIC_COLLOCATION_COUNT,
+  MODEL_ANSWER_COUNT,
+  MODEL_ANSWER_FULL_LENGTH_COUNT,
+  GRAMMAR_RULE_COUNT
 } from '../data/contentCounts';
 
 /** Combined vocab deck items shipped (ALL_COMBINED_VOCAB in VocabDeck). */

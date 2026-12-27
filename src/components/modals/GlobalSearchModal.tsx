@@ -25,7 +25,11 @@ import { soundManager } from '../../utils/audioEffects';
 import { useTheme } from '../../context/ThemeContext';
 import { getMistakes } from '../../utils/vaultStorage';
 import { deriveVaultCounts } from '../../utils/studentNumbers';
-import { ALL_ROUTES } from '../../router/useAppRouter';
+import { SEARCHABLE_ROUTES } from '../../router/useAppRouter';
+import {
+  globalSearchDestination,
+  stashGlobalSearchTerm
+} from '../../utils/globalSearchHandoff';
 
 let cachedCombinedVocab: VocabCard[] | null = null;
 
@@ -43,6 +47,14 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [vocabItems, setVocabItems] = useState<VocabCard[]>(() => cachedCombinedVocab || []);
+  // Vocabulary loads lazily on first query. Until it settles the modal
+  // must say so — it used to show "No matching tools or vocabulary"
+  // while the chunk was still loading (and forever if the import
+  // failed, with the error swallowed), which read as a dead search.
+  const [vocabState, setVocabState] = useState<'idle' | 'loading' | 'ready' | 'error'>(
+    () => (cachedCombinedVocab ? 'ready' : 'idle')
+  );
+  const [vocabRetry, setVocabRetry] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { resolvedTheme, toggleTheme } = useTheme();
 
@@ -60,20 +72,29 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen || !query.trim() || cachedCombinedVocab) return;
+    if (!isOpen || !query.trim()) return;
+    if (cachedCombinedVocab) {
+      setVocabItems(cachedCombinedVocab);
+      setVocabState('ready');
+      return;
+    }
     let active = true;
+    setVocabState('loading');
     import('../VocabDeck')
       .then((mod) => {
         cachedCombinedVocab = mod.ALL_COMBINED_VOCAB;
         if (active) {
           setVocabItems(mod.ALL_COMBINED_VOCAB);
+          setVocabState('ready');
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setVocabState('error');
+      });
     return () => {
       active = false;
     };
-  }, [isOpen, query]);
+  }, [isOpen, query, vocabRetry]);
 
   if (!isOpen) return null;
 
@@ -231,7 +252,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     '/practice/writing', '/learn/shadowing', '/learn/model-answers',
     '/learn/study-plan', '/home'
   ]);
-  const routeCommands = ALL_ROUTES.filter((r) => !coveredPaths.has(r.path)).map((r) => ({
+  const routeCommands = SEARCHABLE_ROUTES.filter((r) => !coveredPaths.has(r.path)).map((r) => ({
     id: `route_${r.path}`,
     title: r.title,
     sub: `${r.hub.charAt(0).toUpperCase()}${r.hub.slice(1)} · ${r.path}`,
@@ -263,6 +284,15 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   const allItemsCount = filteredCommands.length + matchedVocab.length;
 
+  // Open the tapped item itself, not just its generic page: the term
+  // travels via the handoff and the destination page searches for it.
+  const openVocabItem = (item: VocabCard) => {
+    const dest = globalSearchDestination(item.category);
+    stashGlobalSearchTerm(dest.target, item.item);
+    onNavigate(dest.path);
+    onClose();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -273,16 +303,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (selectedIndex < filteredCommands.length) {
-        filteredCommands[selectedIndex].action();
+        filteredCommands[selectedIndex]?.action();
       } else {
-        const vocabIdx = selectedIndex - filteredCommands.length;
-        const item = matchedVocab[vocabIdx];
-        if (item) {
-          if (item.category === 'phrase') onNavigate('phrases');
-          else if (item.category === 'idiom') onNavigate('idioms');
-          else onNavigate('vocab');
-          onClose();
-        }
+        const item = matchedVocab[selectedIndex - filteredCommands.length];
+        if (item) openVocabItem(item);
       }
     } else if (e.key === 'Escape') {
       onClose();
@@ -435,10 +459,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       aria-selected={isSelected}
                       onClick={() => {
                         soundManager.playBeep(600, 0.04);
-                        if (item.category === 'phrase') onNavigate('phrases');
-                        else if (item.category === 'idiom') onNavigate('idioms');
-                        else onNavigate('vocab');
-                        onClose();
+                        openVocabItem(item);
                       }}
                       onMouseEnter={() => setSelectedIndex(globalIdx)}
                       className={`w-full p-2.5 rounded-2xl text-left transition flex items-center justify-between gap-3 border ${
@@ -471,7 +492,26 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             </div>
           )}
 
-          {q && matchedVocab.length === 0 && filteredCommands.length === 0 && (
+          {q && vocabState === 'loading' && (
+            <div role="status" className="px-2 py-3 text-xs text-slate-500 dark:text-slate-400">
+              Searching vocabulary, phrases &amp; idioms…
+            </div>
+          )}
+
+          {q && vocabState === 'error' && (
+            <div role="alert" className="px-2 py-3 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+              <span>Vocabulary search could not load — page and tool results above still work.</span>
+              <button
+                type="button"
+                onClick={() => setVocabRetry((n) => n + 1)}
+                className="min-h-[44px] px-3 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
+              >
+                Retry vocabulary search
+              </button>
+            </div>
+          )}
+
+          {q && vocabState === 'ready' && matchedVocab.length === 0 && filteredCommands.length === 0 && (
             <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2">
               <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-400">
                 <Search className="w-5 h-5" />

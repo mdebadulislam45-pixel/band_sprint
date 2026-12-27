@@ -33,7 +33,8 @@ describe('Phase A5 — no internal/engineering labels on student screens', () =>
       isConfirmed: true,
       isFallback: false,
     } as any);
-    assert.equal(label, 'Practice audio uses computer voices, not real exam recordings.');
+    // Edge-family provider = fallback voice, disclosed as such.
+    assert.equal(label, 'Practice audio uses a fallback computer voice, not real exam recordings.');
     assert.doesNotMatch(label, /Neural|en-GB|v18/);
   });
 

@@ -48,7 +48,9 @@ export async function downloadListeningOfflinePack(
       const url = listeningAudioUrl(s.setId, s.section);
       if (!(await cache.match(url))) {
         const res = await fetch(url, { credentials: 'include' });
-        if (!res.ok) throw new Error(String(res.status));
+        // Only a full 200 body may enter the offline cache; a 206
+        // partial would poison offline playback with a truncated file.
+        if (res.status !== 200) throw new Error(String(res.status));
         await cache.put(url, res.clone());
       }
       downloaded++;
@@ -86,16 +88,21 @@ export async function playListeningSection(
     const src = blob ? URL.createObjectURL(blob) : listeningAudioUrl(setId, section);
     const audio = new Audio(src);
     audio.preload = 'auto';
-    if (opts.mode === 'exam') {
-      audio.addEventListener('seeking', () => { if (audio.currentTime > 0) audio.currentTime = Math.max(audio.currentTime, 0); });
-    }
+    // Exam once-only is enforced by examPlayed above and by never
+    // exposing this element (no seek UI); a 'seeking' handler that
+    // rewrote currentTime to itself locked nothing.
     current?.pause(); current = audio;
-    await new Promise<void>((resolve, reject) => {
-      audio.onplaying = () => { if (opts.mode === 'exam') examPlayed.add(key); opts.onStart?.(); };
-      audio.onended = () => { opts.onComplete?.(); resolve(); };
-      audio.onerror = () => reject(new Error('Pre-generated listening audio unavailable'));
-      audio.play().catch(reject);
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        audio.onplaying = () => { if (opts.mode === 'exam') examPlayed.add(key); opts.onStart?.(); };
+        audio.onended = () => { opts.onComplete?.(); resolve(); };
+        audio.onerror = () => reject(new Error('Pre-generated listening audio unavailable'));
+        audio.play().catch(reject);
+      });
+    } finally {
+      if (blob) { try { URL.revokeObjectURL(src); } catch {} }
+      if (current === audio) current = null;
+    }
     return true;
   } catch (e) {
     if (opts.mode === 'exam') examPlayed.delete(key);

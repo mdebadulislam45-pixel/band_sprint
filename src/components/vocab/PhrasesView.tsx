@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import {
   Volume2,
+  VolumeX,
+  Loader2,
   Copy,
   Check,
   Search,
@@ -15,7 +17,7 @@ import {
 } from 'lucide-react';
 import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
-import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
+import { useLexicalVoice } from './useLexicalVoice';
 import { VocabVisualBanner } from './VocabVisualCue';
 import { AudioPlaybackWaveform } from '../audio/AudioPlaybackWaveform';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from './LexicalTopicPackGrid';
@@ -207,8 +209,8 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
   const [hasOpenedPack, setHasOpenedPack] = useState<boolean>(false);
   const [expandedPhraseId, setExpandedPhraseId] = useState<string | null>(null);
   const [modalPhrase, setModalPhrase] = useState<VocabCard | null>(null);
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [activeSpeakingPhrase, setActiveSpeakingPhrase] = useState<string | null>(null);
+  const voice = useLexicalVoice();
+  const activeSpeakingPhrase = voice.activeId;
   const [isSlowRate, setIsSlowRate] = useState(false);
 
   const objectives = PHRASE_OBJECTIVES.map((o) => o.id);
@@ -245,23 +247,16 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
     return matchSearch && phraseMatchesObjective(p, selectedObjective);
   });
 
-  const handlePronounce = (text: string, phraseId?: string, e?: React.MouseEvent) => {
+  // Tap again to stop (including while studio audio is still loading);
+  // phase stays 'loading' until real playback starts.
+  const handlePronounce = (text: string, phraseId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    stopSpeech();
-    setIsPlayingAudio(true);
-    if (phraseId) setActiveSpeakingPhrase(phraseId);
-    speakWithWebSpeech(text, {
-      rate: isSlowRate ? 0.75 : 0.96,
-      onEnd: () => {
-        setIsPlayingAudio(false);
-        setActiveSpeakingPhrase(null);
-      },
-      onError: () => {
-        setIsPlayingAudio(false);
-        setActiveSpeakingPhrase(null);
-      }
-    });
+    voice.play(phraseId, text, { rate: isSlowRate ? 0.75 : 0.96 });
     soundManager.playBeep(560, 0.06);
+  };
+  const closeModal = () => {
+    voice.stop();
+    setModalPhrase(null);
   };
 
   if (!hasOpenedPack && !searchQuery.trim() && selectedObjective === 'All') {
@@ -314,10 +309,9 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
             isSlowRate={isSlowRate}
             onToggleSlowRate={() => setIsSlowRate((s) => !s)}
             activeId={activeSpeakingPhrase}
-            onActiveIdChange={(id) => {
-              setActiveSpeakingPhrase(id);
-              setIsPlayingAudio(Boolean(id));
-            }}
+            onActiveIdChange={voice.onBatchActiveChange}
+            onActiveStart={voice.onBatchStart}
+            stopKey={voice.batchStopKey}
             nounLabel="phrases"
           />
           <div className="text-xs font-semibold text-[#566664] dark:text-[#96B0AC]">
@@ -407,16 +401,16 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                     </h3>
 
                     {/* Visual Frequency Waveform during pronunciation */}
-                    {isPlayingAudio && activeSpeakingPhrase === phrase.id && (
+                    {activeSpeakingPhrase === phrase.id && (
                       <div className="pt-1 animate-fade-in">
                         <AudioPlaybackWaveform
-                          isPlaying={true}
-                          isLoading={false}
+                          isPlaying={voice.voiceTurn?.phase === 'playing'}
+                          isLoading={voice.voiceTurn?.phase === 'loading'}
                           height={24}
                           barCount={14}
                           variant="compact"
                           showLabel={true}
-                          label="British Audio"
+                          label={voice.voiceTurn?.phase === 'loading' ? 'Loading studio voice…' : 'Studio voice'}
                         />
                       </div>
                     )}
@@ -426,11 +420,19 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                     <button
                       type="button"
                       onClick={(e) => handlePronounce(`${phrase.item}. For example: ${phrase.exampleSentence}`, phrase.id, e)}
-                      aria-label="Listen to phrase"
+                      aria-label={activeSpeakingPhrase === phrase.id ? 'Stop phrase audio' : 'Listen to phrase'}
+                      aria-pressed={activeSpeakingPhrase === phrase.id}
+                      aria-busy={activeSpeakingPhrase === phrase.id && voice.voiceTurn?.phase === 'loading'}
                       className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition active:scale-95 flex items-center justify-center shadow-2xs"
-                      title="Listen to British Audio"
+                      title={activeSpeakingPhrase === phrase.id ? 'Stop audio' : 'Listen to studio voice'}
                     >
-                      <Volume2 className="w-4 h-4" />
+                      {activeSpeakingPhrase === phrase.id && voice.voiceTurn?.phase === 'loading' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : activeSpeakingPhrase === phrase.id ? (
+                        <VolumeX className="w-4 h-4" />
+                      ) : (
+                        <Volume2 className="w-4 h-4" />
+                      )}
                     </button>
 
                     <button
@@ -582,7 +584,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
       {modalPhrase && (
         <div
           onClick={(e) => {
-            if (e.target === e.currentTarget) setModalPhrase(null);
+            if (e.target === e.currentTarget) closeModal();
           }}
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in"
         >
@@ -604,9 +606,10 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setModalPhrase(null)}
+                onClick={closeModal}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition active:scale-95"
                 title="Close dialog"
+                aria-label="Close dialog"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -623,23 +626,32 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                   onClick={() =>
                     handlePronounce(`${modalPhrase.item}. For example: ${modalPhrase.exampleSentence}`, modalPhrase.id)
                   }
+                  aria-label={activeSpeakingPhrase === modalPhrase.id ? 'Stop phrase audio' : 'Listen to phrase'}
+                  aria-pressed={activeSpeakingPhrase === modalPhrase.id}
+                  aria-busy={activeSpeakingPhrase === modalPhrase.id && voice.voiceTurn?.phase === 'loading'}
                   className="p-2.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition shrink-0 shadow-2xs active:scale-95"
-                  title="Pronounce in British accent"
+                  title={activeSpeakingPhrase === modalPhrase.id ? 'Stop audio' : 'Listen to studio voice'}
                 >
-                  <Volume2 className="w-4 h-4" />
+                  {activeSpeakingPhrase === modalPhrase.id && voice.voiceTurn?.phase === 'loading' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : activeSpeakingPhrase === modalPhrase.id ? (
+                    <VolumeX className="w-4 h-4" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
                 </button>
               </div>
 
               {/* Visual Frequency Waveform inside modal */}
-              {isPlayingAudio && activeSpeakingPhrase === modalPhrase.id && (
+              {activeSpeakingPhrase === modalPhrase.id && (
                 <div className="py-1 animate-fade-in">
                   <AudioPlaybackWaveform
-                    isPlaying={true}
-                    isLoading={false}
+                    isPlaying={voice.voiceTurn?.phase === 'playing'}
+                    isLoading={voice.voiceTurn?.phase === 'loading'}
                     height={28}
                     barCount={18}
                     showLabel={true}
-                    label="British Pronunciation & Example"
+                    label={voice.voiceTurn?.phase === 'loading' ? 'Loading studio voice…' : 'Studio voice'}
                   />
                 </div>
               )}
@@ -714,7 +726,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => setModalPhrase(null)}
+                onClick={closeModal}
                 className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition active:scale-95"
               >
                 Close

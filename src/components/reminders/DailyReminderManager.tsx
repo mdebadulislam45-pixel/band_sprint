@@ -81,7 +81,7 @@ export const DailyReminderManager: React.FC<DailyReminderManagerProps> = ({
       }
 
       const now = new Date();
-      const snapshot = getDailySprintCompletionSnapshot();
+      const snapshot = getDailySprintCompletionSnapshot(user?.progress?.examHistory);
 
       const prefs = loadNotificationPrefs();
       const barnaby = buildBarnabyReminder(prefs, {

@@ -81,7 +81,7 @@ import {
   handleAdminRejectAiDraft
 } from './src/server/routes/adminDraftRoutes.ts';
 import { createTtsRouter } from './src/server/routes/ttsRoutes.ts';
-import { ListeningAudioLibrary } from './src/server/listeningAudioLibrary.ts';
+import { ListeningAudioLibrary, parseByteRangeHeader } from './src/server/listeningAudioLibrary.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { logger } from './src/server/utils/logger.ts';
 import {
@@ -3709,10 +3709,31 @@ app.get('/api/listening-audio/:setId/:section.mp3', async (req, res) => {
   const audio = await listeningAudioLibrary.readAudio(plan);
   if (!audio) return res.status(503).json({ error: 'Listening audio generation unavailable right now; live dialogue fallback applies.', planHash: plan.planHash });
   res.setHeader('Content-Type', 'audio/mpeg');
-  res.setHeader('Cache-Control', 'private, max-age=2592000, immutable');
+  // The URL carries no plan hash, so a regenerated section must not be
+  // masked by a 30-day immutable HTTP cache (stale duration/captions):
+  // revalidate against the audio SHA instead.
+  const etag = `"${audio.meta.audioSha256}"`;
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', 'private, no-cache');
+  res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('X-Listening-Plan-Hash', audio.meta.planHash);
   res.setHeader('X-Listening-Audio-Sha256', audio.meta.audioSha256);
   res.setHeader('X-Listening-Providers', audio.meta.providers.join(','));
+  if (req.headers['if-none-match'] === etag && !req.headers.range) {
+    return res.status(304).end();
+  }
+  const range = parseByteRangeHeader(req.headers.range, audio.buffer.length);
+  if (range === 'unsatisfiable') {
+    res.setHeader('Content-Range', `bytes */${audio.buffer.length}`);
+    return res.status(416).end();
+  }
+  if (range) {
+    const slice = audio.buffer.subarray(range.start, range.end + 1);
+    res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${audio.buffer.length}`);
+    res.setHeader('Content-Length', String(slice.length));
+    return res.status(206).send(slice);
+  }
+  res.setHeader('Content-Length', String(audio.buffer.length));
   return res.send(audio.buffer);
 });
 if (process.env.LISTENING_AUDIO_PREWARM === '1') {

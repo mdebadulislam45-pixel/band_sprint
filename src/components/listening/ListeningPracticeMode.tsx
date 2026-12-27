@@ -173,11 +173,19 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   });
   const [currentPlaybackPracticeVoiceLabel, setCurrentPlaybackPracticeVoiceLabel] = useState<string>('');
 
+  const activeStreamKeyRef = useRef<string | null>(null);
+  activeStreamKeyRef.current = activePlaybackSetPartKey;
+  const currentSetPartKeyRef = useRef(currentSetPartKey);
+  currentSetPartKeyRef.current = currentSetPartKey;
+
   // Subscribe to live playback state
   useEffect(() => {
     const unsub = audioService.subscribe((nextState) => {
       setAudioState(nextState);
-      if (nextState.activeVoiceLabel) {
+      if (
+        nextState.activeVoiceLabel &&
+        activeStreamKeyRef.current === currentSetPartKeyRef.current
+      ) {
         setCurrentPlaybackPracticeVoiceLabel(nextState.activeVoiceLabel);
         if (!isTransientVoiceLabel(nextState.activeVoiceLabel)) {
           setPracticeVoiceLabels((prev) => ({
@@ -236,7 +244,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setActiveCaptionLine(null);
   }, []);
 
-  const startPartAudioFromBeginning = useCallback(() => {
+  const startPartAudioFromBeginning = useCallback((seekTargetSec?: number) => {
     const token = ++playbackTokenRef.current;
     audioService.unlockAudio();
     setCurrentPlaybackPracticeVoiceLabel('');
@@ -266,8 +274,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       return;
     }
 
+    // File playback is tried first and starts with the narrator intro,
+    // so the first caption is the file plan's first line, not the
+    // first dialogue line. Live-dialogue fallback corrects via
+    // onLineStart if the file is unavailable.
     setActiveCaptionIndex(0);
-    setActiveCaptionLine(lines[0] || null);
+    setActiveCaptionLine((activeSection.fileCaptionLines[0] as DialogueLine) || lines[0] || null);
 
     let fellBack = false;
     const playLiveDialogue = () => { if (fellBack) return; fellBack = true;
@@ -297,7 +309,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       onEnd: () => { if (playbackTokenRef.current === token) onShowToast(`Finished Part ${activePart} recording. Press Replay anytime.`); },
       onError: () => { if (playbackTokenRef.current === token) playLiveDialogue(); }
     });
-  }, [activeSection.dialogueLines, activePart, activeSet.id, currentSetPartKey, officialAudioEntry, onShowToast]);
+    // Seek-before-play: land at the scrubbed position once metadata
+    // arrives instead of silently restarting from 0.
+    if (seekTargetSec && seekTargetSec > 0) audioService.seek(seekTargetSec);
+  }, [activeSection.dialogueLines, activeSection.fileCaptionLines, activePart, activeSet.id, currentSetPartKey, officialAudioEntry, onShowToast]);
 
   const handlePlayOrPause = () => {
     audioService.unlockAudio();
@@ -372,20 +387,23 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const totalDuration =
     isThisPartActiveStream && audioState.duration > 0
       ? audioState.duration
-      : activeSection.estimatedDurationSec;
+      : activeSection.fileEstimatedDurationSec;
 
   // File playback has no line callbacks: sync caption + speaker by
   // progress so they move with the audio (and with seeks/pauses).
   useEffect(() => {
     if (playbackKind !== 'file' || !isThisPartActiveStream) return;
+    const fileLines = activeSection.fileCaptionLines.length
+      ? activeSection.fileCaptionLines
+      : activeSection.dialogueLines;
     const idx = captionIndexAtProgress(
-      activeSection.dialogueLines,
+      fileLines,
       audioState.currentTime,
-      audioState.duration > 0 ? audioState.duration : activeSection.estimatedDurationSec
+      audioState.duration > 0 ? audioState.duration : activeSection.fileEstimatedDurationSec
     );
     if (idx >= 0 && idx !== activeCaptionIndex) {
       setActiveCaptionIndex(idx);
-      setActiveCaptionLine(activeSection.dialogueLines[idx] || null);
+      setActiveCaptionLine((fileLines[idx] as DialogueLine) || null);
     }
   }, [playbackKind, isThisPartActiveStream, audioState.currentTime, audioState.duration, activeSection, activeCaptionIndex]);
 
@@ -721,14 +739,15 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               aria-label="Seek practice audio"
               min={0}
               max={totalDuration > 0 ? totalDuration : 100}
-              step={1}
-              value={Math.min(currentTime, totalDuration || 100)}
+              step={0.5}
+              value={Math.max(0, Math.min(currentTime, totalDuration || 100))}
               onChange={(e) => {
+                const target = parseFloat(e.target.value);
                 if (!hasStartedCurrentPart) {
-                  startPartAudioFromBeginning();
+                  startPartAudioFromBeginning(target);
                   return;
                 }
-                audioService.seek(parseFloat(e.target.value));
+                audioService.seek(target);
               }}
               className="w-full h-2 bg-[#EEF3F1] dark:bg-[#0B1514] rounded-lg accent-[#0F4C45] cursor-pointer"
             />
@@ -883,6 +902,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                     ? 'unavailable for attached recording'
                     : captionSpeakerDisplay(
                         activeCaptionLine,
+                        activeSection.fileCaptionLines[0],
                         activeSection.dialogueLines[0]
                       )}
                 </span>

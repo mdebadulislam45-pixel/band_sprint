@@ -10,7 +10,7 @@ import {
 } from './services/authService';
 
 // Router & Common UI
-import { useAppRouter, postAuthDestination, routeDocumentTitle, isCdExamPath, isListeningPath, setIdFromSearch } from './router/useAppRouter';
+import { useAppRouter, postAuthDestination, routeDocumentTitle, isCdExamPath, isListeningPath, isPartnerCallPath, setIdFromSearch } from './router/useAppRouter';
 import { useFullScreenSection } from './hooks/useFullScreenSection';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -271,7 +271,8 @@ function AppContent() {
   // Floating Barnaby also stays out of every listening route (lab +
   // practice, not just the exam): he covered the player, live captions
   // and answer inputs. Header chrome is unaffected.
-  const hideFloatingBarnaby = hideExamChrome || isListeningPath(currentPath);
+  const hideFloatingBarnaby =
+    hideExamChrome || isListeningPath(currentPath) || isPartnerCallPath(currentPath);
 
   const isLoggedIn = Boolean(user && user.id && user.id !== 'default_candidate');
   const isSigningOutRef = React.useRef(false);
@@ -994,7 +995,7 @@ function AppContent() {
       case '/progress/mistakes':
         return <MistakeVault onShowToast={showToast} />;
       case '/progress/calendar':
-        return <SprintCalendarPage onNavigate={navigate} onShowToast={showToast} />;
+        return <SprintCalendarPage onNavigate={navigate} onShowToast={showToast} examHistory={user?.progress?.examHistory} />;
       case '/progress/community':
         return <CommunityPage user={user} onNavigate={navigate} onShowToast={showToast} />;
       case '/progress/admin-analytics':

@@ -12,12 +12,19 @@ import {
 } from './listeningAnswerEvaluator';
 import { getExamSectionAudioDurations } from './cdieltsEvaluationEngine';
 import type { IELTSQuestion } from '../services/QuestionEngine';
+import { planListeningSection } from '../listeningAudio/pipeline';
+import { buildFileCaptionLines, type CaptionLine } from './listeningCaptions';
 
 export interface ListeningSectionBundle {
   sectionNumber: 1 | 2 | 3 | 4;
   title: string;
   script: string;
   dialogueLines: DialogueLine[];
+  /** Captions for the pre-rendered MP3: same segment plan (intro,
+   *  baked reading/group/check pauses, outro) the file was made from. */
+  fileCaptionLines: CaptionLine[];
+  /** Estimated seconds of that MP3, pauses included. */
+  fileEstimatedDurationSec: number;
   estimatedDurationSec: number;
   questions: QuestionItem[];
 }
@@ -94,11 +101,20 @@ function buildTestSetBundle(examSet: MockExamSet): ListeningModeTestSet {
     const script = (secDetail.script || (num === 1 ? examSet.listeningScript : '') || '').trim();
     const startIdx = (num - 1) * 10;
     const partQuestions = allListening.slice(startIdx, startIdx + 10);
+    // The mastered file is planned from this exact script; caption and
+    // duration estimates for file playback must come from that plan,
+    // not from dialogue-only lines / the exam-clock table (which omit
+    // the intro and 20s+15s+30s/120s baked pauses).
+    const filePlan = script
+      ? planListeningSection(examSet.id, examSet.title, num, secDetail.title || `Part ${num}`, script)
+      : null;
     return {
       sectionNumber: num,
       title: secDetail.title || `Part ${num}`,
       script,
       dialogueLines: buildSectionDialogueLines(script),
+      fileCaptionLines: filePlan ? buildFileCaptionLines(filePlan.segments) : [],
+      fileEstimatedDurationSec: filePlan?.estimatedSeconds || durations[num] || 420,
       estimatedDurationSec: durations[num] || 420,
       questions: partQuestions
     };

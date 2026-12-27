@@ -124,7 +124,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
           Model Answer Bank
         </h1>
         <p className="text-xs sm:text-sm text-white/80 mt-1.5 max-w-2xl leading-relaxed">
-          Study original BandSprint sample essays, written to a Band 9 target and not marked by an IELTS examiner, with color-coded annotations for Lexical Resource, Grammar, Cohesion, and Task Response. Samples below the task word minimum are labelled shortened; Task 1 prompts need their chart/diagram, which is not reproduced here.
+          {BAND_9_MODEL_ANSWERS.length} original BandSprint sample essays ({BAND_9_MODEL_ANSWERS.filter((a) => !a.isShortened).length} full-length, {BAND_9_MODEL_ANSWERS.filter((a) => a.isShortened).length} shortened), written to a Band 9 target and not marked by an IELTS examiner, with color-coded annotations for Lexical Resource, Grammar, Cohesion, and Task Response. Writing Task 1 &amp; 2 only — no Speaking samples here. Task 1 prompts need their chart/diagram, which is not reproduced here.
         </p>
       </div>
 

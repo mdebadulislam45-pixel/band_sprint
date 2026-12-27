@@ -17,6 +17,8 @@ import type { UserProfile } from '../../types';
 import {
   ACHIEVEMENTS_SAVED_EVENT,
   TIER_CONFIGS,
+  evaluateAchievements,
+  getAchievementCounts,
 } from '../../services/achievementService';
 import {
   BARNABY_BADGE_ANIM_UPDATED_EVENT,
@@ -99,6 +101,13 @@ export const BarnabyBadgesModule: React.FC<BarnabyBadgesModuleProps> = ({
     [badges]
   );
 
+  // Derived, never hardcoded: the milestone total changes when badges are
+  // added/removed (the old literal "21" would silently go stale).
+  const totalMilestoneBadges = useMemo(
+    () => getAchievementCounts(evaluateAchievements(user, mistakeCount)).totalCount,
+    [user, mistakeCount, revision]
+  );
+
   const filteredBadges = useMemo(() => {
     if (filter === 'unlocked') return badges.filter((b) => b.isUnlocked);
     if (filter === 'locked') return badges.filter((b) => !b.isUnlocked);
@@ -155,7 +164,7 @@ export const BarnabyBadgesModule: React.FC<BarnabyBadgesModuleProps> = ({
           <div className="space-y-3 max-w-xl">
             <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Barnaby Animation Rewards · {unlockedCount} of {badges.length} animation badges unlocked (subset of your 21 milestone badges in Profile)</span>
+              <span>Barnaby Animation Rewards · {unlockedCount} of {badges.length} animation badges unlocked (subset of your {totalMilestoneBadges} milestone badges in Profile)</span>
             </div>
 
             <div className="space-y-1">

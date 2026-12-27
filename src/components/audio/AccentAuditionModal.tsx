@@ -15,7 +15,7 @@ import {
   setPreferredStudioSpeakerId,
   setPreferredVoiceGender,
 } from '../../config/voiceConfig';
-import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { useLexicalVoice } from '../vocab/useLexicalVoice';
 
 interface AccentAuditionModalProps {
   isOpen: boolean;
@@ -28,8 +28,9 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
   onClose,
   onShowToast
 }) => {
-  const [playingSpeakerId, setPlayingSpeakerId] = useState<string | null>(null);
-  const [loadingSpeakerId, setLoadingSpeakerId] = useState<string | null>(null);
+  const voice = useLexicalVoice();
+  const playingSpeakerId = voice.voiceTurn?.phase === 'playing' ? voice.activeId : null;
+  const loadingSpeakerId = voice.voiceTurn?.phase === 'loading' ? voice.activeId : null;
   const [voiceGender, setVoiceGender] = useState<'male' | 'female'>(() => getPreferredVoiceGender());
   const [selectedAccent, setSelectedAccent] = useState<OfficialIELTSAccent>(() => getPreferredAccent());
   const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>(() => getPreferredStudioSpeakerId());
@@ -45,38 +46,28 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
     return () => {
       window.removeEventListener('ielts_voice_gender_changed', onVoiceSync);
       window.removeEventListener('ielts_accent_changed', onVoiceSync);
-      stopSpeech();
     };
   }, []);
+
+  // This modal stays mounted with isOpen toggled by the parent, so the
+  // unmount cleanup never runs on close: stop the audition explicitly
+  // or it keeps talking behind the closed modal.
+  useEffect(() => {
+    if (!isOpen) voice.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const handleAuditionVoice = (speakerId: string, accent: OfficialIELTSAccent, sampleLine: string, gender: 'male' | 'female') => {
     soundManager.playBeep(520, 0.03);
-    if (playingSpeakerId === speakerId) {
-      stopSpeech();
-      setPlayingSpeakerId(null);
-      setLoadingSpeakerId(null);
-      return;
-    }
-    stopSpeech();
-    setLoadingSpeakerId(speakerId);
-    speakBritish(sampleLine, {
+    // Tap again stops, including while loading (was disabled then).
+    voice.play(speakerId, sampleLine, {
       speakerId,
       accent,
       gender,
       deliveryProfile: 'natural_conversation',
-      onStart: () => {
-        setLoadingSpeakerId(null);
-        setPlayingSpeakerId(speakerId);
-      },
-      onEnd: () => {
-        setLoadingSpeakerId(null);
-        setPlayingSpeakerId(null);
-      },
       onError: () => {
-        setLoadingSpeakerId(null);
-        setPlayingSpeakerId(null);
         onShowToast('Studio stream paused. Try tapping Audition again.');
       }
     });
@@ -85,6 +76,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
   // Audition is preview-only: browsing accents/genders never saves.
   // Only the explicit Save button / Set Active persists a choice.
   const handleSaveAccent = (accent: OfficialIELTSAccent) => {
+    voice.stop();
     setSelectedAccent(accent);
     soundManager.playBeep(560, 0.03);
   };
@@ -108,9 +100,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
   };
 
   const handleToggleGender = (nextGender: 'male' | 'female') => {
-    stopSpeech();
-    setPlayingSpeakerId(null);
-    setLoadingSpeakerId(null);
+    voice.stop();
     setVoiceGender(nextGender);
     soundManager.playBeep(nextGender === 'male' ? 520 : 620, 0.035);
     onShowToast(`Previewing ${nextGender === 'female' ? 'Female' : 'Male'} voices — tap Save to keep this choice.`);
@@ -121,7 +111,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
       <div
         onClick={(e) => {
           if (e.target === e.currentTarget) {
-            stopSpeech();
+            voice.stop();
             onClose();
           }
         }}
@@ -153,7 +143,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                stopSpeech();
+                voice.stop();
                 onClose();
               }}
               aria-label="Close accent audition suite"
@@ -253,7 +243,8 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleAuditionVoice(voice.speakerId, voice.accent, voice.sampleLine, voice.gender)}
-                      disabled={isLoading}
+                      aria-busy={isLoading}
+                      aria-pressed={isLoading || isPlaying}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
                         isPlaying
                           ? 'bg-[#F4A62A] text-[#0E1F1E]'
@@ -263,7 +254,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                       {isLoading ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Loading...</span>
+                          <span>Loading… tap to stop</span>
                         </>
                       ) : isPlaying ? (
                         <>
@@ -310,7 +301,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  stopSpeech();
+                  voice.stop();
                   onClose();
                 }}
                 className="px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition cursor-pointer"

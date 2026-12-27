@@ -119,7 +119,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
   const [activeCaption, setActiveCaption] = useState<{ speaker: string; text: string } | null>(null);
   const [examIntroEnabled, setExamIntroEnabled] = useState<boolean>(true);
   const [activeVoiceLabel, setActiveVoiceLabel] = useState<string>('');
-  const [audioProvider, setAudioProvider] = useState<'idle' | 'loading' | 'studio' | 'browser'>('idle');
+  const [audioProvider, setAudioProvider] = useState<'idle' | 'loading' | 'studio' | 'fallback' | 'browser'>('idle');
   const [draftSavedAt, setDraftSavedAt] = useState<number | null>(() => initialDraft?.updatedAt || null);
   const audioPlayerRef = useRef<MultiSpeakerAudioPlayer | null>(null);
   if (!audioPlayerRef.current) {
@@ -874,7 +874,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                             officialAudioElRef.current.playbackRate = sp.val;
                           }
                           if (isSpeaking) {
-                            if (audioProvider === 'studio' || isPaused) {
+                            if (audioProvider === 'studio' || audioProvider === 'fallback' || isPaused) {
                               // Paused: never restart/unpause for a speed
                               // change; it applies on resume/next turn.
                               audioPlayerRef.current?.setPlaybackRate(sp.val);

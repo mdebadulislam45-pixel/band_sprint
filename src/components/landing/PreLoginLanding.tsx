@@ -25,7 +25,7 @@ import { LandingHeader } from './LandingHeader';
 import { LandingInteractiveSandbox } from './LandingInteractiveSandbox';
 import { LandingFooter } from './LandingFooter';
 import { PWAInstallButton } from '../common/PWAInstallButton';
-import { FULL_MOCK_SET_COUNT } from '../../data/contentCounts';
+import { FULL_MOCK_SET_COUNT, MODEL_ANSWER_COUNT, MODEL_ANSWER_FULL_LENGTH_COUNT } from '../../data/contentCounts';
 
 let loadedAudioService: typeof import('../../services/audioService')['audioService'] | null = null;
 async function getAudioService() {
@@ -766,7 +766,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   'Full Learn library (Vocabulary, Grammar, Idioms, বাংলা Guide)',
                   'AI Speaking evaluations with the British voice examiner',
                   'AI Writing evaluations with deep rubric breakdowns',
-                  'Band 9 model essay & speaking reference library',
+                  `${MODEL_ANSWER_COUNT} annotated Band 9-target model answers (${MODEL_ANSWER_FULL_LENGTH_COUNT} full-length, rest shortened)`,
                   'Spaced-repetition Mistake Vault insights',
                   'Full timed exam simulations & diagnostic reports'
                 ].map((feat) => (

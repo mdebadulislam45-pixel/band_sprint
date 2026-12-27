@@ -7,6 +7,10 @@ import { getUserScopedKey } from './userStorage';
 
 export type SprintQuotaTier = 'standard' | 'light';
 
+/** Permanent mastered-vocab union cap — one value for load, rollover and merge.
+ *  The old 50/500/50 split silently dropped mastered ids on reload/merge. */
+export const MAX_DAILY_MASTERED_VOCAB_IDS = 1000;
+
 export interface ReviewScheduleEntry {
   missCount: number;
   repetition: number;
@@ -217,7 +221,7 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
       ...createDefaultDailySprintProgress(quotaTier),
       // Mastered vocab is permanent learning, not a daily counter —
       // preserving it stops mastered 8 -> 0 at day rollover.
-      masteredVocabIds: sanitizeIdArray(r.masteredVocabIds, 500),
+      masteredVocabIds: sanitizeIdArray(r.masteredVocabIds, MAX_DAILY_MASTERED_VOCAB_IDS),
       reviewQueueIds,
       reviewSchedule,
       lastExamSummary: examForToday
@@ -239,7 +243,7 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
       r.pomodoroFocusMinutesLogged >= 0
         ? Math.min(5000, Math.floor(r.pomodoroFocusMinutesLogged))
         : 0,
-    masteredVocabIds: sanitizeIdArray(r.masteredVocabIds, 50),
+    masteredVocabIds: sanitizeIdArray(r.masteredVocabIds, MAX_DAILY_MASTERED_VOCAB_IDS),
     masteredIdiomIds: sanitizeIdArray(r.masteredIdiomIds, 50),
     masteredPhraseIds: sanitizeIdArray(r.masteredPhraseIds, 50),
     masteredSpellingIds: sanitizeIdArray(r.masteredSpellingIds, 100),
@@ -338,7 +342,7 @@ export function mergeDailySprintProgress(
       local.pomodoroFocusMinutesLogged,
       remote.pomodoroFocusMinutesLogged
     ),
-    masteredVocabIds: unionIds(remote.masteredVocabIds, local.masteredVocabIds, 50),
+    masteredVocabIds: unionIds(remote.masteredVocabIds, local.masteredVocabIds, MAX_DAILY_MASTERED_VOCAB_IDS),
     masteredIdiomIds: unionIds(remote.masteredIdiomIds, local.masteredIdiomIds, 50),
     masteredPhraseIds: unionIds(remote.masteredPhraseIds, local.masteredPhraseIds, 50),
     masteredSpellingIds: unionIds(remote.masteredSpellingIds, local.masteredSpellingIds, 100),

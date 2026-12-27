@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 
 /**
  * Shared loading UI for Suspense fallbacks and async views.
- * One look everywhere: a branded spinner, a short label, and skeleton bars
- * that hold the page layout so content does not jump when it arrives.
+ * One look everywhere: a branded spinner and a short, honest label.
+ * No fake skeleton cards: the old pulsing placeholder layout matched
+ * no real page (hub, modal and auth fallbacks all showed the same
+ * invented dashboard), so it read as content that never arrived.
  *
- * Wave 1 speed: a page must never sit on a silent skeleton forever. After
+ * Wave 1 speed: a page must never sit on a silent loader forever. After
  * ~13s the loader says it is taking long, suggests checking the
  * connection, and offers a Retry (reload) button.
  */
@@ -36,7 +38,7 @@ export const PageLoader: React.FC<{ label?: string }> = ({
   label = 'Loading BandSprint…'
 }) => {
   const [isTakingLong, setIsTakingLong] = useState(false);
-  // Keep-previous: fast route loads never flash a skeleton that then
+  // Keep-previous: fast route loads never flash a loader that then
   // lingers in perception; only show loading UI after a short delay.
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -78,14 +80,6 @@ export const PageLoader: React.FC<{ label?: string }> = ({
           </button>
         </div>
       )}
-      <div className="w-full space-y-4 animate-pulse" aria-hidden="true">
-        <div className="h-40 rounded-3xl bg-slate-200/80 dark:bg-slate-800/80 w-full" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div className="h-36 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60" />
-          <div className="h-36 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60" />
-          <div className="h-36 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60" />
-        </div>
-      </div>
     </div>
   );
 };

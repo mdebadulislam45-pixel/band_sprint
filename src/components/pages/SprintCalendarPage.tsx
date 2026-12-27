@@ -160,21 +160,32 @@ const DEFAULT_14_DAY_PLAN: DayPlan[] = [
 interface SprintCalendarPageProps {
   onNavigate: (page: string) => void;
   onShowToast: (msg: string) => void;
+  /** Exam history feeds the shared streak derivation (exam-only days count). */
+  examHistory?: readonly import('../../types').ExamHistoryRecord[] | null;
 }
 
 export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
   onNavigate,
-  onShowToast
+  onShowToast,
+  examHistory
 }) => {
   const [selectedDay, setSelectedDay] = useState(1);
   const [completedDays, setCompletedDays] = useState<Set<number>>(() => {
     if (typeof window !== 'undefined') {
       try {
         const stored = localStorage.getItem('ielts_sprint_calendar_days');
-        if (stored) return new Set(JSON.parse(stored));
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            return new Set(
+              parsed.filter((d) => Number.isInteger(d) && d >= 1 && d <= 14)
+            );
+          }
+        }
       } catch {}
     }
-    return new Set([1]);
+    // No fabricated progress: a new learner starts at 0/14, not Day 1 done.
+    return new Set<number>();
   });
 
   const [offlinePack, setOfflinePack] = useState<OfflineDrillPack | null>(() =>
@@ -210,13 +221,13 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
         onShowToast(`Day ${dayNum} marked as pending`);
       } else {
         next.add(dayNum);
-        const hitMilestone = [3, 7, 14, 30].includes(next.size);
+        const hitMilestone = [3, 7, 14].includes(next.size);
         if (hitMilestone) {
           playStreakCelebrationIfEnabled();
           onShowToast(`Milestone unlocked! ${next.size} sprint days complete!`);
         } else {
           soundManager.playSuccess();
-          onShowToast(`Day ${dayNum} marked complete! Keep the streak alive!`);
+          onShowToast(`Day ${dayNum} marked complete — ${next.size}/14 sprint plan days done.`);
         }
       }
       try {
@@ -227,6 +238,18 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
   };
 
   const activePlan = DEFAULT_14_DAY_PLAN.find((p) => p.day === selectedDay) || DEFAULT_14_DAY_PLAN[0];
+
+  // One streak reading for the header badge and the milestone strip:
+  // recorded activity (incl. exam-only days), best run for milestones.
+  const calendarStreakState = getStreakState();
+  const calendarStreakDays = deriveActivitySummary({
+    streakState: calendarStreakState,
+    examHistory
+  }).streakDays;
+  const bestStreakDays = Math.max(
+    calendarStreakDays,
+    calendarStreakState.longestStreak || 0
+  );
 
   const getSkillIcon = (skill: DayPlan['skill']) => {
     switch (skill) {
@@ -266,7 +289,7 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
                 {completedDays.size} / 14 ({derivePlanPercent([{ done: completedDays.size, total: 14 }])}% {SPRINT_PLAN_PERCENT_LABEL})
               </div>
               <StreakCounterBadge
-                streakDays={deriveActivitySummary({ streakState: getStreakState() }).streakDays}
+                streakDays={calendarStreakDays}
                 variant="light-text"
                 unit="d"
                 testId="calendar-streak-badge"
@@ -287,7 +310,10 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
           { days: 14, label: '14-Day Sprint', perk: 'Full Study Cycle' },
           { days: 30, label: '30-Day Mastery', perk: 'Exam-Ready Habit' }
         ].map((m) => {
-          const unlocked = completedDays.size >= m.days;
+          // Streak milestones read recorded study activity (best run),
+          // never plan-day ticks: ticking 14 boxes in one sitting is not a
+          // 14-day streak, and a 30-day streak must be reachable at all.
+          const unlocked = bestStreakDays >= m.days;
           return (
             <div
               key={m.days}
@@ -311,7 +337,7 @@ export const SprintCalendarPage: React.FC<SprintCalendarPageProps> = ({
                   {m.label}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {unlocked ? 'Unlocked' : m.perk}
+                  {unlocked ? 'Unlocked' : `${bestStreakDays}/${m.days} best streak days · ${m.perk}`}
                 </div>
               </div>
             </div>

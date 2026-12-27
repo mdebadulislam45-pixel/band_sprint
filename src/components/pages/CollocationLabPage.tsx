@@ -4,12 +4,13 @@ import {
   Search,
   Volume2,
   VolumeX,
+  Loader2,
   Copy,
   Check,
   X
 } from 'lucide-react';
 import { ACADEMIC_COLLOCATIONS, CollocationItem } from '../../data/collocationsData';
-import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
+import { useLexicalVoice } from '../vocab/useLexicalVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from '../vocab/LexicalTopicPackGrid';
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
@@ -25,7 +26,8 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
   const [hasOpenedPack, setHasOpenedPack] = useState<boolean>(false);
   const [packSearchQuery, setPackSearchQuery] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const voice = useLexicalVoice();
+  const playingId = voice.activeId;
   const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -86,16 +88,8 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
   const isPackBrowserView = !hasOpenedPack && !searchQuery.trim() && selectedTopic === 'All' && selectedType === 'All';
 
   const handlePlayVoice = (item: CollocationItem) => {
-    if (playingId === item.id) {
-      stopSpeech();
-      setPlayingId(null);
-      return;
-    }
-    setPlayingId(item.id);
-    speakWithWebSpeech(`${item.phrase}. Example: ${item.ieltsExample}`, {
-      rate: isSlowRate ? 0.75 : 0.96,
-      onEnd: () => setPlayingId(null),
-      onError: () => setPlayingId(null)
+    voice.play(item.id, `${item.phrase}. Example: ${item.ieltsExample}`, {
+      rate: isSlowRate ? 0.75 : 0.96
     });
   };
 
@@ -230,7 +224,9 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
               isSlowRate={isSlowRate}
               onToggleSlowRate={() => setIsSlowRate((s) => !s)}
               activeId={playingId}
-              onActiveIdChange={setPlayingId}
+              onActiveIdChange={voice.onBatchActiveChange}
+              onActiveStart={voice.onBatchStart}
+              stopKey={voice.batchStopKey}
               nounLabel="pairings"
             />
           </div>
@@ -290,12 +286,14 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
                     onClick={() => handlePlayVoice(item)}
                     className="min-h-[44px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#0B1716] hover:bg-blue-100 dark:hover:bg-[#162926] text-slate-700 dark:text-[#EEF3F1] hover:text-blue-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                   >
-                    {playingId === item.id ? (
-                      <VolumeX className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
+                    {playingId === item.id && voice.voiceTurn?.phase === 'loading' ? (
+                      <Loader2 className="w-3.5 h-3.5 text-blue-600 animate-spin" />
+                    ) : playingId === item.id ? (
+                      <VolumeX className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
                       <Volume2 className="w-3.5 h-3.5" />
                     )}
-                    <span>British Audio</span>
+                    <span>{playingId === item.id && voice.voiceTurn?.phase === 'loading' ? 'Loading voice…' : playingId === item.id ? 'Stop' : 'Studio voice'}</span>
                   </button>
 
                   <button

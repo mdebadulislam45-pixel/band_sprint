@@ -667,6 +667,19 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                 <span>Practice</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
+
+              <button
+                type="button"
+                data-testid="practice-open-speaking-partners"
+                onClick={() => {
+                  audioManager.playUiClick('soft');
+                  onNavigate('/learn/coaches/partners');
+                }}
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#E1EAE6] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold flex items-center justify-between cursor-pointer transition"
+              >
+                <span>Speaking Partners (conversation practice)</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         </div>

@@ -721,14 +721,23 @@ export function formatAudioVoiceLabel(
   }
   if (provider === 'gemini-neural-tts') {
     // Primary studio voice. Only elder personas share a Gemini base voice.
+    // Say "studio" explicitly: the generic base label is also the
+    // unconfirmed label, and classifiers must not read it as studio.
     return fallbackStatus === 'gemini-shared-elder-voice'
       ? 'Practice audio uses a computer elder persona sharing a studio voice, not real exam recordings.'
-      : base;
+      : 'Practice audio uses studio computer voices, not real exam recordings.';
   }
   if (fallbackStatus === 'sibling-neural-fallback') {
     return 'Practice audio uses a shared fallback computer voice (accent may be approximate), not real exam recordings.';
   }
-  if (provider === 'edge-neural') {
+  if (fallbackStatus === 'vocal-tract-studio-fallback' || provider === 'neural-vocal-tract-studio') {
+    return 'Practice audio uses a fallback computer voice, not real exam recordings.';
+  }
+  if (
+    provider === 'edge-neural' ||
+    String(provider || '').startsWith('edge') ||
+    fallbackStatus === 'edge-fallback'
+  ) {
     return telemetry.accentApproximation
       ? 'Practice audio uses a fallback computer voice (accent approximation), not real exam recordings.'
       : 'Practice audio uses a fallback computer voice, not real exam recordings.';
@@ -775,6 +784,8 @@ export interface SpeakOptions {
   recordingId?: string;
   contentVersion?: string;
   deliveryProfile?: SpeechDeliveryProfileId;
+  /** Honest label for file playback (official/library recording). */
+  voiceLabel?: string;
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err: any) => void;
@@ -800,6 +811,10 @@ export interface DialoguePlaybackOptions {
   requireAllLinesComplete?: boolean;
   startIndex?: number;
   initialElapsed?: number;
+  /** Seconds into the start line (seek landing inside a line). */
+  startOffsetSec?: number;
+  /** Seek while paused: load at the target, stay paused. */
+  startPaused?: boolean;
 }
 
 type StateListener = (state: AudioPlaybackState) => void;
@@ -863,6 +878,13 @@ class AudioService {
   private currentPlaylist: DialogueLine[] = [];
   private currentPlaylistOptions: DialoguePlaybackOptions | null = null;
   private playlistDurations: number[] = [];
+  /** Real per-line durations measured from metadata, kept across
+   *  seek-restarts of the same lines array (re-estimating on every
+   *  seek made the total duration jump and the seek target drift). */
+  private measuredLineDurations = new WeakMap<DialogueLine[], number[]>();
+  /** Seek requested before metadata/duration was known; applied as
+   *  soon as the element reports a finite duration. */
+  private pendingSeekSec: number | null = null;
   private playlistIndex = 0;
   private lineStartElapsed = 0;
   private skippedDialogueTurns: Array<{
@@ -1114,6 +1136,7 @@ class AudioService {
       audio.onerror = null;
       audio.ontimeupdate = null;
       audio.onloadedmetadata = null;
+      audio.ondurationchange = null;
       audio.onplay = null;
       audio.onpause = null;
       audio.onabort = null;
@@ -1545,6 +1568,18 @@ class AudioService {
       currentSpeakerId: options?.speakerId || 'speaker_04',
       activeText: 'Authorized Official Audio Recording',
       currentTime: 0,
+      // Never carry the previous track's duration/label into this one:
+      // the player showed the old part's length (and a stale
+      // fallback/studio label) until metadata arrived — and forever
+      // when the element reported Infinity duration.
+      duration: 0,
+      activeVoiceLabel:
+        options?.voiceLabel ||
+        (url.includes('/api/listening-audio/')
+          ? 'Practice audio uses computer voices, not real exam recordings.'
+          : undefined),
+      voiceTelemetry: undefined,
+      activeVoiceId: undefined,
       error: null
     });
 
@@ -1589,7 +1624,8 @@ class AudioService {
             isPlaying: false,
             isPaused: false,
             isLoading: false,
-            currentTime: this.state.duration
+            currentTime:
+              this.state.duration > 0 ? this.state.duration : audio.currentTime || 0
           });
           options?.onEnd?.();
         }
@@ -1628,19 +1664,34 @@ class AudioService {
       };
       armAuthorizedLoadTimer();
 
-      audio.onloadedmetadata = () => {
+      const applyFileMetadata = () => {
         if (this.playbackGeneration !== myGen || settled) return;
         clearLoadTimer();
         try {
           audio.muted = false;
           audio.playbackRate = Math.max(0.75, Math.min(1.5, this.state.playbackRate || 1.0));
         } catch {}
+        // Streamed/blob MP3s can report Infinity/NaN duration until
+        // enough is buffered; durationchange then delivers the real
+        // value. Never invent one (the old fixed 180s made the
+        // scrubber, captions and seek clamp all wrong).
+        const dur =
+          audio.duration && isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : 0;
+        if (dur > 0 && this.pendingSeekSec !== null) {
+          const target = Math.min(dur, this.pendingSeekSec);
+          this.pendingSeekSec = null;
+          try { audio.currentTime = target; } catch {}
+        }
         this.updateState({
           isLoading: false,
-          isPlaying: true,
-          duration: audio.duration && isFinite(audio.duration) ? audio.duration : 180
+          isPlaying: !audio.paused,
+          ...(dur > 0 ? { duration: dur } : {})
         });
       };
+      audio.onloadedmetadata = applyFileMetadata;
+      audio.ondurationchange = applyFileMetadata;
 
       audio.onplay = () => {
         if (this.playbackGeneration !== myGen || settled) return;
@@ -1655,10 +1706,15 @@ class AudioService {
       audio.ontimeupdate = () => {
         if (this.playbackGeneration !== myGen || settled) return;
         clearLoadTimer();
+        const dur =
+          audio.duration && isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : 0;
         this.updateState({
           isLoading: false,
           isPlaying: !audio.paused,
-          currentTime: audio.currentTime || 0
+          currentTime: audio.currentTime || 0,
+          ...(dur > 0 && dur !== this.state.duration ? { duration: dur } : {})
         });
       };
 
@@ -1893,6 +1949,7 @@ class AudioService {
    * nobody does) — never while another owner (exam) is speaking.
    */
   private stopActiveSync(options?: { cancelSynthesis?: boolean }): number {
+    this.pendingSeekSec = null;
     this.playbackGeneration += 1;
     const gen = this.playbackGeneration;
     this.isDialogueCancelled = true;
@@ -2189,7 +2246,8 @@ class AudioService {
     this.playlistIndex = 0;
 
     const wordCount = clean.split(/\s+/).length;
-    const estimatedDuration = Math.max(2, Math.ceil(wordCount / 2.5));
+    const estRate = options?.rate || this.state.playbackRate || 1.0;
+    const estimatedDuration = Math.max(2, Math.ceil(wordCount / 2.5 / estRate));
 
     this.updateState({
       isLoading: true,
@@ -2344,7 +2402,7 @@ class AudioService {
       };
       armLoadTimer();
 
-      audio.onloadedmetadata = () => {
+      const applyUtteranceMetadata = () => {
         if (this.playbackGeneration !== myGen || settled) return;
         clearLoadTimer();
         const realDur =
@@ -2357,6 +2415,8 @@ class AudioService {
           duration: realDur
         });
       };
+      audio.onloadedmetadata = applyUtteranceMetadata;
+      audio.ondurationchange = applyUtteranceMetadata;
 
       audio.onplay = () => {
         if (this.playbackGeneration !== myGen || settled) return;
@@ -2475,6 +2535,7 @@ class AudioService {
       owner?: PlaybackOwner;
       onFirstPlay?: () => void;
       onMetadataLoaded?: (durationSec: number) => void;
+      startOffsetSec?: number;
       onLineCompleted?: (playedSec: number) => void;
       onError?: (err: any) => void;
     }
@@ -2672,7 +2733,7 @@ class AudioService {
       };
       armLineLoadTimer();
 
-      audio.onloadedmetadata = () => {
+      const applyLineMetadata = () => {
         if (this.playbackGeneration !== myGen || done) return;
         clearLoadTimer();
         const dur =
@@ -2680,9 +2741,17 @@ class AudioService {
         if (dur > 0) {
           validDurationSec = dur;
           meta?.onMetadataLoaded?.(dur);
+          // Seek landing inside this line: jump to the offset instead
+          // of replaying the line from its start.
+          const offset = meta?.startOffsetSec || 0;
+          if (offset > 0.25 && offset < dur - 0.25 && Math.abs((audio.currentTime || 0) - offset) > 0.25) {
+            try { audio.currentTime = offset; } catch {}
+          }
         }
         this.updateState({ isLoading: false, isPlaying: true });
       };
+      audio.onloadedmetadata = applyLineMetadata;
+      audio.ondurationchange = applyLineMetadata;
 
       audio.onplay = () => {
         if (this.playbackGeneration !== myGen || done) return;
@@ -3029,11 +3098,16 @@ class AudioService {
     const effectiveRate = options?.rate || this.state.playbackRate || 1.0;
     this.currentPlaylist = lines;
     this.currentPlaylistOptions = options || null;
+    const measured = this.measuredLineDurations.get(lines);
     this.playlistDurations = lines.map((line, idx) => {
+      if (measured && measured[idx] > 0) return measured[idx];
       const words = cleanSpeechText(line.text).split(/\s+/).filter(Boolean).length;
       const isLastLine = idx === lines.length - 1;
       const pauseSec = isLastLine ? 0 : (line.pauseAfterMs ?? 220) / 1000;
-      return Math.max(2, Math.ceil(words / 2.05)) + pauseSec;
+      // Synthesis speed is applied server-side, so a 0.75x line really
+      // is ~33% longer; unscaled estimates made the total duration,
+      // progress clamp and seek mapping wrong at any non-1.0x rate.
+      return Math.max(2, Math.ceil(words / 2.05 / effectiveRate)) + pauseSec;
     });
 
     let totalDuration = this.playlistDurations.reduce((acc, d) => acc + d, 0);
@@ -3046,10 +3120,11 @@ class AudioService {
     this.lineStartElapsed = actualCumulativeElapsed;
     const firstVoice = resolveLineVoice(lines[startIndex] || lines[0]);
 
+    if (options?.startPaused) this.pausedDuringLoad = true;
     this.updateState({
-      isLoading: true,
-      isPlaying: true,
-      isPaused: false,
+      isLoading: !options?.startPaused,
+      isPlaying: !options?.startPaused,
+      isPaused: Boolean(options?.startPaused),
       duration: totalDuration,
       currentTime: actualCumulativeElapsed,
       currentSpeakerId: firstVoice.speakerId,
@@ -3088,7 +3163,9 @@ class AudioService {
       const pauseMs = isLastLine ? 0 : (line.pauseAfterMs ?? defaultTurnPauseMs);
       const pauseSec = pauseMs / 1000;
 
-      const lineBaseElapsed = actualCumulativeElapsed;
+      const startOffsetSec =
+        i === startIndex ? Math.max(0, options?.startOffsetSec || 0) : 0;
+      const lineBaseElapsed = actualCumulativeElapsed - startOffsetSec;
       this.lineStartElapsed = lineBaseElapsed;
 
       options?.onLineStart?.(i, line);
@@ -3124,9 +3201,13 @@ class AudioService {
           deliveryProfile: line.deliveryProfile || options?.deliveryProfile,
           rate: effectiveRate,
           owner,
+          startOffsetSec,
           onMetadataLoaded: (realDurSec) => {
             if (this.playbackGeneration === myGen && realDurSec > 0) {
               this.playlistDurations[i] = realDurSec + pauseSec;
+              const m = this.measuredLineDurations.get(lines) || [];
+              m[i] = realDurSec + pauseSec;
+              this.measuredLineDurations.set(lines, m);
               totalDuration = Math.max(
                 lineBaseElapsed + realDurSec + pauseSec,
                 this.playlistDurations.reduce((acc, d) => acc + d, 0)
@@ -3234,9 +3315,13 @@ class AudioService {
               deliveryProfile: line.deliveryProfile || options?.deliveryProfile,
               rate: effectiveRate,
               owner,
+              startOffsetSec,
               onMetadataLoaded: (realDurSec) => {
                 if (this.playbackGeneration === myGen && realDurSec > 0) {
                   this.playlistDurations[i] = realDurSec + pauseSec;
+                  const m = this.measuredLineDurations.get(lines) || [];
+                  m[i] = realDurSec + pauseSec;
+                  this.measuredLineDurations.set(lines, m);
                   totalDuration = Math.max(
                     lineBaseElapsed + realDurSec + pauseSec,
                     this.playlistDurations.reduce((acc, d) => acc + d, 0)
@@ -3296,11 +3381,11 @@ class AudioService {
           Math.max(turnPlayedDurationSec, 0),
           wallElapsedSec + 1
         ) || Math.min(Math.max(0.5, this.playlistDurations[i] - pauseSec), wallElapsedSec + 1);
-        actualCumulativeElapsed = Math.min(totalDuration, lineBaseElapsed + spokenAdvanceSec);
+        actualCumulativeElapsed = Math.max(actualCumulativeElapsed, Math.min(totalDuration, lineBaseElapsed + spokenAdvanceSec));
       } else {
         // Advance timeline using estimated duration so cues and questions stay in sync
         const estimatedAdvanceSec = Math.max(1.0, this.playlistDurations[i] - pauseSec);
-        actualCumulativeElapsed = Math.min(totalDuration, lineBaseElapsed + estimatedAdvanceSec);
+        actualCumulativeElapsed = Math.max(actualCumulativeElapsed, Math.min(totalDuration, lineBaseElapsed + estimatedAdvanceSec));
       }
       const postSpeechElapsed = actualCumulativeElapsed;
 
@@ -3798,10 +3883,15 @@ class AudioService {
   }
 
   public seek(seconds: number): void {
-    const target = Math.max(0, Math.min(this.state.duration || 100, seconds));
+    if (!Number.isFinite(seconds)) return;
+    const knownDuration =
+      this.state.duration > 0 && isFinite(this.state.duration) ? this.state.duration : 0;
+    // No fake 100s ceiling: with unknown duration the target stands
+    // and is applied when metadata lands (pendingSeekSec).
+    const target = Math.max(0, knownDuration > 0 ? Math.min(knownDuration, seconds) : seconds);
     if (this.currentPlaylist.length > 0 && this.playlistDurations.length > 0) {
       let accumulated = 0;
-      let targetIdx = 0;
+      let targetIdx = this.currentPlaylist.length - 1;
       for (let i = 0; i < this.playlistDurations.length; i++) {
         if (accumulated + this.playlistDurations[i] > target) {
           targetIdx = i;
@@ -3810,28 +3900,60 @@ class AudioService {
         accumulated += this.playlistDurations[i];
         targetIdx = i;
       }
-      this.playDialogueSequentially(this.currentPlaylist, {
+      const wasPaused = this.state.isPaused || this.pausedDuringLoad;
+      const offsetInLine = Math.max(0, target - accumulated);
+      // Caption/speaker must move to the seek target immediately, even
+      // while paused (the dialogue loop only fires onLineStart after
+      // the pause wait, i.e. on resume).
+      this.currentPlaylistOptions?.onLineStart?.(
+        targetIdx,
+        this.currentPlaylist[targetIdx]
+      );
+      void this.playDialogueSequentially(this.currentPlaylist, {
         ...this.currentPlaylistOptions,
         startIndex: targetIdx,
-        initialElapsed: accumulated
+        initialElapsed: target,
+        startOffsetSec: offsetInLine,
+        startPaused: wasPaused
       });
       return;
     }
 
-    if (this.sharedAudio && this.sharedAudio.duration && isFinite(this.sharedAudio.duration)) {
+    const audio = this.sharedAudio;
+    const elementDuration =
+      audio && audio.duration && isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : 0;
+    if (audio && audio.src && elementDuration > 0) {
       try {
-        this.sharedAudio.currentTime = Math.min(this.sharedAudio.duration, target);
+        audio.currentTime = Math.min(elementDuration, target);
       } catch {}
+      this.pendingSeekSec = null;
+    } else if (audio && audio.src) {
+      // Metadata not in yet (or duration still Infinity): remember the
+      // target and apply it on loadedmetadata/durationchange instead
+      // of only moving the UI clock, which snapped back on the next
+      // timeupdate. Also try the element directly — browsers accept a
+      // finite seek target even while duration is Infinity.
+      this.pendingSeekSec = target;
+      try { audio.currentTime = target; } catch {}
     }
     this.updateState({ currentTime: target });
   }
 
   public seekRelative(deltaSeconds: number): void {
-    const next = Math.max(
-      0,
-      Math.min(this.state.duration || 100, (this.state.currentTime || 0) + deltaSeconds)
-    );
-    this.seek(next);
+    if (!Number.isFinite(deltaSeconds)) return;
+    // Base on the element clock when file playback is sounding: the
+    // state clock only updates on timeupdate (~4Hz), so rapid +/-10s
+    // taps used to collapse into one jump.
+    const base =
+      this.currentPlaylist.length === 0 &&
+      this.sharedAudio &&
+      this.sharedAudio.src &&
+      Number.isFinite(this.sharedAudio.currentTime)
+        ? this.sharedAudio.currentTime
+        : this.state.currentTime || 0;
+    this.seek(base + deltaSeconds);
   }
 
   public setPlaybackRate(rate: number): void {

@@ -36,6 +36,7 @@ import {
 } from '../../utils/historyAggregation';
 import { describeExamHistoryDisplay } from '../../utils/userStorage';
 import { getStoredSessionToken } from '../../services/authService';
+import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { exportAnalyticsReportPdf } from '../../utils/pdfExport';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
@@ -83,7 +84,9 @@ export async function fetchCandidateAnalyticsEvents(params: {
   const {
     fallbackEvents,
     getToken = getStoredSessionToken,
-    fetcher = fetch
+    // Bounded by default: a hung request left the analytics skeleton
+    // up forever instead of falling back to local history.
+    fetcher = (input, init) => fetchWithTimeout(input, init, 12_000)
   } = params;
 
   const token = getToken();
@@ -222,7 +225,8 @@ export const CandidateAnalyticsPage: React.FC<CandidateAnalyticsPageProps> = ({
 
   if (isLoading && activeEvents.length === 0) {
     return (
-      <div className="w-full p-4 sm:p-6 space-y-6 animate-pulse">
+      <div role="status" aria-label="Loading your analytics" className="w-full p-4 sm:p-6 space-y-6 animate-pulse">
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Loading your analytics…</p>
         <div className="h-28 bg-slate-200 dark:bg-slate-800 rounded-3xl" />
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (

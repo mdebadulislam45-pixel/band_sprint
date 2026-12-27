@@ -256,7 +256,9 @@ export async function requestStreakNotificationPermission(): Promise<BrowserNoti
   }
 }
 
-export function getDailySprintCompletionSnapshot(): DailySprintTaskSnapshot {
+export function getDailySprintCompletionSnapshot(
+  examHistory?: readonly import('../types').ExamHistoryRecord[] | null
+): DailySprintTaskSnapshot {
   const streakState = getStreakState();
   const sprintState = loadDailySprintProgress();
   const completedMissionIds = getCompletedMissionsToday(streakState);
@@ -292,7 +294,7 @@ export function getDailySprintCompletionSnapshot(): DailySprintTaskSnapshot {
     allTasksCompleted: remainingTasks === 0,
     focusMinutesLogged: sprintState.pomodoroFocusMinutesLogged,
     dueReviewCount,
-    currentStreak: deriveActivitySummary({ streakState }).streakDays
+    currentStreak: deriveActivitySummary({ streakState, examHistory }).streakDays
   };
 }
 

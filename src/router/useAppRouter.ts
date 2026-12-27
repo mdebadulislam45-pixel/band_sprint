@@ -177,6 +177,27 @@ export const ALL_ROUTES: RouteInfo[] = Object.values(ROUTE_MAP).filter(
   (r, i, all) => all.findIndex((x) => x.path === r.path) === i
 );
 
+/**
+ * Routes global search may offer a student. Excluded, because each is
+ * a dead end from search even though the route itself is real:
+ * - '/' duplicates '/home'; '/progress/saved' duplicates
+ *   '/progress/mistakes' (same page, two identical results).
+ * - '/learn/coaches/partners/call' needs a chosen partner; offered
+ *   bare it silently defaults to the first partner instead of the
+ *   selection page the student was looking for.
+ * - '/progress/admin-analytics' is administrator-only; every student
+ *   who tapped it landed on an "Access denied" wall.
+ */
+const SEARCH_EXCLUDED_PATHS = new Set([
+  '/',
+  '/progress/saved',
+  '/learn/coaches/partners/call',
+  '/progress/admin-analytics'
+]);
+export const SEARCHABLE_ROUTES: RouteInfo[] = ALL_ROUTES.filter(
+  (r) => !SEARCH_EXCLUDED_PATHS.has(r.path)
+);
+
 export function isKnownRoute(raw: string): boolean {
   return Boolean(ROUTE_MAP[normalizeRoutePath(raw)]);
 }
@@ -307,6 +328,16 @@ export function isCdExamPath(raw: string | null | undefined): boolean {
 export function isListeningPath(raw: string | null | undefined): boolean {
   const p = normalizeRoutePath(raw || '/');
   return p === '/practice/listening' || p.startsWith('/practice/listening/');
+}
+
+/**
+ * Partner call route: floating Barnaby is not mounted here — his dock
+ * (bottom-right, above the bottom nav) sat over the sticky call/composer
+ * bar's right end on mobile, blocking Send/controls mid-conversation.
+ * The selection page keeps him; only the live call clears the corner.
+ */
+export function isPartnerCallPath(raw: string | null | undefined): boolean {
+  return normalizeRoutePath(raw || '/') === '/learn/coaches/partners/call';
 }
 
 export function resolvePath(target: string): string {

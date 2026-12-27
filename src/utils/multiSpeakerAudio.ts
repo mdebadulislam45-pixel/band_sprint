@@ -635,7 +635,7 @@ export class MultiSpeakerAudioPlayer {
     accent?: 'en-GB' | 'en-AU' | 'en-CA';
     baseRate?: number;
     onTurnStart?: (turnIndex: number, turn: DialogueTurn) => void;
-    onProviderChange?: (provider: 'studio' | 'browser' | 'loading') => void;
+    onProviderChange?: (provider: 'studio' | 'fallback' | 'browser' | 'loading') => void;
     /** Plain-language voice disclosure for the audio actually playing. */
     onVoiceLabel?: (label: string) => void;
     onError?: (message: string) => void;
@@ -715,7 +715,7 @@ export class MultiSpeakerAudioPlayer {
     startIdx: number;
     myGen: number;
     onTurnStart?: (turnIndex: number, turn: DialogueTurn) => void;
-    onProviderChange?: (provider: 'studio' | 'browser' | 'loading') => void;
+    onProviderChange?: (provider: 'studio' | 'fallback' | 'browser' | 'loading') => void;
     onVoiceLabel?: (label: string) => void;
     onError?: (message: string) => void;
     onComplete?: () => void;
@@ -763,7 +763,15 @@ export class MultiSpeakerAudioPlayer {
       const request = buildTurnRequest(turn, opts.speakers, opts.accent, opts.examId);
       const cacheKey = buildTtsCacheKey(request);
 
-      opts.onTurnStart?.(idx, turn);
+      // Caption/speaker switch when this turn actually starts
+      // sounding. Firing before synthesis put the caption a whole
+      // loading gap (seconds) ahead of the voice.
+      let turnStartFired = false;
+      const fireTurnStart = () => {
+        if (turnStartFired || isStale()) return;
+        turnStartFired = true;
+        opts.onTurnStart?.(idx, turn);
+      };
 
       // Prefetch upcoming turn while this turn plays for gapless transitions
       if (idx + 1 < opts.turns.length) {
@@ -801,17 +809,25 @@ export class MultiSpeakerAudioPlayer {
             this.currentRate,
             opts.myGen,
             () => resolveStep(),
-            () => resolveStep()
+            () => resolveStep(),
+            fireTurnStart
           );
         });
         if (!isStale()) scheduleNext(idx + 1);
         return;
       }
 
-      // Honest label from the telemetry of the exact response being played.
-      opts.onVoiceLabel?.(
-        formatAudioVoiceLabel(this.turnTelemetryCache.get(cacheKey) ?? null)
-      );
+      // Honest label/provider from the telemetry of the exact response
+      // being played: Edge/Translate element audio is 'fallback', never
+      // reported as studio. Applied when playback actually starts.
+      const turnTelemetry = this.turnTelemetryCache.get(cacheKey) ?? null;
+      const elementKind: 'studio' | 'fallback' =
+        turnTelemetry?.provider === 'gemini-neural-tts' ? 'studio' : 'fallback';
+      const announceElementStart = () => {
+        opts.onVoiceLabel?.(formatAudioVoiceLabel(this.turnTelemetryCache.get(cacheKey) ?? null));
+        opts.onProviderChange?.(elementKind);
+        fireTurnStart();
+      };
 
       const audio = opts.audioEl;
       await new Promise<void>((resolveStep) => {
@@ -879,7 +895,8 @@ export class MultiSpeakerAudioPlayer {
                 opts.onError?.('Could not play audio on this device. Please check volume/audio settings or try again.');
               }
               finish();
-            }
+            },
+            fireTurnStart
           );
         };
 
@@ -906,7 +923,7 @@ export class MultiSpeakerAudioPlayer {
           }
           clearStartupTimer();
           applyRate();
-          opts.onProviderChange?.('studio');
+          announceElementStart();
         };
 
         audio.onplaying = () => {
@@ -916,7 +933,7 @@ export class MultiSpeakerAudioPlayer {
           }
           clearStartupTimer();
           applyRate();
-          opts.onProviderChange?.('studio');
+          announceElementStart();
         };
 
         audio.onended = () => {
@@ -963,7 +980,7 @@ export class MultiSpeakerAudioPlayer {
                 if (!isStale() && !fellBack) {
                   clearStartupTimer();
                   applyRate();
-                  opts.onProviderChange?.('studio');
+                  announceElementStart();
                 }
               })
               .catch((err: unknown) => {
@@ -980,7 +997,7 @@ export class MultiSpeakerAudioPlayer {
               });
           } else {
             clearStartupTimer();
-            opts.onProviderChange?.('studio');
+            announceElementStart();
           }
         } catch {
           fallbackToBrowserForTurn();
@@ -1002,7 +1019,8 @@ export class MultiSpeakerAudioPlayer {
     baseRate: number,
     myGen: number,
     onDone: () => void,
-    onFail: () => void
+    onFail: () => void,
+    onStart?: () => void
   ): void {
     if (this.cancelled || this.runGen !== myGen) {
       onDone();
@@ -1032,9 +1050,14 @@ export class MultiSpeakerAudioPlayer {
         utter.voice = selection.voice;
       }
 
-      utter.onend = () => onDone();
+      let started = false;
+      const fireStart = () => { if (!started) { started = true; onStart?.(); } };
+      utter.onstart = fireStart;
+      utter.onend = () => { fireStart(); onDone(); };
       utter.onerror = () => onFail();
       window.speechSynthesis.speak(utter);
+      // Some engines never fire onstart; caption must not lag a turn.
+      window.setTimeout(fireStart, 2000);
     } catch {
       onFail();
     }
@@ -1047,7 +1070,7 @@ export class MultiSpeakerAudioPlayer {
     baseRate: number,
     myGen: number,
     onTurnStart?: (turnIndex: number, turn: DialogueTurn) => void,
-    onProviderChange?: (provider: 'studio' | 'browser' | 'loading') => void,
+    onProviderChange?: (provider: 'studio' | 'fallback' | 'browser' | 'loading') => void,
     onError?: (message: string) => void,
     onComplete?: () => void,
     onVoiceLabel?: (label: string) => void
@@ -1082,7 +1105,6 @@ export class MultiSpeakerAudioPlayer {
       }
 
       const turn = turns[idx];
-      onTurnStart?.(idx, turn);
 
       this.speakSingleTurnBrowser(
         turn,
@@ -1111,7 +1133,8 @@ export class MultiSpeakerAudioPlayer {
             onError?.('Speech synthesis failed to play audio on this device.');
             onComplete?.();
           }
-        }
+        },
+        () => onTurnStart?.(idx, turn)
       );
     };
 

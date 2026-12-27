@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Activity,
   Cpu,
@@ -29,6 +29,7 @@ import {
 } from 'recharts';
 import { UserProfile } from '../../types';
 import { AdminDraftReviewPanel } from '../admin/AdminDraftReviewPanel';
+import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 
 export interface FactoryOperationalEventItem {
   id: string;
@@ -219,7 +220,9 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
     setActiveSection(initialSection);
   }, [initialSection]);
 
+  const fetchGenRef = useRef(0);
   const fetchFactoryMetrics = async () => {
+    const gen = ++fetchGenRef.current;
     setIsLoading(true);
     setError(null);
     setIsUnauthorized(false);
@@ -231,7 +234,14 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
           if (token) headers['Authorization'] = `Bearer ${token}`;
         }
       } catch {}
-      const res = await fetch('/api/analytics/admin/factory-metrics?limit=300', { headers });
+      // Bounded: an unbounded fetch left the skeleton pulsing forever
+      // on a hung connection, with no error and no retry.
+      const res = await fetchWithTimeout(
+        '/api/analytics/admin/factory-metrics?limit=300',
+        { headers },
+        15_000
+      );
+      if (gen !== fetchGenRef.current) return;
       if (res.status === 401 || res.status === 403) {
         setIsUnauthorized(true);
         setError('Access denied. Administrator privileges required to view AI Factory operational metrics.');
@@ -242,21 +252,31 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
         throw new Error(`Failed to load factory metrics: HTTP ${res.status}`);
       }
       const data = await res.json();
+      if (gen !== fetchGenRef.current) return;
       if (data && Array.isArray(data.events)) {
         setEvents(data.events);
       } else {
         setEvents([]);
       }
     } catch (err: any) {
+      if (gen !== fetchGenRef.current) return;
       console.error('[AdminAnalytics] Fetch error:', err);
-      setError(err?.message || 'Failed to fetch AI Factory operational metrics.');
+      setError(
+        err?.name === 'TimeoutError' || err?.name === 'AbortError'
+          ? 'Loading operational metrics timed out. Check your connection, then retry.'
+          : err?.message || 'Failed to fetch AI Factory operational metrics.'
+      );
     } finally {
-      setIsLoading(false);
+      if (gen === fetchGenRef.current) setIsLoading(false);
     }
   };
 
   useEffect(() => {
     fetchFactoryMetrics();
+    return () => {
+      fetchGenRef.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Derived Factory Metrics using ONLY verified underlying data (0 mock/demo data)
@@ -265,9 +285,10 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
     [events, selectedModule]
   );
 
-  if (isLoading) {
+  if (isLoading && events.length === 0) {
     return (
-      <div className="w-full p-4 sm:p-6 space-y-6 animate-pulse">
+      <div role="status" aria-label="Loading operational analytics" className="w-full p-4 sm:p-6 space-y-6 animate-pulse">
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Loading operational analytics…</p>
         <div className="h-28 bg-slate-200 dark:bg-slate-800 rounded-3xl" />
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map(i => (

@@ -14,3 +14,13 @@ export const FULL_MOCK_SET_COUNT = 5;
 
 /** Academic collocations shipped (src/data/collocationsData.ts). */
 export const ACADEMIC_COLLOCATION_COUNT = 315;
+
+/** Annotated model answers shipped (BAND_9_MODEL_ANSWERS, Task 1/2 only —
+ *  there are no Speaking samples in that bank). */
+export const MODEL_ANSWER_COUNT = 4;
+
+/** Of those, how many meet the task word minimum (rest are shortened). */
+export const MODEL_ANSWER_FULL_LENGTH_COUNT = 1;
+
+/** Grammar rules shipped (IELTS_GRAMMAR_DATA in src/data/grammarData.ts). */
+export const GRAMMAR_RULE_COUNT = 16;

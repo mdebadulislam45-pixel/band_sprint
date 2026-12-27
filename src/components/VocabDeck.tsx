@@ -43,6 +43,7 @@ import { deriveActivitySummary, deriveVocabMastered } from '../utils/studentNumb
 import { loadDailySprintProgress } from '../utils/dailySprintProgressStore';
 import { getCurrentUser } from '../utils/userStorage';
 import { LexicalAudioToolbar } from './vocab/LexicalAudioToolbar';
+import { consumeGlobalSearchTerm } from '../utils/globalSearchHandoff';
 import { AudioPlaybackWaveform } from './audio/AudioPlaybackWaveform';
 import { VocabCardView } from './vocab/VocabCardView';
 import { VocabVisualBanner } from './vocab/VocabVisualCue';
@@ -1090,6 +1091,9 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
     }
   });
 
+  // Global-search handoff: land on the tapped word (list view, searched),
+  // not the topic-pack browser with the term dropped.
+  const [globalSearchTerm] = useState<string>(() => consumeGlobalSearchTerm('vocabulary'));
   const [activeTab, setActiveTab] = useState<'sprint' | 'vocab' | 'quiz' | 'savedQuiz' | 'idioms' | 'phrases' | 'review'>('vocab');
   const [savedIds, setSavedIds] = useState<string[]>(() => loadVocabProgress().savedVocabIds);
 
@@ -1109,12 +1113,12 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
       return updated;
     });
   };
-  const [viewMode, setViewMode] = useState<'packs' | 'card' | 'list' | 'quiz'>('packs');
+  const [viewMode, setViewMode] = useState<'packs' | 'card' | 'list' | 'quiz'>(() => (globalSearchTerm ? 'list' : 'packs'));
   const [packSearchQuery, setPackSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'word' | 'phrase' | 'idiom'>('all');
   const [selectedTopic, setSelectedTopic] = useState<string>('All');
   const [selectedLevel, setSelectedLevel] = useState<'all' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(() => globalSearchTerm);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);

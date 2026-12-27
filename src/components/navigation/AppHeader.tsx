@@ -176,12 +176,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/learn/slide-guide') return 'Visual Slide Guide';
     if (clean === '/learn/task1-visualizer') return 'Task 1 Visualizer';
     if (clean === '/learn/argument-matrix') return 'Task 2 Argument Matrix';
+    if (clean === '/learn/coaches') return 'Coaches & Trainers';
+    if (clean === '/learn/coaches/partners') return 'Speaking Partners';
+    if (clean === '/learn/coaches/partners/call') return 'Speaking Partner Call';
     if (clean === '/progress') return 'Progress';
     if (clean === '/progress/analytics') return 'Candidate Analytics';
     if (clean === '/progress/history') return 'Practice History';
     if (clean === '/progress/saved' || clean === '/progress/mistakes') return 'Mistake Vault';
     if (clean === '/progress/calendar') return 'Sprint Calendar';
     if (clean === '/progress/badges') return 'Badges & Rewards';
+    if (clean === '/progress/community') return 'Report, Friends & Sharing';
     if (clean === '/progress/admin-analytics') return 'Operational Analytics';
     if (clean === '/profile') return 'Profile';
     if (clean === '/profile/details') return 'Candidate Details';
@@ -191,15 +195,32 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     return 'BandSprint';
   };
 
-  const getParentSection = (page: string): { label: string; path: string } | null => {
-    if (page.startsWith('/practice/')) return { label: 'Practice', path: '/practice' };
-    if (page.startsWith('/learn/')) return { label: 'Learn', path: '/learn' };
-    if (page.startsWith('/progress/')) return { label: 'Progress', path: '/progress' };
-    if (page.startsWith('/profile/')) return { label: 'Profile', path: '/profile' };
-    return null;
+  // Breadcrumb trail (ancestors only; current title appended at render).
+  // Partner pages are three levels deep — a single "Learn" parent hid
+  // where the partners actually live and how to get back to the list.
+  const getBreadcrumbTrail = (page: string): Array<{ label: string; path: string }> => {
+    const clean = page.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+    if (clean === '/learn/coaches/partners/call') {
+      return [
+        { label: 'Learn', path: '/learn' },
+        { label: 'Coaches & Trainers', path: '/learn/coaches' },
+        { label: 'Speaking Partners', path: '/learn/coaches/partners' }
+      ];
+    }
+    if (clean === '/learn/coaches/partners') {
+      return [
+        { label: 'Learn', path: '/learn' },
+        { label: 'Coaches & Trainers', path: '/learn/coaches' }
+      ];
+    }
+    if (clean.startsWith('/practice/')) return [{ label: 'Practice', path: '/practice' }];
+    if (clean.startsWith('/learn/')) return [{ label: 'Learn', path: '/learn' }];
+    if (clean.startsWith('/progress/')) return [{ label: 'Progress', path: '/progress' }];
+    if (clean.startsWith('/profile/')) return [{ label: 'Profile', path: '/profile' }];
+    return [];
   };
 
-  const parentSection = getParentSection(currentPage);
+  const breadcrumbTrail = getBreadcrumbTrail(currentPage);
   const currentTitle = getPageTitle(currentPage);
 
   return (
@@ -264,20 +285,28 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </button>
 
         {/* Desktop Breadcrumb */}
-        {parentSection && (
-          <div className="hidden xl:flex items-center gap-1.5 text-xs text-[#566664] dark:text-slate-400 pl-3 border-l border-[#D3DDDA] dark:border-[#1F8A70]/35 whitespace-nowrap">
-            <button
-              type="button"
-              onClick={() => onNavigate(parentSection.path)}
-              className="hover:text-[#0E1F1E] dark:hover:text-white font-medium transition-colors cursor-pointer"
-            >
-              {parentSection.label}
-            </button>
-            <ChevronRight className="w-3.5 h-3.5 opacity-60" />
-            <span className="text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold truncate max-w-[160px]">
+        {breadcrumbTrail.length > 0 && (
+          <nav
+            aria-label="Breadcrumb"
+            data-testid="app-header-breadcrumb"
+            className="hidden xl:flex items-center gap-1.5 text-xs text-[#566664] dark:text-slate-400 pl-3 border-l border-[#D3DDDA] dark:border-[#1F8A70]/35 whitespace-nowrap"
+          >
+            {breadcrumbTrail.map((crumb) => (
+              <span key={crumb.path} className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate(crumb.path)}
+                  className="hover:text-[#0E1F1E] dark:hover:text-white font-medium transition-colors cursor-pointer"
+                >
+                  {crumb.label}
+                </button>
+                <ChevronRight className="w-3.5 h-3.5 opacity-60" aria-hidden />
+              </span>
+            ))}
+            <span aria-current="page" className="text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold truncate max-w-[160px]">
               {currentTitle}
             </span>
-          </div>
+          </nav>
         )}
       </div>
 

@@ -14,6 +14,48 @@ export interface CaptionLine {
   speakerName?: string;
   text: string;
   pauseAfterMs?: number;
+  /** Exact slice length (s) for baked-in silence; overrides text weight. */
+  weightSec?: number;
+}
+
+/** Structural shape of a mastered-file segment (listeningAudio pipeline). */
+export interface FileCaptionSegment {
+  speaker: string;
+  text: string;
+  pauseAfterMs: number;
+}
+
+/**
+ * Caption lines for the pre-rendered section MP3, built from the SAME
+ * segment plan the file was stitched from. The file bakes in a narrator
+ * intro, a 20s reading pause, a 15s question-group pause and a
+ * 30s/120s answer-check outro; captioning it with dialogue-only lines
+ * spread every caption over that silence, so captions ran ahead of the
+ * voices for the whole part. Long baked pauses become their own honest
+ * caption slice instead of stretching the previous speaker's line.
+ */
+export function buildFileCaptionLines(segments: FileCaptionSegment[]): CaptionLine[] {
+  const lines: CaptionLine[] = [];
+  segments.forEach((seg, i) => {
+    const pauseSec = Math.max(0, seg.pauseAfterMs || 0) / 1000;
+    const isLast = i === segments.length - 1;
+    if (pauseSec >= 5) {
+      lines.push({ speaker: seg.speaker, text: seg.text, pauseAfterMs: 0 });
+      lines.push({
+        speaker: 'Narrator',
+        text: isLast
+          ? 'Check your answers.'
+          : i === 0
+            ? 'Reading time — look at the questions.'
+            : 'Look at the next questions.',
+        pauseAfterMs: 0,
+        weightSec: pauseSec,
+      });
+    } else {
+      lines.push({ speaker: seg.speaker, text: seg.text, pauseAfterMs: seg.pauseAfterMs });
+    }
+  });
+  return lines;
 }
 
 /** Practice listening starts at true 1.0x; slower/faster is a user choice. */
@@ -27,9 +69,16 @@ export function formatSpeedLabel(speed: number): string {
 }
 
 function lineWeight(line: CaptionLine): number {
-  const words = String(line.text || '').trim().split(/\s+/).filter(Boolean).length;
-  // ~2.5 words/sec at 1.0x plus the scripted pause; only ratios matter.
-  return Math.max(1, words) / 2.5 + Math.max(0, line.pauseAfterMs || 0) / 1000;
+  if (Number.isFinite(line.weightSec) && (line.weightSec as number) > 0) {
+    return line.weightSec as number;
+  }
+  // Chars/sec, matching the section plan's duration estimate
+  // (spokenChars / 14.5), so caption slices and the file estimate use
+  // one speaking rate instead of two disagreeing word rates. Only
+  // ratios matter when the real duration is known; the scripted pause
+  // is exact seconds either way.
+  const chars = String(line.text || '').trim().length;
+  return Math.max(0.4, chars / 14.5) + Math.max(0, line.pauseAfterMs || 0) / 1000;
 }
 
 /**
@@ -97,7 +146,12 @@ export function classifyVoiceLabel(label: string | null | undefined): VoiceLabel
   if (l.includes('device voice')) return 'device';
   if (l.includes('browser voice') || l.includes('browser-speech')) return 'browser';
   if (l.includes('fallback')) return 'fallback';
-  return 'studio';
+  // Only an explicit studio claim counts as studio. The generic
+  // unconfirmed label ("computer voices") used to fall through to
+  // 'studio', so previews claimed the studio voice while an
+  // unconfirmed/fallback voice was actually playing.
+  if (/\bstudio\b/.test(l)) return 'studio';
+  return 'unknown';
 }
 
 /** True when the label admits a non-studio voice actually spoke. */
@@ -119,6 +173,7 @@ export function isTransientVoiceLabel(label: string | null | undefined): boolean
   const l = label.toLowerCase();
   return (
     l.includes('signed-in session') ||
+    l.includes('sign in') ||
     l.includes('authentication required') ||
     l.includes('reconnecting')
   );

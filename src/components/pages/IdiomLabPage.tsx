@@ -4,6 +4,7 @@ import {
   Search,
   Volume2,
   VolumeX,
+  Loader2,
   Lightbulb,
   AlertTriangle,
   Copy,
@@ -16,11 +17,12 @@ import { BAND_7_9_PHRASES_AND_IDIOMS } from '../../data/band7to9PhrasesAndIdioms
 import { B2_IDIOMS_AND_WORDS } from '../../data/b2IdiomsWords';
 import { C1_IDIOMS_AND_PHRASES } from '../../data/c1IdiomsAndPhrasesData';
 import { EXPANSION_IDIOMS } from '../../data/lexicalExpansion';
-import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
+import { useLexicalVoice } from '../vocab/useLexicalVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { VocabVisualBanner } from '../vocab/VocabVisualCue';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from '../vocab/LexicalTopicPackGrid';
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
+import { consumeGlobalSearchTerm } from '../../utils/globalSearchHandoff';
 
 interface IdiomLabPageProps {
   onBack: () => void;
@@ -129,12 +131,14 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
     return list;
   }, []);
 
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  // Global-search handoff: land on the tapped idiom, not the pack browser.
+  const [searchQuery, setSearchQuery] = useState<string>(() => consumeGlobalSearchTerm('idioms'));
   const [packSearchQuery, setPackSearchQuery] = useState<string>('');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('All');
   const [activePackId, setActivePackId] = useState<string | null>(null);
   const [selectedIdiom, setSelectedIdiom] = useState<IdiomItem | null>(null);
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const voice = useLexicalVoice();
+  const playingId = voice.activeId;
   const [isSlowRate, setIsSlowRate] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -248,6 +252,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        voice.stop();
         setSelectedIdiom(null);
       }
     };
@@ -263,17 +268,13 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
 
   const handlePlayVoice = (item: IdiomItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (playingId === item.id) {
-      stopSpeech();
-      setPlayingId(null);
-      return;
-    }
-    setPlayingId(item.id);
-    speakWithWebSpeech(`${item.idiom}. Example: ${item.example}`, {
-      rate: isSlowRate ? 0.75 : 0.96,
-      onEnd: () => setPlayingId(null),
-      onError: () => setPlayingId(null)
+    voice.play(item.id, `${item.idiom}. Example: ${item.example}`, {
+      rate: isSlowRate ? 0.75 : 0.96
     });
+  };
+  const closeSelectedIdiom = () => {
+    voice.stop();
+    setSelectedIdiom(null);
   };
 
   const handleCopy = (text: string, id: string, e?: React.MouseEvent) => {
@@ -397,7 +398,9 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
             isSlowRate={isSlowRate}
             onToggleSlowRate={() => setIsSlowRate((s) => !s)}
             activeId={playingId}
-            onActiveIdChange={setPlayingId}
+            onActiveIdChange={voice.onBatchActiveChange}
+            onActiveStart={voice.onBatchStart}
+            stopKey={voice.batchStopKey}
             nounLabel="idioms"
           />
         </div>
@@ -427,8 +430,10 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
                       className="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 transition"
                       title="British English audio"
                     >
-                      {playingId === item.id ? (
-                        <VolumeX className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
+                      {playingId === item.id && voice.voiceTurn?.phase === 'loading' ? (
+                        <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin" />
+                      ) : playingId === item.id ? (
+                        <VolumeX className="w-3.5 h-3.5 text-amber-600" />
                       ) : (
                         <Volume2 className="w-3.5 h-3.5" />
                       )}
@@ -558,7 +563,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
       {selectedIdiom && (
         <div
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedIdiom(null);
+            if (e.target === e.currentTarget) closeSelectedIdiom();
           }}
           className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 cursor-pointer overflow-y-auto"
         >
@@ -571,7 +576,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
                 {selectedIdiom.difficulty} Difficulty · Idiom Details
               </span>
               <button
-                onClick={() => setSelectedIdiom(null)}
+                onClick={closeSelectedIdiom}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition cursor-pointer"
                 title="Close dialog"
               >
@@ -586,10 +591,19 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
                 </h2>
                 <button
                   onClick={() => handlePlayVoice(selectedIdiom)}
+                  aria-label={playingId === selectedIdiom.id ? 'Stop idiom audio' : 'Listen to idiom'}
+                  aria-pressed={playingId === selectedIdiom.id}
+                  aria-busy={playingId === selectedIdiom.id && voice.voiceTurn?.phase === 'loading'}
                   className="p-1.5 rounded-lg bg-amber-100 text-amber-900 hover:bg-amber-200 transition cursor-pointer"
-                  title="Listen in British accent"
+                  title={playingId === selectedIdiom.id ? 'Stop audio' : 'Listen to studio voice'}
                 >
-                  <Volume2 className="w-4 h-4" />
+                  {playingId === selectedIdiom.id && voice.voiceTurn?.phase === 'loading' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : playingId === selectedIdiom.id ? (
+                    <VolumeX className="w-4 h-4" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
                 </button>
               </div>
 
@@ -645,7 +659,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
 
             <div className="pt-2 flex justify-end">
               <button
-                onClick={() => setSelectedIdiom(null)}
+                onClick={closeSelectedIdiom}
                 className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs transition cursor-pointer"
               >
                 বন্ধ করুন (Close)

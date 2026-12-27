@@ -26,6 +26,7 @@ import {
   OfficialIELTSAccent
 } from '../../config/voiceConfig';
 import { AudioPlaybackWaveform } from './AudioPlaybackWaveform';
+import { classifyVoiceLabel, isFallbackVoiceLabel } from '../../utils/listeningCaptions';
 
 interface IELTSAudioPlayerProps {
   title?: string;
@@ -44,7 +45,7 @@ interface IELTSAudioPlayerProps {
 }
 
 function formatTime(seconds: number): string {
-  if (isNaN(seconds) || seconds < 0) return '00:00';
+  if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
@@ -52,7 +53,7 @@ function formatTime(seconds: number): string {
 
 export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   title = 'IELTS Listening Practice Audio',
-  subtitle = 'Original Practice Audio · British RP Studio Synthesis (IELTS-style)',
+  subtitle = 'Original Practice Audio (IELTS-style)',
   audioId,
   questionId,
   provenanceBadge,
@@ -158,8 +159,10 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
 
   const handleSkip = (seconds: number) => {
     if (isMockLocked) return;
-    const next = Math.max(0, Math.min(state.duration || 0, state.currentTime + seconds));
-    audioService.seek(next);
+    // seekRelative bases on the element clock and tolerates unknown
+    // duration; clamping to duration||0 made +10s a no-op (and -10s a
+    // restart) whenever metadata had not landed yet.
+    audioService.seekRelative(seconds);
   };
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -184,6 +187,9 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   const currentSpeaker = IELTS_SPEAKERS[state.currentSpeakerId] || IELTS_SPEAKERS['speaker_04'];
   const activeAccent = state.currentAccent || currentSpeaker.accent;
   const activeSpeakerName = state.currentSpeakerName || currentSpeaker.name;
+  const voiceKind = classifyVoiceLabel(state.activeVoiceLabel);
+  const isFallbackVoice = isFallbackVoiceLabel(state.activeVoiceLabel);
+  const canSeek = !isMockLocked && (state.duration > 0 || state.isPlaying || state.isPaused || state.isLoading);
 
   const getAccentFlag = (accentStr: string) => {
     const a = accentStr.toLowerCase();
@@ -222,7 +228,10 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               <span className="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-300">
                 {isOfficialActive
                   ? provenanceBadge || 'Practice audio'
-                  : provenanceBadge || `Native Speaker: ${activeSpeakerName}`}
+                  : provenanceBadge ||
+                    (state.activeVoiceLabel
+                      ? state.activeVoiceLabel
+                      : `Speaker: ${activeSpeakerName}`)}
               </span>
               {audioId && (
                 <>
@@ -418,9 +427,9 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             min={0}
             max={state.duration > 0 ? state.duration : 100}
             step={0.5}
-            value={state.currentTime}
+            value={Math.max(0, Math.min(state.currentTime, state.duration > 0 ? state.duration : 100))}
             onChange={handleSeek}
-            disabled={isMockLocked || state.duration <= 0}
+            disabled={!canSeek}
             className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
             aria-label={isMockLocked ? 'Audio progress (scrubbing locked in mock mode)' : 'Audio scrubber progress'}
           />
@@ -431,12 +440,16 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           <span className="text-slate-500 dark:text-slate-400 font-sans font-medium text-[10px]">
             {state.isPlaying
               ? isOfficialActive
-                ? '▶ Playing Authorized Licensed Recording'
-                : '▶ Playing Original Practice Recording (British RP Studio)'
+                ? '▶ Playing your attached recording'
+                : isFallbackVoice
+                  ? '▶ Playing practice audio (fallback voice)'
+                  : voiceKind === 'studio'
+                    ? '▶ Playing original practice recording (studio voice)'
+                    : '▶ Playing original practice audio'
               : state.isPaused
               ? '⏸ Paused'
               : isOfficialActive
-              ? 'Authorized Licensed Audio Ready'
+              ? 'Attached recording ready'
               : 'Original Practice Audio Ready'}
           </span>
           <span>{state.duration > 0 ? formatTime(state.duration) : '--:--'}</span>
@@ -453,16 +466,22 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           showLabel={true}
           label={
             state.isLoading
-              ? 'Buffering British RP Studio Audio...'
+              ? 'Buffering practice audio...'
               : state.isPlaying
               ? isOfficialActive
                 ? 'Practice audio'
-                : 'Original Practice Audio Stream'
+                : isFallbackVoice
+                  ? 'Practice audio (fallback voice)'
+                  : 'Original Practice Audio Stream'
               : 'Audio Engine Ready'
           }
         />
         <div className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase hidden sm:block">
-          {isOfficialActive ? 'Licensed Master' : 'Original Practice · British RP'}
+          {isOfficialActive
+            ? 'Attached recording'
+            : isFallbackVoice
+              ? 'Original Practice · fallback voice'
+              : 'Original Practice'}
         </div>
       </div>
 
@@ -496,7 +515,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             <button
               type="button"
               onClick={() => handleSkip(-10)}
-              disabled={state.duration <= 0}
+              disabled={!canSeek}
               className="min-w-[36px] min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-mono font-bold flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
               title="Skip back 10 seconds"
             >
@@ -509,7 +528,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             <button
               type="button"
               onClick={() => handleSkip(10)}
-              disabled={state.duration <= 0}
+              disabled={!canSeek}
               className="min-w-[36px] min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-mono font-bold flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
               title="Skip forward 10 seconds"
             >

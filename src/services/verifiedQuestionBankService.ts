@@ -11,6 +11,7 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { withBarnabyThinking } from '../utils/barnabyStateEngine';
 import { VERIFIED_PUBLIC_DRILLS_SEED } from '../data/verifiedPublicDrillsSeed';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
 async function loadPdfJs() {
@@ -189,7 +190,10 @@ function mergeWithPublicSeed(
 
 async function fetchServerPublicPdfExams(): Promise<VerifiedQuestionSet[]> {
   try {
-    const res = await fetch('/api/questions/public-exams?limit=50');
+    // Bounded: Question Bank / Mock Test loading states wait on this;
+    // a hung request left them "loading" forever instead of showing
+    // the local/seed drills that are already available.
+    const res = await fetchWithTimeout('/api/questions/public-exams?limit=50', {}, 8_000);
     if (!res.ok) return [];
     const data = await res.json().catch(() => ({}));
     return Array.isArray(data?.exams) ? (data.exams as VerifiedQuestionSet[]) : [];

@@ -219,7 +219,7 @@ describe('VOICE WAVE1 — client honesty wiring (source contracts)', () => {
     const player = read('src/components/audio/IELTSAudioPlayer.tsx');
     assert.match(player, /audio-mode-mock-locked/);
     assert.match(player, /Practice controls · pause, scrub, replay and seek available/);
-    assert.match(player, /disabled=\{isMockLocked \|\| state\.duration <= 0\}/);
+    assert.match(player, /const canSeek = !isMockLocked &&/);
     assert.match(player, /Resume from interruption/);
     assert.match(player, /if \(isMockLocked\) return; \/\/ pause is locked/);
     assert.match(player, /if \(isMockLocked\) return; \/\/ no file attach/);

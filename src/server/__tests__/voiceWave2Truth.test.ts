@@ -277,7 +277,7 @@ describe('VOICE WAVE2 — accent trainer and labels', () => {
         provider: 'gemini-neural-tts',
         fallbackStatus: 'gemini-shared-voice-fallback'
       }),
-      'Practice audio uses computer voices, not real exam recordings.'
+      'Practice audio uses studio computer voices, not real exam recordings.'
     );
     assert.match(
       formatAudioVoiceLabel({

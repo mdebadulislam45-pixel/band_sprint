@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Gauge } from 'lucide-react';
 import { isWebSpeechSupported, speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
+import { subscribePlaybackOwner } from '../../services/playbackArbiter';
 import { soundManager } from '../../utils/audioEffects';
 
 export interface LexicalAudioQueueItem {
@@ -14,6 +15,10 @@ interface LexicalAudioToolbarProps {
   onToggleSlowRate: () => void;
   activeId: string | null;
   onActiveIdChange: (id: string | null) => void;
+  /** Fired when the batch item actually starts speaking (not loading). */
+  onActiveStart?: (id: string) => void;
+  /** Increment to stop the batch queue (single-item play/stop in parent). */
+  stopKey?: number;
   nounLabel?: string;
 }
 
@@ -23,6 +28,7 @@ export function playLexicalSpeech(
   callbacks?: { onStart?: () => void; onEnd?: () => void; onError?: () => void }
 ): void {
   speakWithWebSpeech(text, {
+    owner: 'practice',
     rate: isSlow ? 0.75 : 0.96,
     onStart: callbacks?.onStart,
     onEnd: callbacks?.onEnd,
@@ -36,24 +42,59 @@ export const LexicalAudioToolbar: React.FC<LexicalAudioToolbarProps> = ({
   onToggleSlowRate,
   activeId,
   onActiveIdChange,
+  onActiveStart,
+  stopKey,
   nounLabel = 'items'
 }) => {
   const [isBatchPlaying, setIsBatchPlaying] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const batchTokenRef = useRef(0);
+  const isBatchPlayingRef = useRef(false);
+  isBatchPlayingRef.current = isBatchPlaying;
 
-  const stopAllPlayback = () => {
+  const stopAllPlayback = (notifyParent = true) => {
     batchTokenRef.current += 1;
     setIsBatchPlaying(false);
     setBatchProgress(null);
-    stopSpeech();
-    onActiveIdChange(null);
+    stopSpeech('practice');
+    if (notifyParent) onActiveIdChange(null);
   };
+
+  // Parent single-item play/stop increments stopKey: the queue must
+  // stop advancing (it used to stay on "Stop (n/20)" forever after a
+  // single tap preempted it, because its onEnd never fired). No parent
+  // notification here — the parent already owns the new active state,
+  // and clearing it would erase the single item's loading state.
+  const firstStopKeyRef = useRef(true);
+  useEffect(() => {
+    if (firstStopKeyRef.current) {
+      firstStopKeyRef.current = false;
+      return;
+    }
+    if (isBatchPlayingRef.current) stopAllPlayback(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stopKey]);
+
+  // Preemption by another owner (partner/examiner/exam): stop the
+  // queue instead of letting the next step preempt them back.
+  useEffect(
+    () =>
+      subscribePlaybackOwner((owner) => {
+        if (owner && owner !== 'practice' && isBatchPlayingRef.current) {
+          stopAllPlayback(true);
+        }
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   useEffect(() => {
     return () => {
       batchTokenRef.current += 1;
-      stopSpeech();
+      // Only stop audio this toolbar actually started. The old
+      // unconditional stopSpeech() killed unrelated playback (and, via
+      // the inferred examiner owner, could interrupt exam audio).
+      if (isBatchPlayingRef.current) stopSpeech('practice');
     };
   }, []);
 
@@ -86,7 +127,12 @@ export const LexicalAudioToolbar: React.FC<LexicalAudioToolbarProps> = ({
       onActiveIdChange(entry.id);
 
       speakWithWebSpeech(entry.text, {
+        owner: 'practice',
         rate: isSlowRate ? 0.75 : 0.96,
+        onStart: () => {
+          if (batchTokenRef.current !== myToken) return;
+          onActiveStart?.(entry.id);
+        },
         onEnd: () => {
           if (batchTokenRef.current !== myToken) return;
           window.setTimeout(() => step(idx + 1), 240);
