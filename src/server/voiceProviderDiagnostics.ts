@@ -34,6 +34,8 @@ export type VoiceFailureReason =
   | 'circuit_open'
   | 'unsupported_voice'
   | 'empty_audio'
+  // Translate same-voice fallback deliberately not opted in.
+  | 'fallback_disabled'
   | 'unknown_error';
 
 interface ProviderBucket {

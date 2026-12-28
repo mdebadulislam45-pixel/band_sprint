@@ -181,6 +181,9 @@ the manifest's `pending` count and the server log are the truth.
 | `DATA_DIR` | unset | Cache becomes `$DATA_DIR/listening-library`. |
 | `LISTENING_AUDIO_PREWARM_BUDGET` | `100` | Prewarm segment cap per UTC day; `0` off, `unlimited` uncapped. Set to `100` in `render.yaml`. |
 | `LISTENING_AUDIO_PREWARM` | unset | `1` = prewarm 5s after boot (existing behavior). |
+| `GEMINI_TTS_MODEL` | `gemini-2.5-flash-preview-tts` | Gemini TTS model (v1beta); sibling fallback `gemini-2.5-pro-preview-tts`. |
+| `GEMINI_TTS_MIN_INTERVAL_MS` | `250` | Min gap between Gemini TTS requests, clamped 100–5000. Free tier is RPM-capped; 429 `retryDelay` (JSON or "Please retry in 4h44m25s") is honoured, capped at 6h. |
+| `ENABLE_TRANSLATE_TTS_FALLBACK` | `false` | Opt-in only. Translate serves one female base voice per locale (all personas same); off = honest 503 + Retry when Gemini+Edge are down. |
 
 ## Owner checklist
 

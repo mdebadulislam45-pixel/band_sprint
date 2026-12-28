@@ -13,6 +13,7 @@ import {
   isElderSpeakerId,
   isNonPrimaryCacheEntryFresh,
   isPrimaryVoiceProvider,
+  isTranslateTtsFallbackEnabled,
   NON_PRIMARY_AUDIO_CACHE_TTL_MS,
   normalizeVoiceFallbackStatus,
   translateFallbackDisclosure,
@@ -52,7 +53,8 @@ import {
   GEMINI_LIVE_API_VERSION,
   GEMINI_TTS_API_VERSION,
   buildGeminiTtsRequest,
-  classifyGeminiTtsFailure
+  classifyGeminiTtsFailure,
+  resolveGeminiTtsMinIntervalMs
 } from './src/server/ai/geminiTtsRequest.ts';
 import {
   buildBarnabyCompanionSystemInstruction,
@@ -2502,10 +2504,12 @@ async function convertWavBuffersToCleanMp3(
   }), { timeoutMs: FFMPEG_TIMEOUT_MS }).catch(() => combinedWav);
 }
 
-// Serialized pacing queue for Gemini Neural TTS requests to prevent concurrent burst 429s
+// Serialized pacing queue for Gemini Neural TTS requests to prevent
+// concurrent burst 429s. Free-tier TTS is RPM-capped, so the default
+// gap is 250ms (GEMINI_TTS_MIN_INTERVAL_MS, clamped 100-5000ms).
 let geminiTtsQueue: Promise<any> = Promise.resolve();
 let lastGeminiTtsAt = 0;
-const MIN_GEMINI_TTS_INTERVAL_MS = 120;
+const MIN_GEMINI_TTS_INTERVAL_MS = resolveGeminiTtsMinIntervalMs(process.env);
 
 function enqueueGeminiTts<T>(task: () => Promise<T>): Promise<T> {
   const next = geminiTtsQueue.then(async () => {
@@ -2889,13 +2893,20 @@ async function synthesizeSingleEdgeStream(
         try {
           const retriedBuf = await runAttempt();
           if (retriedBuf && retriedBuf.length > 128) {
+            // Record the recovery: health must show Edge serving
+            // again, not a stale rate_limited failure.
+            recordVoiceProviderOutcome('edge-neural', true, 'ok', voiceName);
             return retriedBuf;
           }
+          recordVoiceProviderOutcome('edge-neural', false, 'empty_audio', voiceName);
+          return null;
         } catch (retryErr: any) {
           const retryMsg = String(retryErr?.message || retryErr || '');
-          edgeTtsCircuitBrokenUntil = Date.now() + 30_000;
+          // Short 8s circuit for a rate-limit blip: one voice's 429
+          // must not dump every other persona into fallback for 30s.
+          edgeTtsCircuitBrokenUntil = Date.now() + 8_000;
           recordVoiceProviderOutcome('edge-neural', false, 'rate_limited', voiceName);
-          console.warn(`[EdgeTTS] Rate limit persists after backoff retry (${retryMsg.slice(0, 60)}). Circuit breaker set for 30s.`);
+          console.warn(`[EdgeTTS] Rate limit persists after backoff retry (${retryMsg.slice(0, 60)}). Circuit breaker set for 8s.`);
           return null;
         }
       }
@@ -2924,8 +2935,11 @@ async function synthesizeSingleEdgeStream(
  * 2. MsEdgeTTS locale voice fallback, labelled 'edge-fallback'
  *    ('sibling-neural-fallback' for a sibling voice).
  * 3. Opt-in community studio voices when explicitly enabled.
- * 4. Degraded Translate TTS, labelled 'degraded-translate-fallback'; its
+ * 4. Degraded Translate TTS ONLY when ENABLE_TRANSLATE_TTS_FALLBACK=true
+ *    (off by default), labelled 'degraded-translate-fallback'; its
  *    female base voice is pitch-shifted for male personas and disclosed.
+ *    Off (default): return null -> honest 503 + Retry, never the
+ *    single same-voice fallback for every persona.
  * Partial segment audio is a failure (null), never served as complete.
  */
 async function generateNativeNeuralEdgeMp3(
@@ -3124,7 +3138,16 @@ async function generateNativeNeuralEdgeMp3(
     return null; // forced Edge unavailable: fail, never silently downgrade
   }
 
-  // 4. Last-resort degraded fallback: unwarped stream with truthful degraded fallback headers
+  // 4. Last-resort degraded fallback — OPT-IN ONLY. Translate serves
+  // one female base voice per locale (the "all voices same" failure),
+  // so by default we fail honestly (null -> 503 + Retry) instead.
+  if (!isTranslateTtsFallbackEnabled(process.env)) {
+    recordVoiceProviderOutcome('translate-tts-fallback', false, 'fallback_disabled', character.accentCode);
+    logger.warn('TranslateTTS', 'Gemini+Edge unavailable and Translate fallback not opted in; returning honest unavailable', {
+      speakerId: character.id
+    });
+    return null;
+  }
   const segments = splitTextIntoSegments(humanizedText, 190);
   const rawChunks: Buffer[] = [];
   for (const segment of segments) {
@@ -3199,8 +3222,9 @@ async function fetchCleanNeuralMp3Chunk(segmentText: string, accentCode: string 
       ]
     : [
         `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${translateLang}&q=${encoded}`,
-        `https://translate.google.com/translate_tts?ie=UTF-8&tl=${translateLang}&client=tw-ob&q=${encoded}`,
-        `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=en-GB&q=${encoded}`
+        `https://translate.google.com/translate_tts?ie=UTF-8&tl=${translateLang}&client=tw-ob&q=${encoded}`
+        // No silent tl=en-GB retry: it erased non-UK accents and made
+        // every degraded persona sound British and identical.
       ];
 
   for (const url of endpoints) {
@@ -3389,7 +3413,10 @@ export async function getOrGenerateAudio(
     const isLegacy = hit.vocalCalibrationVersion !== STUDIO_MASTERING_VERSION;
     // Every non-primary provider is short-TTL in memory.
     const nonPrimaryWithinTtl = isNonPrimaryCacheEntryFresh(hit.providerUsed, hit.storedAt);
-    if (nonPrimaryWithinTtl && !isLegacy) {
+    const translateOptedOut =
+      hit.providerUsed === 'translate-tts-fallback' &&
+      !isTranslateTtsFallbackEnabled(process.env);
+    if (nonPrimaryWithinTtl && !isLegacy && !translateOptedOut) {
       // Refresh LRU insertion order
       setAudioMemoryCache(hash, hit);
       return computeMeta(
@@ -7928,6 +7955,8 @@ app.get('/api/health', (req, res) => {
       geminiTtsKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       geminiTtsModel: process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
       geminiTtsApiVersion: GEMINI_TTS_API_VERSION,
+      geminiTtsMinIntervalMs: MIN_GEMINI_TTS_INTERVAL_MS,
+      translateTtsFallbackEnabled: isTranslateTtsFallbackEnabled(process.env),
       edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
       edgeCircuitOpenUntil:
         edgeTtsCircuitBrokenUntil > Date.now()
@@ -7951,6 +7980,16 @@ app.get('/api/health', (req, res) => {
       // Aggregate success/error counts since process start only —
       // no user, text, IP or per-request data (reliabilityCounters).
       reliability: audioReliabilitySnapshot(),
+    },
+    // Listening library cache truth: 'fallback' source = ephemeral
+    // disk (lost per deploy); set LISTENING_AUDIO_CACHE_DIR to a
+    // persistent mount to change it. See docs/LISTENING-AUDIO-CACHE.md.
+    listeningLibrary: {
+      cacheDirSource: listeningAudioLibrary.cacheDirSource,
+      prewarmBudget:
+        listeningAudioLibrary.prewarmBudget === Infinity
+          ? 'unlimited'
+          : listeningAudioLibrary.prewarmBudget,
     }
   });
 });

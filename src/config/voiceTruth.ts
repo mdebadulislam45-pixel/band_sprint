@@ -13,8 +13,10 @@
  *   (Scottish via an Irish en-IE voice, Northern via standard en-GB) and
  *   elder pitch-shifting are properties of that Edge fallback, not of the
  *   Gemini primary, and are disclosed per provider.
- * - Google Translate TTS is a degraded last resort with a single female base
- *   voice per locale; pitch-shifting it for a male persona is disclosed.
+ * - Google Translate TTS is a degraded, opt-in-only last resort
+ *   (ENABLE_TRANSLATE_TTS_FALLBACK=true, off by default) with a single
+ *   female base voice per locale; pitch-shifting it for a male persona
+ *   is disclosed. Off = honest 503, never the same voice for everyone.
  * - Non-primary audio (Edge / community / Translate) is short-TTL cache
  *   only, so a transient Gemini outage never becomes the canonical voice.
  */
@@ -28,7 +30,20 @@ export const VOICE_PROVIDER_ORDER = [
 export type VoiceProviderId = (typeof VOICE_PROVIDER_ORDER)[number] | 'neural-vocal-tract-studio';
 
 export const VOICE_PROVIDER_ORDER_LABEL =
-  'Gemini AI Studio voice first (distinct per persona, accent-directed; elder personas share a younger persona voice); Edge locale voice fallback; degraded Translate TTS last resort';
+  'Gemini AI Studio voice first (distinct per persona, accent-directed; elder personas share a younger persona voice); Edge locale voice fallback; degraded Translate TTS only when explicitly opted in (ENABLE_TRANSLATE_TTS_FALLBACK=true), otherwise an honest unavailable error';
+
+/**
+ * Translate TTS serves ONE female base voice per locale — the exact
+ * "all voices sound the same" failure. It is therefore opt-in only
+ * (ENABLE_TRANSLATE_TTS_FALLBACK=true) and OFF by default: when
+ * Gemini and Edge are both unavailable the server returns an honest
+ * 503 + Retry instead of silently serving the same-voice fallback.
+ */
+export function isTranslateTtsFallbackEnabled(
+  env: Record<string, string | undefined> = {}
+): boolean {
+  return env.ENABLE_TRANSLATE_TTS_FALLBACK === 'true';
+}
 
 /** The primary provider. Everything else is non-primary (short-TTL cache). */
 export const PRIMARY_VOICE_PROVIDER = 'gemini-neural-tts';

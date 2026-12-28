@@ -10,6 +10,7 @@ import {
   isElderSpeakerId,
   isNonPrimaryCacheEntryFresh,
   isPrimaryVoiceProvider,
+  isTranslateTtsFallbackEnabled,
   NON_PRIMARY_AUDIO_CACHE_TTL_MS,
   normalizeVoiceFallbackStatus,
   VOICE_PROVIDER_ORDER,
@@ -304,12 +305,17 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       });
 
       if (!result) {
-        return res.json({
-          fallback: true,
-          message: 'Using client-side native speech fallback.',
+        // Honest 503 + Retry (client retries once, then labelled
+        // device voice). Never a 200 that silently swaps in the
+        // single-voice Translate fallback — that is opt-in only
+        // (ENABLE_TRANSLATE_TTS_FALLBACK=true, off by default).
+        res.setHeader('Retry-After', '5');
+        return res.status(503).json({
+          error: 'Studio voices are temporarily unavailable. Please retry in a few seconds.',
+          retryAfterSeconds: 5,
           providerOrder: VOICE_PROVIDER_ORDER_LABEL,
           voiceDisclosure:
-            'Server voices unavailable; the device browser voice will be used and may not match the persona accent or gender.'
+            'Server voices unavailable right now; retry, or the device browser voice will be used and may not match the persona accent or gender.'
         });
       }
 
@@ -353,9 +359,10 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       );
       return res.send(result.buffer);
     } catch (error: any) {
-      return res.json({
-        fallback: true,
-        error: error?.message || 'Failed to generate speech'
+      res.setHeader('Retry-After', '5');
+      return res.status(503).json({
+        error: 'Studio voices are temporarily unavailable. Please retry in a few seconds.',
+        retryAfterSeconds: 5
       });
     }
   });
@@ -483,7 +490,10 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           cached.providerUsed,
           cached.storedAt
         );
-        if (cached.vocalCalibrationVersion === studioMasteringVersion && nonPrimaryWithinTtl) {
+        const translateOptedOut =
+          cached.providerUsed === 'translate-tts-fallback' &&
+          !isTranslateTtsFallbackEnabled(process.env);
+        if (cached.vocalCalibrationVersion === studioMasteringVersion && nonPrimaryWithinTtl && !translateOptedOut) {
           setAudioMemoryCache(compositeHash, cached);
           applyDialogueHeaders(
             'HIT-MEMORY',
@@ -607,11 +617,13 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         }
       }
       if (providersOf().length > 1) {
-        const target: 'edge-neural' | 'translate-tts-fallback' = providersOf().includes(
-          'translate-tts-fallback'
-        )
-          ? 'translate-tts-fallback'
-          : 'edge-neural';
+        // Translate unification only when explicitly opted in;
+        // otherwise unify on Edge (distinct locale voices).
+        const target: 'edge-neural' | 'translate-tts-fallback' =
+          providersOf().includes('translate-tts-fallback') &&
+          isTranslateTtsFallbackEnabled(process.env)
+            ? 'translate-tts-fallback'
+            : 'edge-neural';
         for (let i = 0; i < audioResults.length; i++) {
           if (audioResults[i].artifact.providerUsed !== target) {
             const downgraded = await synthesizeTurn(audioResults[i].line, target);
