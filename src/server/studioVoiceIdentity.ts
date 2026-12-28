@@ -18,8 +18,8 @@ import { degradedTranslatePitchRatio } from './voiceProviderDiagnostics.ts';
  * so any same-voice fallback audio cached under the old namespace can
  * never be replayed as a distinct studio persona.
  */
-export const STUDIO_CACHE_NAMESPACE = 'v29_distinct_persona_studio';
-export const BARNABY_CACHE_NAMESPACE = 'v10_barnaby_foxcat_studio';
+export const STUDIO_CACHE_NAMESPACE = 'v30_edge_distinct_male';
+export const BARNABY_CACHE_NAMESPACE = 'v11_barnaby_edge_distinct';
 
 export interface StudioCacheKeyInput {
   isBarnaby: boolean;

@@ -1854,7 +1854,7 @@ async function runStage1VoiceSeparationRegressionTests() {
     speaker_13: 'en-NZ-MitchellNeural',
     speaker_14: 'en-NZ-MollyNeural',
     speaker_15: 'en-IE-ConnorNeural',
-    speaker_16: 'en-IE-EmilyNeural'
+    speaker_16: 'en-GB-SoniaNeural'
   };
 
   const voice1 = SPEAKER_EFFECTIVE_VOICE_MAP[spk1] || spk1;

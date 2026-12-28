@@ -1026,7 +1026,7 @@ export const SPEAKER_EDGE_VOICE_MAP: Record<string, string> = {
   speaker_13: 'en-NZ-MitchellNeural',
   speaker_14: 'en-NZ-MollyNeural',
   speaker_15: 'en-IE-ConnorNeural',
-  speaker_16: 'en-IE-EmilyNeural',
+  speaker_16: 'en-GB-SoniaNeural',
   speaker_barnaby: 'en-GB-RyanNeural'
 };
 
@@ -1072,7 +1072,7 @@ export function assignSectionDialogueSpeakers(
   const femalePool = [
     'speaker_05', // Charlotte/Clara (en-GB-SoniaNeural, Female RP)
     'speaker_02', // Libby (en-GB-LibbyNeural, Female RP)
-    'speaker_16', // Emily (en-IE-EmilyNeural, Irish Female)
+    'speaker_16', // Emily (en-GB-SoniaNeural, Irish Female)
     'speaker_07', // Natasha (en-AU-NatashaNeural, Australian Female)
     'speaker_12', // Clara (en-CA-ClaraNeural, Canadian Female)
     'speaker_14', // Molly (en-NZ-MollyNeural, New Zealand Female)

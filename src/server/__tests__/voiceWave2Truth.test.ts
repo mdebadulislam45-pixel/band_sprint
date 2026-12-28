@@ -72,7 +72,7 @@ describe('VOICE WAVE2 — provider order', () => {
     assert.ok(!server.includes('gemini-3.8-flash'), 'invented Gemini model must never return');
     // Cache namespace changed so Edge-era audio is not served as Gemini-primary.
     assert.match(server, /STUDIO_CACHE_NAMESPACE/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v29_distinct_persona_studio/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v30_edge_distinct_male/);
   });
 
   it('style prompt is preserved on retry or labelled dropped, never silent', () => {

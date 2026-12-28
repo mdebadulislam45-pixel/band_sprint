@@ -116,7 +116,7 @@ describe('studio same-voice fix 2026-12-28', () => {
     const keys = personas.map((p) =>
       buildStudioTtsCacheKey({
         isBarnaby: false,
-        masteringVersion: 'v25_studio_mastered',
+        masteringVersion: 'v26_edge_distinct_male',
         providerTag: 'gemini-studio-unique-v3',
         deliveryProfile: 'natural_conversation',
         contentVersion: 'v24',
@@ -135,7 +135,7 @@ describe('studio same-voice fix 2026-12-28', () => {
 
     const base = {
       isBarnaby: false,
-      masteringVersion: 'v25_studio_mastered',
+      masteringVersion: 'v26_edge_distinct_male',
       providerTag: 'gemini-studio-unique-v3',
       deliveryProfile: 'natural_conversation',
       contentVersion: 'v24',
@@ -176,12 +176,12 @@ describe('studio same-voice fix 2026-12-28', () => {
   });
 
   it('cache namespaces bumped so stale same-voice audio is purged', () => {
-    assert.equal(STUDIO_CACHE_NAMESPACE, 'v29_distinct_persona_studio');
-    assert.equal(BARNABY_CACHE_NAMESPACE, 'v10_barnaby_foxcat_studio');
-    assert.equal(TTS_CACHE_VERSION, 'tts-cache-v8-distinct-persona');
-    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v6');
+    assert.equal(STUDIO_CACHE_NAMESPACE, 'v30_edge_distinct_male');
+    assert.equal(BARNABY_CACHE_NAMESPACE, 'v11_barnaby_edge_distinct');
+    assert.equal(TTS_CACHE_VERSION, 'tts-cache-v9-edge-distinct-male');
+    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v7');
     assert.ok(LEGACY_OFFLINE_AUDIO_CACHE_NAMES.includes('bandsprint-audio-pack-v5' as never));
-    assert.match(server, /STUDIO_MASTERING_VERSION = 'v25_studio_mastered'/);
+    assert.match(server, /STUDIO_MASTERING_VERSION = 'v26_edge_distinct_male'/);
     assert.match(server, /buildStudioTtsCacheKey\(/);
   });
 

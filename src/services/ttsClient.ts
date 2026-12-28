@@ -166,7 +166,7 @@ export function estimateSynthesisTimeoutMs(text: string): number {
  */
 // v8 (2026-12-28 same-voice ear verdict): purge any same-voice
 // fallback clips cached under the old identity.
-export const TTS_CACHE_VERSION = 'tts-cache-v8-distinct-persona';
+export const TTS_CACHE_VERSION = 'tts-cache-v9-edge-distinct-male';
 export const TTS_DEFAULT_MODEL = 'gemini-neural-tts';
 export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
   const identity = JSON.stringify([
@@ -201,8 +201,9 @@ export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
 // v4: v3 entries carry no provider stamp, so Edge-fallback clips cached
 // during a Gemini outage are indistinguishable from primary audio.
 // v6 (2026-12-28): same-voice purge, paired with TTS_CACHE_VERSION v8.
-export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v6';
+export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v7';
 export const LEGACY_OFFLINE_AUDIO_CACHE_NAMES = [
+  'bandsprint-audio-pack-v6',
   'bandsprint-audio-pack-v5',
   'bandsprint-audio-pack-v4',
   'bandsprint-audio-pack-v3',

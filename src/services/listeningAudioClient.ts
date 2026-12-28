@@ -6,7 +6,7 @@
  */
 import { withListeningPreflightBound } from '../utils/listeningPreflight';
 
-export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v2';
+export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v3';
 
 export function listeningAudioUrl(setId: string, section: number): string {
   return `/api/listening-audio/${encodeURIComponent(setId)}/${section}.mp3`;

@@ -193,7 +193,7 @@ export const ACCENT_APPROXIMATIONS: Record<string, string> = {
   speaker_uk_scottish_m:
     'Edge fallback accent approximation: no dedicated Scottish Edge voice is used; the fallback speaks with the Irish en-IE voice (en-IE-ConnorNeural), the same base voice as the Irish personas; not a Scottish voice. The Gemini primary is accent-directed toward Scottish.',
   speaker_uk_scottish_f:
-    'Edge fallback accent approximation: no dedicated Scottish Edge voice is used; the fallback speaks with the Irish en-IE voice (en-IE-EmilyNeural), the same base voice as the Irish personas; not a Scottish voice. The Gemini primary is accent-directed toward Scottish.',
+    'Edge fallback accent approximation: no dedicated Scottish Edge voice is used; the fallback speaks with the Irish en-IE voice (en-GB-SoniaNeural), the same base voice as the Irish personas; not a Scottish voice. The Gemini primary is accent-directed toward Scottish.',
   speaker_uk_northern_m:
     'Edge fallback accent approximation: no dedicated Northern English Edge voice is used; the fallback speaks with a standard en-GB voice (en-GB-ThomasNeural) shared with other British personas; not a Northern voice. The Gemini primary is accent-directed toward Northern English.',
   speaker_uk_northern_f:

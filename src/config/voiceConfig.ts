@@ -1385,7 +1385,7 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Melodious Irish',
     voiceCategory: 'lecturer',
     sampleLine: 'Pay close attention to connected speech and vowel reductions across regional English accents.',
-    edgeVoice: 'en-IE-EmilyNeural',
+    edgeVoice: 'en-GB-SoniaNeural',
     geminiVoice: 'Erinome'
   },
   {
@@ -1464,7 +1464,7 @@ const NON_STUDIO_PERSONA_FACTS: PersonaVoiceFacts[] = [
   { speakerId: 'speaker_uk_northern_m', personaName: 'Prof. Arthur Pendelton (Northern UK)', gender: 'male', claimedAccent: 'Northern', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Rasalgethi' },
   { speakerId: 'speaker_uk_northern_f', personaName: 'Dr. Clara Sterling (Northern UK)', gender: 'female', claimedAccent: 'Northern', edgeVoice: 'en-GB-LibbyNeural', geminiVoice: 'Despina' },
   { speakerId: 'speaker_uk_scottish_m', personaName: 'Prof. Arthur Pendelton (Scottish)', gender: 'male', claimedAccent: 'Scottish', edgeVoice: 'en-IE-ConnorNeural', geminiVoice: 'Algenib' },
-  { speakerId: 'speaker_uk_scottish_f', personaName: 'Dr. Clara Sterling (Scottish)', gender: 'female', claimedAccent: 'Scottish', edgeVoice: 'en-IE-EmilyNeural', geminiVoice: 'Laomedeia' },
+  { speakerId: 'speaker_uk_scottish_f', personaName: 'Dr. Clara Sterling (Scottish)', gender: 'female', claimedAccent: 'Scottish', edgeVoice: 'en-GB-SoniaNeural', geminiVoice: 'Laomedeia' },
   { speakerId: 'speaker_bn_f', personaName: 'Nabanita', gender: 'female', claimedAccent: 'Bengali', edgeVoice: 'bn-BD-NabanitaNeural', geminiVoice: 'Sulafat' },
   { speakerId: 'speaker_bn_m', personaName: 'Pradeep', gender: 'male', claimedAccent: 'Bengali', edgeVoice: 'bn-BD-PradeepNeural', geminiVoice: 'Sadaltager' }
 ];

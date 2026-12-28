@@ -770,6 +770,39 @@ export interface IELTSCharacterVoice {
   voiceDisclosure?: VoiceDisclosure;
 }
 
+
+/**
+ * Edge-only persona prosody (2026-12-28 male-identical ear verdict).
+ * Gemini is quota-exhausted, so Edge is the serving provider. Several
+ * personas necessarily share a locale Edge base voice; identical
+ * pitch+rate made them literally identical. Every persona therefore
+ * gets a unique (pitchHz, rateOffset) pair — male personas spread
+ * widest — applied to the primary AND any sibling fallback voice, so
+ * no fallback path can collapse two personas into one sound.
+ */
+export const EDGE_PERSONA_PROSODY: Record<string, { pitchHz: number; rateOffset: number }> = {
+  speaker_04: { pitchHz: -18, rateOffset: -6 }, speaker_01: { pitchHz: -6, rateOffset: 2 },
+  speaker_03: { pitchHz: -24, rateOffset: -10 }, speaker_06: { pitchHz: -10, rateOffset: 4 },
+  speaker_08: { pitchHz: 8, rateOffset: 6 }, speaker_09: { pitchHz: -12, rateOffset: -2 },
+  speaker_11: { pitchHz: -4, rateOffset: -4 }, speaker_13: { pitchHz: 4, rateOffset: 0 },
+  speaker_15: { pitchHz: -8, rateOffset: 8 }, speaker_barnaby: { pitchHz: 18, rateOffset: 5 },
+  speaker_uk_northern_m: { pitchHz: -20, rateOffset: 0 }, speaker_uk_scottish_m: { pitchHz: -16, rateOffset: -8 },
+  speaker_bn_m: { pitchHz: -14, rateOffset: -3 }, speaker_17: { pitchHz: 2, rateOffset: -5 },
+  speaker_19: { pitchHz: -22, rateOffset: -7 }, speaker_22: { pitchHz: 6, rateOffset: -1 },
+  speaker_23: { pitchHz: -28, rateOffset: -12 }, speaker_24: { pitchHz: -26, rateOffset: -11 },
+  speaker_25: { pitchHz: -25, rateOffset: -9 }, speaker_26: { pitchHz: -27, rateOffset: -13 },
+  speaker_05: { pitchHz: -8, rateOffset: -4 }, speaker_02: { pitchHz: 4, rateOffset: 2 },
+  speaker_07: { pitchHz: 8, rateOffset: 4 }, speaker_10: { pitchHz: 12, rateOffset: 6 },
+  speaker_12: { pitchHz: 0, rateOffset: -2 }, speaker_14: { pitchHz: 14, rateOffset: 3 },
+  speaker_16: { pitchHz: 6, rateOffset: -6 }, speaker_uk_northern_f: { pitchHz: -12, rateOffset: 0 },
+  speaker_uk_scottish_f: { pitchHz: -4, rateOffset: -8 }, speaker_bn_f: { pitchHz: 2, rateOffset: -3 },
+  speaker_18: { pitchHz: -14, rateOffset: -7 }, speaker_20: { pitchHz: 10, rateOffset: 0 },
+  speaker_21: { pitchHz: -2, rateOffset: -5 }
+};
+export function edgeProsodyForPersona(speakerId: string) {
+  return EDGE_PERSONA_PROSODY[speakerId] || { pitchHz: 0, rateOffset: 0 };
+}
+
 export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
   // British English (RP / Standard UK — verified MsEdgeTTS en-GB neural voices)
   speaker_04: {
@@ -1001,7 +1034,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     id: 'speaker_16',
     name: 'Emily (Irish Linguistics Scholar)',
     displayName: 'Emily · Irish Applied Linguistics Scholar',
-    edgeVoice: 'en-IE-EmilyNeural',
+    edgeVoice: 'en-GB-SoniaNeural',
     voiceName: 'Erinome',
     accent: 'Irish',
     accentCode: 'en-IE',
@@ -1072,7 +1105,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     id: 'speaker_uk_scottish_f',
     name: 'Dr. Clara Sterling (Scottish)',
     displayName: 'Dr. Clara Sterling · Scottish Speaking Examiner (Gemini accent-directed; Edge fallback Irish en-IE)',
-    edgeVoice: 'en-IE-EmilyNeural',
+    edgeVoice: 'en-GB-SoniaNeural',
     voiceName: 'Laomedeia',
     accent: 'British',
     accentCode: 'en-IE',
@@ -1611,8 +1644,8 @@ const execFileAsync = promisify(execFile);
 const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
   'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
   'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-IE-ConnorNeural'],
-  'en-GB-SoniaNeural': ['en-GB-LibbyNeural', 'en-IE-EmilyNeural'],
-  'en-GB-LibbyNeural': ['en-GB-SoniaNeural', 'en-IE-EmilyNeural'],
+  'en-GB-SoniaNeural': ['en-GB-LibbyNeural'],
+  'en-GB-LibbyNeural': ['en-GB-SoniaNeural'],
   'en-AU-WilliamNeural': ['en-AU-WilliamMultilingualNeural', 'en-NZ-MitchellNeural'],
   'en-AU-WilliamMultilingualNeural': ['en-AU-WilliamNeural', 'en-NZ-MitchellNeural'],
   'en-AU-NatashaNeural': ['en-NZ-MollyNeural', 'en-GB-SoniaNeural'],
@@ -1629,7 +1662,6 @@ const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
   'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-GB-RyanNeural'],
   'en-NZ-MollyNeural': ['en-AU-NatashaNeural', 'en-GB-SoniaNeural'],
   'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural'],
-  'en-IE-EmilyNeural': ['en-GB-SoniaNeural', 'en-GB-LibbyNeural'],
   'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural'],
   'bn-BD-NabanitaNeural': ['bn-IN-TanishaaNeural'],
   'bn-BD-PradeepNeural': ['bn-IN-BashkarNeural']
@@ -2256,7 +2288,7 @@ async function fetchNativeUkNeuralMp3(
 // v25 (2026-12-28 same-voice ear verdict): bumped with the cache
 // namespaces so disk entries mastered/cached under the old identity
 // are purged instead of replayed as distinct studio personas.
-const STUDIO_MASTERING_VERSION = 'v25_studio_mastered';
+const STUDIO_MASTERING_VERSION = 'v26_edge_distinct_male';
 const STUDIO_VOICE_FILTER_CHAIN =
   'highpass=f=70,equalizer=f=3000:t=q:w=1.4:g=1.4,loudnorm=I=-16:TP=-1.5:LRA=11:linear=false,afade=t=in:st=0:d=0.012,adelay=45|45,apad=pad_dur=0.11';
 const STUDIO_DEEP_ELDER_FILTER_CHAIN =
@@ -2972,16 +3004,17 @@ async function generateNativeNeuralEdgeMp3(
       ? SPEECH_DELIVERY_PROFILES[deliveryProfileId as SpeechDeliveryProfileId]
       : null;
 
-  const baseOffset = speakerRateOffset;
+  const edgeProsody = edgeProsodyForPersona(character.id);
+  const baseOffset = speakerRateOffset + edgeProsody.rateOffset;
   const profileRateOffset = profile ? profile.rateOffsetPercent : 0;
   const ratePercent = Math.round((speedClamped - 1.0) * 100) + baseOffset + profileRateOffset;
   const rateStr = ratePercent >= 0 ? `+${ratePercent}%` : `${ratePercent}%`;
 
   const pitchNum = profile ? profile.pitchOffsetHz : 0;
-  const basePitchVal = parseInt(speakerPitch, 10) || 0;
+  const basePitchVal = edgeProsody.pitchHz;
   const isDeepElder = ['speaker_23', 'speaker_24', 'speaker_25', 'speaker_26'].includes(character.id);
-  const maxPitch = character.id === 'speaker_barnaby' || deliveryProfileId === 'barnaby_companion' ? 22 : 8;
-  const minPitch = isDeepElder ? -20 : -10;
+  const maxPitch = 26;
+  const minPitch = -32;
   const finalPitchHz = Math.max(minPitch, Math.min(maxPitch, basePitchVal + pitchNum));
   const pitchStr = finalPitchHz >= 0 ? `+${finalPitchHz}Hz` : `${finalPitchHz}Hz`;
 
@@ -3015,9 +3048,7 @@ async function generateNativeNeuralEdgeMp3(
         return {
           buffer: stitchedEdge,
           providerUsed: 'edge-neural' as const,
-          actualVoiceId: isPrimary
-            ? candidateVoice
-            : `${candidateVoice}:sibling-voice-for-${edgeVoice}`,
+          actualVoiceId: `${candidateVoice}:pitch${finalPitchHz}Hz:rate${ratePercent}%${isPrimary ? '' : `:sibling-voice-for-${edgeVoice}`}`,
           fallbackStatus: (isPrimary ? 'edge-fallback' : 'sibling-neural-fallback') as ServerTtsFallbackStatus,
           failureCategory: (isPrimary ? 'provider_unavailable' : 'unsupported_voice') as
             | 'none'
@@ -3335,7 +3366,8 @@ export async function getOrGenerateAudio(
   const geminiVoice = getCharacterGeminiVoiceName(character);
   const clampedSpeed = Math.max(0.75, Math.min(1.35, Number(speed) || 1.0));
   const versionTag = cacheContext?.contentVersion || 'v24';
-  const pitchTag = character.defaultPitch || '+0Hz';
+  const edgeProsody = edgeProsodyForPersona(character.id);
+  const pitchTag = `edge-p${edgeProsody.pitchHz}Hz-r${edgeProsody.rateOffset}`;
   const profileKey = cacheContext?.deliveryProfile || 'default';
   const providerTag = cacheContext?.forceProvider || 'gemini-studio-unique-v3';
 
@@ -3821,7 +3853,7 @@ app.use(
 export const listeningAudioLibrary = new ListeningAudioLibrary(
   path.join(CACHE_DIR, 'listening-library'),
   async (text, speakerId, gender, deliveryProfile) => {
-    const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, { deliveryProfile, contentVersion: 'listening-audio-v2-exam-timing' });
+    const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, { deliveryProfile, contentVersion: 'listening-audio-v3-edge-distinct' });
     return art ? { buffer: art.buffer, providerUsed: art.providerUsed, actualVoiceId: art.actualVoiceId } : null;
   },
   stitchDialogueMp3Segments,

@@ -417,7 +417,7 @@ export class AudioManagerService {
     const femalePool = [
       'speaker_05', // Clara UK RP Lecturer (en-GB-SoniaNeural)
       'speaker_02', // Libby UK Librarian/Coordinator (en-GB-LibbyNeural)
-      'speaker_16', // Emily IE Linguistics Scholar (en-IE-EmilyNeural)
+      'speaker_16', // Emily IE Linguistics Scholar (en-GB-SoniaNeural)
       'speaker_07', // Natasha AU Coordinator (en-AU-NatashaNeural)
       'speaker_12', // Clara CA Registrar (en-CA-ClaraNeural)
       'speaker_14'  // Molly NZ Representative (en-NZ-MollyNeural)
@@ -439,7 +439,7 @@ export class AudioManagerService {
       speaker_13: 'en-NZ-MitchellNeural',
       speaker_14: 'en-NZ-MollyNeural',
       speaker_15: 'en-IE-ConnorNeural',
-      speaker_16: 'en-IE-EmilyNeural',
+      speaker_16: 'en-GB-SoniaNeural',
       speaker_barnaby: 'en-GB-ThomasNeural'
     };
 

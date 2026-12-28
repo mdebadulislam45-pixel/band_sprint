@@ -318,7 +318,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Irish Female · Applied Linguistics Researcher',
     accent: 'Irish English (en-IE)',
     gender: 'female',
-    edgeVoiceName: 'en-IE-EmilyNeural',
+    edgeVoiceName: 'en-GB-SoniaNeural',
     geminiVoiceName: 'Erinome',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -375,7 +375,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Sprint Speaking Assessor · Scottish persona (Irish en-IE voice approximation)',
     accent: 'Scottish persona (approximation - Irish en-IE voice)',
     gender: 'female',
-    edgeVoiceName: 'en-IE-EmilyNeural',
+    edgeVoiceName: 'en-GB-SoniaNeural',
     geminiVoiceName: 'Laomedeia',
     defaultRate: 0.96,
     defaultPitch: 1.0

@@ -14,7 +14,7 @@
  */
 import { assignDialogueVoices, getSpeakerProfile, parseDialogueTurns } from '../utils/multiSpeakerAudio';
 
-export const LISTENING_AUDIO_VERSION = 'listening-audio-v2-exam-timing';
+export const LISTENING_AUDIO_VERSION = 'listening-audio-v3-edge-distinct';
 /** Studio mastering target applied by the server stitch (ffmpeg loudnorm). */
 export const LISTENING_LOUDNESS = { integratedLufs: -16, truePeakDb: -1.5, loudnessRange: 11 } as const;
 
