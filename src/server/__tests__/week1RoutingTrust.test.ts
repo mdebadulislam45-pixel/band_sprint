@@ -51,7 +51,7 @@ test('RequireAuth: protected routes redirect to /login?next=, public/auth/404 do
     '/learn/vocabulary?tab=review'
   );
   // resolvePath preserves a validated next and drops a tampered one.
-  assert.equal(resolvePath('/login?next=%2Fprofile%2Fhelp'), '/login?next=%2Fprofile%2Fhelp');
+  assert.equal(resolvePath('/login?next=%2Fprofile%2Fhelp'), '/login?next=%2Fsupport', 'old help route canonicalises to /support');
   assert.equal(resolvePath('/login?next=https://evil.example'), '/login');
   assert.equal(destinationTitle('/learn/vocabulary'), 'Vocabulary');
 });
@@ -172,7 +172,7 @@ test('support stays honest: no invented mailbox, sign-in preserves Help destinat
   const page = read('src/components/pages/SupportPage.tsx');
   assert.match(page, /does not have a support mailbox connected yet/);
   assert.doesNotMatch(page, /mailto:|support@|<form/);
-  assert.match(page, /href="\/login\?next=%2Fprofile%2Fhelp"/);
+  assert.match(page, /href="\/login\?next=%2Fprofile%2Fsettings"/);
 });
 
 test('PWA install copy/flow: iOS manual, desktop Safari/Firefox honest, offline limits stated', () => {

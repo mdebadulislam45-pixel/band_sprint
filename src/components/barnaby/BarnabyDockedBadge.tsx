@@ -45,6 +45,8 @@ export interface BarnabyDockedBadgeProps {
   isSleeping?: boolean;
   isCelebrating?: boolean;
   prefersReducedMotion?: boolean;
+  /** Obstacle-avoidance shift from the corner anchor (px). */
+  dockOffset?: { dx: number; dy: number };
 }
 
 export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
@@ -67,6 +69,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
   isSleeping = false,
   isCelebrating = false,
   prefersReducedMotion = false,
+  dockOffset = { dx: 0, dy: 0 },
 }) => {
   // Pure CSS corner anchor: no drag physics, no obstacle avoidance, no
   // persisted position. Legacy drag offsets are cleared on mount so a
@@ -185,6 +188,16 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
         right: 'calc(20px + env(safe-area-inset-right, 0px))',
         bottom:
           'calc(var(--barnaby-dock-bottom, 88px) + env(safe-area-inset-bottom, 0px))',
+        // Obstacle-avoidance shift; corner anchor stays the default.
+        // `translate` (not transform): the barnaby-dock-in animation
+        // fills forwards with its own transform, which would override
+        // an inline transform forever; the separate translate property
+        // composes with it.
+        translate:
+          dockOffset.dx !== 0 || dockOffset.dy !== 0
+            ? `${dockOffset.dx}px ${dockOffset.dy}px`
+            : undefined,
+        transition: prefersReducedMotion ? undefined : 'translate 300ms ease-out',
       }}
       className={`barnaby-dock-in group fixed z-30 h-16 w-16 origin-bottom-right select-none md:h-[72px] md:w-[72px] [--barnaby-dock-bottom:96px] md:[--barnaby-dock-bottom:24px] ${
         reducedMotion ? 'barnaby-anim-paused' : ''
@@ -224,10 +237,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
                 data-testid="floating-barnaby-docked-crest"
                 className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#F59E0B]/85 bg-[#134E41] dark:bg-[#0D3A30]"
               >
-                <BarnabyCrest
-                  size={34}
-                  label={sleeping ? 'Barnaby sleeping in Focus Mode' : 'Barnaby docked icon'}
-                />
+                <BarnabyCrest size={34} />
               </span>
             }
           >
@@ -246,6 +256,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
               hasPerformanceFlair={hasPerformanceFlair}
               paused={reducedMotion}
               interactive={false}
+              decorative
               showCelestialStars
               testId="floating-barnaby-docked-rig"
               className="relative h-full w-full bg-transparent"

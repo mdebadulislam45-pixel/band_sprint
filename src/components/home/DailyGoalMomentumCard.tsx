@@ -12,6 +12,9 @@ import {
   Zap
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
+import { DEFAULT_DAILY_MINUTES } from '../../utils/studentNumbers';
+import { localDateKey } from '../../services/streakService';
+const studiedMinsKey = () => `ielts_daily_studied_mins:${localDateKey()}`;
 
 interface DailyGoalMomentumCardProps {
   streakDays?: number;
@@ -31,14 +34,14 @@ interface ChecklistItem {
 
 export const DailyGoalMomentumCard: React.FC<DailyGoalMomentumCardProps> = ({
   streakDays = 0,
-  dailyGoalMinutes = 60,
+  dailyGoalMinutes = DEFAULT_DAILY_MINUTES,
   examDate,
   onNavigate,
   onShowToast
 }) => {
   const [studiedMins, setStudiedMins] = useState<number>(() => {
     if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('ielts_daily_studied_mins');
+      const stored = localStorage.getItem(studiedMinsKey());
       if (stored) return parseInt(stored, 10) || 0;
     }
     return 0;
@@ -66,7 +69,7 @@ export const DailyGoalMomentumCard: React.FC<DailyGoalMomentumCardProps> = ({
     const nextMins = Math.min(120, studiedMins + 15);
     setStudiedMins(nextMins);
     try {
-      localStorage.setItem('ielts_daily_studied_mins', nextMins.toString());
+      localStorage.setItem(studiedMinsKey(), nextMins.toString());
     } catch {}
 
     setChecklist((prev) =>

@@ -12,7 +12,8 @@ import { deriveDailyMinutes, derivePlanPercent, DUE_LABELS } from './studentNumb
 import {
   DailySprintProgressState,
   getTodayDateKey,
-  isReviewItemDueToday
+  isReviewItemDueToday,
+  DAILY_QUOTA_COUNTS
 } from './dailySprintProgressStore';
 import { UserProfile } from '../types';
 
@@ -20,7 +21,7 @@ export type SmartSprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' 
 
 export interface SmartSprintBrief {
   dateKey: string;
-  weakestSkill: DiagnosticSkill;
+  weakestSkill: DiagnosticSkill | null;
   weakestLabel: string;
   recommendedPreset: '15_5' | '25_5' | '50_10';
   recommendedPresetReason: string;
@@ -43,7 +44,9 @@ export function computeSmartSprintBrief(
   const agg = aggregateExamHistory(user?.progress?.examHistory || []);
   const dateKey = getTodayDateKey();
 
-  // Identify weakest skill across Latest Exam History -> Diagnostic -> Survey -> Default Writing
+  // Weakest ASSESSED skill only (exam history / diagnostic scores).
+  // Unassessed = null: no invented Writing default, and a survey
+  // self-report is a preference, not evidence of weakness.
   const skillPairs: Array<[DiagnosticSkill, number | null]> = [
     ['listening', agg.skills.listening.latest ?? diagnostic?.scores?.listening ?? null],
     ['reading', agg.skills.reading.latest ?? diagnostic?.scores?.reading ?? null],
@@ -51,17 +54,13 @@ export function computeSmartSprintBrief(
     ['speaking', agg.skills.speaking.latest ?? diagnostic?.scores?.speaking ?? null]
   ];
   const scored = skillPairs.filter((pair): pair is [DiagnosticSkill, number] => pair[1] !== null);
-  let weakestSkill: DiagnosticSkill =
-    diagnostic?.weakest ||
-    (user?.progress?.weakestSkill as DiagnosticSkill | undefined) ||
-    (survey?.weakestSkill as DiagnosticSkill | undefined) ||
-    'writing';
+  let weakestSkill: DiagnosticSkill | null = null;
   if (scored.length > 0) {
     scored.sort((a, b) => a[1] - b[1]);
     weakestSkill = scored[0][0];
   }
 
-  const weakestLabel = WEAK_SKILL_META[weakestSkill]?.label || 'Writing';
+  const weakestLabel = weakestSkill ? WEAK_SKILL_META[weakestSkill]?.label || weakestSkill : 'Not assessed yet';
 
   let vaultMistakeCount = 0;
   let topVaultModule: string | null = null;
@@ -121,12 +120,14 @@ export function computeSmartSprintBrief(
   let coachHeadline = recommendedTabReason;
   if (dueReviewCount > 0) {
     coachHeadline = `Start with ${DUE_LABELS.dailyReview(dueReviewCount)}${vaultMistakeCount > 0 ? ` (${vaultMistakeCount} unmastered in Mistake Vault)` : ''}, then target ${weakestLabel} (${recommendedTab}).`;
+  } else if (!weakestSkill) {
+    coachHeadline = 'Not assessed yet — take the diagnostic to find your weakest skill; meanwhile start with vocabulary.';
   } else if (sprintState.pomodoroBlocksCompleted === 0) {
     coachHeadline = `Recommended first: ${recommendedTab.charAt(0).toUpperCase() + recommendedTab.slice(1)} sprint (${recommendedPreset.replace('_', '/')}m) for ${weakestLabel}.`;
   }
 
   // Compute today's smart readiness percentage (Pomodoro + Targets + Clear SR Queue)
-  const quotaTargetCount = sprintState.quotaTier === 'standard' ? 86 : 44;
+  const quotaTargetCount = DAILY_QUOTA_COUNTS[sprintState.quotaTier].total;
   const doneCount =
     (sprintState.masteredTodayIds ?? []).length +
     sprintState.masteredIdiomIds.length +

@@ -23,7 +23,7 @@ describe('reaudit 6.1 — support contact honesty', () => {
     // No support email exists in legal/support pages, so none is invented.
     assert.doesNotMatch(page, /mailto:|support@|mdebadulislam45/);
     assert.match(page, /does not have a support mailbox connected yet/);
-    assert.match(page, /href="\/profile\/help"/);
+    assert.doesNotMatch(page, /href="\/profile\/help"/, 'one canonical /support route');
     assert.match(page, /href="\/profile\/settings"/);
     assert.match(page, /href="\/login"/);
     assert.match(page, /export their data and delete their account/);

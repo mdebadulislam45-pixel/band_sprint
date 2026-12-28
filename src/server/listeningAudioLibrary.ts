@@ -26,10 +26,12 @@ import {
   type ListeningAudioManifest, type ListeningSectionPlan,
 } from '../listeningAudio/pipeline.ts';
 import { MOCK_EXAM_SETS } from '../data/mockExams.ts';
+import { mapWithConcurrency } from './studioAudioFastPath.ts';
 
 export interface SegmentSynthResult { buffer: Buffer; providerUsed: string; actualVoiceId: string }
 export type SegmentSynthesizer = (
   text: string, speakerId: string, gender: 'male' | 'female', deliveryProfile: string,
+  opts?: { forceProvider?: 'edge-neural' },
 ) => Promise<SegmentSynthResult | null>;
 export type DialogueStitcher = (
   turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>,
@@ -156,6 +158,17 @@ export interface ListeningAudioLibraryOptions {
   ffmpegVersion?: string | null;
   /** Clock override for the budget day (tests). */
   now?: () => Date;
+  /** Segments synthesized in parallel inside one section (default 4). */
+  segmentConcurrency?: number;
+  /** Sections generating at once; on-demand Play jumps queued prewarm. */
+  sectionConcurrency?: number;
+  /**
+   * Provider hint evaluated once per section: when Gemini is known
+   * unavailable (quota backoff) the whole section is synthesized on
+   * Edge from the first segment, so it can never come out
+   * mixed-provider (which used to discard the finished section).
+   */
+  providerHint?: () => 'edge-neural' | undefined;
 }
 
 interface BudgetState { date: string; segmentsUsed: number }
@@ -163,7 +176,19 @@ interface BudgetState { date: string; segmentsUsed: number }
 export class ListeningAudioLibrary {
   private plans: ListeningSectionPlan[];
   private inflight = new Map<string, Promise<SectionAudioMeta | null>>();
-  private queue: Promise<unknown> = Promise.resolve();
+  // Bounded section parallelism with on-demand priority: the old
+  // single global queue meant a boot-prewarm section (20-32 segments)
+  // blocked a learner pressing Play on Set 16/17 behind it.
+  private activeSections = 0;
+  private sectionWaiters: Array<{ priority: 'ondemand' | 'prewarm'; resolve: () => void }> = [];
+  private readonly segmentConcurrency: number;
+  private readonly sectionConcurrency: number;
+  private readonly providerHint?: () => 'edge-neural' | undefined;
+  // Whole-section buffers in RAM (LRU, byte-capped): a cached section
+  // must start in <2s, and range requests must not re-read the whole
+  // MP3 from disk per chunk.
+  private audioMemoryCache = new Map<string, { buffer: Buffer; meta: SectionAudioMeta }>();
+  private audioMemoryBytes = 0;
   readonly cacheDir: string;
   readonly cacheDirSource: CacheDirSource;
   readonly prewarmBudget: number;
@@ -178,6 +203,9 @@ export class ListeningAudioLibrary {
     options: ListeningAudioLibraryOptions = {},
   ) {
     this.plans = plans;
+    this.segmentConcurrency = Math.max(1, Math.min(8, options.segmentConcurrency || 4));
+    this.sectionConcurrency = Math.max(1, Math.min(4, options.sectionConcurrency || 2));
+    this.providerHint = options.providerHint;
     this.log = options.log || ((m) => console.info(m));
     this.now = options.now || (() => new Date());
     const env = options.env || process.env;
@@ -259,7 +287,9 @@ export class ListeningAudioLibrary {
     prewarmBudget: ReturnType<ListeningAudioLibrary['prewarmBudgetStatus']>;
   }> {
     const ready = new Set<string>();
-    for (const plan of this.plans) if (await this.readyMeta(plan)) ready.add(plan.planHash);
+    await mapWithConcurrency(this.plans, 8, async (plan) => {
+      if (await this.readyMeta(plan)) ready.add(plan.planHash);
+    });
     return {
       ...buildListeningAudioManifest(this.plans, ready),
       ready: ready.size,
@@ -267,42 +297,138 @@ export class ListeningAudioLibrary {
       prewarmBudget: this.prewarmBudgetStatus(),
     };
   }
+  /** True while this section is being generated (preflight status). */
+  isGenerating(plan: ListeningSectionPlan): boolean {
+    return this.inflight.has(plan.planHash);
+  }
+  /** Preflight for one section: ready (cached, starts immediately),
+   *  generating, or pending — without triggering synthesis. */
+  async sectionStatus(plan: ListeningSectionPlan): Promise<{
+    ready: boolean; generating: boolean; providers: string[]; segmentCount: number;
+  }> {
+    const meta = this.audioMemoryCache.get(plan.planHash)?.meta || (await this.readyMeta(plan));
+    return {
+      ready: Boolean(meta),
+      generating: this.isGenerating(plan),
+      providers: meta?.providers || [],
+      segmentCount: plan.segments.length,
+    };
+  }
+  private rememberAudio(plan: ListeningSectionPlan, buffer: Buffer, meta: SectionAudioMeta) {
+    const prev = this.audioMemoryCache.get(plan.planHash);
+    if (prev) this.audioMemoryBytes -= prev.buffer.length;
+    this.audioMemoryCache.delete(plan.planHash);
+    this.audioMemoryCache.set(plan.planHash, { buffer, meta });
+    this.audioMemoryBytes += buffer.length;
+    // LRU eviction: ~6 sections / 96MB, whichever bites first.
+    while (this.audioMemoryCache.size > 6 || this.audioMemoryBytes > 96 * 1024 * 1024) {
+      const oldest = this.audioMemoryCache.keys().next().value as string;
+      if (oldest === plan.planHash) break;
+      this.audioMemoryBytes -= this.audioMemoryCache.get(oldest)!.buffer.length;
+      this.audioMemoryCache.delete(oldest);
+    }
+  }
+  private acquireSectionSlot(priority: 'ondemand' | 'prewarm'): Promise<void> {
+    if (this.activeSections < this.sectionConcurrency) {
+      this.activeSections += 1;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => this.sectionWaiters.push({ priority, resolve }));
+  }
+  private releaseSectionSlot() {
+    // On-demand Play always jumps queued prewarm work.
+    const idx = this.sectionWaiters.findIndex((w) => w.priority === 'ondemand');
+    const next = idx >= 0 ? this.sectionWaiters.splice(idx, 1)[0] : this.sectionWaiters.shift();
+    if (next) next.resolve(); // slot transfers, activeSections unchanged
+    else this.activeSections = Math.max(0, this.activeSections - 1);
+  }
   /** Generate (or return cached) mastered MP3 for one section. Deduped.
    *  On-demand generation is deliberately NOT prewarm-budget-capped. */
-  generate(plan: ListeningSectionPlan): Promise<SectionAudioMeta | null> {
+  generate(
+    plan: ListeningSectionPlan,
+    priority: 'ondemand' | 'prewarm' = 'ondemand',
+  ): Promise<SectionAudioMeta | null> {
     const key = plan.planHash;
     if (!this.inflight.has(key)) {
-      const run = this.queue.then(() => this.generateNow(plan));
-      this.queue = run.catch((): null => null);
+      const run = (async (): Promise<SectionAudioMeta | null> => {
+        await this.acquireSectionSlot(priority);
+        try {
+          return await this.generateNow(plan);
+        } finally {
+          this.releaseSectionSlot();
+        }
+      })();
       this.inflight.set(key, run.finally(() => this.inflight.delete(key)));
     }
     return this.inflight.get(key)!;
   }
+  private async synthesizeSection(
+    plan: ListeningSectionPlan,
+    forceEdge: boolean,
+  ): Promise<
+    | { kind: 'ok'; turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>; providers: Set<string>; voices: Set<string> }
+    | { kind: 'mixed' }
+    | { kind: 'failed' }
+  > {
+    let results: SegmentSynthResult[];
+    try {
+      // Bounded-parallel segment synthesis (order preserved): the old
+      // one-by-one loop made a 20-32 segment section take the sum of
+      // every segment's latency before the first byte could serve.
+      results = await mapWithConcurrency(plan.segments, this.segmentConcurrency, async (seg) => {
+        const result = await this.synthesize(
+          seg.text, seg.speakerId, seg.gender, seg.deliveryProfile,
+          forceEdge ? { forceProvider: 'edge-neural' as const } : undefined,
+        );
+        if (!result || result.buffer.length < 256) {
+          throw new Error('segment synthesis failed'); // partial = failure, never served
+        }
+        return result;
+      });
+    } catch {
+      return { kind: 'failed' };
+    }
+    const providers = new Set(results.map((r) => r.providerUsed));
+    const families = new Set([...providers].map((p) => (p.startsWith('gemini') ? 'gemini' : p)));
+    if (families.size > 1) return { kind: 'mixed' }; // never bake mixed-provider audio as canonical
+    return {
+      kind: 'ok',
+      turns: results.map((r, i) => ({ buffer: r.buffer, pauseAfterMs: plan.segments[i].pauseAfterMs })),
+      providers,
+      voices: new Set(results.map((r) => r.actualVoiceId)),
+    };
+  }
   private async generateNow(plan: ListeningSectionPlan): Promise<SectionAudioMeta | null> {
+    const cached = this.audioMemoryCache.get(plan.planHash);
+    if (cached) return cached.meta;
     const existing = await this.readyMeta(plan);
     if (existing) return existing;
-    const turns: Array<{ buffer: Buffer; pauseAfterMs?: number }> = [];
-    const providers = new Set<string>(); const voices = new Set<string>();
-    for (const seg of plan.segments) {
-      const result = await this.synthesize(seg.text, seg.speakerId, seg.gender, seg.deliveryProfile);
-      if (!result || result.buffer.length < 256) return null; // partial = failure, never served
-      providers.add(result.providerUsed); voices.add(result.actualVoiceId);
-      turns.push({ buffer: result.buffer, pauseAfterMs: seg.pauseAfterMs });
+    // Decide the provider family ONCE per section. When Gemini quota
+    // is in backoff the hint forces Edge for every segment up front;
+    // if Gemini dies mid-section anyway (mixed result), retry the
+    // whole section on Edge instead of discarding finished work and
+    // dropping the learner to device voice after the full wait.
+    const forceEdgeFirst = this.providerHint?.() === 'edge-neural';
+    let attempt = await this.synthesizeSection(plan, forceEdgeFirst);
+    if (attempt.kind === 'mixed' && !forceEdgeFirst) {
+      this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: mixed providers ` +
+        '(Gemini quota died mid-section); retrying whole section on Edge');
+      attempt = await this.synthesizeSection(plan, true);
     }
-    const families = new Set([...providers].map((p) => p.startsWith('gemini') ? 'gemini' : p));
-    if (families.size > 1) return null; // never bake mixed-provider audio as canonical
-    const mastered = await this.stitch(turns); // ffmpeg loudnorm I=-16 TP=-1.5 in server stitcher
+    if (attempt.kind !== 'ok') return null;
+    const mastered = await this.stitch(attempt.turns); // ffmpeg loudnorm I=-16 TP=-1.5 in server stitcher
     if (!mastered || mastered.length < 4096) return null;
     const meta: SectionAudioMeta = {
       planHash: plan.planHash,
       audioSha256: crypto.createHash('sha256').update(mastered).digest('hex'),
-      bytes: mastered.length, providers: [...providers], voices: [...voices],
+      bytes: mastered.length, providers: [...attempt.providers], voices: [...attempt.voices],
       generatedAt: new Date().toISOString(), segmentCount: plan.segments.length,
     };
     const tmp = `${this.fileFor(plan)}.tmp-${process.pid}`;
     await fs.promises.writeFile(tmp, mastered);
     await fs.promises.rename(tmp, this.fileFor(plan)); // atomic publish
     await fs.promises.writeFile(this.metaFor(plan), JSON.stringify(meta, null, 2));
+    this.rememberAudio(plan, mastered, meta);
     return meta;
   }
   /**
@@ -332,7 +458,7 @@ export class ListeningAudioLibrary {
         continue;
       }
       this.chargeBudget(plan.segments.length);
-      (await this.generate(plan)) ? ready++ : failed++;
+      (await this.generate(plan, 'prewarm')) ? ready++ : failed++;
     }
     const status = this.prewarmBudgetStatus();
     if (skipped > 0) {
@@ -346,8 +472,17 @@ export class ListeningAudioLibrary {
     };
   }
   async readAudio(plan: ListeningSectionPlan): Promise<{ buffer: Buffer; meta: SectionAudioMeta } | null> {
+    const hit = this.audioMemoryCache.get(plan.planHash);
+    if (hit) {
+      // Refresh LRU order; cached start must not touch disk at all.
+      this.audioMemoryCache.delete(plan.planHash);
+      this.audioMemoryCache.set(plan.planHash, hit);
+      return hit;
+    }
     const meta = (await this.readyMeta(plan)) || (await this.generate(plan));
     if (!meta) return null;
-    return { buffer: await fs.promises.readFile(this.fileFor(plan)), meta };
+    const buffer = await fs.promises.readFile(this.fileFor(plan));
+    this.rememberAudio(plan, buffer, meta);
+    return { buffer, meta };
   }
 }

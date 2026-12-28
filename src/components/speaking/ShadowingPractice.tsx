@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { getPreferredSpeakingRate } from '../../config/voiceConfig';
 import { RecognitionRestartGuard, TranscriptAccumulator, loadSttLanguage, recognitionResultsFromEvent } from '../../utils/micCapture';
 import { micStreamConstraints } from '../../utils/micCapture';
 import {
@@ -116,7 +117,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
 
   // Playback & Speech states
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => getPreferredSpeakingRate());
   const [selectedVoice, setSelectedVoice] = useState<
     'speaker_04' | 'speaker_05' | 'speaker_17' | 'speaker_18'
   >('speaker_04');

@@ -3,8 +3,11 @@ import {
   type AudioVoiceTelemetry,
 } from '../services/audioService';
 import {
+  clampSpeakingRate,
+  getPreferredSpeakingRate,
   selectBestDeviceFemaleVoice,
   selectBestDeviceMaleVoice,
+  setPreferredSpeakingRate,
 } from '../config/voiceConfig';
 import { inferGenderFromLabel } from '../config/voiceTruth';
 import {
@@ -339,8 +342,8 @@ export class MultiSpeakerAudioPlayer {
   private runGen = 0;
   private pauseTimer: number | null = null;
   private audioEl: HTMLAudioElement | null = null;
-  /** True 1.0x by default; slower/faster is an explicit user choice. */
-  private currentRate = 1;
+  /** Saved voice pace by default (exam callers pass explicit 1.0). */
+  private currentRate = getPreferredSpeakingRate();
   // Pause state: holds the studio element, device voice, between-turn
   // timers and in-flight turn loads until resume() — pause must actually
   // pause every transport, not just stop advancing the UI.
@@ -518,9 +521,10 @@ export class MultiSpeakerAudioPlayer {
     }
   }
 
-  public setPlaybackRate(rate: number): void {
-    const safeRate = Math.max(0.65, Math.min(1.5, rate));
+  public setPlaybackRate(rate: number, persist: boolean = true): void {
+    const safeRate = clampSpeakingRate(rate);
     this.currentRate = safeRate;
+    if (persist) { try { setPreferredSpeakingRate(safeRate); } catch {} }
     if (this.audioEl) {
       try {
         this.audioEl.playbackRate = safeRate;
@@ -641,7 +645,7 @@ export class MultiSpeakerAudioPlayer {
     onError?: (message: string) => void;
     onComplete?: () => void;
   }): void {
-    const { turns, accent = 'en-GB', baseRate = 1 } = params;
+    const { turns, accent = 'en-GB', baseRate = getPreferredSpeakingRate() } = params;
     const startIdx = Math.max(0, Math.min(params.startIndex ?? 0, turns.length - 1));
     if (turns.length === 0) {
       params.onComplete?.();
@@ -666,7 +670,7 @@ export class MultiSpeakerAudioPlayer {
     this.paused = false;
     this.unlock();
     this.cancelled = false;
-    this.currentRate = Math.max(0.65, Math.min(1.5, baseRate));
+    this.currentRate = clampSpeakingRate(baseRate);
     const myGen = this.runGen;
     const audioEl = this.ensureUnlockedAudioElement();
 

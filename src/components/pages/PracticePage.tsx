@@ -27,17 +27,13 @@ import {
 } from '../../services/streakService';
 import { deriveActivitySummary } from '../../utils/studentNumbers';
 import { getCurrentUser } from '../../utils/userStorage';
+import { PRACTICE_PAPER_DRAFTS_EVENT } from '../../utils/smartTestProgress';
 import {
-  loadPracticePaperDrafts,
-  saveLastPaperSelection,
-  PRACTICE_PAPER_DRAFTS_EVENT
-} from '../../utils/smartTestProgress';
-import {
-  loadAllListeningPracticeDrafts,
-  loadAllReadingPracticeDrafts,
-  loadAllSpeakingPracticeDrafts,
-  saveLastLabSetId
-} from '../../utils/practiceLabDrafts';
+  applySavedPracticeResume,
+  collectSavedPracticeSessions,
+  SAVED_PRACTICE_DRAFT_EVENTS,
+  type SavedPracticeSession
+} from '../../utils/savedPracticeSessions';
 
 interface PracticeItem {
   id: string;
@@ -66,94 +62,17 @@ const EXAM_AND_DRILL_ROOMS: PracticeItem[] = [
   },
 ];
 
-interface ResumeSessionItem {
-  key: string;
-  skillLabel: string;
-  title: string;
-  progressLabel: string;
-  updatedAt: number;
-  onResume: () => void;
-}
+type ResumeSessionItem = SavedPracticeSession;
 
 const LAB_CARD_ELEVATION_CLASS =
   'rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shadow-2xs transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:scale-[1.015] hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 hover:shadow-[0_18px_36px_-10px_rgba(15,76,69,0.2)] dark:hover:shadow-[0_20px_40px_-12px_rgba(0,0,0,0.6)] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100';
 
-function collectSavedPracticeSessions(onNavigate: (path: string) => void): ResumeSessionItem[] {
-  if (typeof localStorage === 'undefined') return [];
-  const items: ResumeSessionItem[] = [];
-
-  try {
-    const paperDrafts = Object.values(loadPracticePaperDrafts());
-    for (const d of paperDrafts) {
-      if (d.answeredCount <= 0) continue;
-      items.push({
-        key: `paper:${d.paperId}:${d.fullLength ? '40' : '12'}`,
-        skillLabel: d.skill === 'reading' ? 'Reading' : 'Listening',
-        title: `Vol ${d.volume} · Test ${d.testNumber} (${d.edition === 'General Training' ? 'GT' : 'Academic'})`,
-        progressLabel: `${d.answeredCount}/${d.totalQuestions} answered`,
-        updatedAt: d.updatedAt || 0,
-        onResume: () => {
-          saveLastPaperSelection({
-            volume: d.volume,
-            edition: d.edition,
-            testNumber: d.testNumber,
-            skill: d.skill,
-            fullLength: d.fullLength
-          });
-          onNavigate(d.skill === 'reading' ? '/practice/reading/practice' : '/practice/listening/practice');
-        }
-      });
-    }
-
-    for (const d of Object.values(loadAllListeningPracticeDrafts())) {
-      if (d.answeredCount <= 0) continue;
-      items.push({
-        key: `list:${d.setId}`,
-        skillLabel: 'Listening',
-        title: d.setId.replace(/[-_]/g, ' '),
-        progressLabel: `${d.answeredCount} answered`,
-        updatedAt: d.updatedAt || 0,
-        onResume: () => {
-          saveLastLabSetId('listening_practice', d.setId);
-          onNavigate('/practice/listening/practice');
-        }
-      });
-    }
-
-    for (const d of Object.values(loadAllReadingPracticeDrafts())) {
-      if (d.answeredCount <= 0) continue;
-      items.push({
-        key: `read:${d.setId}`,
-        skillLabel: 'Reading',
-        title: d.setId.replace(/[-_]/g, ' '),
-        progressLabel: `${d.answeredCount} answered`,
-        updatedAt: d.updatedAt || 0,
-        onResume: () => {
-          saveLastLabSetId('reading_practice', d.setId);
-          onNavigate('/practice/reading/practice');
-        }
-      });
-    }
-
-    for (const d of Object.values(loadAllSpeakingPracticeDrafts())) {
-      if (d.answeredCount <= 0) continue;
-      items.push({
-        key: `spk:${d.setId}`,
-        skillLabel: 'Speaking',
-        title: d.volumePromptVol ? `Vol ${d.volumePromptVol} Cue Card` : d.setId.replace(/^spk-/, '').replace(/-/g, ' '),
-        progressLabel: `${d.answeredCount} Qs saved`,
-        updatedAt: d.updatedAt || 0,
-        onResume: () => {
-          saveLastLabSetId('speaking_practice', d.setId);
-          onNavigate('/practice/speaking/practice');
-        }
-      });
-    }
-  } catch {
-    return [];
-  }
-
-  return items.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
+/**
+ * Same collector the dashboard uses (savedPracticeSessions): Practice
+ * and dashboard resume strips can never disagree about saved drafts.
+ */
+function collectSavedPracticeSessionsForPractice(): ResumeSessionItem[] {
+  return collectSavedPracticeSessions(undefined, getCurrentUser()?.id).slice(0, 3);
 }
 
 export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowToast }) => {
@@ -162,7 +81,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
   const [isQuickDrillOpen, setIsQuickDrillOpen] = useState(false);
   const [streakState, setStreakState] = useState<StreakState>(() => getStreakState());
   const [resumeSessions, setResumeSessions] = useState<ResumeSessionItem[]>(() =>
-    collectSavedPracticeSessions(onNavigate)
+    collectSavedPracticeSessionsForPractice()
   );
   const examDateSnapshot = useExamDate();
 
@@ -172,13 +91,14 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
     const syncMomentum = () => {
       setSetup(loadExamSetup());
       setStreakState(getStreakState());
-      setResumeSessions(collectSavedPracticeSessions(onNavigate));
+      setResumeSessions(collectSavedPracticeSessionsForPractice());
     };
     const unsubDate = subscribeToExamDate(syncMomentum);
     if (typeof window !== 'undefined') {
       window.addEventListener('bandsprint_streak_updated', syncMomentum);
       window.addEventListener(PRACTICE_PAPER_DRAFTS_EVENT, syncMomentum);
       window.addEventListener('bandsprint_cloud_sync_updated', syncMomentum);
+      for (const evt of SAVED_PRACTICE_DRAFT_EVENTS) window.addEventListener(evt, syncMomentum);
     }
     return () => {
       unsubDate();
@@ -186,6 +106,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
         window.removeEventListener('bandsprint_streak_updated', syncMomentum);
         window.removeEventListener(PRACTICE_PAPER_DRAFTS_EVENT, syncMomentum);
         window.removeEventListener('bandsprint_cloud_sync_updated', syncMomentum);
+        for (const evt of SAVED_PRACTICE_DRAFT_EVENTS) window.removeEventListener(evt, syncMomentum);
       }
     };
   }, [onNavigate]);
@@ -412,7 +333,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
                 type="button"
                 onClick={() => {
                   audioManager.playUiClick('check');
-                  item.onResume();
+                  onNavigate(applySavedPracticeResume(item));
                 }}
                 className={`p-4 text-left flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] ${LAB_CARD_ELEVATION_CLASS}`}
               >

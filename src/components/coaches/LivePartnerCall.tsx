@@ -32,11 +32,16 @@ export const LivePartnerCall: React.FC<{
   const [timeline, setTimeline] = useState<TimelineItem[]>([]);
   const correctionIdRef = useRef(0);
   const appendTurn = (turns: LiveTurn[]) => {
-    const last = turns[turns.length - 1];
-    if (!last) return;
-    // Update by id wherever the turn sits: a late delta after a
-    // correction card used to append a duplicate full-text bubble.
-    setTimeline((prev) => mergeTurnIntoTimeline(prev, last) as TimelineItem[]);
+    if (turns.length === 0) return;
+    // Update by id wherever each turn sits: a late/resent chunk can
+    // update an earlier turn (not just the last), and merging only
+    // the last left the duplicate bubble on screen.
+    setTimeline((prev) =>
+      turns.reduce(
+        (timeline, turn) => mergeTurnIntoTimeline(timeline, turn) as TimelineItem[],
+        prev
+      )
+    );
   };
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<PartnerTurnPhase>('partner-asking');
@@ -351,8 +356,10 @@ export const LivePartnerCall: React.FC<{
         </div>
       )}
 
+      {/* Sticky only on tall viewports — at short heights the stuck
+          ask bar covered the call controls/transcript above it. */}
       {live && (
-        <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-10 flex gap-2 bg-[#F7FAF9] py-2 dark:bg-[#0B1514] sm:bottom-0">
+        <div className="z-10 flex gap-2 bg-[#F7FAF9] py-2 dark:bg-[#0B1514] [@media(min-height:700px)]:sticky [@media(min-height:700px)]:bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] sm:[@media(min-height:700px)]:bottom-0">
           <input value={askText} onChange={(e) => setAskText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') ask(); }}
             placeholder={`Ask ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} anything — or just say it`}

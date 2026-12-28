@@ -27,7 +27,7 @@ test('captions: file caption lines include intro, reading pause and outro', () =
   assert.equal(lines[lines.length - 1].weightSec, 30);
   // During the 20s reading pause the caption is the pause, not dialogue.
   const total = plan.estimatedSeconds;
-  const introSec = lines[0].text.length / 14.5;
+  const introSec = lines[0].text.trim().split(/\s+/).length / 2.2;
   const duringPause = captionIndexAtProgress(lines, introSec + 10, total);
   assert.match(lines[duringPause].text, /Reading time/);
   // Dialogue caption only once dialogue actually starts.

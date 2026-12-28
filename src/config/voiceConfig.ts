@@ -333,7 +333,25 @@ export interface VoicePreference {
   accent: OfficialIELTSAccent;
   studioSpeakerId: string;
   regionalAccent: BritishRegionalAccent;
+  /** User voice pace (0.75-1.5). One setting, applied by every
+   * playback surface via audioService/multiSpeakerAudio. Exam
+   * mocks force 1.0 transiently without overwriting this. */
+  speakingRate: number;
   updatedAt: number;
+}
+export const SPEAKING_RATE_MIN = 0.75;
+export const SPEAKING_RATE_MAX = 1.5;
+export function clampSpeakingRate(rate: unknown): number {
+  const n = typeof rate === 'number' ? rate : Number(rate);
+  return Number.isFinite(n) && n > 0 ? Math.max(SPEAKING_RATE_MIN, Math.min(SPEAKING_RATE_MAX, n)) : 1.0;
+}
+export function getPreferredSpeakingRate(): number {
+  return clampSpeakingRate(getVoicePreference().speakingRate);
+}
+export function setPreferredSpeakingRate(rate: number): number {
+  const clean = clampSpeakingRate(rate);
+  updateVoicePreference({ speakingRate: clean });
+  return clean;
 }
 
 const VOICE_PREFERENCE_ACCENTS: OfficialIELTSAccent[] = [
@@ -397,6 +415,7 @@ export function getVoicePreference(): VoicePreference {
     accent: 'British',
     studioSpeakerId: 'speaker_04',
     regionalAccent: 'london_rp',
+    speakingRate: 1.0,
     updatedAt: 0
   };
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
@@ -429,6 +448,7 @@ export function getVoicePreference(): VoicePreference {
         accent,
         studioSpeakerId,
         regionalAccent,
+        speakingRate: clampSpeakingRate(parsed.speakingRate),
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0
       };
     }
@@ -478,6 +498,7 @@ export function getVoicePreference(): VoicePreference {
       accent,
       studioSpeakerId,
       regionalAccent,
+      speakingRate: 1.0,
       updatedAt: Date.now()
     });
   } catch {
@@ -494,6 +515,7 @@ export function updateVoicePreference(partial: Partial<Omit<VoicePreference, 've
     version: 1,
     updatedAt: Date.now()
   };
+  next.speakingRate = clampSpeakingRate(next.speakingRate);
   const persona = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === next.studioSpeakerId);
   if (!persona || persona.gender !== next.gender || persona.accent !== next.accent) {
     next.studioSpeakerId = resolveSpeakerForAccentAndGender(next.accent, next.gender);

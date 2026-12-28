@@ -16,7 +16,7 @@ import { UserProfile, ExamHistoryRecord } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { describeExamHistoryDisplay } from '../../utils/userStorage';
 import { StreakCounterBadge } from '../common/StreakCounterBadge';
-import { getStreakState } from '../../services/streakService';
+import { getStreakState, localDateKey } from '../../services/streakService';
 
 interface PracticeHeatmapProps {
   user?: UserProfile | null;
@@ -230,8 +230,9 @@ export const PracticeHeatmap: React.FC<PracticeHeatmapProps> = ({
     setCustomLogs(updated);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      const currentStored = parseInt(localStorage.getItem('ielts_daily_studied_mins') || '0', 10);
-      localStorage.setItem('ielts_daily_studied_mins', String(currentStored + 15));
+      const dayKey = `ielts_daily_studied_mins:${localDateKey()}`;
+      const currentStored = parseInt(localStorage.getItem(dayKey) || '0', 10);
+      localStorage.setItem(dayKey, String(currentStored + 15));
     } catch {}
 
     if (onShowToast) {

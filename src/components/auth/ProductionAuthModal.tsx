@@ -153,7 +153,18 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
           }
         : null)
     );
-    if (freshSurvey) {
+    const effectivePlan =
+      plannerState ||
+      hydratePlannerState(window.location.search) ||
+      (freshSurvey && typeof freshSurvey.currentBand === 'number'
+        ? { track: freshSurvey.examTrack, currentBand: freshSurvey.currentBand, targetBand: freshSurvey.targetBand, dailyMinutes: freshSurvey.dailyMinutes }
+        : null);
+    if (effectivePlan) {
+      // Planner choices must not reset on login: track/target shown
+      // and applied come from the plan, not Academic/7.5 defaults.
+      setSelectedTargetBand(effectivePlan.targetBand);
+      setSelectedTrack(effectivePlan.track);
+    } else if (freshSurvey) {
       setSelectedTargetBand(freshSurvey.targetBand);
       setSelectedTrack(freshSurvey.examTrack);
     }
@@ -185,9 +196,13 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
     const latestSurvey = loadOnboardingSurvey();
     const baseProgress = user.progress || createDefaultProgress(selectedTargetBand, user.name);
     const shouldApplySurvey = Boolean(latestSurvey && (authMode === 'register' || !baseProgress.weakestSkill));
-    const effectiveTrack = latestSurvey?.examTrack || selectedTrack || baseProgress.intendedFormat || 'Academic';
-    const effectiveTarget =
-      shouldApplySurvey && latestSurvey
+    // Landing planner is the student's latest explicit choice: it wins
+    // on sign-in too (previously sign-in ignored it and reset GT/45m
+    // plans to Academic/profile defaults).
+    const effectiveTrack = planState?.track || latestSurvey?.examTrack || selectedTrack || baseProgress.intendedFormat || 'Academic';
+    const effectiveTarget = planState
+      ? planState.targetBand
+      : shouldApplySurvey && latestSurvey
         ? latestSurvey.targetBand
         : authMode === 'register'
         ? selectedTargetBand
@@ -211,8 +226,9 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
           shouldApplySurvey && latestSurvey
             ? latestSurvey.weakestSkill
             : baseProgress.weakestSkill,
-        dailyMinutes:
-          shouldApplySurvey && latestSurvey
+        dailyMinutes: planState
+          ? planState.dailyMinutes
+          : shouldApplySurvey && latestSurvey
             ? latestSurvey.dailyMinutes
             : baseProgress.dailyMinutes,
         studyGoal:
@@ -223,8 +239,9 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
           shouldApplySurvey && latestSurvey
             ? latestSurvey.coachingPainPoint
             : baseProgress.coachingPainPoint,
-        currentBandEstimate:
-          shouldApplySurvey && latestSurvey && typeof latestSurvey.currentBand === 'number'
+        currentBandEstimate: planState
+          ? planState.currentBand
+          : shouldApplySurvey && latestSurvey && typeof latestSurvey.currentBand === 'number'
             ? latestSurvey.currentBand
             : baseProgress.currentBandEstimate ?? null
       }
@@ -991,7 +1008,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
 
                 {/* Heading */}
                 <div className="space-y-1.5">
-                  <h1
+                  <h2
                     id="auth-page-title"
                     className="font-display text-2xl sm:text-[26px] font-bold text-[#0E1F1E] tracking-tight"
                   >
@@ -1002,7 +1019,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                         ? 'Save your personalized plan'
                         : 'Create your free account'
                       : 'Link Bangladesh Mobile (+880)'}
-                  </h1>
+                  </h2>
                   <p className="text-xs sm:text-sm text-[#566664] leading-relaxed">
                     {step === 1
                       ? authMode === 'signin'

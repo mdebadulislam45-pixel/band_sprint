@@ -1,3 +1,4 @@
+import { cefrLabelFromBand } from '../../utils/cefr';
 import React, { useRef } from 'react';
 import {
   X,
@@ -77,13 +78,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
     year: 'numeric'
   });
 
-  const getCefrLevel = (band: number | null): string => {
-    if (band === null || band < 0.5) return 'Not assessed';
-    if (band >= 8.5) return 'C2 Mastery';
-    if (band >= 7.0) return 'C1 Operational';
-    if (band >= 5.5) return 'B2 Vantage';
-    return 'B1 Threshold';
-  };
+  const getCefrLevel = (band: number | null): string => cefrLabelFromBand(band);
 
   const handlePrint = () => {
     soundManager.playSuccess();

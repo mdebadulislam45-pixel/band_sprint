@@ -123,7 +123,6 @@ export const KNOWN_SPA_PATHS: string[] = [
   '/profile/details',
   '/profile/settings',
   '/profile/subscription',
-  '/profile/help',
   '/privacy',
   '/terms',
   '/support',
@@ -138,6 +137,7 @@ const KNOWN_SPA_PATH_SET = new Set(KNOWN_SPA_PATHS);
 /** Short aliases the router resolves; canonicalised before lookup. */
 const SPA_PATH_ALIASES: Record<string, string> = {
   '/help': '/support',
+  '/profile/help': '/support',
   '/vocabulary': '/learn/vocabulary',
   '/vocab': '/learn/vocabulary',
   '/learn/vocab': '/learn/vocabulary',

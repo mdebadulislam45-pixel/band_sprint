@@ -22,6 +22,7 @@ import {
   type ScorePredictorResult
 } from './scorePredictor';
 
+export const DEFAULT_DAILY_MINUTES = 30;
 export const SKILL_KEYS: DiagnosticSkill[] = ['listening', 'reading', 'writing', 'speaking'];
 
 function safeCount(value: unknown): number {
@@ -326,7 +327,7 @@ export function deriveDailyMinutes(params: {
   ]) {
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) return Math.round(v);
   }
-  return 30;
+  return DEFAULT_DAILY_MINUTES;
 }
 
 /** Seeded/demo mistakes are samples: never counted as the learner's own. */
@@ -392,4 +393,44 @@ export function resolveTargetBand(params: {
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) return { band: v, isDefault: false, sourceLabel: label };
   }
   return { band: 7.5, isDefault: true, sourceLabel: 'default — set yours in Profile' };
+}
+
+export type ExamTrack = 'Academic' | 'General Training';
+
+/**
+ * THE track precedence: explicit selection (drawer/header) -> profile ->
+ * diagnostic -> survey/planner -> saved exam setup -> Academic default.
+ * Before this, App hardcoded 'Academic' and Home let that stale default
+ * outrank a GT profile, so GT students saw Academic content/dashboard.
+ */
+export function deriveExamTrack(params: {
+  selected?: string | null;
+  profileFormat?: string | null;
+  diagnosticFormat?: string | null;
+  surveyTrack?: string | null;
+  setupMode?: string | null;
+}): ExamTrack {
+  for (const v of [params.selected, params.profileFormat, params.diagnosticFormat, params.surveyTrack, params.setupMode]) {
+    if (v === 'Academic' || v === 'General Training') return v;
+  }
+  return 'Academic';
+}
+
+/**
+ * Weakest ASSESSED skill only. Null when nothing is assessed — callers
+ * must show "Not assessed yet" / diagnostic CTA, never invent Writing/
+ * Speaking/Reading as a default weakest. A self-reported survey focus
+ * is a preference, not evidence, and is deliberately not accepted here.
+ */
+export function deriveWeakestSkill(
+  skillBands: Partial<Record<DiagnosticSkill, number | null | undefined>>
+): { skill: DiagnosticSkill; band: number } | null {
+  let best: { skill: DiagnosticSkill; band: number } | null = null;
+  for (const skill of SKILL_KEYS) {
+    const band = skillBands[skill];
+    if (typeof band === 'number' && Number.isFinite(band) && band > 0) {
+      if (!best || band < best.band) best = { skill, band };
+    }
+  }
+  return best;
 }

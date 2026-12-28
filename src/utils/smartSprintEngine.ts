@@ -35,6 +35,7 @@ import {
 import { IELTS_GRAMMAR_DATA } from '../data/grammarData';
 import { getMistakes } from './vaultStorage';
 import {
+  DAILY_QUOTA_COUNTS,
   DailySprintProgressState,
   getTodayDateKey,
   isReviewItemDueToday
@@ -70,6 +71,21 @@ let cachedFullPhrasePool: DailySprintPhraseItem[] | null = null;
 let cachedFullSpellingPool: DailySprintSpellingItem[] | null = null;
 let cachedFullGrammarPool: DailySprintGrammarRule[] | null = null;
 
+/** Bangla gloss quality gate: a gloss must actually be Bangla, not an
+ * English placeholder/transliteration-only stub. Items failing this
+ * never enter a daily pool (previously any non-empty string passed,
+ * so "meaning" could be English text labelled as বাংলা অর্থ). */
+export function isUsableBanglaGloss(gloss: unknown): gloss is string {
+  if (typeof gloss !== 'string') return false;
+  const g = gloss.trim();
+  if (g.length < 2) return false;
+  if (!/[\u0980-\u09FF]/.test(g)) return false;
+  if (/^(meaning|translation|bangla|n\/a|tbd|unknown)$/i.test(g)) return false;
+  // Mostly-English gloss with a token Bangla word is not a gloss.
+  const banglaChars = (g.match(/[\u0980-\u09FF]/g) || []).length;
+  const latinChars = (g.match(/[A-Za-z]/g) || []).length;
+  return banglaChars >= latinChars;
+}
 function mapPos(raw?: string): DailySprintVocabItem['pos'] {
   const lower = (raw || '').toLowerCase();
   if (lower.includes('verb') && !lower.includes('adverb')) return 'Verb';
@@ -78,11 +94,14 @@ function mapPos(raw?: string): DailySprintVocabItem['pos'] {
   return 'Noun';
 }
 
+// CEFR tier -> band tier, consistent with utils/cefr thresholds
+// (C1 starts at Band 7.0, B2 at 5.5). B2 was labelled Band 8.0 and
+// unknown/B1 invented Band 7.5 — both overstated the item level.
 function mapBandLevel(cefr?: string): DailySprintVocabItem['bandLevel'] {
-  if (cefr === 'C2') return 'Band 9.0';
-  if (cefr === 'C1') return 'Band 8.5';
-  if (cefr === 'B2') return 'Band 8.0';
-  return 'Band 7.5';
+  if (cefr === 'C2') return 'Band 8.5';
+  if (cefr === 'C1') return 'Band 7.5';
+  if (cefr === 'B2') return 'Band 6.5';
+  return 'Band 5.5';
 }
 
 export function getFullVocabPool(): DailySprintVocabItem[] {
@@ -99,7 +118,7 @@ export function getFullVocabPool(): DailySprintVocabItem[] {
       cleanWord.includes('(Application') ||
       cleanWord.includes(' ') ||
       seenWords.has(cleanWord.toLowerCase()) ||
-      !card.banglaMeaning
+      !isUsableBanglaGloss(card.banglaMeaning)
     ) {
       continue;
     }
@@ -131,14 +150,14 @@ export function getFullVocabPool(): DailySprintVocabItem[] {
   // exhausted in ~6 days and content visibly repeated.
   for (const entry of EXPANSION_VOCAB_WORDS) {
     const cleanWord = entry.word.trim();
-    if (!cleanWord || seenWords.has(cleanWord.toLowerCase()) || !entry.meaning_bn) continue;
+    if (!cleanWord || seenWords.has(cleanWord.toLowerCase()) || !isUsableBanglaGloss(entry.meaning_bn)) continue;
     seenWords.add(cleanWord.toLowerCase());
     extras.push({
       id: `lx_${entry.id}`,
       word: cleanWord,
       phonetic: entry.pronunciation_bn ? `[${entry.pronunciation_bn}]` : '',
       pos: mapPos(entry.part_of_speech),
-      bandLevel: entry.level === 'C2' ? 'Band 9.0' : entry.level === 'C1' ? 'Band 8.5' : entry.level === 'B2' ? 'Band 8.0' : 'Band 7.5',
+      bandLevel: mapBandLevel(entry.level),
       banglaMeaning: entry.meaning_bn,
       englishDefinition: entry.definition,
       synonyms: entry.synonyms.length > 0 ? entry.synonyms.slice(0, 4) : [entry.topic],
@@ -163,7 +182,7 @@ export function getFullIdiomPool(): DailySprintIdiomItem[] {
       entry.type === 'Idiom' || entry.type === 'Phrasal idiom' || entry.type === 'Verb/Idiom';
     if (!isIdiomLike) continue;
     const label = entry.phrase.trim();
-    if (!label || seen.has(label.toLowerCase()) || !entry.banglaMeaning) continue;
+    if (!label || seen.has(label.toLowerCase()) || !isUsableBanglaGloss(entry.banglaMeaning)) continue;
     seen.add(label.toLowerCase());
     extras.push({
       id: `ci_i_${entry.id}`,
@@ -182,7 +201,7 @@ export function getFullIdiomPool(): DailySprintIdiomItem[] {
 
   for (const entry of EXPANSION_IDIOMS) {
     const label = entry.word.trim();
-    if (!label || seen.has(label.toLowerCase()) || !entry.meaning_bn) continue;
+    if (!label || seen.has(label.toLowerCase()) || !isUsableBanglaGloss(entry.meaning_bn)) continue;
     seen.add(label.toLowerCase());
     extras.push({
       id: `lx_${entry.id}`,
@@ -209,7 +228,7 @@ export function getFullPhrasePool(): DailySprintPhraseItem[] {
       entry.type === 'Phrase' || entry.type === 'Collocation' || entry.type === 'Adjective/Phrase';
     if (!isPhraseLike) continue;
     const label = entry.phrase.trim();
-    if (!label || seen.has(label.toLowerCase()) || !entry.banglaMeaning) continue;
+    if (!label || seen.has(label.toLowerCase()) || !isUsableBanglaGloss(entry.banglaMeaning)) continue;
     seen.add(label.toLowerCase());
     extras.push({
       id: `ci_p_${entry.id}`,
@@ -225,7 +244,7 @@ export function getFullPhrasePool(): DailySprintPhraseItem[] {
 
   for (const entry of [...EXPANSION_PHRASES, ...EXPANSION_PHRASAL_VERBS]) {
     const label = entry.word.trim();
-    if (!label || seen.has(label.toLowerCase()) || !entry.meaning_bn) continue;
+    if (!label || seen.has(label.toLowerCase()) || !isUsableBanglaGloss(entry.meaning_bn)) continue;
     seen.add(label.toLowerCase());
     extras.push({
       id: `lx_${entry.id}`,
@@ -239,7 +258,7 @@ export function getFullPhrasePool(): DailySprintPhraseItem[] {
   }
   for (const entry of EXPANSION_COLLOCATIONS) {
     const label = entry.phrase.trim();
-    if (!label || seen.has(normalizeLexicalTerm(label)) || !entry.meaning_bn) continue;
+    if (!label || seen.has(normalizeLexicalTerm(label)) || !isUsableBanglaGloss(entry.meaning_bn)) continue;
     seen.add(label.toLowerCase());
     extras.push({
       id: `lx_${entry.id}`,
@@ -294,7 +313,7 @@ export function getFullSpellingPool(): DailySprintSpellingItem[] {
 
   for (const item of IELTS_SPELLING_TRAPS) {
     const w = item.word.trim();
-    if (!w || seen.has(w.toLowerCase()) || !item.meaning_bn) continue;
+    if (!w || seen.has(w.toLowerCase()) || !isUsableBanglaGloss(item.meaning_bn)) continue;
     seen.add(w.toLowerCase());
     const sectionContext: DailySprintSpellingItem['sectionContext'] =
       item.sectionTag ||
@@ -375,11 +394,12 @@ export function getRotatedDailySprintPools(
     userId?: string | null;
   }
 ): DailySprintRotatedPools {
-  const vocabCount = quotaTier === 'standard' ? 20 : 10;
-  const idiomCount = quotaTier === 'standard' ? 10 : 5;
-  const phraseCount = quotaTier === 'standard' ? 10 : 5;
-  const spellingCount = quotaTier === 'standard' ? 40 : 20;
-  const grammarCount = quotaTier === 'standard' ? 6 : 4;
+  const quota = DAILY_QUOTA_COUNTS[quotaTier];
+  const vocabCount = quota.vocabulary;
+  const idiomCount = quota.idioms;
+  const phraseCount = quota.phrases;
+  const spellingCount = quota.spelling;
+  const grammarCount = quota.grammar;
 
   const userId = adaptiveOptions?.userId ?? null;
   const dayOffset = Math.max(0, Math.trunc(manualCycleOffset));

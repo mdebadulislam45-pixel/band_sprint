@@ -137,7 +137,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       subItems: [
         { label: 'Candidate Details', path: '/profile/details' },
         { label: 'App Settings', path: '/profile/settings' },
-        { label: 'Help & Support', path: '/profile/help' }
+        { label: 'Help & Support', path: '/support' }
       ]
     }
   ];
@@ -149,7 +149,12 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       role="navigation"
       aria-label="Sidebar Navigation"
       data-testid="desktop-sidebar"
-      className="hidden md:flex flex-col w-64 lg:w-72 fixed inset-y-0 left-0 h-dvh bg-[#EEF3F1] dark:bg-[#11201E] border-r border-[#D3DDDA] dark:border-[#1F8A70]/35 z-30 transition-colors select-none overflow-hidden"
+      // Short viewports (e.g. 901x500): header + 5 pinned destinations
+      // + footer exceed the height, and the pinned nav used to overflow
+      // its flex-1 wrapper straight over the footer (Install covered
+      // Profile). Below 640px height the whole sidebar scrolls instead
+      // of overlapping; taller screens keep the pinned layout.
+      className="hidden md:flex flex-col w-64 lg:w-72 fixed inset-y-0 left-0 h-dvh bg-[#EEF3F1] dark:bg-[#11201E] border-r border-[#D3DDDA] dark:border-[#1F8A70]/35 z-30 transition-colors select-none overflow-hidden [@media(max-height:640px)]:overflow-y-auto [@media(max-height:640px)]:overscroll-contain"
     >
       {/* 1. Pinned Top Brand Header (never scrolls away) */}
       <div className="px-5 pt-5 pb-3 shrink-0 border-b border-[#D3DDDA]/60 dark:border-[#1F8A70]/25">
@@ -176,7 +181,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
       {/* 2. Five destinations pinned always-visible; sub-items scroll below.
           Expanding a hub can never push a destination out of view (Phase B1). */}
-      <div className="flex-1 flex flex-col min-h-0">
+      <div className="flex-1 flex flex-col min-h-0 [@media(max-height:640px)]:flex-none">
         <LayoutGroup id="desktop-sidebar-nav">
           <motion.nav
             layout
@@ -286,7 +291,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
           {/* Active hub sub-items: own scroll region below the pinned
               destinations, so they never hide a top-level destination. */}
-          <div className="flex-1 overflow-y-auto overscroll-contain sidebar-scroll px-5 py-4 space-y-4 min-h-0">
+          <div className="flex-1 overflow-y-auto overscroll-contain sidebar-scroll px-5 py-4 space-y-4 min-h-0 [@media(max-height:640px)]:flex-none [@media(max-height:640px)]:overflow-visible">
             <AnimatePresence initial={false} mode="wait">
               {activeDestination?.subItems && activeDestination.subItems.length > 0 && (
                 <motion.div
@@ -395,7 +400,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             type="button"
             onClick={() => {
               audioManager.playUiClick('soft');
-              onNavigate('/profile/help');
+              onNavigate('/support');
             }}
             className="hover:text-[#0F4C45] dark:hover:text-[#1F8A70] transition cursor-pointer min-h-[44px] px-1 flex items-center"
           >

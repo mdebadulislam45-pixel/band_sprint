@@ -7,6 +7,21 @@ import { getUserScopedKey } from './userStorage';
 
 export type SprintQuotaTier = 'standard' | 'light';
 
+/** THE daily counts. Pools, progress totals and every label derive
+ * from here — previously totals (86/44) and labels (20/10/10/40,
+ * "30-50 range") were hard-coded separately and disagreed (grammar
+ * omitted from labels, spelling shown as a range). */
+export const DAILY_QUOTA_COUNTS: Record<SprintQuotaTier, {
+  vocabulary: number; idioms: number; phrases: number; spelling: number; grammar: number; total: number;
+}> = {
+  standard: { vocabulary: 20, idioms: 10, phrases: 10, spelling: 40, grammar: 6, total: 86 },
+  light: { vocabulary: 10, idioms: 5, phrases: 5, spelling: 20, grammar: 4, total: 44 }
+};
+export function dailyQuotaLabel(tier: SprintQuotaTier): string {
+  const c = DAILY_QUOTA_COUNTS[tier];
+  return `${c.vocabulary}/${c.idioms}/${c.phrases}/${c.spelling}/${c.grammar}`;
+}
+
 /** Permanent mastered-vocab union cap — one value for load, rollover and merge.
  *  The old 50/500/50 split silently dropped mastered ids on reload/merge. */
 export const MAX_DAILY_MASTERED_VOCAB_IDS = 1000;

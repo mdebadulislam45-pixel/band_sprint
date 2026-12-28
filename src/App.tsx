@@ -3,7 +3,10 @@ import { MotionConfig, motion, AnimatePresence } from 'framer-motion';
 import { UserProfile } from './types';
 import { getCurrentUser, saveUser, hasGuestData, claimGuestData, discardGuestData } from './utils/userStorage';
 import { getMistakes } from './utils/vaultStorage';
-import { deriveVaultCounts } from './utils/studentNumbers';
+import { deriveExamTrack, deriveVaultCounts, type ExamTrack } from './utils/studentNumbers';
+import { loadOnboardingSurvey } from './services/onboardingSurveyStore';
+import { loadDiagnosticResult } from './services/diagnosticResultStore';
+import { loadExamSetup, saveExamSetup } from './services/examSetupService';
 import {
   validateCurrentServerSession,
   logoutCandidate
@@ -17,6 +20,7 @@ import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageLoader, ModalLoadingFallback } from './components/common/LoadingStates';
 import { OfflineStatusIndicator } from './components/common/OfflineStatusIndicator';
+import { DeferredToastQueue, toastGateDecision } from './utils/examToastGate';
 
 // Top-Level Navigation & Layout
 import { AppHeader } from './components/navigation/AppHeader';
@@ -201,15 +205,60 @@ function AppContent() {
       return 0;
     }
   });
-  const [examMode, setExamMode] = useState<'Academic' | 'General Training'>('Academic');
+  const [examMode, setExamModeState] = useState<ExamTrack>(() => {
+    try {
+      return deriveExamTrack({
+        selected: typeof window !== 'undefined' ? localStorage.getItem('ielts_exam_mode') : null,
+        profileFormat: getCurrentUser()?.progress?.intendedFormat,
+        diagnosticFormat: loadDiagnosticResult()?.examType,
+        surveyTrack: loadOnboardingSurvey()?.examTrack,
+        setupMode: loadExamSetup()?.examMode
+      });
+    } catch { return 'Academic'; }
+  });
+  // One writer: selection persists to every store other surfaces read
+  // (header/drawer key, exam setup -> profile), so content, dashboard
+  // and mock setup can never disagree about the track.
+  const setExamMode = useCallback((mode: ExamTrack) => {
+    setExamModeState(mode);
+    try {
+      localStorage.setItem('ielts_exam_mode', mode);
+      window.dispatchEvent(new CustomEvent('ielts_exam_mode_changed', { detail: mode }));
+      saveExamSetup({ ...loadExamSetup(), examMode: mode });
+    } catch {}
+  }, []);
+  // Login/profile load after mount: adopt the account's track.
+  useEffect(() => {
+    const fmt = user?.progress?.intendedFormat;
+    if (fmt === 'Academic' || fmt === 'General Training') {
+      setExamModeState((prev) => (prev === fmt ? prev : fmt));
+    }
+  }, [user?.id, user?.progress?.intendedFormat]);
   const [isDashboardLoading, setIsDashboardLoading] = useState<boolean>(true);
 
   // Toast Notification State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastAction, setToastAction] = useState<'reauth' | null>(null);
+  // CD exam toast gate (see utils/examToastGate): no toast renders in a
+  // strict timed room. Informational toasts raised mid-exam are
+  // suppressed; the actionable reauth toast is deferred until the
+  // candidate leaves the room. examActiveRef mirrors hideExamChrome
+  // (computed below) so showToast can decide synchronously.
+  const examActiveRef = React.useRef<boolean>(
+    isCdExamPath(currentPath) ||
+      (typeof window !== 'undefined' &&
+        Boolean((window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__))
+  );
+  const deferredToastRef = React.useRef(new DeferredToastQueue());
 
   const showToast = useCallback((msg: string, action?: 'reauth') => {
     setTimeout(() => {
+      const decision = toastGateDecision(examActiveRef.current, action ?? null);
+      if (decision === 'suppress') return;
+      if (decision === 'defer') {
+        deferredToastRef.current.enqueue({ message: msg, action: action ?? null });
+        return;
+      }
       setToastAction(action ?? null);
       setToastMessage(msg);
     }, 0);
@@ -257,6 +306,13 @@ function AppContent() {
 
   // Modal States
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // The nav drawer must never survive a navigation, whichever surface
+  // triggered it (drawer item, bottom nav, back button, deep link,
+  // Barnaby/search handoff). Drawer items also call onClose, but the
+  // route change itself is the guarantee.
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [currentPath]);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [isBandModalOpen, setIsBandModalOpen] = useState(false);
@@ -304,6 +360,29 @@ function AppContent() {
   // and answer inputs. Header chrome is unaffected.
   const hideFloatingBarnaby =
     hideExamChrome || isListeningPath(currentPath) || isPartnerCallPath(currentPath);
+
+  // Keep the toast gate in sync with the exam chrome gate. A toast
+  // already visible when the room opens is taken down immediately
+  // (reauth is deferred, informational is dropped); the deferred
+  // reauth toast surfaces once the exam ends.
+  useEffect(() => {
+    examActiveRef.current = hideExamChrome;
+    if (hideExamChrome && toastMessage) {
+      if (toastAction === 'reauth') {
+        deferredToastRef.current.enqueue({ message: toastMessage, action: toastAction });
+      }
+      setToastMessage(null);
+      setToastAction(null);
+    }
+  }, [hideExamChrome, toastMessage, toastAction]);
+  useEffect(() => {
+    if (hideExamChrome) return;
+    const deferred = deferredToastRef.current.take();
+    if (deferred) {
+      setToastAction(deferred.action);
+      setToastMessage(deferred.message);
+    }
+  }, [hideExamChrome]);
 
   // Barnaby's rig chunk carries ~380KB of pose art. Mounting it on first
   // paint made every page pay that download before content settled.
@@ -521,8 +600,9 @@ function AppContent() {
   }, []);
 
   // VOICE WAVE3: a TTS 401 surfaces a sign-in prompt (deduped in
-  // ttsClient). During exam-locked playback, toast only so a modal
-  // never interrupts a timed test; device fallback keeps playing.
+  // ttsClient). In a CD exam room the toast gate suppresses it — no
+  // toast or modal interrupts a timed test; device fallback keeps
+  // playing.
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ owner?: string; message?: string }>).detail;
@@ -749,7 +829,7 @@ function AppContent() {
             currentPath={currentPath}
           />
           <div aria-live="polite" aria-atomic="true">
-            {toastMessage && <div role="status" className="sr-only">{toastMessage}</div>}
+            {toastMessage && !hideExamChrome && <div role="status" className="sr-only">{toastMessage}</div>}
           </div>
         </div>
       );
@@ -889,7 +969,7 @@ function AppContent() {
           </Suspense>
         )}
         <div aria-live="polite" aria-atomic="true">
-          {toastMessage && (
+          {toastMessage && !hideExamChrome && (
             <div role="status" className="fixed bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0E1F1E] text-white border border-[#1F8A70]/40 px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-xs font-semibold">
               <span>{toastMessage}</span>
               {toastAction === 'reauth' && <button type="button" onClick={() => { setToastMessage(null); setToastAction(null); setIsReauthOpen(true); }} className="shrink-0 rounded-lg bg-[#F4A62A] px-3 py-2 font-black text-[#0E1F1E]">Confirm now</button>}
@@ -999,7 +1079,14 @@ function AppContent() {
       case '/practice/speaking/exam':
         return <SpeakingExamMockMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
       case '/practice/speaking/practice':
-        return <SpeakingPracticeMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
+        return (
+          <SpeakingPracticeMode
+            key={practiceSetId || 'default'}
+            initialSetId={practiceSetId}
+            onShowToast={showToast}
+            onBack={() => navigate('/practice')}
+          />
+        );
       case '/practice/mock-tests':
         return <MockTestPage user={user || getCurrentUser()} onNavigate={navigate} onShowToast={showToast} onOpenBandModal={() => setIsBandModalOpen(true)} />;
       case '/practice/question-bank':
@@ -1059,6 +1146,7 @@ function AppContent() {
       case '/learn/study-plan':
         return (
           <StudyPlanPage
+            user={user}
             onBack={goBack}
             onNavigateToModule={(m) => {
               if (m === 'bandcalculator') {
@@ -1183,21 +1271,6 @@ function AppContent() {
             onLogout={handleSignOut}
           />
         );
-      case '/profile/help':
-        return (
-          <ProfilePage
-            subpage="help"
-            user={user}
-            mistakeCount={mistakeCount}
-            onOpenAuthModal={() => setIsAuthModalOpen(true)}
-            onOpenBandModal={() => setIsBandModalOpen(true)}
-            onOpenVault={() => setIsVaultOpen(true)}
-            onNavigate={navigate}
-            onShowToast={showToast}
-            onLogout={handleSignOut}
-          />
-        );
-
       // Public pages via SPA navigation: real pages, not the 404.
       case '/support':
         return <SupportPage />;
@@ -1431,7 +1504,7 @@ function AppContent() {
 
       {/* Toast Notification Container */}
       <AnimatePresence>
-        {toastMessage && (
+        {toastMessage && !hideExamChrome && (
           <motion.div
             key={toastMessage}
             initial={{ opacity: 0, y: 16, scale: 0.96 }}

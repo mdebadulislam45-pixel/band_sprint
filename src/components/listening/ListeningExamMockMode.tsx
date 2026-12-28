@@ -284,9 +284,13 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     const unsub = audioService.subscribe((s: AudioPlaybackState) => {
       setAudioProgressState({
         currentTime: s.currentTime || 0,
-        // File estimate (intro + baked pauses + outro) until the
-        // element reports the real duration.
-        duration: s.duration || activePartSection.fileEstimatedDurationSec || 1
+        // File estimate (intro + baked pauses + outro) until playback
+        // actually advances: adopting streamed-duration refinements
+        // during load made the progress total jump (+72s observed).
+        duration:
+          s.duration && (s.currentTime || 0) > 0.25
+            ? s.duration
+            : activePartSection.fileEstimatedDurationSec || 1
       });
       // Only this part's own playing stream may set its voice label;
       // other surfaces' labels must not be persisted onto the part.
@@ -478,7 +482,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     playbackTokenRef.current += 1;
     audioService.stop();
     audioService.unlockAudio();
-    audioService.setPlaybackRate(1.0);
+    audioService.setPlaybackRate(1.0, false);
     setActivePart(1);
     setActiveQuestionIdx(0);
     setUserAnswers({});
@@ -518,7 +522,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     dialogueAudibleRef.current = false;
     setCurrentPlaybackVoiceLabel('');
     audioService.unlockAudio();
-    audioService.setPlaybackRate(1.0);
+    audioService.setPlaybackRate(1.0, false);
     audioService.setVolume(isMuted ? 0 : volume);
 
     const lines = activePartSection.dialogueLines;
@@ -1436,8 +1440,8 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
       {/* Exit Confirmation Modal */}
       {showExitModal && (
-        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave listening exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111827] border-2 border-[#0F172A] p-6 max-w-md w-full space-y-4 shadow-2xl">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave listening exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center overflow-y-auto overscroll-contain p-3 sm:p-4">
+          <div className="bg-white text-[#111827] border-2 border-[#0F172A] p-5 sm:p-6 max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain my-auto space-y-4 shadow-2xl">
             <h2 className="text-base font-bold">Leave CD Exam Mock Test?</h2>
             <p className="text-xs text-[#334155]">
               Your active audio session will stop if you exit before submitting.

@@ -11,25 +11,73 @@ import {
 } from '../services/authService';
 export interface LiveTurn { id: number; role: 'you' | 'partner'; text: string; }
 
+/**
+ * Merge one transcript chunk into the text so far.
+ * Gemini Live transcription chunks are usually incremental deltas,
+ * but the same utterance can also arrive as a cumulative resend
+ * ("Lovely" then "Lovely, that flowed well.") or a repeated tail —
+ * blindly appending those duplicated the greeting ("LovelyLovely…"
+ * / two identical bubbles), which persisted after the turn-merge fix.
+ * Returns the merged text and the genuinely new suffix (for the
+ * pending-user correction buffer).
+ */
+export function mergeTranscriptChunk(
+  current: string,
+  delta: string
+): { text: string; appended: string } {
+  if (!current) return { text: delta, appended: delta };
+  if (!delta) return { text: current, appended: '' };
+  // Cumulative resend: chunk already contains everything so far.
+  if (delta.startsWith(current)) {
+    return { text: delta, appended: delta.slice(current.length) };
+  }
+  // Exact resend of the whole turn or of its last chunk.
+  if (current === delta || (delta.trim().length >= 12 && current.endsWith(delta))) {
+    return { text: current, appended: '' };
+  }
+  // Partial overlap: chunk restarts mid-utterance ("that flowed"
+  // resent before " well.") — append only the new suffix. Require a
+  // substantial overlap so legitimate repeats ("ha ha") survive.
+  const maxOverlap = Math.min(current.length, delta.length - 1);
+  for (let k = maxOverlap; k >= 8; k--) {
+    if (current.endsWith(delta.slice(0, k))) {
+      const appended = delta.slice(k);
+      return { text: current + appended, appended };
+    }
+  }
+  return { text: current + delta, appended: delta };
+}
+
 export class LiveTranscript {
   turns: LiveTurn[] = [];
   private nextId = 1;
   private pendingUser = '';
   private openRole: 'you' | 'partner' | null = null;
-  /** Append a streaming delta; merges into the open turn of same role.
-   *  After closeTurn() the next delta starts a NEW turn even for the
+  /** Append a streaming chunk; merges into the open turn of same role.
+   *  After closeTurn() the next chunk starts a NEW turn even for the
    *  same role — merging across a completed turn made a second reply
-   *  read as a duplicate of the first ("Lovely…" greeting + reply). */
+   *  read as a duplicate of the first ("Lovely…" greeting + reply).
+   *  A chunk that merely resends the previous same-role turn
+   *  (cumulative final transcription after turnComplete) updates
+   *  that turn in place instead of opening a duplicate bubble. */
   append(role: 'you' | 'partner', delta: string): LiveTurn[] {
     if (!delta) return this.turns;
-    const last = this.turns[this.turns.length - 1];
-    if (last && last.role === role && this.openRole === role) last.text += delta;
-    else this.turns.push({ id: this.nextId++, role, text: delta });
+    const lastSame = [...this.turns].reverse().find((t) => t.role === role);
+    const isResendOfLast =
+      lastSame !== undefined &&
+      (delta === lastSame.text || delta.startsWith(lastSame.text));
+    if (lastSame && (this.openRole === role || isResendOfLast)) {
+      const merged = mergeTranscriptChunk(lastSame.text, delta);
+      lastSame.text = merged.text;
+      if (role === 'you') this.pendingUser += merged.appended;
+    } else {
+      this.turns.push({ id: this.nextId++, role, text: delta });
+      if (role === 'you') this.pendingUser += delta;
+    }
     this.openRole = role;
-    if (role === 'you') this.pendingUser += delta;
     return [...this.turns];
   }
-  /** Mark the current turn complete; next delta opens a fresh turn. */
+  /** Mark the current turn complete; next chunk opens a fresh turn. */
   closeTurn(): void {
     this.openRole = null;
   }

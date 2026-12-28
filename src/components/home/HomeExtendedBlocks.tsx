@@ -27,6 +27,7 @@ import {
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { deriveActivitySummary, deriveDailyMinutes, deriveSkillBands } from '../../utils/studentNumbers';
 import { normalizeCompletedDiagnosticScores } from '../../utils/scorePredictor';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import {
   buildMomentumDays,
   buildMomentumSparkline,
@@ -39,6 +40,13 @@ import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress
 } from '../../utils/dailySprintProgressStore';
+import {
+  applySavedPracticeResume,
+  collectSavedPracticeSessions,
+  latestSavedSessionBySkill,
+  SAVED_PRACTICE_DRAFT_EVENTS,
+  type SavedPracticeSession
+} from '../../utils/savedPracticeSessions';
 
 // Printable snapshot loads on demand — it pulls the spelling bank.
 const PrintablePracticeReportModal = lazy(() =>
@@ -71,6 +79,12 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
   const [pomodoroMinutesToday, setPomodoroMinutesToday] = useState<number>(
     () => loadDailySprintProgress().pomodoroFocusMinutesLogged
   );
+  // Saved drafts (same collector as dashboard resume strip + Practice):
+  // a skill with a saved draft is an attempt in progress, never
+  // "No attempts yet", even before any band is scored.
+  const [savedSessions, setSavedSessions] = useState<SavedPracticeSession[]>(() =>
+    collectSavedPracticeSessions(undefined, user?.id)
+  );
   const [mistakeCount, setMistakeCount] = useState<number>(() => {
     try {
       return deriveVaultCounts(getMistakes()).unmastered;
@@ -81,6 +95,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
 
   useEffect(() => {
     const refreshStreak = () => {
+      setSavedSessions(collectSavedPracticeSessions(undefined, user?.id));
       setStreakState(getStreakState());
       setPomodoroMinutesToday(loadDailySprintProgress().pomodoroFocusMinutesLogged);
       try {
@@ -95,6 +110,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     window.addEventListener('bandsprint_cloud_sync_updated', refreshStreak);
     window.addEventListener('vault_updated', refreshStreak);
     window.addEventListener('storage', refreshStreak);
+    for (const evt of SAVED_PRACTICE_DRAFT_EVENTS) window.addEventListener(evt, refreshStreak);
     return () => {
       window.removeEventListener('bandsprint_streak_updated', refreshStreak);
       window.removeEventListener('bandsprint_tasks_updated', refreshStreak);
@@ -102,8 +118,9 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       window.removeEventListener('bandsprint_cloud_sync_updated', refreshStreak);
       window.removeEventListener('vault_updated', refreshStreak);
       window.removeEventListener('storage', refreshStreak);
+      for (const evt of SAVED_PRACTICE_DRAFT_EVENTS) window.removeEventListener(evt, refreshStreak);
     };
-  }, []);
+  }, [user?.id]);
 
   // One activity record: streak, weekly XP and weekly dots share the
   // same last-7-days window and the same evidenced active dates.
@@ -222,6 +239,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       };
     };
 
+    const savedBySkill = latestSavedSessionBySkill(savedSessions);
     const listening = resolveSkill('listening');
     const reading = resolveSkill('reading');
     const writing = resolveSkill('writing');
@@ -236,6 +254,8 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       band: number | null;
       source: string;
       isWeakest: boolean;
+      savedDraft: SavedPracticeSession | null;
+      evaluatedAttempts: number;
     }> = [
       {
         id: 'listening',
@@ -245,7 +265,9 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         desc: '4-section audio & map drills',
         band: listening.band,
         source: listening.source,
-        isWeakest: listening.isWeakest
+        isWeakest: listening.isWeakest,
+        savedDraft: savedBySkill.listening || null,
+        evaluatedAttempts: agg.skills.listening.sampleCount
       },
       {
         id: 'reading',
@@ -255,7 +277,9 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         desc: 'Split-screen passages & True/False/Not Given',
         band: reading.band,
         source: reading.source,
-        isWeakest: reading.isWeakest
+        isWeakest: reading.isWeakest,
+        savedDraft: savedBySkill.reading || null,
+        evaluatedAttempts: agg.skills.reading.sampleCount
       },
       {
         id: 'writing',
@@ -265,7 +289,9 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         desc: 'Task 1 & 2 AI rubric feedback',
         band: writing.band,
         source: writing.source,
-        isWeakest: writing.isWeakest
+        isWeakest: writing.isWeakest,
+        savedDraft: savedBySkill.writing || null,
+        evaluatedAttempts: agg.skills.writing.sampleCount
       },
       {
         id: 'speaking',
@@ -275,7 +301,9 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         desc: 'British voice examiner & Parts 1–3',
         band: speaking.band,
         source: speaking.source,
-        isWeakest: speaking.isWeakest
+        isWeakest: speaking.isWeakest,
+        savedDraft: savedBySkill.speaking || null,
+        evaluatedAttempts: agg.skills.speaking.sampleCount
       }
     ];
 
@@ -287,10 +315,10 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     }
 
     return items;
-  }, [examHistory, normalizedDiagnostic, predictor]);
+  }, [examHistory, normalizedDiagnostic, predictor, savedSessions]);
 
   // Today's study minutes (atomically synced from Today's Study Tasks + Pomodoro Sprint + completed exams)
-  const dailyGoalMinutes = deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes });
+  const dailyGoalMinutes = deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes, surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes });
   // Explicitly logged minutes only: no invented 15 min per exam record.
   const todayMinutesStudied = activity.todayMinutes + pomodoroMinutesToday;
 
@@ -365,6 +393,12 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
               type="button"
               onClick={() => {
                 soundManager.playBeep(480, 0.04);
+                // Unscored saved draft: resume that exact draft
+                // instead of the generic skill landing.
+                if (skill.band === null && skill.savedDraft) {
+                  onNavigate(applySavedPracticeResume(skill.savedDraft));
+                  return;
+                }
                 onNavigate(skill.path);
               }}
               className={`p-4 rounded-xl border text-left transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:scale-[1.015] flex flex-col justify-between gap-3.5 cursor-pointer group ${
@@ -400,7 +434,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                     {skill.band !== null ? skill.band.toFixed(1) : '—'}
                   </div>
                   <div className="text-[10px] text-[#566664] dark:text-slate-400 mt-1 whitespace-nowrap">
-                    {skill.source}
+                    {skill.band === null && skill.savedDraft ? 'Draft saved' : skill.source}
                   </div>
                 </div>
               </div>
@@ -419,10 +453,16 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-[#566664] dark:text-slate-400">
                   <span className="font-mono tabular-nums">
-                    {skill.band !== null ? `Goal: ${targetBand.toFixed(1)}` : 'No attempts yet'}
+                    {skill.band !== null
+                      ? `Goal: ${targetBand.toFixed(1)}`
+                      : skill.savedDraft
+                        ? `Saved draft · ${skill.savedDraft.title} · ${skill.savedDraft.progressLabel} — not scored yet`
+                        : skill.evaluatedAttempts > 0
+                          ? 'Attempt saved — not scored yet'
+                          : 'No attempts yet'}
                   </span>
                   <span className="inline-flex items-center gap-1 font-semibold text-[#0F4C45] dark:text-[#1F8A70] group-hover:translate-x-0.5 transition">
-                    <span>Practise</span>
+                    <span>{skill.band === null && skill.savedDraft ? 'Resume' : 'Practise'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </div>

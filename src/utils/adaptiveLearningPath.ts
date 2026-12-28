@@ -6,6 +6,7 @@ import {
 import { MistakeItem, UserProfile } from '../types';
 import { getMistakes } from './vaultStorage';
 import {
+  DAILY_QUOTA_COUNTS,
   DailySprintProgressState,
   getTodayDateKey
 } from './dailySprintProgressStore';
@@ -598,7 +599,7 @@ export function computeSmartSprintIntelligence(
       surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes
     })
   );
-  const totalTargetsToday = sprintState.quotaTier === 'standard' ? 86 : 44;
+  const totalTargetsToday = DAILY_QUOTA_COUNTS[sprintState.quotaTier].total;
   const completedTargetsToday =
     (sprintState.masteredTodayIds ?? []).length +
     sprintState.masteredIdiomIds.length +

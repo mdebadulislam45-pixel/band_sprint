@@ -1756,13 +1756,13 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
 
       {/* ================= EXIT CONFIRMATION MODAL ================= */}
       {showExitModal && (
-        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave reading exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111827] border border-[#CBD5E1] rounded-md max-w-md w-full p-6 space-y-4 shadow-2xl">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave reading exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center overflow-y-auto overscroll-contain p-3 sm:p-4">
+          <div className="bg-white text-[#111827] border border-[#CBD5E1] rounded-md max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain my-auto p-5 sm:p-6 space-y-4 shadow-2xl">
             <h2 className="font-bold text-base text-[#0F172A]">Leave Active Reading Test?</h2>
             <p className="text-xs text-[#475569] leading-relaxed">
               Your answers and remaining time have been auto-saved. You can resume later from the Reading Test Info screen or stay in the test.
             </p>
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowExitModal(false)}

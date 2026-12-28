@@ -764,6 +764,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
                     isSpeaking={isDrawerOpen || isEffectiveAnalyzing}
                     paused={Boolean(prefersReducedMotion)}
                     interactive
+                    decorative
                     className="w-full h-full p-0.5"
                     testId="barnaby-inline-rig"
                   />

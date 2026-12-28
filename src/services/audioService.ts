@@ -26,6 +26,9 @@
 
 import {
   getPreferredAccent,
+  getPreferredSpeakingRate,
+  setPreferredSpeakingRate,
+  clampSpeakingRate,
   getPreferredAccentLocale,
   getPreferredStudioSpeakerId,
   getPreferredVoiceGender,
@@ -42,6 +45,7 @@ import {
 } from '../config/voiceConfig';
 import { SpeechDeliveryProfileId } from '../config/speechDirection';
 import { authorizedWatchdogMs, stableDurationSec } from '../utils/audioStartPolicy';
+import { ESTIMATED_SPEECH_WORDS_PER_SEC } from '../utils/listeningCaptions';
 import {
   buildVoiceDisclosure,
   hasGenderWord,
@@ -876,7 +880,7 @@ class AudioService {
     isLoading: false,
     currentTime: 0,
     duration: 0,
-    playbackRate: 1.0,
+    playbackRate: getPreferredSpeakingRate(),
     volume: 1.0,
     currentSpeakerId: 'speaker_04',
     error: null,
@@ -2444,7 +2448,7 @@ class AudioService {
 
     const wordCount = clean.split(/\s+/).length;
     const estRate = options?.rate || this.state.playbackRate || 1.0;
-    const estimatedDuration = Math.max(2, Math.ceil(wordCount / 2.5 / estRate));
+    const estimatedDuration = Math.max(2, Math.ceil(wordCount / ESTIMATED_SPEECH_WORDS_PER_SEC / estRate));
 
     this.updateState({
       isLoading: true,
@@ -3305,7 +3309,7 @@ class AudioService {
       // Synthesis speed is applied server-side, so a 0.75x line really
       // is ~33% longer; unscaled estimates made the total duration,
       // progress clamp and seek mapping wrong at any non-1.0x rate.
-      return Math.max(2, Math.ceil(words / 2.05 / effectiveRate)) + pauseSec;
+      return Math.max(2, Math.ceil(words / ESTIMATED_SPEECH_WORDS_PER_SEC / effectiveRate)) + pauseSec;
     });
 
     let totalDuration = this.playlistDurations.reduce((acc, d) => acc + d, 0);
@@ -4180,8 +4184,11 @@ class AudioService {
     this.seek(base + deltaSeconds);
   }
 
-  public setPlaybackRate(rate: number): void {
-    const clamped = Math.max(0.75, Math.min(1.5, rate));
+  /** persist=false is for exam mocks forcing true 1.0x: the student's
+   * saved pace must survive the exam and apply everywhere else. */
+  public setPlaybackRate(rate: number, persist: boolean = true): void {
+    const clamped = clampSpeakingRate(rate);
+    if (persist) { try { setPreferredSpeakingRate(clamped); } catch {} }
     if (this.sharedAudio) {
       try {
         this.sharedAudio.playbackRate = clamped;

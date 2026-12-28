@@ -297,7 +297,8 @@ const BarnabyLayeredPose: React.FC<{
         <img
           key={`in-${pose}`}
           src={src}
-          alt="Barnaby, BandSprint's study mentor companion"
+          alt=""
+          aria-hidden="true"
           referrerPolicy="no-referrer"
           decoding="sync"
           draggable={false}
@@ -369,7 +370,8 @@ const BarnabyLayeredPose: React.FC<{
       <img
         key={`in-${pose}`}
         src={src}
-        alt="Barnaby, BandSprint's study mentor companion"
+        alt=""
+        aria-hidden="true"
         referrerPolicy="no-referrer"
         decoding="sync"
         draggable={false}
@@ -625,6 +627,14 @@ export interface BarnabyRigProps {
   className?: string;
   canvasClassName?: string;
   ariaLabel?: string;
+  /**
+   * True when a labelled ancestor already names Barnaby (the floating
+   * character button, docked-badge button, BarnabyAvatar's role="img",
+   * inline tutor button). The rig then contributes no accessible name
+   * of its own — previously button label + rig role="img" label + img
+   * alt announced Barnaby three times for one character.
+   */
+  decorative?: boolean;
   testId?: string;
 }
 
@@ -830,6 +840,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   className = '',
   canvasClassName = 'w-full h-full',
   ariaLabel,
+  decorative = false,
   testId = 'barnaby-vector-rig',
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
@@ -1203,9 +1214,13 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
   return (
     <div
       onClick={interactive && onTap ? handleClick : undefined}
-      role="img"
+      role={decorative ? undefined : 'img'}
+      aria-hidden={decorative || undefined}
       aria-label={
-        ariaLabel || `Barnaby companion (${exprConfig.statusLabel}, ${resolvedMoodState})`
+        decorative
+          ? undefined
+          : ariaLabel ||
+            `Barnaby, BandSprint's study mentor companion (${exprConfig.statusLabel}, ${resolvedMoodState})`
       }
       data-testid={testId}
       data-character="barnaby-celestial-familiar"
@@ -1248,11 +1263,8 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
           ) : (
             <img
               src={poseSrc(activePose)}
-              alt={
-                isSleepingState
-                  ? "Barnaby, BandSprint's AI IELTS companion (resting in Focus Mode)"
-                  : "Barnaby, BandSprint's AI IELTS companion"
-              }
+              alt=""
+              aria-hidden="true"
               referrerPolicy="no-referrer"
               draggable={false}
               onError={handlePoseImageError}

@@ -230,7 +230,7 @@ describe('dashboard blueprint — up next hero + Barnaby stale chip', () => {
 
 it('reaudit 6.8: Continue resume attempt wins before diagnostic', () => {
   const src = fs.readFileSync(path.join(process.cwd(),'src/components/HomeDashboard.tsx'),'utf8');
-  const resumeAt = src.indexOf('Continue ${activeSession.title}');
+  const resumeAt = src.indexOf('Continue ${profileActiveSession.title}');
   const diagnosticAt = src.indexOf('if (!diagnostic)', resumeAt);
   assert.ok(resumeAt > 0 && diagnosticAt > resumeAt);
 });

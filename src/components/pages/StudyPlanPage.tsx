@@ -29,10 +29,10 @@ import {
   StudyPlanConfig,
   GeneratedCustomPlan,
   DEFAULT_PLAN_CONFIG,
-  calculateDaysUntilExam,
   generatePersonalizedStudyPlan,
   getSavedStudyPlan,
   getSavedPlanConfig,
+  hasSavedPlanConfig,
   exportStudyPlanToICS
 } from '../../services/aiStudyPlanService';
 import { soundManager } from '../../utils/audioEffects';
@@ -42,8 +42,12 @@ import {
   loadDailySprintProgress
 } from '../../utils/dailySprintProgressStore';
 import { computeSmartSprintBrief } from '../../utils/smartSprintBrief';
+import { setSavedExamDate, useExamDate } from '../../services/examDateStore';
+import type { UserProfile } from '../../types';
 
 interface StudyPlanPageProps {
+  /** Same user the dashboard brief is computed from — one sprint. */
+  user?: UserProfile | null;
   onBack: () => void;
   onNavigateToModule: (module: string) => void;
   onShowToast: (msg: string) => void;
@@ -54,6 +58,7 @@ const STORAGE_COMPLETED_DAYS = 'ielts_study_plan_completed_days_v2';
 const STORAGE_COMPLETED_SUBTASKS = 'ielts_study_plan_completed_subtasks_v2';
 
 export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
+  user,
   onBack,
   onNavigateToModule,
   onShowToast,
@@ -89,16 +94,35 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
   });
 
   // AI Plan Configuration & Generated Plan State
-  const [planConfig, setPlanConfig] = useState<StudyPlanConfig>(() => getSavedPlanConfig());
+  const [planConfig, setPlanConfig] = useState<StudyPlanConfig>(() => {
+    const base = getSavedPlanConfig();
+    if (hasSavedPlanConfig()) return base;
+    // No saved calibration yet: seed from the same diagnostic the
+    // dashboard uses instead of generic 7.5/6.5/75 defaults.
+    const diag = loadDiagnosticResult();
+    if (!diag) return base;
+    return {
+      ...base,
+      targetBand: diag.targetBand || base.targetBand,
+      currentBand: diag.scores?.overall || base.currentBand,
+      dailyMinutes: diag.dailyMinutes || base.dailyMinutes,
+      weakness: diag.weakest || base.weakness,
+      examType: diag.examType === 'General Training' ? 'general' : 'academic'
+    };
+  });
   const [customPlan, setCustomPlan] = useState<GeneratedCustomPlan | null>(() => getSavedStudyPlan());
   const [isGenerating, setIsGenerating] = useState(false);
   const [diagnostic, setDiagnostic] = useState(() => loadDiagnosticResult());
   const [sprintProgress, setSprintProgress] = useState(() => loadDailySprintProgress());
 
+  // Single sprint source: identical inputs to HomeDashboard
+  // (real user + same sprint progress). Passing null here made
+  // Study Plan recommend a different sprint from the dashboard.
   const smartSprintBrief = useMemo(
-    () => computeSmartSprintBrief(null, sprintProgress),
-    [sprintProgress]
+    () => computeSmartSprintBrief(user, sprintProgress),
+    [user, sprintProgress]
   );
+  const examDateSnapshot = useExamDate(user);
 
   useEffect(() => {
     const refreshDiagnostic = () => {
@@ -114,6 +138,11 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
       window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, refreshDiagnostic);
     };
   }, []);
+
+  useEffect(() => {
+    const saved = examDateSnapshot.examDate || '';
+    setPlanConfig((prev) => (prev.examDate === saved ? prev : { ...prev, examDate: saved }));
+  }, [examDateSnapshot.examDate]);
 
   // Sync state to LocalStorage
   useEffect(() => {
@@ -156,9 +185,9 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
   }, 0);
   const totalHoursStudied = (totalMinutesStudied / 60).toFixed(1);
 
-  const daysUntilExam = useMemo(() => {
-    return calculateDaysUntilExam(planConfig.examDate);
-  }, [planConfig.examDate]);
+  // Countdown is the dashboard's countdown (examDateStore): null
+  // when not scheduled/passed, never an invented 31 days.
+  const daysUntilExam = examDateSnapshot.daysRemaining;
 
   // Toggle Day Completion
   const toggleDayCompletion = (dayNum: number) => {
@@ -204,7 +233,10 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
     soundManager.playBeep(520, 0.1);
 
     try {
-      const generated = await generatePersonalizedStudyPlan(planConfig);
+      const generated = await generatePersonalizedStudyPlan({
+        ...planConfig,
+        examDate: examDateSnapshot.examDate || ''
+      });
       setCustomPlan(generated);
       // A new plan starts uncompleted — old day ticks do not carry over.
       setCompletedDays([]);
@@ -246,13 +278,14 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
       onShowToast('All milestone days completed! Outstanding dedication.');
       return;
     }
-    const adjustedDailyMinutes = Math.max(45, Math.min(180, Math.round((uncompletedCount * 65) / Math.max(1, daysUntilExam))));
-    const nextConfig = { ...planConfig, dailyMinutes: adjustedDailyMinutes };
+    const planWindowDays = daysUntilExam !== null && daysUntilExam > 0 ? daysUntilExam : totalDays;
+    const adjustedDailyMinutes = Math.max(45, Math.min(180, Math.round((uncompletedCount * 65) / Math.max(1, planWindowDays))));
+    const nextConfig = { ...planConfig, examDate: examDateSnapshot.examDate || '', dailyMinutes: adjustedDailyMinutes };
     setPlanConfig(nextConfig);
     try {
       const generated = await generatePersonalizedStudyPlan(nextConfig);
       setCustomPlan(generated);
-      onShowToast(`Plan regenerated for ${generated.daysRemaining} days at ${adjustedDailyMinutes} mins/day. Completed days kept.`);
+      onShowToast(`Plan regenerated: ${generated.planDays ?? generated.daysRemaining}-day plan at ${adjustedDailyMinutes} mins/day${generated.daysUntilExam === null ? ' (exam date not scheduled)' : ''}. Completed days kept.`);
     } catch {
       onShowToast('Could not regenerate the plan — daily budget updated only.');
     }
@@ -368,9 +401,20 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
           <div className="flex md:flex-col items-center justify-between gap-4 bg-slate-800/80 border border-slate-700/60 p-4 rounded-xl shrink-0">
             <div className="text-center md:text-right">
               <div className="text-[10px] font-mono text-slate-400 uppercase">Test Countdown</div>
-              <div className="text-2xl font-black text-white font-mono flex items-center justify-center md:justify-end gap-1">
-                <span>{daysUntilExam}</span>
-                <span className="text-xs text-emerald-400 font-bold">Days</span>
+              {daysUntilExam !== null ? (
+                <div className="text-2xl font-black text-white font-mono flex items-center justify-center md:justify-end gap-1">
+                  <span>{daysUntilExam}</span>
+                  <span className="text-xs text-emerald-400 font-bold">Days</span>
+                </div>
+              ) : (
+                <div className="text-base font-black text-white">
+                  {examDateSnapshot.examDate ? 'Exam date passed' : 'Not scheduled'}
+                </div>
+              )}
+              <div className="text-[11px] text-slate-400">
+                {examDateSnapshot.examDate
+                  ? examDateSnapshot.formattedDate
+                  : `${totalDays}-day syllabus · set an exam date to calibrate`}
               </div>
             </div>
 
@@ -816,8 +860,13 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
               </label>
               <input
                 type="date"
-                value={planConfig.examDate}
-                onChange={(e) => setPlanConfig({ ...planConfig, examDate: e.target.value })}
+                value={examDateSnapshot.examDate || ''}
+                onChange={(e) => {
+                  // Write through the single exam-date source so the
+                  // dashboard countdown updates with this choice.
+                  setSavedExamDate(e.target.value || null);
+                  setPlanConfig({ ...planConfig, examDate: e.target.value });
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400"
               />
             </div>
@@ -916,8 +965,15 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
                 <div className="p-3 bg-white rounded-lg border border-slate-200">
-                  <div className="text-[10px] text-slate-500 font-mono uppercase">Days Left</div>
-                  <div className="text-lg font-black text-slate-900 font-mono">{customPlan.daysRemaining}</div>
+                  <div className="text-[10px] text-slate-500 font-mono uppercase">
+                    {daysUntilExam !== null ? 'Days Left' : 'Exam Date'}
+                  </div>
+                  <div className="text-lg font-black text-slate-900 font-mono">
+                    {daysUntilExam !== null ? daysUntilExam : examDateSnapshot.examDate ? 'Passed' : 'Not scheduled'}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {customPlan.planDays ?? customPlan.customDailyTasks.length}-day plan
+                  </div>
                 </div>
 
                 <div className="p-3 bg-white rounded-lg border border-slate-200">

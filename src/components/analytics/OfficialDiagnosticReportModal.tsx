@@ -1,3 +1,4 @@
+import { cefrLabelFromBand } from '../../utils/cefr';
 import React, { useState } from 'react';
 import {
   Award,
@@ -46,13 +47,7 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
 
   const targetBand = user.progress.targetBand || 7.5;
 
-  const getCefrLevel = (band: number | null) => {
-    if (band === null || band < 0.5) return 'Not assessed';
-    if (band >= 8.5) return 'C2 Mastery';
-    if (band >= 7.0) return 'C1 Operational Proficiency';
-    if (band >= 5.5) return 'B2 Independent User';
-    return 'B1 Threshold';
-  };
+  const getCefrLevel = (band: number | null): string => cefrLabelFromBand(band);
 
   const handlePrint = () => {
     soundManager.playBeep(640, 0.04);

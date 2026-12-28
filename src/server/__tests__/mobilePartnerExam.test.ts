@@ -39,9 +39,11 @@ test('partner call: transcript dvh, collapsed corrections, sticky ask/send bars'
   assert.ok(!/<details[^>]*\sopen[\s>]/.test(panel + call), 'corrections never render expanded');
   // Bubbles wrap long words instead of forcing horizontal scroll.
   assert.match(call, /min-w-0 max-w-\[85%\] break-words \[overflow-wrap:anywhere\]/);
-  // Bottom actions stick above the mobile bottom nav + safe area.
+  // Bottom actions stick above the mobile bottom nav + safe area on
+  // tall viewports; short ones (901x500) keep them in flow so they
+  // cannot float up over the call controls.
   for (const src of [panel, call]) {
-    assert.match(src, /sticky bottom-\[calc\(env\(safe-area-inset-bottom\)\+4\.25rem\)\]/);
+    assert.match(src, /\[@media\(min-height:700px\)\]:sticky \[@media\(min-height:700px\)\]:bottom-\[calc\(env\(safe-area-inset-bottom\)\+4\.25rem\)\]/);
   }
   // Call controls share the row and may shrink; explain chips are 44px.
   assert.match(call, /flex flex-wrap gap-2 w-full sm:w-auto/);

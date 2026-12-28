@@ -89,12 +89,6 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
             <HelpCircle className="w-4 h-4" /> Help &amp; Support page
           </a>
           <a
-            href="/profile/help"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-sm font-bold text-slate-700 dark:text-slate-200 hover:underline"
-          >
-            <HelpCircle className="w-4 h-4" /> In-app help
-          </a>
-          <a
             href="/profile/settings"
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-sm font-bold text-slate-700 dark:text-slate-200 hover:underline"
           >

@@ -26,7 +26,7 @@ import {
   RefreshCw,
   AlertCircle
 } from 'lucide-react';
-import { IELTS_QUESTION_BANK, QuestionBankItem } from '../../data/ieltsQuestionBankData';
+import { IELTS_QUESTION_BANK, QuestionBankItem, questionBankTitleKey } from '../../data/ieltsQuestionBankData';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import {
@@ -300,9 +300,22 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
     return false;
   };
 
+  // Honest bank: a shared drill that repeats a curated prompt (or
+  // another shared drill) is one practice item, not two — dedupe by
+  // normalized title before counting or listing.
+  const dedupedCloudDrills = useMemo(() => {
+    const seen = new Set(IELTS_QUESTION_BANK.map((item) => questionBankTitleKey(item.title)));
+    return cloudDrills.filter((drill) => {
+      const key = questionBankTitleKey(drill.title);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [cloudDrills]);
+
   const filteredCloudDrills = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return cloudDrills.filter((drill) => {
+    return dedupedCloudDrills.filter((drill) => {
       if (hideCompleted && completedMap[drill.id]) return false;
       if (!matchesModuleFilter(drill.module)) return false;
       const matchTopic = matchesTopicFilter(drill.topic, selectedTopic);
@@ -314,7 +327,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
         drill.prompt.toLowerCase().includes(q);
       return matchTopic && matchSearch;
     });
-  }, [cloudDrills, hideCompleted, completedMap, selectedModule, selectedTopic, searchQuery]);
+  }, [dedupedCloudDrills, hideCompleted, completedMap, selectedModule, selectedTopic, searchQuery]);
 
   const filteredCuratedQuestions = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -331,7 +344,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
     });
   }, [hideCompleted, completedMap, selectedModule, selectedTopic, searchQuery]);
 
-  const totalBankCount = cloudDrills.length + IELTS_QUESTION_BANK.length;
+  const totalBankCount = dedupedCloudDrills.length + IELTS_QUESTION_BANK.length;
   const completedCount = Object.keys(completedMap).length;
   const wordCount = typedAnswer.trim() ? typedAnswer.trim().split(/\s+/).length : 0;
 

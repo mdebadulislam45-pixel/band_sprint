@@ -192,7 +192,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/profile/details') return 'Candidate Details';
     if (clean === '/profile/settings') return 'App Settings';
     if (clean === '/profile/subscription') return 'Free Access';
-    if (clean === '/profile/help') return 'Help & Support';
+    if (clean === '/support') return 'Help & Support';
     return 'BandSprint';
   };
 

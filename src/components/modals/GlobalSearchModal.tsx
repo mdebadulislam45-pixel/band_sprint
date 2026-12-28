@@ -447,15 +447,20 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       >
         {/* Search Input Bar */}
         <div className="relative">
-          <Search className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
+          <Search aria-hidden="true" className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
           <label htmlFor="global-search-input" className="sr-only">
             Search pages, tools and vocabulary
           </label>
+          {/* type="text" (not "search"): the native clear-× of
+              type="search" sat beside our close × as a duplicate,
+              overlapping the ESC chip. One × only: Close search. */}
           <input
             id="global-search-input"
             aria-label="Search pages, tools and vocabulary"
             ref={inputRef}
-            type="search"
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
             role="combobox"
             aria-expanded={allItemsCount > 0}
             aria-controls="global-search-results"
@@ -468,10 +473,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             }}
             onKeyDown={handleKeyDown}
             placeholder="Search pages, tools, or vocabulary — English or বাংলা অর্থ…"
-            className="w-full pl-11 pr-12 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400"
+            className="w-full pl-11 pr-16 sm:pr-28 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400"
           />
           <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-[10px] font-mono text-slate-400">
+            <kbd aria-hidden="true" className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-[10px] font-mono text-slate-400">
               ESC
             </kbd>
             <button
@@ -480,7 +485,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               aria-label="Close search"
               className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X aria-hidden="true" className="w-4 h-4" />
             </button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { cefrLabelFromBand } from '../../utils/cefr';
 import React, { useEffect, useState } from 'react';
 import {
   Award,
@@ -114,15 +115,7 @@ export function calculateEstimatedPracticeBand(correct: number, total: number): 
     band = evalRes.band;
   }
 
-  let cefr = 'C2 - Native Mastery';
-  if (band === null) cefr = 'A1/A2 - Floor / Unassessed';
-  else if (band >= 8.5) cefr = 'C2 - Expert Operational';
-  else if (band >= 7.5) cefr = 'C1 - Advanced Operational';
-  else if (band >= 6.5) cefr = 'B2 - Competent Upper-Intermediate';
-  else if (band >= 5.5) cefr = 'B2 - Intermediate User';
-  else if (band >= 4.5) cefr = 'B1 - Modest User';
-  else if (band >= 1.0) cefr = 'A2 - Basic User';
-  else cefr = 'A1/A2 - Non-user';
+  const cefr = band === null ? 'Not assessed' : cefrLabelFromBand(band);
 
   return { band, cefr };
 }

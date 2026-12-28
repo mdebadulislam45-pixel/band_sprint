@@ -5,7 +5,7 @@ export interface DailySprintVocabItem {
   word: string;
   phonetic: string;
   pos: 'Verb' | 'Noun' | 'Adjective' | 'Adverb';
-  bandLevel: 'Band 7.5' | 'Band 8.0' | 'Band 8.5' | 'Band 9.0';
+  bandLevel: 'Band 5.5' | 'Band 6.5' | 'Band 7.5' | 'Band 8.0' | 'Band 8.5' | 'Band 9.0';
   banglaMeaning: string;
   englishDefinition: string;
   synonyms: string[];

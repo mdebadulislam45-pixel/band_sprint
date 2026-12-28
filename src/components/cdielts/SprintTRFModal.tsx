@@ -1,3 +1,4 @@
+import { cefrFromBand } from '../../utils/cefr';
 import React, { useRef } from 'react';
 import {
   Award,
@@ -129,13 +130,7 @@ export const SprintTRFModal: React.FC<SprintTRFModalProps> = ({
     : null;
 
   // CEFR Determination
-  const getCEFR = (band: number): { level: string; label: string; desc: string } => {
-    if (band >= 8.5) return { level: 'C2', label: 'C2 Mastery', desc: 'Can understand with ease virtually everything heard or read. Fully fluent and precise.' };
-    if (band >= 7.0) return { level: 'C1', label: 'C1 Effective Operational', desc: 'Can express ideas fluently and spontaneously without much obvious searching for expressions.' };
-    if (band >= 5.5) return { level: 'B2', label: 'B2 Vantage', desc: 'Can understand the main ideas of complex text on both concrete and abstract topics.' };
-    if (band >= 4.0) return { level: 'B1', label: 'B1 Threshold', desc: 'Can understand the main points of clear standard input on familiar matters.' };
-    return { level: 'A2', label: 'A2 Waystage', desc: 'Basic user with limited operational command.' };
-  };
+  const getCEFR = (band: number): { level: string; label: string; desc: string } => cefrFromBand(band);
 
   const cefr = overallBand !== null
     ? getCEFR(overallBand)

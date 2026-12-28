@@ -45,6 +45,7 @@ import { setSavedExamDate } from '../../services/examDateStore';
 import { AccentAuditionModal } from '../audio/AccentAuditionModal';
 import { TermsAndPrivacyModal } from '../commercial/TermsAndPrivacyModal';
 import { ContactSupportModal } from '../commercial/ContactSupportModal';
+import { SupportPage } from './SupportPage';
 import { getBarnabyVisibility, setBarnabyVisibility } from '../../utils/barnabyStateEngine';
 import type { BarnabyVisibilitySetting } from '../../types/barnaby';
 import { BarnabyCrest } from '../common/BarnabyCrest';
@@ -267,10 +268,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       },
       {
         id: 'help',
-        path: '/profile/help',
+        path: '/support',
         title: 'Help & Support',
         shortName: 'Help',
-        description: 'Contact Practice support, read Terms of Service & Privacy Policy.',
+        description: 'Help routes that work today (no support mailbox yet), Terms of Service & Privacy Policy.',
         icon: HelpCircle,
         badge: 'Support',
         color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
@@ -563,9 +564,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       setBarnabyVoiceState('playing');
                       const label = audioService.getActiveVoiceLabel();
                       const kind = classifyVoiceLabel(label);
+                      // Edge neural backup IS studio audio serving
+                      // (Gemini quota backoff): never toast a false
+                      // "studio unavailable" for it. Only device/
+                      // browser/degraded voices are not Barnaby.
+                      const edgeStudioServing = kind === 'fallback' && !/degraded/i.test(label || '');
                       onShowToast(kind === 'studio'
                         ? "Playing Barnaby's studio voice."
-                        : `Studio voice unavailable — this preview is using a ${kind} voice, not Barnaby's real voice. (${label})`); },
+                        : edgeStudioServing
+                          ? "Playing Barnaby's backup studio voice."
+                          : `Studio voice unavailable — this preview is using a ${kind} voice, not Barnaby's real voice. (${label})`); },
                     onEnd:()=>{ if (gen === barnabyVoiceGenRef.current) setBarnabyVoiceState('idle'); },
                     onError:(err:any)=>{ if (gen !== barnabyVoiceGenRef.current) return;
                       setBarnabyVoiceState('idle'); onShowToast(err?.authRequired ? 'Barnaby studio voice is reconnecting — tap Play again in a moment.' : 'Could not stream Barnaby right now — tap Play again.');} });
@@ -610,54 +618,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         )}
 
         {subpage === 'help' && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between gap-3 min-w-0 pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold">
-                  <HelpCircle className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">Help, Legal & Support Desk</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Contact Practice support, read Terms of Service & Privacy Policy</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                type="button"
-                onClick={() => setShowContactModal(true)}
-                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-left transition cursor-pointer min-h-[44px]"
-              >
-                <div className="font-bold text-sm text-slate-900 dark:text-white">Contact Support</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Submit feedback or inquiry</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setLegalTab('terms');
-                  setShowLegalModal(true);
-                }}
-                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-left transition cursor-pointer min-h-[44px]"
-              >
-                <div className="font-bold text-sm text-slate-900 dark:text-white">Terms of Service</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Read candidate agreement</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setLegalTab('privacy');
-                  setShowLegalModal(true);
-                }}
-                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-left transition cursor-pointer min-h-[44px]"
-              >
-                <div className="font-bold text-sm text-slate-900 dark:text-white">Privacy Policy</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Data protection & security</div>
-              </button>
-            </div>
-          </div>
+          // One help implementation: the canonical /support page,
+          // embedded. (Route /profile/help aliases to /support, so
+          // this only renders if a caller passes subpage="help".)
+          <SupportPage embedded />
         )}
 
       </div>

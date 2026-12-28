@@ -295,8 +295,22 @@ const VOICE_FALLBACK_NOTICE_DEDUPE_MS = 60_000;
  * play, surface WHY once a minute; App listens and toasts it. The
  * message is the truthful voice label, never a persona claim.
  */
+/**
+ * Edge neural IS studio audio serving (distinct locale voices,
+ * server-generated) — during Gemini quota backoff it is the primary
+ * path, not an outage. Toasting "fallback/unavailable" for it was a
+ * false alarm; the honest fallback label still shows in the player.
+ * Only genuinely degraded providers (Translate single-voice etc.)
+ * earn a toast.
+ */
+export function shouldToastVoiceFallback(provider: string | undefined): boolean {
+  if (!provider || provider === 'gemini-neural-tts') return false;
+  if (provider === 'edge-neural' || provider.startsWith('edge')) return false;
+  return true;
+}
+
 export function notifyVoiceFallbackOnce(provider: string | undefined, message: string): void {
-  if (typeof window === 'undefined' || !provider || provider === 'gemini-neural-tts') return;
+  if (typeof window === 'undefined' || !shouldToastVoiceFallback(provider)) return;
   const now = Date.now();
   if (now - lastVoiceFallbackNoticeAt < VOICE_FALLBACK_NOTICE_DEDUPE_MS) return;
   lastVoiceFallbackNoticeAt = now;

@@ -76,7 +76,9 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/profile/details': { path: '/profile/details', hub: 'profile', subpage: 'details', title: 'Candidate Profile', isHub: false },
   '/profile/settings': { path: '/profile/settings', hub: 'profile', subpage: 'settings', title: 'App Settings', isHub: false, keywords: 'voice studio accent settings examiner voice barnaby voice barnaby reminders notifications partner voice install app pwa offline download home screen dark mode theme preferences' },
   '/profile/subscription': { path: '/profile/subscription', hub: 'profile', subpage: 'subscription', title: 'Free Access', isHub: false },
-  '/profile/help': { path: '/profile/help', hub: 'profile', subpage: 'help', title: 'Help & Support', isHub: false, keywords: 'support help contact settings' },
+  // Help & Support has ONE canonical route: /support (public, below).
+  // /profile/help is an alias that resolves to it — two help pages
+  // with different content confused students and privacy routes.
 
   // Public legal pages (rendered pre-auth in main.tsx; no login)
   '/privacy': { path: '/privacy', hub: 'home', subpage: 'privacy', title: 'Privacy Policy', isHub: false },
@@ -164,7 +166,7 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'details': '/profile/details',
   'settings': '/profile/settings',
   'subscription': '/profile/subscription',
-  'help': '/profile/help',
+  'help': '/support',
   'privacy': '/privacy',
   'terms': '/terms',
   'support': '/support'
@@ -178,6 +180,7 @@ const ROUTE_PATH_ALIASES: Record<string, string> = {
   '/daily-sprint': '/learn/daily-sprint',
   // Short public aliases people actually type/share.
   '/help': '/support',
+  '/profile/help': '/support',
   '/vocabulary': '/learn/vocabulary',
   '/vocab': '/learn/vocabulary'
 };

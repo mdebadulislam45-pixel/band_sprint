@@ -118,3 +118,62 @@ export async function playListeningSection(
   }
 }
 export function stopListeningSection() { current?.pause(); current = null; }
+
+export interface StudioAudioPreflight {
+  ready?: boolean;
+  generating?: boolean;
+  providers?: string[];
+  studio?: {
+    serving: 'gemini' | 'edge' | 'unavailable';
+    edgePrimary: boolean;
+    gemini: { state: string; retryAfterMs: number; backoffUntil: string | null };
+    edge: { state: string; circuitOpenUntil: string | null };
+  };
+}
+
+/**
+ * Preflight status for one section + which provider is serving
+ * (Gemini vs Edge-primary during quota backoff). Never throws and
+ * never gates playback: null means "unknown, just press play".
+ */
+export async function fetchListeningSectionStatus(
+  setId: string, section: number,
+): Promise<StudioAudioPreflight | null> {
+  try {
+    await ensureListeningSession();
+    const res = await fetch(
+      `/api/listening-audio/${encodeURIComponent(setId)}/${section}/status`,
+      { credentials: 'include' },
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as StudioAudioPreflight;
+  } catch {
+    return null;
+  }
+}
+
+const prewarmInFlight = new Set<string>();
+/**
+ * Warm one section ahead of Play (fired when the part is shown).
+ * Server generation is deduped; by tap time the file is cached
+ * (starts <2s) or already generating at on-demand priority.
+ * Fire-and-forget: failure never blocks or errors the player.
+ */
+export function prewarmListeningSection(setId: string, section: number): void {
+  const key = `${setId}:${section}`;
+  if (prewarmInFlight.has(key)) return;
+  prewarmInFlight.add(key);
+  void (async () => {
+    try {
+      await ensureListeningSession();
+      await fetch(
+        `/api/listening-audio/${encodeURIComponent(setId)}/${section}/prewarm`,
+        { method: 'POST', credentials: 'include' },
+      );
+    } catch { /* warming is best-effort */ } finally {
+      // Allow a later re-warm (e.g. after a failed generation) but
+      // not a request storm from re-renders.
+      setTimeout(() => prewarmInFlight.delete(key), 30_000);
+    }
+  })();
+}

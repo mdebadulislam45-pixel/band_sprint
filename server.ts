@@ -103,6 +103,11 @@ import {
   STUDIO_CACHE_NAMESPACE
 } from './src/server/studioVoiceIdentity.ts';
 import { ListeningAudioLibrary, parseByteRangeHeader } from './src/server/listeningAudioLibrary.ts';
+import {
+  buildStudioPreflightStatus,
+  clampConcurrency,
+  decideStudioProviderOrder,
+} from './src/server/studioAudioFastPath.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { handleGetPublicStats } from './src/server/publicStats.ts';
 import { logger } from './src/server/utils/logger.ts';
@@ -1801,25 +1806,45 @@ export function humanizeTextForSpeech(rawText: string): string {
     .trim();
 }
 
-// Serialized pacing queue for outbound MsEdgeTTS WebSocket connections to prevent concurrent HTTP 429 drops
-let edgeSynthesisQueue: Promise<any> = Promise.resolve();
-let lastEdgeSynthesisAt = 0;
-const MIN_EDGE_SYNTHESIS_INTERVAL_MS = 600;
+// Bounded-parallel MsEdgeTTS synthesis. The old fully-serialized
+// queue (one stream at a time + 600ms pacing) made a 20-32 segment
+// section take the SUM of every segment's latency and queued a
+// one-line preview behind the whole library generation. Starts are
+// staggered 120ms apart to avoid a connection burst (429 risk);
+// EDGE_TTS_CONCURRENCY=1 restores the old serial behaviour.
+const EDGE_TTS_CONCURRENCY = clampConcurrency(process.env.EDGE_TTS_CONCURRENCY, 4, 6);
+const MIN_EDGE_START_INTERVAL_MS = 120;
+let edgeActiveStreams = 0;
+let lastEdgeStartAt = 0;
+let edgeStartChain: Promise<unknown> = Promise.resolve();
+const edgeWaiters: Array<() => void> = [];
 
-function enqueueEdgeSynthesis<T>(task: () => Promise<T>): Promise<T> {
-  const next = edgeSynthesisQueue.then(async () => {
-    const elapsed = Date.now() - lastEdgeSynthesisAt;
-    if (elapsed < MIN_EDGE_SYNTHESIS_INTERVAL_MS) {
-      await new Promise((r) => setTimeout(r, MIN_EDGE_SYNTHESIS_INTERVAL_MS - elapsed));
+function reserveEdgeStart(): Promise<void> {
+  const reserved = edgeStartChain.then(async () => {
+    const elapsed = Date.now() - lastEdgeStartAt;
+    if (elapsed < MIN_EDGE_START_INTERVAL_MS) {
+      await new Promise((r) => setTimeout(r, MIN_EDGE_START_INTERVAL_MS - elapsed));
     }
-    try {
-      return await task();
-    } finally {
-      lastEdgeSynthesisAt = Date.now();
-    }
+    lastEdgeStartAt = Date.now();
   });
-  edgeSynthesisQueue = next.catch(() => {});
-  return next;
+  edgeStartChain = reserved.catch(() => {});
+  return reserved;
+}
+
+async function enqueueEdgeSynthesis<T>(task: () => Promise<T>): Promise<T> {
+  if (edgeActiveStreams >= EDGE_TTS_CONCURRENCY) {
+    await new Promise<void>((resolve) => edgeWaiters.push(resolve));
+  } else {
+    edgeActiveStreams += 1;
+  }
+  try {
+    await reserveEdgeStart();
+    return await task();
+  } finally {
+    const next = edgeWaiters.shift();
+    if (next) next(); // slot transfers, count unchanged
+    else edgeActiveStreams = Math.max(0, edgeActiveStreams - 1);
+  }
 }
 
 // In-flight deduplication map for audio generation so concurrent lookahead and playback requests share the same Promise
@@ -2562,6 +2587,36 @@ function enqueueGeminiTts<T>(task: () => Promise<T>): Promise<T> {
 // Per-model short circuit-breaker map when a specific Gemini TTS model bucket returns 429
 const geminiModelBackoffUntil: Record<string, number> = {};
 
+function geminiTtsModels(): readonly string[] {
+  return [
+    process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
+    'gemini-2.5-pro-preview-tts'
+  ] as const;
+}
+
+/** Which provider will actually serve studio synthesis right now.
+ *  When every Gemini model is in quota backoff (or no key), Edge is
+ *  primary immediately — synthesis must not wait on / queue behind a
+ *  provider already known to be unavailable. */
+function studioProviderDecision(forceProvider?: string) {
+  return decideStudioProviderOrder({
+    models: geminiTtsModels(),
+    backoffUntilByModel: geminiModelBackoffUntil,
+    geminiKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
+    forceProvider,
+  });
+}
+
+function studioPreflightStatus() {
+  return buildStudioPreflightStatus({
+    models: geminiTtsModels(),
+    backoffUntilByModel: geminiModelBackoffUntil,
+    geminiKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    edgeCircuitBrokenUntil: edgeTtsCircuitBrokenUntil,
+  });
+}
+
 function getCharacterGeminiVoiceName(character: IELTSCharacterVoice): string {
   if (character.voiceName) {
     return character.voiceName;
@@ -2678,10 +2733,7 @@ async function synthesizeWithGeminiNeuralTts(
   const segments = splitTextIntoSegments(humanizedText, 850);
   // Real AI Studio TTS models (gemini-3.8-*-tts never existed — that bug
   // silently killed the studio path and left same-voice fallbacks).
-  const modelsToTry = [
-    process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
-    'gemini-2.5-pro-preview-tts'
-  ] as const;
+  const modelsToTry = geminiTtsModels();
 
   const wavChunks: Buffer[] = [];
   let usedModel: string = modelsToTry[0];
@@ -3044,7 +3096,15 @@ async function generateNativeNeuralEdgeMp3(
 
       if (candidateComplete && edgeSegmentBuffers.length === segments.length && edgeSegmentBuffers.length > 0) {
         const isPrimary = candidateVoice === edgeVoice;
-        const stitchedEdge = await stitchAndPreserveMp3Segments(edgeSegmentBuffers, 1.0, isDeepElder);
+        // Single Edge chunk is already a clean 24kHz MP3: the old
+        // per-segment ffmpeg loudnorm stitch duplicated the section
+        // mastering (library stitch masters the whole section) and
+        // queued previews behind library encodes on the ffmpeg
+        // limiter. Multi-chunk joins and deep-elder EQ still stitch.
+        const stitchedEdge =
+          edgeSegmentBuffers.length === 1 && !isDeepElder
+            ? edgeSegmentBuffers[0]
+            : await stitchAndPreserveMp3Segments(edgeSegmentBuffers, 1.0, isDeepElder);
         return {
           buffer: stitchedEdge,
           providerUsed: 'edge-neural' as const,
@@ -3067,10 +3127,25 @@ async function generateNativeNeuralEdgeMp3(
     return null;
   };
 
+  // FAST PATH: Gemini known-unavailable (every model in quota
+  // backoff / no key) + Edge healthy => Edge serves FIRST and Gemini
+  // is not attempted at all. Previously each segment still entered
+  // the Gemini path (quota gate + queue) before falling through.
+  const providerDecision = studioProviderDecision(forceProvider);
+  if (providerDecision.edgePrimary && forceProvider !== 'edge-neural') {
+    const edgeFirst = await runEdgeNeuralSynthesis();
+    if (edgeFirst && edgeFirst.buffer.length > 256) {
+      return edgeFirst;
+    }
+    // Edge failed despite a closed circuit: fall through to the
+    // remaining fallbacks below (Gemini stays skipped while backed
+    // off — synthesizeWithGeminiNeuralTts would only re-confirm it).
+  }
+
   // 1. PRIMARY: Gemini AI Studio TTS — unique prebuilt voice per persona +
   // accent style direction, server-generated and cached so every device
   // hears identical studio audio (no device-voice dependence).
-  if (!forceProvider || forceProvider === 'gemini-neural-tts') {
+  if ((!forceProvider || forceProvider === 'gemini-neural-tts') && !providerDecision.edgePrimary) {
     const geminiResult = await synthesizeWithGeminiNeuralTts(
       humanizedText,
       character,
@@ -3094,8 +3169,9 @@ async function generateNativeNeuralEdgeMp3(
   }
 
   // 2. FALLBACK: Edge neural locale voice (real locale accent) when Gemini
-  // quota/model is unavailable.
-  if (forceProvider !== 'translate-tts-fallback') {
+  // quota/model is unavailable. (Skipped when the Edge-primary fast
+  // path above already tried Edge for this request.)
+  if (forceProvider !== 'translate-tts-fallback' && (!providerDecision.edgePrimary || forceProvider === 'edge-neural')) {
     const edgeResult = await runEdgeNeuralSynthesis();
     if (edgeResult && edgeResult.buffer.length > 256) {
       return edgeResult;
@@ -3852,11 +3928,22 @@ app.use(
 // section (Gemini distinct voices -> Edge labelled fallback), hash-cached.
 export const listeningAudioLibrary = new ListeningAudioLibrary(
   path.join(CACHE_DIR, 'listening-library'),
-  async (text, speakerId, gender, deliveryProfile) => {
-    const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, { deliveryProfile, contentVersion: 'listening-audio-v3-edge-distinct' });
+  async (text, speakerId, gender, deliveryProfile, opts) => {
+    const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, {
+      deliveryProfile,
+      contentVersion: 'listening-audio-v3-edge-distinct',
+      forceProvider: opts?.forceProvider,
+    });
     return art ? { buffer: art.buffer, providerUsed: art.providerUsed, actualVoiceId: art.actualVoiceId } : null;
   },
   stitchDialogueMp3Segments,
+  undefined,
+  {
+    segmentConcurrency: clampConcurrency(process.env.LISTENING_SEGMENT_CONCURRENCY, 4, 8),
+    // Whole-section provider decision: Gemini in quota backoff =>
+    // every segment Edge from the start (fast, never mixed).
+    providerHint: () => (studioProviderDecision().edgePrimary ? 'edge-neural' : undefined),
+  },
 );
 app.get('/api/listening-audio/manifest', async (req, res) => {
   const auth = extractAuthUser(req);
@@ -3864,7 +3951,53 @@ app.get('/api/listening-audio/manifest', async (req, res) => {
   if (!checkRateLimit(`listening_manifest_${auth.user.id}`, ttsRateLimitMap, 120, 60_000)) {
     return sendRateLimited(res, 'Too many listening-audio requests. Please wait a moment.');
   }
-  return res.json(await listeningAudioLibrary.manifest());
+  return res.json({ ...(await listeningAudioLibrary.manifest()), studio: studioPreflightStatus() });
+});
+// Preflight: which provider is actually serving studio audio right
+// now (Gemini vs Edge-primary during quota backoff), so the client
+// never shows a false "studio unavailable" while Edge is serving.
+app.get('/api/listening-audio/status', async (req, res) => {
+  const auth = extractAuthUser(req);
+  if (!auth) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  if (!checkRateLimit(`listening_status_${auth.user.id}`, ttsRateLimitMap, 240, 60_000)) {
+    return sendRateLimited(res, 'Too many listening-audio requests. Please wait a moment.');
+  }
+  return res.json({ studio: studioPreflightStatus() });
+});
+app.get('/api/listening-audio/:setId/:section/status', async (req, res) => {
+  const auth = extractAuthUser(req);
+  if (!auth) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  if (!checkRateLimit(`listening_status_${auth.user.id}`, ttsRateLimitMap, 240, 60_000)) {
+    return sendRateLimited(res, 'Too many listening-audio requests. Please wait a moment.');
+  }
+  const plan = listeningAudioLibrary.find(req.params.setId, Number(req.params.section));
+  if (!plan) return res.status(404).json({ error: 'Unknown listening section.' });
+  return res.json({
+    setId: plan.setId, section: plan.section,
+    ...(await listeningAudioLibrary.sectionStatus(plan)),
+    studio: studioPreflightStatus(),
+  });
+});
+// Warm one section ahead of Play (client fires this when the part is
+// shown): generation is deduped and on-demand-priority, so by the
+// time the learner taps Play the file is cached or nearly ready.
+app.post('/api/listening-audio/:setId/:section/prewarm', async (req, res) => {
+  const auth = extractAuthUser(req);
+  if (!auth) return res.status(401).json({ error: 'Sign in for listening audio.' });
+  if (!checkRateLimit(`listening_section_prewarm_${auth.user.id}`, ttsRateLimitMap, 30, 60_000)) {
+    return sendRateLimited(res, 'Listening audio is already warming up. Please try again later.');
+  }
+  const plan = listeningAudioLibrary.find(req.params.setId, Number(req.params.section));
+  if (!plan) return res.status(404).json({ error: 'Unknown listening section.' });
+  const status = await listeningAudioLibrary.sectionStatus(plan);
+  if (!status.ready && !status.generating) {
+    void listeningAudioLibrary.generate(plan, 'ondemand');
+  }
+  return res.status(202).json({
+    setId: plan.setId, section: plan.section,
+    ready: status.ready, generating: status.generating || !status.ready,
+    studio: studioPreflightStatus(),
+  });
 });
 app.post('/api/listening-audio/prewarm', async (req, res) => {
   const auth = extractAuthUser(req);
@@ -3906,6 +4039,7 @@ app.get('/api/listening-audio/:setId/:section.mp3', async (req, res) => {
   res.setHeader('X-Listening-Plan-Hash', audio.meta.planHash);
   res.setHeader('X-Listening-Audio-Sha256', audio.meta.audioSha256);
   res.setHeader('X-Listening-Providers', audio.meta.providers.join(','));
+  res.setHeader('X-Studio-Serving', studioPreflightStatus().serving);
   if (req.headers['if-none-match'] === etag && !req.headers.range) {
     return res.status(304).end();
   }
@@ -8008,6 +8142,7 @@ app.get('/api/health', (req, res) => {
       // (voiceProviderDiagnostics; counts/slugs only, no secrets/text).
       // gemini.everServed=false with translate successes = the exact
       // "all studio voices sound the same" state.
+      studioPreflight: studioPreflightStatus(),
       providerDiagnostics: voiceProviderDiagnosticsSnapshot(),
       // Aggregate success/error counts since process start only —
       // no user, text, IP or per-request data (reliabilityCounters).

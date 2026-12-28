@@ -13,6 +13,7 @@
  * content hash, and serves the identical file to every device.
  */
 import { assignDialogueVoices, getSpeakerProfile, parseDialogueTurns } from '../utils/multiSpeakerAudio';
+import { ESTIMATED_SPEECH_WORDS_PER_SEC } from '../utils/listeningCaptions';
 
 export const LISTENING_AUDIO_VERSION = 'listening-audio-v3-edge-distinct';
 /** Studio mastering target applied by the server stitch (ffmpeg loudnorm). */
@@ -119,6 +120,8 @@ export function planListeningSection(
     pauseAfterMs: section === 4 ? 120000 : 30000, deliveryProfile: 'examiner_instruction' });
 
   const spokenChars = segments.reduce((n, s) => n + s.text.length, 0);
+  const spokenWords = segments.reduce(
+    (n, s) => n + s.text.trim().split(/\s+/).filter(Boolean).length, 0);
   const pauseSec = segments.reduce((n, s) => n + s.pauseAfterMs, 0) / 1000;
   const speakerList = [...new Map(segments.filter((s) => s.kind === 'dialogue')
     .map((s) => [s.speaker, { label: s.speaker, speakerId: s.speakerId, gender: s.gender }])).values()];
@@ -127,7 +130,10 @@ export function planListeningSection(
   return {
     setId, setTitle, section, title, questionRange: QUESTION_RANGES[section],
     speakers: speakerList, segments, spokenChars,
-    estimatedSeconds: Math.round(spokenChars / 14.5 + pauseSec),
+    // Words at the calibrated delivery rate, not chars/14.5: the old
+    // char rate underestimated long-word scripts by over a minute, so
+    // the total jumped (+72s) when the real file duration loaded.
+    estimatedSeconds: Math.round(spokenWords / ESTIMATED_SPEECH_WORDS_PER_SEC + pauseSec),
     planHash, audioUrl: `/api/listening-audio/${encodeURIComponent(setId)}/${section}.mp3?v=${planHash}`,
   };
 }

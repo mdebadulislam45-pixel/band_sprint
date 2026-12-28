@@ -343,6 +343,7 @@ export const BarnabyAvatar: React.FC<BarnabyAvatarProps> = ({
           isSleeping={resolvedState === 'sleeping'}
           paused={paused}
           interactive={!paused}
+          decorative
           lightweightBadge={size === 'xs' || size === 'sm'}
           testId={`${testId}-rig`}
         />

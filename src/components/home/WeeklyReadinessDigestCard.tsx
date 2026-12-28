@@ -92,10 +92,9 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
       route: string;
     }>;
 
+    // No invented weakest when nothing is assessed.
     const weakest =
-      assessed.length > 0
-        ? [...assessed].sort((a, b) => a.band - b.band)[0]
-        : skills.find((s) => s.id === normDiag?.weakest) || skills[0];
+      assessed.length > 0 ? [...assessed].sort((a, b) => a.band - b.band)[0] : null;
 
     const avgBand =
       predictor.status === 'ready' && predictor.overallEstimate !== null
@@ -110,7 +109,7 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
       if (gap <= 0) {
         statusHeadline = `On target at Band ${avgBand.toFixed(1)}. Maintain weekly timed mocks to lock in consistency.`;
       } else {
-        statusHeadline = `${gap.toFixed(1)} band to target (${targetBand.toFixed(1)}). Focus this week on ${weakest.label}.`;
+        statusHeadline = weakest ? `${gap.toFixed(1)} band to target (${targetBand.toFixed(1)}). Focus this week on ${weakest.label}.` : `${gap.toFixed(1)} band to target (${targetBand.toFixed(1)}).`;
       }
     }
 
@@ -156,7 +155,7 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
       <div className="grid grid-cols-2 gap-2">
         {digest.skills.map((s) => {
           const pct = s.band !== null ? Math.min(100, Math.round((s.band / targetBand) * 100)) : 0;
-          const isWeakest = digest.weakest.id === s.id;
+          const isWeakest = digest.weakest !== null && digest.weakest.id === s.id;
           return (
             <button
               key={s.id}
@@ -220,10 +219,10 @@ export const WeeklyReadinessDigestCard: React.FC<WeeklyReadinessDigestCardProps>
 
       <button
         type="button"
-        onClick={() => onNavigate(digest.weakest.route)}
+        onClick={() => onNavigate(digest.weakest ? digest.weakest.route : '/learn/diagnostic')}
         className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
       >
-        <span>Target {digest.weakest.label} Now</span>
+        <span>{digest.weakest ? `Target ${digest.weakest.label} Now` : 'Take the diagnostic — weakest skill not assessed yet'}</span>
         <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />
       </button>
     </section>

@@ -5,6 +5,7 @@ export interface BarnabyCrestProps {
   variant?: 'badge' | 'inline' | 'constellation';
   animated?: boolean;
   className?: string;
+  /** Opt-in accessible name; omit when adjacent text/a labelled control already names Barnaby. */
   label?: string;
 }
 
@@ -18,7 +19,7 @@ export const BarnabyCrest: React.FC<BarnabyCrestProps> = ({
   variant = 'inline',
   animated = false,
   className = '',
-  label = 'Barnaby Eclipse-Star Crest',
+  label,
 }) => {
   const wrapperClass =
     variant === 'badge'
@@ -29,12 +30,15 @@ export const BarnabyCrest: React.FC<BarnabyCrestProps> = ({
 
   return (
     <span
-      role="img"
+      role={label ? 'img' : undefined}
+      aria-hidden={label ? undefined : true}
       aria-label={label}
       data-testid="barnaby-eclipse-crest"
       className={`${wrapperClass} ${animated ? 'barnaby-spark-accent' : ''} ${className}`}
     >
       <svg
+        aria-hidden="true"
+        focusable="false"
         width={size}
         height={size}
         viewBox="0 0 36 36"

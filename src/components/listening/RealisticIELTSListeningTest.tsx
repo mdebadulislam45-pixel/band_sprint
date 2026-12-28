@@ -514,7 +514,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
     stopSoundCheck();
     audioService.unlockAudio();
     if (playbackState.playbackRate !== 1.0) {
-      audioService.setPlaybackRate(1.0);
+      audioService.setPlaybackRate(1.0, false);
     }
 
     setIsAudioPlaying(true);

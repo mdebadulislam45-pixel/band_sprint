@@ -1,3 +1,4 @@
+import { cefrLabelFromBand } from '../../utils/cefr';
 import React, { useState } from 'react';
 import {
   Target,
@@ -216,13 +217,7 @@ export const AIBandScorecard: React.FC<AIBandScorecardProps> = ({
               {validOverallBand !== null ? 'Current Overall Band' : 'Overall Band'}
             </div>
             <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
-              {validOverallBand !== null
-                ? validOverallBand >= 7.5
-                  ? 'C1 Advanced Proficient'
-                  : validOverallBand >= 6.5
-                  ? 'B2 Upper Intermediate'
-                  : 'B1 Competent'
-                : 'Not assessed'}
+              {cefrLabelFromBand(validOverallBand)}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
               Target Band: <span className="font-semibold text-blue-700 dark:text-blue-400">{targetBand.toFixed(1)}</span>

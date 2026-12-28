@@ -4228,14 +4228,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
       {/* Accidental Navigation / Exit Route Guard Modal */}
       {showExitConfirmModal && (
-        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
-          <div className="bg-white text-black p-6 border-2 border-black max-w-md w-full space-y-4 shadow-2xl">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center overflow-y-auto overscroll-contain p-3 sm:p-4">
+          <div className="bg-white text-black p-5 sm:p-6 border-2 border-black max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain my-auto space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b-2 border-black pb-2">
-              <div className="flex items-center gap-2 font-mono font-bold text-sm uppercase text-rose-700">
+              <div className="flex min-w-0 items-center gap-2 font-mono font-bold text-sm uppercase text-rose-700">
                 <AlertTriangle className="w-5 h-5" />
                 <span>ACTIVE EXAM SESSION GUARD</span>
               </div>
-              <button onClick={() => setShowExitConfirmModal(false)} className="min-h-11 p-1 hover:bg-gray-200 cursor-pointer">
+              <button type="button" aria-label="Close leave exam confirmation" onClick={() => setShowExitConfirmModal(false)} className="min-h-11 min-w-11 shrink-0 p-1 hover:bg-gray-200 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>

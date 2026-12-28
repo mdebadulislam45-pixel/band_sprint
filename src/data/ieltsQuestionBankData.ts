@@ -1535,6 +1535,106 @@ IELTS_QUESTION_BANK.push(
   ...BILINGUAL_QUESTION_BANK_ADDITIONS
 );
 
+/**
+ * Near-duplicate groups the title-similarity pass below cannot see
+ * (same task, differently worded title/prompt). Each group collapses
+ * to its richest item; Bangla tips/hints/vocabulary from dropped
+ * items merge into the survivor so no support content is lost.
+ * The bank shipped 116 items including these repeats; the honest
+ * count is IELTS_QUESTION_BANK.length after dedupe.
+ */
+export const QUESTION_BANK_NEAR_DUPLICATE_GROUPS: string[][] = [
+  // University tuition: free vs student fees (same discuss-both-views task)
+  ['qb_w2_22', 'qb_w2_bn_1'],
+  // Public/neighbourhood parks Part 1 (same opening questions)
+  ['qb_sp1_6', 'qb_s1_bn_3'],
+  // Quiet natural place cue card
+  ['qb_spk2_3', 'qb_sp2_9'],
+  // Team project / teamwork goal cue card
+  ['qb_spk2_4', 'qb_sp2_11'],
+];
+
+/** Dropped near-duplicate id -> surviving canonical id. */
+export const QUESTION_BANK_MERGED_INTO: Record<string, string> = {};
+
+const QB_TITLE_STOPWORDS = new Set(
+  'the a an and or of to in for on with is are should do you what how why your describe'.split(' ')
+);
+
+function qbTitleTokens(title: string): Set<string> {
+  return new Set(
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 2 && !QB_TITLE_STOPWORDS.has(w))
+  );
+}
+
+/** Normalized title key for cross-bank (cloud vs curated) dedupe.
+ *  Title-only: cloud drills label modules 'reading'/'writing' while
+ *  curated items use 'Reading'/'Writing Task 2', so a module prefix
+ *  would never match across the two banks. */
+export function questionBankTitleKey(title: string): string {
+  return [...qbTitleTokens(title)].sort().join(' ');
+}
+
+{
+  // Union-find over same-module items whose titles are near-identical
+  // (token containment >= 0.6) plus the explicit semantic groups.
+  const parent = IELTS_QUESTION_BANK.map((_, i) => i);
+  const find = (x: number): number => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+  const union = (a: number, b: number) => { parent[find(a)] = find(b); };
+  const titleTokens = IELTS_QUESTION_BANK.map((q) => qbTitleTokens(q.title));
+  for (let i = 0; i < IELTS_QUESTION_BANK.length; i++) {
+    for (let j = i + 1; j < IELTS_QUESTION_BANK.length; j++) {
+      if (IELTS_QUESTION_BANK[i].module !== IELTS_QUESTION_BANK[j].module) continue;
+      let inter = 0;
+      for (const w of titleTokens[i]) if (titleTokens[j].has(w)) inter++;
+      const containment = inter / Math.max(1, Math.min(titleTokens[i].size, titleTokens[j].size));
+      if (containment >= 0.6) union(i, j);
+    }
+  }
+  const indexById = new Map(IELTS_QUESTION_BANK.map((q, i) => [q.id, i]));
+  for (const group of QUESTION_BANK_NEAR_DUPLICATE_GROUPS) {
+    const idx = group.map((id) => indexById.get(id)).filter((i): i is number => i !== undefined);
+    for (let k = 1; k < idx.length; k++) union(idx[0], idx[k]);
+  }
+  const groups = new Map<number, number[]>();
+  IELTS_QUESTION_BANK.forEach((_, i) => {
+    const root = find(i);
+    groups.set(root, [...(groups.get(root) || []), i]);
+  });
+  const richness = (q: QuestionBankItem) =>
+    q.prompt.length + q.modelAnswer.length + (q.examinerTipsBn?.length || 0) * 200;
+  const drop = new Set<number>();
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    const keep = members.reduce((best, i) =>
+      richness(IELTS_QUESTION_BANK[i]) > richness(IELTS_QUESTION_BANK[best]) ? i : best
+    );
+    const survivor = IELTS_QUESTION_BANK[keep];
+    for (const i of members) {
+      if (i === keep) continue;
+      const dup = IELTS_QUESTION_BANK[i];
+      QUESTION_BANK_MERGED_INTO[dup.id] = survivor.id;
+      // Preserve Bangla support from the dropped copy.
+      if (!survivor.examinerTipsBn?.length && dup.examinerTipsBn?.length) {
+        survivor.examinerTipsBn = dup.examinerTipsBn;
+      }
+      if (!survivor.banglaHint && dup.banglaHint) survivor.banglaHint = dup.banglaHint;
+      const vocabWords = new Set(survivor.keyVocabulary.map((v) => v.word.toLowerCase()));
+      for (const v of dup.keyVocabulary) {
+        if (!vocabWords.has(v.word.toLowerCase())) survivor.keyVocabulary.push(v);
+      }
+      drop.add(i);
+    }
+  }
+  for (let i = IELTS_QUESTION_BANK.length - 1; i >= 0; i--) {
+    if (drop.has(i)) IELTS_QUESTION_BANK.splice(i, 1);
+  }
+}
+
 // Honesty normalization: no item is a "Recent Real Exam" item; writing
 // models carry their computed word count and shortened flag; Academic
 // Task 1 items without a visual are flagged needsChart. Duplicate ids

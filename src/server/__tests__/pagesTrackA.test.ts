@@ -144,7 +144,7 @@ describe('Track A pages — search coverage, a11y, honest labels', () => {
   it('global search covers every route from the router map', () => {
     assert.ok(ALL_ROUTES.length >= 40);
     const paths = new Set(ALL_ROUTES.map((r) => r.path));
-    for (const p of ['/learn/collocations', '/learn/grammar', '/progress/calendar', '/profile/help', '/practice/question-bank']) {
+    for (const p of ['/learn/collocations', '/learn/grammar', '/progress/calendar', '/support', '/practice/question-bank']) {
       assert.ok(paths.has(p), p);
     }
     const search = read('src/components/modals/GlobalSearchModal.tsx');

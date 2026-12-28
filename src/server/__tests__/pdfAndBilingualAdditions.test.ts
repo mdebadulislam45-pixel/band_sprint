@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import ReactDOMServer from 'react-dom/server';
 
-import { IELTS_QUESTION_BANK } from '../../data/ieltsQuestionBankData';
+import { IELTS_QUESTION_BANK, QUESTION_BANK_MERGED_INTO } from '../../data/ieltsQuestionBankData';
 import { BILINGUAL_QUESTION_BANK_ADDITIONS } from '../../data/bilingualQuestionAdditions';
 import { IELTS_BILINGUAL_TIPS, TIPS_MODULE_META, TipsModuleId } from '../../data/ieltsBilingualTipsData';
 import { BilingualTipsAndTricksPanel } from '../../components/learn/BilingualTipsAndTricksPanel';
@@ -58,9 +58,14 @@ describe('PDF Export & Bilingual IELTS Question Bank / Tips Expansion', () => {
       for (const vocab of q.keyVocabulary) {
         assert.match(vocab.meaning_bn, BANGLA_SCRIPT_RE, `${q.id} vocab meaning_bn must contain Bangla`);
       }
+      // Present, or merged into a canonical near-duplicate that
+      // carries its Bangla support (dedupe must not lose the tips).
+      const survivorId = QUESTION_BANK_MERGED_INTO[q.id] || q.id;
+      const survivor = IELTS_QUESTION_BANK.find((item) => item.id === survivorId);
+      assert.ok(survivor, `${q.id} not merged into IELTS_QUESTION_BANK`);
       assert.ok(
-        IELTS_QUESTION_BANK.some((item) => item.id === q.id),
-        `${q.id} not merged into IELTS_QUESTION_BANK`
+        survivor!.examinerTipsBn?.length || survivor!.banglaHint,
+        `${q.id} merged into ${survivorId} without Bangla support`
       );
     }
 

@@ -305,6 +305,7 @@ export const CDIELTSListeningSheet: React.FC<CDIELTSListeningSheetProps> = ({
                         }
                       }}
                       disabled={isLocked}
+                      sectionNumber={listeningSection}
                     />
                   </div>
                 )}

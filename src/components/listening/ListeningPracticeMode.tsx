@@ -1,4 +1,5 @@
 import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
+import { getPreferredSpeakingRate } from '../../config/voiceConfig';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -54,7 +55,7 @@ import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 import { getCurrentUser } from '../../utils/userStorage';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
-import { listeningAudioUrl } from '../../services/listeningAudioClient';
+import { listeningAudioUrl, prewarmListeningSection } from '../../services/listeningAudioClient';
 import {
   captionIndexAtProgress,
   captionSpeakerDisplay,
@@ -124,6 +125,13 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const [showLiveCaptions, setShowLiveCaptions] = useState<boolean>(true);
   const [activeCaptionIndex, setActiveCaptionIndex] = useState<number>(-1);
   const [activeCaptionLine, setActiveCaptionLine] = useState<DialogueLine | null>(null);
+  // Play Line caption override: the section clock is frozen during a
+  // line replay (preserveDisplayState), so progress-derived captions
+  // stayed on the old line while a different line was sounding.
+  const [playLineCaption, setPlayLineCaption] = useState<{ index: number; line: DialogueLine } | null>(null);
+  const playLineTokenRef = useRef<number>(0);
+  const playLineCaptionRef = useRef<{ index: number; line: DialogueLine } | null>(null);
+  playLineCaptionRef.current = playLineCaption;
   const [isTranscriptExpanded, setIsTranscriptExpanded] = useState<boolean>(false);
 
   // Audio playback tracking
@@ -165,10 +173,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setOfficialAudioEntry(getOfficialAudio(officialAudioKey));
   }, [officialAudioKey]);
 
-  // Practice starts at true 1.0x (exam speed) on entry, whatever rate a
-  // previous lab left on the shared player; the student can then change it.
+  // Practice applies the student's saved voice pace on entry (exam
+  // mocks alone force 1.0x, transiently).
   useEffect(() => {
-    audioService.setPlaybackRate(DEFAULT_LISTENING_SPEED);
+    audioService.setPlaybackRate(getPreferredSpeakingRate(), false);
   }, []);
 
   // Cleanup audio on unmount
@@ -224,6 +232,15 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     saveLastLabSetId('listening_practice', selectedSetId);
   }, [selectedSetId]);
 
+  // Warm the shown part's studio file ahead of Play: generation runs
+  // server-side at on-demand priority while the student reads the
+  // questions, so Play starts from cache instead of paying full
+  // section synthesis (the 20-35s Set 16/17 fallback wait).
+  useEffect(() => {
+    if (!hasPickedPaper || officialAudioEntry?.url) return;
+    prewarmListeningSection(activeSet.id, activePart);
+  }, [hasPickedPaper, activeSet.id, activePart, officialAudioEntry?.url]);
+
   // Auto-save practice progress whenever answers or checked state update
   const elapsedRef = useRef<number>(elapsedSeconds);
   elapsedRef.current = elapsedSeconds;
@@ -265,6 +282,8 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setActivePlaybackSetPartKey(null);
     setActiveCaptionIndex(-1);
     setActiveCaptionLine(null);
+    playLineTokenRef.current += 1;
+    setPlayLineCaption(null);
   }, []);
 
   // Start watchdog (reaudit 6.8): slow studio serving is not a
@@ -308,6 +327,8 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setIsStartingAudio(true);
     setIsPreparingStudioAudio(false);
     dialogueAudibleRef.current = false;
+    playLineTokenRef.current += 1;
+    setPlayLineCaption(null);
     armStartWatchdog(token);
     audioService.unlockAudio();
     setCurrentPlaybackPracticeVoiceLabel('');
@@ -482,10 +503,15 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const isAudioBuffering = isThisPartActiveStream && (audioState.isLoading || isStartingAudio);
   const isAudioPaused = isThisPartActiveStream && audioState.isPaused;
   const currentTime = isThisPartActiveStream ? audioState.currentTime : 0;
-  const totalDuration =
-    isThisPartActiveStream && audioState.duration > 0
-      ? audioState.duration
-      : activeSection.fileEstimatedDurationSec;
+  // Hold the ≈estimate until playback actually advances: streamed
+  // files refine duration as buffers arrive, and adopting every
+  // refinement made the total jump around during load. Once the
+  // clock moves, the real duration is settled and adopted once.
+  const hasRealDuration =
+    isThisPartActiveStream && audioState.duration > 0 && audioState.currentTime > 0.25;
+  const totalDuration = hasRealDuration
+    ? audioState.duration
+    : activeSection.fileEstimatedDurationSec;
 
   // Real progress proves the start succeeded: clear Loading and any
   // start-timeout error (a slow fallback that landed late).
@@ -502,6 +528,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // progress so they move with the audio (and with seeks/pauses).
   useEffect(() => {
     if (playbackKind !== 'file' || !isThisPartActiveStream) return;
+    if (playLineCaptionRef.current) return; // Play Line owns the caption
     const fileLines = activeSection.fileCaptionLines.length
       ? activeSection.fileCaptionLines
       : activeSection.dialogueLines;
@@ -535,6 +562,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         ] || null
       : null;
   const displayCaptionLine =
+    playLineCaption?.line ||
     derivedFileCaptionLine ||
     (hasStartedCurrentPart ? activeCaptionLine : null);
   // Actual dialogue speakers for this part (never just 'Narrator').
@@ -907,7 +935,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               </span>
               <span className="inline-block min-w-[7.5rem] text-right" title="Part audio length including reading/check pauses — this is the audio, not the exam clock">
                 <span aria-hidden="true" className="inline-block w-3 text-center">
-                  {isThisPartActiveStream && audioState.duration > 0 ? '' : '≈'}
+                  {hasRealDuration ? '' : '≈'}
                 </span>
                 {formatElapsedTime(totalDuration)} part audio
               </span>
@@ -1105,6 +1133,8 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                       setUserAnswers((prev) => ({ ...prev, [targetMapQ.id]: letter }));
                     }
                   }}
+                  sectionNumber={activePart}
+                  title={activeSection.title}
                 />
               </div>
             )}
@@ -1319,7 +1349,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1 text-xs"
                 >
                   {activeSection.dialogueLines.map((line, i) => {
-                    const isActiveLine = isThisPartActiveStream && activeCaptionIndex === i;
+                    const isActiveLine =
+                      playLineCaption?.index === i ||
+                      (isThisPartActiveStream && !playLineCaption && activeCaptionIndex === i);
                     return (
                       <div
                         key={i}
@@ -1335,14 +1367,30 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() =>
-                              audioService.speakText(line.text, line.speakerId || 'speaker_04', {
+                            onClick={() => {
+                              const token = ++playLineTokenRef.current;
+                              void audioService.speakText(line.text, line.speakerId || 'speaker_04', {
                                 gender: line.gender,
                                 // Section duration/clock stay put:
                                 // no scrubber jump to line length.
-                                preserveDisplayState: true
-                              })
-                            }
+                                preserveDisplayState: true,
+                                // Caption moves when the line is
+                                // actually audible (onStart), not on
+                                // click while synthesis is loading.
+                                onStart: () => {
+                                  if (playLineTokenRef.current !== token) return;
+                                  setPlayLineCaption({ index: i, line: line as DialogueLine });
+                                  setActiveCaptionIndex(i);
+                                  setActiveCaptionLine(line as DialogueLine);
+                                },
+                                onEnd: () => {
+                                  if (playLineTokenRef.current === token) setPlayLineCaption(null);
+                                },
+                                onError: () => {
+                                  if (playLineTokenRef.current === token) setPlayLineCaption(null);
+                                },
+                              });
+                            }}
                             className="text-[11px] font-bold text-[#566664] hover:text-[#0F4C45] flex items-center gap-1 cursor-pointer"
                           >
                             <Volume2 className="w-3 h-3" />

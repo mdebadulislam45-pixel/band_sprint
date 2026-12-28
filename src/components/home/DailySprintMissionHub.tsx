@@ -12,12 +12,11 @@ import {
 } from '../../services/streakService';
 
 import { DiagnosticSkill, loadDiagnosticResult } from '../../services/diagnosticResultStore';
-import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { TODAY_PLAN_PERCENT_LABEL } from '../../utils/studentNumbers';
 
 interface DailySprintMissionHubProps {
   userId?: string | null;
-  weakestSkill?: DiagnosticSkill;
+  weakestSkill?: DiagnosticSkill | null;
   onNavigate: (module: string) => void;
   onShowToast: (msg: string) => void;
 }
@@ -79,14 +78,12 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
     return getCompletedMissionsToday();
   });
 
-  const activeWeakest =
-    weakestSkill ||
-    loadDiagnosticResult()?.weakest ||
-    loadOnboardingSurvey()?.weakestSkill ||
-    'writing';
+  // No invented weakest: unassessed learners get neutral ordering.
+  const activeWeakest: string | null =
+    weakestSkill || loadDiagnosticResult()?.weakest || null;
 
   const orderedMissions = React.useMemo(() => {
-    const targetSkillLower = activeWeakest.toLowerCase();
+    const targetSkillLower = activeWeakest?.toLowerCase() ?? '';
     return [...DEFAULT_MISSIONS].sort((a, b) => {
       const aMatch = a.skill.toLowerCase() === targetSkillLower ? 0 : 1;
       const bMatch = b.skill.toLowerCase() === targetSkillLower ? 0 : 1;
@@ -169,7 +166,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
       <div className="divide-y divide-[#EEF3F1] dark:divide-[#1F8A70]/20 -mx-2">
         {orderedMissions.map((mission) => {
           const isDone = completedIds.includes(mission.id);
-          const isPrioritySkill = mission.skill.toLowerCase() === activeWeakest.toLowerCase();
+          const isPrioritySkill = activeWeakest !== null && mission.skill.toLowerCase() === activeWeakest.toLowerCase();
           return (
             <div
               key={mission.id}

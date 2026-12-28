@@ -2,13 +2,17 @@ import React, { useEffect } from 'react';
 import { ArrowLeft, FileText, HelpCircle, Lock, LogIn } from 'lucide-react';
 
 /**
- * Public support page (/support, alias /help): rendered signed-out, no
- * account needed. Honest contact only — BandSprint has no support
- * mailbox connected yet (same disclosure as ContactSupportModal), so
- * this page offers no send form and invents no email address. It points
- * to the in-app Help & Support page, sign-in, and the legal pages.
+ * THE Help & Support page (/support; /help and the old /profile/help
+ * both alias here — one canonical route for students, privacy and
+ * terms alike). Rendered signed-out, no account needed. Honest
+ * contact only — BandSprint has no support mailbox connected yet
+ * (same disclosure as ContactSupportModal and the Privacy Policy),
+ * so this page offers no send form and invents no email address.
+ * It points to the routes that actually work: sign-in/password
+ * reset, Profile → Settings (voice, data export, account deletion),
+ * Barnaby for study help, and the legal pages.
  */
-export const SupportPage: React.FC = () => {
+export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   useEffect(() => {
     document.title = 'Help & Support — BandSprint';
     const setMeta = (selector: string, attr: string, value: string) => {
@@ -26,7 +30,9 @@ export const SupportPage: React.FC = () => {
   }, []);
 
   return (
-    <main className="min-h-dvh bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans px-4 py-8 sm:py-12">
+    <main className={embedded
+      ? 'text-[#0E1F1E] dark:text-[#EEF3F1] font-sans'
+      : 'min-h-dvh bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] font-sans px-4 py-8 sm:py-12'}>
       <article className="mx-auto w-full min-w-0 max-w-3xl rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1224] shadow-sm p-5 sm:p-10">
         <a href="/" className="inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">
           <ArrowLeft className="w-4 h-4" /> BandSprint home
@@ -85,10 +91,9 @@ export const SupportPage: React.FC = () => {
               </li>
               <li>
                 <strong className="text-slate-800 dark:text-slate-100">Study help:</strong>{' '}
-                the in-app{' '}
-                <a href="/profile/help" className="font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">Help &amp; Support page</a>{' '}
-                and Barnaby (Ask Barnaby, inside the app) answer practice, band and study-plan
-                questions from your own results.
+                Barnaby (Ask Barnaby, inside the app) and the{' '}
+                <a href="/practice/ai-tools" className="font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">AI Coach page</a>{' '}
+                answer practice, band and study-plan questions from your own results.
               </li>
               <li>
                 <strong className="text-slate-800 dark:text-slate-100">Billing:</strong>{' '}
@@ -101,19 +106,20 @@ export const SupportPage: React.FC = () => {
           <section className="space-y-1">
             <h2 className="font-bold text-sm text-slate-900 dark:text-white">Help inside the app</h2>
             <p>
-              Signed-in students get the full Help &amp; Support page with account, audio/voice
-              and practice guidance. Sign in once and you stay signed in — audio never asks you
+              This is the one Help &amp; Support page, signed in or out — the old in-app help
+              address now lands here too. Account, voice and data controls live in
+              Profile → Settings. Sign in once and you stay signed in — audio never asks you
               to log in again.
             </p>
             <div className="flex flex-wrap gap-2 pt-2">
               <a
-                href="/profile/help"
+                href="/profile/settings"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C45] px-4 text-sm font-bold text-white hover:opacity-90"
               >
-                <HelpCircle className="w-4 h-4" /> Open Help &amp; Support
+                <HelpCircle className="w-4 h-4" /> Profile → Settings &amp; data
               </a>
               <a
-                href="/login?next=%2Fprofile%2Fhelp"
+                href="/login?next=%2Fprofile%2Fsettings"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-sm font-bold text-[#0F4C45] dark:text-teal-300 hover:underline"
               >
                 <LogIn className="w-4 h-4" /> Sign in

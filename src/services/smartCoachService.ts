@@ -96,10 +96,10 @@ export function writeCachedSmartCoachBrief(
 }
 
 export function generateLocalSmartCoachBrief(payload: SmartCoachRequestPayload): SmartCoachBrief {
-  const weakest = payload.weakestSkill || 'Reading';
+  const weakest = payload.weakestSkill; // null = not assessed; never invent Reading
   const hasData = payload.currentBand !== null || payload.todayCompletedTasks > 0 || payload.streakDays > 0;
 
-  if (!hasData) {
+  if (!hasData || !weakest) {
     return {
       headline: 'Welcome to BandSprint · Calibrate Your Baseline',
       diagnosis: 'No practice sessions or diagnostic scores recorded yet. Complete a quick Reading, Listening, or Writing lab to generate your AI coaching trajectory.',

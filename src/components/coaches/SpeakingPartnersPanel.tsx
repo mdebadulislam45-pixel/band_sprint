@@ -460,7 +460,10 @@ export const PartnerCallPage: React.FC<{
         {!supported && <span className="text-xs text-slate-500 self-center">Voice capture unsupported here — type below, same corrections.</span>}
       </div>
       {micError && <p className="text-xs text-rose-600" role="alert">{micError}</p>}
-      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-10 space-y-2 bg-white py-2 dark:bg-[#11201E] sm:bottom-0">
+      {/* Sticky only on tall viewports: at short heights (901x500) the
+          stuck composer floated up over the live-call controls above
+          it, clipping Call/Explain. There it stays in flow. */}
+      <div className="z-10 space-y-2 bg-white py-2 dark:bg-[#11201E] [@media(min-height:700px)]:sticky [@media(min-height:700px)]:bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] sm:[@media(min-height:700px)]:bottom-0">
       <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
         Or type your answer
         <textarea className={`${input} mt-1 min-h-[80px]`} value={draft} onChange={(e) => setDraft(e.target.value)}

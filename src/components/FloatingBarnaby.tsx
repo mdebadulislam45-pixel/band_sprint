@@ -57,6 +57,7 @@ import {
   isInteractiveObstructed,
   isListeningPath,
   isPartnerCallPath,
+  pickDockSpot,
   pickSafeParkSpot,
 } from './barnaby/barnabyGuard';
 import {
@@ -219,6 +220,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     dx: 0,
     dy: 0,
   });
+  // Docked-badge obstacle offset: the badge is corner-anchored, but
+  // when that corner covers a real control it shifts to the nearest
+  // safe spot instead of occluding it (901x500: UI-sounds toggle).
+  const [dockOffset, setDockOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const dockOffsetRef = useRef(dockOffset);
+  dockOffsetRef.current = dockOffset;
   const tipIndexRef = useRef(0);
   const lastProactiveNudgeKeyRef = useRef<string | null>(null);
   const quickMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1940,6 +1947,69 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     };
   }, [isMinimized, isFocusModeActive, isDrawerOpen, isDragging, normalizedPath, setPosition, syncRootTransform, toggleMinimized]);
 
+  // Docked-badge obstacle avoidance: auto-dock on route change meant
+  // the minimized badge — not the expanded character — was the form
+  // covering controls, and the effect above skips minimized state.
+  // Shift the badge (via transform offset) to the nearest spot that
+  // covers no critical control; return to the corner when it clears.
+  useEffect(() => {
+    const docked = isMinimized || isFocusModeActive || visibility === 'minimal_badge';
+    if (typeof window === 'undefined' || !docked || isDrawerOpen) return;
+    let raf = 0;
+    const check = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        try {
+          if (hasOpenAppModal()) return;
+          const viewport = readVisualViewport();
+          const sizePx = viewport.width < 768 ? 64 : 72;
+          const size = { width: sizePx, height: sizePx };
+          const base = {
+            x: viewport.width - sizePx - 20,
+            y: viewport.height - (viewport.width < 768 ? 96 : 24) - sizePx,
+          };
+          const cur = {
+            x: base.x + dockOffsetRef.current.dx,
+            y: base.y + dockOffsetRef.current.dy,
+          };
+          const obstacles = collectExtraObstacles();
+          if (!isInteractiveObstructed(cur, size, obstacles)) {
+            // Corner clear again (scrolled/resized): drift home.
+            if (
+              (dockOffsetRef.current.dx !== 0 || dockOffsetRef.current.dy !== 0) &&
+              !isInteractiveObstructed(base, size, obstacles)
+            ) {
+              setDockOffset({ dx: 0, dy: 0 });
+            }
+            return;
+          }
+          const spot = pickDockSpot({
+            current: cur, size, viewport, obstacles,
+            insets: readSafeAreaInsets(), edgeMargin: 10,
+            minTop: BARNABY_MIN_TOP,
+            bottomClearance: viewport.width < 768 ? 96 : 12,
+          });
+          if (spot) {
+            const next = { dx: Math.round(spot.x - base.x), dy: Math.round(spot.y - base.y) };
+            if (next.dx !== dockOffsetRef.current.dx || next.dy !== dockOffsetRef.current.dy) {
+              setDockOffset(next);
+            }
+          }
+        } catch {}
+      });
+    };
+    const t = window.setTimeout(check, 350);
+    const iv = window.setInterval(check, 2500);
+    window.addEventListener('scroll', check, { passive: true, capture: true });
+    window.addEventListener('resize', check);
+    return () => {
+      window.clearTimeout(t); window.clearInterval(iv);
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', check, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', check);
+    };
+  }, [isMinimized, isFocusModeActive, visibility, isDrawerOpen, normalizedPath]);
+
   useEffect(() => {
     const timeouts = activeParticleTimeoutsRef.current;
     return () => {
@@ -2917,13 +2987,14 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               anchorPos={{
                 x: Math.max(
                   8,
-                  visualViewport.width - (visualViewport.width < 768 ? 64 : 72) - 14
+                  visualViewport.width - (visualViewport.width < 768 ? 64 : 72) - 14 + dockOffset.dx
                 ),
                 y: Math.max(
                   76,
                   visualViewport.height -
                     (visualViewport.width < 768 ? 88 : 16) -
-                    (visualViewport.width < 768 ? 64 : 72)
+                    (visualViewport.width < 768 ? 64 : 72) +
+                    dockOffset.dy
                 ),
                 size: visualViewport.width < 768 ? 64 : 72,
                 width: visualViewport.width < 768 ? 64 : 72,
@@ -2947,6 +3018,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               }}
             />
             <BarnabyDockedBadge
+              dockOffset={dockOffset}
               onHide={dismissForSession}
               onHoverWake={handleHoverWake}
               isFocusMode={isFocusMode}
@@ -3219,6 +3291,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                             canRunNaturalBlink && idleMicroAction === 'eye_blink'
                           }
                           interactive
+                          decorative
                           priority3D
                           dragVelocity={dragVelocity}
                           isDragging={isDragging}

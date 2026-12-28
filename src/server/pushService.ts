@@ -5,7 +5,9 @@
  * Configured only when env provides:
  *   VAPID_PUBLIC_KEY   base64url uncompressed P-256 point (65 bytes)
  *   VAPID_PRIVATE_KEY  base64url raw P-256 private scalar (32 bytes)
- *   VAPID_SUBJECT      mailto: or https: contact (optional, defaults below)
+ *   VAPID_SUBJECT      email or https: contact (optional; default is
+ *                      the public /support page — BandSprint has no
+ *                      support mailbox, so none is invented here)
  * Without them every function reports "not configured" and nothing is sent.
  */
 import crypto from 'crypto';
@@ -35,7 +37,7 @@ export function getVapidConfig(): { publicKey: string; privateKey: string; subje
   return {
     publicKey,
     privateKey,
-    subject: process.env.VAPID_SUBJECT?.trim() || 'mailto:support@bandsprint.app'
+    subject: process.env.VAPID_SUBJECT?.trim() || 'https://band-sprint.onrender.com/support'
   };
 }
 

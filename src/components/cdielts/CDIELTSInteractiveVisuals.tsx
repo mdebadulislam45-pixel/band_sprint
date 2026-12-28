@@ -5,12 +5,19 @@ interface InteractiveMapProps {
   currentAnswer: string;
   onSelectPin: (letter: string) => void;
   disabled?: boolean;
+  /** Listening part this map belongs to (1-4). The header used to
+   *  hardcode SECTION 2, so Set 17 Part 1's map was mislabelled. */
+  sectionNumber?: number;
+  /** Section title for the header; falls back to a neutral label. */
+  title?: string;
 }
 
 export const CDIELTSSVGMap: React.FC<InteractiveMapProps> = ({
   currentAnswer,
   onSelectPin,
-  disabled
+  disabled,
+  sectionNumber,
+  title
 }) => {
   const pins = [
     { letter: 'A', name: 'Adjacent to Dining Hall', x: 120, y: 70 },
@@ -25,7 +32,10 @@ export const CDIELTSSVGMap: React.FC<InteractiveMapProps> = ({
       <div className="flex items-center justify-between border-b border-slate-300 pb-1.5 text-[11px] font-bold text-[#002F6C]">
         <div className="flex items-center gap-1.5">
           <Compass className="w-3.5 h-3.5 text-blue-700" />
-          <span>UNIVERSITY CAMPUS PLAN · SECTION 2</span>
+          <span className="min-w-0 truncate">
+            {(title || 'Map plan').replace(/^(?:section|part)\s*\d+\s*[:\-–]\s*/i, '').toUpperCase()}
+            {sectionNumber ? ` · SECTION ${sectionNumber}` : ''}
+          </span>
         </div>
         <span className="text-slate-500">[Click Map Pin A–E to Select Answer]</span>
       </div>

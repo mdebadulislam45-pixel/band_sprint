@@ -212,6 +212,75 @@ export function pickSafeParkSpot(params: {
   return bestTier1 ?? bestTier2;
 }
 
+/** Total overlap area with critical (interactive) rects only. */
+export function criticalOverlapArea(
+  pos: BarnabyPointLike,
+  size: BarnabySizeLike,
+  obstacles: BarnabyRect[]
+): number {
+  const rect = rectAt(pos, size);
+  return obstacles.reduce(
+    (sum, obs) => sum + (obs.priority === 'critical' ? overlapArea(rect, obs) : 0),
+    0
+  );
+}
+
+/**
+ * Docked-badge parking: tier 1/2 as pickSafeParkSpot, else the
+ * least-occluding grid spot when it strictly improves on the current
+ * corner. On dense dashboards every 72px spot touches some heading or
+ * control, so zero-overlap-or-stay left the badge sitting on the
+ * UI-sounds toggle; least-occlusion at least moves it off controls.
+ * Returns null when nothing beats the current spot.
+ */
+export function pickDockSpot(params: {
+  current: BarnabyPointLike;
+  size: BarnabySizeLike;
+  viewport: BarnabyViewportLike;
+  insets?: Partial<BarnabyInsets>;
+  edgeMargin?: number;
+  minTop?: number;
+  bottomClearance?: number;
+  obstacles: BarnabyRect[];
+}): BarnabyPointLike | null {
+  const safe = pickSafeParkSpot(params);
+  if (safe) return safe;
+  const clampOpts = {
+    size: params.size,
+    viewport: params.viewport,
+    insets: params.insets,
+    edgeMargin: params.edgeMargin ?? 10,
+    minTop: params.minTop,
+    bottomClearance: params.bottomClearance,
+  };
+  const origin = clampPosition({ x: -1e9, y: -1e9 }, clampOpts);
+  const corner = clampPosition({ x: 1e9, y: 1e9 }, clampOpts);
+  const currentArea = criticalOverlapArea(params.current, params.size, params.obstacles);
+  let best: BarnabyPointLike | null = null;
+  let bestKey = Infinity;
+  const cols = 13;
+  const rows = 13;
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const cand = clampPosition(
+        {
+          x: origin.x + ((corner.x - origin.x) * c) / (cols - 1),
+          y: origin.y + ((corner.y - origin.y) * r) / (rows - 1),
+        },
+        clampOpts
+      );
+      const area = criticalOverlapArea(cand, params.size, params.obstacles);
+      if (area >= currentArea) continue;
+      const key = area + Math.hypot(cand.x - params.current.x, cand.y - params.current.y) * 4;
+      if (key < bestKey) {
+        bestKey = key;
+        best = cand;
+      }
+    }
+  }
+  return best;
+}
+
 /** A bubble is only valid on the route it was created for. */
 export function bubbleMatchesRoute(
   bubbleRoute: string | null,

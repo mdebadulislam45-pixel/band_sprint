@@ -6,11 +6,16 @@
 
 import { DailyStudyTask, THIRTY_DAY_STUDY_PLAN } from '../data/studyPlanData';
 import { HOURS_PER_BAND_POINT } from '../data/studyPlanNumbers';
+import {
+  calculateDaysUntilExam as examStoreDaysUntilExam,
+  getSavedExamDate,
+  isValidExamDateString
+} from './examDateStore';
 
 export interface StudyPlanConfig {
   targetBand: number; // e.g. 7.5
   currentBand: number; // e.g. 6.5
-  examDate: string; // YYYY-MM-DD
+  examDate: string; // YYYY-MM-DD, or '' when no exam is scheduled
   dailyMinutes: number; // 45, 60, 90, 120
   weakness: 'writing' | 'speaking' | 'reading' | 'listening' | 'balanced';
   examType: 'academic' | 'general';
@@ -22,7 +27,14 @@ export interface GeneratedCustomPlan {
   createdAt: number;
   config: StudyPlanConfig;
   weeksRemaining: number;
+  /** Plan length in days (syllabus length). NOT a countdown: when no
+   *  exam is scheduled this is the default 30-day syllabus. */
   daysRemaining: number;
+  planDays: number;
+  /** Real countdown from the single exam-date source, or null when
+   *  no exam is scheduled / the date has passed. */
+  daysUntilExam: number | null;
+  examDate: string | null;
   totalPlannedHours: number;
   /** Share of estimated hours needed that the plan covers (0-100). Not a probability of achieving the band. */
   readinessProbability: number;
@@ -39,10 +51,15 @@ export interface GeneratedCustomPlan {
 const STORAGE_CUSTOM_PLAN_KEY = 'ielts_sprint_custom_ai_study_plan_v2';
 const STORAGE_PLAN_CONFIG_KEY = 'ielts_sprint_study_plan_config_v2';
 
+export const DEFAULT_PLAN_DAYS = 30;
+
 export const DEFAULT_PLAN_CONFIG: StudyPlanConfig = {
   targetBand: 7.5,
   currentBand: 6.5,
-  examDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+  // No invented exam date: '' = not scheduled, exactly what the
+  // dashboard shows. The old +30-day default made Study Plan claim
+  // "31 Days" while the dashboard said "Not scheduled".
+  examDate: '',
   dailyMinutes: 75,
   weakness: 'writing',
   examType: 'academic',
@@ -50,17 +67,12 @@ export const DEFAULT_PLAN_CONFIG: StudyPlanConfig = {
 };
 
 /**
- * Calculates remaining days until target exam
+ * Real countdown to the exam, from the single exam-date source
+ * (examDateStore). Null when unscheduled/invalid/passed — never an
+ * invented 30/31 days.
  */
-export function calculateDaysUntilExam(examDateStr: string): number {
-  try {
-    const target = new Date(examDateStr).getTime();
-    const now = new Date().setHours(0, 0, 0, 0);
-    const diff = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
-    return Math.max(1, diff);
-  } catch {
-    return 30;
-  }
+export function calculateDaysUntilExam(examDateStr: string | null | undefined): number | null {
+  return examStoreDaysUntilExam(examDateStr);
 }
 
 /**
@@ -69,7 +81,16 @@ export function calculateDaysUntilExam(examDateStr: string): number {
 export async function generatePersonalizedStudyPlan(
   config: StudyPlanConfig
 ): Promise<GeneratedCustomPlan> {
-  const daysUntil = calculateDaysUntilExam(config.examDate);
+  // Exam date is single-source: a date the caller confirmed wins,
+  // otherwise the saved exam date; never a fabricated default.
+  const examDate = isValidExamDateString(config.examDate)
+    ? config.examDate
+    : getSavedExamDate();
+  const daysUntilExam = calculateDaysUntilExam(examDate);
+  // Syllabus length: calibrated to the countdown when scheduled,
+  // otherwise the standard 30-day plan (labelled as plan length,
+  // not as days left).
+  const daysUntil = daysUntilExam !== null && daysUntilExam > 0 ? daysUntilExam : DEFAULT_PLAN_DAYS;
   const weeksRemaining = Math.max(1, Math.round(daysUntil / 7));
   const totalPlannedHours = Math.round((daysUntil * config.dailyMinutes) / 60);
 
@@ -138,19 +159,22 @@ export async function generatePersonalizedStudyPlan(
   const plan: GeneratedCustomPlan = {
     id: `plan_${Date.now()}`,
     createdAt: Date.now(),
-    config,
+    config: { ...config, examDate: examDate || '' },
     weeksRemaining,
     daysRemaining: daysUntil,
+    planDays: daysUntil,
+    daysUntilExam,
+    examDate,
     totalPlannedHours,
     readinessProbability: readiness,
-    executiveSummary: `${daysUntil}-day plan targeting Band ${config.targetBand}: ${totalPlannedHours} planned hours (${readiness}% of a rough ${neededHours}h estimate for a ${bandGap.toFixed(1)}-band gap — coverage, not a success probability), emphasis on ${config.weakness.toUpperCase()}.`,
+    executiveSummary: `${daysUntil}-day plan${daysUntilExam === null ? ' (exam date not scheduled — set it to calibrate the length)' : ''} targeting Band ${config.targetBand}: ${totalPlannedHours} planned hours (${readiness}% of a rough ${neededHours}h estimate for a ${bandGap.toFixed(1)}-band gap — coverage, not a success probability), emphasis on ${config.weakness.toUpperCase()}.`,
     weeklyThemes,
     customDailyTasks: customizedTasks
   };
 
   try {
     localStorage.setItem(STORAGE_CUSTOM_PLAN_KEY, JSON.stringify(plan));
-    localStorage.setItem(STORAGE_PLAN_CONFIG_KEY, JSON.stringify(config));
+    localStorage.setItem(STORAGE_PLAN_CONFIG_KEY, JSON.stringify(plan.config));
   } catch {}
 
   return plan;
@@ -172,11 +196,28 @@ export function getSavedStudyPlan(): GeneratedCustomPlan | null {
  * Loads saved configuration
  */
 export function getSavedPlanConfig(): StudyPlanConfig {
+  let saved: Partial<StudyPlanConfig> = {};
   try {
     const raw = localStorage.getItem(STORAGE_PLAN_CONFIG_KEY);
-    return raw ? JSON.parse(raw) : DEFAULT_PLAN_CONFIG;
+    if (raw) saved = JSON.parse(raw) as Partial<StudyPlanConfig>;
   } catch {
-    return DEFAULT_PLAN_CONFIG;
+    saved = {};
+  }
+  return {
+    ...DEFAULT_PLAN_CONFIG,
+    ...saved,
+    // Single source: the saved exam date (examDateStore) always wins
+    // over any date parked in the plan config — including the old
+    // invented +30-day default still sitting in saved configs.
+    examDate: getSavedExamDate() || ''
+  };
+}
+
+export function hasSavedPlanConfig(): boolean {
+  try {
+    return Boolean(localStorage.getItem(STORAGE_PLAN_CONFIG_KEY));
+  } catch {
+    return false;
   }
 }
 

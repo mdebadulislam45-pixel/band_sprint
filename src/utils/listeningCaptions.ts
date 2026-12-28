@@ -58,6 +58,22 @@ export function buildFileCaptionLines(segments: FileCaptionSegment[]): CaptionLi
   return lines;
 }
 
+/**
+ * Calibrated studio-TTS delivery rate (~132 wpm exam pace). Every
+ * duration estimate — section-file plan, caption slices, live
+ * dialogue total, single-line estimate — must use this one rate.
+ * They previously disagreed (14.5 chars/s ≈ 150+ wpm for files,
+ * 2.05 words/s dialogue, 2.5 words/s single line), so the displayed
+ * total jumped by over a minute (+72s observed) when the real audio
+ * duration replaced the estimate on load.
+ */
+export const ESTIMATED_SPEECH_WORDS_PER_SEC = 2.2;
+
+export function estimateSpeechSeconds(text: string): number {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
+  return words / ESTIMATED_SPEECH_WORDS_PER_SEC;
+}
+
 /** Practice listening starts at true 1.0x; slower/faster is a user choice. */
 export const DEFAULT_LISTENING_SPEED = 1.0;
 export const LISTENING_PRACTICE_SPEEDS = [0.75, 1.0, 1.25] as const;
@@ -72,13 +88,11 @@ function lineWeight(line: CaptionLine): number {
   if (Number.isFinite(line.weightSec) && (line.weightSec as number) > 0) {
     return line.weightSec as number;
   }
-  // Chars/sec, matching the section plan's duration estimate
-  // (spokenChars / 14.5), so caption slices and the file estimate use
-  // one speaking rate instead of two disagreeing word rates. Only
+  // Same calibrated speaking rate as the section plan's duration
+  // estimate, so caption slices and the file estimate agree. Only
   // ratios matter when the real duration is known; the scripted pause
   // is exact seconds either way.
-  const chars = String(line.text || '').trim().length;
-  return Math.max(0.4, chars / 14.5) + Math.max(0, line.pauseAfterMs || 0) / 1000;
+  return Math.max(0.4, estimateSpeechSeconds(line.text || '')) + Math.max(0, line.pauseAfterMs || 0) / 1000;
 }
 
 /**

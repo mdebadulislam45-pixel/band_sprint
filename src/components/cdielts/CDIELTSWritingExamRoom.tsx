@@ -1,3 +1,4 @@
+import { cefrLabelFromBand } from '../../utils/cefr';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useExamDialogFocusTrap } from '../../hooks/useExamDialogFocusTrap';
 import {
@@ -1028,16 +1029,7 @@ export function mapDeepWritingResponseToDiagnostic(params: {
     modelAnswerBand9: verifiedModelAnswerBand9,
     barnabyVerdict: resolvedBarnabyVerdict,
     lowestCriterion: resolvedLowestCriterion,
-    cefrLevel:
-      typeof data?.cefrLevel === 'string' && data.cefrLevel.trim()
-        ? data.cefrLevel
-        : validated.overallBand !== null && validated.overallBand >= 8.0
-        ? 'C2 - Mastery'
-        : validated.overallBand !== null && validated.overallBand >= 7.0
-        ? 'C1 - Effective Operational Proficiency'
-        : validated.overallBand !== null && validated.overallBand >= 6.0
-        ? 'B2 - Vantage Upper-Intermediate'
-        : 'B1 - Threshold Intermediate',
+    cefrLevel: cefrLabelFromBand(validated.overallBand),
     annotations: resolvedAnnotations,
     upgradedModelParagraphs: resolvedParagraphs
   };

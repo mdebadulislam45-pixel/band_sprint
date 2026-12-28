@@ -41,6 +41,7 @@ import {
 import { PomodoroStarConfettiOverlay } from './PomodoroStarConfettiOverlay';
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
 import {
+  dailyQuotaLabel,
   DailySprintProgressState,
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress,
@@ -912,7 +913,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             Today’s targets ({quotaTier}): {pools.vocabulary.length} vocabulary ·{' '}
             {pools.idioms.length} idioms · {pools.phrases.length} phrases ·{' '}
             {pools.spelling.length} spelling
-            {quotaTier === 'standard' ? ' (30–50 range)' : ''} · {pools.grammar.length}{' '}
+            · {pools.grammar.length}{' '}
             grammar — every item carries a Bangla meaning (বাংলা অর্থসহ).
           </p>
         </div>
@@ -988,7 +989,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
               }`}
             >
-              Standard (20/10/10/40)
+              Standard ({dailyQuotaLabel('standard')})
             </button>
             <button
               type="button"
@@ -1000,7 +1001,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
               }`}
             >
-              Light (10/5/5/20)
+              Light ({dailyQuotaLabel('light')})
             </button>
           </div>
         </div>

@@ -19,7 +19,7 @@ import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './comm
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
 import { normalizeCompletedDiagnosticScores } from '../utils/scorePredictor';
-import { deriveActivitySummary, deriveDailyMinutes, deriveSkillBands, deriveVaultCounts } from '../utils/studentNumbers';
+import { deriveActivitySummary, deriveDailyMinutes, deriveExamTrack, deriveSkillBands, deriveVaultCounts } from '../utils/studentNumbers';
 import { getStreakState } from '../services/streakService';
 import { SmartNextActionCard } from './home/SmartNextActionCard';
 import type { SmartDashboardInput, SmartSkill } from '../utils/smartDashboard';
@@ -37,6 +37,12 @@ import {
   SprintBudgetSelector
 } from './home/DashboardBlueprintCards';
 import type { SprintBudgetMinutes } from '../utils/dashboardBlueprint';
+import {
+  applySavedPracticeResume,
+  collectSavedPracticeSessions,
+  SAVED_PRACTICE_DRAFT_EVENTS,
+  type SavedPracticeSession
+} from '../utils/savedPracticeSessions';
 
 interface HomeDashboardProps {
   user?: UserProfile | null;
@@ -58,6 +64,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   const [survey, setSurvey] = useState(() => loadOnboardingSurvey());
   const [sprintProgress, setSprintProgress] = useState(() => loadDailySprintProgress());
   const [vaultVersion, setVaultVersion] = useState<number>(0);
+  // Saved drafts on this device — the same collector Practice uses,
+  // so dashboard resume/skill cards cannot disagree with Practice.
+  const [savedSessions, setSavedSessions] = useState<SavedPracticeSession[]>(() =>
+    collectSavedPracticeSessions(undefined, user?.id)
+  );
   const [isVaultQuizOpen, setIsVaultQuizOpen] = useState(false);
   // One shared 10/25/60 budget: Up Next hero and sprint plan agree.
   const [sprintBudget, setSprintBudget] = useState<SprintBudgetMinutes>(loadSprintBudget);
@@ -77,6 +88,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       setDiagnostic(loadDiagnosticResult());
       setSurvey(loadOnboardingSurvey());
       setSprintProgress(loadDailySprintProgress());
+      setSavedSessions(collectSavedPracticeSessions(undefined, user?.id));
       setVaultVersion((v) => v + 1);
     };
     window.addEventListener('bandsprint_cloud_sync_updated', refresh);
@@ -88,6 +100,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     window.addEventListener('user_auth_updated', refresh);
     window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, refresh);
     window.addEventListener('vault_updated', refresh);
+    for (const evt of SAVED_PRACTICE_DRAFT_EVENTS) window.addEventListener(evt, refresh);
     return () => {
       window.removeEventListener('bandsprint_cloud_sync_updated', refresh);
       window.removeEventListener('bandsprint_diagnostic_saved', refresh);
@@ -98,13 +111,18 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       window.removeEventListener('user_auth_updated', refresh);
       window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, refresh);
         window.removeEventListener('vault_updated', refresh);
+        for (const evt of SAVED_PRACTICE_DRAFT_EVENTS) window.removeEventListener(evt, refresh);
       };
-  }, []);
+  }, [user?.id]);
 
   const examDateSnapshot = useExamDate(user);
-  const activeSession = user?.progress?.activeSession;
-  const intendedFormat =
-    examMode || diagnostic?.examType || user?.progress?.intendedFormat || survey?.examTrack || 'Academic';
+  const profileActiveSession = user?.progress?.activeSession;
+  const topSavedSession = savedSessions[0] || null;
+  const resumeSavedSession = (session: SavedPracticeSession) => {
+    audioManager.playUiClick('check');
+    onNavigate(applySavedPracticeResume(session));
+  };
+  const intendedFormat = deriveExamTrack({ selected: examMode, profileFormat: user?.progress?.intendedFormat, diagnosticFormat: diagnostic?.examType, surveyTrack: survey?.examTrack });
   const surveyWeakest = user?.progress?.weakestSkill || survey?.weakestSkill || null;
   const dailyPaceMins = deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes, surveyDailyMinutes: survey?.dailyMinutes });
   const daysRemaining = examDateSnapshot.daysRemaining;
@@ -205,9 +223,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         ? examDateSnapshot.daysRemaining ?? -1
         : null,
       examDateLabel: examDateSnapshot.examDate ? examDateSnapshot.formattedDate : null,
-      activeSession: activeSession?.title && activeSession?.module
-        ? { title: activeSession.title, route: activeSession.module }
-        : null
+      activeSession: profileActiveSession?.title && profileActiveSession?.module
+        ? { title: profileActiveSession.title, route: profileActiveSession.module }
+        : topSavedSession
+          ? {
+              title: `${topSavedSession.skillLabel} ${topSavedSession.title}`,
+              route: applySavedPracticeResume(topSavedSession, null)
+            }
+          : null
     };
   }, [
     derivedBands.hasBaseline,
@@ -217,7 +240,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     smartBrief.dueReviewCount,
     dailyPaceMins,
     examDateSnapshot,
-    activeSession,
+    profileActiveSession,
+    topSavedSession,
     user?.progress?.examHistory,
     vaultVersion
   ]);
@@ -236,12 +260,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   const primaryHeroAction = useMemo(() => {
     // Reaudit 6.8: an unfinished attempt always wins Continue/Resume,
     // even before a diagnostic baseline exists.
-    if (activeSession?.title && activeSession?.module) {
+    if (profileActiveSession?.title && profileActiveSession?.module) {
       return {
-        label: `Continue ${activeSession.title}`,
-        hint: activeSession.subtitle || `Resume exactly where you left off · Target Band ${targetBand.toFixed(1)}.`,
-        path: activeSession.module,
-        isResume: true
+        label: `Continue ${profileActiveSession.title}`,
+        hint: profileActiveSession.subtitle || `Resume exactly where you left off · Target Band ${targetBand.toFixed(1)}.`,
+        path: profileActiveSession.module,
+        isResume: true,
+        savedSession: null as SavedPracticeSession | null
+      };
+    }
+    if (topSavedSession) {
+      return {
+        label: `Continue ${topSavedSession.skillLabel} ${topSavedSession.title}`,
+        hint: `Saved draft on this device · ${topSavedSession.progressLabel} · resume exactly where you left off.`,
+        path: topSavedSession.route,
+        isResume: true,
+        savedSession: topSavedSession
       };
     }
     if (!diagnostic) {
@@ -251,14 +285,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
           label: meta.actionLabel,
           hint: `Aiming for Band ${targetBand.toFixed(1)} · Priority #1: ${meta.label} · ${dailyPaceMins} min/day plan ready.`,
           path: meta.route,
-          isResume: false
+          isResume: false,
+          savedSession: null as SavedPracticeSession | null
         };
       }
       return {
         label: 'Start 10-min Diagnostic',
         hint: `Get your starting band across all 4 skills and lock in your Band ${targetBand.toFixed(1)} study plan.`,
         path: '/learn/diagnostic',
-        isResume: false
+        isResume: false,
+        savedSession: null as SavedPracticeSession | null
       };
     }
     const diagBand = normalizedDiagnostic?.scores.overall ?? null;
@@ -266,9 +302,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       label: 'Open My Study Plan',
       hint: `${diagBand !== null ? `Starting band ${diagBand.toFixed(1)}` : 'Diagnostic baseline recorded'} · Priority focus: ${weakestLabel || 'All skills'} · ${dailyPaceMins} min/day.`,
       path: '/learn/study-plan',
-      isResume: false
+      isResume: false,
+      savedSession: null as SavedPracticeSession | null
     };
-  }, [diagnostic, normalizedDiagnostic, activeSession, weakestLabel, targetBand, surveyWeakest, dailyPaceMins]);
+  }, [diagnostic, normalizedDiagnostic, profileActiveSession, topSavedSession, weakestLabel, targetBand, surveyWeakest, dailyPaceMins]);
 
   return (
     <div className="w-full min-w-0 space-y-6 pb-24 md:pb-16 select-none animate-fade-in">
@@ -297,6 +334,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => {
+                  if (primaryHeroAction.savedSession) {
+                    resumeSavedSession(primaryHeroAction.savedSession);
+                    return;
+                  }
                   audioManager.playUiClick('check');
                   onNavigate(primaryHeroAction.path);
                 }}
@@ -411,7 +452,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       <FadeInSection immediate delay={0.04} y={8}>
         <SmartNextActionCard
           input={smartInput}
-          onNavigate={onNavigate}
+          onNavigate={(path) => {
+            // Resume action: restore the exact paper/set selection
+            // before opening the room, not just the route.
+            if (topSavedSession && !profileActiveSession && path === smartInput.activeSession?.route) {
+              resumeSavedSession(topSavedSession);
+              return;
+            }
+            onNavigate(path);
+          }}
           onOpenBandModal={onOpenBandModal}
           budget={sprintBudget}
           onBudgetChange={handleSprintBudgetChange}
@@ -421,6 +470,42 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       <FadeInSection immediate delay={0.06} y={8}>
         <ScorePredictorCard predictor={scorePredictor} onNavigate={onNavigate} />
       </FadeInSection>
+
+      {savedSessions.length > 0 && (
+        <FadeInSection immediate delay={0.065} y={8}>
+          <section data-testid="dashboard-resume-strip" className="space-y-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 min-w-0">
+              <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
+                Pick Up Where You Left Off
+              </h2>
+              <span className="text-xs text-[#566664] dark:text-slate-400">
+                Auto-saved drafts on this device
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {savedSessions.slice(0, 3).map((session) => (
+                <button
+                  key={session.key}
+                  type="button"
+                  data-testid="dashboard-resume-card"
+                  onClick={() => resumeSavedSession(session)}
+                  className="p-4 text-left flex items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 transition cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
+                >
+                  <span className="min-w-0 space-y-1">
+                    <span className="block text-[11px] font-mono text-[#0F4C45] dark:text-[#F4A62A] font-semibold tabular-nums">
+                      {session.skillLabel} · {session.progressLabel}
+                    </span>
+                    <span className="block text-sm font-bold text-[#0E1F1E] dark:text-white truncate">
+                      Resume {session.title}
+                    </span>
+                  </span>
+                  <RotateCcw className="w-4 h-4 shrink-0 text-[#0F4C45] dark:text-[#F4A62A]" />
+                </button>
+              ))}
+            </div>
+          </section>
+        </FadeInSection>
+      )}
 
       <FadeInSection immediate delay={0.07} y={8}>
         <SkillReadinessBar

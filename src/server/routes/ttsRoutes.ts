@@ -20,6 +20,7 @@ import {
 } from '../../config/voiceTruth.ts';
 import { enforceQuota, maybePruneTtsDiskCache } from '../quota.ts';
 import { recordAudioOutcome } from '../reliabilityCounters.ts';
+import { mapWithConcurrency } from '../studioAudioFastPath.ts';
 
 export type TtsProviderId =
   | 'gemini-neural-tts'
@@ -558,12 +559,11 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         }
       }
 
-      // Synthesize each turn sequentially. A missing turn is a flagged
-      // failure, never a silently shortened (partial) dialogue.
-      const audioResults: Array<{
-        line: (typeof dialogue)[number];
-        artifact: TtsAudioArtifact;
-      }> = [];
+      // Synthesize turns with bounded parallelism (order preserved;
+      // provider queues downstream still bound real concurrency).
+      // A missing turn is a flagged failure, never a silently
+      // shortened (partial) dialogue. The old sequential loop made
+      // first audio wait for the sum of every turn's latency.
       let failedTurns = 0;
 
       const synthesizeTurn = async (
@@ -578,14 +578,16 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           forceProvider
         });
 
-      for (const line of dialogue) {
+      const synthesized = await mapWithConcurrency(dialogue, 4, async (line) => {
         const generated = await synthesizeTurn(line);
-        if (generated && generated.buffer.length > 128) {
-          audioResults.push({ line, artifact: generated });
-        } else {
-          failedTurns += 1;
-        }
-      }
+        return generated && generated.buffer.length > 128
+          ? { line, artifact: generated }
+          : null;
+      });
+      const audioResults = synthesized.filter(
+        (r): r is { line: (typeof dialogue)[number]; artifact: TtsAudioArtifact } => Boolean(r),
+      );
+      failedTurns = dialogue.length - audioResults.length;
 
       if (failedTurns > 0 || audioResults.length !== dialogue.length) {
         res.setHeader('X-Audio-Complete', 'false');
@@ -607,14 +609,14 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       const providersOf = () =>
         Array.from(new Set(audioResults.map((r) => r.artifact.providerUsed)));
       if (providersOf().length > 1) {
-        for (let i = 0; i < audioResults.length; i++) {
-          if (audioResults[i].artifact.providerUsed !== 'gemini-neural-tts') {
-            const upgraded = await synthesizeTurn(audioResults[i].line, 'gemini-neural-tts');
+        await mapWithConcurrency(audioResults, 4, async (entry, i) => {
+          if (entry.artifact.providerUsed !== 'gemini-neural-tts') {
+            const upgraded = await synthesizeTurn(entry.line, 'gemini-neural-tts');
             if (upgraded && upgraded.buffer.length > 128 && upgraded.providerUsed === 'gemini-neural-tts') {
-              audioResults[i] = { line: audioResults[i].line, artifact: upgraded };
+              audioResults[i] = { line: entry.line, artifact: upgraded };
             }
           }
-        }
+        });
       }
       if (providersOf().length > 1) {
         // Translate unification only when explicitly opted in;
@@ -624,14 +626,14 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           isTranslateTtsFallbackEnabled(process.env)
             ? 'translate-tts-fallback'
             : 'edge-neural';
-        for (let i = 0; i < audioResults.length; i++) {
-          if (audioResults[i].artifact.providerUsed !== target) {
-            const downgraded = await synthesizeTurn(audioResults[i].line, target);
+        await mapWithConcurrency(audioResults, 4, async (entry, i) => {
+          if (entry.artifact.providerUsed !== target) {
+            const downgraded = await synthesizeTurn(entry.line, target);
             if (downgraded && downgraded.buffer.length > 128) {
-              audioResults[i] = { line: audioResults[i].line, artifact: downgraded };
+              audioResults[i] = { line: entry.line, artifact: downgraded };
             }
           }
-        }
+        });
       }
       if (providersOf().length > 1) {
         res.setHeader('X-Audio-Complete', 'false');

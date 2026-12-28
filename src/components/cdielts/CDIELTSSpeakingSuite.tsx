@@ -3389,8 +3389,8 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
 
       {/* Exit Session Confirmation Dialog */}
       {showExitConfirmModal && (
-        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave speaking exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="max-w-md w-full p-6 rounded-lg border border-[#CBD5E1] bg-white text-[#111827] space-y-4 shadow-2xl font-sans">
+        <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Leave speaking exam confirmation" tabIndex={-1} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center overflow-y-auto overscroll-contain p-3 sm:p-4">
+          <div className="max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain my-auto p-5 sm:p-6 rounded-lg border border-[#CBD5E1] bg-white text-[#111827] space-y-4 shadow-2xl font-sans">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
               <div className="flex items-center gap-2 font-bold text-sm">
                 <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
@@ -3408,7 +3408,7 @@ export const CDIELTSSpeakingSuite: React.FC<CDIELTSSpeakingSuiteProps> = ({
             <p className="text-xs leading-relaxed text-[#475569]">
               Your active spoken transcript and Part 2 scratchpad notes have not been submitted for evaluation yet. Leaving now will discard this session.
             </p>
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setShowExitConfirmModal(false)}

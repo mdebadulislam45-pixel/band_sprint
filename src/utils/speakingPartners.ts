@@ -1446,7 +1446,18 @@ export function partnerReply(
   const difficultyNudge = session.difficulty === 'challenge'
     ? ' And no short answers — I want reasons.'
     : session.difficulty === 'gentle' ? ' Take your time.' : '';
-  const partnerText = `${correction.praise} ${partner.catchphrase} ${nextQ}${difficultyNudge}`;
+  // Catchphrase only when it does not repeat the praise: Clara's
+  // gentle praise ("Lovely, that flowed well." / "Hello! Lovely to
+  // meet you.") plus her catchphrase ("Lovely — let's polish that
+  // together.") read as a duplicated "Lovely… Lovely…" every reply.
+  const firstWord = (text: string) =>
+    (text.toLowerCase().match(/[a-z']+/) || [''])[0];
+  const catchphraseRepeatsPraise =
+    firstWord(partner.catchphrase).length > 2 &&
+    new RegExp(`\\b${firstWord(partner.catchphrase)}\\b`, 'i').test(correction.praise);
+  const partnerText = catchphraseRepeatsPraise
+    ? `${correction.praise} ${nextQ}${difficultyNudge}`
+    : `${correction.praise} ${partner.catchphrase} ${nextQ}${difficultyNudge}`;
 
   const next: PartnerSession = {
     ...session,

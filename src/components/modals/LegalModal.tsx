@@ -245,7 +245,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   </div>
                   <div>
                     <h4 className="font-bold text-slate-900 dark:text-white text-xs">Candidate Support Desk</h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">No mailbox connected yet — help guidance lives on /support and in-app Help</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">No mailbox connected yet — help guidance lives on /support; account and data controls live in Profile → Settings</p>
                   </div>
                 </div>
 
