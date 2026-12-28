@@ -89,7 +89,7 @@ export function buildAllIdioms(): IdiomItem[] {
           id: `b2_${item.id}`,
           idiom: item.phrase,
           banglaMeaning: item.banglaMeaning,
-          englishMeaning: '', // B2 source authors no English gloss; do not template one
+          englishMeaning: item.englishDefinition ?? '',
           example: item.exampleSentence,
           difficulty: 'B2',
           speaking_suitability: item.ieltsSuitability
@@ -106,7 +106,7 @@ export function buildAllIdioms(): IdiomItem[] {
           id: `c1c2_${item.id}`,
           idiom: item.phrase,
           banglaMeaning: item.banglaMeaning,
-          englishMeaning: '', // C1/C2 source authors no English gloss; do not template one
+          englishMeaning: item.englishDefinition ?? '',
           example: item.exampleSentence,
           difficulty: level,
           speaking_suitability: item.ieltsSuitability

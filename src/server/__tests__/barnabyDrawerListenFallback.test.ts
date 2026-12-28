@@ -43,19 +43,21 @@ describe('Barnaby drawer Listen fallback', () => {
     assert.doesNotMatch(auth, /randomBytes\(32\)\.toString\('hex'\)/);
   });
 
-  it('lip-sync hook never device-falls-back signed-in, exposes loading/playing/error', () => {
+  it('lip-sync hook never device-falls-back signed-in; reconnecting error, loading/playing/error', () => {
     const hook = read('../../hooks/useBarnabyLipSync.ts');
     assert.match(hook, /isLocallySignedInForStudio\(\)/);
-    assert.match(hook, /failStudio\('Barnaby studio voice could not be restored/);
+    // Honest reconnecting error instead of a wrong device voice.
+    assert.match(hook, /failStudio\('Barnaby studio voice is reconnecting/);
     assert.match(hook, /setVoice\('loading', 'Loading Barnaby studio voice…'\)/);
     assert.match(hook, /setVoice\('playing', resolvedVoiceLabel\)/);
     assert.match(hook, /voiceState/);
   });
 
-  it('dialogue path also refuses signed-in device fallback', () => {
+  it('dialogue path falls back audibly with an honest reconnecting label', () => {
     const svc = read('../../services/audioService.ts');
-    assert.match(svc, /dialogueAuthRequired && isLocallySignedInForStudio\(\)/);
-    assert.match(svc, /fetched\.authRequired && isLocallySignedInForStudio\(\)/);
+    assert.match(svc, /if \(this\.dialogueAuthRequired\)/);
+    assert.match(svc, /Studio voice reconnecting — using your device voice for now/);
+    assert.match(svc, /if \(fetched\.authRequired\) \{ this\.dialogueAuthRequired = true;/);
   });
 
   it('drawer Listen states + header/notice wrap, bubble label wraps', () => {

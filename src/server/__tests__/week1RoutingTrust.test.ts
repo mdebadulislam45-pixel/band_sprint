@@ -171,7 +171,10 @@ test('duplicate manifest: only vite-plugin-pwa injects the link', () => {
 test('support stays honest: no invented mailbox, sign-in preserves Help destination', () => {
   const page = read('src/components/pages/SupportPage.tsx');
   assert.match(page, /does not have a support mailbox connected yet/);
-  assert.doesNotMatch(page, /mailto:|support@|<form/);
+  assert.doesNotMatch(page, /mailto:|support@/);
+  // Form is real: posts to the server review queue, no mailbox claim.
+  assert.match(page, /<form onSubmit=\{handleSend\}/);
+  assert.match(page, /\/api\/feedback\/report-question/);
   assert.match(page, /href="\/login\?next=%2Fprofile%2Fsettings"/);
 });
 

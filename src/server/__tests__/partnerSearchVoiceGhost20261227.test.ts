@@ -66,7 +66,10 @@ test('global search indexes partners: "Clara" finds Dr. Clara Sterling', () => {
 
 test('speaking page cannot start invisible after 404 → Home', () => {
   const app = read('src/App.tsx');
-  assert.match(app, /initial=\{false\}/);
+  // CSS-only route entrance keyed by route, starting at opacity
+  // 0.35 — never 0, so a route cannot start invisible.
+  assert.match(app, /className="page-shell bs-route-enter"/);
+  assert.match(app, /starts at opacity 0\.35, never 0/);
   assert.doesNotMatch(app, /initial=\{isFullScreenSection \? \{ opacity: 0 \}/);
   const selector = read('src/components/speaking/SpeakingModeSelector.tsx');
   assert.doesNotMatch(selector, /className="[^"]*animate-fade-in/);

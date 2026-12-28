@@ -144,13 +144,20 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
     } catch {}
   };
 
+  // Pace follows the learner's own daily goal: a 60-minute learner
+  // must not see a fixed 25-minute "maintain" estimate beside a
+  // 60-minute plan (and a 15-minute learner must not see 25 either).
+  const dailyGoal = input.dailyGoalMinutes > 0 ? input.dailyGoalMinutes : 25;
   const estMinutes =
     action.kind === 'diagnostic'
       ? 10
       : action.kind === 'due-reviews'
-        ? Math.min(25, Math.max(5, input.dueVaultCount * 2 + input.dueDailyReviewCount))
+        ? Math.min(
+            Math.max(25, dailyGoal),
+            Math.max(5, input.dueVaultCount * 2 + input.dueDailyReviewCount)
+          )
         : action.kind === 'maintain'
-          ? 25
+          ? dailyGoal
           : 15;
 
   const go = (route: string) => {
@@ -176,7 +183,7 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
             Time you have:
           </span>
           <div
-            className="inline-flex rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-hidden"
+            className="inline-flex max-w-full flex-wrap rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-hidden"
             role="group"
             aria-label="Up next time budget in minutes"
           >

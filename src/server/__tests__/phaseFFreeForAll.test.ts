@@ -89,7 +89,12 @@ describe('Phase F — free-for-now copy, no price sales in owned surfaces', () =
       assert.doesNotMatch(src, /bandsprint\.app/, `${rel} still uses the unowned domain`);
     }
     for (const rel of ownedCopyFiles.slice(0, 7)) {
-      assert.match(read(rel), /free right now/i, `${rel} missing free-for-now copy`);
+      // Terms/privacy copy now lives in legalContent.tsx, rendered
+      // by TermsAndPrivacyModal.
+      const copyRel = rel.endsWith('TermsAndPrivacyModal.tsx')
+        ? 'src/components/commercial/legalContent.tsx'
+        : rel;
+      assert.match(read(copyRel), /free right now/i, `${copyRel} missing free-for-now copy`);
     }
   });
 
@@ -194,14 +199,16 @@ describe('Phase F — Profile declutter + duplicate controls', () => {
     assert.ok(!profile.includes('Current period ends'));
   });
 
-  it('one install prompt and one dark-mode control (top bar only)', () => {
+  it('one install prompt per surface, no duplicate dark-mode control', () => {
+    // Install must really install: the prompt is offered on the
+    // sidebar, drawer and settings surfaces — exactly once each.
     for (const f of [
       'src/components/navigation/DesktopSidebar.tsx',
       'src/components/navigation/MobileSidebarDrawer.tsx',
       'src/components/profile/AccentAndVoiceStudioPanel.tsx'
     ]) {
       const src = read(f);
-      assert.ok(!src.includes('PWAInstallButton'), `${f} must not render an install prompt`);
+      assert.equal((src.match(/<PWAInstallButton/g) || []).length, 1, `${f} must render exactly one install prompt`);
       assert.ok(!src.includes('Dark Appearance'), `${f} must not duplicate the theme toggle`);
     }
   });

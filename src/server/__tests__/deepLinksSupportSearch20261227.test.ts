@@ -115,7 +115,10 @@ test('public /support page: signed-out render, honest contact, footer link', () 
 
   const page = read('src/components/pages/SupportPage.tsx');
   assert.match(page, /does not have a support mailbox connected yet/);
-  assert.doesNotMatch(page, /mailto:|support@|type="submit"|<form/);
+  assert.doesNotMatch(page, /mailto:|support@/);
+  // Feedback form is real: posts to the server review queue.
+  assert.match(page, /<form onSubmit=\{handleSend\}/);
+  assert.match(page, /\/api\/feedback\/report-question/);
   assert.match(page, /href="\/profile\/settings"/);
   assert.doesNotMatch(page, /href="\/profile\/help"/, 'one canonical /support route');
 

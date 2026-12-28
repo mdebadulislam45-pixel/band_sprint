@@ -49,7 +49,7 @@ test('sitemap: generated and static copies agree, XML content type declared', ()
   );
 });
 
-test('support: no form collects data while no mailbox is connected', () => {
+test('support: form stores to the review queue, honest about no mailbox', () => {
   const modal = read('src/components/commercial/ContactSupportModal.tsx');
   assert.doesNotMatch(modal, /<form|<input|<textarea|type="submit"|Send Message|Sending/);
   assert.doesNotMatch(modal, /ielts_sprint_feedback_queue|localStorage\.setItem/);
@@ -61,7 +61,12 @@ test('support: no form collects data while no mailbox is connected', () => {
   assert.match(legalModal, /no support mailbox connected yet/);
 
   const page = read('src/components/pages/SupportPage.tsx');
-  assert.doesNotMatch(page, /<form|type="submit"/);
+  // The form is real now: it posts to the server-side review queue
+  // and says plainly there is no mailbox / no guaranteed reply.
+  assert.match(page, /<form onSubmit=\{handleSend\}/);
+  assert.match(page, /\/api\/feedback\/report-question/);
+  assert.match(page, /does not have a support mailbox connected yet/);
+  assert.doesNotMatch(page, /mailto:|support@/);
 });
 
 test('privacy: contact, cookies, AI/speech providers, retention, deletion, children, rights', () => {

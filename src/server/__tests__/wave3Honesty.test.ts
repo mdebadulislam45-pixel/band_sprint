@@ -126,7 +126,7 @@ describe('Wave 3C — guest fallback and streak floor', () => {
     assert.match(src, /email: ''/);
     assert.match(src, /targetBand: 0/);
     assert.match(src, /streakDays: 0/);
-    assert.match(src, /'Not assessed'/);
+    assert.match(src, /'Not set'/); // unresolved target goal label, never a default 7.5
     assert.doesNotMatch(src, /targetBand \|\| 7\.5/);
   });
 

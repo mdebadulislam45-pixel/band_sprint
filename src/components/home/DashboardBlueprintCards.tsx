@@ -181,7 +181,7 @@ export const SprintBudgetSelector: React.FC<{
           How much time do you have?
         </h2>
         <div
-          className="inline-flex rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-hidden"
+          className="inline-flex max-w-full flex-wrap rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-hidden"
           role="group"
           aria-label="Sprint minutes"
         >

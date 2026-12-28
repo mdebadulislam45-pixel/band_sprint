@@ -13,9 +13,14 @@ describe('listening audio library pipeline', () => {
     assert.equal(plans.length, 20);
     for (const p of plans) {
       assert.equal(p.segments[0].kind, 'instruction');
-      assert.equal(p.segments[0].pauseAfterMs, 5000); // reading time
-      assert.match(p.segments.at(-1)!.text, /half a minute to check/);
-      assert.equal(p.segments.at(-1)!.pauseAfterMs, 30000);
+      assert.equal(p.segments[0].pauseAfterMs, 20000); // CD reading time
+      if (p.section === 4) {
+        assert.match(p.segments.at(-1)!.text, /two minutes to check/);
+        assert.equal(p.segments.at(-1)!.pauseAfterMs, 120000);
+      } else {
+        assert.match(p.segments.at(-1)!.text, /half a minute to check/);
+        assert.equal(p.segments.at(-1)!.pauseAfterMs, 30000);
+      }
       assert.ok(p.segments.some((s) => s.kind === 'dialogue'));
       assert.ok(p.planHash.length === 8 && p.audioUrl.includes(p.planHash));
     }
@@ -29,7 +34,7 @@ describe('listening audio library pipeline', () => {
     const ids = plan.speakers.map((s) => s.speakerId);
     assert.equal(new Set(ids).size, ids.length);
     assert.ok(plan.segments.filter((s) => s.kind === 'instruction').every((s) => s.speakerId === 'speaker_17'));
-    assert.ok(plan.segments.some((s) => s.pauseAfterMs === 4000)); // group break
+    assert.ok(plan.segments.some((s) => s.pauseAfterMs === 15000)); // CD group break
   });
   it('generates, hash-caches and reuses mastered section; partial synth fails honestly', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-listening-'));

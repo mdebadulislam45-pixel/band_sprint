@@ -12,7 +12,7 @@ describe('live audio fail fix',()=>{
   const s=read('src/services/audioService.ts');
   assert.doesNotMatch(s,/Tap sign in once/);
   assert.match(s,/Studio voice reconnecting — using your device voice/);
-  assert.match(s,/listening-audio\/manifest/);
+  assert.match(s,/\/api\/listening-audio\//); // mastered-library path, manifest via listeningAudioClient
  });
  it('timeline wall-clock capped',()=>{
   assert.match(read('src/services/audioService.ts'),/wallElapsedSec/);

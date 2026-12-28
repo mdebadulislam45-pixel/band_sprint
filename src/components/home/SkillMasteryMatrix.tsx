@@ -61,7 +61,10 @@ export const SkillMasteryMatrix: React.FC<SkillMasteryMatrixProps> = ({
     {
       id: 'reading',
       name: examMode === 'Academic' ? 'Academic Reading' : 'General Reading',
-      shortDesc: 'Skimming, scanning, True/False/Not Given & headings',
+      shortDesc:
+        examMode === 'Academic'
+          ? 'Skimming, scanning, True/False/Not Given & headings'
+          : 'Everyday, workplace & general-interest texts',
       route: 'reading',
       icon: BookOpen,
       color: 'text-emerald-600 dark:text-emerald-400',
@@ -69,16 +72,26 @@ export const SkillMasteryMatrix: React.FC<SkillMasteryMatrixProps> = ({
       badgeBg: 'bg-emerald-100 dark:bg-emerald-900/40',
       badgeText: 'text-emerald-700 dark:text-emerald-300',
       statusLabel: completedModules.includes('reading') ? 'Completed' : 'Ready to Practice',
-      subskills: [
-        { name: 'Passage 1: Factual & Descriptive Texts', focus: 'True / False / Not Given & Summary' },
-        { name: 'Passage 2: Work & Educational Contexts', focus: 'Matching Headings & Information' },
-        { name: 'Passage 3: Complex Argumentative Prose', focus: 'Writer opinion & multiple choice logic' }
-      ]
+      subskills:
+        examMode === 'Academic'
+          ? [
+              { name: 'Passage 1: Factual & Descriptive Texts', focus: 'True / False / Not Given & Summary' },
+              { name: 'Passage 2: Work & Educational Contexts', focus: 'Matching Headings & Information' },
+              { name: 'Passage 3: Complex Argumentative Prose', focus: 'Writer opinion & multiple choice logic' }
+            ]
+          : [
+              { name: 'Section 1: Everyday Texts', focus: 'Notices, ads, timetables & short factual texts' },
+              { name: 'Section 2: Workplace Texts', focus: 'Job descriptions, contracts & workplace documents' },
+              { name: 'Section 3: General Interest', focus: 'Longer descriptive text & writer opinion' }
+            ]
     },
     {
       id: 'writing',
       name: examMode === 'Academic' ? 'Academic Writing' : 'General Writing',
-      shortDesc: 'Task 1 visual reports & Task 2 discursive essays',
+      shortDesc:
+        examMode === 'Academic'
+          ? 'Task 1 visual reports & Task 2 discursive essays'
+          : 'Task 1 letters & Task 2 discursive essays',
       route: 'writing',
       icon: PenTool,
       color: 'text-purple-600 dark:text-purple-400',
@@ -87,7 +100,9 @@ export const SkillMasteryMatrix: React.FC<SkillMasteryMatrixProps> = ({
       badgeText: 'text-purple-700 dark:text-purple-300',
       statusLabel: completedModules.includes('writing') ? 'Completed' : 'Ready to Practice',
       subskills: [
-        { name: 'Task 1: Visual Trend Synthesis', focus: 'Overview, key features & data comparison' },
+        examMode === 'Academic'
+          ? { name: 'Task 1: Visual Trend Synthesis', focus: 'Overview, key features & data comparison' }
+          : { name: 'Task 1: Letter Writing', focus: 'Tone (formal / semi-formal / informal) & every bullet point covered' },
         { name: 'Task 2: Essay Architecture', focus: 'Clear thesis, balanced stance & examples' },
         { name: 'Band 9 Coherence & Cohesion', focus: 'Paragraph transitions & discourse markers' }
       ]

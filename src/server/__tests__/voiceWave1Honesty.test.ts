@@ -225,11 +225,14 @@ describe('VOICE WAVE1 — client honesty wiring (source contracts)', () => {
     assert.match(player, /if \(isMockLocked\) return; \/\/ no file attach/);
   });
 
-  it('CD Speaking submits Part 2 transcript scope only', () => {
+  it('CD Speaking submits each locked turn transcript scope only', () => {
     const cd = read('src/components/cdielts/CDIELTSSpeakingSuite.tsx');
-    assert.match(cd, /part2Transcript/);
+    // Every part assessed from its own locked turns; never a combined
+    // transcript blob across parts/questions.
     assert.equal(cd.includes('combinedText'), false);
-    assert.match(cd, /transcript: part2Transcript/);
+    assert.match(cd, /Evidence comes only from locked turns/);
+    assert.match(cd, /transcript: job\.transcript/);
+    assert.match(cd, /questionId: job\.questionId/);
   });
 
   it('LiveMock persists absolute deadlines and locks Listening on expiry', () => {

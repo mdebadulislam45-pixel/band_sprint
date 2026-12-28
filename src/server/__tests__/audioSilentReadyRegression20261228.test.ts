@@ -331,7 +331,7 @@ test('partner Hear: persistent retry note, no unavailable dead-end toast', () =>
 // ---- Reaudit 7.1: pace everywhere, partner chat, cache namespaces ----
 
 test('pace: saved pace applies to partner/examiner device voice after exam transient 1.0', async () => {
-  const { setPreferredSpeakingRate } = await import('../../config/voiceConfig.ts');
+  const { setPreferredSpeakingRate, devicePersonaProsody } = await import('../../config/voiceConfig.ts');
   setPreferredSpeakingRate(0.75);
   deviceMode = 'speak';
   reset(fakeAudio(), studio500);
@@ -340,7 +340,10 @@ test('pace: saved pace applies to partner/examiner device voice after exam trans
     owner: 'examiner',
     gender: 'female',
   });
-  assert.equal(lastUtteranceRate, 0.75, 'saved pace must reach device fallback');
+  // Saved pace reaches the device fallback, scaled by the persona's
+  // distinct prosody rate (speaker_05: x0.92) — never the exam's
+  // transient 1.0 (which would give 0.92).
+  assert.equal(lastUtteranceRate, 0.75 * devicePersonaProsody('speaker_05', 'female').rate, 'saved pace must reach device fallback');
   setPreferredSpeakingRate(1.0);
   audioService.stop();
 });

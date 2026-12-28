@@ -212,7 +212,8 @@ test('lexical lookup: meaning/example from deck, honest miss, real expansion dec
   });
   assert.match(miss.text, /not in our decks yet/i);
 
-  // Against the real +2000 expansion deck the drawer lazy-loads.
+  // Against the real expansion deck the drawer lazy-loads (1,697 deck
+  // entries + 298 collocations = 1,995; pinned in lexicalExpansion tests).
   const realEntries: BarnabyLexicalEntry[] = [
     ...EXPANSION_DECK_ENTRIES.map((e) => ({
       term: e.word,
@@ -227,7 +228,7 @@ test('lexical lookup: meaning/example from deck, honest miss, real expansion dec
       example: c.ieltsExample,
     })),
   ];
-  assert.ok(realEntries.length >= 2000);
+  assert.equal(realEntries.length, 1995);
   const sample = EXPANSION_DECK_ENTRIES[0];
   const found = lookupLexical(sample.word, realEntries);
   assert.ok(found);

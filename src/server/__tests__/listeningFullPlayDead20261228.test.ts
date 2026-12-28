@@ -193,13 +193,13 @@ test('captions: Set 16 / GT Mock 1 dialogue captions name the speaker, not Narra
 
 test('durations: Set 16 / GT Mock 1 card, exam and mock share one clock', () => {
   const set16 = getListeningTimingForSetId('practice-16')!;
-  assert.equal(formatListeningClock(set16.audioSeconds), '26:29');
+  assert.equal(formatListeningClock(set16.audioSeconds), '26:31');
   assert.equal(formatListeningClock(set16.examClockSeconds), '30:31');
-  assert.equal(formatListeningClock(set16.sectionAudioSeconds[1]), '6:45');
+  assert.equal(formatListeningClock(set16.sectionAudioSeconds[1]), '6:26');
   assert.ok(set16.examClockSeconds >= set16.audioSeconds + set16.finalCheckSeconds);
 
   const gt1 = getListeningTimingForSetId('gt-test-1')!;
-  assert.equal(formatListeningClock(gt1.audioSeconds), '26:08');
+  assert.equal(formatListeningClock(gt1.audioSeconds), '26:03');
   assert.equal(formatListeningClock(gt1.examClockSeconds), '29:28');
 
   for (const set of getListeningModeSets()) {

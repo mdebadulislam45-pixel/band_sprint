@@ -24,17 +24,17 @@ test('partner mode/difficulty dropdowns stack full-width on phones', () => {
   assert.match(panel, /export const PartnerSelectionPage/);
   assert.match(panel, /export const PartnerCallPage/);
   assert.match(panel, /deliveryProfile: 'partner_conversation'/);
-  assert.match(panel, /rate: 1\.0/);
+  assert.match(panel, /rate: getPreferredSpeakingRate\(\)/); // saved pace, default 1.0
 });
 
-test('partner call: transcript dvh, collapsed corrections, sticky ask/send bars', () => {
+test('partner call: transcript dvh, collapsed corrections, in-flow/sticky ask/send bars', () => {
   const panel = read('src/components/coaches/SpeakingPartnersPanel.tsx');
   const call = read('src/components/coaches/LivePartnerCall.tsx');
   assert.match(panel, /max-h-\[60dvh\] overflow-y-auto/);
   assert.match(call, /max-h-\[50dvh\] overflow-y-auto/);
   assert.ok(!panel.includes('max-h-[70vh]') && !call.includes('max-h-[55vh]'));
   // Correction cards stay collapsed <details> (no open attr) and full-width.
-  assert.match(panel, /<details className="ml-2 min-w-0 break-words/);
+  assert.match(panel, /<details className="ml-0 min-w-0 max-w-full break-words/);
   assert.match(call, /<details key=\{`c\$\{item\.id\}`\} className="ml-0 min-w-0 break-words/);
   assert.ok(!/<details[^>]*\sopen[\s>]/.test(panel + call), 'corrections never render expanded');
   // Bubbles wrap long words instead of forcing horizontal scroll.
@@ -42,9 +42,11 @@ test('partner call: transcript dvh, collapsed corrections, sticky ask/send bars'
   // Bottom actions stick above the mobile bottom nav + safe area on
   // tall viewports; short ones (901x500) keep them in flow so they
   // cannot float up over the call controls.
-  for (const src of [panel, call]) {
-    assert.match(src, /\[@media\(min-height:700px\)\]:sticky \[@media\(min-height:700px\)\]:bottom-\[calc\(env\(safe-area-inset-bottom\)\+4\.25rem\)\]/);
-  }
+  // Live-call bar sticks on tall viewports only; the partners-panel
+  // composer is in-flow (Gemini 7.3) so it can never clip a turn.
+  assert.match(call, /\[@media\(min-height:700px\)\]:sticky \[@media\(min-height:700px\)\]:bottom-\[calc\(env\(safe-area-inset-bottom\)\+4\.25rem\)\]/);
+  assert.match(panel, /Composer stays in flow after the chat scroll area/);
+  assert.doesNotMatch(panel, /\[@media\(min-height:700px\)\]:sticky/);
   // Call controls share the row and may shrink; explain chips are 44px.
   assert.match(call, /flex flex-wrap gap-2 w-full sm:w-auto/);
   assert.match(call, /min-h-\[44px\] min-w-0 flex-1 justify-center/);

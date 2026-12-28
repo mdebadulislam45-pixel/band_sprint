@@ -70,10 +70,12 @@ describe('AI Studio quota/cache hardening (2026-12-28)', () => {
     assert.doesNotMatch(routes, /Using client-side native speech fallback/);
   });
 
-  it('Edge rate-limit recovery records success and uses an 8s circuit', () => {
+  it('Edge rate-limit recovery records success and uses a per-voice 20s circuit', () => {
     const server = read('server.ts');
-    assert.match(server, /edgeTtsCircuitBrokenUntil = Date\.now\(\) \+ 8_000/);
-    assert.doesNotMatch(server, /Circuit breaker set for 30s/);
+    // Per-voice (cc30f45): one persona's 429 must not circuit-break
+    // every persona into the single device voice.
+    assert.match(server, /edgeVoiceRateLimitedUntil\.set\(voiceName, Date\.now\(\) \+ 20_000\)/);
+    assert.doesNotMatch(server, /edgeTtsCircuitBrokenUntil = Date\.now\(\) \+ 8_000/);
     // Retry success is recorded before returning the buffer.
     const retryBlock = server.slice(server.indexOf('const retriedBuf'));
     assert.match(retryBlock.slice(0, 600), /recordVoiceProviderOutcome\('edge-neural', true, 'ok', voiceName\)/);

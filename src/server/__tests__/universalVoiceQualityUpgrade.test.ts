@@ -30,14 +30,16 @@ for (const [id, char] of Object.entries(IELTS_CHARACTERS)) {
   );
 }
 
-// 2. Female Examiner Voice Registry Calibration (Fixing Clara's 1.18 pitch defect)
+// 2. Examiner pitch: studio pitch stays 1.0; device-fallback
+// pitchPreference carries the gender split (many phones expose ONE
+// voice, so without it male/female personas sound identical).
 console.log('2. Verifying Clara & Arthur pitch preferences in voiceConfig.ts...');
 const claraConfig = EXAMINER_VOICE_REGISTRY.clara;
 assert.ok(claraConfig, 'Clara examiner configuration must exist');
 assert.equal(
   claraConfig.pitchPreference,
-  1.0,
-  `Clara pitchPreference must be 1.0 (got ${claraConfig.pitchPreference})`
+  1.12,
+  `Clara device pitchPreference must be 1.12 (got ${claraConfig.pitchPreference})`
 );
 assert.equal(
   claraConfig.pitch,
@@ -47,7 +49,7 @@ assert.equal(
 
 const arthurConfig = EXAMINER_VOICE_REGISTRY.arthur;
 assert.ok(arthurConfig, 'Arthur examiner configuration must exist');
-assert.equal(arthurConfig.pitchPreference, 1.0, 'Arthur pitchPreference must be 1.0');
+assert.equal(arthurConfig.pitchPreference, 0.82, 'Arthur device pitchPreference must be 0.82');
 assert.equal(arthurConfig.pitch, 1.0, 'Arthur pitch must be 1.0');
 
 // 3. Regional Examiners Pitch Verification

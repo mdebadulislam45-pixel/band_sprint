@@ -84,11 +84,11 @@ describe('gender/accent distinct provider voices', () => {
   });
 
   it('old same-audio caches busted by namespace bumps', () => {
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v30_edge_distinct_male/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v31_voice_lab_distinct/);
     assert.match(read('src/server/studioVoiceIdentity.ts'), /v11_barnaby_edge_distinct/);
     assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v4_/);
-    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v9-edge-distinct-male/);
-    assert.match(read('src/services/ttsClient.ts'), /bandsprint-audio-pack-v6/);
+    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v10-voice-lab-distinct/);
+    assert.match(read('src/services/ttsClient.ts'), /OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v7'/);
     assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v4/);
   });
 });

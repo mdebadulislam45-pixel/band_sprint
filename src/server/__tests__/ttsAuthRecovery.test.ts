@@ -132,7 +132,7 @@ test('Barnaby preview unified with British; stale Bearer cookie-only; no signed-
   assert.match(profile,/speakBritish\(BARNABY_VOICE_SAMPLES/);
   assert.match(profile,/Loading Barnaby/); assert.match(profile,/Stop Barnaby preview/);
   const audio=fs.readFileSync(new URL('../../services/audioService.ts',import.meta.url),'utf8');
-  assert.match(audio,/authRequired && isLocallySignedInForStudio/);
+  assert.match(audio,/isLocallySignedInForStudio\(\) \? 'Studio voice reconnecting/);
   const app=fs.readFileSync(new URL('../../App.tsx',import.meta.url),'utf8');
   assert.match(app,/left-4 right-auto/);
 });

@@ -881,16 +881,24 @@ function runListeningIntegrityTests() {
   const allSpeakerKeys = Object.keys(SPEAKER_EDGE_VOICE_MAP);
   const allAssignedVoices = Object.values(SPEAKER_EDGE_VOICE_MAP);
   const uniqueVoices = new Set(allAssignedVoices);
-  // 16 distinct underlying Edge neural models across 17 roles; speaker_01, speaker_03 (-5Hz/-5), and speaker_barnaby (+3Hz/+2) use distinct acoustic profiles + separate Gemini voices (Orus/Fenrir/Puck)
+  // 14 distinct underlying Edge neural models across 17 roles. The
+  // three shared-base pairs are exactly: speaker_01/speaker_03
+  // (Thomas), speaker_04/speaker_barnaby (Ryan), speaker_05/
+  // speaker_16 (Sonia) — differentiated by acoustic profile and
+  // separate Gemini voices, and disclosed as shared, never hidden.
+  assert.equal(allSpeakerKeys.length, 17);
   assert.equal(
     uniqueVoices.size,
-    16,
-    `CRITICAL AUDIT: 17 characters must map to 16 distinct verified neural voice models (with speaker_01, speaker_03, and speaker_barnaby acoustically differentiated)! Found ${uniqueVoices.size}`
+    14,
+    `CRITICAL AUDIT: 17 characters must map to 14 distinct verified neural voice models (3 disclosed shared-base pairs)! Found ${uniqueVoices.size}`
   );
   assert.equal(SPEAKER_EDGE_VOICE_MAP['speaker_01'], 'en-GB-ThomasNeural');
   assert.equal(SPEAKER_EDGE_VOICE_MAP['speaker_03'], 'en-GB-ThomasNeural');
+  assert.equal(SPEAKER_EDGE_VOICE_MAP['speaker_04'], 'en-GB-RyanNeural');
   assert.equal(SPEAKER_EDGE_VOICE_MAP['speaker_barnaby'], 'en-GB-RyanNeural');
-  console.log(`PASS [5B.5.3]: Global Voice Integrity verified: 17 characters mapped to 15 verified neural models with controlled acoustic & persona differentiation.`);
+  assert.equal(SPEAKER_EDGE_VOICE_MAP['speaker_05'], 'en-GB-SoniaNeural');
+  assert.equal(SPEAKER_EDGE_VOICE_MAP['speaker_16'], 'en-GB-SoniaNeural');
+  console.log(`PASS [5B.5.3]: Global Voice Integrity verified: 17 characters mapped to 14 verified neural models with 3 disclosed shared-base pairs.`);
 
   // 4. Verify Part 1 dialogue speaker separation: 2 speakers with 100% disjoint neural voices
   const part1Dialogue = [
@@ -972,11 +980,11 @@ function runListeningIntegrityTests() {
 
   // 3. Verify SPEECH_DELIVERY_PROFILES parameters for synthesis application
   const friendlyProf = SPEECH_DELIVERY_PROFILES['friendly_conversation'];
-  assert.equal(friendlyProf.rateOffsetPercent, -3);
+  assert.equal(friendlyProf.rateOffsetPercent, 0); // natural partner pace
   assert.equal(friendlyProf.pitchOffsetHz, 0);
 
   const lectureProf = SPEECH_DELIVERY_PROFILES['formal_lecture'];
-  assert.equal(lectureProf.rateOffsetPercent, -5);
+  assert.equal(lectureProf.rateOffsetPercent, -2);
   assert.equal(lectureProf.pitchOffsetHz, -2);
   console.log('PASS [5B.6.3]: SPEECH_DELIVERY_PROFILES rate and pitch offset parameters verified.');
 }

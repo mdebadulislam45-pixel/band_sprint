@@ -12,12 +12,12 @@ interface ContactSupportModalProps {
  * Contact & Candidate Support.
  *
  * Honest by construction: BandSprint has no support mailbox connected
- * yet, so this dialog collects nothing. The previous version took a
- * name, email and message, pretended to send, and quietly parked the
- * text in a localStorage queue nobody reads — collecting personal data
- * for a send that never happens. Until a real mailbox is connected
- * there is no form, no input and no send button here; when one opens,
- * it will be listed on the public /support page first.
+ * yet, so this dialog collects nothing itself. The previous version
+ * took a name, email and message, pretended to send, and quietly
+ * parked the text in a localStorage queue nobody reads. Feedback now
+ * goes through the /support page form, which stores it in the
+ * server-side review queue and says plainly that no reply is
+ * guaranteed; when a real mailbox opens, it will be listed there.
  */
 export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
   isOpen,
@@ -68,12 +68,11 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
         <div className="space-y-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           <p>
             <strong className="text-slate-800 dark:text-slate-100">Honest note:</strong>{' '}
-            BandSprint does not have a support mailbox connected yet, so there is no message
-            form here — anything typed into one would go nowhere, and we will not collect your
-            name, email or message just to store it on this device. When a real support
-            channel opens, it will be listed on the support page first. The routes below work
-            today: in-app help for study and account questions, and Settings for voice/accent
-            choices plus data export and account deletion.
+            BandSprint does not have a support mailbox connected yet, so there is no email
+            address to write to. The support page has an FAQ plus a feedback form that stores
+            your message in the team&rsquo;s server-side review queue — with no guaranteed
+            reply, stated up front. Settings covers voice/accent choices plus data export and
+            account deletion.
           </p>
           <p>
             Everything on BandSprint is free right now — no card, no payment — so no billing

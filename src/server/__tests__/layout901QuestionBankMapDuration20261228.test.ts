@@ -30,15 +30,17 @@ test('layout: nav drawer closes on any route change', () => {
   assert.match(app, /useEffect\(\(\) => \{\s*setIsMobileMenuOpen\(false\);\s*\}, \[currentPath\]\)/);
 });
 
-test('layout: partner-call sticky bars only stick on tall viewports', () => {
-  for (const rel of [
-    '../../components/coaches/SpeakingPartnersPanel.tsx',
-    '../../components/coaches/LivePartnerCall.tsx',
-  ]) {
-    const src = read(rel);
-    assert.match(src, /\[@media\(min-height:700px\)\]:sticky/, rel);
-    assert.doesNotMatch(src, /className="sticky bottom-/, rel);
-  }
+test('layout: partner-call bars never clip a turn (in-flow composer, tall-only sticky call bar)', () => {
+  // Gemini 7.3: the partners-panel composer is in-flow after the chat
+  // scroll area — a sticky composer overlapped the last bubble/Hear.
+  const panel = read('../../components/coaches/SpeakingPartnersPanel.tsx');
+  assert.match(panel, /Composer stays in flow after the chat scroll area/);
+  assert.doesNotMatch(panel, /\[@media\(min-height:700px\)\]:sticky/);
+  assert.doesNotMatch(panel, /className="sticky bottom-/);
+  // The live-call bar still sticks, but only on tall viewports.
+  const live = read('../../components/coaches/LivePartnerCall.tsx');
+  assert.match(live, /\[@media\(min-height:700px\)\]:sticky/);
+  assert.doesNotMatch(live, /className="sticky bottom-/);
 });
 
 test('layout: docked Barnaby shifts off controls instead of occluding them', () => {

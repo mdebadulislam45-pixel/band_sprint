@@ -60,19 +60,25 @@ describe('VOICE WAVE2 — provider order', () => {
     assert.equal(BARNABY_VOICE_PROFILE.preferredCloudVoiceId, 'gemini-2.5-flash-preview-tts:Puck');
   });
 
-  it('server tries Gemini studio before Edge and labels fallbacks', () => {
+  it('server tries Gemini studio before Edge (Edge-primary only in Gemini backoff) and labels fallbacks', () => {
     const server = read('server.ts');
     const gen = server.slice(server.indexOf('async function generateNativeNeuralEdgeMp3'));
-    const edgeIdx = gen.indexOf('runEdgeNeuralSynthesis()');
-    const geminiIdx = gen.indexOf('synthesizeWithGeminiNeuralTts(');
+    // Normal order: Gemini primary, Edge fallback, Translate last.
+    // The only Edge-first path is the fast path when Gemini is known
+    // unavailable (quota backoff / no key) — then Gemini is skipped.
+    assert.match(gen, /FAST PATH: Gemini known-unavailable/);
+    assert.match(gen, /if \(providerDecision\.edgePrimary && forceProvider !== 'edge-neural'\)/);
+    assert.match(gen, /!providerDecision\.edgePrimary\) \{\s*\n\s*const geminiResult = await synthesizeWithGeminiNeuralTts\(/);
+    const geminiIdx = gen.indexOf('const geminiResult = await synthesizeWithGeminiNeuralTts(');
+    const edgeFallbackIdx = gen.indexOf('const edgeResult = await runEdgeNeuralSynthesis()');
     const translateIdx = gen.indexOf("'degraded-translate-fallback'");
-    assert.ok(geminiIdx > -1 && edgeIdx > geminiIdx, 'Gemini studio must be attempted before Edge');
-    assert.ok(translateIdx > edgeIdx, 'Translate must be last');
+    assert.ok(geminiIdx > -1 && edgeFallbackIdx > geminiIdx, 'Gemini studio must be attempted before Edge fallback');
+    assert.ok(translateIdx > edgeFallbackIdx, 'Translate must be last');
     assert.match(server, /PRIMARY: Gemini AI Studio TTS/);
     assert.ok(!server.includes('gemini-3.8-flash'), 'invented Gemini model must never return');
     // Cache namespace changed so Edge-era audio is not served as Gemini-primary.
     assert.match(server, /STUDIO_CACHE_NAMESPACE/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v30_edge_distinct_male/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v31_voice_lab_distinct/);
   });
 
   it('style prompt is preserved on retry or labelled dropped, never silent', () => {
@@ -90,8 +96,8 @@ describe('VOICE WAVE2 — provider order', () => {
   });
 
   it('degraded Translate pitch shift for male personas is disclosed', () => {
-    assert.match(translateFallbackDisclosure('male'), /pitch-shifted down \(x0\.78\)/);
-    assert.match(translateFallbackDisclosure('female'), /single female base voice/);
+    assert.match(translateFallbackDisclosure('male'), /pitch-shifted down by a per-persona ratio/);
+    assert.match(translateFallbackDisclosure('female'), /female base voice pitch-shifted by a per-persona ratio/);
     const server = read('server.ts');
     assert.match(server, /pitch-shifted-x\$\{degradedPitchRatio\.toFixed\(3\)\}-for-/);
     assert.match(server, /female-base-voice/);

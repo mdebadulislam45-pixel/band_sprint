@@ -66,9 +66,9 @@ describe('Barnaby living dock', () => {
   });
 
   it('dock footprint is fully on-screen: safe-area anchor, hide X inside, inward growth', () => {
-    assert.match(badge, /right: 'calc\(14px \+ env\(safe-area-inset-right, 0px\)\)'/);
+    assert.match(badge, /right: 'calc\(20px \+ env\(safe-area-inset-right, 0px\)\)'/);
     assert.match(badge, /env\(safe-area-inset-bottom, 0px\)/);
-    assert.match(badge, /\[--barnaby-dock-bottom:88px\] md:\[--barnaby-dock-bottom:16px\]/);
+    assert.match(badge, /\[--barnaby-dock-bottom:96px\] md:\[--barnaby-dock-bottom:24px\]/);
     assert.match(badge, /absolute right-0 top-0/); // hide X inside footprint
     assert.doesNotMatch(badge, /-top-1 -right-1/);
     assert.match(badge, /origin-bottom-right/); // hover/enter scale grows inward

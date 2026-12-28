@@ -11,7 +11,7 @@ describe('Phase A6 — Barnaby dock, dismiss, single instance', () => {
   it('docked Barnaby is present on Progress too (only exam/hidden/dismissed unmount)', () => {
     const floating = read('src/components/FloatingBarnaby.tsx');
     assert.doesNotMatch(floating, /isProgressRoute/);
-    assert.match(floating, /present on every other route, including Progress/);
+    assert.match(floating, /present on every other route, including\s*\n\s*\/\/ Progress\./);
     const progress = read('src/components/pages/ProgressPage.tsx');
     assert.match(progress, /<AITutorWidget/);
   });

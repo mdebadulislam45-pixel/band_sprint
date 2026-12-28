@@ -8,6 +8,7 @@ import {
   sendDIDTalk,
   destroyDIDStream
 } from '../did.ts';
+import { recordAudioOutcome } from '../reliabilityCounters.ts';
 
 export interface DidRouterDeps {
   extractAuthUser: (req: express.Request) => { user: ServerUser; session: ServerSession } | null;
@@ -136,8 +137,10 @@ export function createDidRouter(deps: DidRouterDeps): express.Router {
       }
       const safeVoiceId = typeof voiceId === 'string' && voiceId.length <= 120 ? voiceId : undefined;
       const result = await sendDIDTalk(req.params.streamId, sessionId, text.trim(), safeVoiceId);
+      recordAudioOutcome('avatarTalk', true, 'd-id');
       res.json(result);
     } catch (err: any) {
+      recordAudioOutcome('avatarTalk', false);
       console.error('[D-ID] Talk command error:', err?.message || err);
       res.status(502).json({ error: 'Failed to dispatch D-ID speech.' });
     }

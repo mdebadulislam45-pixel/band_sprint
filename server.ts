@@ -90,7 +90,7 @@ import {
 } from './src/server/routes/adminDraftRoutes.ts';
 import { createTtsRouter } from './src/server/routes/ttsRoutes.ts';
 import { createAccountDataRouter } from './src/server/routes/accountDataRoutes.ts';
-import { audioReliabilitySnapshot, recordAudioOutcome } from './src/server/reliabilityCounters.ts';
+import { audioOutcomeMiddleware, audioReliabilitySnapshot } from './src/server/reliabilityCounters.ts';
 import {
   classifyEdgeTtsError,
   degradedTranslatePitchRatio,
@@ -283,11 +283,62 @@ try {
   // Keep wildcard firebaseapp.com fallback
 }
 
-export const CSP_REPORT_ONLY_POLICY = [
+// --- CSP unsafe-inline reduction -------------------------------------
+// The production shell (dist/index.html, also served statically at /)
+// contains exactly two inline blocks: a JSON-LD data block (not
+// executable) and the loading-skeleton <style>. There is no inline
+// theme script and no inline event handler; every executable script
+// is an external bundle or an allowlisted Google/Stripe origin. So
+// production script-src drops 'unsafe-inline' entirely (which also
+// blocks inline event-handler attributes) and allowlists the shell's
+// inline blocks by sha256 hash instead. Hashes are derived from the
+// shell file at startup, so editing index.html never silently breaks
+// the policy. Development keeps 'unsafe-inline' for scripts only:
+// Vite/@vitejs/plugin-react inject an inline React-refresh preamble
+// that has no stable hash.
+//
+// Styles are the residual: React/framer-motion/recharts set dynamic
+// style attributes (unhashable values) and vendor bundles inject
+// runtime <style> elements, so enforcing style-src still needs
+// 'unsafe-inline'. The Report-Only target policy below tightens
+// style-src-elem to hash-only (style-src-attr stays 'unsafe-inline'
+// until dynamic style attributes are gone) and reports to
+// /api/csp-report, so enforcement can follow measured violations
+// instead of a guess. Violations of the enforcing policy report to
+// the same endpoint.
+function inlineShellHashes(): { script: string[]; style: string[] } {
+  const candidates = [
+    path.resolve(process.cwd(), 'dist', 'index.html'),
+    path.resolve(process.cwd(), 'index.html')
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const html = fs.readFileSync(candidate, 'utf-8');
+      const hashes: { script: string[]; style: string[] } = { script: [], style: [] };
+      const blockRe = /<(script|style)([^>]*)>([\s\S]*?)<\/\1>/gi;
+      let match: RegExpExecArray | null;
+      while ((match = blockRe.exec(html)) !== null) {
+        if (/\bsrc\s*=/i.test(match[2])) continue;
+        const body = match[3];
+        if (!body.trim()) continue;
+        const digest = crypto.createHash('sha256').update(body, 'utf-8').digest('base64');
+        hashes[match[1].toLowerCase() as 'script' | 'style'].push(`'sha256-${digest}'`);
+      }
+      return hashes;
+    } catch {
+      // Fall through to the next candidate / no hashes.
+    }
+  }
+  return { script: [], style: [] };
+}
+
+const CSP_INLINE_HASHES = inlineShellHashes();
+const CSP_SCRIPT_HOSTS =
+  'https://accounts.google.com https://apis.google.com https://www.gstatic.com https://js.stripe.com';
+const CSP_SHARED_DIRECTIVES = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://js.stripe.com",
   "worker-src 'self' blob:",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.googleusercontent.com https://images.unsplash.com",
   "connect-src 'self' https://translate.googleapis.com https://translate.google.com https://accounts.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://*.googleapis.com https://*.firebaseio.com https://fonts.googleapis.com https://fonts.gstatic.com https://api.stripe.com https://*.supabase.co wss://*.firebaseio.com",
@@ -296,8 +347,35 @@ export const CSP_REPORT_ONLY_POLICY = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'self'"
-].join('; ');
+  "frame-ancestors 'self'",
+  'report-uri /api/csp-report'
+];
+
+function buildCspPolicy(isProduction: boolean): string {
+  const scriptSrc = isProduction
+    ? `script-src 'self' ${CSP_SCRIPT_HOSTS}${CSP_INLINE_HASHES.script.length ? ' ' + CSP_INLINE_HASHES.script.join(' ') : ''}`
+    : `script-src 'self' 'unsafe-inline' ${CSP_SCRIPT_HOSTS}`;
+  return [
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    ...CSP_SHARED_DIRECTIVES
+  ].join('; ');
+}
+
+/** Next-step policy, Report-Only in production: hash-only style elements. */
+function buildCspReportOnlyTargetPolicy(): string {
+  return [
+    `script-src 'self' ${CSP_SCRIPT_HOSTS}${CSP_INLINE_HASHES.script.length ? ' ' + CSP_INLINE_HASHES.script.join(' ') : ''}`,
+    `style-src-elem 'self' https://fonts.googleapis.com${CSP_INLINE_HASHES.style.length ? ' ' + CSP_INLINE_HASHES.style.join(' ') : ''}`,
+    "style-src-attr 'unsafe-inline'",
+    ...CSP_SHARED_DIRECTIVES
+  ].join('; ');
+}
+
+export const CSP_POLICY = buildCspPolicy(process.env.NODE_ENV === 'production');
+/** Back-compat alias (the enforcing policy; name predates enforcement). */
+export const CSP_REPORT_ONLY_POLICY = CSP_POLICY;
+export const CSP_REPORT_ONLY_TARGET_POLICY = buildCspReportOnlyTargetPolicy();
 
 app.use((req, res, next) => {
   // Explicit production security headers (Phase C3). Set here as well as via
@@ -329,14 +407,24 @@ app.use((req, res, next) => {
     'Permissions-Policy',
     'camera=(self), microphone=(self), geolocation=(), usb=(), bluetooth=(), serial=()'
   );
+  const isProductionCsp = process.env.NODE_ENV === 'production';
   const cspHeaderName = process.env.ENFORCE_CSP === 'false'
     ? 'Content-Security-Policy-Report-Only'
     : 'Content-Security-Policy';
   // Production-only: never force-upgrade localhost/http dev subresources.
-  const cspPolicy = process.env.NODE_ENV === 'production'
-    ? `${CSP_REPORT_ONLY_POLICY}; upgrade-insecure-requests`
-    : CSP_REPORT_ONLY_POLICY;
+  const cspPolicy = isProductionCsp
+    ? `${buildCspPolicy(true)}; upgrade-insecure-requests`
+    : buildCspPolicy(false);
   res.setHeader(cspHeaderName, cspPolicy);
+  // Measure the next tightening step (hash-only style elements) without
+  // enforcing it yet. Skipped when the enforcing policy itself is in
+  // Report-Only emergency mode, to keep reports unambiguous.
+  if (isProductionCsp && process.env.ENFORCE_CSP !== 'false') {
+    res.setHeader(
+      'Content-Security-Policy-Report-Only',
+      `${CSP_REPORT_ONLY_TARGET_POLICY}; upgrade-insecure-requests`
+    );
+  }
 
   const origin = req.headers.origin;
   let isAllowedOrigin = !origin;
@@ -434,6 +522,59 @@ app.all(['/__aistudio_internal_control_plane*', '/dev/status', '/status', '/heal
     timestamp: Date.now()
   });
 });
+
+// CSP violation reports (enforcing policy + Report-Only style target).
+// Privacy-minimal by design: only the violated directive and the
+// blocked origin are logged, never the full report/document URL, and
+// nothing is stored. Log volume is capped so a misbehaving page or
+// extension cannot flood the logs; the response is always 204.
+const cspReportParser = express.json({
+  limit: '16kb',
+  type: ['application/csp-report', 'application/reports+json', 'application/json']
+});
+let cspReportWindowStart = 0;
+let cspReportWindowCount = 0;
+app.post(
+  '/api/csp-report',
+  (req, res, next) => {
+    // Malformed/oversized reports get a quiet 204, never an error page.
+    cspReportParser(req, res, (err) => (err ? res.status(204).end() : next()));
+  },
+  (req, res) => {
+  try {
+    const now = Date.now();
+    if (now - cspReportWindowStart > 60_000) {
+      cspReportWindowStart = now;
+      cspReportWindowCount = 0;
+    }
+    cspReportWindowCount += 1;
+    if (cspReportWindowCount <= 20) {
+      const raw = (req.body || {}) as Record<string, unknown>;
+      const report = (
+        (raw['csp-report'] as Record<string, unknown> | undefined) ||
+        ((Array.isArray(raw) ? (raw[0] as Record<string, unknown>)?.body : undefined) as
+          | Record<string, unknown>
+          | undefined) ||
+        raw
+      ) as Record<string, unknown>;
+      const directive = String(
+        report['effective-directive'] || report['violated-directive'] || report.effectiveDirective || 'unknown'
+      ).slice(0, 64);
+      const blockedRaw = String(report['blocked-uri'] || report.blockedURL || '');
+      let blockedOrigin = blockedRaw.slice(0, 32);
+      try {
+        blockedOrigin = new URL(blockedRaw).origin;
+      } catch {
+        // 'inline' / 'eval' / 'data' keywords stay as-is (truncated above).
+      }
+      logger.warn('CSP', 'Violation report', { directive, blockedOrigin });
+    }
+  } catch {
+    // A malformed report must never error the page that sent it.
+  }
+  return res.status(204).end();
+  }
+);
 
 // Capture raw body for official Stripe HMAC signature verification
 const largeAudioJsonParser = express.json({ limit: '10mb' });
@@ -4018,7 +4159,7 @@ app.post('/api/listening-audio/prewarm', async (req, res) => {
   void listeningAudioLibrary.prewarm(limit);
   return res.status(202).json({ status: 'generating', limit, note: 'Sections become ready in the manifest as each mastered MP3 completes.' });
 });
-app.get('/api/listening-audio/:setId/:section.mp3', async (req, res) => {
+app.get('/api/listening-audio/:setId/:section.mp3', audioOutcomeMiddleware('listeningAudio', { providerHeader: 'X-Listening-Providers' }), async (req, res) => {
   const auth = extractAuthUser(req);
   if (!auth) return res.status(401).json({ error: 'Sign in for listening audio.' });
   // A cache miss here synthesizes a whole section: bound per user
@@ -4026,11 +4167,6 @@ app.get('/api/listening-audio/:setId/:section.mp3', async (req, res) => {
   if (!checkRateLimit(`listening_mp3_${auth.user.id}`, ttsRateLimitMap, 240, 60_000)) {
     return sendRateLimited(res, 'Too many listening-audio requests. Please wait a moment.');
   }
-  res.on('finish', () => {
-    const ok = res.statusCode === 200 || res.statusCode === 206 || res.statusCode === 304;
-    const providers = String(res.getHeader('X-Listening-Providers') || '').split(',')[0] || null;
-    recordAudioOutcome('listeningAudio', ok, ok ? providers : null);
-  });
   const plan = listeningAudioLibrary.find(req.params.setId, Number(req.params.section));
   if (!plan) return res.status(404).json({ error: 'Unknown listening section.' });
   const audio = await listeningAudioLibrary.readAudio(plan);

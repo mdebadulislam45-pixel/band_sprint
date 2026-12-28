@@ -200,14 +200,16 @@ describe('Phase D — Barnaby parking avoids controls', () => {
     assert.equal(nowhere, null);
   });
 
-  it('no manual-drop parking: corner-anchored with drag snap-back', () => {
+  it('manual-drop hold + obstacle parking + drag snap-back', () => {
     const floating = read('src/components/FloatingBarnaby.tsx');
     assert.match(floating, /manualDropAtRef/);
     assert.doesNotMatch(
       floating,
       /if \(\n\s+isDragging \|\|\n\s+hasManualDropHoldRef\.current \|\|/
     );
-    assert.doesNotMatch(floating, /pickSafeParkSpot/);
+    // Obstacle avoidance parks expanded Barnaby at the nearest safe
+    // spot instead of covering a real control (by design now).
+    assert.match(floating, /pickSafeParkSpot/);
     assert.match(floating, /drag snap-back/);
     assert.match(floating, /orientationchange/);
     assert.match(floating, /visualViewport/);

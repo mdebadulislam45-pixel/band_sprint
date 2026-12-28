@@ -21,7 +21,8 @@ import {
   deriveReadiness,
   deriveSkillBands,
   deriveActivitySummary,
-  deriveDailyMinutes
+  deriveDailyMinutes,
+  deriveExamTrack
 } from '../../utils/studentNumbers';
 
 // Embedded performance & quick-tool widgets
@@ -99,7 +100,14 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     };
   }, []);
 
-  const examMode = user?.progress?.intendedFormat || 'Academic';
+  // Same track derivation as Home: a GT learner whose track lives in
+  // the diagnostic/survey (not the profile) must not see Academic here.
+  const surveyForTrack = loadOnboardingSurvey();
+  const examMode = deriveExamTrack({
+    profileFormat: user?.progress?.intendedFormat,
+    diagnosticFormat: diagnostic?.examType,
+    surveyTrack: surveyForTrack?.examTrack
+  });
   const examHistory = user?.progress?.examHistory || [];
   // One derivation for every student number — same as Dashboard/Practice.
   const streakDays = deriveActivitySummary({
@@ -328,7 +336,8 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               streakDays={streakDays}
               dailyMinutes={deriveDailyMinutes({
                 diagnosticDailyMinutes: diagnostic?.dailyMinutes,
-                profileDailyMinutes: user?.progress?.dailyMinutes
+                profileDailyMinutes: user?.progress?.dailyMinutes,
+                surveyDailyMinutes: survey?.dailyMinutes
               })}
               onNavigate={onNavigate}
               onOpenBandModal={onOpenBandModal}
@@ -374,6 +383,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             <ExamPacingStrategyCard
               onNavigate={onNavigate}
               onShowToast={onShowToast}
+              examMode={examMode}
             />
           </div>
         )}

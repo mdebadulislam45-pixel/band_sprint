@@ -37,7 +37,7 @@ test('workspace bottom padding clears bottom nav + Barnaby dock', () => {
   // Dock bottom 80px + footprint 124px (76 character + 48 utility strip)
   // + 16px gap = 220px = 13.75rem, plus safe-area. Was 10.5rem (168px),
   // which left the last CTA under Barnaby.
-  assert.match(app, /pb-\[calc\(13\.75rem\+env\(safe-area-inset-bottom,0px\)\)\] md:pb-32/);
+  assert.match(app, /pb-\[calc\(13\.75rem\+env\(safe-area-inset-bottom,0px\)\)\] md:pb-\[calc\(11rem\+env\(safe-area-inset-bottom,0px\)\)\]/);
   assert.match(app, /min-w-0 px-3 min-\[413px\]:px-4/);
   const css = read('src/index.css');
   assert.match(css, /scroll-padding-bottom: calc\(13\.75rem \+ env\(safe-area-inset-bottom, 0px\)\)/);

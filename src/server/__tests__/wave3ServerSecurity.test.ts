@@ -62,7 +62,11 @@ test('first-message auth frame parsing rejects non-auth and oversized frames', (
   assert.equal(parseWsAuthMessage(JSON.stringify({ type: 'audio', data: 'abc' })), null);
   assert.equal(parseWsAuthMessage(JSON.stringify({ type: 'auth', token: '' })), null);
   assert.equal(parseWsAuthMessage('not json'), null);
-  assert.equal(parseWsAuthMessage(JSON.stringify({ type: 'auth', token: 'x'.repeat(600) })), null);
+  // Provider JWTs are ~1KB: a 600-char token is legitimate now (the
+  // old 512 cap silently dropped them); truly oversized frames reject.
+  assert.equal(parseWsAuthMessage(JSON.stringify({ type: 'auth', token: 'x'.repeat(600) })), 'x'.repeat(600));
+  assert.equal(parseWsAuthMessage(JSON.stringify({ type: 'auth', token: 'x'.repeat(5000) })), null);
+  assert.equal(parseWsAuthMessage(JSON.stringify({ type: 'auth', token: 'x'.repeat(20000) })), null);
 });
 
 // --- WS rate / concurrency gate ----------------------------------------------

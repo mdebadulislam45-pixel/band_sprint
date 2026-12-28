@@ -1,4 +1,5 @@
 import { C1IdiomPhrase, dedupeIdiomEntries } from './c1IdiomsAndPhrasesData';
+import { ENGLISH_DEFINITION_GLOSSES } from './englishDefinitionGlosses';
 
 /**
  * B2 Idioms, Words & Phrases — for IELTS Band 6.0–7.0.
@@ -2015,4 +2016,9 @@ export const B2_GUIDE_METADATA = {
   levelNote: 'B2 Upper-Intermediate expressions for IELTS Band 6.0 to 7.0.'
 };
 
-export const B2_IDIOMS_AND_WORDS: C1IdiomPhrase[] = dedupeIdiomEntries(B2_IDIOMS_RAW);
+export const B2_IDIOMS_AND_WORDS: C1IdiomPhrase[] = dedupeIdiomEntries(B2_IDIOMS_RAW).map(
+  (entry) => ({
+    ...entry,
+    englishDefinition: ENGLISH_DEFINITION_GLOSSES[`b2:${entry.id}`] ?? entry.englishDefinition
+  })
+);

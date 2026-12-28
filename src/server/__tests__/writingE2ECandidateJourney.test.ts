@@ -182,8 +182,15 @@ describe('Phase 5.5H.10E — Full Writing Candidate Journey & Submission Verific
   });
 
   it('4. word count threshold boundary testing (149w vs 150w vs 151w for Task 1; 249w vs 250w vs 251w for Task 2)', () => {
-    // Helper to generate text of exact word count
-    const generateWords = (count: number) => Array.from({ length: count }, (_, i) => `word${i + 1}`).join(' ');
+    // Helper to generate text of exact word count. Real varied words:
+    // synthetic word1..wordN tokens are (correctly) gibberish-flagged
+    // by the quality gate, which is not what this boundary test checks.
+    const BANK = ('education technology society government economy environment health transport housing '
+      + 'students teachers workers families cities villages markets industry agriculture energy water '
+      + 'policy research evidence argument example reason result change growth decline benefit cost '
+      + 'future present past public private local national global modern traditional important significant').split(' ');
+    const generateWords = (count: number) =>
+      Array.from({ length: count }, (_, i) => BANK[(i * 7 + Math.floor(i / BANK.length)) % BANK.length]).join(' ');
 
     const t1_149 = generateWords(149);
     const t1_150 = generateWords(150);

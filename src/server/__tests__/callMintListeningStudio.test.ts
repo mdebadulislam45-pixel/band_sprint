@@ -165,7 +165,7 @@ test('pause: multi-speaker player holds device voice and next turn until resume'
 
 test('pause: practice button pauses while loading instead of restarting', () => {
   const src = read('../../components/listening/ListeningPracticeMode.tsx');
-  assert.match(src, /\(audioState\.isPlaying \|\| audioState\.isLoading\) && !audioState\.isPaused/);
+  assert.match(src, /\(audioState\.isPlaying \|\| audioState\.isLoading \|\| isStartingAudio\) && !audioState\.isPaused/);
   const runner = read('../../components/practice/PracticePapers10to21Runner.tsx');
   assert.match(runner, /data-testid="listening-pause-resume-btn"/);
   assert.match(runner, /audioPlayerRef\.current\?\.pause\(\)/);
@@ -181,14 +181,16 @@ test('speed: 1.0x is the default everywhere and labelled honestly', () => {
   assert.equal(formatSpeedLabel(1.25), '1.25×');
   const player = read('../../utils/multiSpeakerAudio.ts');
   assert.doesNotMatch(player, /0\.95/);
-  assert.match(player, /private currentRate = 1;/);
-  assert.match(player, /baseRate = 1/);
+  // Default pace is the saved preference, whose own default is 1.0
+  // (DEFAULT_LISTENING_SPEED above); no hardcoded 0.95 anywhere.
+  assert.match(player, /private currentRate = getPreferredSpeakingRate\(\);/);
+  assert.match(player, /baseRate = getPreferredSpeakingRate\(\)/);
   const runner = read('../../components/practice/PracticePapers10to21Runner.tsx');
   assert.doesNotMatch(runner, /0\.95/);
   assert.match(runner, /useState<0\.8 \| 1 \| 1\.15>\(DEFAULT_LISTENING_SPEED as 1\)/);
   assert.match(runner, /1\.0× = exam speed/);
   const practice = read('../../components/listening/ListeningPracticeMode.tsx');
-  assert.match(practice, /setPlaybackRate\(DEFAULT_LISTENING_SPEED\)/);
+  assert.match(practice, /setPlaybackRate\(getPreferredSpeakingRate\(\), false\)/); // saved pace, default 1.0
   assert.match(practice, /formatSpeedLabel\(speed\)/);
 });
 

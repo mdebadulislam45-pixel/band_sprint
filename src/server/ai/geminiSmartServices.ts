@@ -10,6 +10,7 @@ import {
 } from '@google/genai';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { consumeQuota, enforceQuota } from '../quota.ts';
+import { recordAudioOutcome } from '../reliabilityCounters.ts';
 import { SPEAKING_PARTNERS } from '../../utils/speakingPartners.ts';
 import { partnerVoiceConfigHash } from '../../utils/livePartnerCall.ts';
 
@@ -1499,6 +1500,7 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     try {
       liveAi = ensureClients().liveAi;
     } catch (err: any) {
+      recordAudioOutcome('liveVoice', false);
       sendWsJson(clientWs, { type: 'error', code: 'config', message: err?.message || 'GEMINI_API_KEY missing' });
       clientWs.close(1011, 'API key missing');
       return;
@@ -1506,6 +1508,10 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
 
     let closed = false;
     let established = false;
+    // Reliability: success only when partner/Barnaby audio actually
+    // reaches the client (first frame), error on connect failure.
+    // A client who hangs up before any audio counts as neither.
+    let liveAudioCounted = false;
     let chosenModel = '';
     let chosenVoice = '';
 
@@ -1541,6 +1547,10 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
                   }
                   for (const part of content.modelTurn?.parts ?? []) {
                     if (part.inlineData?.data) {
+                      if (!liveAudioCounted) {
+                        liveAudioCounted = true;
+                        recordAudioOutcome('liveVoice', true, 'gemini-live');
+                      }
                       sendWsJson(clientWs, { type: 'audio', data: part.inlineData.data });
                     }
                   }
@@ -1596,6 +1606,7 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
 
     const sessionPromise = connectWithFallback();
     sessionPromise.catch((err) => {
+      if (!closed) recordAudioOutcome('liveVoice', false);
       if (!closed) {
         sendWsJson(clientWs, { type: 'error', code: 'upstream', message: err?.message || 'Gemini Live failed to connect.' });
         if (clientWs.readyState === clientWs.OPEN) clientWs.close(1011, 'Gemini Live failed to connect');
@@ -1694,12 +1705,14 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     try {
       liveAi = ensureClients().liveAi;
     } catch (err: any) {
+      recordAudioOutcome('liveVoice', false);
       sendWsJson(clientWs, { type: 'error', message: err?.message || 'GEMINI_API_KEY missing' });
       clientWs.close(1011, 'API key missing');
       return;
     }
 
     let closed = false;
+    let liveAudioCounted = false;
     const sessionPromise = liveAi.live.connect({
       model: sessionSpec.model,
       config: sessionSpec.config as any,
@@ -1724,6 +1737,10 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
           }
           for (const part of content.modelTurn?.parts ?? []) {
             if (part.inlineData?.data) {
+              if (!liveAudioCounted) {
+                liveAudioCounted = true;
+                recordAudioOutcome('liveVoice', true, 'gemini-live');
+              }
               sendWsJson(clientWs, { type: 'audio', data: part.inlineData.data });
             }
           }
@@ -1747,6 +1764,7 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     });
 
     sessionPromise.catch((err) => {
+      if (!closed) recordAudioOutcome('liveVoice', false);
       const parsed = parseUpstreamGeminiError(err);
       sendWsJson(clientWs, { type: 'error', message: parsed.message });
       if (clientWs.readyState === clientWs.OPEN) {

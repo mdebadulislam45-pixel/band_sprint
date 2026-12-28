@@ -18,8 +18,9 @@ import {
   type VoiceDisclosure,
   type VoiceFallbackStatus
 } from '../../config/voiceTruth.ts';
-import { enforceQuota, maybePruneTtsDiskCache } from '../quota.ts';
-import { recordAudioOutcome } from '../reliabilityCounters.ts';
+import { enforceQuota, maybePruneTtsDiskCache, refundQuota } from '../quota.ts';
+import { audioOutcomeMiddleware } from '../reliabilityCounters.ts';
+import { BARNABY_CACHE_NAMESPACE, STUDIO_CACHE_NAMESPACE } from '../studioVoiceIdentity.ts';
 import { mapWithConcurrency, withWaitBound } from '../studioAudioFastPath.ts';
 
 /** Single-utterance synthesis bound: past it, honest 503 + Retry so
@@ -133,18 +134,28 @@ export function createTtsRouter(deps: TtsRouterDeps) {
     ieltsCharacters
   } = deps;
 
-  // Aggregate reliability counters (counts only, no user/text/IP):
-  // success = audio actually served (2xx), provider from the truth
-  // header this router itself stamps. /speakers is not audio.
-  router.use((req, res, next) => {
-    if (req.path !== '/speakers') {
-      res.on('finish', () => {
-        const ok = res.statusCode >= 200 && res.statusCode < 300;
-        recordAudioOutcome('tts', ok, ok ? String(res.getHeader('X-Audio-Provider') || '') || null : null);
-      });
+  // Aggregate reliability counters (counts only, no user/text/IP).
+  // Covers every serve this router makes — single, stream, dialogue,
+  // memory/disk cache hits, Edge-primary fast path, partner Hear and
+  // Barnaby (POST /) — with provider + cache dimensions from the truth
+  // headers stamped below. A 200 JSON device-speech fallback
+  // (X-Audio-Complete: false) counts as an error, never a success;
+  // auth/bad-request rejections are skipped, quota 429s are errors.
+  // /speakers is not audio.
+  router.use(audioOutcomeMiddleware('tts', { skipPaths: ['/speakers'] }) as any);
+
+  // A cache hit made no provider call: refund the quota unit charged
+  // before synthesis so replaying warm audio cannot burn the shared
+  // daily TTS cap (and then 429 despite being free to serve).
+  const refundIfCacheHit = (req: express.Request, cacheStatus: string, units = 1) => {
+    if (units > 0 && cacheStatus.startsWith('HIT')) {
+      refundQuota(
+        'tts',
+        { ip: req.ip || req.socket?.remoteAddress || null, userId: extractAuthUser(req)?.user.id ?? null },
+        { units }
+      );
     }
-    next();
-  });
+  };
 
   // One disclosure, for the provider that actually served the audio:
   // Gemini primary (elders shared), Edge fallback (Scottish/Northern
@@ -227,6 +238,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       if (!result) {
         return res.status(503).send('Audio generation temporarily unavailable');
       }
+      refundIfCacheHit(req, result.cacheStatus);
 
       res.setHeader('Content-Type', result.mimeType);
       res.setHeader('Content-Length', String(result.buffer.length));
@@ -329,6 +341,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         });
       }
 
+      refundIfCacheHit(req, result.cacheStatus);
       res.setHeader('Content-Type', result.mimeType);
       res.setHeader('Content-Length', String(result.buffer.length));
       res.setHeader('X-Audio-Provenance', 'original-practice-native-multi-accent-studio');
@@ -416,14 +429,10 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         res.setHeader('Retry-After', '60');
         return res.status(429).json({ error: 'Too many dialogue audio requests. Please pause briefly.', retryAfter: 60 });
       }
-      if (
-        !enforceQuota(req, res, 'tts', {
-          userId: dlgAuth.user.id,
-          units: Array.isArray(dialogue) ? Math.min(dialogue.length, ttsMaxDialogueTurns) : 1
-        })
-      ) {
-        return;
-      }
+      // Quota is charged AFTER the dialogue cache checks below: a
+      // memory/disk hit makes no provider call and must not burn the
+      // shared daily TTS cap (auth + per-user rate limit above still
+      // bound abuse of the cached path).
       maybePruneTtsDiskCache(cacheDir);
       if (Array.isArray(dialogue) && dialogue.length > ttsMaxDialogueTurns) {
         return res.status(400).json({ error: `Dialogue exceeds maximum of ${ttsMaxDialogueTurns} turns.` });
@@ -442,7 +451,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       const compositeHash = crypto
         .createHash('sha256')
         .update(
-          `${studioMasteringVersion}_dialogue_gender_distinct_v4_${contentVersion}_${examId || testId}_${gender || 'auto'}_` +
+          `${studioMasteringVersion}_${STUDIO_CACHE_NAMESPACE}_${BARNABY_CACHE_NAMESPACE}_dialogue_gender_distinct_v4_${contentVersion}_${examId || testId}_${gender || 'auto'}_` +
             JSON.stringify(dialogue)
         )
         .digest('hex');
@@ -568,6 +577,15 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         }
       }
 
+      if (
+        !enforceQuota(req, res, 'tts', {
+          userId: dlgAuth.user.id,
+          units: Math.min(dialogue.length, ttsMaxDialogueTurns)
+        })
+      ) {
+        return;
+      }
+
       // Synthesize turns with bounded parallelism (order preserved;
       // provider queues downstream still bound real concurrency).
       // A missing turn is a flagged failure, never a silently
@@ -657,6 +675,14 @@ export function createTtsRouter(deps: TtsRouterDeps) {
             'Mixed-provider dialogue audio was not served; device browser voices will be used and may not match persona accents.'
         });
       }
+
+      // Turns served from the single-utterance cache made no provider
+      // call; refund those units (charged whole-dialogue above).
+      refundIfCacheHit(
+        req,
+        'HIT',
+        audioResults.filter((r) => r.artifact.cacheStatus.startsWith('HIT')).length
+      );
 
       const turnPayloads = audioResults.map((entry, idx) => {
         const nextEntry = audioResults[idx + 1];
@@ -752,6 +778,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       );
       return res.send(finalMp3);
     } catch (err: any) {
+      res.setHeader('X-Audio-Complete', 'false');
       return res.json({ fallback: true, error: err?.message || 'Dialogue generation fallback' });
     }
   });

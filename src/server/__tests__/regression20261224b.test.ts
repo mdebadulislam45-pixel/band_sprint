@@ -8,9 +8,12 @@ const read = (p: string) => readFileSync(new URL(`../../../${p}`, import.meta.ur
 
 test('PageLoader hooks unconditional (reload #310 loop)', () => {
   const s = read('src/components/common/LoadingStates.tsx');
-  const early = s.indexOf('if (!visible) return');
+  // No early return at all now: hooks run unconditionally at the top
+  // of PageLoader, before any conditional render.
+  assert.equal(s.indexOf('if (!visible) return'), -1);
   const slowEffect = s.indexOf('setIsTakingLong(true)');
-  assert.ok(slowEffect > 0 && slowEffect < early, 'slow-timer effect must precede early return');
+  const render = s.indexOf('return (', s.indexOf('export const PageLoader'));
+  assert.ok(slowEffect > 0 && slowEffect < render, 'slow-timer effect must precede render');
 });
 
 test('Progress hero cannot squeeze to 90px at md', () => {

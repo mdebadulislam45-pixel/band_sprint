@@ -144,6 +144,32 @@ describe('Writing Lab saved-draft prompt matching & cross-mode restoration', () 
     assert.ok(practiceHtml.includes('writing-practice-prompt-note'));
     assert.ok(!practiceHtml.includes('university education should be free'));
 
+    // Provenance gate: this legacy draft has no cd_exam stamp, so the
+    // strict CD room must NOT seed from it (mode separation) — it
+    // stays recoverable in Practice above, never auto-seeds an exam.
+    const examLegacyHtml = renderToStaticMarkup(
+      React.createElement(CDIELTSWritingExamRoom, {
+        onExit: () => {},
+        onShowToast: () => {}
+      })
+    );
+    assert.ok(!examLegacyHtml.includes('surging rates of adolescent obesity'));
+
+    // The same draft stamped as CD exam work (the original autosave
+    // bug) re-attaches in the Exam Room too.
+    memStorage.setItem(
+      CD_WRITING_DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        examFormat: 'Academic',
+        selectedSetIdx: 3,
+        activeTask: 2,
+        task1Text: '',
+        task2Text: PE_DRAFT_210_WORDS,
+        task2Prompt: practicalLifeSkillsPrompt,
+        provenance: { mode: 'cd_exam', source: 'cd_writing_room' },
+        updatedAt: Date.now() - 10_000
+      })
+    );
     // CD Exam Mock Test SSR check: opens Part 2 with exact draft + PE prompt + note (NOT practical life skills!)
     const examHtml = renderToStaticMarkup(
       React.createElement(CDIELTSWritingExamRoom, {
@@ -220,6 +246,7 @@ describe('Writing Lab saved-draft prompt matching & cross-mode restoration', () 
         task1Text: '',
         task2Text: uncataloguedEssay,
         task2Prompt: ACADEMIC_WRITING_SETS[3].task2Prompt,
+        provenance: { mode: 'cd_exam', source: 'cd_writing_room' },
         updatedAt: Date.now()
       })
     );
@@ -359,6 +386,7 @@ describe('Writing Lab saved-draft prompt matching & cross-mode restoration', () 
         task2Prompt: ACADEMIC_WRITING_SETS[3].task2Prompt,
         task2PromptId: ACADEMIC_WRITING_SETS[3].id,
         task2PromptVerified: true,
+        provenance: { mode: 'cd_exam', source: 'cd_writing_room' },
         updatedAt: Date.now() - 5000
       })
     );

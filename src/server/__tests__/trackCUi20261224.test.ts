@@ -60,13 +60,13 @@ test('Speaking evaluation buttons time out, reset, and show a retryable error', 
 
 test('Barnaby dock clears the bottom nav and safe area on mobile and desktop', () => {
   const dock = read('src/components/barnaby/BarnabyDockedBadge.tsx');
-  assert.match(dock, /\[--barnaby-dock-bottom:88px\] md:\[--barnaby-dock-bottom:16px\]/);
+  assert.match(dock, /\[--barnaby-dock-bottom:96px\] md:\[--barnaby-dock-bottom:24px\]/);
   assert.match(dock, /env\(safe-area-inset-bottom, 0px\)/);
   assert.match(dock, /flex h-7 w-7/); // dismiss not clipped / tappable
   assert.ok(!dock.includes('--barnaby-dock-bottom:74px'));
 
   const floating = read('src/components/FloatingBarnaby.tsx');
-  assert.match(floating, /\[--barnaby-dock-bottom:88px\] md:\[--barnaby-dock-bottom:16px\]/);
+  assert.match(floating, /\[--barnaby-dock-bottom:80px\] md:\[--barnaby-dock-bottom:24px\]/);
   assert.ok(!floating.includes('--barnaby-dock-bottom:76px'));
 
   const drawer = read('src/components/BarnabyTutorDrawer.tsx');
@@ -74,7 +74,7 @@ test('Barnaby dock clears the bottom nav and safe area on mobile and desktop', (
   assert.match(drawer, /pb-\[max\(1rem,env\(safe-area-inset-bottom,0px\)\)\]/);
 
   const app = read('src/App.tsx');
-  assert.match(app, /pb-\[calc\(9rem\+env\(safe-area-inset-bottom,0px\)\)\]/);
+  assert.match(app, /pb-\[calc\(13\.75rem\+env\(safe-area-inset-bottom,0px\)\)\]/);
 });
 
 test('plan % labels name their scope: today vs roadmap vs overall', () => {
@@ -112,6 +112,6 @@ test('plan % labels name their scope: today vs roadmap vs overall', () => {
     /of today's plan done/
   );
   assert.match(read('src/components/home/DailyGoalMomentumCard.tsx'), /of today's study goal/);
-  assert.match(read('src/components/home/HomeExtendedBlocks.tsx'), /of today's goal/);
+  assert.match(read('src/components/home/HomeExtendedBlocks.tsx'), /Today’s study goal/);
   assert.match(read('src/components/pages/SprintCalendarPage.tsx'), /SPRINT_PLAN_PERCENT_LABEL/);
 });

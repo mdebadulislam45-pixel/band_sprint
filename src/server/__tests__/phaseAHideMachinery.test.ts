@@ -23,7 +23,7 @@ describe('Phase A5 — no internal/engineering labels on student screens', () =>
   it('voice label is plain language and never leaks a raw voice ID', () => {
     assert.equal(
       formatAudioVoiceLabel(null),
-      'Practice audio uses studio computer voices, not real exam recordings.'
+      'Practice audio uses computer voices, not real exam recordings.'
     );
     const label = formatAudioVoiceLabel({
       requestedVoice: 'en-GB-RyanNeural',
@@ -45,7 +45,11 @@ describe('Phase A5 — no internal/engineering labels on student screens', () =>
       .filter((f) => f.endsWith('.ts'))
       .map((f) => path.join(repoRoot, 'src/data', f));
     for (const file of [...allTsx(path.join(repoRoot, 'src/components')), ...dataTs]) {
-      const text = fs.readFileSync(file, 'utf8');
+      // Student screens = rendered text; code comments are not shown
+      // to students, so strip them before the banned-term scan.
+      const text = fs.readFileSync(file, 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/^\s*\/\/.*$/gm, '');
       const terms = file.includes(`${path.sep}data${path.sep}`) ? ['SM-2'] : banned;
       for (const term of terms) {
         assert.ok(!text.includes(term), `${term} still in ${path.relative(repoRoot, file)}`);

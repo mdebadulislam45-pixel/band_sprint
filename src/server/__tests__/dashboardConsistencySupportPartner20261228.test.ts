@@ -82,7 +82,7 @@ test('support: no internal link points at the old help route; no invented mailbo
     assert.doesNotMatch(read(f), /support@|mailto:/, `${f} invents no mailbox`);
   }
   assert.match(read('src/server/pushService.ts'), /https:\/\/band-sprint\.onrender\.com\/support/);
-  assert.match(read('src/components/pages/SupportPage.tsx'), /no support mailbox connected yet/i);
+  assert.match(read('src/components/pages/SupportPage.tsx'), /does not have a support mailbox connected yet/i);
   assert.match(read('src/components/pages/ProfilePage.tsx'), /<SupportPage embedded \/>/);
 });
 

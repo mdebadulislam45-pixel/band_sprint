@@ -5,6 +5,8 @@ import { soundManager } from '../../utils/audioEffects';
 interface ExamPacingStrategyCardProps {
   onShowToast: (msg: string) => void;
   onNavigate: (module: string) => void;
+  /** Learner's track — GT pacing differs (sections + letter, not passages + chart). */
+  examMode?: 'Academic' | 'General Training';
 }
 
 type PacingModule = 'reading' | 'writing' | 'listening';
@@ -15,7 +17,9 @@ interface PacingRule {
   tip: string;
 }
 
-const PACING_DATA: Record<PacingModule, { title: string; totalTime: string; rules: PacingRule[]; quickTimerSec: number }> = {
+type PacingData = Record<PacingModule, { title: string; totalTime: string; rules: PacingRule[]; quickTimerSec: number }>;
+
+const PACING_DATA: PacingData = {
   reading: {
     title: 'Academic Reading Pacing',
     totalTime: '60 Minutes · 3 Passages · 40 Questions',
@@ -48,15 +52,45 @@ const PACING_DATA: Record<PacingModule, { title: string; totalTime: string; rule
   }
 };
 
+// General Training: same 60-minute Reading/Writing totals, different
+// material — three reading sections (everyday → workplace → general
+// interest) and a Task 1 letter instead of a chart report. Listening
+// is identical across tracks, so it is shared unchanged.
+const PACING_DATA_GT: PacingData = {
+  reading: {
+    title: 'General Training Reading Pacing',
+    totalTime: '60 Minutes · 3 Sections · 40 Questions',
+    quickTimerSec: 20 * 60,
+    rules: [
+      { phase: 'Section 1 (Everyday Texts)', recommendedMinutes: '12 - 15 min', tip: 'Notices, ads and timetables — bank these marks fast, do not over-read.' },
+      { phase: 'Section 2 (Workplace Texts)', recommendedMinutes: '15 - 18 min', tip: 'Job descriptions and workplace documents; scan for the exact detail asked.' },
+      { phase: 'Section 3 (General Interest)', recommendedMinutes: '25 - 28 min', tip: 'The longest text — reserve the biggest block and watch writer opinion.' }
+    ]
+  },
+  writing: {
+    title: 'Writing Task 1 & 2 Pacing',
+    totalTime: '60 Minutes · 2 Tasks · 400+ Words',
+    quickTimerSec: 40 * 60,
+    rules: [
+      { phase: 'Task 1 (Letter)', recommendedMinutes: '20 min max', tip: 'Cover every bullet point in the prompt and match the tone: formal, semi-formal or informal.' },
+      { phase: 'Task 2 Planning & Thesis', recommendedMinutes: '5 min', tip: 'Never skip planning: brain-sketch 2 main arguments & linkers.' },
+      { phase: 'Task 2 Drafting & Proofing', recommendedMinutes: '35 min', tip: 'Leave 4 min at the end to correct singular/plural and verb agreements.' }
+    ]
+  },
+  listening: PACING_DATA.listening
+};
+
 export const ExamPacingStrategyCard: React.FC<ExamPacingStrategyCardProps> = ({
   onShowToast,
-  onNavigate
+  onNavigate,
+  examMode = 'Academic'
 }) => {
+  const pacingData = examMode === 'General Training' ? PACING_DATA_GT : PACING_DATA;
   const [selectedModule, setSelectedModule] = useState<PacingModule>('writing');
   const [timerSeconds, setTimerSeconds] = useState<number>(40 * 60);
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
 
-  const currentData = PACING_DATA[selectedModule];
+  const currentData = pacingData[selectedModule];
 
   useEffect(() => {
     let interval: NodeJS.Timeout | null = null;
@@ -81,7 +115,7 @@ export const ExamPacingStrategyCard: React.FC<ExamPacingStrategyCardProps> = ({
   const handleModuleSelect = (mod: PacingModule) => {
     setSelectedModule(mod);
     setIsTimerRunning(false);
-    setTimerSeconds(PACING_DATA[mod].quickTimerSec);
+    setTimerSeconds(pacingData[mod].quickTimerSec);
     soundManager.playBeep(560, 0.04);
   };
 
@@ -152,9 +186,9 @@ export const ExamPacingStrategyCard: React.FC<ExamPacingStrategyCardProps> = ({
                 key={idx}
                 className="p-3 rounded-2xl bg-slate-50/70 dark:bg-[#0D182E] border border-slate-200/60 dark:border-slate-800 space-y-1 text-xs"
               >
-                <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
-                  <span>{rule.phase}</span>
-                  <span className="font-mono text-indigo-600 dark:text-indigo-400">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 font-bold text-slate-900 dark:text-white">
+                  <span className="min-w-0 break-words">{rule.phase}</span>
+                  <span className="shrink-0 font-mono text-indigo-600 dark:text-indigo-400">
                     {rule.recommendedMinutes}
                   </span>
                 </div>

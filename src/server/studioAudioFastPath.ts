@@ -18,7 +18,24 @@
  * only after Gemini, segment synthesis runs with bounded
  * parallelism, and preflight status tells the client which provider
  * is actually serving before it presses play.
+ *
+ * Gemini quota backoff persistence (audit-6.9): the per-model backoff
+ * map lives in server.ts memory, so every restart/deploy forgot a
+ * daily-quota backoff (up to 6h) and the first learners after boot
+ * re-probed the dead Gemini models — burning sibling quota and
+ * delaying Edge — before backoff was re-learned. The decision and
+ * preflight entry points below therefore sync the map with a small
+ * JSON file beside the existing persisted quota counters
+ * ($DATA_DIR/gemini-tts-backoff.json, same store pattern as
+ * quota.ts): first call in a process hydrates still-future backoffs
+ * into the caller's map, later calls persist new entries atomically
+ * (write only on change). Active in production, or with
+ * GEMINI_TTS_BACKOFF_PERSIST=1; GEMINI_TTS_BACKOFF_PERSIST=0 opts out.
+ * On ephemeral disk it degrades to today's in-memory behaviour.
+ * Single-instance assumption, same as the quota counters.
  */
+import fs from 'fs';
+import path from 'path';
 
 export interface GeminiBackoffState {
   /** Every candidate model is inside its backoff window. */
@@ -46,6 +63,139 @@ export function geminiBackoffState(
     backoffUntil: earliest,
     backedOffModels,
   };
+}
+
+/** Longest backoff worth persisting (matches the 6h retry-delay cap). */
+export const GEMINI_BACKOFF_PERSIST_MAX_MS = 6 * 60 * 60 * 1000;
+const BACKOFF_MODEL_SLUG = /^[a-z0-9][a-z0-9._-]{2,80}$/i;
+
+export function resolveGeminiBackoffFile(
+  env: Record<string, string | undefined> = process.env
+): string {
+  const explicit = env.GEMINI_TTS_BACKOFF_FILE?.trim();
+  if (explicit) return path.resolve(explicit);
+  const dataDir = (env.DATA_DIR || env.RENDER_DISK_PATH || '').trim();
+  return path.join(
+    dataDir ? path.resolve(dataDir) : path.join(process.cwd(), 'data'),
+    'gemini-tts-backoff.json'
+  );
+}
+
+export function geminiBackoffPersistenceEnabled(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  if (env.GEMINI_TTS_BACKOFF_PERSIST === '0') return false;
+  if (env.GEMINI_TTS_BACKOFF_PERSIST === '1') return true;
+  return env.NODE_ENV === 'production';
+}
+
+/**
+ * Parse a persisted backoff file. Pure. Expired entries, absurd
+ * horizons (>6h), non-slug model names and junk shapes are dropped —
+ * a corrupt/hostile file can never wedge Gemini off indefinitely.
+ */
+export function parsePersistedGeminiBackoff(
+  raw: string,
+  now: number = Date.now()
+): Record<string, number> {
+  try {
+    const parsed = JSON.parse(raw) as { backoffUntilByModel?: unknown };
+    const map = parsed?.backoffUntilByModel;
+    if (!map || typeof map !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [model, until] of Object.entries(map as Record<string, unknown>)) {
+      if (Object.keys(out).length >= 16) break;
+      if (!BACKOFF_MODEL_SLUG.test(model)) continue;
+      if (typeof until !== 'number' || !Number.isFinite(until)) continue;
+      if (until > now && until <= now + GEMINI_BACKOFF_PERSIST_MAX_MS) out[model] = until;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Merge persisted backoffs into the live map (later expiry wins). Pure-ish: mutates target. */
+export function mergeGeminiBackoff(
+  target: Record<string, number>,
+  persisted: Record<string, number>
+): boolean {
+  let changed = false;
+  for (const [model, until] of Object.entries(persisted)) {
+    if ((target[model] || 0) < until) {
+      target[model] = until;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+const backoffSyncState = new Map<string, { loaded: boolean; lastWritten: string }>();
+
+/**
+ * Hydrate `backoffUntilByModel` from disk (once per file per process)
+ * and persist any still-future entries when they change. Best-effort:
+ * IO failure leaves in-memory behaviour untouched. Returns what happened
+ * for tests/diagnostics; never throws.
+ */
+export function syncGeminiBackoffPersistence(
+  backoffUntilByModel: Record<string, number>,
+  opts: { file?: string; now?: number } = {}
+): { hydrated: number; persisted: boolean } {
+  const now = opts.now ?? Date.now();
+  const file = opts.file || resolveGeminiBackoffFile();
+  let state = backoffSyncState.get(file);
+  if (!state) {
+    state = { loaded: false, lastWritten: '' };
+    backoffSyncState.set(file, state);
+  }
+  let hydrated = 0;
+  if (!state.loaded) {
+    state.loaded = true;
+    try {
+      const persisted = parsePersistedGeminiBackoff(fs.readFileSync(file, 'utf8'), now);
+      hydrated = Object.keys(persisted).length;
+      mergeGeminiBackoff(backoffUntilByModel, persisted);
+    } catch { /* first boot / unreadable: start clean */ }
+  }
+  const future = Object.fromEntries(
+    Object.entries(backoffUntilByModel).filter(
+      ([model, until]) =>
+        BACKOFF_MODEL_SLUG.test(model) &&
+        until > now &&
+        until <= now + GEMINI_BACKOFF_PERSIST_MAX_MS
+    )
+  );
+  const serialized = JSON.stringify({ version: 1, backoffUntilByModel: future });
+  if (serialized === state.lastWritten) return { hydrated, persisted: false };
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, serialized, 'utf8');
+    fs.renameSync(tmp, file);
+    state.lastWritten = serialized;
+    return { hydrated, persisted: true };
+  } catch {
+    return { hydrated, persisted: false };
+  }
+}
+
+/** Test hook: forget per-file sync state (simulates a process restart). */
+export function resetGeminiBackoffPersistenceForTest(): void {
+  backoffSyncState.clear();
+}
+
+function maybeSyncBackoff(
+  backoffUntilByModel: Record<string, number>,
+  now: number,
+  override?: boolean | { file: string }
+): void {
+  if (override === false) return;
+  if (override && typeof override === 'object') {
+    syncGeminiBackoffPersistence(backoffUntilByModel, { file: override.file, now });
+  } else if (override === true || geminiBackoffPersistenceEnabled()) {
+    syncGeminiBackoffPersistence(backoffUntilByModel, { now });
+  }
 }
 
 export type StudioServingProvider = 'gemini' | 'edge' | 'unavailable';
@@ -77,8 +227,13 @@ export function decideStudioProviderOrder(opts: {
   edgeCircuitOpen: boolean;
   forceProvider?: string;
   now?: number;
+  /** Backoff persistence override (tests); default: prod/env-gated. */
+  persistBackoff?: boolean | { file: string };
 }): StudioProviderDecision {
   const now = opts.now ?? Date.now();
+  // Hydrate before deciding (restart must not re-probe dead models)
+  // and persist entries server.ts recorded since the last decision.
+  maybeSyncBackoff(opts.backoffUntilByModel, now, opts.persistBackoff);
   const backoff = geminiBackoffState(opts.models, opts.backoffUntilByModel, now);
   const geminiKnownUnavailable = !opts.geminiKeyConfigured || backoff.allBackedOff;
   if (opts.forceProvider) {
@@ -136,8 +291,10 @@ export function buildStudioPreflightStatus(opts: {
   geminiKeyConfigured: boolean;
   edgeCircuitBrokenUntil: number;
   now?: number;
+  persistBackoff?: boolean | { file: string };
 }): StudioPreflightStatus {
   const now = opts.now ?? Date.now();
+  maybeSyncBackoff(opts.backoffUntilByModel, now, opts.persistBackoff);
   const edgeCircuitOpen = opts.edgeCircuitBrokenUntil > now;
   const decision = decideStudioProviderOrder({
     models: opts.models,
@@ -145,6 +302,7 @@ export function buildStudioPreflightStatus(opts: {
     geminiKeyConfigured: opts.geminiKeyConfigured,
     edgeCircuitOpen,
     now,
+    persistBackoff: opts.persistBackoff,
   });
   const backoff = geminiBackoffState(opts.models, opts.backoffUntilByModel, now);
   return {

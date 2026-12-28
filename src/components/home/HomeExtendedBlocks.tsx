@@ -439,7 +439,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                   <div className="font-mono text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tabular-nums leading-none">
                     {skill.band !== null ? skill.band.toFixed(1) : '—'}
                   </div>
-                  <div className="text-[10px] text-[#566664] dark:text-slate-400 mt-1 whitespace-nowrap">
+                  <div className="text-[10px] text-[#566664] dark:text-slate-400 mt-1 break-words">
                     {skill.band === null && skill.savedDraft ? 'Draft saved' : skill.source}
                   </div>
                 </div>
@@ -457,8 +457,8 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                     }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-[#566664] dark:text-slate-400">
-                  <span className="font-mono tabular-nums">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#566664] dark:text-slate-400">
+                  <span className="min-w-0 break-words font-mono tabular-nums">
                     {skill.band !== null
                       ? `Goal: ${targetBand.toFixed(1)}`
                       : skill.savedDraft
@@ -467,7 +467,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                           ? 'Attempt saved — not scored yet'
                           : 'No attempts yet'}
                   </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#0F4C45] dark:text-[#1F8A70] group-hover:translate-x-0.5 transition">
+                  <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#0F4C45] dark:text-[#1F8A70] group-hover:translate-x-0.5 transition">
                     <span>{skill.band === null && skill.savedDraft ? 'Resume' : 'Practise'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </span>
@@ -611,7 +611,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] text-[#566664] dark:text-slate-400 font-mono tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-[#566664] dark:text-slate-400 font-mono tabular-nums">
               <span data-testid="weekly-xp-counter">
                 Weekly XP: {weeklyXp} / {WEEKLY_XP_GOAL}
               </span>
@@ -629,9 +629,9 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
 
       {/* MISTAKE VAULT SUMMARY */}
       <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-[#F4A62A]" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-[#F4A62A]" />
             <h3 className="font-display text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
               Mistake Vault
             </h3>
@@ -648,7 +648,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         {dueTrapGroups.length > 0 && (
           <div data-testid="dashboard-due-by-trap" className="space-y-2">
             <p className="text-[11px] font-semibold text-[#566664] dark:text-slate-400">
-              Due now, grouped by trap (SM-2):
+              Due now, grouped by trap:
             </p>
             <div className="flex flex-wrap gap-1.5">
               {dueTrapGroups.slice(0, 4).map((group) => (
@@ -689,7 +689,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
 
       {/* WORD OF THE DAY (device-voice pronunciation & বাংলা) */}
       <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
-        <div className="flex items-center justify-between text-xs text-[#566664] dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#566664] dark:text-slate-400">
           <span className="font-semibold text-[#0F4C45] dark:text-[#1F8A70]">Word of the Day</span>
           <span>{wordOfTheDay.partOfSpeech}</span>
         </div>

@@ -31,6 +31,7 @@ import {
   shouldRetrySectionOnEdge,
   withWaitBound,
 } from './studioAudioFastPath.ts';
+import { recordAudioOutcome } from './reliabilityCounters.ts';
 
 /** One segment synthesis bound: a hung provider call must not hold
  *  the whole section (and every Play joined to it) indefinitely. */
@@ -117,6 +118,32 @@ export function planPrewarmBudget(
 }
 
 /**
+ * Cold-cache prewarm priority. Pure. Plans arrive set-by-set, so a
+ * budget-capped boot prewarm used to warm Set 1 Sections 1-4 and leave
+ * every other set completely cold. Learners start at Section 1, so
+ * warm breadth-first: every set's Section 1, then Section 2, ...;
+ * smaller sections first within a tier so a tight budget readies the
+ * most sections. Stable for equal keys.
+ */
+export function orderPrewarmPlans<T extends { section: number; segments: unknown[]; setId: string }>(
+  plans: readonly T[]
+): T[] {
+  return plans
+    .map((plan, index) => ({ plan, index }))
+    .sort((a, b) =>
+      a.plan.section - b.plan.section ||
+      a.plan.segments.length - b.plan.segments.length ||
+      a.index - b.index
+    )
+    .map(({ plan }) => plan);
+}
+
+/** Stop a prewarm run after this many consecutive section failures:
+ *  the provider is down, and charging the daily budget section after
+ *  section only burns quota that a later (recovered) prewarm needs. */
+export const PREWARM_MAX_CONSECUTIVE_FAILURES = 2;
+
+/**
  * Detect ffmpeg on PATH (the stitcher shells out to it; without it the
  * stitch falls back to unmastered segment concat). Returns the version
  * line or null. Runner is injectable for tests.
@@ -195,7 +222,7 @@ export class ListeningAudioLibrary {
   // single global queue meant a boot-prewarm section (20-32 segments)
   // blocked a learner pressing Play on Set 16/17 behind it.
   private activeSections = 0;
-  private sectionWaiters: Array<{ priority: 'ondemand' | 'prewarm'; resolve: () => void }> = [];
+  private sectionWaiters: Array<{ key: string; priority: 'ondemand' | 'prewarm'; resolve: () => void }> = [];
   private readonly segmentConcurrency: number;
   private readonly sectionConcurrency: number;
   private readonly providerHint?: () => 'edge-neural' | undefined;
@@ -347,12 +374,12 @@ export class ListeningAudioLibrary {
       this.audioMemoryCache.delete(oldest);
     }
   }
-  private acquireSectionSlot(priority: 'ondemand' | 'prewarm'): Promise<void> {
+  private acquireSectionSlot(priority: 'ondemand' | 'prewarm', key: string): Promise<void> {
     if (this.activeSections < this.sectionConcurrency) {
       this.activeSections += 1;
       return Promise.resolve();
     }
-    return new Promise<void>((resolve) => this.sectionWaiters.push({ priority, resolve }));
+    return new Promise<void>((resolve) => this.sectionWaiters.push({ key, priority, resolve }));
   }
   private releaseSectionSlot() {
     // On-demand Play always jumps queued prewarm work.
@@ -368,9 +395,16 @@ export class ListeningAudioLibrary {
     priority: 'ondemand' | 'prewarm' = 'ondemand',
   ): Promise<SectionAudioMeta | null> {
     const key = plan.planHash;
+    if (this.inflight.has(key) && priority === 'ondemand') {
+      // A learner pressed Play on a section still QUEUED as prewarm:
+      // promote its waiter instead of leaving Play behind boot work
+      // just because prewarm asked first (dedupe returned its promise).
+      const queued = this.sectionWaiters.find((w) => w.key === key);
+      if (queued) queued.priority = 'ondemand';
+    }
     if (!this.inflight.has(key)) {
       const run = (async (): Promise<SectionAudioMeta | null> => {
-        await this.acquireSectionSlot(priority);
+        await this.acquireSectionSlot(priority, key);
         try {
           return await this.generateNow(plan);
         } finally {
@@ -436,9 +470,16 @@ export class ListeningAudioLibrary {
         '(Gemini quota died mid-section); retrying whole section on Edge');
       attempt = await this.synthesizeSection(plan, true);
     }
-    if (attempt.kind !== 'ok') return null;
+    if (attempt.kind !== 'ok') {
+      recordAudioOutcome('listeningGeneration', false);
+      return null;
+    }
     const mastered = await this.stitch(attempt.turns); // ffmpeg loudnorm I=-16 TP=-1.5 in server stitcher
-    if (!mastered || mastered.length < 4096) return null;
+    if (!mastered || mastered.length < 4096) {
+      recordAudioOutcome('listeningGeneration', false);
+      return null;
+    }
+    recordAudioOutcome('listeningGeneration', true, [...attempt.providers][0] || null);
     const meta: SectionAudioMeta = {
       planHash: plan.planHash,
       audioSha256: crypto.createHash('sha256').update(mastered).digest('hex'),
@@ -463,10 +504,15 @@ export class ListeningAudioLibrary {
   async prewarm(limit = Infinity): Promise<{
     ready: number; failed: number; skipped: number; total: number;
     budgetUsedToday: number; budgetRemainingToday: number;
+    stoppedEarly: boolean;
   }> {
-    let ready = 0, failed = 0, skipped = 0;
-    const slice = this.plans.slice(0, limit);
+    let ready = 0, failed = 0, skipped = 0, consecutiveFailures = 0;
+    let stoppedEarly = false;
+    // Breadth-first (Section 1 of every set first) so a budget-capped
+    // cold cache readies the sections learners actually start with.
+    const slice = orderPrewarmPlans(this.plans).slice(0, limit);
     for (const plan of slice) {
+      if (stoppedEarly) { skipped++; continue; }
       if (await this.readyMeta(plan)) { ready++; continue; }
       const decision = planPrewarmBudget(
         this.readBudgetState().segmentsUsed, this.prewarmBudget, plan.segments.length);
@@ -479,7 +525,19 @@ export class ListeningAudioLibrary {
         continue;
       }
       this.chargeBudget(plan.segments.length);
-      (await this.generate(plan, 'prewarm')) ? ready++ : failed++;
+      if (await this.generate(plan, 'prewarm')) {
+        ready++;
+        consecutiveFailures = 0;
+      } else {
+        failed++;
+        consecutiveFailures++;
+        if (consecutiveFailures >= PREWARM_MAX_CONSECUTIVE_FAILURES) {
+          stoppedEarly = true;
+          this.log(`[ListeningAudio] prewarm STOP after ${consecutiveFailures} consecutive ` +
+            'section failures (provider likely down); preserving the remaining daily ' +
+            'prewarm budget for a later run instead of charging it section by section');
+        }
+      }
     }
     const status = this.prewarmBudgetStatus();
     if (skipped > 0) {
@@ -490,6 +548,7 @@ export class ListeningAudioLibrary {
     return {
       ready, failed, skipped, total: slice.length,
       budgetUsedToday: status.usedToday, budgetRemainingToday: status.remainingToday,
+      stoppedEarly,
     };
   }
   async readAudio(plan: ListeningSectionPlan): Promise<{ buffer: Buffer; meta: SectionAudioMeta } | null> {

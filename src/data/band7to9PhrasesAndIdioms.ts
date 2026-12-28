@@ -6,6 +6,7 @@
 
 import { VocabularyEntry } from './vocabularyData';
 import { VocabCard } from '../types';
+import { ENGLISH_DEFINITION_GLOSSES } from './englishDefinitionGlosses';
 
 const BAND_7_9_RAW: VocabularyEntry[] = [
   {
@@ -240,8 +241,8 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
     "example": "Could you keep an eye on my bag while I buy some water?",
     "level": "B2",
     "topic": "Academic English",
-    "category": "phrase",
-    "part_of_speech": "Phrase",
+    "category": "idiom",
+    "part_of_speech": "Idiom",
     "collocations": [],
     "ielts_usage": "IELTS Writing Task 1, Task 2 & Speaking: যুক্তি উপস্থাপন ও প্রাসঙ্গিক সংযোগের জন্য অত্যন্ত কার্যকর।"
   },
@@ -306,8 +307,8 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
     "example": "By and large, students responded positively to the new system.",
     "level": "B2",
     "topic": "Education",
-    "category": "phrase",
-    "part_of_speech": "Phrase",
+    "category": "idiom",
+    "part_of_speech": "Idiom",
     "collocations": [],
     "ielts_usage": "IELTS Writing Task 1, Task 2 & Speaking: যুক্তি উপস্থাপন ও প্রাসঙ্গিক সংযোগের জন্য অত্যন্ত কার্যকর।"
   },
@@ -515,8 +516,8 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
     "example": "She built the business from scratch.",
     "level": "B2",
     "topic": "Economy & Work",
-    "category": "phrase",
-    "part_of_speech": "Phrase",
+    "category": "idiom",
+    "part_of_speech": "Idiom",
     "collocations": [],
     "ielts_usage": "IELTS Writing Task 1, Task 2 & Speaking: যুক্তি উপস্থাপন ও প্রাসঙ্গিক সংযোগের জন্য অত্যন্ত কার্যকর।"
   },
@@ -759,8 +760,8 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
     "example": "Long working hours can take a toll on mental and physical well-being.",
     "level": "B2",
     "topic": "Health & Medicine",
-    "category": "phrase",
-    "part_of_speech": "Phrase",
+    "category": "idiom",
+    "part_of_speech": "Idiom",
     "collocations": [],
     "ielts_usage": "IELTS Writing Task 1, Task 2 & Speaking: যুক্তি উপস্থাপন ও প্রাসঙ্গিক সংযোগের জন্য অত্যন্ত কার্যকর।"
   },
@@ -1510,8 +1511,8 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
     "example": "All things considered, public transport is the more practical option.",
     "level": "B2",
     "topic": "Cities & Nature",
-    "category": "phrase",
-    "part_of_speech": "Phrase",
+    "category": "idiom",
+    "part_of_speech": "Idiom",
     "collocations": [],
     "ielts_usage": "IELTS Writing Task 1, Task 2 & Speaking: যুক্তি উপস্থাপন ও প্রাসঙ্গিক সংযোগের জন্য অত্যন্ত কার্যকর।"
   },
@@ -1574,8 +1575,8 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
     "example": "With regular practice, you will improve in no time.",
     "level": "B2",
     "topic": "Academic English",
-    "category": "phrase",
-    "part_of_speech": "Phrase",
+    "category": "idiom",
+    "part_of_speech": "Idiom",
     "collocations": [],
     "ielts_usage": "IELTS Writing Task 1, Task 2 & Speaking: যুক্তি উপস্থাপন ও প্রাসঙ্গিক সংযোগের জন্য অত্যন্ত কার্যকর।"
   },
@@ -1815,8 +1816,8 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
     "example": "It goes without saying that reliable information is essential.",
     "level": "B2",
     "topic": "Academic English",
-    "category": "phrase",
-    "part_of_speech": "Phrase",
+    "category": "idiom",
+    "part_of_speech": "Idiom",
     "collocations": [],
     "ielts_usage": "IELTS Writing Task 1, Task 2 & Speaking: যুক্তি উপস্থাপন ও প্রাসঙ্গিক সংযোগের জন্য অত্যন্ত কার্যকর।"
   },
@@ -2167,8 +2168,8 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
     "example": "Thousands of jobs are at stake if the factory closes.",
     "level": "B2",
     "topic": "Economy & Work",
-    "category": "phrase",
-    "part_of_speech": "Phrase",
+    "category": "idiom",
+    "part_of_speech": "Idiom",
     "collocations": [],
     "ielts_usage": "IELTS Writing Task 1, Task 2 & Speaking: যুক্তি উপস্থাপন ও প্রাসঙ্গিক সংযোগের জন্য অত্যন্ত কার্যকর।"
   },
@@ -3269,8 +3270,10 @@ const BAND_7_9_RAW: VocabularyEntry[] = [
  * The source list repeats the English term as its own "Bangla
  * pronunciation" and copies the Bangla meaning into the English
  * definition field for every entry. Both are filler glosses, so they
- * are stripped here: no pronunciation is better than a fake one, and
- * an empty definition is honest where no English gloss was authored.
+ * are stripped here: no pronunciation is better than a fake one. The
+ * definition is replaced with the authored English gloss from
+ * englishDefinitionGlosses.ts where one exists; an entry without an
+ * authored gloss keeps an empty definition rather than a fabricated one.
  */
 export const BAND_7_9_PHRASES_AND_IDIOMS: VocabularyEntry[] = BAND_7_9_RAW.map((entry) => ({
   ...entry,
@@ -3278,7 +3281,9 @@ export const BAND_7_9_PHRASES_AND_IDIOMS: VocabularyEntry[] = BAND_7_9_RAW.map((
     entry.pronunciation_bn && /[\u0980-\u09FF]/.test(entry.pronunciation_bn)
       ? entry.pronunciation_bn
       : undefined,
-  definition: entry.definition === entry.meaning_bn ? '' : entry.definition
+  definition:
+    ENGLISH_DEFINITION_GLOSSES[`band79:${entry.id}`] ??
+    (entry.definition === entry.meaning_bn ? '' : entry.definition)
 }));
 
 export const BAND_7_9_AS_CARDS: VocabCard[] = BAND_7_9_PHRASES_AND_IDIOMS.map((entry) => ({

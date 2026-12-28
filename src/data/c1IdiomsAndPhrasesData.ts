@@ -1,3 +1,5 @@
+import { ENGLISH_DEFINITION_GLOSSES } from './englishDefinitionGlosses';
+
 export interface C1IdiomPhrase {
   id: number;
   phrase: string;
@@ -17,6 +19,9 @@ export interface C1IdiomPhrase {
     | 'B2 Vocabulary'
     | 'Collocation';
   banglaMeaning: string;
+  /** Authored English definition (englishDefinitionGlosses.ts); absent
+   *  only where no gloss has been authored yet — never template filler. */
+  englishDefinition?: string;
   exampleSentence: string;
   ieltsSuitability: 'Speaking & Writing' | 'Speaking (Recommended)' | 'Writing Formal';
   category: 'Strategic' | 'Opinion & Argument' | 'Action & Problem' | 'Time & Outcome' | 'General C1' | 'C2 Band-9 Mastery';
@@ -1880,7 +1885,7 @@ const C1_IDIOMS_RAW: C1IdiomPhrase[] = [
     phrase: 'Pave the way for',
     cefrLevel: 'C1',
     type: 'Idiom',
-    banglaMeaning: 'কোনো কিছুর পথ সুগম করা বা ক্ষেত্র প্রস্তুত করা',
+    banglaMeaning: 'যুগান্তকারী নতুন আবিষ্কারের পথ সুগম ও প্রশস্ত করা',
     exampleSentence: 'Universal digital literacy programmes pave the way for inclusive economic mobility.',
     ieltsSuitability: 'Speaking & Writing',
     category: 'Strategic'
@@ -2542,4 +2547,9 @@ export function dedupeIdiomEntries(entries: C1IdiomPhrase[]): C1IdiomPhrase[] {
   return out;
 }
 
-export const C1_IDIOMS_AND_PHRASES: C1IdiomPhrase[] = dedupeIdiomEntries(C1_IDIOMS_RAW);
+export const C1_IDIOMS_AND_PHRASES: C1IdiomPhrase[] = dedupeIdiomEntries(C1_IDIOMS_RAW).map(
+  (entry) => ({
+    ...entry,
+    englishDefinition: ENGLISH_DEFINITION_GLOSSES[`c1:${entry.id}`] ?? entry.englishDefinition
+  })
+);

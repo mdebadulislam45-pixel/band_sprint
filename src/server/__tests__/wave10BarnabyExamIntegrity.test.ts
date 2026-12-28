@@ -49,13 +49,13 @@ const audioService = read('src/services/audioService.ts');
 
 /* ---------------- Barnaby dock ---------------- */
 
-test('docked badge: pure CSS anchor, no drag physics/obstacle/persisted pos', () => {
+test('docked badge: CSS anchor + obstacle shift, no drag physics/persisted pos', () => {
   assert.ok(!badge.includes('useBarnabyDragPhysics'));
   assert.ok(!badge.includes('DOCKED_POS_STORAGE_KEY'));
   assert.ok(!badge.includes('dragOffset'));
   assert.ok(!badge.includes('translate3d'));
   assert.ok(!badge.includes('style={{\n        transform'));
-  assert.ok(badge.includes("right: 'calc(14px + env(safe-area-inset-right, 0px))'")); // 14px edge clearance + safe area
+  assert.ok(badge.includes("right: 'calc(20px + env(safe-area-inset-right, 0px))'")); // 20px edge clearance + safe area
   assert.ok(badge.includes('env(safe-area-inset-bottom, 0px)'));
   assert.ok(badge.includes('clearLegacyBarnabyPositionKeys()'));
   assert.ok(config.includes("localStorage.removeItem(DOCKED_POS_STORAGE_KEY)"));
@@ -90,9 +90,11 @@ test('expanded is per-session only, auto-docks on route change + 60s idle, snap-
   assert.ok(floating.includes('if (!isMinimized) toggleMinimized(true);'));
   assert.ok(config.includes('BARNABY_AUTO_DOCK_IDLE_MS = 60_000'));
   assert.ok(floating.includes('BARNABY_AUTO_DOCK_IDLE_MS'));
-  // No teleport parking / traversal / obstacle evasion movement.
-  assert.ok(!floating.includes('pickSafeParkSpot'));
-  assert.ok(!floating.includes('collectObstacles'));
+  // Obstacle avoidance by design: expanded moves to nearest safe
+  // spot, docked badge shifts via pickDockSpot; no traversal roam.
+  assert.ok(floating.includes('pickSafeParkSpot'));
+  assert.ok(floating.includes('pickDockSpot'));
+  assert.ok(floating.includes('collectExtraObstacles'));
   assert.ok(floating.includes('drag snap-back'));
   assert.ok(floating.includes("el.style.transform = ''"));
 });
@@ -199,7 +201,9 @@ test('standalone submit scores/records only that skill', () => {
   });
   assert.ok(cdExam.includes('resolveScoredSkills(standaloneSkill, activeSkill)'));
   assert.ok(cdExam.includes('examTypeForScoredSkills(scoredSkills)')); // standalone/partial typing
-  assert.ok(cdExam.includes('completedSkills: completedSkillsForScoredSkills(scoredSkills)'));
+  // Completed = scored skills only, with sample-text Writing excluded.
+  assert.ok(cdExam.includes("listening: scoredSkills.includes('listening')"));
+  assert.ok(cdExam.includes("writing: scoredSkills.includes('writing') && !sampleTextExcluded"));
   assert.ok(!cdExam.includes("examType: 'partial_lrw',\n      completedSkills: {"));
 });
 
@@ -209,7 +213,7 @@ test('CD expiry locks inputs and auto-submits; no please-submit dead end', () =>
   assert.ok(cdExam.includes('expireActiveSkillRef.current()'));
   assert.ok(cdExam.includes('setExpiredSkills'));
   assert.ok(cdExam.includes("disabled={expiredSkills.has('writing') || completedSections.includes('writing') || Boolean(submittedResults)}"));
-  assert.ok(cdExam.includes("isLocked={expiredSkills.has('reading')}"));
+  assert.ok(cdExam.includes("isLocked={expiredSkills.has('reading') || completedSections.includes('reading')}"));
   assert.ok(cdExam.includes("expiredSkills.has('listening')"));
   assert.ok(!cdExam.includes('Please submit your responses'));
   assert.ok(cdExam.includes('deadlineAt: endTimeRef.current'));

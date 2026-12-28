@@ -14,10 +14,12 @@ test('reauth modal mounted in signed-in shell too (screenshot root cause)', () =
   assert.doesNotMatch(app, /lazyWithRetry\(\(\) => import\('\.\/components\/auth\/SessionReauthModal'\)/);
 });
 
-test('toast clickable CTA opens reauth, auto-open on voice attempt', () => {
+test('toast clickable CTA opens reauth; signed-in voice attempt stays silent', () => {
   assert.equal((app.match(/Confirm now/g) || []).length, 2);
   assert.match(app, /toastAction === 'reauth' \? 15000/);
-  assert.match(app, /if \(locallySignedIn\) \{ setIsReauthOpen\(true\)/);
+  // Login-once rule: a locally signed-in student gets no modal/toast
+  // on a TTS 401 — session auto-renews, device voice is the fallback.
+  assert.match(app, /if \(locallySignedIn\) return;/);
 });
 
 test('Barnaby obstacle avoidance moves or docks off controls', () => {

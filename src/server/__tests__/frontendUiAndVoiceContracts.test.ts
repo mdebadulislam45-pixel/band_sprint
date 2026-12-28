@@ -481,7 +481,10 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     );
     assert.match(floatSrc, /bg-transparent border-0 shadow-none backdrop-blur-none/);
     assert.doesNotMatch(floatSrc, /onLongPress:\s*\(\)\s*=>\s*toggleMinimized\(true\)/);
-    assert.doesNotMatch(floatSrc, /pickSafeParkSpot/); // no teleport parking
+    // Obstacle avoidance is back by design: expanded Barnaby moves to
+    // the nearest safe spot instead of covering a real control.
+    assert.match(floatSrc, /pickSafeParkSpot/);
+    assert.match(floatSrc, /pickDockSpot/); // docked badge shifts too
     assert.doesNotMatch(dockedSrc, /useBarnabyDragPhysics/);
     assert.match(dockedSrc, /clearLegacyBarnabyPositionKeys/);
     assert.match(dockedSrc, /env\(safe-area-inset-right/);

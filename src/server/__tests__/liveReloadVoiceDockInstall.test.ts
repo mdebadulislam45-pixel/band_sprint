@@ -34,8 +34,10 @@ test('active profile snapshot self-heals a lost directory entry', () => {
 
 test('Not now device voice actually plays, Loading cannot stick', () => {
   assert.match(tts, /reauthCancelled/);
-  assert.match(tts, /else if \(!restored\) reauthCancelled = true/);
-  assert.match(audio, /fetched\.authRequired && isLocallySignedInForStudio\(\) && !fetched\.reauthCancelled/);
+  // Silent auto-renew only: never block audio on a confirm modal.
+  assert.match(tts, /Silent auto-renew only/);
+  assert.match(tts, /reauthCancelled = true;/);
+  assert.match(audio, /if \(fetched\.authRequired\) \{ this\.dialogueAuthRequired = true; if \(fetched\.reauthCancelled\)/);
   assert.match(audio, /dialogueReauthCancelled/);
   // Device fallback fires onStart at speak-begin, not only utterance.onstart.
   assert.match(audio, /fireFallbackStart/);

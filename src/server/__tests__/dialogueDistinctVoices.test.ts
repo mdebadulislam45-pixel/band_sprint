@@ -45,7 +45,7 @@ test('all listening surfaces route through distinct-voice dialogue paths', () =>
   }
   const audio = fs.readFileSync(new URL('../../services/audioService.ts', import.meta.url), 'utf8');
   assert.match(audio, /genericAssignment/);
-  assert.match(audio, /speakerPitchOffset/);
+  assert.match(audio, /devicePersonaProsody\(options\?\.speakerId/); // per-persona pitch/rate on device fallback
   const server = fs.readFileSync(new URL('../../../server.ts', import.meta.url), 'utf8');
   assert.match(server, /buildStudioTtsCacheKey\(\{[\s\S]*?speakerId: character\.id,[\s\S]*?geminiVoice,/, 'server cache hash includes speaker+voice');
 });

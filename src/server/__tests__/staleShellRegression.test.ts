@@ -64,7 +64,7 @@ test('hub routes stay lazy chunks precached in the shell', () => {
 
 test('Barnaby docks bottom-right and is not route-hidden on Progress', () => {
   const barnaby = read('src/components/FloatingBarnaby.tsx');
-  assert.match(barnaby, /right: 'calc\(12px/);
+  assert.match(barnaby, /right: 'calc\(20px \+ env\(safe-area-inset-right/);
   assert.match(barnaby, /--barnaby-dock-bottom/);
   assert.ok(!barnaby.includes("'/progress'") || !/pathname === '\/progress'/.test(barnaby));
 });

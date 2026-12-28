@@ -31,7 +31,7 @@ export const IDIOM_LAB_COUNT = 486;
 
 /** Useful-phrase entries after cross-bank dedupe
  *  (buildCombinedUsefulPhrases in UsefulPhrasesPage). */
-export const USEFUL_PHRASE_COUNT = 355;
+export const USEFUL_PHRASE_COUNT = 347;
 
 /**
  * CEFR range labels — single source for every surface that prints a

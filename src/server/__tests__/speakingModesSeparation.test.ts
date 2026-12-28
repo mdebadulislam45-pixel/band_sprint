@@ -246,7 +246,7 @@ test('Speaking results compute 4 criteria + overall band with audio, quote exact
   assert.ok(scoredHtml.includes('Grammatical Range and Accuracy'));
   assert.ok(scoredHtml.includes('Pronunciation'));
   assert.ok(scoredHtml.includes('Overall Band'));
-  assert.ok(scoredHtml.includes('Word-for-Word Transcript (What You Said)'));
+  assert.ok(scoredHtml.includes('Speech-to-Text Transcript (may contain recognition errors) (What You Said)'));
   assert.ok(scoredHtml.includes('Exact Moments Where You Lost Marks'));
   assert.ok(scoredHtml.includes('Sample Answer to Compare'));
   assert.ok(!scoredHtml.includes('Retake Answer'), 'Scored path must never render Retake Answer');

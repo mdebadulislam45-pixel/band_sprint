@@ -229,6 +229,47 @@ export function consumeQuota(
   return { allowed: true, retryAfterSec: 0 };
 }
 
+/**
+ * Give back units consumed by consumeQuota/enforceQuota when the work
+ * turned out to be free — e.g. a TTS cache hit (memory/disk) that was
+ * quota-charged before synthesis revealed no provider call happened.
+ * Without this, replaying cached audio burns the shared daily TTS cap
+ * and a warm cache still 429s. Decrements only current windows, never
+ * below zero; a refund can never mint quota.
+ */
+export function refundQuota(
+  bucket: QuotaBucket,
+  identity: { ip?: string | null; userId?: string | null },
+  options: { units?: number; scopes?: QuotaScope[]; now?: number } = {}
+): void {
+  const now = options.now ?? Date.now();
+  const units = Math.max(1, Math.floor(options.units ?? 1));
+  const scopes = options.scopes ?? ['global', 'ip', 'user'];
+  const targets: Array<{ map: Map<string, WindowCounter>; key: string; windowMs: number }> = [];
+  if (scopes.includes('global')) {
+    targets.push(
+      { map: minuteCounters, key: `${bucket}:global`, windowMs: MINUTE_MS },
+      { map: dayCounters, key: `${bucket}:global`, windowMs: DAY_MS }
+    );
+  }
+  if (scopes.includes('ip') && identity.ip) {
+    targets.push(
+      { map: minuteCounters, key: `${bucket}:ip:${identity.ip}`, windowMs: MINUTE_MS },
+      { map: dayCounters, key: `${bucket}:ip:${identity.ip}`, windowMs: DAY_MS }
+    );
+  }
+  if (scopes.includes('user') && identity.userId) {
+    targets.push({ map: dayCounters, key: `${bucket}:user:${identity.userId}`, windowMs: DAY_MS });
+  }
+  for (const t of targets) {
+    const counter = t.map.get(t.key);
+    if (counter && now - counter.windowStart < t.windowMs) {
+      counter.count = Math.max(0, counter.count - units);
+    }
+  }
+  scheduleQuotaPersist();
+}
+
 interface MinimalRequest {
   ip?: string;
   socket?: { remoteAddress?: string };

@@ -105,7 +105,7 @@ test('floating Barnaby is hidden on listening routes and the library listening r
   assert.equal(isListeningPath('/'), false);
   const app = read('src/App.tsx');
   assert.match(app, /hideFloatingBarnaby =\s*\n?\s*hideExamChrome \|\| isListeningPath\(currentPath\)/);
-  assert.match(app, /\{!hideFloatingBarnaby && \(/);
+  assert.match(app, /\{!hideFloatingBarnaby && barnabyReady && \(/);
   const floating = read('src/components/FloatingBarnaby.tsx');
   assert.match(floating, /const isListeningRoute = isListeningPath\(normalizedPath\)/);
   assert.match(floating, /isListeningRoute \|\|/);

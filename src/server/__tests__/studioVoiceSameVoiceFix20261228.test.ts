@@ -176,9 +176,9 @@ describe('studio same-voice fix 2026-12-28', () => {
   });
 
   it('cache namespaces bumped so stale same-voice audio is purged', () => {
-    assert.equal(STUDIO_CACHE_NAMESPACE, 'v30_edge_distinct_male');
+    assert.equal(STUDIO_CACHE_NAMESPACE, 'v31_voice_lab_distinct');
     assert.equal(BARNABY_CACHE_NAMESPACE, 'v11_barnaby_edge_distinct');
-    assert.equal(TTS_CACHE_VERSION, 'tts-cache-v9-edge-distinct-male');
+    assert.equal(TTS_CACHE_VERSION, 'tts-cache-v10-voice-lab-distinct');
     assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v7');
     assert.ok(LEGACY_OFFLINE_AUDIO_CACHE_NAMES.includes('bandsprint-audio-pack-v5' as never));
     assert.match(server, /STUDIO_MASTERING_VERSION = 'v26_edge_distinct_male'/);

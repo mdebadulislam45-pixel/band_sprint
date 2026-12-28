@@ -204,12 +204,11 @@ describe('Barnaby overlay blocking', () => {
     assert.match(floating, /isPartnerCallRoute/);
   });
 
-  it('expanded dismiss hit area no longer covers most of the character', () => {
-    // Hide X stays inside the footprint (locked); only the invisible
-    // hit-area inset shrinks from 44px to 36px on the 64px character.
+  it('expanded dismiss is a 44px tap target inside the footprint', () => {
+    // Hide X stays inside the footprint (locked); the 28px visual
+    // button carries an invisible -inset-2 hit area = 44px target.
     const floating = readSrc('src/components/FloatingBarnaby.tsx');
-    assert.match(floating, /after:-inset-1/);
-    assert.doesNotMatch(floating, /after:-inset-2/);
+    assert.match(floating, /flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-2/);
   });
 });
 

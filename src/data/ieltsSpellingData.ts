@@ -16,6 +16,7 @@ import {
   IELTS_LISTENING_1200_WORDS,
   IELTS_LISTENING_1200_CATEGORY_NAMES
 } from './ieltsListening1200Words';
+import { LISTENING_WORD_BANGLA_MEANINGS } from './listeningWordBanglaMeanings';
 
 export type SpellingCategory =
   | 'Double Letters'
@@ -702,9 +703,11 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
 
     const category = classifySpellingCategory(term, `${entry.vocabTopic} listening`, entry.sectionTag);
     const commonError = buildCommonError(term);
-    // No authored Bangla meaning exists for these entries; the category is
-    // shown separately as a category, never dressed up as the meaning.
-    const meaningBn = '';
+    // Authored Bangla gloss for this listening term where one exists
+    // (listeningWordBanglaMeanings.ts); the category is shown separately
+    // as a category, never dressed up as the meaning. A richer deck
+    // gloss can still replace this via tryAdd enrichment below.
+    const meaningBn = LISTENING_WORD_BANGLA_MEANINGS[key] ?? '';
     const { hint, memoryTrick, memoryTrick_bn } = buildHintAndTricks(
       term,
       category,
@@ -761,9 +764,18 @@ function buildFullSpellingBank(): SpellingTrapItem[] {
         params.meaningBn &&
         (!existing.listeningCategory || !params.meaningBn.includes(`(${existing.listeningCategory})`))
       ) {
+        const enrichedMeaning = params.meaningBn.trim();
         result[existingIdx] = {
           ...existing,
-          meaning_bn: params.meaningBn.trim(),
+          meaning_bn: enrichedMeaning,
+          // Keep the Bangla memory trick quoting the same meaning the
+          // card shows, not the gloss it was first built with.
+          memoryTrick_bn:
+            existing.meaning_bn && existing.memoryTrick_bn.includes(existing.meaning_bn)
+              ? existing.memoryTrick_bn.replace(existing.meaning_bn, enrichedMeaning)
+              : /অর্থ:\s*$/.test(existing.memoryTrick_bn)
+                ? `${existing.memoryTrick_bn}${enrichedMeaning}`
+                : existing.memoryTrick_bn,
           phonetic: params.pronunciationBn
             ? `উচ্চারণ: ${params.pronunciationBn}`
             : existing.phonetic

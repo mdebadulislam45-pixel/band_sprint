@@ -70,7 +70,9 @@ test('lexical expansion: collocation lab count, useful phrases include expansion
   const keys = ACADEMIC_COLLOCATIONS.map((c) => normalizeLexicalTerm(c.phrase));
   assert.equal(new Set(keys).size, keys.length);
   const phrases = buildCombinedUsefulPhrases();
-  assert.ok(phrases.length >= 350, `useful phrases ${phrases.length}`);
+  // Floor lowered 350 -> 340: idiom recategorization moved several
+  // phrase entries to the idiom deck (same total content).
+  assert.ok(phrases.length >= 340, `useful phrases ${phrases.length}`);
   const pkeys = phrases.map((p) => p.phrase.toLowerCase());
   assert.equal(new Set(pkeys).size, pkeys.length);
 });

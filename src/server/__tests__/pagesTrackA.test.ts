@@ -72,7 +72,7 @@ describe('Track A pages — Barnaby rig lazy, not on exam routes', () => {
     const app = read('src/App.tsx');
     // Exam chrome OR any listening route: Barnaby is not mounted at all.
     assert.match(app, /hideFloatingBarnaby =\s*\n?\s*hideExamChrome \|\| isListeningPath\(currentPath\)/);
-    assert.match(app, /\{!hideFloatingBarnaby && \(\s+<Suspense fallback=\{null\}>\s+<FloatingBarnaby/);
+    assert.match(app, /\{!hideFloatingBarnaby && barnabyReady && \(\s+<Suspense fallback=\{null\}>\s+<FloatingBarnaby/);
   });
 });
 
@@ -98,7 +98,7 @@ describe('Track A pages — deep links, 404, titles, toast', () => {
     assert.equal(routeDocumentTitle('/learn/vocabulary'), 'Vocabulary · BandSprint');
     assert.equal(routeDocumentTitle('/nope'), 'Page not found (404) · BandSprint');
     assert.equal(routeDocumentTitle('/login'), 'Sign in · BandSprint');
-    assert.match(read('src/App.tsx'), /document\.title = routeDocumentTitle\(currentPath\)/);
+    assert.match(read('src/App.tsx'), /document\.title = routeDocumentTitle\(currentPath, currentSearch\)/);
   });
 
   it('toasts are announced via aria-live', () => {
@@ -148,7 +148,7 @@ describe('Track A pages — search coverage, a11y, honest labels', () => {
       assert.ok(paths.has(p), p);
     }
     const search = read('src/components/modals/GlobalSearchModal.tsx');
-    assert.match(search, /ALL_ROUTES\.filter/);
+    assert.match(search, /SEARCHABLE_ROUTES\.filter/);
     assert.match(search, /aria-label="Search pages, tools and vocabulary"/);
     assert.match(search, /role="dialog"/);
     assert.match(search, /aria-label="Close search"/);
@@ -188,7 +188,7 @@ describe('Track A pages — search coverage, a11y, honest labels', () => {
   it('idiom overlap is noted and collocations show their real count', () => {
     assert.match(read('src/components/pages/IdiomLabPage.tsx'), /counts overlap, so don't add them together/);
     const learn = read('src/components/pages/LearnPage.tsx');
-    assert.match(learn, /collocationCount/);
+    assert.match(learn, /ACADEMIC_COLLOCATION_COUNT/);
     assert.match(learn, /pairings/);
     const lab = read('src/components/pages/CollocationLabPage.tsx');
     assert.match(lab, /Academic Collocations \(\{ACADEMIC_COLLOCATIONS\.length\}\)/);

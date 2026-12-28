@@ -3145,7 +3145,12 @@ class AudioService {
         this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
       };
 
+      let lineSrcAssigned = false;
       audio.onabort = () => {
+        // Replacing the previous line's src fires abort for the OLD
+        // resource; handlers are installed before assignment, so an
+        // abort before our own src lands must not kill this line.
+        if (!lineSrcAssigned) return;
         if (done || this.playbackGeneration !== myGen || this.isDialogueCancelled) return;
         if (this.state.isPaused || this.pausedDuringLoad) {
           this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
@@ -3194,6 +3199,7 @@ class AudioService {
         audio.defaultPlaybackRate = 1.0;
         audio.volume = Math.max(0, Math.min(1, this.state.volume));
         audio.src = audioSrc;
+        lineSrcAssigned = true;
         audio.playbackRate = 1.0;
         const p = audio.play();
         if (p !== undefined) {
@@ -3772,10 +3778,17 @@ class AudioService {
         // fallback reports 0 and estimates would jump the progress bar
         // to the end in seconds while speech is still playing.
         const wallElapsedSec = Math.max(0, (Date.now() - lineWallStartMs) / 1000);
-        const spokenAdvanceSec = Math.min(
-          Math.max(turnPlayedDurationSec, 0),
-          wallElapsedSec + 1
-        ) || Math.min(Math.max(0.5, this.playlistDurations[i] - pauseSec), wallElapsedSec + 1);
+        // A measured real duration (element metadata) is ground truth
+        // for the timeline even when playback is faster than wall
+        // clock (seek/speed/mock); only unmeasured estimates are
+        // capped so the clock cannot race ahead of speech.
+        const hasMeasuredDuration = (this.measuredLineDurations.get(lines)?.[i] ?? 0) > 0;
+        const spokenAdvanceSec = hasMeasuredDuration && turnPlayedDurationSec > 0
+          ? turnPlayedDurationSec
+          : Math.min(
+              Math.max(turnPlayedDurationSec, 0),
+              wallElapsedSec + 1
+            ) || Math.min(Math.max(0.5, this.playlistDurations[i] - pauseSec), wallElapsedSec + 1);
         actualCumulativeElapsed = Math.max(actualCumulativeElapsed, Math.min(totalDuration, lineBaseElapsed + spokenAdvanceSec));
       } else {
         // Advance timeline using estimated duration so cues and questions stay in sync
