@@ -47,7 +47,7 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
               See your 4-skill estimated band &amp; weakest-skill drill
             </h2>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-              Complete the ~10-minute diagnostic (estimate) or a full mock test to see your estimated overall band, individual skill forecasts, and direct next-drill guidance.
+              Complete the ~10-minute diagnostic (estimate) or a full mock test to see your estimated overall band, estimated individual skill bands, and direct next-drill guidance.
             </p>
           </div>
 

@@ -1,11 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { BARNABY_AUDIO_RMS_EVENT, type BarnabyAudioRmsDetail } from '../../utils/barnabyAudioEvents';
+import { clampLevel, fiveBarScales, pushLevelSample, sampleDue } from '../../utils/waveformLevel';
 
 export interface AudioPlaybackWaveformProps {
   isPlaying: boolean;
   isLoading?: boolean;
   height?: number;
   barCount?: number;
-  variant?: 'bars' | 'wave' | 'compact' | 'glow';
+  variant?: 'bars' | 'wave' | 'compact' | 'glow' | 'five';
   color?: string; // Tailwind color class or hex
   label?: string;
   showLabel?: boolean;
@@ -16,11 +18,97 @@ export interface AudioPlaybackWaveformProps {
   level?: number;
 }
 
+
+/**
+ * 5-bar meter from real measured amplitude only. Subscribes to the
+ * decoded-RMS envelope events audioService emits for line/dialogue
+ * playback (and short file playback); the envelope is detached from
+ * the output graph, so metering can never silence or reroute audio.
+ * No signal (e.g. a long studio section file, which is not decoded)
+ * means bars rest at the floor — no simulated dancing.
+ */
+const FiveBarWaveform: React.FC<AudioPlaybackWaveformProps> = ({
+  isPlaying,
+  isLoading = false,
+  height = 28,
+  label,
+  showLabel = false,
+  className = '',
+  level
+}) => {
+  const [history, setHistory] = useState<number[]>([]);
+  const [latest, setLatest] = useState(0);
+  const [hasSignal, setHasSignal] = useState(false);
+  const lastSampleRef = useRef(0);
+  const levelRef = useRef(level);
+  levelRef.current = level;
+
+  useEffect(() => {
+    if (!isPlaying) {
+      setHistory([]);
+      setLatest(0);
+      setHasSignal(false);
+      return;
+    }
+    const onRms = (event: Event) => {
+      const detail = (event as CustomEvent<BarnabyAudioRmsDetail>).detail;
+      if (!detail?.active) return;
+      const measured = clampLevel(
+        typeof levelRef.current === 'number' ? levelRef.current : detail.rms
+      );
+      setLatest(measured);
+      if (measured > 0) setHasSignal(true);
+      const now = performance.now();
+      if (sampleDue(lastSampleRef.current, now)) {
+        lastSampleRef.current = now;
+        setHistory((prev) => pushLevelSample(prev, measured));
+      }
+    };
+    window.addEventListener(BARNABY_AUDIO_RMS_EVENT, onRms);
+    return () => window.removeEventListener(BARNABY_AUDIO_RMS_EVENT, onRms);
+  }, [isPlaying]);
+
+  const scales = fiveBarScales(isPlaying ? history : []);
+  return (
+    <div className={`inline-flex items-center gap-2 select-none ${className}`}>
+      <span
+        role="meter"
+        aria-label={hasSignal ? 'Audio level' : 'Audio level unavailable for this recording'}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={hasSignal ? Math.round(latest * 100) : 0}
+        data-testid="five-bar-waveform"
+        data-has-signal={hasSignal ? 'true' : 'false'}
+        className={`inline-flex items-center justify-center gap-[3px] overflow-hidden bs-rounded-control px-2.5 border border-slate-200/50 dark:border-slate-700/50 bg-slate-900/5 dark:bg-slate-800/40 ${isLoading ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+        style={{ height }}
+      >
+        {scales.map((scale, i) => (
+          <span
+            key={i}
+            aria-hidden="true"
+            className={`w-[3px] rounded-full origin-center transition-transform duration-100 ease-out motion-reduce:transition-none ${
+              isPlaying && hasSignal
+                ? 'bg-[#0F4C45] dark:bg-[#7CD4C4]'
+                : 'bg-slate-400 dark:bg-slate-500'
+            }`}
+            style={{ height: Math.max(8, height - 10), transform: `scaleY(${scale})` }}
+          />
+        ))}
+      </span>
+      {showLabel && (
+        <span className="text-xs font-mono font-bold tracking-tight text-slate-500 dark:text-slate-400">
+          {label || (isLoading ? 'Buffering…' : isPlaying ? 'Playing' : 'Ready')}
+        </span>
+      )}
+    </div>
+  );
+};
+
 /**
  * AudioPlaybackWaveform - Studio-grade Frequency Waveform Animation
  * Provides clear, immediate visual feedback that audio is processing, buffering, or actively playing.
  */
-export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = ({
+const CanvasWaveform: React.FC<AudioPlaybackWaveformProps> = ({
   isPlaying,
   isLoading = false,
   height = 32,
@@ -240,3 +328,8 @@ export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = ({
     </div>
   );
 };
+
+/** variant='five' is the real-amplitude meter; other variants are the
+ *  legacy canvas activity indicator (kept for existing callers). */
+export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = (props) =>
+  props.variant === 'five' ? <FiveBarWaveform {...props} /> : <CanvasWaveform {...props} />;

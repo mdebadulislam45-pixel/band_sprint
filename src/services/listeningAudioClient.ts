@@ -4,6 +4,8 @@
  * practice mode may replay/seek. Downloaded sections live in Cache
  * Storage so the offline pack works without live TTS.
  */
+import { withListeningPreflightBound } from '../utils/listeningPreflight';
+
 export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v2';
 
 export function listeningAudioUrl(setId: string, section: number): string {
@@ -15,12 +17,17 @@ export function listeningAudioUrl(setId: string, section: number): string {
  *  not fatal here: the request still runs and its status surfaces. */
 async function ensureListeningSession(): Promise<void> {
   if (typeof window === 'undefined') return;
-  try {
+  // Status preflight is bounded and never a gate: manifest, offline
+  // download and section Play proceed on timeout/failure and surface
+  // the real request status instead of hanging on the ensure.
+  const preflight = await withListeningPreflightBound(async () => {
     const auth = await import('./authService');
-    const ensured = await auth.ensureServerSessionOnce();
-    if (!ensured.ok) console.warn('[listeningAudioClient] Session ensure failed:', ensured.reason);
-  } catch (err) {
-    console.warn('[listeningAudioClient] Session ensure error:', err);
+    return auth.ensureServerSessionOnce();
+  });
+  if (!preflight.completed) {
+    console.warn('[listeningAudioClient] Session preflight did not complete; continuing');
+  } else if (!preflight.value.ok) {
+    console.warn('[listeningAudioClient] Session ensure failed:', preflight.value.reason);
   }
 }
 

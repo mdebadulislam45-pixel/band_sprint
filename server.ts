@@ -49,6 +49,12 @@ import {
   resolveTextModelCandidates
 } from './src/server/ai/geminiModelPolicy.ts';
 import {
+  GEMINI_LIVE_API_VERSION,
+  GEMINI_TTS_API_VERSION,
+  buildGeminiTtsRequest,
+  classifyGeminiTtsFailure
+} from './src/server/ai/geminiTtsRequest.ts';
+import {
   buildBarnabyCompanionSystemInstruction,
   buildEvaluatorSystemInstruction,
   enforceBarnabyCompanionConstraints,
@@ -96,6 +102,7 @@ import {
 } from './src/server/studioVoiceIdentity.ts';
 import { ListeningAudioLibrary, parseByteRangeHeader } from './src/server/listeningAudioLibrary.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
+import { handleGetPublicStats } from './src/server/publicStats.ts';
 import { logger } from './src/server/utils/logger.ts';
 import {
   compressHtmlShell,
@@ -297,12 +304,12 @@ app.use((req, res, next) => {
   if (isHttpsRequest || process.env.NODE_ENV === 'production') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
-  // Credential/session-bearing API surfaces must never be stored by
-  // browsers or shared caches. (TTS audio keeps its own cache policy.)
-  if (
-    req.path.startsWith('/api/auth/') ||
-    req.path.startsWith('/api/account')
-  ) {
+  // API responses must never be stored by browsers or shared caches by
+  // default: most are credential/session-bearing, and a heuristic-cached
+  // GET could otherwise replay one account's data. The few deliberately
+  // cacheable handlers (public stats, TTS/listening audio, manifest)
+  // set their own Cache-Control later, which overrides this default.
+  if (req.path.startsWith('/api/')) {
     res.setHeader('Cache-Control', 'no-store');
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -327,6 +334,9 @@ app.use((req, res, next) => {
   const origin = req.headers.origin;
   let isAllowedOrigin = !origin;
   if (origin) {
+    // The CORS response varies by Origin whether or not this origin is
+    // allowed; caches must key on it either way.
+    res.vary('Origin');
     const isProduction = process.env.NODE_ENV === 'production';
     const reqProtocol = req.headers['x-forwarded-proto'] === 'https' || req.protocol === 'https' ? 'https' : 'http';
     const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim();
@@ -2615,6 +2625,10 @@ async function synthesizeWithGeminiNeuralTts(
 
   const ai = new GoogleGenAI({
     apiKey,
+    // Preview TTS + generationConfig.speechConfig exist only on
+    // v1beta; the SDK default (v1) 400s every persona into the
+    // same-voice fallback. See geminiTtsRequest.ts.
+    apiVersion: GEMINI_TTS_API_VERSION,
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build'
@@ -2639,8 +2653,10 @@ async function synthesizeWithGeminiNeuralTts(
 
   for (const segment of segments) {
     let segmentWav: Buffer | null = null;
+    let stopTryingModels = false;
 
     for (const modelName of modelsToTry) {
+      if (stopTryingModels) break;
       if ((geminiModelBackoffUntil[modelName] || 0) > Date.now()) {
         // Backoff skips were silent: with both models backed off every
         // persona quietly degraded to the same fallback voice.
@@ -2662,16 +2678,12 @@ async function synthesizeWithGeminiNeuralTts(
           const runGenerate = (parts: any[]): Promise<any> =>
             Promise.race([
               ai.models.generateContent({
-              model: modelName,
-              contents: [{ role: 'user', parts }],
-              config: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName }
-                  }
-                }
-              }
+                ...buildGeminiTtsRequest({
+                  model: modelName,
+                  voiceName,
+                  text: String(parts[0]?.text || '')
+                }),
+                contents: [{ role: 'user', parts }]
               }),
               new Promise((_, reject) =>
                 setTimeout(() => reject(new Error('Gemini TTS timeout after 30s')), 30000)
@@ -2712,50 +2724,23 @@ async function synthesizeWithGeminiNeuralTts(
           recordVoiceProviderOutcome('gemini-neural-tts', false, 'empty_audio', modelName);
           logger.warn('GeminiTTS', 'Gemini TTS returned no audio', { model: modelName, voiceName });
         } catch (err: any) {
-          const classified = classifyGeminiError(err);
-          const msg = String(err?.message || err || '');
-          const reason: VoiceFailureReason =
-            classified.category === 'auth_invalid'
-              ? 'auth_invalid'
-              : classified.category === 'quota_exhausted' ||
-                  msg.includes('429') ||
-                  msg.includes('quota') ||
-                  msg.includes('RESOURCE_EXHAUSTED')
-                ? 'quota_exhausted'
-                : classified.category === 'model_unavailable'
-                  ? 'model_unavailable'
-                  : classified.category === 'timeout' || msg.includes('timeout after')
-                    ? 'timeout'
-                    : classified.category === 'transient_service'
-                      ? 'network_error'
-                      : 'unknown_error';
-          recordVoiceProviderOutcome('gemini-neural-tts', false, reason, modelName);
+          // Config errors (400 speechConfig/apiVersion/voice) never
+          // poison the per-model backoff map and never retry the
+          // sibling model with the identical payload; quota backs
+          // the model off, auth fails fast. See geminiTtsRequest.ts.
+          const decision = classifyGeminiTtsFailure(err);
+          recordVoiceProviderOutcome('gemini-neural-tts', false, decision.reason, modelName);
           // Reason slug + model + voice only — never the key or text.
           logger.warn('GeminiTTS', 'Gemini TTS failed; falling back', {
             model: modelName,
             voiceName,
-            reason
+            reason: decision.reason
           });
-          if (classified.category === 'auth_invalid') {
-            geminiModelBackoffUntil[modelName] = Date.now() + 5 * 60 * 1000;
-            return null;
+          if (decision.modelBackoffMs > 0) {
+            geminiModelBackoffUntil[modelName] = Date.now() + decision.modelBackoffMs;
           }
-          if (reason === 'quota_exhausted') {
-            const retryMatch = msg.match(/"retryDelay"\s*:\s*"(\d+)s"/i);
-            const retrySec = retryMatch ? parseInt(retryMatch[1], 10) : 0;
-            const isDailyQuota = msg.includes('GenerateRequestsPerDay') || msg.includes('requests per day');
-            const backoffMs =
-              retrySec > 0
-                ? retrySec * 1000
-                : isDailyQuota
-                ? 20 * 60 * 1000
-                : 30_000;
-            geminiModelBackoffUntil[modelName] = Date.now() + backoffMs;
-          }
-          if (reason === 'model_unavailable') {
-            // A dead/renamed model must not be retried first on every
-            // persona audition; back it off and let the next model serve.
-            geminiModelBackoffUntil[modelName] = Date.now() + 10 * 60 * 1000;
+          if (decision.stopTryingModels) {
+            stopTryingModels = true;
           }
         }
         return null;
@@ -5841,6 +5826,9 @@ app.post('/api/ai/live-voice', async (req, res) => {
       try {
         const ai = new GoogleGenAI({
           apiKey,
+          // Live (BidiGenerateContent) is v1beta-only; SDK default v1
+          // rejects the session setup.
+          apiVersion: GEMINI_LIVE_API_VERSION,
           httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
         });
 
@@ -6179,6 +6167,11 @@ const analyticsRouterBundle = createAnalyticsRouter({
 export const handleGetAnalyticsStats = analyticsRouterBundle.handleGetAnalyticsStats;
 export const handleGetFactoryMetrics = analyticsRouterBundle.handleGetFactoryMetrics;
 app.use('/api/analytics', analyticsRouterBundle.router);
+
+// Public landing counts: exact lengths of the shipped content banks,
+// derived in src/server/publicStats.ts (no user/Supabase figures),
+// HTTP-cached with ETag. Unauthenticated by design; read-only.
+app.get('/api/public/stats', handleGetPublicStats);
 
 // ============================================================================
 // MODULAR AUTHENTICATION, BILLING & D-ID ROUTERS
@@ -7934,6 +7927,7 @@ app.get('/api/health', (req, res) => {
     voice: {
       geminiTtsKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       geminiTtsModel: process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
+      geminiTtsApiVersion: GEMINI_TTS_API_VERSION,
       edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
       edgeCircuitOpenUntil:
         edgeTtsCircuitBrokenUntil > Date.now()
@@ -8073,45 +8067,10 @@ async function startServer() {
 
   try {
     if (!isProduction) {
-      // Keep dev source modules and pre-bundled dependencies fresh so stale ?v= hashes never split React across instances
-      let cachedViteBrowserHash = '';
-      let cachedViteMetaMtime = 0;
-      const getCurrentViteBrowserHash = () => {
-        try {
-          const metaPath = path.resolve(process.cwd(), 'node_modules/.vite/deps/_metadata.json');
-          const stat = fs.statSync(metaPath);
-          if (stat.mtimeMs !== cachedViteMetaMtime) {
-            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
-            cachedViteBrowserHash = typeof meta?.browserHash === 'string' ? meta.browserHash : '';
-            cachedViteMetaMtime = stat.mtimeMs;
-          }
-        } catch {
-          cachedViteBrowserHash = '';
-          cachedViteMetaMtime = 0;
-        }
-        return cachedViteBrowserHash;
-      };
-
+      // Cache pre-bundled dependencies (versioned with ?v=hash by Vite) and keep source modules fresh
       app.use((req, res, next) => {
         if (req.originalUrl.includes('node_modules/.vite/')) {
-          const vMatch = req.originalUrl.match(/[?&]v=([a-zA-Z0-9_-]+)/);
-          const currentHash = getCurrentViteBrowserHash();
-          const isStaleHash = !vMatch || !currentHash || vMatch[1] !== currentHash;
-          const devDepCacheControl = isStaleHash
-            ? 'no-store, no-cache, must-revalidate, max-age=0'
-            : 'no-cache, must-revalidate';
-          res.setHeader('Cache-Control', devDepCacheControl);
-          if (isStaleHash) {
-            res.setHeader('Pragma', 'no-cache');
-          }
-          // Prevent Vite middleware from overwriting dev dep Cache-Control back to max-age=31536000,immutable
-          const originalSetHeader = res.setHeader.bind(res);
-          res.setHeader = ((name: string, value: any) => {
-            if (typeof name === 'string' && name.toLowerCase() === 'cache-control') {
-              return originalSetHeader(name, devDepCacheControl);
-            }
-            return originalSetHeader(name, value);
-          }) as typeof res.setHeader;
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (
           req.originalUrl === '/' ||
           req.originalUrl === '/index.html' ||

@@ -24,8 +24,10 @@ const CARD =
 export const SkillReadinessBar: React.FC<{
   skillBands: Partial<Record<DiagnosticSkill, number | null>>;
   targetBand: number;
+  /** True when targetBand is the 7.5 default, not the learner's choice. */
+  targetIsDefault?: boolean;
   onNavigate: (path: string) => void;
-}> = ({ skillBands, targetBand, onNavigate }) => {
+}> = ({ skillBands, targetBand, targetIsDefault = false, onNavigate }) => {
   const rows = useMemo(
     () => deriveSkillReadinessBars({ skillBands, targetBand }),
     [skillBands, targetBand]
@@ -38,7 +40,7 @@ export const SkillReadinessBar: React.FC<{
           4-Skill Readiness
         </h2>
         <span className="text-[11px] text-[#566664] dark:text-slate-400">
-          Share of target Band {targetBand.toFixed(1)} · measured bands only
+          Share of {targetIsDefault ? 'default ' : ''}target Band {targetBand.toFixed(1)} · estimated bands from your diagnostic/mocks
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
@@ -49,7 +51,7 @@ export const SkillReadinessBar: React.FC<{
             data-testid={`readiness-${row.skill}`}
             onClick={() => onNavigate(`/practice/${row.skill}`)}
             className="text-left space-y-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] cursor-pointer min-h-[44px]"
-            aria-label={`${row.label}: ${row.band === null ? 'not assessed' : `Band ${row.band.toFixed(1)}, ${row.pctOfTarget}% of target`}. Practise ${row.label}.`}
+            aria-label={`${row.label}: ${row.band === null ? 'not assessed' : `estimated Band ${row.band.toFixed(1)}, ${row.pctOfTarget}% of target`}. Practise ${row.label}.`}
           >
             <span className="flex items-baseline justify-between gap-2 text-xs">
               <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1] inline-flex items-center gap-1.5">
@@ -68,7 +70,7 @@ export const SkillReadinessBar: React.FC<{
               <span className="font-mono tabular-nums text-[#566664] dark:text-slate-400">
                 {row.band === null
                   ? 'Not assessed'
-                  : `${row.band.toFixed(1)} · ${row.pctOfTarget}%`}
+                  : `est. ${row.band.toFixed(1)} · ${row.pctOfTarget}%`}
               </span>
             </span>
             <span
@@ -98,7 +100,22 @@ export const SkillReadinessBar: React.FC<{
   );
 };
 
-const BUDGET_STORAGE_KEY = 'bandsprint_sprint_budget_v1';
+export const SPRINT_BUDGET_STORAGE_KEY = 'bandsprint_sprint_budget_v1';
+
+export function loadSprintBudget(): SprintBudgetMinutes {
+  try {
+    const saved = Number(localStorage.getItem(SPRINT_BUDGET_STORAGE_KEY));
+    return isSprintBudget(saved) ? saved : 25;
+  } catch {
+    return 25;
+  }
+}
+
+export function saveSprintBudget(budget: SprintBudgetMinutes): void {
+  try {
+    localStorage.setItem(SPRINT_BUDGET_STORAGE_KEY, String(budget));
+  } catch {}
+}
 
 /** 10/25/60 selector — filters today's sprint candidates to the budget. */
 export const SprintBudgetSelector: React.FC<{
@@ -108,6 +125,9 @@ export const SprintBudgetSelector: React.FC<{
   weakestLabel?: string | null;
   recommendedTabLabel?: string | null;
   hasBaseline: boolean;
+  /** Controlled by Home so the Up Next hero and this plan agree. */
+  budget?: SprintBudgetMinutes;
+  onBudgetChange?: (budget: SprintBudgetMinutes) => void;
   onNavigate: (path: string) => void;
 }> = ({
   dueVaultCount,
@@ -116,16 +136,12 @@ export const SprintBudgetSelector: React.FC<{
   weakestLabel,
   recommendedTabLabel,
   hasBaseline,
+  budget: controlledBudget,
+  onBudgetChange,
   onNavigate
 }) => {
-  const [budget, setBudget] = useState<SprintBudgetMinutes>(() => {
-    try {
-      const saved = Number(localStorage.getItem(BUDGET_STORAGE_KEY));
-      return isSprintBudget(saved) ? saved : 25;
-    } catch {
-      return 25;
-    }
-  });
+  const [internalBudget, setInternalBudget] = useState<SprintBudgetMinutes>(loadSprintBudget);
+  const budget = controlledBudget ?? internalBudget;
   const plan = useMemo(
     () =>
       buildSprintPlan({
@@ -140,11 +156,10 @@ export const SprintBudgetSelector: React.FC<{
     [budget, dueVaultCount, dueDailyReviewCount, weakestSkill, weakestLabel, recommendedTabLabel, hasBaseline]
   );
   const choose = (next: SprintBudgetMinutes) => {
-    setBudget(next);
+    setInternalBudget(next);
+    onBudgetChange?.(next);
     soundManager.playBeep(540, 0.03);
-    try {
-      localStorage.setItem(BUDGET_STORAGE_KEY, String(next));
-    } catch {}
+    saveSprintBudget(next);
   };
   return (
     <section data-testid="sprint-budget-selector" className={CARD} aria-label="Sprint time budget">
@@ -185,7 +200,7 @@ export const SprintBudgetSelector: React.FC<{
               className="w-full min-h-[44px] flex items-center gap-3 rounded-xl px-3 py-2 text-left bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#EEF3F1] dark:border-[#1F8A70]/20 hover:border-[#0F4C45]/50 transition cursor-pointer"
             >
               <span className="font-mono text-[11px] font-bold text-[#0F4C45] dark:text-[#6EE7B7] tabular-nums shrink-0">
-                {idx + 1}. {item.minutes}m
+                {idx + 1}. ~{item.minutes}m{item.isPartial ? ' partial' : ''}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] break-words">
@@ -201,7 +216,7 @@ export const SprintBudgetSelector: React.FC<{
         ))}
       </ol>
       <p className="text-[11px] text-[#566664] dark:text-slate-400 tabular-nums">
-        {plan.totalMinutes} of {plan.budget} minutes planned
+        About {plan.totalMinutes} of {plan.budget} minutes planned (time estimates)
         {plan.deferredCount > 0
           ? ` · ${plan.deferredCount} more ${plan.deferredCount === 1 ? 'item' : 'items'} deferred to a longer sprint`
           : ' · everything fits'}

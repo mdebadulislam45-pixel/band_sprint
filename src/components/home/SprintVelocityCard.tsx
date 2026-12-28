@@ -9,7 +9,6 @@ import {
   Area,
   CartesianGrid,
   ComposedChart,
-  Line,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -40,6 +39,10 @@ export const SprintVelocityCard: React.FC<SprintVelocityCardProps> = ({
     adaptivePath.prioritizedVocabIds.length + adaptivePath.prioritizedGrammarIds.length;
 
   const deltaPrefix = intelligence.velocityDeltaPct > 0 ? '+' : '';
+  const recordedPoints = intelligence.velocityTrendPoints.filter((point) => !point.isPrediction);
+  const hasPriorBaseline = recordedPoints
+    .slice(0, -1)
+    .some((point) => (point.actualVelocity ?? 0) > 0);
 
   return (
     <section
@@ -52,7 +55,7 @@ export const SprintVelocityCard: React.FC<SprintVelocityCardProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#566664] dark:text-slate-400">
             <span className="font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1">
               <TrendingUp className="w-3.5 h-3.5 text-[#F4A62A]" />
-              <span>Sprint Velocity &amp; Predictive Trend</span>
+              <span>Sprint Pace Index (estimate) &amp; Recorded Trend</span>
             </span>
             <span aria-hidden="true">·</span>
             <span className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
@@ -75,8 +78,9 @@ export const SprintVelocityCard: React.FC<SprintVelocityCardProps> = ({
                   : 'text-amber-700 dark:text-amber-300'
               }`}
             >
-              {deltaPrefix}
-              {intelligence.velocityDeltaPct}% vs 7d avg · {intelligence.velocityTrendLabel}
+              {hasPriorBaseline
+                ? `${deltaPrefix}${intelligence.velocityDeltaPct}% vs prior 7d avg · ${intelligence.velocityTrendLabel}`
+                : 'No prior-week baseline yet'}
             </span>
           </div>
 
@@ -99,13 +103,13 @@ export const SprintVelocityCard: React.FC<SprintVelocityCardProps> = ({
         </button>
       </div>
 
-      {/* Sprint Velocity Gauge + Progress-Predictive Trend Chart */}
+      {/* Recorded-completion gauge + recorded pace trend (no forecast) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         <div className="lg:col-span-5 flex flex-col">
           <SprintVelocityGauge intelligence={intelligence} />
         </div>
 
-        {/* Progress-Predictive Trend Chart (7d Actual + 5d Projected) */}
+        {/* Recorded pace trend, last 7 days only */}
         <div
           data-testid="sprint-velocity-trend-chart"
           className="lg:col-span-7 p-4 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA]/80 dark:border-[#1F8A70]/25 flex flex-col justify-between space-y-2"
@@ -116,24 +120,20 @@ export const SprintVelocityCard: React.FC<SprintVelocityCardProps> = ({
                 <span className="w-2.5 h-0.5 bg-[#0F4C45] dark:bg-[#1F8A70] inline-block" />
                 <span>Actual (7d)</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-0.5 border-t-2 border-dashed border-[#F4A62A] inline-block" />
-                <span>Predicted (+5d)</span>
-              </span>
               <span className="hidden sm:inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-0.5 border-t border-dashed border-[#1F8A70] inline-block" />
                 <span>Band 8 Target (75)</span>
               </span>
             </div>
             <span className="font-semibold text-[#0F4C45] dark:text-[#6EE7B7] tabular-nums">
-              5-Day Forecast: {intelligence.projectedSevenDayReadiness}%
+              Recorded days only — no forecast
             </span>
           </div>
 
           <div className="w-full h-48">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
-                data={intelligence.velocityTrendPoints}
+                data={recordedPoints}
                 margin={{ top: 8, right: 6, left: -24, bottom: 0 }}
               >
                 <defs>
@@ -163,9 +163,9 @@ export const SprintVelocityCard: React.FC<SprintVelocityCardProps> = ({
                     fontSize: '12px',
                     color: '#EEF3F1'
                   }}
-                  formatter={(val: unknown, name: unknown) => [
+                  formatter={(val: unknown) => [
                     `${val}/100`,
-                    name === 'actualVelocity' ? 'Actual Velocity' : 'Predicted Trend'
+                    'Recorded pace index (estimate)'
                   ]}
                 />
                 <ReferenceLine
@@ -183,15 +183,6 @@ export const SprintVelocityCard: React.FC<SprintVelocityCardProps> = ({
                   connectNulls={false}
                   dot={{ r: 3, fill: '#0F4C45', strokeWidth: 0 }}
                   activeDot={{ r: 5, fill: '#F4A62A' }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="predictedVelocity"
-                  stroke="#F4A62A"
-                  strokeWidth={2.5}
-                  strokeDasharray="5 4"
-                  connectNulls
-                  dot={{ r: 3, fill: '#F4A62A', strokeWidth: 0 }}
                 />
               </ComposedChart>
             </ResponsiveContainer>

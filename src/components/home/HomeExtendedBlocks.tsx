@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { Suspense, lazy, useMemo, useState, useEffect } from 'react';
 import {
   Headphones,
   BookOpen,
@@ -27,12 +27,25 @@ import {
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { deriveActivitySummary, deriveDailyMinutes, deriveSkillBands } from '../../utils/studentNumbers';
 import { normalizeCompletedDiagnosticScores } from '../../utils/scorePredictor';
-import { buildMomentumDays, deriveWeeklyMomentum, SKILL_TREND_COLORS } from '../../utils/dashboardBlueprint';
+import {
+  buildMomentumDays,
+  buildMomentumSparkline,
+  deriveWeeklyMomentum,
+  groupDueMistakesByTrap,
+  SKILL_TREND_COLORS
+} from '../../utils/dashboardBlueprint';
 import { OfflinePacksCard } from './DashboardBlueprintCards';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress
 } from '../../utils/dailySprintProgressStore';
+
+// Printable snapshot loads on demand — it pulls the spelling bank.
+const PrintablePracticeReportModal = lazy(() =>
+  import('../reports/PrintablePracticeReportModal').then((m) => ({
+    default: m.PrintablePracticeReportModal
+  }))
+);
 
 interface HomeExtendedBlocksProps {
   section?: 'all' | 'skills' | 'sidebar';
@@ -109,20 +122,37 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     isToday: d.dateKey === localDateKey()
   }));
 
-  const weeklyMomentum = useMemo(
+  const momentumDays = useMemo(
     () =>
-      deriveWeeklyMomentum(
-        buildMomentumDays({
-          xpByDate: streakState.xpByDate,
-          minutesByDate: streakState.minutesByDate,
-          completedMissionsByDate: streakState.completedMissionsByDate,
-          activeDateKeys: activity.activeDateKeys,
-          todayKey: localDateKey(),
-          count: 14
-        })
-      ),
+      buildMomentumDays({
+        xpByDate: streakState.xpByDate,
+        minutesByDate: streakState.minutesByDate,
+        completedMissionsByDate: streakState.completedMissionsByDate,
+        activeDateKeys: activity.activeDateKeys,
+        todayKey: localDateKey(),
+        count: 14
+      }),
     [streakState, activity.activeDateKeys]
   );
+  const weeklyMomentum = useMemo(
+    () => deriveWeeklyMomentum(momentumDays),
+    [momentumDays]
+  );
+  const momentumSparkline = useMemo(
+    () => buildMomentumSparkline(momentumDays),
+    [momentumDays]
+  );
+  // SM-2 due cards grouped by trap, surfaced on the dashboard (the
+  // full grouped/filterable list lives in the Mistake Vault).
+  const dueTrapGroups = useMemo(() => {
+    void mistakeCount; // refreshes on vault_updated
+    try {
+      return groupDueMistakesByTrap(getMistakes());
+    } catch {
+      return [];
+    }
+  }, [mistakeCount]);
+  const [isSnapshotOpen, setIsSnapshotOpen] = useState(false);
 
   const normalizedDiagnostic = useMemo(
     () => normalizeCompletedDiagnosticScores(diagnostic),
@@ -452,6 +482,68 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
           {weeklyMomentum.headline}
         </p>
 
+        {/* Logged-minutes sparkline: one dot per real day, no forecast */}
+        <div data-testid="weekly-momentum-sparkline" className="space-y-1">
+          <svg
+            viewBox="0 0 140 36"
+            className="w-full h-9"
+            role="img"
+            aria-label={
+              momentumSparkline.hasData
+                ? `Logged study minutes, last 7 days: ${momentumSparkline.dots
+                    .map((d) => `${d.dateKey} ${d.minutes} minutes`)
+                    .join(', ')}`
+                : 'No study minutes logged in the last 7 days'
+            }
+          >
+            <polyline
+              points={momentumSparkline.points}
+              fill="none"
+              stroke="#1F8A70"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            {momentumSparkline.dots.map((dot) => (
+              <circle
+                key={dot.dateKey}
+                cx={dot.x}
+                cy={dot.y}
+                r="2.5"
+                fill={dot.active ? '#F4A62A' : '#D3DDDA'}
+              >
+                <title>{`${dot.dateKey}: ${dot.minutes} logged minutes`}</title>
+              </circle>
+            ))}
+          </svg>
+          <p className="text-[11px] text-[#566664] dark:text-slate-400 tabular-nums">
+            {momentumSparkline.hasData
+              ? `Logged minutes per day, last 7 days (peak ${momentumSparkline.maxMinutes} min). Recorded activity only — no forecast.`
+              : 'No logged minutes in the last 7 days yet — the line stays flat until you study.'}
+          </p>
+          <button
+            type="button"
+            data-testid="open-printable-snapshot-btn"
+            onClick={() => {
+              soundManager.playBeep(520, 0.04);
+              setIsSnapshotOpen(true);
+            }}
+            className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] dark:hover:bg-[#1F8A70]/20 border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-[#EEF3F1] font-semibold text-xs transition cursor-pointer"
+          >
+            Printable snapshot (weekly report)
+          </button>
+          {isSnapshotOpen && (
+            <Suspense fallback={null}>
+              <PrintablePracticeReportModal
+                isOpen={isSnapshotOpen}
+                onClose={() => setIsSnapshotOpen(false)}
+                user={user}
+                onShowToast={onShowToast}
+              />
+            </Suspense>
+          )}
+        </div>
+
         {/* Today's Study Goal & Weekly XP Progress Bars */}
         <div className="pt-3 border-t border-[#EEF3F1] dark:border-[#1F8A70]/25 space-y-3">
           <div className="space-y-1.5">
@@ -507,6 +599,33 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
             ? `You have ${mistakeCount} missed ${mistakeCount === 1 ? 'item' : 'items'} queued for review.`
             : 'No unresolved mistakes logged yet. Missed drill questions are saved here automatically.'}
         </p>
+        {dueTrapGroups.length > 0 && (
+          <div data-testid="dashboard-due-by-trap" className="space-y-2">
+            <p className="text-[11px] font-semibold text-[#566664] dark:text-slate-400">
+              Due now, grouped by trap (SM-2):
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {dueTrapGroups.slice(0, 4).map((group) => (
+                <button
+                  key={group.trapId}
+                  type="button"
+                  data-testid={`dashboard-due-trap-${group.trapId}`}
+                  onClick={() => {
+                    soundManager.playBeep(520, 0.04);
+                    onNavigate('/progress/mistakes');
+                  }}
+                  className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#FEF6E8] dark:bg-[#F4A62A]/10 border border-[#F4A62A]/50 text-[11px] font-semibold text-[#66410B] dark:text-[#FDE68A] cursor-pointer tabular-nums"
+                  title={group.fixRule}
+                >
+                  {group.shortLabel}: {group.count} ({group.sharePct}%)
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-[#566664] dark:text-slate-400 leading-relaxed">
+              Biggest trap first — {dueTrapGroups[0].label}. Fix: {dueTrapGroups[0].fixRule}
+            </p>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => {

@@ -150,8 +150,8 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
         aria-hidden="true"
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10" ref={drawerRef}>
-        <div className="w-screen max-w-md bg-slate-900 text-white shadow-2xl border-l border-slate-800 flex flex-col justify-between">
+      <div className="fixed inset-x-0 bottom-0 sm:inset-x-auto sm:inset-y-0 sm:right-0 max-w-full flex sm:pl-10" ref={drawerRef}>
+        <div className="w-screen max-w-md max-h-[92dvh] sm:max-h-none bg-slate-900 text-white shadow-2xl border-t sm:border-t-0 sm:border-l border-slate-800 rounded-t-[14px] sm:rounded-none flex flex-col justify-between">
           {/* Drawer Header */}
           <div className="p-5 border-b border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -169,7 +169,7 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+              className="bs-touch bs-rounded-control inline-flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
               aria-label="Close settings drawer"
             >
               <X className="w-5 h-5" />
@@ -204,7 +204,7 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                   role="radio"
                   aria-checked={selectedCharacter ? selectedCharacter === 'arthur' : avatarGender === 'male'}
                   onClick={() => onSwitchGender('male')}
-                  className={`p-2.5 rounded-lg text-left transition cursor-pointer flex flex-col gap-0.5 ${
+                  className={`bs-touch p-2.5 bs-rounded-control text-left transition cursor-pointer flex flex-col gap-0.5 ${
                     (selectedCharacter ? selectedCharacter === 'arthur' : avatarGender === 'male')
                       ? 'bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-400'
                       : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
@@ -219,7 +219,7 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                   role="radio"
                   aria-checked={selectedCharacter ? selectedCharacter === 'clara' : avatarGender === 'female'}
                   onClick={() => onSwitchGender('female')}
-                  className={`p-2.5 rounded-lg text-left transition cursor-pointer flex flex-col gap-0.5 ${
+                  className={`bs-touch p-2.5 bs-rounded-control text-left transition cursor-pointer flex flex-col gap-0.5 ${
                     (selectedCharacter ? selectedCharacter === 'clara' : avatarGender === 'female')
                       ? 'bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-400'
                       : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
@@ -235,7 +235,7 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                     role="radio"
                     aria-checked={selectedCharacter === 'barnaby'}
                     onClick={() => onSwitchToBarnaby()}
-                    className={`p-2.5 rounded-lg text-left transition cursor-pointer flex flex-col gap-0.5 ${
+                    className={`bs-touch p-2.5 bs-rounded-control text-left transition cursor-pointer flex flex-col gap-0.5 ${
                       selectedCharacter === 'barnaby'
                         ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-400'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
@@ -277,7 +277,7 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                           key={item.id}
                           type="button"
                           onClick={() => onSwitchAccent(item.id)}
-                          className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col gap-0.5 ${
+                          className={`bs-touch p-2.5 bs-rounded-control border text-left transition cursor-pointer flex flex-col gap-0.5 ${
                             isSelected
                               ? 'bg-sky-950/80 border-sky-500 text-white shadow-sm ring-1 ring-sky-400'
                               : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
@@ -326,7 +326,7 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                       key={themeKey}
                       type="button"
                       onClick={() => onSwitchTheme(themeKey)}
-                      className={`p-2 rounded-xl border text-center font-bold text-[11px] transition cursor-pointer ${
+                      className={`bs-touch p-2 bs-rounded-control border text-center font-bold text-[11px] transition cursor-pointer ${
                         isSelected
                           ? 'bg-amber-500/20 border-amber-400 text-amber-300 ring-1 ring-amber-400'
                           : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
@@ -353,7 +353,7 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                       onClose();
                       onOpenEtiquette();
                     }}
-                    className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] transition cursor-pointer"
+                    className="bs-touch px-3 py-1 bs-rounded-control bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] transition cursor-pointer"
                   >
                     Open Guide
                   </button>
@@ -386,15 +386,18 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={onToggleMuteExaminer}
-                    className={`w-11 h-6 rounded-full transition-colors p-0.5 relative cursor-pointer ${
-                      isExaminerMuted ? 'bg-rose-600' : 'bg-slate-800'
-                    }`}
+                    role="switch"
+                    aria-checked={isExaminerMuted}
+                    aria-label="Mute examiner voice"
+                    className="bs-touch inline-flex items-center justify-center bg-transparent relative cursor-pointer"
                   >
-                    <div
-                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                    <span aria-hidden="true" className={`relative block w-11 h-6 shrink-0 bs-rounded-pill transition-colors ${isExaminerMuted ? 'bg-rose-600' : 'bg-slate-800'}`}>
+                      <span
+                      className={`absolute top-0.5 left-0.5 block w-5 h-5 rounded-full bg-white transition-transform ${
                         isExaminerMuted ? 'translate-x-5' : 'translate-x-0'
                       }`}
-                    />
+                      />
+                    </span>
                   </button>
                 </div>
               )}
@@ -411,15 +414,18 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={onToggleCameraBooth}
-                    className={`w-11 h-6 rounded-full transition-colors p-0.5 relative cursor-pointer ${
-                      showCameraBooth ? 'bg-emerald-600' : 'bg-slate-800'
-                    }`}
+                    role="switch"
+                    aria-checked={showCameraBooth}
+                    aria-label="Candidate self-view booth"
+                    className="bs-touch inline-flex items-center justify-center bg-transparent relative cursor-pointer"
                   >
-                    <div
-                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                    <span aria-hidden="true" className={`relative block w-11 h-6 shrink-0 bs-rounded-pill transition-colors ${showCameraBooth ? 'bg-emerald-600' : 'bg-slate-800'}`}>
+                      <span
+                      className={`absolute top-0.5 left-0.5 block w-5 h-5 rounded-full bg-white transition-transform ${
                         showCameraBooth ? 'translate-x-5' : 'translate-x-0'
                       }`}
-                    />
+                      />
+                    </span>
                   </button>
                 </div>
               )}
@@ -436,15 +442,18 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={onToggleLiveHud}
-                    className={`w-11 h-6 rounded-full transition-colors p-0.5 relative cursor-pointer ${
-                      showLiveHud ? 'bg-sky-600' : 'bg-slate-800'
-                    }`}
+                    role="switch"
+                    aria-checked={showLiveHud}
+                    aria-label="Live telemetry HUD"
+                    className="bs-touch inline-flex items-center justify-center bg-transparent relative cursor-pointer"
                   >
-                    <div
-                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                    <span aria-hidden="true" className={`relative block w-11 h-6 shrink-0 bs-rounded-pill transition-colors ${showLiveHud ? 'bg-sky-600' : 'bg-slate-800'}`}>
+                      <span
+                      className={`absolute top-0.5 left-0.5 block w-5 h-5 rounded-full bg-white transition-transform ${
                         showLiveHud ? 'translate-x-5' : 'translate-x-0'
                       }`}
-                    />
+                      />
+                    </span>
                   </button>
                 </div>
               )}
@@ -461,15 +470,18 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={onToggleInstantFeedback}
-                    className={`w-11 h-6 rounded-full transition-colors p-0.5 relative cursor-pointer ${
-                      autoInstantFeedback ? 'bg-amber-500' : 'bg-slate-800'
-                    }`}
+                    role="switch"
+                    aria-checked={autoInstantFeedback}
+                    aria-label="Instant band coach"
+                    className="bs-touch inline-flex items-center justify-center bg-transparent relative cursor-pointer"
                   >
-                    <div
-                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                    <span aria-hidden="true" className={`relative block w-11 h-6 shrink-0 bs-rounded-pill transition-colors ${autoInstantFeedback ? 'bg-amber-500' : 'bg-slate-800'}`}>
+                      <span
+                      className={`absolute top-0.5 left-0.5 block w-5 h-5 rounded-full bg-white transition-transform ${
                         autoInstantFeedback ? 'translate-x-5' : 'translate-x-0'
                       }`}
-                    />
+                      />
+                    </span>
                   </button>
                 </div>
               )}
@@ -477,12 +489,12 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
           </div>
 
           {/* Drawer Footer */}
-          <div className="p-4 border-t border-slate-800 bg-slate-950 flex items-center justify-between">
+          <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-800 bg-slate-950 flex items-center justify-between">
             <span className="text-[11px] font-mono text-slate-500">BandSprint · Speaking Studio</span>
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer"
+              className="bs-touch px-5 py-2 bs-rounded-control bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer"
             >
               Done & Save
             </button>

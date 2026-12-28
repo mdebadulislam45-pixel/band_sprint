@@ -10,7 +10,7 @@ export const UI_SOUND_CHANGED_EVENT = 'bandsprint_ui_sound_changed';
  * silences them during CD exams, on listening routes and over any
  * playing audio — the label says so plainly.
  */
-export const UiSoundToggle: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+export const UiSoundToggle: React.FC<{ compact?: boolean; variant?: 'full' | 'header' }> = ({ compact = false, variant = 'full' }) => {
   const [enabled, setEnabled] = useState<boolean>(() => audioManager.isUiSoundEnabled());
 
   useEffect(() => {
@@ -23,9 +23,28 @@ export const UiSoundToggle: React.FC<{ compact?: boolean }> = ({ compact = false
     const next = !enabled;
     audioManager.setUiSoundEnabled(next);
     setEnabled(next);
+    // Keep every other toggle instance (header, dashboard card) in sync.
+    window.dispatchEvent(new CustomEvent(UI_SOUND_CHANGED_EVENT));
     // Confirm audibly only when turning on (gate still applies).
     if (next) audioManager.playUiClick('toggle');
   };
+
+  if (variant === 'header') {
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label={enabled ? 'UI sounds on. Turn off' : 'UI sounds off. Turn on'}
+        title={enabled ? 'UI sounds on (never in exams or listening)' : 'UI sounds off'}
+        data-testid="ui-sound-toggle-header"
+        onClick={toggle}
+        className="bs-touch bs-rounded-control inline-flex items-center justify-center bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A]"
+      >
+        {enabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#566664] dark:text-slate-400" />}
+      </button>
+    );
+  }
 
   return (
     <button
@@ -35,7 +54,7 @@ export const UiSoundToggle: React.FC<{ compact?: boolean }> = ({ compact = false
       aria-label={enabled ? 'UI sounds on. Turn off' : 'UI sounds off. Turn on'}
       data-testid="ui-sound-toggle"
       onClick={toggle}
-      className="inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] hover:border-[#0F4C45]/50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A]"
+      className="inline-flex items-center gap-2 min-h-[44px] px-3 py-2 bs-rounded-control border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] hover:border-[#0F4C45]/50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A]"
     >
       {enabled ? <Volume2 className="w-4 h-4 shrink-0" /> : <VolumeX className="w-4 h-4 shrink-0" />}
       <span className="text-left leading-tight">

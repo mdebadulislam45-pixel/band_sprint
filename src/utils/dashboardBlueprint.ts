@@ -114,8 +114,11 @@ export interface SprintPlanItem {
   id: string;
   title: string;
   detail: string;
+  /** Rough time estimate for this item, never a measured duration. */
   minutes: number;
   route: string;
+  /** True when only part of this item fits the chosen budget. */
+  isPartial?: boolean;
 }
 
 export interface SprintPlan {
@@ -144,7 +147,7 @@ export function buildSprintPlan(params: {
 }): SprintPlan {
   const dueVault = Math.max(0, Math.floor(params.dueVaultCount || 0));
   const dueDaily = Math.max(0, Math.floor(params.dueDailyReviewCount || 0));
-  const candidates: SprintPlanItem[] = [];
+  const candidates: Array<SprintPlanItem & { divisible?: boolean }> = [];
 
   if (!params.hasBaseline && dueVault + dueDaily === 0) {
     candidates.push({
@@ -161,7 +164,8 @@ export function buildSprintPlan(params: {
       title: `Clear ${dueDaily} due Daily Sprint ${dueDaily === 1 ? 'card' : 'cards'}`,
       detail: 'Spaced reviews fade fastest — first, always.',
       minutes: Math.min(15, Math.max(5, dueDaily)),
-      route: '/learn/daily-sprint'
+      route: '/learn/daily-sprint',
+      divisible: true
     });
   }
   if (dueVault > 0) {
@@ -170,7 +174,8 @@ export function buildSprintPlan(params: {
       title: `Review ${dueVault} due Mistake Vault ${dueVault === 1 ? 'card' : 'cards'}`,
       detail: 'Re-drill the traps you already paid for once.',
       minutes: Math.min(15, Math.max(5, dueVault * 2)),
-      route: '/progress/mistakes'
+      route: '/progress/mistakes',
+      divisible: true
     });
   }
   if (params.weakestSkill) {
@@ -180,7 +185,8 @@ export function buildSprintPlan(params: {
       title: `${label} focused drill`,
       detail: `Your weakest measured skill — one timed set.`,
       minutes: 15,
-      route: `/practice/${params.weakestSkill}`
+      route: `/practice/${params.weakestSkill}`,
+      divisible: true
     });
   }
   candidates.push({
@@ -190,7 +196,8 @@ export function buildSprintPlan(params: {
       : 'Daily Sprint targets',
     detail: 'Vocabulary, spelling and grammar targets for today.',
     minutes: 10,
-    route: '/learn/daily-sprint'
+    route: '/learn/daily-sprint',
+    divisible: true
   });
   candidates.push({
     id: 'timed-section',
@@ -204,20 +211,37 @@ export function buildSprintPlan(params: {
     title: 'Spelling + vocab maintenance',
     detail: 'Wrong-word list and today’s vocab, Bangla meanings on.',
     minutes: 10,
-    route: '/learn/vocabulary'
+    route: '/learn/vocabulary',
+    divisible: true
   });
 
   const items: SprintPlanItem[] = [];
   let total = 0;
-  for (const item of candidates) {
+  let partialCount = 0;
+  for (const candidate of candidates) {
+    const { divisible, ...item } = candidate;
     if (total + item.minutes <= params.budget) {
       items.push(item);
       total += item.minutes;
+    } else if (divisible && params.budget - total >= 5) {
+      // Priority order is real: a divisible top item (due cards, a
+      // drill, daily targets) is started partially inside the budget
+      // instead of being skipped for lower-priority work.
+      const minutes = params.budget - total;
+      items.push({
+        ...item,
+        minutes,
+        isPartial: true,
+        detail: `${item.detail} First ~${minutes} min only — the rest stays due.`
+      });
+      total += minutes;
+      partialCount += 1;
     }
   }
   // A budget must never render an empty plan: shrink the top item.
   if (items.length === 0 && candidates.length > 0) {
-    const first = { ...candidates[0], minutes: params.budget };
+    const { divisible: _divisible, ...firstItem } = candidates[0];
+    const first = { ...firstItem, minutes: params.budget, isPartial: true };
     items.push(first);
     total = params.budget;
   }
@@ -225,7 +249,7 @@ export function buildSprintPlan(params: {
     budget: params.budget,
     items,
     totalMinutes: total,
-    deferredCount: candidates.length - items.length
+    deferredCount: candidates.length - items.length + partialCount
   };
 }
 
@@ -348,9 +372,55 @@ export function deriveWeeklyMomentum(days: readonly MomentumDay[]): WeeklyMoment
         : minutesDelta > 0
           ? `Momentum up: +${minutesDelta} min vs last week (${activeDays}/7 active days).`
           : minutesDelta < 0
-            ? `${Math.abs(minutesDelta)} min behind last week — one sprint closes the gap.`
+            ? `${Math.abs(minutesDelta)} min behind last week.`
             : `Steady: same minutes as last week (${activeDays}/7 active days).`;
   return { activeDays, totalMinutes, totalXp, minutesDelta, activeDaysDelta, headline };
+}
+
+export interface MomentumSparkline {
+  /** SVG polyline points for the last 7 days (oldest first). */
+  points: string;
+  dots: Array<{ x: number; y: number; dateKey: string; minutes: number; active: boolean }>;
+  maxMinutes: number;
+  /** False when no minutes were logged — render a flat line, say so. */
+  hasData: boolean;
+}
+
+/**
+ * Weekly-momentum sparkline geometry from logged minutes only.
+ * No smoothing, no forecast segment: each dot is one real day.
+ */
+export function buildMomentumSparkline(
+  days: readonly MomentumDay[],
+  width = 140,
+  height = 36,
+  padding = 4
+): MomentumSparkline {
+  const week = (Array.isArray(days) ? days : []).slice(-7);
+  const maxMinutes = Math.max(0, ...week.map((d) => Math.max(0, d.minutes || 0)));
+  const innerW = Math.max(1, width - padding * 2);
+  const innerH = Math.max(1, height - padding * 2);
+  const dots = week.map((d, i) => {
+    const minutes = Math.max(0, d.minutes || 0);
+    const x = week.length > 1 ? padding + (i / (week.length - 1)) * innerW : width / 2;
+    const y =
+      maxMinutes > 0
+        ? padding + innerH - (minutes / maxMinutes) * innerH
+        : height - padding;
+    return {
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      dateKey: d.dateKey,
+      minutes,
+      active: d.active
+    };
+  });
+  return {
+    points: dots.map((d) => `${d.x},${d.y}`).join(' '),
+    dots,
+    maxMinutes,
+    hasData: maxMinutes > 0
+  };
 }
 
 /* ------------------------------------------------------------------ */

@@ -9,6 +9,10 @@ import {
 import { audioManager } from '../../services/AudioManager';
 import { CardHeader, EmptyState, SectionCard, SkeletonBlock } from '../common/DesignPrimitives';
 import { UiSoundToggle } from '../common/UiSoundToggle';
+import {
+  SPRINT_BUDGETS,
+  type SprintBudgetMinutes
+} from '../../utils/dashboardBlueprint';
 
 // Barnaby's rig is heavy; lazy-load it so the dashboard chunk stays
 // light. The skeleton circle keeps the layout from jumping (Part C).
@@ -33,6 +37,9 @@ interface SmartNextActionCardProps {
   input: SmartDashboardInput;
   onNavigate: (path: string) => void;
   onOpenBandModal: () => void;
+  /** Shared 10/25/60 budget — same state as the sprint plan below. */
+  budget?: SprintBudgetMinutes;
+  onBudgetChange?: (budget: SprintBudgetMinutes) => void;
 }
 
 /**
@@ -46,7 +53,9 @@ interface SmartNextActionCardProps {
 export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
   input,
   onNavigate,
-  onOpenBandModal
+  onOpenBandModal,
+  budget,
+  onBudgetChange
 }) => {
   // Freshness tick: a dashboard left open must never show a stale
   // Barnaby chip (wrong time-of-day tip, yesterday's dismissal, old
@@ -138,6 +147,41 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
         action={<UiSoundToggle />}
       />
       </div>
+
+      {budget !== undefined && onBudgetChange && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="up-next-budget">
+          <span className="text-xs font-semibold text-[#566664] dark:text-slate-400">
+            Time you have:
+          </span>
+          <div
+            className="inline-flex rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-hidden"
+            role="group"
+            aria-label="Up next time budget in minutes"
+          >
+            {SPRINT_BUDGETS.map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                data-testid={`up-next-budget-${minutes}`}
+                aria-pressed={budget === minutes}
+                onClick={() => onBudgetChange(minutes)}
+                className={`min-h-[44px] px-3.5 py-2 text-xs font-bold tabular-nums cursor-pointer transition ${
+                  budget === minutes
+                    ? 'bg-[#0F4C45] text-white'
+                    : 'bg-white dark:bg-[#0B1514] text-[#566664] dark:text-slate-300 hover:bg-[#EEF3F1] dark:hover:bg-[#17302C]'
+                }`}
+              >
+                {minutes} min
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-[#566664] dark:text-slate-400" data-testid="up-next-budget-fit">
+            {estMinutes <= budget
+              ? `Fits your ${budget}-minute budget (estimate). The plan below uses the same budget.`
+              : `Longer than your ${budget}-minute budget — start it, or use the first item of the ${budget}-minute plan below.`}
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <button

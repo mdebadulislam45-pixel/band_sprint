@@ -83,6 +83,20 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   });
   const [customOfficialFileName, setCustomOfficialFileName] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const accentTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const speedTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  // Picker menus: Escape closes and returns focus to the trigger.
+  useEffect(() => {
+    if (!accentMenuOpen && !speedMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (accentMenuOpen) { setAccentMenuOpen(false); accentTriggerRef.current?.focus(); }
+      if (speedMenuOpen) { setSpeedMenuOpen(false); speedTriggerRef.current?.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [accentMenuOpen, speedMenuOpen]);
 
   const isMockLocked = mode ? mode === 'mock' : isMockExamMode;
 
@@ -353,7 +367,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className={`px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+            className={`bs-touch px-2.5 py-1 bs-rounded-control text-[11px] font-mono font-bold border transition flex items-center gap-1.5 cursor-pointer ${
               customOfficialFileUrl
                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300'
                 : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -380,7 +394,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             type="button"
             onClick={() => { if (!isMockLocked) audioService.toggleAmbience(); }}
             disabled={isMockLocked}
-            className={`px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+            className={`bs-touch px-2.5 py-1 bs-rounded-control text-[11px] font-mono font-bold border transition flex items-center gap-1.5 cursor-pointer ${
               state.isAmbienceEnabled
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
@@ -398,14 +412,17 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           {/* Accent Switcher */}
           <div className="relative shrink-0">
             <button
+              ref={accentTriggerRef}
               type="button"
               disabled={isMockLocked}
+              aria-haspopup="menu"
+              aria-expanded={accentMenuOpen}
               onClick={() => {
                 if (isMockLocked) return;
                 setAccentMenuOpen(!accentMenuOpen);
                 setSpeedMenuOpen(false);
               }}
-              className="px-2 sm:px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+              className="bs-touch px-2 sm:px-2.5 py-1 bs-rounded-control bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
               title="Switch IELTS listening accent"
             >
               <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -414,7 +431,9 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             </button>
 
             {accentMenuOpen && !isMockLocked && (
-              <div className="absolute right-0 top-8 z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-1.5 flex flex-col gap-1 min-w-[155px] animate-fade-in">
+              <>
+              <button type="button" aria-label="Close accent picker" onClick={() => setAccentMenuOpen(false)} className="fixed inset-0 z-20 bg-black/40 sm:hidden cursor-default" />
+              <div role="menu" aria-label="Select native accent" className="bs-sheet fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:bottom-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl p-1.5 flex flex-col gap-1 min-w-[155px]">
                 <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
                   Select Native Accent
                 </div>
@@ -422,8 +441,10 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
                   <button
                     key={acc}
                     type="button"
+                    role="menuitemradio"
+                    aria-checked={currentAccentPref === acc}
                     onClick={() => handleSelectAccent(acc)}
-                    className={`px-2.5 py-1.5 text-xs font-bold rounded-xl text-left transition flex items-center gap-2 ${
+                    className={`bs-touch px-2.5 py-1.5 text-xs font-bold bs-rounded-control text-left transition flex items-center gap-2 ${
                       currentAccentPref === acc
                         ? 'bg-blue-600 text-white'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -434,6 +455,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
                   </button>
                 ))}
               </div>
+              </>
             )}
           </div>
 
@@ -441,22 +463,29 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           {!isMockLocked ? (
             <div className="relative shrink-0">
               <button
+                ref={speedTriggerRef}
                 type="button"
-                onClick={() => setSpeedMenuOpen(!speedMenuOpen)}
-                className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-mono text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                aria-haspopup="menu"
+                aria-expanded={speedMenuOpen}
+                onClick={() => { setSpeedMenuOpen(!speedMenuOpen); setAccentMenuOpen(false); }}
+                className="bs-touch px-2.5 py-1 bs-rounded-control bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-mono text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                 title="Change audio speed (Practice mode only)"
               >
                 <span className="bs-numeric">{state.playbackRate.toFixed(2).replace(/\.00$/, '')}×</span>
               </button>
 
               {speedMenuOpen && (
-                <div className="absolute right-0 top-8 z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-1.5 flex flex-col gap-1 min-w-[90px] animate-fade-in">
+                <>
+                <button type="button" aria-label="Close speed picker" onClick={() => setSpeedMenuOpen(false)} className="fixed inset-0 z-20 bg-black/40 sm:hidden cursor-default" />
+                <div role="menu" aria-label="Playback speed" className="bs-sheet fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:bottom-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl p-1.5 flex flex-col gap-1 min-w-[90px]">
                   {[0.75, 1.0, 1.25, 1.5].map((s) => (
                     <button
                       key={s}
                       type="button"
+                      role="menuitemradio"
+                      aria-checked={state.playbackRate === s}
                       onClick={() => handleSetSpeed(s)}
-                      className={`px-3 py-1.5 text-xs font-mono font-bold rounded-xl text-left transition ${
+                      className={`bs-touch px-3 py-1.5 text-xs font-mono font-bold bs-rounded-control text-left transition ${
                         state.playbackRate === s
                           ? 'bg-blue-600 text-white'
                           : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -466,6 +495,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
                     </button>
                   ))}
                 </div>
+                </>
               )}
             </div>
           ) : (
@@ -487,7 +517,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             <button
               type="button"
               onClick={onRetry}
-              className="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1 shadow-2xs transition"
+              className="bs-touch px-3 py-1 bs-rounded-control bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1 shadow-2xs transition"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{isMockLocked ? 'Resume from interruption' : 'Retry'}</span>
@@ -536,10 +566,10 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
       {/* Visual Frequency Waveform Feedback Animation */}
       <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800 my-2">
         <AudioPlaybackWaveform
+          variant="five"
           isPlaying={state.isPlaying}
           isLoading={state.isLoading}
           height={28}
-          barCount={20}
           showLabel={true}
           label={
             state.isLoading
@@ -593,7 +623,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               type="button"
               onClick={() => handleSkip(-10)}
               disabled={!canSeek}
-              className="min-w-[36px] min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-mono font-bold flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
+              className="bs-touch bs-rounded-control border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-mono font-bold flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
               title="Skip back 10 seconds"
             >
               -10s
@@ -606,7 +636,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               type="button"
               onClick={() => handleSkip(10)}
               disabled={!canSeek}
-              className="min-w-[36px] min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-mono font-bold flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
+              className="bs-touch bs-rounded-control border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-mono font-bold flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
               title="Skip forward 10 seconds"
             >
               +10s
@@ -617,7 +647,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           <button
             type="button"
             onClick={() => audioManager.stopAll({ force: true })}
-            className="min-w-[38px] min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center transition cursor-pointer"
+            className="bs-touch bs-rounded-control border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center transition cursor-pointer"
             title="Reset / Stop Audio"
             aria-label="Reset Audio"
           >
@@ -639,7 +669,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           <button
             type="button"
             onClick={handleToggleMute}
-            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            className="bs-touch bs-rounded-control inline-flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
             title={state.volume === 0 ? 'Unmute' : 'Mute'}
             aria-label="Toggle mute"
           >
@@ -658,7 +688,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             step={0.05}
             value={state.volume}
             onChange={handleVolumeChange}
-            className="w-16 sm:w-20 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            className="w-16 sm:w-20 min-h-[44px] bg-slate-200 dark:bg-slate-700 bs-rounded-control appearance-none cursor-pointer accent-blue-600"
             title={`Volume: ${Math.round(state.volume * 100)}%`}
             aria-label="Volume slider"
           />

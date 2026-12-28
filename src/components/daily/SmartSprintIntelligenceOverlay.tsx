@@ -15,7 +15,6 @@ import {
   Area,
   CartesianGrid,
   ComposedChart,
-  Line,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -164,7 +163,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                   <span>Smart Sprint Intelligence</span>
                 </div>
                 <h2 className="font-display text-lg sm:text-xl font-bold text-white leading-tight">
-                  Adaptive Difficulty &amp; Sprint Velocity
+                  Adaptive Difficulty &amp; Recorded Pace
                 </h2>
                 <p className="text-xs text-[#EEF3F1]/80">
                   Real-time target calibration powered by today’s progress and Mistake Vault frequency.
@@ -189,7 +188,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
               <div className="grid grid-cols-3 gap-2 sm:gap-3 min-w-0 [&>*]:min-w-0 [&>*]:break-words">
                 <div className="p-3.5 rounded-xl bg-[#F7F9F8] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30">
                   <div className="text-[11px] font-mono text-[#566664] dark:text-slate-400">
-                    Sprint Velocity
+                    Pace index (estimate from logged activity)
                   </div>
                   <div className="text-xl font-mono font-bold text-[#0E1F1E] dark:text-white tabular-nums mt-0.5">
                     {intelligence.velocityScore}
@@ -217,13 +216,16 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
 
                 <div className="p-3.5 rounded-xl bg-[#F7F9F8] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30">
                   <div className="text-[11px] font-mono text-[#566664] dark:text-slate-400">
-                    5-Day Forecast
+                    Completed today
                   </div>
                   <div className="text-xl font-mono font-bold text-[#0F4C45] dark:text-[#F4A62A] tabular-nums mt-0.5">
-                    {intelligence.projectedSevenDayReadiness}%
+                    {intelligence.completedTargetsToday}
+                    <span className="text-xs font-normal text-[#566664] dark:text-slate-400">
+                      /{intelligence.totalTargetsToday}
+                    </span>
                   </div>
                   <div className="text-[11px] text-[#566664] dark:text-slate-400 mt-0.5 tabular-nums">
-                    ~{intelligence.projectedWeeklyCompletions}d/wk pace
+                    {intelligence.focusMinutesToday}m focus logged — recorded, not forecast
                   </div>
                 </div>
               </div>
@@ -312,10 +314,10 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                   <div>
                     <div className="text-[11px] font-mono uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] font-semibold flex items-center gap-1.5">
                       <TrendingUp className="w-3.5 h-3.5 text-[#F4A62A]" />
-                      <span>7-Day Actual + 5-Day Predictive Velocity</span>
+                      <span>Last 7 Days — Recorded Pace</span>
                     </div>
                     <p className="text-xs text-[#566664] dark:text-slate-400 mt-0.5">
-                      Solid teal shows actual velocity; dashed gold projects readiness at current pace.
+                      Solid teal is your recorded pace index per day. No forecast line — future days are not predicted.
                     </p>
                   </div>
                 </div>
@@ -323,7 +325,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                 <div className="w-full h-48">
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart
-                      data={intelligence.velocityTrendPoints}
+                      data={intelligence.velocityTrendPoints.filter((point) => !point.isPrediction)}
                       margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
                     >
                       <defs>
@@ -355,7 +357,7 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                         }}
                         formatter={(val: unknown, name: unknown) => [
                           `${val}/100`,
-                          name === 'actualVelocity' ? 'Actual Velocity' : 'Projected Pace'
+                          'Recorded pace index (estimate)'
                         ]}
                       />
                       <ReferenceLine
@@ -373,15 +375,6 @@ export const SmartSprintIntelligenceOverlay: React.FC<SmartSprintIntelligenceOve
                         connectNulls={false}
                         dot={{ r: 3, fill: '#0F4C45', strokeWidth: 0 }}
                         activeDot={{ r: 5, fill: '#F4A62A' }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="predictedVelocity"
-                        stroke="#F4A62A"
-                        strokeWidth={2.5}
-                        strokeDasharray="5 4"
-                        connectNulls
-                        dot={{ r: 3, fill: '#F4A62A', strokeWidth: 0 }}
                       />
                     </ComposedChart>
                   </ResponsiveContainer>

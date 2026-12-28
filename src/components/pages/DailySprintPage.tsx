@@ -459,7 +459,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
             >
               <Brain className="w-3.5 h-3.5 text-[#F4A62A]" />
               <span>
-                Velocity {sprintIntelligence.velocityScore} · {sprintIntelligence.difficultyLabel}
+                Pace index {sprintIntelligence.velocityScore} (est.) · {sprintIntelligence.difficultyLabel}
               </span>
             </button>
             <input

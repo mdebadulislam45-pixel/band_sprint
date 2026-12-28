@@ -36,6 +36,7 @@ import {
   IDIOM_CEFR_RANGE_LABEL
 } from '../../data/contentCounts';
 import { VOCAB_ITEM_COUNT, SPELLING_TRAP_COUNT } from '../../utils/contentCounts';
+import { useLandingCounts } from './landingStats';
 import {
   DEFAULT_PLANNER_STATE,
   hydratePlannerState,
@@ -71,6 +72,18 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
   onOpenContact
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Count pills come from GET /api/public/stats (exact shipped-bank
+  // lengths). Until/unless it answers, the shared static counts —
+  // test-asserted equal to the real banks — are shown and labelled
+  // as shipped-library counts below the pills, never passed off as live.
+  const { counts: liveCounts, source: countsSource } = useLandingCounts();
+  const mockSetCount = liveCounts?.fullMockSets ?? FULL_MOCK_SET_COUNT;
+  const vocabItemCount = liveCounts?.vocabularyItems ?? VOCAB_ITEM_COUNT;
+  const idiomCount = liveCounts?.idioms ?? IDIOM_LAB_COUNT;
+  const collocationCount = liveCounts?.academicCollocations ?? ACADEMIC_COLLOCATION_COUNT;
+  const spellingCount = liveCounts?.spellingEntries ?? SPELLING_TRAP_COUNT;
+  const grammarRuleCount = liveCounts?.grammarRules ?? GRAMMAR_RULE_COUNT;
 
   // Interactive Hero Band-Gap Planner state. Hydrated from the query
   // (Edit-plan return / shared link) or sessionStorage (same-tab trip
@@ -397,7 +410,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               {/* Clean Typographic Capability Summary (No pill chips, no nested boxes) */}
               <div className="pt-5 border-t border-[#D3DDDA] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs sm:text-sm text-[#566664]">
                 <div>
-                  <div className="font-semibold text-[#0E1F1E]">{FULL_MOCK_SET_COUNT} Full Mock Sets</div>
+                  <div className="font-semibold text-[#0E1F1E]">{mockSetCount} Full Mock Sets</div>
                   <div className="mt-0.5">40-question Listening &amp; timed Reading rooms</div>
                 </div>
                 <div>
@@ -406,7 +419,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 </div>
                 <div>
                   <div className="font-semibold text-[#0E1F1E]">English + বাংলা Clarity</div>
-                  <div className="mt-0.5">Trap explanations &amp; {VOCAB_ITEM_COUNT.toLocaleString('en-US')} vocabulary items ({VOCAB_CEFR_RANGE_LABEL})</div>
+                  <div className="mt-0.5">Trap explanations &amp; {vocabItemCount.toLocaleString('en-US')} vocabulary items ({VOCAB_CEFR_RANGE_LABEL})</div>
                 </div>
               </div>
             </motion.div>
@@ -632,7 +645,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   step: '03.',
                   title: 'Practice & fix mistakes with AI feedback',
                   description:
-                    `Sit ${FULL_MOCK_SET_COUNT} full original mock tests, get 4-criteria Writing and Speaking evaluations every day, and review logged errors in your Mistake Vault.`,
+                    `Sit ${mockSetCount} full original mock tests, get 4-criteria Writing and Speaking evaluations every day, and review logged errors in your Mistake Vault.`,
                 }
               ].map((item) => (
                 <div
@@ -684,10 +697,10 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 </div>
                 <div className="pt-3 border-t border-white/15 flex flex-wrap gap-2 text-xs font-medium">
                   {[
-                    `${VOCAB_ITEM_COUNT.toLocaleString('en-US')} vocabulary items · ${VOCAB_CEFR_RANGE_LABEL}`,
-                    `${IDIOM_LAB_COUNT.toLocaleString('en-US')} idioms · ${IDIOM_CEFR_RANGE_LABEL}`,
-                    `${ACADEMIC_COLLOCATION_COUNT.toLocaleString('en-US')} academic collocations`,
-                    `${SPELLING_TRAP_COUNT.toLocaleString('en-US')} spelling entries`
+                    `${vocabItemCount.toLocaleString('en-US')} vocabulary items · ${VOCAB_CEFR_RANGE_LABEL}`,
+                    `${idiomCount.toLocaleString('en-US')} idioms · ${IDIOM_CEFR_RANGE_LABEL}`,
+                    `${collocationCount.toLocaleString('en-US')} academic collocations`,
+                    `${spellingCount.toLocaleString('en-US')} spelling entries`
                   ].map((pill) => (
                     <span
                       key={pill}
@@ -697,6 +710,11 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     </span>
                   ))}
                 </div>
+                <p data-testid="landing-counts-source" className="text-[11px] text-[#EEF3F1]/70">
+                  {countsSource === 'live'
+                    ? 'Exact counts from the shipped content library, served live.'
+                    : 'Exact counts from the shipped content library.'}
+                </p>
               </div>
 
               {/* Card 2 */}
@@ -709,7 +727,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   </p>
                 </div>
                 <span className="text-xs font-medium text-[#566664]">
-                  {GRAMMAR_RULE_COUNT} grammar rules · Examples · Band comparisons · Quick drills
+                  {grammarRuleCount} grammar rules · Examples · Band comparisons · Quick drills
                 </span>
               </div>
 

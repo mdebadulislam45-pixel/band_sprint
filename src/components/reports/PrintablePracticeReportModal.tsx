@@ -266,12 +266,20 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
           note: s.note
         })),
         studyHealth: {
-          vaultSummary: `${vaultStats.dueCount} due | ${vaultStats.masteredCount}/${vaultStats.total} mastered (${vaultStats.retentionRate}%)`,
+          vaultSummary:
+            vaultStats.total > 0
+              ? `${vaultStats.dueCount} due | ${vaultStats.masteredCount}/${vaultStats.total} mastered (est. retention ${vaultStats.retentionRate}%)`
+              : 'No vault items yet',
           spellingSummary: `${spelling.masteredWords.length}/${TOTAL_SPELLING_WORDS} mastered`,
           primaryTrap: topTrap ? `${topTrap.category} (${topTrap.count})` : 'No recurring traps'
         },
         recentAttempts,
-        priorities
+        // Weekly snapshot travels into the PDF too, not just print view.
+        priorities: [
+          `Weekly snapshot: ${weeklyReport.headline}`,
+          `Next focus: ${weeklyReport.nextFocus}`,
+          ...priorities
+        ]
       });
       onShowToast?.(`Practice report PDF downloaded (${savedFile})`);
     } catch {
@@ -468,7 +476,14 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
                 {vaultStats.dueCount} due · {vaultStats.masteredCount}/{vaultStats.total} mastered
               </div>
               <div className="text-[11px] text-[#566664]">
-                Estimated retention rate: <strong className="text-[#0F4C45]">{vaultStats.retentionRate}%</strong>
+                {vaultStats.total > 0 ? (
+                  <>
+                    Estimated retention rate:{' '}
+                    <strong className="text-[#0F4C45]">{vaultStats.retentionRate}%</strong>
+                  </>
+                ) : (
+                  'No vault items yet — nothing to retain or review.'
+                )}
               </div>
             </div>
 

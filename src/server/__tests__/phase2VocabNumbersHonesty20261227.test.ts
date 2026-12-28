@@ -142,7 +142,10 @@ test('phase2: coaching/demo/homepage claims carry no unverified numbers', () => 
   assert.doesNotMatch(surfaces, /15,000|25,000|35 classmates|30–50 students|3–7 days|24\/7|Band 8\+ rewrites|Band 8\.0 est|without hesitation/);
   const landing = readSrc('src/components/landing/PreLoginLanding.tsx');
   assert.doesNotMatch(landing, /20,000 fee|5-day wait|5 Full Mock Sets|B2–C2 vocabulary|article fixes/);
-  assert.match(landing, /FULL_MOCK_SET_COUNT\} Full Mock Sets/);
+  // Hero mock count: live /api/public/stats value with the shared
+  // static count as labelled fallback — never a hard-coded number.
+  assert.match(landing, /liveCounts\?\.fullMockSets \?\? FULL_MOCK_SET_COUNT/);
+  assert.match(landing, /\{mockSetCount\} Full Mock Sets/);
   assert.match(landing, /SURVEY_DAILY_MINUTES\.map/);
   const sandbox = readSrc('src/components/landing/LandingInteractiveSandbox.tsx');
   assert.doesNotMatch(sandbox, /Band 6\.0 Draft|Band 8\.0 Revision|Sample Band 8\.0\+|Test all four IELTS modules/);

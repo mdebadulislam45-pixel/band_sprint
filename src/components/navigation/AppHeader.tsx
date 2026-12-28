@@ -21,6 +21,7 @@ import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { useTheme } from '../../context/ThemeContext';
 import { usePWAInstallState } from '../common/pwaInstall';
 import { PWAInstallModal } from '../common/PWAInstallModal';
+import { UiSoundToggle } from '../common/UiSoundToggle';
 
 export interface AppHeaderProps {
   currentPage: string;
@@ -325,6 +326,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <Search className="w-4 h-4" />
           <span className="hidden xl:inline text-[11px] font-mono text-[#566664]">⌘K</span>
         </button>
+
+        {/* Header UI-sound mute (opt-in sounds; gate silences exams/listening).
+            Hidden when it would clip the account button: below 360px, or
+            below 430px while the Back button is also in the bar
+            (8x44px targets + gaps + padding = ~380px worst case). */}
+        <span className={`hidden shrink-0 ${canGoBack ? 'min-[430px]:inline-flex' : 'min-[360px]:inline-flex'}`}>
+          <UiSoundToggle variant="header" />
+        </span>
 
         <button
           type="button"

@@ -37,6 +37,7 @@ import {
   PARTNER_SEARCH_INDEX,
   PARTNER_SEARCH_DESTINATION
 } from '../../utils/partnerSearchIndex';
+import { searchVocabItems } from '../../utils/globalSearchVocab';
 
 let cachedCombinedVocab: VocabCard[] | null = null;
 
@@ -184,7 +185,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     {
       id: 'cmd_community',
       title: 'Report, Friends & Sharing',
-      sub: 'Full mock PDF report, leaderboard, teacher/parent share link, accessibility',
+      sub: 'Full mock PDF report, teacher/parent share link, accessibility',
       icon: Layers,
       action: () => { onNavigate('/progress/community'); onClose(); },
       category: 'Progress',
@@ -387,15 +388,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     return queryTokens.every((token) => haystack.includes(token));
   });
 
-  // Search lexical database (loaded lazily on query)
-  const matchedVocab = q
-    ? vocabItems.filter(
-        (item) =>
-          item.item.toLowerCase().includes(q) ||
-          item.banglaMeaning.toLowerCase().includes(q) ||
-          item.definition.toLowerCase().includes(q)
-      ).slice(0, 8)
-    : [];
+  // Search lexical database (loaded lazily on query). Ranked English
+  // + Bangla matching: exact/prefix term and Bangla-meaning hits
+  // first, every query token must match, null-safe fields.
+  const matchedVocab = q ? searchVocabItems(vocabItems, query, 8) : [];
 
   const allItemsCount = filteredCommands.length + matchedVocab.length;
 
@@ -471,7 +467,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command, practice lab, or search vocabulary..."
+            placeholder="Search pages, tools, or vocabulary — English or বাংলা অর্থ…"
             className="w-full pl-11 pr-12 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400"
           />
           <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
@@ -650,7 +646,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 No matching tools or vocabulary found for "{query}".
               </div>
               <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
-                Try searching for "listening", "speaking", "tutor", "theme", or "collocations".
+                Try "listening", "speaking", "collocations", or a Bangla meaning like "কমানো".
               </p>
             </div>
           )}

@@ -25,6 +25,7 @@ export type VoiceFailureReason =
   | 'internal_quota_gate'
   | 'model_backoff'
   | 'auth_invalid'
+  | 'bad_request'
   | 'quota_exhausted'
   | 'model_unavailable'
   | 'timeout'

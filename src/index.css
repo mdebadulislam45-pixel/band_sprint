@@ -1414,6 +1414,10 @@ body.bandsprint-fullscreen-active {
   animation-delay: 90ms;
 }
 
+.bs-soundwave-bar-5 {
+  animation-delay: 220ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bs-soundwave-bar {
     animation: none !important;
@@ -1809,9 +1813,11 @@ button.bs-stat-tile:focus-visible,
   --bs-hairline: #D3DDDA;
   --bs-hairline-strong: #B9CBC6;
   --bs-panel-bg: #FFFFFF;
-  --bs-radius-panel: 1rem;      /* = --radius-2xl */
-  --bs-radius-control: 0.875rem; /* = --radius-xl */
-  --bs-radius-pill: 9999px;
+  /* Blueprint radius scale: 8 / 14 / 999 only in the craft layer. */
+  --bs-radius-sm: 8px;
+  --bs-radius-control: 8px;
+  --bs-radius-panel: 14px;
+  --bs-radius-pill: 999px;
   --bs-focus-ring: #0F4C45;
   --bs-sepia-bg: #F6EEDD;
   --bs-sepia-ink: #3E3428;
@@ -1972,3 +1978,36 @@ input[type="radio"]:focus-visible,
 .bandsprint-reduce-motion .bs-skeleton { animation: none !important; }
 .bandsprint-reduce-motion .bs-tab,
 .bandsprint-reduce-motion .bs-pressable { transition: none !important; }
+
+/* Radius utilities on the 8/14/999 scale (opt-in, craft layer only). */
+.bs-rounded-sm { border-radius: var(--bs-radius-sm); }
+.bs-rounded-control { border-radius: var(--bs-radius-control); }
+.bs-rounded-panel { border-radius: var(--bs-radius-panel); }
+.bs-rounded-pill { border-radius: var(--bs-radius-pill); }
+
+/* 44px minimum touch target (WCAG 2.5.8 / platform HIG). */
+.bs-touch {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Mobile bottom sheet for pickers: anchored above the safe area,
+   panel radius on top corners only. Desktop callers override with
+   sm: positioning utilities. Slide is transform-only and stilled
+   under reduced motion. */
+.bs-sheet {
+  border-radius: var(--bs-radius-panel) var(--bs-radius-panel) var(--bs-radius-panel) var(--bs-radius-panel);
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom, 0px));
+  animation: bs-sheet-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes bs-sheet-in {
+  from { transform: translateY(12px); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (min-width: 640px) {
+  .bs-sheet { animation: none; padding-bottom: 0.375rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bs-sheet { animation: none !important; }
+}
+.bandsprint-reduce-motion .bs-sheet { animation: none !important; }

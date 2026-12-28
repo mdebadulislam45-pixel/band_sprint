@@ -905,6 +905,16 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           <p className="text-xs text-[#566664] dark:text-slate-400">
             {smartBrief.recommendedTabReason}
           </p>
+          <p
+            data-testid="daily-targets-summary"
+            className="text-xs text-[#566664] dark:text-slate-400 tabular-nums"
+          >
+            Today’s targets ({quotaTier}): {pools.vocabulary.length} vocabulary ·{' '}
+            {pools.idioms.length} idioms · {pools.phrases.length} phrases ·{' '}
+            {pools.spelling.length} spelling
+            {quotaTier === 'standard' ? ' (30–50 range)' : ''} · {pools.grammar.length}{' '}
+            grammar — every item carries a Bangla meaning (বাংলা অর্থসহ).
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1167,8 +1177,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 <>
                   Today’s Mastery Exam:{' '}
                   <strong className="text-[#0F4C45] dark:text-[#6EE7B7]">
-                    {examSummary.totalCorrect}/{examSummary.totalQuestions} ({examSummary.scorePct}%) · Band{' '}
-                    {examSummary.estimatedBand.toFixed(1)}
+                    {examSummary.totalCorrect}/{examSummary.totalQuestions} ({examSummary.scorePct}%) ·
+                    rough Band-equivalent estimate {examSummary.estimatedBand.toFixed(1)} (sprint
+                    check, not an IELTS score)
                   </strong>
                   . Adapts with your SR review queue and rotated set.
                 </>

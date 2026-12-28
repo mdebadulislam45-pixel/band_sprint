@@ -115,7 +115,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
             onClose();
           }
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0E1F1E]/75 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#0E1F1E]/75 backdrop-blur-sm"
         role="dialog"
         aria-modal="true"
         aria-labelledby="accent-modal-title"
@@ -124,7 +124,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
           initial={{ opacity: 0, scale: 0.96, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96, y: 8 }}
-          className="relative w-full max-w-3xl bg-white dark:bg-[#0D1A19] border border-[#D3DDDA] dark:border-[#1F8A70]/35 rounded-2xl shadow-2xl overflow-hidden text-[#0E1F1E] dark:text-[#EEF3F1]"
+          className="relative w-full max-w-3xl max-h-[92dvh] overflow-y-auto bg-white dark:bg-[#0D1A19] border border-[#D3DDDA] dark:border-[#1F8A70]/35 rounded-t-[14px] sm:rounded-[14px] shadow-2xl text-[#0E1F1E] dark:text-[#EEF3F1] pb-[env(safe-area-inset-bottom)]"
         >
           {/* Top Header */}
           <div className="p-5 border-b border-[#D3DDDA] dark:border-[#1F8A70]/25 flex items-center justify-between gap-4">
@@ -147,7 +147,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                 onClose();
               }}
               aria-label="Close accent audition suite"
-              className="p-2 rounded-xl bg-[#EEF3F1] dark:bg-[#11201E] text-[#566664] hover:text-[#0E1F1E] dark:hover:text-white transition cursor-pointer"
+              className="bs-touch bs-rounded-control inline-flex items-center justify-center bg-[#EEF3F1] dark:bg-[#11201E] text-[#566664] hover:text-[#0E1F1E] dark:hover:text-white transition cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -163,7 +163,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                     key={accent}
                     type="button"
                     onClick={() => handleSaveAccent(accent)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                    className={`bs-touch px-3 py-1.5 bs-rounded-control text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-[#0F4C45] text-white'
                         : 'bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-slate-200 hover:border-[#0F4C45]'
@@ -188,7 +188,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleToggleGender(g)}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                    className={`bs-touch px-3 py-1 bs-rounded-control text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
                       active
                         ? 'bg-[#0F4C45] text-white'
                         : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -245,7 +245,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                       onClick={() => handleAuditionVoice(voice.speakerId, voice.accent, voice.sampleLine, voice.gender)}
                       aria-busy={isLoading}
                       aria-pressed={isLoading || isPlaying}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
+                      className={`bs-touch px-3 py-1.5 bs-rounded-control text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
                         isPlaying
                           ? 'bg-[#F4A62A] text-[#0E1F1E]'
                           : 'bg-[#0E1F1E] dark:bg-[#162E2A] hover:bg-[#0F4C45] text-white'
@@ -273,7 +273,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSelectStudioSpeaker(voice.speakerId)}
-                        className="px-3 py-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold transition cursor-pointer"
+                        className="bs-touch px-3 py-1.5 bs-rounded-control bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold transition cursor-pointer"
                       >
                         Set Active
                       </button>

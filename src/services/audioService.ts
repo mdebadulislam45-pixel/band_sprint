@@ -75,6 +75,11 @@ import {
   sampleAudioEnvelopeAtTime,
   type DecodedAudioRmsEnvelope,
 } from '../utils/barnabyAudioEvents';
+import { shouldDecodeEnvelope } from '../utils/waveformLevel';
+import {
+  listeningPreflightBoundMs,
+  withListeningPreflightBound
+} from '../utils/listeningPreflight';
 
 export interface SpeechDeliveryMetrics {
   wordCount: number;
@@ -1571,26 +1576,22 @@ class AudioService {
           'Practice audio uses computer voices, not real exam recordings.'
       });
       return (async () => {
-        try {
+        // Bounded wait over the WHOLE preflight (dynamic import +
+        // ensure): a wedged chunk load or ensure must never dead-end
+        // Play at 00:00. On timeout/failure playback is attempted
+        // anyway — the cookie may already work, and the element error
+        // path / caller's labelled fallback stay the honest arbiters.
+        const preflight = await withListeningPreflightBound(async () => {
           const auth = await import('./authService');
-          // Bounded wait: if the ensure wedges, attempt playback anyway
-          // (the cookie may already work; the element error path and the
-          // caller's fallback stay honest) instead of hanging at 00:00.
-          const ensured = await Promise.race([
-            auth.ensureServerSessionOnce(),
-            new Promise<null>((resolve) => {
-              const t = setTimeout(
-                () => resolve(null),
-                Math.min(this.loadTimeoutMs, 4000)
-              );
-              (t as any)?.unref?.();
-            })
-          ]);
-          if (ensured && !ensured.ok) {
-            console.warn('[audioService] Listening session ensure failed:', ensured.reason);
-          }
-        } catch (err) {
-          console.warn('[audioService] Listening session ensure error:', err);
+          return auth.ensureServerSessionOnce();
+        }, listeningPreflightBoundMs(this.loadTimeoutMs));
+        if (preflight.completed === false) {
+          console.warn(
+            '[audioService] Listening preflight',
+            preflight.timedOut ? 'timed out; playing anyway' : 'failed; playing anyway'
+          );
+        } else if (!preflight.value.ok) {
+          console.warn('[audioService] Listening session ensure failed:', preflight.value.reason);
         }
         // Stopped / superseded while ensuring: never resurrect playback.
         if (this.authorizedStartToken !== startToken) {
@@ -1655,6 +1656,7 @@ class AudioService {
     return new Promise<void>((resolve) => {
       let settled = false;
       let hasFiredStart = false;
+      let envelopeStarted = false;
       let loadTimer: ReturnType<typeof setTimeout> | null = null;
 
       const clearLoadTimer = () => {
@@ -1675,6 +1677,7 @@ class AudioService {
         if (settled) return;
         settled = true;
         clearLoadTimer();
+        if (envelopeStarted) this.stopBarnabyRmsMonitor();
         settlePromise();
       };
 
@@ -1688,6 +1691,7 @@ class AudioService {
           this.detachAudioHandlers(audio);
           this.stopTimeUpdater();
           this.stopRoomTone();
+          if (envelopeStarted) this.stopBarnabyRmsMonitor();
           this.releasePlaybackLease();
           this.updateState({
             isPlaying: false,
@@ -1712,6 +1716,7 @@ class AudioService {
           try { audio.pause(); } catch {}
           this.stopTimeUpdater();
           this.stopRoomTone();
+          if (envelopeStarted) this.stopBarnabyRmsMonitor();
           this.releasePlaybackLease();
           this.updateState({
             isPlaying: false,
@@ -1787,6 +1792,13 @@ class AudioService {
           const target = Math.min(dur, this.pendingSeekSec);
           this.pendingSeekSec = null;
           try { audio.currentTime = target; } catch {}
+        }
+        // Real-amplitude meter: decode an RMS envelope only for short
+        // files (attached clips). Long studio section MP3s are never
+        // re-downloaded/decoded for a cosmetic meter — bars rest.
+        if (!envelopeStarted && shouldDecodeEnvelope(dur)) {
+          envelopeStarted = true;
+          this.startBarnabyRmsAudioLoop(audio, url, myGen);
         }
         const userPaused = this.state.isPaused || this.pausedDuringLoad;
         this.updateState({
@@ -4014,7 +4026,10 @@ class AudioService {
       if (this.pendingAuthorizedPlay) {
         const pending = this.pendingAuthorizedPlay;
         this.pendingAuthorizedPlay = null;
-        void this.playAuthorizedAudioUrl(pending.url, pending.options);
+        // Lease and session preflight already completed for this
+        // request; re-entering playAuthorizedAudioUrl would re-run
+        // the preflight and self-preempt the lease. Start directly.
+        void this.startAuthorizedAudioUrl(pending.url, pending.options);
         return;
       }
       this.updateState({ isPlaying: true, isPaused: false, isLoading: true, error: null });

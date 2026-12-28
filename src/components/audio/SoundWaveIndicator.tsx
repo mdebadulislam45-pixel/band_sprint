@@ -39,7 +39,7 @@ export const SoundWaveIndicator: React.FC<SoundWaveIndicatorProps> = ({
         active ? 'opacity-100' : 'opacity-0 pointer-events-none'
       } ${className}`}
     >
-      {[0, 1, 2, 3].map((idx) => (
+      {[0, 1, 2, 3, 4].map((idx) => (
         <span
           key={idx}
           className={`${widthClass} h-full rounded-full ${colorClass} origin-bottom ${

@@ -30,7 +30,13 @@ import {
 } from '../utils/dailySprintProgressStore';
 import { computeSmartSprintBrief } from '../utils/smartSprintBrief';
 import { ScorePredictorCard } from './home/ScorePredictorCard';
-import { SkillReadinessBar, SprintBudgetSelector } from './home/DashboardBlueprintCards';
+import {
+  loadSprintBudget,
+  saveSprintBudget,
+  SkillReadinessBar,
+  SprintBudgetSelector
+} from './home/DashboardBlueprintCards';
+import type { SprintBudgetMinutes } from '../utils/dashboardBlueprint';
 
 interface HomeDashboardProps {
   user?: UserProfile | null;
@@ -53,6 +59,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   const [sprintProgress, setSprintProgress] = useState(() => loadDailySprintProgress());
   const [vaultVersion, setVaultVersion] = useState<number>(0);
   const [isVaultQuizOpen, setIsVaultQuizOpen] = useState(false);
+  // One shared 10/25/60 budget: Up Next hero and sprint plan agree.
+  const [sprintBudget, setSprintBudget] = useState<SprintBudgetMinutes>(loadSprintBudget);
+  const handleSprintBudgetChange = (next: SprintBudgetMinutes) => {
+    setSprintBudget(next);
+    saveSprintBudget(next);
+  };
 
   const smartBrief = useMemo(
     () => computeSmartSprintBrief(user, sprintProgress),
@@ -401,6 +413,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
           input={smartInput}
           onNavigate={onNavigate}
           onOpenBandModal={onOpenBandModal}
+          budget={sprintBudget}
+          onBudgetChange={handleSprintBudgetChange}
         />
       </FadeInSection>
 
@@ -412,6 +426,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         <SkillReadinessBar
           skillBands={derivedBands.skillBands}
           targetBand={targetBand}
+          targetIsDefault={derivedBands.targetIsDefault}
           onNavigate={onNavigate}
         />
       </FadeInSection>
@@ -519,6 +534,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             weakestLabel={weakestLabel}
             recommendedTabLabel={smartBrief.recommendedTab}
             hasBaseline={derivedBands.hasBaseline}
+            budget={sprintBudget}
+            onBudgetChange={handleSprintBudgetChange}
             onNavigate={onNavigate}
           />
 

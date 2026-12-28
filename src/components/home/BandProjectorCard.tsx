@@ -91,7 +91,7 @@ export const BandProjectorCard: React.FC<BandProjectorCardProps> = ({
           </div>
           <div>
             <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-              Target Band Projector
+              Target Band Requirements
             </h3>
             <span className="text-[10px] text-slate-400">
               Raw score requirements for Practice {examMode}

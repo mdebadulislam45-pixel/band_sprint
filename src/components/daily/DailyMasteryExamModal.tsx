@@ -66,11 +66,14 @@ export function loadTodayMasteryExamSummary(): DailyMasteryExamSummary | null {
         totalQuestions: cloudSummary.totalQuestions,
         scorePct: cloudSummary.scorePct,
         estimatedBand: cloudSummary.estimatedBand,
+        // The cloud summary stores only the total — the per-section
+        // split is unknown, so totals stay 0 ("not saved") instead of
+        // fabricating 0/4 sections at the overall percentage.
         sectionScores: {
-          vocabulary: { label: 'Vocabulary & Synonyms', correct: 0, total: 4, pct: cloudSummary.scorePct },
-          idioms_phrases: { label: 'Idioms & Collocations', correct: 0, total: 4, pct: cloudSummary.scorePct },
-          spelling: { label: 'IELTS Spelling Accuracy', correct: 0, total: 4, pct: cloudSummary.scorePct },
-          grammar: { label: 'IELTS Grammar Mastery', correct: 0, total: 4, pct: cloudSummary.scorePct }
+          vocabulary: { label: 'Vocabulary & Synonyms', correct: 0, total: 0, pct: 0 },
+          idioms_phrases: { label: 'Idioms & Collocations', correct: 0, total: 0, pct: 0 },
+          spelling: { label: 'IELTS Spelling Accuracy', correct: 0, total: 0, pct: 0 },
+          grammar: { label: 'IELTS Grammar Mastery', correct: 0, total: 0, pct: 0 }
         }
       };
     }
@@ -179,7 +182,11 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
       s.pct = s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0;
     });
 
-    const scorePct = Math.round((totalCorrect / questions.length) * 100);
+    const scorePct =
+      questions.length > 0 ? Math.round((totalCorrect / questions.length) * 100) : 0;
+    // Rough band-equivalent estimate from this short sprint check
+    // only — labelled as such everywhere it is shown. The scale runs
+    // to the bottom: a low score must not floor at Band 6.5.
     const estimatedBand =
       scorePct >= 92
         ? 8.5
@@ -189,7 +196,13 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
         ? 7.5
         : scorePct >= 55
         ? 7.0
-        : 6.5;
+        : scorePct >= 42
+        ? 6.5
+        : scorePct >= 30
+        ? 6.0
+        : scorePct >= 18
+        ? 5.5
+        : 5.0;
 
     return {
       completedAt: new Date().toISOString(),
@@ -255,7 +268,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
     onShowToast?.(
       missedIds.length > 0
         ? `Daily Mastery Exam: ${summary.totalCorrect}/${summary.totalQuestions} (${summary.scorePct}%). ${missedIds.length} missed items added to your Spaced-Repetition Queue!`
-        : `Daily Mastery Exam completed: ${summary.totalCorrect}/${summary.totalQuestions} (100%) · Band ${summary.estimatedBand.toFixed(1)} mastery!`
+        : `Daily Mastery Exam completed: ${summary.totalCorrect}/${summary.totalQuestions} (100%) · rough Band-equivalent estimate ${summary.estimatedBand.toFixed(1)} from this sprint check.`
     );
   };
 
@@ -466,8 +479,10 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                     Score: {summary.totalCorrect} / {summary.totalQuestions} ({summary.scorePct}%)
                   </h3>
                   <p className="text-xs text-[#EEF3F1]/85">
-                    Today’s Sprint Readiness Estimate:{' '}
-                    <strong className="text-[#FDE68A]">Band {summary.estimatedBand.toFixed(1)}</strong>
+                    Rough Band-equivalent estimate from this {summary.totalQuestions}-question
+                    sprint check:{' '}
+                    <strong className="text-[#FDE68A]">Band {summary.estimatedBand.toFixed(1)}</strong>{' '}
+                    — not an IELTS band score.
                   </p>
                 </div>
 
@@ -483,7 +498,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                     className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Retake Exam</span>
+                    <span>Retake Exam (same questions)</span>
                   </button>
                   <button
                     type="button"
@@ -508,8 +523,14 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                         {sec.label}
                       </div>
                       <div className="text-lg font-mono font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-                        {sec.correct}/{sec.total}{' '}
-                        <span className="text-xs font-normal">({sec.pct}%)</span>
+                        {sec.total > 0 ? (
+                          <>
+                            {sec.correct}/{sec.total}{' '}
+                            <span className="text-xs font-normal">({sec.pct}%)</span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-normal">Section split not saved</span>
+                        )}
                       </div>
                       <div className="text-[11px] text-[#566664] dark:text-slate-400">
                         {SECTION_META[secKey].banglaLabel}

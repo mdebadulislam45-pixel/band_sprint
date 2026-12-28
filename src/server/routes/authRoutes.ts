@@ -182,8 +182,11 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       const state = createOAuthState(redirectUri, returnOrigin);
       const url = getGoogleAuthUrl(redirectUri, state);
       // Bind state to this browser: callback must present the same cookie.
+      // Secure follows the same rule as the session cookie (always in
+      // production/HTTPS): a hard-coded Secure cookie is silently dropped
+      // over plain-http local dev, which broke the state check there.
       res.cookie(OAUTH_STATE_COOKIE, oauthStateCookieValue(state), {
-        httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth', maxAge: 10 * 60_000
+        httpOnly: true, secure: isSecureRequest(req), sameSite: 'lax', path: '/api/auth', maxAge: 10 * 60_000
       });
       res.json({ url, redirectUri });
     } catch (err: any) {
@@ -218,7 +221,10 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       }
 
       const cookieState = readCookie(req, OAUTH_STATE_COOKIE);
-      res.clearCookie(OAUTH_STATE_COOKIE, { path: '/api/auth' });
+      // Clear with the same attributes it was set with.
+      res.clearCookie(OAUTH_STATE_COOKIE, {
+        httpOnly: true, secure: isSecureRequest(req), sameSite: 'lax', path: '/api/auth'
+      });
       if (!stateStr || !stateRecord || !cookieState || cookieState !== oauthStateCookieValue(stateStr)) {
         return res.redirect(`${returnOrigin}/?authError=${encodeURIComponent('OAuth state missing, expired, or invalid. Please sign in again.')}`);
       }
