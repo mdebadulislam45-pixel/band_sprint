@@ -64,7 +64,7 @@ export const PageLoader: React.FC<{ label?: string }> = ({
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <div
               key={i}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11201E] p-4 space-y-3"
+              className="bs-card space-y-3"
             >
               <div className="h-10 w-10 rounded-xl bs-skeleton" />
               <div className="h-4 w-3/4 rounded-lg bs-skeleton" />

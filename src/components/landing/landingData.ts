@@ -1,4 +1,5 @@
 import { analyzeTextQualitySignals, assessTopicRelevance } from '../../utils/scoringIntegrity';
+import { VOCAB_CEFR_RANGE_LABEL } from '../../data/contentCounts';
 
 export type PreviewTabId = 'listening' | 'reading' | 'writing' | 'speaking';
 
@@ -178,7 +179,7 @@ export const COACHING_COMPARISON_ROWS = [
   {
     factor: 'Bilingual Trap Clarity',
     coaching: 'Fast English-only answer keys without explaining why distractors trick candidates.',
-    bandsprint: 'Built-in English + বাংলা distractor explanations for Reading, Listening, and B2–C2 vocabulary.'
+    bandsprint: `Built-in English + বাংলা distractor explanations for Reading, Listening, and ${VOCAB_CEFR_RANGE_LABEL} vocabulary.`
   }
 ];
 
@@ -201,7 +202,7 @@ export const FAQ_ITEMS = [
   {
     question: 'How do the bilingual English and বাংলা explanations work?',
     answer:
-      'Reading and Listening practice sets include distractor analysis in both English and বাংলা so candidates in Bangladesh can quickly identify why a trap answer (such as a time reversal, negation shift, or qualifier mismatch) is wrong, alongside B2–C2 vocabulary meanings.'
+      `Reading and Listening practice sets include distractor analysis in both English and বাংলা so candidates in Bangladesh can quickly identify why a trap answer (such as a time reversal, negation shift, or qualifier mismatch) is wrong, alongside ${VOCAB_CEFR_RANGE_LABEL} vocabulary meanings.`
   },
   {
     question: 'Is BandSprint affiliated with Cambridge, the British Council, or IDP?',

@@ -1605,6 +1605,11 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
     const quota = new LiveFrameQuota();
     let pendingFrames = 0;
     let sessionReady = false;
+    // Kickoff dedupe: the client's greeting watchdog retries the
+    // kickoff if no audio arrives in ~6s, but a slow first reply is
+    // still in flight — forwarding both made the partner greet/reply
+    // twice. Only the first kickoff frame reaches the model.
+    let kickoffForwarded = false;
     sessionPromise.then(() => { sessionReady = true; }).catch(() => {});
 
     clientWs.on('message', (raw) => {
@@ -1629,6 +1634,10 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
         }
       } else {
         return;
+      }
+      if (msg?.kickoff === true) {
+        if (kickoffForwarded) return;
+        kickoffForwarded = true;
       }
       if (!sessionReady && pendingFrames >= WS_MAX_PENDING_FRAMES) return;
       pendingFrames += 1;

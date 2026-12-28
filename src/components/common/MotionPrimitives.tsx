@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion, useSpring, useTransform } from 'framer-motion';
+import { motion, useReducedMotion, useSpring, useTransform } from 'framer-motion';
 
 /**
  * Editorial, restrained motion tokens for BandSprint.
@@ -36,10 +36,12 @@ export const FadeInSection: React.FC<FadeInSectionProps> = ({
   y = 14,
   immediate = false
 }) => {
+  const reduceMotion = useReducedMotion();
+  const offsetY = reduceMotion ? 0 : y;
   if (immediate) {
     return (
       <motion.div
-        initial={{ opacity: 0, y }}
+        initial={{ opacity: reduceMotion ? 1 : 0, y: offsetY }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.36, delay, ease: EASE_EDITORIAL }}
         className={className}
@@ -51,7 +53,7 @@ export const FadeInSection: React.FC<FadeInSectionProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y }}
+      initial={{ opacity: reduceMotion ? 1 : 0, y: offsetY }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.14 }}
       transition={{ duration: 0.42, delay, ease: EASE_EDITORIAL }}
@@ -150,6 +152,7 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   suffix = '',
   className = ''
 }) => {
+  const reduceMotion = useReducedMotion();
   const spring = useSpring(value, { stiffness: 180, damping: 24, mass: 0.8 });
   const rounded = useTransform(spring, (latest) => {
     if (!Number.isFinite(latest)) return value.toFixed(decimals);
@@ -160,15 +163,17 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   );
 
   useEffect(() => {
-    spring.set(value);
-  }, [spring, value]);
+    // Reduced motion: jump straight to the value, no counting sweep.
+    if (reduceMotion) spring.jump(value);
+    else spring.set(value);
+  }, [spring, value, reduceMotion]);
 
   useEffect(() => {
     return rounded.on('change', (latest) => setDisplay(latest));
   }, [rounded]);
 
   return (
-    <span className={`tabular-nums ${className}`}>
+    <span className={`tabular-nums bs-numeric ${className}`}>
       {prefix}
       {display}
       {suffix}

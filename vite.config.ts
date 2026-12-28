@@ -27,6 +27,10 @@ export default defineConfig({
       // SW activate and reload stale clients; main.tsx onNeedReload still
       // defers that reload while an exam route is open.
       registerType: 'autoUpdate',
+      // Single manifest source: this config generates
+      // dist/manifest.webmanifest AND injects its <link> into the
+      // built index.html. index.html must not hand-write a second
+      // manifest link (that shipped two links in dist).
       manifestFilename: 'manifest.webmanifest',
       includeAssets: [
         'favicon.svg',

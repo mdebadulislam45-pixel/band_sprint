@@ -27,6 +27,8 @@ import {
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { deriveActivitySummary, deriveDailyMinutes, deriveSkillBands } from '../../utils/studentNumbers';
 import { normalizeCompletedDiagnosticScores } from '../../utils/scorePredictor';
+import { buildMomentumDays, deriveWeeklyMomentum, SKILL_TREND_COLORS } from '../../utils/dashboardBlueprint';
+import { OfflinePacksCard } from './DashboardBlueprintCards';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress
@@ -106,6 +108,21 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
     studied: d.active,
     isToday: d.dateKey === localDateKey()
   }));
+
+  const weeklyMomentum = useMemo(
+    () =>
+      deriveWeeklyMomentum(
+        buildMomentumDays({
+          xpByDate: streakState.xpByDate,
+          minutesByDate: streakState.minutesByDate,
+          completedMissionsByDate: streakState.completedMissionsByDate,
+          activeDateKeys: activity.activeDateKeys,
+          todayKey: localDateKey(),
+          count: 14
+        })
+      ),
+    [streakState, activity.activeDateKeys]
+  );
 
   const normalizedDiagnostic = useMemo(
     () => normalizeCompletedDiagnosticScores(diagnostic),
@@ -361,10 +378,13 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
               <div className="space-y-1.5 w-full">
                 <div className="w-full h-1.5 rounded-full bg-[#D3DDDA]/70 dark:bg-[#11201E] overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      isPriority ? 'bg-[#F4A62A]' : 'bg-[#0F4C45] dark:bg-[#1F8A70]'
-                    }`}
-                    style={{ width: `${progressPct}%` }}
+                    data-testid={`skill-card-bar-${skill.id}`}
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${progressPct}%`,
+                      backgroundColor: SKILL_TREND_COLORS[skill.id],
+                      opacity: isPriority ? 1 : 0.85
+                    }}
                   />
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-[#566664] dark:text-slate-400">
@@ -424,6 +444,13 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
             </div>
           ))}
         </div>
+
+        <p
+          data-testid="weekly-momentum-headline"
+          className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed tabular-nums"
+        >
+          {weeklyMomentum.headline}
+        </p>
 
         {/* Today's Study Goal & Weekly XP Progress Bars */}
         <div className="pt-3 border-t border-[#EEF3F1] dark:border-[#1F8A70]/25 space-y-3">
@@ -492,6 +519,8 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </section>
+
+      <OfflinePacksCard todayVocab={wordOfTheDay} onShowToast={onShowToast} />
 
       {/* WORD OF THE DAY (With British Audio & বাংলা) */}
       <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">

@@ -140,6 +140,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // Immediate click feedback: set synchronously on Play so the button
   // reads Loading… from the click, before any service state arrives.
   const [isStartingAudio, setIsStartingAudio] = useState<boolean>(false);
+  // Studio audio still being prepared server-side (cache-miss
+  // generation): a notice, never an error or a fallback trigger.
+  const [isPreparingStudioAudio, setIsPreparingStudioAudio] = useState<boolean>(false);
   const playbackTokenRef = useRef<number>(0);
   const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // True only once dialogue audio is actually sounding (onStart),
@@ -255,6 +258,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     }
     setPlaybackError(null);
     setIsStartingAudio(false);
+    setIsPreparingStudioAudio(false);
     audioService.stop();
     setPlaybackKind(null);
     setHasStartedCurrentPart(false);
@@ -263,38 +267,46 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setActiveCaptionLine(null);
   }, []);
 
-  // Bounded start: within ~10s of the click the counter must be
-  // advancing, dialogue must be audible, or a persistent error with
-  // Retry must be visible. The old 35s watchdog also disarmed itself
-  // permanently if the user happened to be paused when it fired, and
-  // onLineStart (synthesis begin, not sound) disarmed it too — both
-  // left a dead Play at 00:00 with no error. Paused now re-arms.
-  const armStartWatchdog = useCallback((token: number) => {
+  // Start watchdog (reaudit 6.8): slow studio serving is not a
+  // failure. At ~10s with nothing audible we only show "Preparing
+  // studio audio…" — a cache-miss section is synthesized server-side
+  // before the first byte and the old 10s error falsely timed that
+  // out. Error+Retry only after the generation-covering bound, and
+  // fallback only on a true audioService error (labelled there).
+  // Paused re-arms instead of disarming.
+  const armStartWatchdog = useCallback((token: number, waitedMs = 0) => {
     if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+    const waitMs = waitedMs === 0 ? 10000 : 120000;
     startWatchdogRef.current = setTimeout(() => {
       if (playbackTokenRef.current !== token) return;
       const svc = audioService.getState();
       if (dialogueAudibleRef.current || svc.currentTime > 0.25) {
         setIsStartingAudio(false);
+        setIsPreparingStudioAudio(false);
         return;
       }
       if (svc.isPaused) {
-        armStartWatchdog(token);
+        armStartWatchdog(token, waitedMs);
+        return;
+      }
+      if (waitedMs === 0) {
+        setIsPreparingStudioAudio(true);
+        armStartWatchdog(token, waitMs);
         return;
       }
       setIsStartingAudio(false);
-      // Do not stop the stream: a slow dialogue fallback may still
-      // land, and progress clears this error. Retry restarts cleanly.
+      setIsPreparingStudioAudio(false);
       setPlaybackError(
-        'Audio did not start within 10 seconds. Check your connection and device volume, then press Retry.'
+        'Audio did not start. Check your connection and device volume, then press Retry.'
       );
-    }, 10000);
+    }, waitMs);
   }, []);
 
   const startPartAudioFromBeginning = useCallback((seekTargetSec?: number) => {
     const token = ++playbackTokenRef.current;
     setPlaybackError(null);
     setIsStartingAudio(true);
+    setIsPreparingStudioAudio(false);
     dialogueAudibleRef.current = false;
     armStartWatchdog(token);
     audioService.unlockAudio();
@@ -342,6 +354,13 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
     let fellBack = false;
     const playLiveDialogue = () => { if (fellBack) return; fellBack = true;
+    // True failure only (element/HTTP error or generation bound):
+    // fallback is announced and labelled, never a silent swap.
+    setIsPreparingStudioAudio(false);
+    setCurrentPlaybackPracticeVoiceLabel(
+      'Studio recording unavailable — fallback practice voices (not the studio recording).'
+    );
+    onShowToast('Studio recording unavailable — playing labelled fallback practice voices.');
     setPlaybackKind('dialogue');
     void audioService.playDialogueSequentially(lines, {
       examId: activeSet.id,
@@ -351,6 +370,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         if (playbackTokenRef.current !== token) return;
         dialogueAudibleRef.current = true;
         setIsStartingAudio(false);
+        setIsPreparingStudioAudio(false);
       },
       onLineStart: (idx, line) => {
         if (playbackTokenRef.current !== token) return;
@@ -472,6 +492,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   useEffect(() => {
     if (!isThisPartActiveStream || audioState.currentTime <= 0.25) return;
     setIsStartingAudio(false);
+    setIsPreparingStudioAudio(false);
     setPlaybackError((prev) =>
       prev && prev.startsWith('Audio did not start') ? null : prev
     );
@@ -870,10 +891,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               className="w-full h-2 bg-[#EEF3F1] dark:bg-[#0B1514] rounded-lg accent-[#0F4C45] cursor-pointer"
             />
             <div className="flex items-center justify-between text-[11px] font-mono text-[#566664] dark:text-slate-400 tabular-nums">
-              <span>{formatElapsedTime(currentTime)}</span>
+              <span className="inline-block min-w-[2.75rem]">{formatElapsedTime(currentTime)}</span>
               <span>
                 {playbackError
                   ? 'Audio failed to start'
+                  : isPreparingStudioAudio
+                  ? 'Preparing studio audio — first play can take a while…'
                   : isAudioBuffering
                   ? 'Loading audio…'
                   : isAudioActivelyPlaying
@@ -882,8 +905,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   ? 'Paused'
                   : 'Ready · Replay & Pause Enabled'}
               </span>
-              <span title="Part audio length including reading/check pauses — this is the audio, not the exam clock">
-                {isThisPartActiveStream && audioState.duration > 0 ? '' : '≈'}
+              <span className="inline-block min-w-[7.5rem] text-right" title="Part audio length including reading/check pauses — this is the audio, not the exam clock">
+                <span aria-hidden="true" className="inline-block w-3 text-center">
+                  {isThisPartActiveStream && audioState.duration > 0 ? '' : '≈'}
+                </span>
                 {formatElapsedTime(totalDuration)} part audio
               </span>
             </div>
@@ -1052,7 +1077,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                         : captionSpeakerDisplay(activeSection.dialogueLines[0])}
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-[#0E1F1E] dark:text-slate-100 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#0E1F1E] dark:text-slate-100 leading-relaxed min-h-[2.75rem]">
                 {playbackKind === 'official' && isThisPartActiveStream
                   ? 'Your attached recording is playing — script captions are unavailable for it.'
                   : displayCaptionLine?.text ||
@@ -1312,7 +1337,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                             type="button"
                             onClick={() =>
                               audioService.speakText(line.text, line.speakerId || 'speaker_04', {
-                                gender: line.gender
+                                gender: line.gender,
+                                // Section duration/clock stay put:
+                                // no scrubber jump to line length.
+                                preserveDisplayState: true
                               })
                             }
                             className="text-[11px] font-bold text-[#566664] hover:text-[#0F4C45] flex items-center gap-1 cursor-pointer"

@@ -38,6 +38,7 @@ import {
 } from '../utils/distractorRootCause';
 import { soundManager } from '../utils/audioEffects';
 import { deriveDueMistakes } from '../utils/studentNumbers';
+import { groupDueMistakesByTrap } from '../utils/dashboardBlueprint';
 import { stripMarkdownMarkers } from '../utils/plainText';
 import { speakBritish } from '../utils/britishVoice';
 import { ResponsiveModal } from './common/ResponsiveModal';
@@ -61,6 +62,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
   const [tabFilter, setTabFilter] = useState<VaultTabFilter>('unresolved');
   const [rootCauseFilter, setRootCauseFilter] = useState<'all' | DistractorRootCauseId>('all');
   const [langPreference, setLangPreference] = useState<Record<string, 'en' | 'bn'>>({});
+  const [vocabLang, setVocabLang] = useState<'en' | 'bn'>('en');
   const [activeDrillItem, setActiveDrillItem] = useState<MistakeItem | null>(null);
   const [drillInput, setDrillInput] = useState<string>('');
   const [drillFeedback, setDrillFeedback] = useState<'correct' | 'incorrect' | null>(null);
@@ -163,6 +165,11 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
     [mistakes]
   );
 
+  const dueTrapGroups = useMemo(
+    () => groupDueMistakesByTrap(mistakes || [], now),
+    [mistakes, now]
+  );
+
   // Filter items according to active tab + optional root-cause trap filter
   const filteredMistakes = (mistakes || []).filter((m) => {
     if (!m) return false;
@@ -194,6 +201,19 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
       ...prev,
       [id]: prev[id] === 'bn' ? 'en' : 'bn'
     }));
+  };
+
+  const toggleAllVocabLang = () => {
+    const next = vocabLang === 'bn' ? 'en' : 'bn';
+    setVocabLang(next);
+    setLangPreference((prev) => {
+      const merged = { ...prev };
+      for (const m of mistakes || []) {
+        if (m && m.module === 'vocab') merged[m.id] = next;
+      }
+      return merged;
+    });
+    soundManager.playBeep(560, 0.03);
   };
 
   const handleStartDrill = (item: MistakeItem) => {
@@ -538,6 +558,61 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
             Refresh
           </button>
         </div>
+      )}
+
+      {/* Due now, grouped by trap + global Bangla toggle for vocab rows */}
+      {(dueTrapGroups.length > 0 || vocabCount > 0) && (
+        <section
+          data-testid="vault-due-by-trap"
+          aria-label="Due now grouped by trap"
+          className="rounded-2xl bg-[#FEF6E8]/70 dark:bg-[#F4A62A]/10 border border-[#F4A62A]/50 p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#9B6314] dark:text-[#F4A62A]">
+                Due now · grouped by trap
+              </div>
+              <p className="text-xs text-[#566664] dark:text-slate-400">
+                Tap a trap to see only its due cards. Biggest group first — fix that pattern first.
+              </p>
+            </div>
+            {vocabCount > 0 && (
+              <button
+                type="button"
+                data-testid="vault-vocab-bangla-toggle"
+                aria-pressed={vocabLang === 'bn'}
+                onClick={toggleAllVocabLang}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{vocabLang === 'bn' ? 'Vocab rows: বাংলা (tap for English)' : 'Vocab rows: English (tap for বাংলা)'}</span>
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {dueTrapGroups.map((group) => (
+              <button
+                key={group.trapId}
+                type="button"
+                data-testid={`vault-due-trap-${group.trapId}`}
+                onClick={() => {
+                  soundManager.playBeep(540, 0.03);
+                  setTabFilter('sm2_due');
+                  setRootCauseFilter(group.trapId);
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-left cursor-pointer hover:border-[#F4A62A] transition"
+                title={group.fixRule}
+              >
+                <span className="block text-xs font-bold text-[#0E1F1E] dark:text-white">
+                  {group.shortLabel} · {group.count} due ({group.sharePct}%)
+                </span>
+                <span className="block text-[11px] text-[#566664] dark:text-slate-400 max-w-[260px]">
+                  {group.fixRule}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Root-Cause Distractor Diagnostic Breakdown */}

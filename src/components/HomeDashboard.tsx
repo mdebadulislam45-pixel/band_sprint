@@ -30,6 +30,7 @@ import {
 } from '../utils/dailySprintProgressStore';
 import { computeSmartSprintBrief } from '../utils/smartSprintBrief';
 import { ScorePredictorCard } from './home/ScorePredictorCard';
+import { SkillReadinessBar, SprintBudgetSelector } from './home/DashboardBlueprintCards';
 
 interface HomeDashboardProps {
   user?: UserProfile | null;
@@ -221,6 +222,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
 
   // Primary action decision: Diagnostic first (contextualized to survey goals), or Priority Weak Skill / Resume / Study Plan
   const primaryHeroAction = useMemo(() => {
+    // Reaudit 6.8: an unfinished attempt always wins Continue/Resume,
+    // even before a diagnostic baseline exists.
+    if (activeSession?.title && activeSession?.module) {
+      return {
+        label: `Continue ${activeSession.title}`,
+        hint: activeSession.subtitle || `Resume exactly where you left off · Target Band ${targetBand.toFixed(1)}.`,
+        path: activeSession.module,
+        isResume: true
+      };
+    }
     if (!diagnostic) {
       if (surveyWeakest) {
         const meta = WEAK_SKILL_META[surveyWeakest];
@@ -236,14 +247,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         hint: `Get your starting band across all 4 skills and lock in your Band ${targetBand.toFixed(1)} study plan.`,
         path: '/learn/diagnostic',
         isResume: false
-      };
-    }
-    if (activeSession?.title && activeSession?.module) {
-      return {
-        label: `Resume ${activeSession.title}`,
-        hint: activeSession.subtitle || `Focus area: ${weakestLabel || 'Daily Sprint'} · Target Band ${targetBand.toFixed(1)}.`,
-        path: activeSession.module,
-        isResume: true
       };
     }
     const diagBand = normalizedDiagnostic?.scores.overall ?? null;
@@ -405,6 +408,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         <ScorePredictorCard predictor={scorePredictor} onNavigate={onNavigate} />
       </FadeInSection>
 
+      <FadeInSection immediate delay={0.07} y={8}>
+        <SkillReadinessBar
+          skillBands={derivedBands.skillBands}
+          targetBand={targetBand}
+          onNavigate={onNavigate}
+        />
+      </FadeInSection>
+
       {/* =====================================================================
           2. MAIN 12-COLUMN WORKSPACE (Compact Daily Sprint Launcher + 4-Skill Matrix + Right Sidebar)
       ===================================================================== */}
@@ -500,6 +511,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
               </button>
             </div>
           </section>
+
+          <SprintBudgetSelector
+            dueVaultCount={smartInput.dueVaultCount}
+            dueDailyReviewCount={smartInput.dueDailyReviewCount}
+            weakestSkill={smartInput.weakestSkill}
+            weakestLabel={weakestLabel}
+            recommendedTabLabel={smartBrief.recommendedTab}
+            hasBaseline={derivedBands.hasBaseline}
+            onNavigate={onNavigate}
+          />
 
           <HomeExtendedBlocks
             section="skills"

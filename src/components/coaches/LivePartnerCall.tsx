@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff, Send, Sparkles, ChevronDown } from 'lucide-react';
 import { correctAnswer, type PartnerCorrection, type SpeakingPartner, type PartnerMode, type Difficulty } from '../../utils/speakingPartners';
-import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, ensureLiveCallSession, kickoffAction, voiceMismatchWarning, nextPartnerPhase, partnerPhaseLabel, LIVE_CALL_READY_TIMEOUT_MS, type CallStatus, type LiveTurn, type ExplainLang, type PartnerTurnPhase } from '../../utils/livePartnerCall';
+import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, ensureLiveCallSession, kickoffAction, mergeTurnIntoTimeline, voiceMismatchWarning, nextPartnerPhase, partnerPhaseLabel, LIVE_CALL_READY_TIMEOUT_MS, type CallStatus, type LiveTurn, type ExplainLang, type PartnerTurnPhase } from '../../utils/livePartnerCall';
 import { createGaplessPcmPlayer, startMicPcmCapture, type GaplessPcmPlayer, type MicPcmController } from '../../utils/livePcmAudio';
 import { ensureServerSessionOnce } from '../../services/authService';
 import { audioService } from '../../services/audioService';
@@ -34,13 +34,9 @@ export const LivePartnerCall: React.FC<{
   const appendTurn = (turns: LiveTurn[]) => {
     const last = turns[turns.length - 1];
     if (!last) return;
-    setTimeline((prev) => {
-      const tail = prev[prev.length - 1];
-      if (tail?.kind === 'turn' && tail.turn.id === last.id) {
-        return [...prev.slice(0, -1), { kind: 'turn', turn: { ...last } }];
-      }
-      return [...prev, { kind: 'turn', turn: { ...last } }];
-    });
+    // Update by id wherever the turn sits: a late delta after a
+    // correction card used to append a duplicate full-text bubble.
+    setTimeline((prev) => mergeTurnIntoTimeline(prev, last) as TimelineItem[]);
   };
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<PartnerTurnPhase>('partner-asking');
@@ -196,6 +192,7 @@ export const LivePartnerCall: React.FC<{
         } else if (msg.type === 'interrupted') {
           player.interrupt(); setPartnerSpeaking(false); // barge-in: stop partner audio now
         } else if (msg.type === 'turnComplete') {
+          transcriptRef.current.closeTurn();
           const userText = transcriptRef.current.takePendingUserText();
           if (userText) {
             // User answered (or drilled): partner fixes -> better answer -> drill.
@@ -279,7 +276,7 @@ export const LivePartnerCall: React.FC<{
           </p>
           {live && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-mono font-bold">{formatCallTimer(seconds)}</span>
+              <span className="text-xs font-mono font-bold tabular-nums bs-numeric inline-block min-w-[2.75rem]">{formatCallTimer(seconds)}</span>
               <span className="h-1.5 w-24 min-[420px]:w-32 max-w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                 <span className="block h-full bg-[#0F4C45] dark:bg-[#4DB6A4] transition-all duration-75" style={{ width: `${Math.round(micLevel * 100)}%` }} />
               </span>

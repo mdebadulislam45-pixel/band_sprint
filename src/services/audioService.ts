@@ -41,6 +41,7 @@ import {
   isBarnabyCompanionVoice
 } from '../config/voiceConfig';
 import { SpeechDeliveryProfileId } from '../config/speechDirection';
+import { authorizedWatchdogMs, stableDurationSec } from '../utils/audioStartPolicy';
 import {
   buildVoiceDisclosure,
   hasGenderWord,
@@ -799,6 +800,10 @@ export interface SpeakOptions {
   deliveryProfile?: SpeechDeliveryProfileId;
   /** Honest label for file playback (official/library recording). */
   voiceLabel?: string;
+  /** Play Line inside a section player: keep the section's
+   *  duration/currentTime on display during and after the line, so
+   *  the scrubber never jumps to the line's length and back. */
+  preserveDisplayState?: boolean;
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err: any) => void;
@@ -1719,7 +1724,11 @@ class AudioService {
         settlePromise();
       };
 
-      // Start/stall watchdog: metadata or a bare `play` event is NOT
+      // Start/stall watchdog (audioStartPolicy): studio-library URLs
+      // get a generation-covering start bound — a cache-miss serve
+      // synthesizes the whole section before the first byte, and the
+      // old ~10s bound falsely timed that out into fallback voices.
+      // Metadata or a bare `play` event is NOT
       // proof of playback — the element can sit at 00:00 buffering
       // forever after both. Only an advancing clock clears/re-arms
       // this; otherwise it fails loudly so callers can fall back /
@@ -1751,15 +1760,11 @@ class AudioService {
                 : 'Audio did not start in time. Please check your connection and retry.'
             )
           );
-        }, Math.min(
-          this.loadTimeoutMs,
-          // Never-started audio fails fast so the caller can fall
-          // back to live dialogue TTS within ~10s of the click
-          // (4s session preflight + 6s start bound); a mid-play
-          // stall keeps the longer bound so a brief network dip
-          // does not restart the part from the top.
-          lastProgressSec > 0.25 ? 15000 : 6000
-        ));
+        }, authorizedWatchdogMs({
+          url,
+          loadTimeoutMs: this.loadTimeoutMs,
+          hasProgressed: lastProgressSec > 0.25,
+        }));
       };
       armAuthorizedLoadTimer();
 
@@ -1788,7 +1793,7 @@ class AudioService {
           // Still loading until the clock actually advances.
           isLoading: !userPaused && (audio.currentTime || 0) <= 0,
           isPlaying: !audio.paused,
-          ...(dur > 0 ? { duration: dur } : {})
+          ...(dur > 0 ? { duration: stableDurationSec(this.state.duration, dur) } : {})
         });
       };
       audio.onloadedmetadata = applyFileMetadata;
@@ -1824,7 +1829,9 @@ class AudioService {
           isLoading: nowSec <= 0 && !audio.paused,
           isPlaying: !audio.paused,
           currentTime: nowSec,
-          ...(dur > 0 && dur !== this.state.duration ? { duration: dur } : {})
+          ...(dur > 0 && stableDurationSec(this.state.duration, dur) !== this.state.duration
+            ? { duration: stableDurationSec(this.state.duration, dur) }
+            : {})
         });
       };
 
@@ -2321,6 +2328,38 @@ class AudioService {
     speakerId?: string,
     options?: SpeakOptions
   ): Promise<void> {
+    // Play Line preservation: snapshot the section display before any
+    // state writes; restore on end/error so duration/currentTime
+    // never jump to the line and back (layout + scrubber shift).
+    const displaySnapshot = options?.preserveDisplayState
+      ? {
+          duration: this.state.duration,
+          currentTime: this.state.currentTime,
+          activeVoiceLabel: this.state.activeVoiceLabel,
+        }
+      : null;
+    const keepDisplay = Boolean(displaySnapshot && displaySnapshot.duration > 0);
+    if (displaySnapshot) {
+      const origOnEnd = options?.onEnd;
+      const origOnError = options?.onError;
+      const restoreDisplay = () => {
+        if (keepDisplay) {
+          this.updateState({
+            duration: displaySnapshot.duration,
+            currentTime: displaySnapshot.currentTime,
+            isPlaying: false,
+            isLoading: false,
+            isPaused: displaySnapshot.currentTime > 0,
+            activeVoiceLabel: displaySnapshot.activeVoiceLabel,
+          });
+        }
+      };
+      options = {
+        ...options,
+        onEnd: () => { restoreDisplay(); origOnEnd?.(); },
+        onError: (err: any) => { restoreDisplay(); origOnError?.(err); },
+      };
+    }
     const preferredGender = options?.gender || getPreferredVoiceGender();
     const preferredAccent = getPreferredAccent();
     const optionAccent =
@@ -2403,8 +2442,8 @@ class AudioService {
       currentSpeakerName: speakerMeta?.name,
       currentAccent: activeAccent,
       activeText: clean,
-      duration: estimatedDuration,
-      currentTime: 0,
+      duration: keepDisplay ? displaySnapshot!.duration : estimatedDuration,
+      currentTime: keepDisplay ? displaySnapshot!.currentTime : 0,
       error: null
     });
 
@@ -2506,7 +2545,7 @@ class AudioService {
             isPlaying: false,
             isPaused: false,
             isLoading: false,
-            currentTime: this.state.duration
+            currentTime: keepDisplay ? displaySnapshot!.currentTime : this.state.duration
           });
           options?.onEnd?.();
         }
@@ -2551,9 +2590,10 @@ class AudioService {
       const applyUtteranceMetadata = () => {
         if (this.playbackGeneration !== myGen || settled) return;
         clearLoadTimer();
-        const realDur =
-          audio.duration && isFinite(audio.duration) && audio.duration > 0
-            ? audio.duration
+        const realDur = keepDisplay
+          ? displaySnapshot!.duration
+          : audio.duration && isFinite(audio.duration) && audio.duration > 0
+            ? stableDurationSec(this.state.duration, audio.duration)
             : estimatedDuration;
         this.updateState({
           isLoading: false,
@@ -2599,7 +2639,7 @@ class AudioService {
         this.updateState({
           isLoading: false,
           isPlaying: !audio.paused,
-          currentTime: audio.currentTime || 0
+          currentTime: keepDisplay ? displaySnapshot!.currentTime : audio.currentTime || 0
         });
       };
 

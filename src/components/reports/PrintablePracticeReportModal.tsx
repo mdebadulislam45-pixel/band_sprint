@@ -32,6 +32,12 @@ import {
 import { getCurrentUser, describeExamHistoryDisplay } from '../../utils/userStorage';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
 import { exportScorecardPdf } from '../../utils/pdfExport';
+import {
+  buildMomentumDays,
+  buildWeeklyReport,
+  deriveWeeklyMomentum
+} from '../../utils/dashboardBlueprint';
+import { getStreakState, localDateKey } from '../../services/streakService';
 
 export interface LatestMockSummaryOverride {
   testTitle: string;
@@ -180,6 +186,31 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
   priorities.push(
     `Complete 1 timed full or single-skill CD-IELTS mock simulation this week and review the Side-by-Side Band 8.5+ Writing Diff.`
   );
+
+  const streakState = getStreakState();
+  const weeklyReport = buildWeeklyReport({
+    momentum: deriveWeeklyMomentum(
+      buildMomentumDays({
+        xpByDate: streakState.xpByDate,
+        minutesByDate: streakState.minutesByDate,
+        completedMissionsByDate: streakState.completedMissionsByDate,
+        todayKey: localDateKey(),
+        count: 14
+      })
+    ),
+    streakDays: streakState.currentStreak,
+    skillBands: {
+      listening: listeningBand,
+      reading: readingBand,
+      writing: writingBand,
+      speaking: speakingBand
+    },
+    targetBand,
+    vaultDueCount: vaultStats.dueCount,
+    vaultMasteredCount: vaultStats.masteredCount,
+    spellingMasteredCount: spelling.masteredWords.length,
+    spellingTotal: TOTAL_SPELLING_WORDS
+  });
 
   const generatedDate = new Date().toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -472,6 +503,30 @@ export const PrintablePracticeReportModal: React.FC<PrintablePracticeReportModal
                   : 'Keep logging mistakes to unlock pattern analysis'}
               </div>
             </div>
+          </div>
+
+          {/* Printable Weekly Report */}
+          <div className="space-y-2.5" data-testid="printable-weekly-report">
+            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[#0F4C45]">
+              Weekly Report (last 7 days)
+            </h2>
+            <p className="text-xs text-[#384543] leading-relaxed">{weeklyReport.headline}</p>
+            <div className="overflow-x-auto rounded-xl border border-[#D3DDDA]">
+              <table className="w-full text-left border-collapse text-xs">
+                <tbody className="divide-y divide-[#D3DDDA]/60">
+                  {weeklyReport.rows.map((row) => (
+                    <tr key={row.label} className="bg-white">
+                      <td className="py-2 px-3 font-semibold text-[#0E1F1E] whitespace-nowrap">{row.label}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-[#0F4C45] tabular-nums whitespace-nowrap">{row.value}</td>
+                      <td className="py-2 px-3 text-[#566664]">{row.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-[#0E1F1E]">
+              <strong>Next focus:</strong> {weeklyReport.nextFocus}
+            </p>
           </div>
 
           {/* Recent Mock & Practice Attempts Table */}

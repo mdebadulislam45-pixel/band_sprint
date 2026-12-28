@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { plannerStateFromSearch, plannerStateToSearch } from './plannerState';
 
 export type MainDestination = 'home' | 'practice' | 'learn' | 'progress' | 'profile';
 
@@ -212,10 +213,16 @@ export function isKnownRoute(raw: string): boolean {
 }
 
 /** Document title for a path: page title first, brand last; real 404s say so. */
-export function routeDocumentTitle(raw: string): string {
+export function routeDocumentTitle(raw: string, search?: string | null): string {
   const path = normalizeRoutePath(raw);
-  if (path === '/login' || path === '/signin') return 'Sign in · BandSprint';
-  if (path === '/signup' || path === '/register') return 'Create your free account · BandSprint';
+  if (path === '/login' || path === '/signin' || path === '/signup' || path === '/register') {
+    // After mount the tab names where sign-in will restore the student
+    // to, not just "Sign in" — the ?next= destination is validated, so
+    // a tampered value can never put arbitrary text in the title.
+    const next = nextDestinationFromSearch(search ?? (raw.includes('?') ? raw.slice(raw.indexOf('?')) : null));
+    const verb = path === '/signup' || path === '/register' ? 'Create your free account' : 'Sign in';
+    return next ? `${verb} to continue to ${destinationTitle(next)} · BandSprint` : `${verb} · BandSprint`;
+  }
   const info = ROUTE_MAP[path];
   if (!info) return 'Page not found (404) · BandSprint';
   return info.path === '/' || info.path === '/home'
@@ -331,6 +338,58 @@ export function postAuthDestination(raw: string | null | undefined): string {
 }
 
 /**
+ * RequireAuth routing (Week 1 trust): signed-out students who open a
+ * protected route are redirected to /login?next=<destination> with a
+ * notice naming that destination, instead of seeing the landing page
+ * silently rendered at the protected URL. Public routes (landing,
+ * legal, support) and auth routes never redirect; unknown routes keep
+ * their honest 404. The destination is always postAuthDestination
+ * output, so ?next= can never become an open redirect.
+ */
+export const AUTH_ROUTE_PATHS = ['/login', '/signin', '/signup', '/register'] as const;
+export const PUBLIC_ROUTE_PATHS = ['/', '/privacy', '/terms', '/support'] as const;
+
+export function isPublicRoute(raw: string): boolean {
+  const path = normalizeRoutePath(raw);
+  return (PUBLIC_ROUTE_PATHS as readonly string[]).includes(path) ||
+    (AUTH_ROUTE_PATHS as readonly string[]).includes(path);
+}
+
+export function isProtectedRoute(raw: string): boolean {
+  const path = normalizeRoutePath(raw);
+  return Boolean(ROUTE_MAP[path]) && !isPublicRoute(path);
+}
+
+/** Human title of a validated destination, for the sign-in notice. */
+export function destinationTitle(raw: string | null | undefined): string {
+  const destination = postAuthDestination(raw);
+  const info = ROUTE_MAP[normalizeRoutePath(destination)];
+  return info ? info.title : 'Home';
+}
+
+/** /login URL carrying the validated restore destination, if any. */
+export function loginRedirectPath(rawDestination: string | null | undefined): string {
+  const destination = postAuthDestination(rawDestination);
+  return destination === '/'
+    ? '/login'
+    : `/login?next=${encodeURIComponent(destination)}`;
+}
+
+/** Validated ?next= destination from a search string, or null. */
+export function nextDestinationFromSearch(search: string | null | undefined): string | null {
+  if (!search) return null;
+  try {
+    const query = search.includes('?') ? search.split('?').slice(1).join('?') : search;
+    const next = new URLSearchParams(query).get('next');
+    if (!next) return null;
+    const destination = postAuthDestination(next);
+    return destination === '/' ? null : destination;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Pending post-auth route persistence. Google OAuth (full-page redirect)
  * leaves the app entirely, so the in-memory pending route would be lost
  * and the student would land on Home instead of their deep link. The
@@ -436,6 +495,15 @@ export function resolvePath(target: string): string {
   const trimmed = target.trim();
   if (trimmed.startsWith('/')) {
     const normalized = normalizeRoutePath(trimmed);
+    if ((AUTH_ROUTE_PATHS as readonly string[]).includes(normalized)) {
+      const next = nextDestinationFromSearch(trimmed);
+      return next ? `${normalized}?next=${encodeURIComponent(next)}` : normalized;
+    }
+    if (normalized === '/') {
+      // Edit-plan return: the exact planner choices ride the query.
+      const planner = plannerStateFromSearch(trimmed);
+      if (planner) return `/${plannerStateToSearch(planner)}`;
+    }
     if (ROUTE_MAP[normalized]) return withSetParam(normalized, trimmed);
     const strippedKey = normalized.slice(1);
     if (LEGACY_PAGE_KEY_MAP[strippedKey]) {

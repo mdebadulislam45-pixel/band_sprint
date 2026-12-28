@@ -144,16 +144,18 @@ test('practice+exam: immediate loading, bounded watchdog, error+Retry surfaces',
   const practice = read('../../components/listening/ListeningPracticeMode.tsx');
   assert.match(practice, /isStartingAudio/);
   assert.match(practice, /armStartWatchdog/);
-  assert.match(practice, /Audio did not start within 10 seconds/);
+  assert.match(practice, /Preparing studio audio/);
+  assert.doesNotMatch(practice, /Audio did not start within 10 seconds/);
   assert.match(practice, /practice-audio-retry-btn/);
   // Watchdog re-arms while paused instead of disarming forever.
-  assert.match(practice, /if \(svc\.isPaused\) \{\s*armStartWatchdog\(token\)/);
+  assert.match(practice, /if \(svc\.isPaused\) \{\s*armStartWatchdog\(token, waitedMs\)/);
 
   const exam = read('../../components/listening/ListeningExamMockMode.tsx');
   assert.match(exam, /Loading Part \$\{activePart\} Audio/);
   assert.match(exam, /mock-audio-status/);
   assert.match(exam, /Audio did not start\. Check your connection and headset volume, then press Retry Stream\./);
-  assert.match(exam, /12000/);
+  assert.match(exam, /Preparing Part/);
+  assert.doesNotMatch(exam, /\}, 12000\);/);
 });
 
 // ---- Captions: actual speaker during dialogue ----

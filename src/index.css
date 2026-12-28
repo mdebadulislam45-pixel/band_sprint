@@ -1796,3 +1796,179 @@ button.bs-stat-tile:focus-visible,
     transition: none !important;
   }
 }
+
+/* =====================================================================
+   Blueprint UX craft layer.
+   Hairline + radius tokens, shared tab pill, matched-skeleton panel,
+   reading comfort (65-72ch / sepia), tabular numerals for timers and
+   scores, and an AA focus ring that also covers range/checkbox/radio
+   and tabindex hosts the earlier button/link rule missed.
+   Additive only: no existing selector is redefined.
+   ===================================================================== */
+:root {
+  --bs-hairline: #D3DDDA;
+  --bs-hairline-strong: #B9CBC6;
+  --bs-panel-bg: #FFFFFF;
+  --bs-radius-panel: 1rem;      /* = --radius-2xl */
+  --bs-radius-control: 0.875rem; /* = --radius-xl */
+  --bs-radius-pill: 9999px;
+  --bs-focus-ring: #0F4C45;
+  --bs-sepia-bg: #F6EEDD;
+  --bs-sepia-ink: #3E3428;
+  --bs-reading-measure: 68ch;
+}
+.dark {
+  --bs-hairline: rgba(31, 138, 112, 0.35);
+  --bs-hairline-strong: rgba(31, 138, 112, 0.55);
+  --bs-panel-bg: #11201E;
+  --bs-focus-ring: #7CD4C4;
+  --bs-sepia-bg: #2A2118;
+  --bs-sepia-ink: #EADFC8;
+}
+
+/* One hairline panel language (player, question card, skeletons). */
+.bs-panel {
+  background-color: var(--bs-panel-bg);
+  border: 1px solid var(--bs-hairline);
+  border-radius: var(--bs-radius-panel);
+  box-shadow: 0 1px 3px rgba(15, 76, 69, 0.04);
+  min-width: 0;
+}
+.bs-hairline { border-color: var(--bs-hairline); }
+.bs-hairline-t { border-top: 1px solid var(--bs-hairline); }
+.bs-hairline-b { border-bottom: 1px solid var(--bs-hairline); }
+
+/* Tabular numerals: timers/scores must never jitter as digits change.
+   Opt-in class + semantic hosts (time, timer/score data hooks). */
+.bs-numeric,
+time,
+[data-timer],
+[data-score] {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* Shared tab pill (SharedTabPill.tsx): the indicator is one sliding
+   element; tabs themselves stay transparent so the slide reads. */
+.bs-tablist {
+  background-color: #EEF3F1;
+  border: 1px solid var(--bs-hairline);
+  border-radius: var(--bs-radius-pill);
+}
+.dark .bs-tablist { background-color: #0B1514; }
+.bs-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: var(--bs-radius-pill);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #384543;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: color 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.dark .bs-tab { color: #B0C4BF; }
+.bs-tab[data-active] { color: #FFFFFF; }
+.bs-tab:disabled { opacity: 0.5; cursor: not-allowed; }
+.bs-tab-indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--bs-radius-pill);
+  background-color: #0F4C45;
+  box-shadow: 0 2px 8px -2px rgba(15, 76, 69, 0.45);
+}
+@media (hover: hover) {
+  .bs-tab:not([data-active]):not(:disabled):hover { color: #0F4C45; }
+  .dark .bs-tab:not([data-active]):not(:disabled):hover { color: #EEF3F1; }
+}
+
+/* Reading comfort: measure inside the 65-72ch band, relaxed leading,
+   pretty wrapping; sepia is a tone swap, never a layout change. */
+.bs-reading {
+  max-width: var(--bs-reading-measure);
+  line-height: 1.75;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+.bs-reading p + p { margin-top: 0.9em; }
+.bs-reading--sepia {
+  background-color: var(--bs-sepia-bg);
+  color: var(--bs-sepia-ink);
+  border: 1px solid var(--bs-hairline);
+  border-radius: var(--bs-radius-panel);
+  padding: 1rem 1.25rem;
+}
+
+/* Keyboard hint chips (player Space/arrows, MCQ 1-4). */
+.bs-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.375rem;
+  padding: 0.0625rem 0.3125rem;
+  border: 1px solid var(--bs-hairline-strong);
+  border-bottom-width: 2px;
+  border-radius: 0.375rem;
+  background-color: var(--bs-panel-bg);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #384543;
+}
+.dark .bs-kbd { color: #B0C4BF; }
+
+/* AA focus: extend the existing button/link ring to the hosts it
+   missed. 2px solid pine (#0F4C45, >9:1 on white) / mint on dark
+   (#7CD4C4, >8:1 on #11201E) clears WCAG 2.2 AA non-text contrast
+   (3:1) with margin; offset keeps it off the control edge. */
+[tabindex]:focus-visible,
+input[type="range"]:focus-visible,
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible,
+[role="radio"]:focus-visible,
+[role="switch"]:focus-visible,
+[role="option"]:focus-visible {
+  outline: 2px solid var(--bs-focus-ring);
+  outline-offset: 2px;
+}
+/* Windows High Contrast / forced colours: keep a visible ring. */
+@media (forced-colors: active) {
+  button:focus-visible,
+  a:focus-visible,
+  [tabindex]:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .bs-tab-indicator { background-color: Highlight; }
+  .bs-skeleton { background-image: none; }
+}
+
+/* Press feedback only where hover exists (touch keeps native feel);
+   transform-only, stilled by reduced motion below. */
+@media (hover: hover) {
+  .bs-pressable { transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1); }
+  .bs-pressable:active { transform: scale(0.97); }
+}
+
+/* Reduced motion for this layer (OS setting + in-app toggle class).
+   The global rule above already collapses durations; these also stop
+   the skeleton shimmer loop and any hover lift outright. */
+@media (prefers-reduced-motion: reduce) {
+  .bs-tab, .bs-pressable { transition: none !important; }
+  .bs-pressable:active { transform: none !important; }
+  .bs-skeleton { animation: none !important; }
+}
+.bandsprint-reduce-motion .bs-skeleton { animation: none !important; }
+.bandsprint-reduce-motion .bs-tab,
+.bandsprint-reduce-motion .bs-pressable { transition: none !important; }

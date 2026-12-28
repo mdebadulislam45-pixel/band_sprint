@@ -15,14 +15,23 @@ export class LiveTranscript {
   turns: LiveTurn[] = [];
   private nextId = 1;
   private pendingUser = '';
-  /** Append a streaming delta; merges into the open turn of same role. */
+  private openRole: 'you' | 'partner' | null = null;
+  /** Append a streaming delta; merges into the open turn of same role.
+   *  After closeTurn() the next delta starts a NEW turn even for the
+   *  same role — merging across a completed turn made a second reply
+   *  read as a duplicate of the first ("Lovely…" greeting + reply). */
   append(role: 'you' | 'partner', delta: string): LiveTurn[] {
     if (!delta) return this.turns;
     const last = this.turns[this.turns.length - 1];
-    if (last && last.role === role) last.text += delta;
+    if (last && last.role === role && this.openRole === role) last.text += delta;
     else this.turns.push({ id: this.nextId++, role, text: delta });
+    this.openRole = role;
     if (role === 'you') this.pendingUser += delta;
     return [...this.turns];
+  }
+  /** Mark the current turn complete; next delta opens a fresh turn. */
+  closeTurn(): void {
+    this.openRole = null;
   }
   /** User text awaiting correction; cleared once taken. */
   takePendingUserText(): string {
@@ -31,6 +40,23 @@ export class LiveTranscript {
     return t;
   }
   get hasPendingUser(): boolean { return this.pendingUser.trim().length > 0; }
+}
+
+/** Merge a transcript turn into the interleaved timeline by id:
+ *  a late delta for an existing turn updates it in place wherever it
+ *  sits (e.g. before a correction card) instead of appending a
+ *  duplicate bubble with the full text again. */
+export function mergeTurnIntoTimeline<T extends { kind: string }>(
+  timeline: T[],
+  turn: LiveTurn
+): Array<T | { kind: 'turn'; turn: LiveTurn }> {
+  const idx = timeline.findIndex(
+    (item) => item.kind === 'turn' && (item as { turn?: LiveTurn }).turn?.id === turn.id
+  );
+  if (idx === -1) return [...timeline, { kind: 'turn', turn: { ...turn } }];
+  const next = [...timeline] as Array<T | { kind: 'turn'; turn: LiveTurn }>;
+  next[idx] = { kind: 'turn', turn: { ...turn } };
+  return next;
 }
 
 export type CallStatus = 'idle' | 'connecting' | 'greeting' | 'live' | 'ended' | 'fallback';

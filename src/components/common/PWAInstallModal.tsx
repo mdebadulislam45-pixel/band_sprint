@@ -88,7 +88,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                 Install BandSprint
               </h3>
               <p className="text-xs text-[#566664] dark:text-slate-400">
-                Desktop &amp; Mobile Offline Study Pack
+                Home-screen / desktop app · already-opened pages can work offline
               </p>
             </div>
           </div>
@@ -110,16 +110,16 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
         <div className="space-y-2.5 p-4 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs">
           <div className="flex items-center gap-2 font-bold text-[#0F4C45] dark:text-[#4DB6A4]">
             <Sparkles className="w-4 h-4 text-[#F4A62A] shrink-0" aria-hidden="true" />
-            <span>Included in Your Offline Study Pack</span>
+            <span>What installing does — and does not — do</span>
           </div>
           <ul className="space-y-2 text-[#384543] dark:text-slate-300">
             <li className="flex items-start gap-2">
               <WifiOff className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" aria-hidden="true" />
-              <span><strong>Offline Drills Ready:</strong> Spelling drills, Mistake Vault, and Vocabulary you have already loaded keep working even when your connection drops.</span>
+              <span><strong>Offline, honestly:</strong> pages and audio you have already opened can keep working when your connection drops. AI feedback and new audio still need a connection and sign-in.</span>
             </li>
             <li className="flex items-start gap-2">
               <Smartphone className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" aria-hidden="true" />
-              <span><strong>Distraction-Free Exam Mode:</strong> Launches in standalone full-screen without browser address bars.</span>
+              <span><strong>App window:</strong> launches from your home screen or desktop in its own window, without browser tabs or address bar.</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#1F8A70] shrink-0 mt-0.5" aria-hidden="true" />
@@ -154,7 +154,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                 <>
                   <div className="flex items-start gap-2">
                     <Share className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>1. Tap the <strong>Share</strong> icon in your browser toolbar (Safari: bottom bar; iPad: top bar). Apple does not allow websites to install directly.</span>
+                    <span>1. Tap the <strong>Share</strong> icon in your browser toolbar (Safari on iPhone: bottom bar; iPad: top bar). Apple does not allow websites to install directly, so this manual step is the only route on iPhone/iPad.</span>
                   </div>
                   <div className="flex items-start gap-2">
                     <Smartphone className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" aria-hidden="true" />
@@ -169,7 +169,11 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                   </div>
                   <div className="flex items-start gap-2">
                     <Share className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" aria-hidden="true" />
-                    <span><strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> icon, then choose <strong>“Add to Home Screen”</strong>.</span>
+                    <span><strong>iPhone / iPad:</strong> Tap the <strong>Share</strong> icon, then choose <strong>“Add to Home Screen”</strong>, then <strong>Add</strong>.</span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <Download className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A] shrink-0 mt-0.5" aria-hidden="true" />
+                    <span><strong>Safari on Mac:</strong> use <strong>File → “Add to Dock”</strong> (macOS Sonoma or later). <strong>Firefox:</strong> desktop Firefox cannot install web apps — bookmark BandSprint, or open it in Chrome/Edge to install.</span>
                   </div>
                 </>
               )}

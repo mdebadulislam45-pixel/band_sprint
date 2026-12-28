@@ -46,8 +46,10 @@
     <!-- Search Engine Verification Meta Tags (Google Search Console) -->
     <meta name="google-site-verification" content="xloq0LHLJM5v52xUCqVTjcyGHRxtmytyXsh4FIIW4GU" />
 
-    <!-- Web App Manifest & Mobile PWA -->
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Web App Manifest & Mobile PWA: vite-plugin-pwa injects the
+         single manifest link at build time (vite.config.ts).
+         Do not add one here — the hand-written link plus the injected
+         link shipped two manifest links in dist/index.html. -->
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

@@ -10,6 +10,10 @@ export interface AudioPlaybackWaveformProps {
   label?: string;
   showLabel?: boolean;
   className?: string;
+  /** Real measured level 0..1 (e.g. from an analyser). When provided,
+   *  a true level meter renders; when absent no level is claimed —
+   *  the bars are a playback-activity indicator, not a measurement. */
+  level?: number;
 }
 
 /**
@@ -25,7 +29,8 @@ export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = ({
   color = '#2563EB',
   label,
   showLabel = false,
-  className = ''
+  className = '',
+  level
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -48,6 +53,11 @@ export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = ({
 
     let isRunning = true;
     const count = variant === 'compact' ? 8 : barCount;
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ||
+        document.documentElement.classList.contains('bandsprint-reduce-motion') ||
+        document.body.classList.contains('bandsprint-reduce-motion'));
 
     // Render loop
     const render = () => {
@@ -89,7 +99,7 @@ export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = ({
       }
 
       // Smooth interpolation (lerp) for organic vocal fluid movement
-      const lerpSpeed = isPlaying ? 0.22 : 0.12;
+      const lerpSpeed = reduceMotion ? 1 : isPlaying ? 0.22 : 0.12;
       for (let i = 0; i < count; i++) {
         const cur = barHeightsRef.current[i] || 3;
         const target = targetHeightsRef.current[i] || 3;
@@ -149,13 +159,23 @@ export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = ({
         }
       }
 
-      animFrameRef.current = requestAnimationFrame(render);
+      // Reduced motion: one static frame, no loop. Hidden tab: pause
+      // the loop (visibilitychange below restarts it) — no CPU burn
+      // animating bars nobody can see.
+      if (!reduceMotion && !document.hidden) {
+        animFrameRef.current = requestAnimationFrame(render);
+      }
     };
 
+    const onVisibility = () => {
+      if (!document.hidden && isRunning && !reduceMotion) render();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     render();
 
     return () => {
       isRunning = false;
+      document.removeEventListener('visibilitychange', onVisibility);
       if (animFrameRef.current) {
         cancelAnimationFrame(animFrameRef.current);
       }
@@ -169,6 +189,7 @@ export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = ({
         style={{ height }}
       >
         <canvas
+          aria-hidden="true"
           ref={canvasRef}
           width={variant === 'compact' ? 56 : variant === 'bars' ? 120 : 160}
           height={height - 4}
@@ -180,6 +201,22 @@ export const AudioPlaybackWaveform: React.FC<AudioPlaybackWaveformProps> = ({
           <div className="absolute inset-0 pointer-events-none bg-blue-500/10 dark:bg-cyan-500/10 blur-sm rounded-lg" />
         )}
       </div>
+
+      {typeof level === 'number' && Number.isFinite(level) && (
+        <span
+          role="meter"
+          aria-label="Audio level"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(Math.max(0, Math.min(1, level)) * 100)}
+          className="relative block w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"
+        >
+          <span
+            className="absolute inset-y-0 left-0 rounded-full bg-[#0F4C45] dark:bg-[#7CD4C4] transition-[width] duration-75 motion-reduce:transition-none"
+            style={{ width: `${Math.max(0, Math.min(1, level)) * 100}%` }}
+          />
+        </span>
+      )}
 
       {showLabel && (
         <div className="flex items-center gap-1.5 text-xs font-mono font-bold tracking-tight">

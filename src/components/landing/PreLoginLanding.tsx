@@ -25,7 +25,23 @@ import { LandingHeader } from './LandingHeader';
 import { LandingInteractiveSandbox } from './LandingInteractiveSandbox';
 import { LandingFooter } from './LandingFooter';
 import { PWAInstallButton } from '../common/PWAInstallButton';
-import { FULL_MOCK_SET_COUNT, MODEL_ANSWER_COUNT, MODEL_ANSWER_FULL_LENGTH_COUNT } from '../../data/contentCounts';
+import {
+  FULL_MOCK_SET_COUNT,
+  MODEL_ANSWER_COUNT,
+  MODEL_ANSWER_FULL_LENGTH_COUNT,
+  ACADEMIC_COLLOCATION_COUNT,
+  GRAMMAR_RULE_COUNT,
+  IDIOM_LAB_COUNT,
+  VOCAB_CEFR_RANGE_LABEL,
+  IDIOM_CEFR_RANGE_LABEL
+} from '../../data/contentCounts';
+import { VOCAB_ITEM_COUNT, SPELLING_TRAP_COUNT } from '../../utils/contentCounts';
+import {
+  DEFAULT_PLANNER_STATE,
+  hydratePlannerState,
+  persistPlannerState,
+  plannerStateFromSearch
+} from '../../router/plannerState';
 import { allocateMinutes, estimateWeeksForBandGap, STUDY_DAYS_PER_WEEK, SURVEY_DAILY_MINUTES, type SurveyDailyMinutes } from '../../data/studyPlanNumbers';
 
 let loadedAudioService: typeof import('../../services/audioService')['audioService'] | null = null;
@@ -56,11 +72,44 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Interactive Hero Band-Gap Planner state (IELTSly.ai + TestGlider style)
-  const [plannerTrack, setPlannerTrack] = useState<'Academic' | 'General Training'>('Academic');
-  const [currentBand, setCurrentBand] = useState<number>(6.0);
-  const [targetBand, setTargetBand] = useState<number>(7.5);
-  const [dailyMinutes, setDailyMinutes] = useState<SurveyDailyMinutes>(60);
+  // Interactive Hero Band-Gap Planner state. Hydrated from the query
+  // (Edit-plan return / shared link) or sessionStorage (same-tab trip
+  // to /login and back), so the exact choices survive to the auth card
+  // instead of resetting to defaults.
+  const [hydratedPlan] = useState(() =>
+    hydratePlannerState(typeof window !== 'undefined' ? window.location.search : null)
+  );
+  const initialPlan = hydratedPlan || DEFAULT_PLANNER_STATE;
+  const [plannerTrack, setPlannerTrack] = useState<'Academic' | 'General Training'>(initialPlan.track);
+  const [currentBand, setCurrentBand] = useState<number>(initialPlan.currentBand);
+  const [targetBand, setTargetBand] = useState<number>(initialPlan.targetBand);
+  const [dailyMinutes, setDailyMinutes] = useState<SurveyDailyMinutes>(initialPlan.dailyMinutes);
+
+  // Persist planner changes for the auth card / login redirect. The
+  // untouched default plan is NOT persisted: showing a plan on the
+  // auth card that the student never chose would be a false claim.
+  const plannerTouchedRef = React.useRef(Boolean(hydratedPlan));
+  useEffect(() => {
+    if (!plannerTouchedRef.current) {
+      plannerTouchedRef.current = true;
+      return;
+    }
+    persistPlannerState({
+      track: plannerTrack,
+      currentBand,
+      targetBand: Math.max(currentBand + 0.5, targetBand),
+      dailyMinutes
+    });
+  }, [plannerTrack, currentBand, targetBand, dailyMinutes]);
+
+  // Edit-plan return (?track=…&current=…): bring the planner into view.
+  useEffect(() => {
+    if (plannerStateFromSearch(window.location.search)) {
+      document.getElementById('planner')?.scrollIntoView({ block: 'center' });
+    }
+    // Mount only: the query is the return signal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Interactive 4-Skill Sandbox state
   const [activePreviewTab, setActivePreviewTab] = useState<PreviewTabId>('writing');
@@ -213,6 +262,12 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
   };
 
   const handleLockPlannerAndStart = () => {
+    persistPlannerState({
+      track: plannerTrack,
+      currentBand,
+      targetBand: studyBlueprint.effectiveTarget,
+      dailyMinutes
+    });
     try {
       const existing = loadExamSetup();
       saveExamSetup({
@@ -327,7 +382,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <PWAInstallButton variant="landing" />
                 <span className="text-xs text-[#566664]">
-                  Optional — keep practising offline from your home screen.
+                  Optional — add BandSprint to your home screen; pages and audio you have already opened can work offline.
                 </span>
               </div>
 
@@ -351,7 +406,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 </div>
                 <div>
                   <div className="font-semibold text-[#0E1F1E]">English + বাংলা Clarity</div>
-                  <div className="mt-0.5">Trap explanations &amp; mostly B2–C1 vocabulary decks</div>
+                  <div className="mt-0.5">Trap explanations &amp; {VOCAB_ITEM_COUNT.toLocaleString('en-US')} vocabulary items ({VOCAB_CEFR_RANGE_LABEL})</div>
                 </div>
               </div>
             </motion.div>
@@ -363,7 +418,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               transition={{ duration: 0.46, delay: 0.1, ease: EASE_EDITORIAL }}
               className="lg:col-span-5 flex"
             >
-              <div className="w-full rounded-2xl bg-white border border-[#D3DDDA] p-5 sm:p-6 flex flex-col justify-between gap-5">
+              <div id="planner" className="w-full rounded-2xl bg-white border border-[#D3DDDA] p-5 sm:p-6 flex flex-col justify-between gap-5">
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3 border-b border-[#EEF3F1] pb-4">
                     <div>
@@ -618,19 +673,29 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               <div className="md:col-span-7 p-6 sm:p-7 rounded-2xl bg-[#0F4C45] text-white flex flex-col justify-between gap-5">
                 <div className="space-y-2.5">
                   <p className="text-xs font-medium text-[#F4A62A]">
-                    Mostly B2–C1 Lexicon · English &amp; বাংলা
+                    Lexicon ({VOCAB_CEFR_RANGE_LABEL}) · English &amp; বাংলা
                   </p>
                   <h3 className="font-display text-xl sm:text-2xl font-bold">
                     Vocabulary, Idioms &amp; Spelling
                   </h3>
                   <p className="text-sm text-[#EEF3F1]/85 leading-relaxed max-w-xl">
-                    Deduped academic words and phrases, B1–C2 speaking idioms with Writing usage warnings where authored, and generated British-style pronunciation audio — paired with বাংলা meanings so you remember nuance, not just translations.
+                    Deduped academic words and phrases, {IDIOM_CEFR_RANGE_LABEL} speaking idioms with Writing usage warnings where authored, and generated British-style pronunciation audio — paired with বাংলা meanings so you remember nuance, not just translations.
                   </p>
                 </div>
-                <div className="pt-3 border-t border-white/15 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#EEF3F1]/90 font-medium">
-                  <span>B1–C2 Idioms</span>
-                  <span>Topic Collocations</span>
-                  <span>Spelling Trap Drills</span>
+                <div className="pt-3 border-t border-white/15 flex flex-wrap gap-2 text-xs font-medium">
+                  {[
+                    `${VOCAB_ITEM_COUNT.toLocaleString('en-US')} vocabulary items · ${VOCAB_CEFR_RANGE_LABEL}`,
+                    `${IDIOM_LAB_COUNT.toLocaleString('en-US')} idioms · ${IDIOM_CEFR_RANGE_LABEL}`,
+                    `${ACADEMIC_COLLOCATION_COUNT.toLocaleString('en-US')} academic collocations`,
+                    `${SPELLING_TRAP_COUNT.toLocaleString('en-US')} spelling entries`
+                  ].map((pill) => (
+                    <span
+                      key={pill}
+                      className="inline-flex items-center rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[#EEF3F1]"
+                    >
+                      {pill}
+                    </span>
+                  ))}
                 </div>
               </div>
 
@@ -644,7 +709,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   </p>
                 </div>
                 <span className="text-xs font-medium text-[#566664]">
-                  Examples · Band comparisons · Quick drills
+                  {GRAMMAR_RULE_COUNT} grammar rules · Examples · Band comparisons · Quick drills
                 </span>
               </div>
 

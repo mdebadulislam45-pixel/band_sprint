@@ -37,6 +37,7 @@ import {
 } from '../../utils/userStorage';
 import { addMistake } from '../../utils/vaultStorage';
 import { resolveTargetBand } from '../../utils/studentNumbers';
+import { DRAFT_AUTOSAVE_INTERVAL_MS, formatDraftSavedLabel } from '../../utils/dashboardBlueprint';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { checkWritingWordThreshold } from '../../services/WritingEvaluationService';
@@ -1334,10 +1335,17 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   const [hasShown10mAlert, setHasShown10mAlert] = useState<boolean>(false);
   const [hasShown5mAlert, setHasShown5mAlert] = useState<boolean>(false);
   const [timerAlertBanner, setTimerAlertBanner] = useState<string | null>(null);
-  const [lastSavedTimestamp, setLastSavedTimestamp] = useState<string>('Just now');
+  const [lastSavedAtMs, setLastSavedAtMs] = useState<number | null>(null);
 
   // Resizable Split-Pane (50/50 default on Desktop)
-  const [leftPanePercent, setLeftPanePercent] = useState<number>(50);
+  const [leftPanePercent, setLeftPanePercent] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('cdielts_writing_split_pct'));
+      return saved >= 30 && saved <= 70 ? saved : 50;
+    } catch {
+      return 50;
+    }
+  });
   const [isDraggingSplitter, setIsDraggingSplitter] = useState<boolean>(false);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -1431,15 +1439,10 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     [liveDiagnostic]
   );
 
-  // Auto-save draft every 5 seconds to 'cdielts_writing_draft' and Practice draft store
+  // Auto-save draft every 2 seconds to 'cdielts_writing_draft' and Practice draft store
   const saveDraftToStorage = useCallback(() => {
     try {
       const nowMs = Date.now();
-      const nowStr = new Date(nowMs).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-      });
       const existingCd = readCDWritingDraftStorage() || {};
       const task1Verified =
         task1Override?.status === 'indeterminable'
@@ -1496,7 +1499,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           updatedAt: nowMs
         });
       }
-      setLastSavedTimestamp(nowStr);
+      setLastSavedAtMs(nowMs);
     } catch {
       // ignore quota errors
     }
@@ -1513,7 +1516,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
     mode
   ]);
 
-  // Debounced autosave on keystroke + 5s backup interval for instant refresh recovery
+  // Debounced autosave on keystroke + 2s backup interval: a crash loses ~2s max
   useEffect(() => {
     const debounce = setTimeout(() => {
       saveDraftToStorage();
@@ -1524,7 +1527,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
   useEffect(() => {
     const interval = setInterval(() => {
       saveDraftToStorage();
-    }, 5000);
+    }, DRAFT_AUTOSAVE_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [saveDraftToStorage]);
 
@@ -1691,20 +1694,31 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
 
   useEffect(() => {
     if (!isDraggingSplitter) return;
-    const handleMove = (e: MouseEvent) => {
+    const applyClientX = (clientX: number) => {
       if (!splitContainerRef.current) return;
       const rect = splitContainerRef.current.getBoundingClientRect();
-      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      const pct = ((clientX - rect.left) / rect.width) * 100;
       if (pct >= 30 && pct <= 70) {
         setLeftPanePercent(pct);
+        try {
+          localStorage.setItem('cdielts_writing_split_pct', String(Math.round(pct)));
+        } catch {}
       }
+    };
+    const handleMove = (e: MouseEvent) => applyClientX(e.clientX);
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches[0]) applyClientX(e.touches[0].clientX);
     };
     const handleUp = () => setIsDraggingSplitter(false);
     window.addEventListener('mousemove', handleMove);
     window.addEventListener('mouseup', handleUp);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleUp);
     return () => {
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleUp);
     };
   }, [isDraggingSplitter]);
 
@@ -2397,8 +2411,8 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 : 'You should spend about 40 minutes on this task. Write at least 250 words.'}
             </span>
           </div>
-          <span className="hidden md:inline text-[11px] opacity-65 tabular-nums">
-            Draft saved {lastSavedTimestamp}
+          <span data-testid="writing-draft-saved-at" className="text-[11px] opacity-75 tabular-nums whitespace-nowrap">
+            {formatDraftSavedLabel(lastSavedAtMs)}
           </span>
         </div>
       </div>
@@ -2788,7 +2802,15 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           aria-valuemax={70}
           aria-valuenow={Math.round(leftPanePercent)}
           tabIndex={0}
+          data-testid="writing-split-divider"
           onMouseDown={handleSplitterMouseDown}
+          onTouchStart={() => setIsDraggingSplitter(true)}
+          onDoubleClick={() => {
+            setLeftPanePercent(50);
+            try {
+              localStorage.setItem('cdielts_writing_split_pct', '50');
+            } catch {}
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft') {
               e.preventDefault();
@@ -2801,7 +2823,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           className={`hidden md:flex w-2 hover:w-2.5 cursor-col-resize items-center justify-center transition-colors shrink-0 focus:outline-none ${
             isDraggingSplitter ? 'bg-[#0066CC] w-2.5' : 'bg-[#CBD5E1] hover:bg-[#94A3B8] focus:bg-[#0066CC]'
           }`}
-          title="Drag or press Left/Right arrow keys to resize Prompt & Editor panes"
+          title="Drag (mouse or touch), double-click to reset 50/50, or press Left/Right arrow keys to resize Prompt & Editor panes"
         >
           <div className="w-0.5 h-10 bg-[#475569]/60 rounded-full" />
         </div>

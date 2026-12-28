@@ -13,6 +13,7 @@ import {
 import { DiagnosticSkill } from '../../services/diagnosticResultStore';
 import { ScorePredictorResult } from '../../utils/scorePredictor';
 import { audioManager } from '../../services/AudioManager';
+import { SKILL_TREND_COLORS } from '../../utils/dashboardBlueprint';
 
 interface ScorePredictorCardProps {
   predictor: ScorePredictorResult;
@@ -233,7 +234,10 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
             >
               <div className="flex items-start justify-between gap-2 w-full">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 flex items-center justify-center text-[#0F4C45] dark:text-[#6EE7B7] shrink-0">
+                  <div
+                    className="w-8 h-8 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 flex items-center justify-center shrink-0"
+                    style={{ color: SKILL_TREND_COLORS[item.skill] }}
+                  >
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -254,10 +258,13 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
               <div className="space-y-1.5 w-full">
                 <div className="w-full h-1.5 rounded-full bg-[#D3DDDA]/70 dark:bg-[#11201E] overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      item.isWeakest ? 'bg-[#F4A62A]' : 'bg-[#0F4C45] dark:bg-[#1F8A70]'
-                    }`}
-                    style={{ width: `${pct}%` }}
+                    data-testid={`score-predictor-bar-${item.skill}`}
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: SKILL_TREND_COLORS[item.skill],
+                      opacity: item.isWeakest ? 1 : 0.85
+                    }}
                   />
                 </div>
                 <div className="flex items-center justify-between text-[11px]">

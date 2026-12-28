@@ -44,6 +44,7 @@ import {
 import { loadExamSetup, saveExamSetup } from '../../services/examSetupService';
 import { UserProfile } from '../../types';
 import { AUTH_TIMEOUTS, AUTH_TIMEOUT_MESSAGE } from '../../lib/authTimeout';
+import { hydratePlannerState, type PlannerState } from '../../router/plannerState';
 
 interface ProductionAuthModalProps {
   isOpen: boolean;
@@ -52,6 +53,12 @@ interface ProductionAuthModalProps {
   onSuccess?: () => void;
   initialMode?: 'signin' | 'register';
   onOpenOnboardingSurvey?: () => void;
+  /** Title of the protected destination sign-in will restore, if any. */
+  destinationTitle?: string;
+  /** Exact landing-planner choices to show on the auth card. */
+  plannerState?: PlannerState;
+  /** Return to the landing planner with these exact choices to edit. */
+  onEditPlan?: (plan: PlannerState) => void;
 }
 
 export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
@@ -60,7 +67,10 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   onShowToast,
   onSuccess,
   initialMode = 'signin',
-  onOpenOnboardingSurvey
+  onOpenOnboardingSurvey,
+  destinationTitle,
+  plannerState,
+  onEditPlan
 }) => {
   const [step, setStep] = useState<1 | 2>(1);
   const [authMode, setAuthMode] = useState<'signin' | 'register'>(initialMode);
@@ -71,6 +81,12 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [confirmPendingEmail, setConfirmPendingEmail] = useState('');
   const [surveyData, setSurveyData] = useState<OnboardingSurveyData | null>(() => loadOnboardingSurvey());
+  // Exact planner choices (track/current/target/minutes): prop from App,
+  // else sessionStorage/query hydration, else the saved survey — never
+  // re-derived defaults that would silently change the student's plan.
+  const [planState, setPlanState] = useState<PlannerState | null>(
+    () => plannerState || hydratePlannerState(typeof window !== 'undefined' ? window.location.search : null)
+  );
 
   // Email/password fields
   const [fullName, setFullName] = useState('');
@@ -125,6 +141,18 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
     setOtpError('');
     const freshSurvey = loadOnboardingSurvey();
     setSurveyData(freshSurvey);
+    setPlanState(
+      plannerState ||
+      hydratePlannerState(window.location.search) ||
+      (freshSurvey && typeof freshSurvey.currentBand === 'number'
+        ? {
+            track: freshSurvey.examTrack,
+            currentBand: freshSurvey.currentBand,
+            targetBand: freshSurvey.targetBand,
+            dailyMinutes: freshSurvey.dailyMinutes
+          }
+        : null)
+    );
     if (freshSurvey) {
       setSelectedTargetBand(freshSurvey.targetBand);
       setSelectedTrack(freshSurvey.examTrack);
@@ -132,7 +160,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
     fetchPhoneVerificationStatus().then((status) => {
       setSmsProviderConfigured(Boolean(status.smsProviderConfigured));
     });
-  }, [isOpen, initialMode]);
+  }, [isOpen, initialMode, plannerState]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -985,6 +1013,46 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                       : `Signed in as ${authenticatedUser?.email || 'Candidate'}. Optionally link your mobile number.`}
                   </p>
                 </div>
+
+                {step === 1 && destinationTitle && (
+                  <div
+                    role="status"
+                    data-testid="auth-destination-notice"
+                    className="p-3 rounded-xl bg-[#EEF3F1] border border-[#D3DDDA] text-xs sm:text-sm text-[#0E1F1E]"
+                  >
+                    Sign in to continue to <strong>{destinationTitle}</strong> — we&rsquo;ll take
+                    you straight there after sign-in.
+                  </div>
+                )}
+
+                {step === 1 && planState && (
+                  <div
+                    data-testid="auth-plan-summary"
+                    className="p-3.5 rounded-xl border border-[#D3DDDA] bg-[#F7F9F8] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#566664]">
+                        Your study plan
+                      </div>
+                      <div className="text-xs sm:text-sm font-bold text-[#0E1F1E] mt-0.5">
+                        {planState.track} · Current Band {planState.currentBand.toFixed(1)} ·
+                        Target Band {planState.targetBand.toFixed(1)} · {planState.dailyMinutes}{' '}
+                        min/day
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundManager.playBeep(520, 0.02);
+                        if (onEditPlan) onEditPlan(planState);
+                        else onOpenOnboardingSurvey?.();
+                      }}
+                      className="shrink-0 min-h-[44px] px-3 rounded-lg border border-[#D3DDDA] bg-white text-xs font-bold text-[#0F4C45] hover:bg-[#EEF3F1] cursor-pointer"
+                    >
+                      Edit plan
+                    </button>
+                  </div>
+                )}
 
                 {/* Step 1: Google + Email/Password */}
                 {step === 1 && (

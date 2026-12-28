@@ -10,7 +10,8 @@ import {
 } from './services/authService';
 
 // Router & Common UI
-import { useAppRouter, postAuthDestination, persistPendingPostAuthRoute, consumePendingPostAuthRoute, clearPendingPostAuthRoute, routeDocumentTitle, isCdExamPath, isListeningPath, isPartnerCallPath, setIdFromSearch } from './router/useAppRouter';
+import { useAppRouter, postAuthDestination, persistPendingPostAuthRoute, consumePendingPostAuthRoute, clearPendingPostAuthRoute, routeDocumentTitle, isCdExamPath, isListeningPath, isPartnerCallPath, setIdFromSearch, isProtectedRoute, loginRedirectPath, nextDestinationFromSearch, destinationTitle } from './router/useAppRouter';
+import { hydratePlannerState, plannerStateToSearch, type PlannerState } from './router/plannerState';
 import { useFullScreenSection } from './hooks/useFullScreenSection';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -228,7 +229,10 @@ function AppContent() {
   // lands there instead of silently dropping the student on Home.
   const [pendingPostAuthRoute, setPendingPostAuthRoute] = useState<string | null>(() =>
     typeof window !== 'undefined'
-      ? postAuthDestination(window.location.pathname + window.location.search)
+      ? // /login?next=<destination> carries the restore target in the
+        // query; a bare protected deep link carries it in the path.
+        nextDestinationFromSearch(window.location.search) ||
+        postAuthDestination(window.location.pathname + window.location.search)
       : null
   );
   // Google OAuth full-page redirect leaves the app: persist the pending
@@ -403,9 +407,9 @@ function AppContent() {
   // screen-reader page announcement instead of one static title.
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.title = routeDocumentTitle(currentPath);
+      document.title = routeDocumentTitle(currentPath, currentSearch);
     }
-  }, [currentPath]);
+  }, [currentPath, currentSearch]);
 
   // Sync session on startup
   useEffect(() => {
@@ -685,12 +689,26 @@ function AppContent() {
   const isDirectLoginRoute = currentPath === '/login' || currentPath === '/signin';
   const isDirectSignupRoute = currentPath === '/signup' || currentPath === '/register';
 
-  // Redirect already-authenticated users away from auth URLs instead of showing 404
+  // RequireAuth: once session restore has settled signed-out, a
+  // protected route redirects to /login?next=<destination> (replace,
+  // so Back does not bounce) instead of rendering the landing page at
+  // the protected URL. The auth card shows a notice naming the
+  // destination and sign-in restores it (onSuccess below).
+  useEffect(() => {
+    if (isLoggedIn || authRestoring) return;
+    if (!isProtectedRoute(currentPath)) return;
+    const destination = postAuthDestination(currentPath + currentSearch);
+    setPendingPostAuthRoute(destination);
+    navigate(loginRedirectPath(destination), true);
+  }, [isLoggedIn, authRestoring, currentPath, currentSearch, navigate]);
+
+  // Redirect already-authenticated users away from auth URLs instead of
+  // showing 404 — to their ?next= destination when one was carried.
   useEffect(() => {
     if (isLoggedIn && (isDirectLoginRoute || isDirectSignupRoute)) {
-      navigate('/', true);
+      navigate(nextDestinationFromSearch(currentSearch) || '/', true);
     }
-  }, [isLoggedIn, isDirectLoginRoute, isDirectSignupRoute, navigate]);
+  }, [isLoggedIn, isDirectLoginRoute, isDirectSignupRoute, currentSearch, navigate]);
 
   const canGoBack = currentPath !== '/' && currentPath !== '/home';
   const isFullScreenSection = Boolean(isLoggedIn && !isNotFound && routeInfo && !routeInfo.isHub);
@@ -811,6 +829,20 @@ function AppContent() {
             <ProductionAuthModal
               isOpen={showAuthPage}
               initialMode={effectiveAuthMode}
+              destinationTitle={(() => {
+                const destination =
+                  nextDestinationFromSearch(currentSearch) ||
+                  (pendingPostAuthRoute && pendingPostAuthRoute !== '/' ? pendingPostAuthRoute : null);
+                return destination ? destinationTitle(destination) : undefined;
+              })()}
+              plannerState={hydratePlannerState(currentSearch) || undefined}
+              onEditPlan={(plan: PlannerState) => {
+                setIsGoogleAuthOpen(false);
+                navigate(`/${plannerStateToSearch(plan)}`);
+                window.setTimeout(() => {
+                  document.getElementById('planner')?.scrollIntoView({ block: 'center' });
+                }, 60);
+              }}
               onOpenOnboardingSurvey={() => {
                 setIsGoogleAuthOpen(false);
                 setIsPreAuthSurveyOpen(true);
@@ -825,7 +857,7 @@ function AppContent() {
               onSuccess={() => {
                 const active = getCurrentUser();
                 setUser(active);
-                const destination = postAuthDestination(pendingPostAuthRoute || currentPath);
+                const destination = postAuthDestination(nextDestinationFromSearch(currentSearch) || pendingPostAuthRoute || currentPath);
                 setPendingPostAuthRoute(null);
                 clearPendingPostAuthRoute();
                 bootPendingRouteRef.current = null;

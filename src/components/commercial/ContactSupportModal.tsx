@@ -47,7 +47,7 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
                 Contact &amp; Candidate Support
               </h2>
               <div className="text-xs text-slate-500 dark:text-slate-400">
-                BandSprint™ Helpdesk
+                Help routes that work today — no mailbox yet
               </div>
             </div>
           </div>

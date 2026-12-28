@@ -18,8 +18,7 @@ const BarnabyAvatar = lazy(() =>
 
 const TIP_DISMISSED_KEY = 'bandsprint_barnaby_tip_dismissed_v1';
 
-function todayKey(): string {
-  const d = new Date();
+function todayKey(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
@@ -49,9 +48,32 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
   onNavigate,
   onOpenBandModal
 }) => {
-  const action = useMemo(() => deriveNextBestAction(input), [input]);
-  const signals = useMemo(() => deriveSecondarySignals(input), [input]);
-  const tip = useMemo(() => deriveBarnabyTip(input, new Date().getHours()), [input]);
+  // Freshness tick: a dashboard left open must never show a stale
+  // Barnaby chip (wrong time-of-day tip, yesterday's dismissal, old
+  // due counts). Re-derive every 5 minutes and whenever the tab
+  // regains focus/visibility.
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const refresh = () => setNowTick(Date.now());
+    const interval = setInterval(refresh, 5 * 60 * 1000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+  const action = useMemo(() => deriveNextBestAction(input), [input, nowTick]);
+  const signals = useMemo(() => deriveSecondarySignals(input), [input, nowTick]);
+  const tip = useMemo(
+    () => deriveBarnabyTip(input, new Date(nowTick).getHours()),
+    [input, nowTick]
+  );
+  const tipUpdatedLabel = new Date(nowTick).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 
   const [examActive, setExamActive] = useState<boolean>(
     () => typeof window !== 'undefined' &&
@@ -68,7 +90,7 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
     };
   }, []);
 
-  const dismissId = `${todayKey()}:${tip.id}`;
+  const dismissId = `${todayKey(new Date(nowTick))}:${tip.id}`;
   const [dismissedId, setDismissedId] = useState<string | null>(() => {
     try {
       return localStorage.getItem(TIP_DISMISSED_KEY);
@@ -91,6 +113,15 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
     } catch {}
   };
 
+  const estMinutes =
+    action.kind === 'diagnostic'
+      ? 10
+      : action.kind === 'due-reviews'
+        ? Math.min(25, Math.max(5, input.dueVaultCount * 2 + input.dueDailyReviewCount))
+        : action.kind === 'maintain'
+          ? 25
+          : 15;
+
   const go = (route: string) => {
     audioManager.playUiClick('check');
     onNavigate(route);
@@ -98,13 +129,15 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
 
   return (
     <SectionCard testId="smart-next-action-card" labelledBy="smart-next-action-title" className="space-y-4">
+      <div data-testid="up-next-hero" className="contents">
       <CardHeader
-        eyebrow="Your next best move"
+        eyebrow={`Up next · about ${estMinutes} min · your next best move`}
         title={action.label}
         titleId="smart-next-action-title"
         subtitle={action.reason}
         action={<UiSoundToggle />}
       />
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <button
@@ -175,8 +208,15 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
             </Suspense>
           </div>
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-[#5B3FA8] dark:text-[#C9B8EC]">
-              Barnaby says
+            <p className="text-[11px] font-bold uppercase tracking-wide text-[#5B3FA8] dark:text-[#C9B8EC] flex flex-wrap items-center gap-2">
+              <span>Barnaby says</span>
+              <span
+                data-testid="barnaby-tip-freshness-chip"
+                className="normal-case tracking-normal font-semibold text-[10px] px-1.5 py-0.5 rounded-full bg-white/70 dark:bg-white/10 text-[#5B3FA8] dark:text-[#C9B8EC] tabular-nums"
+                title="Barnaby re-checks your due reviews, streak and time of day every 5 minutes"
+              >
+                updated {tipUpdatedLabel}
+              </span>
             </p>
             <p className="text-sm font-bold text-[#2A1E4F] dark:text-[#EDE7FB] leading-snug">
               {tip.headline}

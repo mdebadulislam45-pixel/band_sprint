@@ -152,6 +152,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   // this surface previously had neither, so a silently-dead start
   // sat at 'Playing (Once Only)' / 00:00 with re-clicks disabled.
   const [isStartingAudio, setIsStartingAudio] = useState<boolean>(false);
+  // Studio section still being prepared server-side: notice only,
+  // never a retry-counted failure (reaudit 6.8 false timeout).
+  const [isPreparingStudioAudio, setIsPreparingStudioAudio] = useState<boolean>(false);
+  const playClickedAtRef = useRef<number>(0);
+  const preparingCompensatedRef = useRef<boolean>(false);
   const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dialogueAudibleRef = useRef<boolean>(false);
   const retryCountRef = useRef<Record<number, number>>({});
@@ -507,6 +512,9 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     const token = ++playbackTokenRef.current;
     setPartAudioError(null);
     setIsStartingAudio(true);
+    setIsPreparingStudioAudio(false);
+    playClickedAtRef.current = Date.now();
+    preparingCompensatedRef.current = false;
     dialogueAudibleRef.current = false;
     setCurrentPlaybackVoiceLabel('');
     audioService.unlockAudio();
@@ -521,37 +529,53 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
     setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'playing' }));
 
-    // Bounded start (~12s: 4s session preflight + 6s file-start bound
-    // + dialogue fallback headroom). Nothing audible and counter
-    // still 00:00 => persistent error + Retry, never a dead
-    // 'Playing' button. Nothing was heard, so retry stays fair and
-    // counts toward the same 2-retry lock as dialogue errors.
-    if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
-    startWatchdogRef.current = setTimeout(() => {
-      if (playbackTokenRef.current !== token) return;
-      const svc = audioService.getState();
-      if (dialogueAudibleRef.current || svc.currentTime > 0.25) {
+    // Start watchdog (reaudit 6.8): slow studio serving is not a
+    // failure. At ~10s we only show "Preparing studio audio…" (a
+    // cache-miss section is synthesized server-side before the first
+    // byte; the old 12s bound stopped it, counted a retry, and could
+    // lock the part). Stop+retry only after the generation-covering
+    // bound; fallback only on a true audioService error, labelled.
+    const armExamStartWatchdog = (waitedMs: number) => {
+      if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+      startWatchdogRef.current = setTimeout(() => {
+        if (playbackTokenRef.current !== token) return;
+        const svc = audioService.getState();
+        if (dialogueAudibleRef.current || svc.currentTime > 0.25) {
+          setIsStartingAudio(false);
+          setIsPreparingStudioAudio(false);
+          return;
+        }
+        if (waitedMs === 0) {
+          setIsPreparingStudioAudio(true);
+          armExamStartWatchdog(10000);
+          return;
+        }
+        playbackTokenRef.current += 1;
+        audioService.stop();
         setIsStartingAudio(false);
-        return;
-      }
-      playbackTokenRef.current += 1;
-      audioService.stop();
-      setIsStartingAudio(false);
-      retryCountRef.current[activePart] = (retryCountRef.current[activePart] || 0) + 1;
-      if (retryCountRef.current[activePart] > 2) {
-        setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
-        setPartAudioError('Audio failed after 2 retries. This part is now locked, as in the real exam.');
-      } else {
-        setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'ready' }));
-        setPartAudioError(
-          'Audio did not start. Check your connection and headset volume, then press Retry Stream.'
-        );
-      }
-    }, 12000);
+        setIsPreparingStudioAudio(false);
+        retryCountRef.current[activePart] = (retryCountRef.current[activePart] || 0) + 1;
+        if (retryCountRef.current[activePart] > 2) {
+          setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
+          setPartAudioError('Audio failed after 2 retries. This part is now locked, as in the real exam.');
+        } else {
+          setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'ready' }));
+          setPartAudioError(
+            'Audio did not start. Check your connection and headset volume, then press Retry Stream.'
+          );
+        }
+      }, waitedMs === 0 ? 10000 : 120000);
+    };
+    armExamStartWatchdog(0);
 
     // Pre-generated mastered section MP3 first; live dialogue only as fallback.
     let fellBack = false;
     const playLiveDialogue = () => { if (fellBack) return; fellBack = true;
+    setIsPreparingStudioAudio(false);
+    setCurrentPlaybackVoiceLabel(
+      'Studio recording unavailable — fallback exam voices (not the studio recording).'
+    );
+    onShowToast('Studio recording unavailable — playing labelled fallback exam voices.');
     void audioService.playDialogueSequentially(lines, {
       examId: activeSet.id,
       recordingId: `${activeSet.id}-part-${activePart}-mock`,
@@ -561,6 +585,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
         if (playbackTokenRef.current !== token) return;
         dialogueAudibleRef.current = true;
         setIsStartingAudio(false);
+        setIsPreparingStudioAudio(false);
       },
       onComplete: () => {
         if (playbackTokenRef.current !== token) return;
@@ -632,7 +657,16 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
   // Advancing counter proves the start worked.
   useEffect(() => {
-    if (audioProgressState.currentTime > 0.25) setIsStartingAudio(false);
+    if (audioProgressState.currentTime <= 0.25) return;
+    setIsStartingAudio(false);
+    setIsPreparingStudioAudio(false);
+    // Preparation wait beyond a normal start must not eat the exam
+    // clock: extend the deadline once by the excess wait.
+    if (!preparingCompensatedRef.current && playClickedAtRef.current > 0) {
+      preparingCompensatedRef.current = true;
+      const excessMs = Date.now() - playClickedAtRef.current - 10000;
+      if (excessMs > 0) deadlineRef.current += excessMs;
+    }
   }, [audioProgressState.currentTime]);
 
   const progressPercentage = useMemo(() => {
@@ -1122,7 +1156,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                     ? `Play Part ${activePart} Audio`
                     : currentPartStatus === 'playing'
                     ? isStartingAudio
-                      ? `Loading Part ${activePart} Audio…`
+                      ? isPreparingStudioAudio ? `Preparing Part ${activePart} Studio Audio…` : `Loading Part ${activePart} Audio…`
                       : `Playing Part ${activePart} (Once Only)`
                     : `Part ${activePart} Audio Played`}
                 </span>
@@ -1155,7 +1189,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
             data-testid="mock-audio-status"
             className="flex items-center justify-between text-[11px] font-mono tabular-nums opacity-80"
           >
-            <span>
+            <span className="inline-block min-w-[10.5rem]">
               {formatTimerClock(
                 currentPartStatus === 'ready' ? 0 : audioProgressState.currentTime
               )}{' '}
@@ -1167,9 +1201,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                 : currentPartStatus === 'ready'
                   ? 'Ready to play'
                   : currentPartStatus === 'playing'
-                    ? isStartingAudio
-                      ? 'Loading audio…'
-                      : 'Playing'
+                    ? isPreparingStudioAudio
+                      ? 'Preparing studio audio — first play can take a while…'
+                      : isStartingAudio
+                        ? 'Loading audio…'
+                        : 'Playing'
                     : 'Played'}
             </span>
           </div>

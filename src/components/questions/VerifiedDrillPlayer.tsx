@@ -28,7 +28,8 @@ import {
   reportVerifiedQuestionIssue
 } from '../../services/verifiedQuestionBankService';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
-import { soundManager } from '../../utils/audioEffects';
+import { audioManager } from '../../services/AudioManager';
+import { mcqOptionIndexForKey } from '../ui/uxCraftLogic';
 import { addMistake } from '../../utils/vaultStorage';
 import { triggerBarnabyPerformanceReaction } from '../../utils/barnabyStateEngine';
 
@@ -430,7 +431,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
       if (isAnswerMatch(answers[q.number] || '', q)) correct += 1;
     }
     const percent = total > 0 ? Math.round((correct / total) * 100) : 100;
-    soundManager.playSuccess();
+    audioManager.playUiClick('check');
     triggerBarnabyPerformanceReaction({
       lab: 'Question Bank',
       outcome: 'summary',
@@ -473,7 +474,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
       sourceContext: q.evidenceQuote
     });
     setSavedMistakeNums((prev) => new Set(prev).add(q.number));
-    soundManager.playSuccess();
+    audioManager.playUiClick('check');
     onShowToast(`Question ${q.number} saved to your Mistake Vault.`);
   };
 
@@ -907,7 +908,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                   ? 'Examiner Strategy Check'
                   : `Interactive Questions (${activeQuestions.length})`}
               </h3>
-              <p className="text-[11px] text-[#566664] dark:text-[#96B0AC]">
+              <p className="text-[11px] text-[#566664] dark:text-[#96B0AC] bs-numeric">
                 {Object.values(answers).filter((v) => v.trim()).length} of {activeQuestions.length} answered
               </p>
             </div>
@@ -956,17 +957,44 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
 
                   {/* Choice Buttons OR Text Input */}
                   {choiceList.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-2">
-                      {choiceList.map((opt) => {
+                    <div
+                      className="grid grid-cols-1 gap-2"
+                      role="group"
+                      aria-label={`Question ${q.number} choices. Press 1 to ${choiceList.length} to select.`}
+                      onKeyDown={(e) => {
+                        if (isSubmitted || e.metaKey || e.ctrlKey || e.altKey) return;
+                        const idx = mcqOptionIndexForKey(e.key, choiceList.length);
+                        if (idx !== null) {
+                          e.preventDefault();
+                          setAnswers((prev) => ({ ...prev, [q.number]: choiceList[idx] }));
+                          audioManager.playUiClick('check');
+                          return;
+                        }
+                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                          const buttons = Array.from(
+                            e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-mcq-option]')
+                          );
+                          const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                          if (current === -1) return;
+                          e.preventDefault();
+                          const delta = e.key === 'ArrowDown' ? 1 : -1;
+                          buttons[(current + delta + buttons.length) % buttons.length]?.focus();
+                        }
+                      }}
+                    >
+                      {choiceList.map((opt, optIdx) => {
                         const selected = userVal === opt;
                         return (
                           <button
                             key={opt}
                             type="button"
+                            data-mcq-option={optIdx}
+                            aria-pressed={selected}
+                            aria-keyshortcuts={String(optIdx + 1)}
                             disabled={isSubmitted}
                             onClick={() => {
                               setAnswers((prev) => ({ ...prev, [q.number]: opt }));
-                              soundManager.playBeep(660, 0.03);
+                              audioManager.playUiClick('check');
                             }}
                             className={`min-h-[44px] text-left px-3.5 py-2.5 rounded-xl border text-xs font-medium transition cursor-pointer disabled:cursor-default ${
                               selected
@@ -988,6 +1016,13 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                       placeholder="Type your exact answer..."
                       className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1E3330] bg-white dark:bg-[#11201E] text-xs sm:text-sm text-[#0E1F1E] dark:text-[#EEF3F1] focus:outline-none focus:border-[#0F4C45]"
                     />
+                  )}
+
+                  {choiceList.length > 0 && !isSubmitted && (
+                    <p className="hidden lg:flex items-center gap-1 text-[10px] text-[#566664] dark:text-[#96B0AC]" aria-hidden="true">
+                      <span className="bs-kbd">1</span>–<span className="bs-kbd">{choiceList.length}</span> select
+                      <span className="bs-kbd">↑</span><span className="bs-kbd">↓</span> move
+                    </p>
                   )}
 
                   {/* Practice help: post-grading evidence + bilingual trap explanation (Practice only) */}

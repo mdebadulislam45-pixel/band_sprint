@@ -110,7 +110,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="space-y-1.5">
                 <h3 className="font-bold text-slate-900 dark:text-white text-sm">1. Educational Nature of the Service</h3>
                 <p>
-                  BandSprint is an independent educational diagnostic web application engineered to assist candidates preparing for the IELTS Academic and General Training examinations. BandSprint is not officially affiliated with or endorsed by Cambridge Assessment English, IDP: IELTS Australia, or the British Council.
+                  BandSprint is an independent educational diagnostic web application engineered to assist candidates preparing for the IELTS Academic and General Training examinations. BandSprint is not officially affiliated with or endorsed by Cambridge University Press & Assessment, IDP: IELTS Australia, or the British Council.
                 </p>
               </div>
 

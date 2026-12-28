@@ -113,7 +113,7 @@ export const SupportPage: React.FC = () => {
                 <HelpCircle className="w-4 h-4" /> Open Help &amp; Support
               </a>
               <a
-                href="/login"
+                href="/login?next=%2Fprofile%2Fhelp"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-sm font-bold text-[#0F4C45] dark:text-teal-300 hover:underline"
               >
                 <LogIn className="w-4 h-4" /> Sign in

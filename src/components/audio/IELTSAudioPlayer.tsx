@@ -27,6 +27,12 @@ import {
 } from '../../config/voiceConfig';
 import { AudioPlaybackWaveform } from './AudioPlaybackWaveform';
 import { classifyVoiceLabel, isFallbackVoiceLabel } from '../../utils/listeningCaptions';
+import {
+  AUDIO_FADE_MS,
+  fadeSteps,
+  isNativeKeyTarget,
+  playerKeyAction
+} from '../ui/uxCraftLogic';
 
 interface IELTSAudioPlayerProps {
   title?: string;
@@ -136,14 +142,53 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
     audioService.playAuthorizedAudioUrl(objUrl);
   };
 
+  // 40ms practice fade: ramp volume down before pausing / up after
+  // resuming so there is no hard-cut click. Mock/CD is never faded
+  // (pause is locked there; resume must not lose exam audio), and
+  // the learner's chosen volume is always restored after a fade-out.
+  const fadeTokenRef = useRef(0);
+  const fadingRef = useRef(false);
+  const rampVolume = (from: number, to: number, done: () => void) => {
+    const token = ++fadeTokenRef.current;
+    fadingRef.current = true;
+    const steps = fadeSteps(from, to);
+    steps.forEach((v, i) => {
+      window.setTimeout(() => {
+        if (fadeTokenRef.current !== token) return;
+        audioService.setVolume(v);
+        if (i === steps.length - 1) {
+          fadingRef.current = false;
+          done();
+        }
+      }, ((i + 1) * AUDIO_FADE_MS) / steps.length);
+    });
+  };
+
   const handleTogglePlay = () => {
+    if (fadingRef.current) return; // 40ms fade in flight; ignore double-toggle
     audioService.unlockAudio();
     if (state.isPlaying) {
       if (isMockLocked) return; // pause is locked in mock/CD mode
-      audioService.pause();
-      onPause?.();
+      const restoreVolume = state.volume;
+      if (restoreVolume > 0) {
+        rampVolume(restoreVolume, 0, () => {
+          audioService.pause();
+          audioService.setVolume(restoreVolume);
+          onPause?.();
+        });
+      } else {
+        audioService.pause();
+        onPause?.();
+      }
     } else if (state.isPaused) {
-      audioService.resume();
+      if (!isMockLocked && state.volume > 0) {
+        const targetVolume = state.volume;
+        audioService.setVolume(0);
+        audioService.resume();
+        rampVolume(0, targetVolume, () => {});
+      } else {
+        audioService.resume();
+      }
     } else if (customOfficialFileUrl && !isMockLocked) {
       audioService.playAuthorizedAudioUrl(customOfficialFileUrl);
     } else {
@@ -166,11 +211,15 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
   };
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    fadeTokenRef.current += 1; // learner volume wins over an in-flight fade
+    fadingRef.current = false;
     const vol = parseFloat(e.target.value);
     audioService.setVolume(vol);
   };
 
   const handleToggleMute = () => {
+    fadeTokenRef.current += 1;
+    fadingRef.current = false;
     if (state.volume > 0) {
       audioService.setVolume(0);
     } else {
@@ -182,6 +231,28 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
     if (isMockLocked) return;
     audioService.setPlaybackRate(rate);
     setSpeedMenuOpen(false);
+  };
+
+  // Scoped keyboard control: only while focus is inside this player
+  // and not on a button/input/select (those keep native keys).
+  // Space play/pause, Left/Right seek 10s, Up/Down volume, M mute.
+  // Seek/pause still pass through the mock/CD locks above.
+  const handlePlayerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isNativeKeyTarget(e.target as HTMLElement)) return;
+    const action = playerKeyAction(e.key);
+    if (!action) return;
+    e.preventDefault();
+    if (action === 'toggle-play') handleTogglePlay();
+    else if (action === 'seek-back') handleSkip(-10);
+    else if (action === 'seek-forward') handleSkip(10);
+    else if (action === 'volume-up') {
+      fadeTokenRef.current += 1;
+      audioService.setVolume(Math.min(1, state.volume + 0.1));
+    } else if (action === 'volume-down') {
+      fadeTokenRef.current += 1;
+      audioService.setVolume(Math.max(0, state.volume - 0.1));
+    } else if (action === 'toggle-mute') handleToggleMute();
   };
 
   const currentSpeaker = IELTS_SPEAKERS[state.currentSpeakerId] || IELTS_SPEAKERS['speaker_04'];
@@ -203,7 +274,13 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900 rounded-3xl border-2 border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-xs transition hover:border-blue-400 ${className}`}
+      tabIndex={0}
+      role="region"
+      aria-label={`${title}. Keyboard: Space play or pause, arrow keys seek and volume, M mute.`}
+      aria-keyshortcuts="Space ArrowLeft ArrowRight ArrowUp ArrowDown m"
+      onKeyDown={handlePlayerKeyDown}
+      data-testid="ielts-audio-player"
+      className={`bs-panel p-4 sm:p-5 transition ${className}`}
     >
       {/* Header Info */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
@@ -369,7 +446,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
                 className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-mono text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                 title="Change audio speed (Practice mode only)"
               >
-                <span>{state.playbackRate.toFixed(2).replace(/\.00$/, '')}×</span>
+                <span className="bs-numeric">{state.playbackRate.toFixed(2).replace(/\.00$/, '')}×</span>
               </button>
 
               {speedMenuOpen && (
@@ -435,8 +512,8 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           />
         </div>
 
-        <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400 px-0.5">
-          <span>{formatTime(state.currentTime)}</span>
+        <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400 px-0.5 bs-numeric">
+          <span className="inline-block min-w-[2.75rem]">{formatTime(state.currentTime)}</span>
           <span className="text-slate-500 dark:text-slate-400 font-sans font-medium text-[10px]">
             {state.isPlaying
               ? isOfficialActive
@@ -452,7 +529,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
               ? 'Attached recording ready'
               : 'Original Practice Audio Ready'}
           </span>
-          <span>{state.duration > 0 ? formatTime(state.duration) : '--:--'}</span>
+          <span className="inline-block min-w-[2.75rem] text-right">{state.duration > 0 ? formatTime(state.duration) : '--:--'}</span>
         </div>
       </div>
 
@@ -548,6 +625,14 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
           </button>
           )}
         </div>
+
+        {!isMockLocked && (
+          <span className="hidden lg:inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500" aria-hidden="true">
+            <span className="bs-kbd">Space</span> play
+            <span className="bs-kbd">←</span><span className="bs-kbd">→</span> 10s
+            <span className="bs-kbd">M</span> mute
+          </span>
+        )}
 
         {/* Volume Slider Controls */}
         <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">

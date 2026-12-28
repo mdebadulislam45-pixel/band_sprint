@@ -35,6 +35,13 @@ import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 import { resolveExamDeadline } from '../../utils/examIntegrity';
+import {
+  HIGHLIGHTER_COLORS,
+  decodeHighlight,
+  encodeHighlight,
+  highlighterMarkClass,
+  type HighlighterColorId
+} from '../../utils/dashboardBlueprint';
 
 interface ReadingExamMockModeProps {
   onShowToast?: (msg: string) => void;
@@ -134,6 +141,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
   const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
   const [flaggedQuestions, setFlaggedQuestions] = useState<Set<number>>(new Set());
   const [highlights, setHighlights] = useState<string[]>([]);
+  const [highlighterColor, setHighlighterColor] = useState<HighlighterColorId>('yellow');
   const [notes, setNotes] = useState<ReadingNoteItem[]>([]);
 
   // Timer & UI settings
@@ -155,7 +163,14 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
   const [noteTextDraft, setNoteTextDraft] = useState<string>('');
 
   // Independent panes, resizable divider & mobile tab
-  const [leftPanePercent, setLeftPanePercent] = useState<number>(50);
+  const [leftPanePercent, setLeftPanePercent] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('cdielts_reading_split_pct'));
+      return saved >= 28 && saved <= 72 ? saved : 50;
+    } catch {
+      return 50;
+    }
+  });
   const [isDraggingSplitter, setIsDraggingSplitter] = useState<boolean>(false);
   const [mobilePane, setMobilePane] = useState<'left' | 'right'>('left');
   const [scrollTrigger, setScrollTrigger] = useState<{ questionId: number; nonce: number } | null>(null);
@@ -346,20 +361,31 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
   // Desktop split-pane drag handlers
   useEffect(() => {
     if (!isDraggingSplitter) return;
-    const handleMouseMove = (e: MouseEvent) => {
+    const applyClientX = (clientX: number) => {
       if (!splitContainerRef.current) return;
       const rect = splitContainerRef.current.getBoundingClientRect();
-      const percent = ((e.clientX - rect.left) / rect.width) * 100;
+      const percent = ((clientX - rect.left) / rect.width) * 100;
       if (percent >= 28 && percent <= 72) {
         setLeftPanePercent(percent);
+        try {
+          localStorage.setItem('cdielts_reading_split_pct', String(Math.round(percent)));
+        } catch {}
       }
+    };
+    const handleMouseMove = (e: MouseEvent) => applyClientX(e.clientX);
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches[0]) applyClientX(e.touches[0].clientX);
     };
     const handleMouseUp = () => setIsDraggingSplitter(false);
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleMouseUp);
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleMouseUp);
     };
   }, [isDraggingSplitter]);
 
@@ -438,7 +464,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
 
       const isAlreadyHighlighted =
         Boolean(markedText) ||
-        highlights.some((h) => h.toLowerCase() === resolvedText.toLowerCase());
+        highlights.some((h) => decodeHighlight(h).text.toLowerCase() === resolvedText.toLowerCase());
 
       setContextMenu({
         x: e.clientX,
@@ -451,23 +477,24 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
     [stage, activePart, highlights]
   );
 
-  const handleApplyHighlight = useCallback((phrase: string) => {
+  const handleApplyHighlight = useCallback((phrase: string, color: HighlighterColorId = highlighterColor) => {
     const clean = phrase.trim();
     if (!clean) return;
-    setHighlights((prev) => {
-      if (prev.some((h) => h.toLowerCase() === clean.toLowerCase())) return prev;
-      return [...prev, clean];
-    });
+    setHighlighterColor(color);
+    setHighlights((prev) => [
+      ...prev.filter((h) => decodeHighlight(h).text.toLowerCase() !== clean.toLowerCase()),
+      encodeHighlight(clean, color)
+    ]);
     if (typeof window !== 'undefined') {
       window.getSelection()?.removeAllRanges();
     }
     setContextMenu(null);
-  }, []);
+  }, [highlighterColor]);
 
   const handleRemoveHighlight = useCallback((phrase: string) => {
     const clean = phrase.trim().toLowerCase();
     if (!clean) return;
-    setHighlights((prev) => prev.filter((h) => h.toLowerCase() !== clean));
+    setHighlights((prev) => prev.filter((h) => decodeHighlight(h).text.toLowerCase() !== clean));
     setContextMenu(null);
   }, []);
 
@@ -501,18 +528,20 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
     (text: string): React.ReactNode => {
       if (!text || highlights.length === 0) return text;
       const matching = highlights
-        .filter((h) => h && text.toLowerCase().includes(h.toLowerCase()))
-        .sort((a, b) => b.length - a.length);
+        .map((h) => decodeHighlight(h))
+        .filter((h) => h.text && text.toLowerCase().includes(h.text.toLowerCase()))
+        .sort((a, b) => b.text.length - a.text.length);
       if (matching.length === 0) return text;
 
       interface Chunk {
         text: string;
         highlighted: boolean;
+        color?: HighlighterColorId;
       }
       let chunks: Chunk[] = [{ text, highlighted: false }];
 
       matching.forEach((hl) => {
-        const escaped = hl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escaped = hl.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const regex = new RegExp(`(${escaped})`, 'gi');
         const nextChunks: Chunk[] = [];
         chunks.forEach((chunk) => {
@@ -523,8 +552,8 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
           const parts = chunk.text.split(regex);
           parts.forEach((part) => {
             if (!part) return;
-            if (part.toLowerCase() === hl.toLowerCase()) {
-              nextChunks.push({ text: part, highlighted: true });
+            if (part.toLowerCase() === hl.text.toLowerCase()) {
+              nextChunks.push({ text: part, highlighted: true, color: hl.color });
             } else {
               nextChunks.push({ text: part, highlighted: false });
             }
@@ -538,7 +567,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
           <mark
             key={idx}
             data-highlight-text={chunk.text}
-            className="bg-[#FFEB3B] text-black px-0.5 rounded-[1px]"
+            className={`${highlighterMarkClass(chunk.color ?? 'yellow')} px-0.5 rounded-[1px]`}
           >
             {chunk.text}
           </mark>
@@ -1250,9 +1279,18 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
           aria-valuemax={72}
           aria-valuenow={Math.round(leftPanePercent)}
           tabIndex={0}
+          data-testid="reading-split-divider"
+          title="Drag (mouse or touch) or double-click to reset 50/50"
           onMouseDown={(e) => {
             e.preventDefault();
             setIsDraggingSplitter(true);
+          }}
+          onTouchStart={() => setIsDraggingSplitter(true)}
+          onDoubleClick={() => {
+            setLeftPanePercent(50);
+            try {
+              localStorage.setItem('cdielts_reading_split_pct', '50');
+            } catch {}
           }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft') setLeftPanePercent((p) => Math.max(28, p - 4));
@@ -1400,12 +1438,12 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                   {highlights.map((hl, idx) => (
                     <div
                       key={`${hl}-${idx}`}
-                      className="px-2 py-1.5 rounded border border-amber-300 bg-[#FFF9C4] text-black flex items-center justify-between gap-2"
+                      className={`px-2 py-1.5 rounded border border-[#94A3B8] ${highlighterMarkClass(decodeHighlight(hl).color)} flex items-center justify-between gap-2`}
                     >
-                      <span className="truncate">&ldquo;{hl}&rdquo;</span>
+                      <span className="truncate">&ldquo;{decodeHighlight(hl).text}&rdquo;</span>
                       <button
                         type="button"
-                        onClick={() => handleRemoveHighlight(hl)}
+                        onClick={() => handleRemoveHighlight(decodeHighlight(hl).text)}
                         className="min-h-11 text-[10px] text-rose-700 hover:underline shrink-0 cursor-pointer"
                       >
                         Remove
@@ -1556,16 +1594,28 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
           )}
 
           {contextMenu.text && (
-            <button
-              type="button"
-              role="menuitem"
-              data-testid="context-highlight-btn"
-              onClick={() => handleApplyHighlight(contextMenu.text)}
-              className="min-h-11 w-full px-2.5 py-2 rounded hover:bg-[#F1F5F9] text-left font-medium flex items-center gap-2 cursor-pointer"
-            >
-              <Highlighter className="w-3.5 h-3.5 text-amber-600" />
-              <span>Highlight</span>
-            </button>
+            <div className="px-2.5 py-1.5 space-y-1.5">
+              <span className="flex items-center gap-2 font-medium">
+                <Highlighter className="w-3.5 h-3.5 text-amber-600" />
+                <span>Highlight</span>
+              </span>
+              <span className="flex items-center gap-1.5" role="group" aria-label="Highlighter colour">
+                {HIGHLIGHTER_COLORS.map((color) => (
+                  <button
+                    key={color.id}
+                    type="button"
+                    role="menuitem"
+                    data-testid={color.id === 'yellow' ? 'context-highlight-btn' : `context-highlight-${color.id}-btn`}
+                    aria-label={`Highlight in ${color.label}`}
+                    title={`Highlight in ${color.label}`}
+                    onClick={() => handleApplyHighlight(contextMenu.text, color.id)}
+                    className={`min-h-11 min-w-11 rounded border cursor-pointer ${color.swatchClass} ${
+                      highlighterColor === color.id ? 'border-[#0066CC] ring-2 ring-[#0066CC]/40' : 'border-[#94A3B8]'
+                    }`}
+                  />
+                ))}
+              </span>
+            </div>
           )}
 
           {contextMenu.isHighlighted && contextMenu.text && (

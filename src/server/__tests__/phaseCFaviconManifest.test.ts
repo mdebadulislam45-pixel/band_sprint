@@ -29,10 +29,13 @@ describe('Phase C2 — favicon.ico and manifest.json resolve', () => {
     assert.ok(routeIdx > -1 && fallbackIdx > routeIdx, 'routes registered before SPA fallback');
   });
 
-  it('index.html still references favicon.svg and manifest.webmanifest', () => {
+  it('index.html references favicons; manifest link is plugin-injected only (no duplicate)', () => {
     const html = read('index.html');
     assert.match(html, /href="\/favicon\.svg"/);
     assert.match(html, /href="\/favicon\.ico"/);
-    assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
+    // vite-plugin-pwa injects the single manifest link at build time;
+    // a hand-written link here shipped two links in dist/index.html.
+    assert.doesNotMatch(html, /<link rel="manifest"/);
+    assert.match(read('vite.config.ts'), /manifestFilename: 'manifest\.webmanifest'/);
   });
 });

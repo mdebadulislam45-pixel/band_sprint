@@ -81,7 +81,8 @@ test('practice: persistent error + Retry UI and bounded start watchdog', () => {
   const src = read('../../components/listening/ListeningPracticeMode.tsx');
   assert.match(src, /practice-audio-error/);
   assert.match(src, /practice-audio-retry-btn/);
-  assert.match(src, /Audio did not start within 10 seconds/);
+  assert.match(src, /Preparing studio audio/); // 6.8: 10s is a notice, not a false timeout
+  assert.doesNotMatch(src, /Audio did not start within 10 seconds/);
   assert.match(src, /10000/);
   // Own-audio attach stays available in Practice.
   assert.match(src, /OfficialAudioAttachBar/);

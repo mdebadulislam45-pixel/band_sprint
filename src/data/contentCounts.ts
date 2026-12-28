@@ -32,3 +32,16 @@ export const IDIOM_LAB_COUNT = 486;
 /** Useful-phrase entries after cross-bank dedupe
  *  (buildCombinedUsefulPhrases in UsefulPhrasesPage). */
 export const USEFUL_PHRASE_COUNT = 355;
+
+/**
+ * CEFR range labels — single source for every surface that prints a
+ * level range (landing hero/library/FAQ/comparison previously mixed
+ * "mostly B2–C1", "B1–C2" and "B2–C2" for overlapping decks).
+ * VOCAB: B2+C1 is 2,562 of the 2,768 ALL_COMBINED_VOCAB items
+ * (92.6%), so "mostly B2–C1" is the honest label; the deck also
+ * holds a few A2/B1/C2 items. IDIOMS: the Idiom Lab bank spans
+ * B1–C2. week1RoutingTrust.test.ts re-derives the vocab majority
+ * from the real deck so the label cannot drift from the content.
+ */
+export const VOCAB_CEFR_RANGE_LABEL = 'mostly B2–C1';
+export const IDIOM_CEFR_RANGE_LABEL = 'B1–C2';
