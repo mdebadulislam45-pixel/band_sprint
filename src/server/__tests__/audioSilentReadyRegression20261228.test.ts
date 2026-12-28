@@ -325,7 +325,7 @@ test('partner Hear: persistent retry note, no unavailable dead-end toast', () =>
   const panel = read('../../components/coaches/SpeakingPartnersPanel.tsx');
   assert.doesNotMatch(panel, /Voice playback unavailable — read the text instead/);
   assert.match(panel, /Tap Hear to retry/);
-  assert.match(panel, /synthesisDeadlineMs: 12000/);
+  assert.match(panel, /synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS/);
 });
 
 // ---- Reaudit 7.1: pace everywhere, partner chat, cache namespaces ----

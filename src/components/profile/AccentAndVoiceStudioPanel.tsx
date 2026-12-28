@@ -29,6 +29,8 @@ import {
   setPreferredSpeakingRate,
 } from '../../config/voiceConfig';
 import { audioService } from '../../services/audioService';
+import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
+import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 import { LISTENING_PRACTICE_SPEEDS, formatSpeedLabel } from '../../utils/listeningCaptions';
 import { useLexicalVoice } from '../vocab/useLexicalVoice';
 import { soundManager } from '../../utils/audioEffects';
@@ -158,8 +160,22 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       accent: persona.accent,
       gender: persona.gender,
       deliveryProfile: 'natural_conversation',
+      // Edge-primary fast path + short deadline, same as listening
+      // in Gemini backoff: preview must not queue behind a Gemini
+      // quota probe and end as "Could not stream". Same speakerId
+      // practice uses; provider labelled honestly on start.
+      providerHint: 'edge-primary',
+      synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
       onStart: () => {
-        onShowToast(`Playing ${persona.name} preview — not saved until you Set Active.`);
+        const label = audioService.getActiveVoiceLabel();
+        const kind = classifyVoiceLabel(label);
+        if (kind === 'device' || kind === 'browser') {
+          onShowToast(`Fast voice unavailable — labelled device voice previewing ${persona.name}, not saved. Tap Play to retry. (${label})`);
+        } else if (kind === 'fallback') {
+          onShowToast(`Playing ${persona.name} fast fallback voice preview — not saved until you Set Active. (${label})`);
+        } else {
+          onShowToast(`Playing ${persona.name} preview — not saved until you Set Active.`);
+        }
       },
       onError: (err) => {
         const e = err as { name?: string; authRequired?: boolean } | undefined;
@@ -168,7 +184,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         if (e?.name === 'TtsAuthRequiredError' || e?.authRequired) {
           onShowToast(`${persona.name} needs your signed-in session restored — sign in once, then tap Play again.`);
         } else {
-          onShowToast(`Could not stream ${persona.name} right now—try tapping Play again.`);
+          onShowToast(`Could not stream ${persona.name} right now — tap Play to retry (fast voice first, labelled device voice if unavailable).`);
         }
       }
     });

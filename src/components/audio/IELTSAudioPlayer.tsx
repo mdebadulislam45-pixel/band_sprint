@@ -243,7 +243,9 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
 
   const handleSetSpeed = (rate: number) => {
     if (isMockLocked) return;
-    audioService.setPlaybackRate(rate);
+    // Practice speed applies live on the element and is session-only:
+    // it never writes the saved Voice pace in Profile.
+    audioService.setPlaybackRate(rate, false);
     setSpeedMenuOpen(false);
   };
 
@@ -469,7 +471,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
                 aria-expanded={speedMenuOpen}
                 onClick={() => { setSpeedMenuOpen(!speedMenuOpen); setAccentMenuOpen(false); }}
                 className="bs-touch px-2.5 py-1 bs-rounded-control bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-mono text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                title="Change audio speed (Practice mode only)"
+                title="Practice speed — applies live, this session only (Voice pace unchanged)"
               >
                 <span className="bs-numeric">{state.playbackRate.toFixed(2).replace(/\.00$/, '')}×</span>
               </button>

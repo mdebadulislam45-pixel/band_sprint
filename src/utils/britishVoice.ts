@@ -10,8 +10,7 @@ import {
   resolveSpeakerForAccentAndGender,
   OfficialIELTSAccent,
   BritishRegionalAccent,
-  resolveRegionalExaminerSpeaker,
-  isBarnabyCompanionVoice
+  resolveRegionalExaminerSpeaker
 } from '../config/voiceConfig';
 import { SpeechDeliveryProfileId, inferSpeechDeliveryProfile } from '../config/speechDirection';
 import {
@@ -41,6 +40,9 @@ export interface SpeakOptions {
   accent?: string;
   regionalAccent?: BritishRegionalAccent;
   deliveryProfile?: SpeechDeliveryProfileId;
+  /** Short bound before labelled device fallback (preview fast path). */
+  synthesisDeadlineMs?: number;
+  providerHint?: 'edge-primary';
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err?: any) => void;
@@ -162,27 +164,24 @@ export function speakBritish(text: string, options: SpeakOptions = {}): void {
 
   const preferredAccent = getPreferredAccent();
   const preferredStudioSpeaker = getPreferredStudioSpeakerId();
-  const preferredGender = options.gender || getPreferredVoiceGender();
 
   let targetSpeakerId = options.speakerId;
   if (!targetSpeakerId) {
     if (options.accent && ['British', 'Australian', 'American', 'Canadian', 'New Zealand', 'Irish'].includes(options.accent)) {
       targetSpeakerId = resolveSpeakerForAccentAndGender(
         options.accent as OfficialIELTSAccent,
-        preferredGender
+        options.gender || getPreferredVoiceGender()
       );
+    } else if (options.gender) {
+      targetSpeakerId = resolveSpeakerForAccentAndGender(preferredAccent, options.gender);
     } else {
-      targetSpeakerId = resolveSpeakerForAccentAndGender(preferredAccent, preferredGender);
-    }
-  } else {
-    const sp = IELTS_SPEAKERS[targetSpeakerId];
-    if (sp && sp.gender !== preferredGender && !options.gender && !isBarnabyCompanionVoice(targetSpeakerId)) {
-      targetSpeakerId = resolveSpeakerForAccentAndGender(preferredAccent, preferredGender);
+      targetSpeakerId = preferredStudioSpeaker;
     }
   }
 
   const speakerDef = targetSpeakerId ? IELTS_SPEAKERS[targetSpeakerId] : undefined;
-  const resolvedGender: 'male' | 'female' = preferredGender;
+  const resolvedGender: 'male' | 'female' =
+    options.gender || speakerDef?.gender || getPreferredVoiceGender();
 
   if (options.regionalAccent) {
     const regional = resolveRegionalExaminerSpeaker(resolvedGender, options.regionalAccent);
@@ -211,6 +210,8 @@ export function speakBritish(text: string, options: SpeakOptions = {}): void {
       gender: resolvedGender,
       accent: options.accent || options.regionalAccent || speakerDef?.accent || preferredAccent,
       deliveryProfile: inferredProfile,
+      synthesisDeadlineMs: options.synthesisDeadlineMs,
+      providerHint: options.providerHint,
       onStart: options.onStart,
       onEnd: options.onEnd,
       onError: options.onError

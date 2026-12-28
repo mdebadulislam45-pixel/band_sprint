@@ -818,6 +818,8 @@ export interface SpeakOptions {
   /** Bound the studio-synthesis wait before the labelled device
    *  fallback starts (partner Hear passes a short bound). */
   synthesisDeadlineMs?: number;
+  /** Edge-primary fast path (partner Hear/reply, voice preview). */
+  providerHint?: 'edge-primary';
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err: any) => void;
@@ -847,6 +849,15 @@ export interface DialoguePlaybackOptions {
   startOffsetSec?: number;
   /** Seek while paused: load at the target, stay paused. */
   startPaused?: boolean;
+  /** Seek restart while playing: keep the Playing state (never flip
+   *  to Loading/Ready) while the target line is prepared. */
+  seekRestart?: boolean;
+  /** Bound each line's studio-synthesis wait before the labelled
+   *  device voice starts (practice fallback passes a short bound). */
+  synthesisDeadlineMs?: number;
+  /** Play Line long-line path: keep the section duration/clock on
+   *  display instead of the line playlist's own timeline. */
+  preserveDisplayState?: boolean;
 }
 
 type StateListener = (state: AudioPlaybackState) => void;
@@ -879,10 +890,39 @@ class AudioService {
   private dialogueReauthCancelled = false;
   private dialogueActiveGeneration = -1;
   /** What the shared element is playing: a file (pace via element
-   *  playbackRate) or server-calibrated synthesis (element stays
-   *  1.0; pace is baked into the request). Changing pace mid-line
-   *  must not double-compound synthesis audio. */
+   *  playbackRate) or server-calibrated synthesis (pace baked into
+   *  the request at `synthesisBaseRate`). A live speed change applies
+   *  on the element either way: directly for a file, and relative
+   *  (new/base) for synthesis so it neither reloads nor
+   *  double-compounds. */
   private elementRateMode: 'file' | 'synthesis' = 'synthesis';
+  /** Rate baked into the synthesis audio currently on the element. */
+  private synthesisBaseRate = 1.0;
+  /**
+   * Seek-while-playing hold: browsers can fire pause/metadata events
+   * and report a paused element while a seek buffers, which flipped
+   * the player to Ready/Paused while the clock kept advancing. While
+   * the hold is active (and the user has not paused) transport state
+   * stays Playing until the clock advances past the target.
+   */
+  private seekHold: { targetSec: number; untilMs: number } | null = null;
+  /** Authorized file currently owning the element (for Play Line resume). */
+  private currentAuthorizedFile: { url: string; options?: SpeakOptions } | null = null;
+  /**
+   * Section playback displaced by a Play Line replay: resume()
+   * restarts it at the captured position instead of playing the
+   * finished line blob (or doing nothing).
+   */
+  private pendingSectionResume:
+    | { kind: 'file'; url: string; options?: SpeakOptions; positionSec: number }
+    | {
+        kind: 'dialogue';
+        lines: DialogueLine[];
+        options: DialoguePlaybackOptions | null;
+        index: number;
+        elapsedSec: number;
+      }
+    | null = null;
 
   private state: AudioPlaybackState = {
     isPlaying: false,
@@ -1082,7 +1122,13 @@ class AudioService {
         const result = await fetchTtsAudio(request, {
           signal: options?.signal,
           fetchImpl: this.fetchImplForTesting || undefined,
-          origin
+          origin,
+          // A caller deadline (partner/preview fast path) also caps
+          // the underlying fetch + its one transient retry, so the
+          // background job cannot stack 12-60s timeouts behind the
+          // labelled device fallback. +4s lets the retry join the
+          // server's in-flight synthesis and cache for the next tap.
+          timeoutMs: options?.deadlineMs ? options.deadlineMs + 4000 : undefined
         });
         const h = result.headers;
         const telemetry: AudioVoiceTelemetry = {
@@ -1432,6 +1478,29 @@ class AudioService {
     return { ...this.state };
   }
 
+  /** True while a seek-while-playing must keep the Playing state. */
+  private seekHoldActive(): boolean {
+    if (!this.seekHold) return false;
+    if (Date.now() > this.seekHold.untilMs) {
+      this.seekHold = null;
+      return false;
+    }
+    return !this.state.isPaused && !this.pausedDuringLoad;
+  }
+
+  /**
+   * Element playbackRate for a requested pace: direct for file
+   * playback; relative to the rate already baked into synthesis
+   * audio, so a mid-line speed change is audible immediately
+   * without re-synthesizing or double-compounding.
+   */
+  private liveElementRate(requestedRate: number): number {
+    const clamped = clampSpeakingRate(requestedRate);
+    if (this.elementRateMode === 'file') return clamped;
+    const base = this.synthesisBaseRate > 0 ? this.synthesisBaseRate : 1.0;
+    return Math.max(0.5, Math.min(2.0, clamped / base));
+  }
+
   public toggleAmbience(enable?: boolean): boolean {
     const next = enable !== undefined ? enable : !this.state.isAmbienceEnabled;
     this.updateState({ isAmbienceEnabled: next });
@@ -1555,6 +1624,7 @@ class AudioService {
       contentVersion?: string;
       accent?: string;
       deliveryProfile?: SpeechDeliveryProfileId;
+      providerHint?: 'edge-primary';
     }
   ): TtsSynthesisRequest {
     const clean = cleanSpeechText(text);
@@ -1588,7 +1658,8 @@ class AudioService {
       examId: meta?.examId,
       recId: meta?.recordingId,
       contentVersion: meta?.contentVersion || defaultVersion,
-      deliveryProfile: meta?.deliveryProfile || (isBarnaby ? 'barnaby_companion' : undefined)
+      deliveryProfile: meta?.deliveryProfile || (isBarnaby ? 'barnaby_companion' : undefined),
+      providerHint: meta?.providerHint
     };
   }
 
@@ -1608,6 +1679,8 @@ class AudioService {
    * preserving full duration, seekability, and complete playback.
    */
   public playAuthorizedAudioUrl(url: string, options?: SpeakOptions): Promise<void> {
+    // A fresh section play supersedes any Play Line resume snapshot.
+    this.pendingSectionResume = null;
     const owner: PlaybackOwner = options?.owner || 'exam';
     if (!this.acquireForPlayback(owner)) {
       options?.onError?.(this.playbackLockedError(owner));
@@ -1680,6 +1753,7 @@ class AudioService {
   private startAuthorizedAudioUrl(url: string, options?: SpeakOptions): Promise<void> {
     const myGen = this.stopActiveSync();
     this.elementRateMode = 'file';
+    this.currentAuthorizedFile = { url, options };
     this.isDialogueCancelled = false;
     // Clear any prior TTS playlist so seek()/resume() operate directly on the official audio file
     this.currentPlaylist = [];
@@ -1756,6 +1830,8 @@ class AudioService {
           this.stopRoomTone();
           if (envelopeStarted) this.stopBarnabyRmsMonitor();
           this.releasePlaybackLease();
+          if (this.currentAuthorizedFile?.url === url) this.currentAuthorizedFile = null;
+          this.seekHold = null;
           this.updateState({
             isPlaying: false,
             isPaused: false,
@@ -1781,6 +1857,8 @@ class AudioService {
           this.stopRoomTone();
           if (envelopeStarted) this.stopBarnabyRmsMonitor();
           this.releasePlaybackLease();
+          if (this.currentAuthorizedFile?.url === url) this.currentAuthorizedFile = null;
+          this.seekHold = null;
           this.updateState({
             isPlaying: false,
             isPaused: false,
@@ -1864,10 +1942,13 @@ class AudioService {
           this.startBarnabyRmsAudioLoop(audio, url, myGen);
         }
         const userPaused = this.state.isPaused || this.pausedDuringLoad;
+        const seekHold = this.seekHoldActive();
         this.updateState({
-          // Still loading until the clock actually advances.
-          isLoading: !userPaused && (audio.currentTime || 0) <= 0,
-          isPlaying: !audio.paused,
+          // Still loading until the clock actually advances — but a
+          // seek while playing keeps Playing, never Loading/Ready.
+          isLoading: !userPaused && !seekHold && (audio.currentTime || 0) <= 0,
+          isPlaying: seekHold ? true : !audio.paused,
+          ...(seekHold ? { isPaused: false } : {}),
           ...(dur > 0 ? { duration: stableDurationSec(this.state.duration, dur) } : {})
         });
       };
@@ -1900,9 +1981,17 @@ class AudioService {
           audio.duration && isFinite(audio.duration) && audio.duration > 0
             ? audio.duration
             : 0;
+        // An advancing clock is Playing, full stop: a transient
+        // paused flag during seek buffering must not flip the
+        // player to Ready/Paused while time moves.
+        const advancing = nowSec > 0 && !this.state.isPaused && !this.pausedDuringLoad;
+        if (advancing && this.seekHold && nowSec >= this.seekHold.targetSec - 0.25) {
+          this.seekHold = null;
+        }
         this.updateState({
-          isLoading: nowSec <= 0 && !audio.paused,
-          isPlaying: !audio.paused,
+          isLoading: nowSec <= 0 && !audio.paused && !this.seekHoldActive(),
+          isPlaying: advancing ? true : !audio.paused,
+          ...(advancing ? { isPaused: false } : {}),
           currentTime: nowSec,
           ...(dur > 0 && stableDurationSec(this.state.duration, dur) !== this.state.duration
             ? { duration: stableDurationSec(this.state.duration, dur) }
@@ -1912,6 +2001,9 @@ class AudioService {
 
       audio.onpause = () => {
         if (this.playbackGeneration !== myGen || settled || audio.ended) return;
+        // Seek buffering can fire pause on some browsers; the user
+        // did not pause, so keep Playing (pause() clears the hold).
+        if (this.seekHoldActive()) return;
         this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
       };
 
@@ -2191,6 +2283,7 @@ class AudioService {
     this.authorizedStartToken += 1;
     this.pendingAuthorizedPlay = null;
     this.pendingSeekSec = null;
+    this.seekHold = null;
     this.playbackGeneration += 1;
     const gen = this.playbackGeneration;
     this.isDialogueCancelled = true;
@@ -2236,6 +2329,8 @@ class AudioService {
    * Callers that must not kill exam audio use stopOwner() instead.
    */
   public stop(): void {
+    this.pendingSectionResume = null;
+    this.currentAuthorizedFile = null;
     this.stopActiveSync();
     this.releasePlaybackLease();
     this.updateState({
@@ -2426,26 +2521,65 @@ class AudioService {
           activeVoiceLabel: this.state.activeVoiceLabel,
         }
       : null;
-    const keepDisplay = Boolean(displaySnapshot && displaySnapshot.duration > 0);
+    // Keep the section display even when duration is still 0
+    // (section not started yet): the old duration>0 gate let the
+    // scrubber jump to the line's length and never restore.
+    const keepDisplay = Boolean(displaySnapshot);
     if (displaySnapshot) {
+      // Capture the displaced section so Resume after the line
+      // restarts it at this position. The line replaces the element
+      // src / clears the playlist, so without this Resume played the
+      // finished line blob or did nothing.
+      if (this.elementRateMode === 'file' && this.currentAuthorizedFile) {
+        this.pendingSectionResume = {
+          kind: 'file',
+          url: this.currentAuthorizedFile.url,
+          options: this.currentAuthorizedFile.options,
+          positionSec: displaySnapshot.currentTime,
+        };
+      } else if (this.currentPlaylist.length > 0) {
+        this.pendingSectionResume = {
+          kind: 'dialogue',
+          lines: this.currentPlaylist,
+          options: this.currentPlaylistOptions,
+          index: Math.min(this.playlistIndex, this.currentPlaylist.length - 1),
+          elapsedSec: displaySnapshot.currentTime,
+        };
+      }
       const origOnEnd = options?.onEnd;
       const origOnError = options?.onError;
       const restoreDisplay = () => {
-        if (keepDisplay) {
-          this.updateState({
-            duration: displaySnapshot.duration,
-            currentTime: displaySnapshot.currentTime,
-            isPlaying: false,
-            isLoading: false,
-            isPaused: displaySnapshot.currentTime > 0,
-            activeVoiceLabel: displaySnapshot.activeVoiceLabel,
-          });
-        }
+        // A seek during the line moved the section position; the
+        // resume snapshot (updated by seek) wins over the snapshot.
+        const resumePos =
+          this.pendingSectionResume?.kind === 'file'
+            ? this.pendingSectionResume.positionSec
+            : this.pendingSectionResume?.kind === 'dialogue'
+              ? this.pendingSectionResume.elapsedSec
+              : displaySnapshot.currentTime;
+        this.updateState({
+          duration: displaySnapshot.duration,
+          currentTime: resumePos,
+          isPlaying: false,
+          isLoading: false,
+          isPaused: resumePos > 0,
+          activeVoiceLabel: displaySnapshot.activeVoiceLabel,
+        });
       };
       options = {
         ...options,
         onEnd: () => { restoreDisplay(); origOnEnd?.(); },
-        onError: (err: any) => { restoreDisplay(); origOnError?.(err); },
+        onError: (err: any) => {
+          // Locked out: the section was never displaced, so neither
+          // the resume snapshot nor the display restore may touch it.
+          if (err?.name === 'PlaybackLockedError') {
+            this.pendingSectionResume = null;
+            origOnError?.(err);
+            return;
+          }
+          restoreDisplay();
+          origOnError?.(err);
+        },
       };
     }
     const preferredGender = options?.gender || getPreferredVoiceGender();
@@ -2495,6 +2629,8 @@ class AudioService {
         rate: options?.rate,
         accent: options?.accent,
         deliveryProfile: options?.deliveryProfile,
+        preserveDisplayState: options?.preserveDisplayState,
+        synthesisDeadlineMs: options?.synthesisDeadlineMs,
         onStart: options?.onStart,
         onComplete: () => options?.onEnd?.(),
         onError: options?.onError
@@ -2521,6 +2657,8 @@ class AudioService {
     this.elementRateMode = 'synthesis';
     const wordCount = clean.split(/\s+/).length;
     const estRate = this.effectiveSpeakRate(owner, options?.rate);
+    this.synthesisBaseRate = estRate;
+    const stateRateAtRequest = this.state.playbackRate;
     // Carry the effective pace into device fallback too.
     options = { ...options, rate: estRate };
     const estimatedDuration = Math.max(2, Math.ceil(wordCount / ESTIMATED_SPEECH_WORDS_PER_SEC / estRate));
@@ -2553,7 +2691,8 @@ class AudioService {
         recordingId: options?.recordingId,
         contentVersion: options?.contentVersion,
         accent: activeAccent,
-        deliveryProfile: options?.deliveryProfile
+        deliveryProfile: options?.deliveryProfile,
+        providerHint: options?.providerHint
       }
     );
 
@@ -2799,13 +2938,17 @@ class AudioService {
         if (!audio.paused) {
           try { audio.pause(); } catch {}
         }
-        // Synthesis speed is calibrated server-side; keep the element at
-        // 1.0 to avoid double rate compounding.
+        // Synthesis speed is calibrated server-side at estRate; the
+        // element stays 1.0 unless the user changed speed while it
+        // synthesized, in which case the relative rate applies live.
         audio.muted = false;
         audio.defaultPlaybackRate = 1.0;
         audio.volume = Math.max(0, Math.min(1, this.state.volume));
         audio.src = audioSrc;
-        audio.playbackRate = 1.0;
+        audio.playbackRate =
+          this.state.playbackRate !== stateRateAtRequest
+            ? this.liveElementRate(this.state.playbackRate)
+            : 1.0;
         if (this.state.isPaused || this.pausedDuringLoad) {
           // Pause was pressed while synthesis was loading: hold here.
           // resume() plays the loaded element; the watchdog re-arms
@@ -2855,6 +2998,7 @@ class AudioService {
       deliveryProfile?: SpeechDeliveryProfileId;
       rate?: number;
       owner?: PlaybackOwner;
+      synthesisDeadlineMs?: number;
       onFirstPlay?: () => void;
       onMetadataLoaded?: (durationSec: number) => void;
       startOffsetSec?: number;
@@ -2871,6 +3015,7 @@ class AudioService {
     if (!audio) {
       return this.speakWithBrowserFallback(clean, gender, myGen, {
         rate: meta?.rate,
+        owner: meta?.owner,
         onStart: meta?.onFirstPlay,
         onEnd: () => meta?.onLineCompleted?.(0),
         onError: meta?.onError
@@ -2878,6 +3023,8 @@ class AudioService {
     }
 
     const effectiveRate = meta?.rate || this.state.playbackRate || 1.0;
+    this.synthesisBaseRate = effectiveRate;
+    const stateRateAtRequest = this.state.playbackRate;
     const requestedAccent = meta?.accent || 'British English';
 
     if (this.dialogueAuthRequired) {
@@ -2891,6 +3038,7 @@ class AudioService {
           speakerId,
           deliveryProfile: meta?.deliveryProfile,
           rate: meta?.rate,
+          owner: meta?.owner,
           onStart: meta?.onFirstPlay,
           onEnd: () => meta?.onLineCompleted?.(0),
           onError: meta?.onError
@@ -2908,7 +3056,8 @@ class AudioService {
       // One dialogue line gets a bounded studio wait; past it the
       // labelled device voice starts instead of silence stacking
       // client timeout + retry (~40s silent-Ready regression).
-      deadlineMs: 15000
+      // Practice fallback passes a shorter bound for early sound.
+      deadlineMs: meta?.synthesisDeadlineMs ?? 15000
     });
     if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
       return Promise.resolve();
@@ -2923,6 +3072,7 @@ class AudioService {
           speakerId,
           deliveryProfile: meta?.deliveryProfile,
           rate: meta?.rate,
+          owner: meta?.owner,
           onStart: meta?.onFirstPlay,
           onEnd: () => meta?.onLineCompleted?.(0),
           onError: meta?.onError
@@ -3036,6 +3186,7 @@ class AudioService {
             speakerId,
             deliveryProfile: meta?.deliveryProfile,
             rate: meta?.rate,
+            owner: meta?.owner,
             onStart: !hasNotifiedPlay ? meta?.onFirstPlay : undefined,
             onEnd: () => meta?.onLineCompleted?.(0),
             onError: meta?.onError
@@ -3088,7 +3239,11 @@ class AudioService {
             try { audio.currentTime = offset; } catch {}
           }
         }
-        this.updateState({ isLoading: (audio.currentTime || 0) <= 0, isPlaying: true });
+        this.updateState({
+          isLoading: (audio.currentTime || 0) <= 0 && !this.seekHoldActive(),
+          isPlaying: true,
+          ...(this.seekHoldActive() ? { isPaused: false } : {}),
+        });
       };
       audio.onloadedmetadata = applyLineMetadata;
       audio.ondurationchange = applyLineMetadata;
@@ -3099,7 +3254,7 @@ class AudioService {
         // on first clock progress below, so watchdogs keyed on
         // "audible" cannot be disarmed by a buffering element.
         this.updateState({
-          isLoading: (audio.currentTime || 0) <= 0,
+          isLoading: (audio.currentTime || 0) <= 0 && !this.seekHoldActive(),
           isPlaying: true,
           isPaused: false,
           activeVoiceLabel: confirmedLabel,
@@ -3122,7 +3277,14 @@ class AudioService {
             lastLineProgressSec = cur;
             armLineLoadTimer();
           }
-          this.updateState({ isLoading: false, isPlaying: !audio.paused });
+          // Advancing line clock = Playing, even if a seek left a
+          // transient paused flag on the element.
+          const userPaused = this.state.isPaused || this.pausedDuringLoad;
+          this.updateState({
+            isLoading: false,
+            isPlaying: userPaused ? !audio.paused : true,
+            ...(userPaused ? {} : { isPaused: false }),
+          });
           if (!hasNotifiedPlay) {
             hasNotifiedPlay = true;
             meta?.onFirstPlay?.();
@@ -3139,6 +3301,7 @@ class AudioService {
 
       audio.onpause = () => {
         if (this.playbackGeneration !== myGen || done || audio.ended) return;
+        if (this.seekHoldActive()) return;
         if (isBarnabyLine) {
           this.stopBarnabyRmsMonitor();
         }
@@ -3193,14 +3356,18 @@ class AudioService {
         if (!audio.paused) {
           try { audio.pause(); } catch {}
         }
-        // Server stream URL already includes `speed` calibrated via server-side rubberband/atempo.
-        // Keep client HTMLAudioElement playbackRate at 1.0 to avoid compounding speed twice.
+        // Synthesis already includes `speed` calibrated server-side
+        // at effectiveRate; element stays 1.0 unless speed changed
+        // during synthesis, then the relative rate applies live.
         audio.muted = false;
         audio.defaultPlaybackRate = 1.0;
         audio.volume = Math.max(0, Math.min(1, this.state.volume));
         audio.src = audioSrc;
         lineSrcAssigned = true;
-        audio.playbackRate = 1.0;
+        audio.playbackRate =
+          this.state.playbackRate !== stateRateAtRequest
+            ? this.liveElementRate(this.state.playbackRate)
+            : 1.0;
         const p = audio.play();
         if (p !== undefined) {
           this.activePlayPromise = p;
@@ -3256,6 +3423,12 @@ class AudioService {
       return;
     }
     const owner: PlaybackOwner = options?.owner || 'exam';
+    // Play Line long-line path keeps the section display + resume
+    // snapshot; any fresh dialogue supersedes the snapshot.
+    const preserveSnapshot = options?.preserveDisplayState
+      ? { duration: this.state.duration, currentTime: this.state.currentTime }
+      : null;
+    if (!preserveSnapshot && owner === 'exam') this.pendingSectionResume = null;
     if (!this.acquireForPlayback(owner)) {
       options?.onError?.(this.playbackLockedError(owner));
       return;
@@ -3495,11 +3668,13 @@ class AudioService {
 
     if (options?.startPaused) this.pausedDuringLoad = true;
     this.updateState({
-      isLoading: !options?.startPaused,
+      // Seek restart while playing keeps Playing (not Loading/Ready)
+      // while the target line is prepared.
+      isLoading: !options?.startPaused && !options?.seekRestart,
       isPlaying: !options?.startPaused,
       isPaused: Boolean(options?.startPaused),
-      duration: totalDuration,
-      currentTime: actualCumulativeElapsed,
+      duration: preserveSnapshot ? preserveSnapshot.duration : totalDuration,
+      currentTime: preserveSnapshot ? preserveSnapshot.currentTime : actualCumulativeElapsed,
       currentSpeakerId: firstVoice.speakerId,
       currentSpeakerName: firstVoice.speakerName,
       currentAccent: firstVoice.accent,
@@ -3552,7 +3727,7 @@ class AudioService {
         currentSpeakerName: lv.speakerName,
         currentAccent: lv.accent,
         activeText: line.text,
-        currentTime: lineBaseElapsed
+        currentTime: preserveSnapshot ? preserveSnapshot.currentTime : lineBaseElapsed
       });
 
       let lineErrorOccurred: any = null;
@@ -3567,7 +3742,12 @@ class AudioService {
         (elapsedInLine) => {
           if (this.playbackGeneration === myGen && !this.state.isPaused) {
             this.updateState({
-              currentTime: Math.min(totalDuration, lineBaseElapsed + elapsedInLine)
+              isPlaying: true,
+              isPaused: false,
+              isLoading: false,
+              currentTime: preserveSnapshot
+                ? preserveSnapshot.currentTime
+                : Math.min(totalDuration, lineBaseElapsed + elapsedInLine)
             });
           }
         },
@@ -3579,6 +3759,7 @@ class AudioService {
           deliveryProfile: line.deliveryProfile || options?.deliveryProfile,
           rate: currentRate(),
           owner,
+          synthesisDeadlineMs: options?.synthesisDeadlineMs,
           startOffsetSec,
           onMetadataLoaded: (realDurSec) => {
             if (this.playbackGeneration === myGen && realDurSec > 0) {
@@ -3590,7 +3771,7 @@ class AudioService {
                 lineBaseElapsed + realDurSec + pauseSec,
                 this.playlistDurations.reduce((acc, d) => acc + d, 0)
               );
-              this.updateState({ duration: totalDuration });
+              if (!preserveSnapshot) this.updateState({ duration: totalDuration });
             }
           },
           onFirstPlay: () => {
@@ -3683,7 +3864,12 @@ class AudioService {
             (elapsedInLine) => {
               if (this.playbackGeneration === myGen && !this.state.isPaused) {
                 this.updateState({
-                  currentTime: Math.min(totalDuration, lineBaseElapsed + elapsedInLine)
+                  isPlaying: true,
+                  isPaused: false,
+                  isLoading: false,
+                  currentTime: preserveSnapshot
+                    ? preserveSnapshot.currentTime
+                    : Math.min(totalDuration, lineBaseElapsed + elapsedInLine)
                 });
               }
             },
@@ -3695,6 +3881,7 @@ class AudioService {
               deliveryProfile: line.deliveryProfile || options?.deliveryProfile,
               rate: currentRate(),
               owner,
+              synthesisDeadlineMs: options?.synthesisDeadlineMs,
               startOffsetSec,
               onMetadataLoaded: (realDurSec) => {
                 if (this.playbackGeneration === myGen && realDurSec > 0) {
@@ -3706,7 +3893,7 @@ class AudioService {
                     lineBaseElapsed + realDurSec + pauseSec,
                     this.playlistDurations.reduce((acc, d) => acc + d, 0)
                   );
-                  this.updateState({ duration: totalDuration });
+                  if (!preserveSnapshot) this.updateState({ duration: totalDuration });
                 }
               },
               onFirstPlay: () => {
@@ -3803,7 +3990,7 @@ class AudioService {
           if (!this.isDialogueCancelled && this.playbackGeneration === myGen) {
             const currentWithPause = Math.min(totalDuration, postSpeechElapsed + elapsedPauseSec);
             actualCumulativeElapsed = currentWithPause;
-            this.updateState({ currentTime: currentWithPause });
+            if (!preserveSnapshot) this.updateState({ currentTime: currentWithPause });
           }
         });
         actualCumulativeElapsed = Math.min(totalDuration, postSpeechElapsed + pauseSec);
@@ -3845,7 +4032,7 @@ class AudioService {
           isPlaying: false,
           isPaused: false,
           isLoading: false,
-          currentTime: totalDuration
+          currentTime: preserveSnapshot ? preserveSnapshot.currentTime : totalDuration
         });
         options?.onComplete?.();
         options?.onEnd?.();
@@ -3985,11 +4172,19 @@ class AudioService {
       // The requested rate is applied as-is (clamped only to the safe
       // speechSynthesis range); it is no longer silently capped at the
       // persona preference, which made speed controls lie.
-      const requestedRate = options?.rate || this.state.playbackRate;
-      const safeBrowserRate =
+      // Exam-owned device fallback (listening practice) re-reads the
+      // live practice speed per clause, so a speed change applies
+      // from the next clause without restarting. Other owners keep
+      // their explicit/saved pace captured at request time.
+      const liveRequestedRate = () =>
+        options?.owner === 'exam'
+          ? this.state.playbackRate
+          : options?.rate || this.state.playbackRate;
+      const safeBrowserRateFor = (requestedRate: number) =>
         requestedRate && isFinite(requestedRate) && requestedRate > 0
           ? Math.max(0.5, Math.min(2.0, requestedRate))
           : targetBrowserRatePref;
+      const safeBrowserRate = safeBrowserRateFor(liveRequestedRate());
       // Requested pitch is actually applied on the device voice.
       // Per-speaker pitch step: device fallback has one voice per
       // gender, so without this every same-gender dialogue speaker
@@ -4006,9 +4201,10 @@ class AudioService {
           : personaProsody
             ? personaProsody.pitch
             : Math.max(0.5, Math.min(1.8, targetBrowserPitchPref));
-      const effectiveBrowserRate = personaProsody
-        ? Math.max(0.5, Math.min(2.0, safeBrowserRate * personaProsody.rate))
-        : safeBrowserRate;
+      const effectiveBrowserRateFor = (rate: number) =>
+        personaProsody
+          ? Math.max(0.5, Math.min(2.0, rate * personaProsody.rate))
+          : rate;
 
       let idx = 0;
       let fallbackStartFired = false;
@@ -4052,7 +4248,7 @@ class AudioService {
         } else {
           utt.lang = persona.locale || 'en-GB';
         }
-        utt.rate = effectiveBrowserRate;
+        utt.rate = effectiveBrowserRateFor(safeBrowserRateFor(liveRequestedRate()));
         utt.pitch = safeBrowserPitch;
         utt.volume = Math.max(0, Math.min(1, this.state.volume));
 
@@ -4240,6 +4436,7 @@ class AudioService {
     // Owner-scoped: pausing must not touch another owner's exam audio.
     const arbiterOwner = getActivePlaybackOwner();
     if (arbiterOwner && arbiterOwner !== this.currentOwner) return;
+    this.seekHold = null;
     if (this.state.isLoading) {
       // Pause during synthesis/load: hold playback until resume.
       this.pausedDuringLoad = true;
@@ -4325,6 +4522,47 @@ class AudioService {
       }
       return;
     }
+    // Play Line displaced the section and has finished (no owner):
+    // Resume restarts the section at the captured position instead
+    // of playing the finished line blob or doing nothing.
+    if (this.pendingSectionResume && !this.currentOwner) {
+      const pending = this.pendingSectionResume;
+      this.pendingSectionResume = null;
+      if (pending.kind === 'dialogue') {
+        void this.playDialogueSequentially(pending.lines, {
+          ...pending.options,
+          startIndex: pending.index,
+          initialElapsed: pending.elapsedSec,
+          startPaused: false,
+          seekRestart: true,
+        });
+        return;
+      }
+      if (!this.acquireForPlayback(pending.options?.owner || 'exam')) {
+        this.updateState({
+          isPlaying: false,
+          isPaused: true,
+          isLoading: false,
+          error: 'Audio could not resume. Please press Retry.',
+        });
+        return;
+      }
+      void this.startAuthorizedAudioUrl(pending.url, pending.options);
+      // Land at the captured position once metadata arrives; keep
+      // the counter + Playing state there meanwhile (no reset to 0).
+      this.pendingSeekSec = pending.positionSec > 0 ? pending.positionSec : null;
+      if (pending.positionSec > 0) {
+        this.seekHold = { targetSec: pending.positionSec, untilMs: Date.now() + 15000 };
+      }
+      this.updateState({
+        currentTime: pending.positionSec,
+        isPlaying: true,
+        isPaused: false,
+        isLoading: false,
+        error: null,
+      });
+      return;
+    }
     // If a playlist has already completed all lines, never replay or restart it on resume().
     if (this.currentPlaylist.length > 0 && this.playlistIndex >= this.currentPlaylist.length) {
       return;
@@ -4381,6 +4619,22 @@ class AudioService {
     // No fake 100s ceiling: with unknown duration the target stands
     // and is applied when metadata lands (pendingSeekSec).
     const target = Math.max(0, knownDuration > 0 ? Math.min(knownDuration, seconds) : seconds);
+    const wasPlaying = this.state.isPlaying && !this.state.isPaused && !this.pausedDuringLoad;
+    // Section displaced by Play Line: scrubbing moves the section
+    // resume position, never the line blob on the element.
+    if (
+      this.pendingSectionResume &&
+      this.currentPlaylist.length === 0 &&
+      this.elementRateMode !== 'file'
+    ) {
+      if (this.pendingSectionResume.kind === 'file') {
+        this.pendingSectionResume.positionSec = target;
+      } else {
+        this.pendingSectionResume.elapsedSec = target;
+      }
+      this.updateState({ currentTime: target });
+      return;
+    }
     if (this.currentPlaylist.length > 0 && this.playlistDurations.length > 0) {
       let accumulated = 0;
       let targetIdx = this.currentPlaylist.length - 1;
@@ -4393,6 +4647,9 @@ class AudioService {
         targetIdx = i;
       }
       const wasPaused = this.state.isPaused || this.pausedDuringLoad;
+      if (wasPlaying) {
+        this.seekHold = { targetSec: target, untilMs: Date.now() + 15000 };
+      }
       const offsetInLine = Math.max(0, target - accumulated);
       // Caption/speaker must move to the seek target immediately, even
       // while paused (the dialogue loop only fires onLineStart after
@@ -4406,8 +4663,19 @@ class AudioService {
         startIndex: targetIdx,
         initialElapsed: target,
         startOffsetSec: offsetInLine,
-        startPaused: wasPaused
+        startPaused: wasPaused,
+        seekRestart: wasPlaying
       });
+      // Counter + Playing state land on the target immediately; the
+      // dialogue restart must not flip the player to Ready/Loading.
+      if (wasPlaying) {
+        this.updateState({
+          currentTime: target,
+          isPlaying: true,
+          isPaused: false,
+          isLoading: false,
+        });
+      }
       return;
     }
 
@@ -4430,7 +4698,18 @@ class AudioService {
       this.pendingSeekSec = target;
       try { audio.currentTime = target; } catch {}
     }
-    this.updateState({ currentTime: target });
+    if (wasPlaying) {
+      // Hold Playing through seek buffering events (see seekHold).
+      this.seekHold = { targetSec: target, untilMs: Date.now() + 15000 };
+      this.updateState({
+        currentTime: target,
+        isPlaying: true,
+        isPaused: false,
+        isLoading: false,
+      });
+    } else {
+      this.updateState({ currentTime: target });
+    }
   }
 
   public seekRelative(deltaSeconds: number): void {
@@ -4440,6 +4719,7 @@ class AudioService {
     // taps used to collapse into one jump.
     const base =
       this.currentPlaylist.length === 0 &&
+      !this.pendingSectionResume &&
       this.sharedAudio &&
       this.sharedAudio.src &&
       Number.isFinite(this.sharedAudio.currentTime)
@@ -4448,18 +4728,21 @@ class AudioService {
     this.seek(base + deltaSeconds);
   }
 
-  /** persist=false is for exam mocks forcing true 1.0x: the student's
-   * saved pace must survive the exam and apply everywhere else. */
+  /**
+   * Live speed change: applies on the element immediately via
+   * playbackRate — never reloads, re-synthesizes, resets the clock
+   * or touches transport state. File playback takes the rate
+   * directly; synthesis audio (pace baked in at synthesisBaseRate)
+   * takes the relative rate, and the next line synthesizes at the
+   * new pace. persist=false (listening practice speed, exam mocks
+   * forcing 1.0x) never writes the student's saved Voice pace.
+   */
   public setPlaybackRate(rate: number, persist: boolean = true): void {
     const clamped = clampSpeakingRate(rate);
     if (persist) { try { setPreferredSpeakingRate(clamped); } catch {} }
-    if (this.sharedAudio && this.elementRateMode === 'file') {
-      // File playback: pace lives on the element. Synthesis audio is
-      // server-calibrated at the requested pace — touching the
-      // element rate mid-line would double-compound it; the new pace
-      // applies from the next line/utterance instead.
+    if (this.sharedAudio && this.sharedAudio.src) {
       try {
-        this.sharedAudio.playbackRate = clamped;
+        this.sharedAudio.playbackRate = this.liveElementRate(clamped);
       } catch {}
     }
     this.updateState({ playbackRate: clamped });

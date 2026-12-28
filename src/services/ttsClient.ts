@@ -23,6 +23,14 @@ export interface TtsSynthesisRequest {
   recId?: string;
   contentVersion?: string;
   deliveryProfile?: string;
+  /**
+   * 'edge-primary': partner Hear/reply + studio preview fast path —
+   * same Edge-first serving listening uses during Gemini quota
+   * backoff, requested up front so a one-line clip never waits on a
+   * Gemini quota probe first. Server allowlists this exact value;
+   * the clip is labelled fallback (non-primary) in telemetry/cache.
+   */
+  providerHint?: 'edge-primary';
   /** Synthesis model + style identity; part of the cache key. */
   model?: string;
   style?: string;
@@ -134,6 +142,11 @@ export function isNonPrimaryTtsTelemetry(telemetry?: {
  * can recover; primary audio is session-scoped, never permanent.
  * The boolean is "short-TTL" (degraded OR non-primary).
  */
+/** Short synthesis deadline for partner Hear/reply + voice preview:
+ *  Edge clip or labelled device voice within this bound, never the
+ *  12-25s stacked provider waits behind "voice unavailable". */
+export const FAST_VOICE_SYNTHESIS_DEADLINE_MS = 8000;
+
 export const TTS_DEGRADED_CACHE_TTL_MS = 10 * 60 * 1000;
 export const TTS_NON_PRIMARY_CACHE_TTL_MS = TTS_DEGRADED_CACHE_TTL_MS;
 export const TTS_AUDIO_CACHE_TTL_MS = 60 * 60 * 1000;
@@ -181,7 +194,10 @@ export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
     request.examId || '',
     request.recId || '',
     request.contentVersion || '',
-    request.deliveryProfile || ''
+    request.deliveryProfile || '',
+    // Fast-path (Edge) clips never share a cache entry with the
+    // canonical Gemini-primary request for the same line.
+    request.providerHint || ''
   ]);
   // cyrb53 double-hash: stable, synchronous, no text in the key.
   let h1 = 0xdeadbeef;
@@ -439,7 +455,8 @@ export async function fetchTtsAudio(
         examId: request.examId,
         recId: request.recId,
         contentVersion: request.contentVersion,
-        deliveryProfile: request.deliveryProfile
+        deliveryProfile: request.deliveryProfile,
+        providerHint: request.providerHint
       }),
       signal: beginAttempt()
     });

@@ -6,6 +6,14 @@
  * Synthesis is injected from server.ts (Gemini primary, Edge fallback,
  * truthful provider labels) — this module never fabricates audio: a
  * section is 'ready' only when every segment synthesized and stitched.
+ * First-Play resilience (audit 6.7, Set 16/17 Play died at 33s): a
+ * single segment failure no longer discards the section — the segment
+ * is retried, then re-voiced with a substitute same-gender speaker,
+ * then forced onto Edge; finished segments are disk-cached per plan so
+ * a timed-out/failed generation resumes from cached segments instead
+ * of re-synthesizing all 20-32; and a Play GET waits at most
+ * SECTION_GENERATION_WAIT_MS before the honest 503 that triggers the
+ * labelled client fallback, while generation continues in background.
  *
  * Cache persistence (docs/LISTENING-AUDIO-CACHE.md): the cache dir is
  * resolved from LISTENING_AUDIO_CACHE_DIR (then $DATA_DIR/listening-library,
@@ -28,24 +36,40 @@ import {
 import { MOCK_EXAM_SETS } from '../data/mockExams.ts';
 import {
   mapWithConcurrency,
-  shouldRetrySectionOnEdge,
   withWaitBound,
 } from './studioAudioFastPath.ts';
 import { recordAudioOutcome } from './reliabilityCounters.ts';
 
 /** One segment synthesis bound: a hung provider call must not hold
  *  the whole section (and every Play joined to it) indefinitely. */
-export const SEGMENT_SYNTH_TIMEOUT_MS = 40_000;
+export const SEGMENT_SYNTH_TIMEOUT_MS = 20_000;
 /** How long a Play GET waits for on-demand generation before the
  *  honest 503 that triggers labelled client fallback. Generation
  *  itself continues in the background and caches for the next Play. */
-export const SECTION_GENERATION_WAIT_MS = 80_000;
+export const SECTION_GENERATION_WAIT_MS = 7_500;
 
 export interface SegmentSynthResult { buffer: Buffer; providerUsed: string; actualVoiceId: string }
 export type SegmentSynthesizer = (
   text: string, speakerId: string, gender: 'male' | 'female', deliveryProfile: string,
-  opts?: { forceProvider?: 'edge-neural' },
+  opts?: { forceProvider?: 'edge-neural'; priority?: 'ondemand' | 'prewarm' },
 ) => Promise<SegmentSynthResult | null>;
+
+/** Same-gender substitute speakers, best first, when a segment's own
+ *  voice keeps failing (e.g. en-GB-LibbyNeural unsupported_voice live):
+ *  the section keeps a distinct studio voice for that speaker instead
+ *  of failing whole. Candidates already speaking in the section are
+ *  skipped so two speakers never collapse into one persona. Pure. */
+export const LISTENING_SUBSTITUTE_SPEAKERS: Record<'male' | 'female', string[]> = {
+  female: ['speaker_05', 'speaker_16', 'speaker_10', 'speaker_07', 'speaker_12', 'speaker_14'],
+  male: ['speaker_04', 'speaker_01', 'speaker_09', 'speaker_06', 'speaker_11', 'speaker_13'],
+};
+export function chooseSubstituteSpeaker(
+  speakerId: string, gender: 'male' | 'female', speakersInSection: Iterable<string>,
+): string | null {
+  const used = new Set(speakersInSection);
+  return LISTENING_SUBSTITUTE_SPEAKERS[gender]
+    .find((id) => id !== speakerId && !used.has(id)) || null;
+}
 export type DialogueStitcher = (
   turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>,
 ) => Promise<Buffer>;
@@ -287,6 +311,59 @@ export class ListeningAudioLibrary {
   }
   private metaFor(plan: ListeningSectionPlan) { return `${this.fileFor(plan)}.meta.json`; }
   private budgetFile() { return path.join(this.cacheDir, '.prewarm-budget.json'); }
+  // Per-segment disk cache: finished segments survive a section
+  // failure / Play deadline / restart, so the next generation resumes
+  // instead of re-synthesizing (and re-failing on) every segment.
+  // Deleted once the mastered section publishes (the section file is
+  // then the canonical copy on the same disk).
+  private segmentDir(plan: ListeningSectionPlan) {
+    return path.join(this.cacheDir, 'segments', plan.planHash);
+  }
+  private segmentKey(seg: ListeningSectionPlan['segments'][number]) {
+    return crypto.createHash('sha256')
+      .update(`${seg.speakerId}|${seg.gender}|${seg.deliveryProfile}|${seg.text}`)
+      .digest('hex').slice(0, 16);
+  }
+  private async readCachedSegment(
+    plan: ListeningSectionPlan, seg: ListeningSectionPlan['segments'][number],
+  ): Promise<SegmentSynthResult | null> {
+    try {
+      const base = path.join(this.segmentDir(plan), `${seg.index}-${this.segmentKey(seg)}`);
+      const [buffer, metaRaw] = await Promise.all([
+        fs.promises.readFile(`${base}.mp3`), fs.promises.readFile(`${base}.json`, 'utf8'),
+      ]);
+      const meta = JSON.parse(metaRaw) as SegmentSynthResult & { buffer?: unknown };
+      if (buffer.length < 256 || !meta.providerUsed || !meta.actualVoiceId) return null;
+      return { buffer, providerUsed: meta.providerUsed, actualVoiceId: meta.actualVoiceId };
+    } catch { return null; }
+  }
+  private async writeCachedSegment(
+    plan: ListeningSectionPlan, seg: ListeningSectionPlan['segments'][number],
+    result: SegmentSynthResult,
+  ): Promise<void> {
+    try {
+      const dir = this.segmentDir(plan);
+      await fs.promises.mkdir(dir, { recursive: true });
+      const base = path.join(dir, `${seg.index}-${this.segmentKey(seg)}`);
+      const tmp = `${base}.tmp-${process.pid}`;
+      await fs.promises.writeFile(tmp, result.buffer);
+      await fs.promises.rename(tmp, `${base}.mp3`);
+      await fs.promises.writeFile(`${base}.json`, JSON.stringify({
+        providerUsed: result.providerUsed, actualVoiceId: result.actualVoiceId,
+      }));
+    } catch { /* cache is best-effort; synthesis result still counts */ }
+  }
+  async cachedSegmentCount(plan: ListeningSectionPlan): Promise<number> {
+    try {
+      const names = await fs.promises.readdir(this.segmentDir(plan));
+      return names.filter((n) => n.endsWith('.mp3')).length;
+    } catch { return 0; }
+  }
+  private async clearSegmentCache(plan: ListeningSectionPlan): Promise<void> {
+    try {
+      await fs.promises.rm(this.segmentDir(plan), { recursive: true, force: true });
+    } catch { /* best effort */ }
+  }
 
   /** Today's charged prewarm segments; persisted beside the cache so a
    *  restart on a persistent disk does not reset (and re-spend) the cap.
@@ -351,6 +428,7 @@ export class ListeningAudioLibrary {
    *  generating, or pending — without triggering synthesis. */
   async sectionStatus(plan: ListeningSectionPlan): Promise<{
     ready: boolean; generating: boolean; providers: string[]; segmentCount: number;
+    cachedSegments: number; generationWaitMs: number;
   }> {
     const meta = this.audioMemoryCache.get(plan.planHash)?.meta || (await this.readyMeta(plan));
     return {
@@ -358,6 +436,10 @@ export class ListeningAudioLibrary {
       generating: this.isGenerating(plan),
       providers: meta?.providers || [],
       segmentCount: plan.segments.length,
+      // Partial progress is real and resumable: segments already
+      // synthesized (and disk-cached) for this plan, ready or not.
+      cachedSegments: meta ? plan.segments.length : await this.cachedSegmentCount(plan),
+      generationWaitMs: this.generationWaitMs,
     };
   }
   private rememberAudio(plan: ListeningSectionPlan, buffer: Buffer, meta: SectionAudioMeta) {
@@ -406,7 +488,7 @@ export class ListeningAudioLibrary {
       const run = (async (): Promise<SectionAudioMeta | null> => {
         await this.acquireSectionSlot(priority, key);
         try {
-          return await this.generateNow(plan);
+          return await this.generateNow(plan, priority);
         } finally {
           this.releaseSectionSlot();
         }
@@ -415,75 +497,172 @@ export class ListeningAudioLibrary {
     }
     return this.inflight.get(key)!;
   }
+  /** One segment, with recovery: cached segment first, then the
+   *  segment's own voice, a plain retry (transient provider error),
+   *  a substitute same-gender speaker (voice-specific failure, e.g.
+   *  en-GB-LibbyNeural unsupported_voice), and finally the own voice
+   *  forced onto Edge. A partial section is still never served as
+   *  complete — but one bad segment/voice no longer fails the whole
+   *  section, and every finished segment is disk-cached for resume. */
+  private async synthesizeSegmentWithRecovery(
+    plan: ListeningSectionPlan,
+    seg: ListeningSectionPlan['segments'][number],
+    forceEdge: boolean,
+    priority: 'ondemand' | 'prewarm',
+  ): Promise<SegmentSynthResult | null> {
+    const cached = await this.readCachedSegment(plan, seg);
+    // A cached segment from the wrong provider family would re-mix a
+    // section that must come out Edge-only; re-synthesize those.
+    if (cached && (!forceEdge || cached.providerUsed === 'edge-neural')) return cached;
+    const substitute = chooseSubstituteSpeaker(
+      seg.speakerId, seg.gender, plan.segments.map((x) => x.speakerId));
+    const attempts: Array<{ speakerId: string; forceEdge: boolean }> = [
+      { speakerId: seg.speakerId, forceEdge },
+      { speakerId: seg.speakerId, forceEdge },
+      ...(substitute ? [{ speakerId: substitute, forceEdge }] : []),
+      ...(forceEdge ? [] : [{ speakerId: seg.speakerId, forceEdge: true }]),
+      ...(!forceEdge && substitute ? [{ speakerId: substitute, forceEdge: true }] : []),
+    ];
+    for (const attempt of attempts) {
+      let result: SegmentSynthResult | null = null;
+      try {
+        const bounded = await withWaitBound(
+          this.synthesize(seg.text, attempt.speakerId, seg.gender, seg.deliveryProfile, {
+            ...(attempt.forceEdge ? { forceProvider: 'edge-neural' as const } : {}),
+            priority,
+          }),
+          this.segmentTimeoutMs,
+        );
+        result = bounded.completed ? bounded.value : null;
+      } catch { result = null; }
+      if (result && result.buffer.length >= 256) {
+        if (attempt.speakerId !== seg.speakerId) {
+          this.log(`[ListeningAudio] ${plan.setId} section ${plan.section} segment ${seg.index}: ` +
+            `${seg.speakerId} failed; substitute speaker ${attempt.speakerId} served ` +
+            `(${result.providerUsed} ${result.actualVoiceId})`);
+        }
+        await this.writeCachedSegment(plan, seg, result);
+        return result;
+      }
+    }
+    this.log(`[ListeningAudio] ${plan.setId} section ${plan.section} segment ${seg.index}: ` +
+      `all recovery attempts failed for ${seg.speakerId}; finished segments stay cached for resume`);
+    return null;
+  }
+
   private async synthesizeSection(
     plan: ListeningSectionPlan,
     forceEdge: boolean,
+    priority: 'ondemand' | 'prewarm',
   ): Promise<
     | { kind: 'ok'; turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>; providers: Set<string>; voices: Set<string> }
-    | { kind: 'mixed' }
-    | { kind: 'failed' }
+    | { kind: 'mixed'; results: SegmentSynthResult[] }
+    | { kind: 'failed'; failedSegments: number }
   > {
-    let results: SegmentSynthResult[];
-    try {
-      // Bounded-parallel segment synthesis (order preserved): the old
-      // one-by-one loop made a 20-32 segment section take the sum of
-      // every segment's latency before the first byte could serve.
-      results = await mapWithConcurrency(plan.segments, this.segmentConcurrency, async (seg) => {
-        const synth = this.synthesize(
-          seg.text, seg.speakerId, seg.gender, seg.deliveryProfile,
-          forceEdge ? { forceProvider: 'edge-neural' as const } : undefined,
-        );
-        const bounded = await withWaitBound(synth, this.segmentTimeoutMs);
-        const result = bounded.completed ? bounded.value : null;
-        if (!result || result.buffer.length < 256) {
-          throw new Error('segment synthesis failed'); // partial = failure, never served
-        }
-        return result;
-      });
-    } catch {
-      return { kind: 'failed' };
-    }
-    const providers = new Set(results.map((r) => r.providerUsed));
+    // Bounded-parallel, order preserved, and a failed segment does
+    // NOT stop the rest: every finished segment is cached, so even a
+    // failed section leaves resumable partial progress behind.
+    const results = await mapWithConcurrency(
+      plan.segments, this.segmentConcurrency,
+      (seg) => this.synthesizeSegmentWithRecovery(plan, seg, forceEdge, priority),
+    );
+    const failedSegments = results.filter((r) => !r).length;
+    if (failedSegments > 0) return { kind: 'failed', failedSegments };
+    const ok = results as SegmentSynthResult[];
+    const providers = new Set(ok.map((r) => r.providerUsed));
     const families = new Set([...providers].map((p) => (p.startsWith('gemini') ? 'gemini' : p)));
-    if (families.size > 1) return { kind: 'mixed' }; // never bake mixed-provider audio as canonical
+    if (families.size > 1) return { kind: 'mixed', results: ok };
     return {
       kind: 'ok',
-      turns: results.map((r, i) => ({ buffer: r.buffer, pauseAfterMs: plan.segments[i].pauseAfterMs })),
+      turns: ok.map((r, i) => ({ buffer: r.buffer, pauseAfterMs: plan.segments[i].pauseAfterMs })),
       providers,
-      voices: new Set(results.map((r) => r.actualVoiceId)),
+      voices: new Set(ok.map((r) => r.actualVoiceId)),
     };
   }
-  private async generateNow(plan: ListeningSectionPlan): Promise<SectionAudioMeta | null> {
+
+  /** Mixed-provider section (Gemini died mid-section): convert only
+   *  the non-Edge segments onto Edge, keeping finished Edge segments
+   *  (and their cache) instead of discarding and redoing the whole
+   *  section. If a conversion still fails, keep that segment's
+   *  original audio and label both providers truthfully — complete
+   *  labelled audio beats a 503 into device voice. */
+  private async convertSectionToEdge(
+    plan: ListeningSectionPlan,
+    results: SegmentSynthResult[],
+    priority: 'ondemand' | 'prewarm',
+  ): Promise<{ turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>; providers: Set<string>; voices: Set<string> }> {
+    const converted = await mapWithConcurrency(
+      plan.segments, this.segmentConcurrency, async (seg, i) => {
+        if (results[i].providerUsed === 'edge-neural') return results[i];
+        // Bypass the segment cache (it holds the non-Edge copy).
+        const substitute = chooseSubstituteSpeaker(
+          seg.speakerId, seg.gender, plan.segments.map((x) => x.speakerId));
+        for (const speakerId of [seg.speakerId, substitute].filter(Boolean) as string[]) {
+          try {
+            const bounded = await withWaitBound(
+              this.synthesize(seg.text, speakerId, seg.gender, seg.deliveryProfile,
+                { forceProvider: 'edge-neural', priority }),
+              this.segmentTimeoutMs,
+            );
+            const result = bounded.completed ? bounded.value : null;
+            if (result && result.buffer.length >= 256) {
+              await this.writeCachedSegment(plan, seg, result);
+              return result;
+            }
+          } catch { /* keep original below */ }
+        }
+        return results[i];
+      },
+    );
+    return {
+      turns: converted.map((r, i) => ({ buffer: r.buffer, pauseAfterMs: plan.segments[i].pauseAfterMs })),
+      providers: new Set(converted.map((r) => r.providerUsed)),
+      voices: new Set(converted.map((r) => r.actualVoiceId)),
+    };
+  }
+
+  private async generateNow(
+    plan: ListeningSectionPlan,
+    priority: 'ondemand' | 'prewarm' = 'ondemand',
+  ): Promise<SectionAudioMeta | null> {
     const cached = this.audioMemoryCache.get(plan.planHash);
     if (cached) return cached.meta;
     const existing = await this.readyMeta(plan);
     if (existing) return existing;
     // Decide the provider family ONCE per section. When Gemini quota
-    // is in backoff the hint forces Edge for every segment up front;
-    // if Gemini dies mid-section anyway (mixed result), retry the
-    // whole section on Edge instead of discarding finished work and
-    // dropping the learner to device voice after the full wait.
+    // is in backoff the hint forces Edge for every segment up front.
+    // Segment-level recovery (retry / substitute / forced Edge) runs
+    // inside synthesizeSection either way, so a forced-Edge section
+    // with one bad voice recovers in place instead of failing whole
+    // (the Set 16/17 audit failure: Edge healthy, section 0/2).
     const forceEdgeFirst = this.providerHint?.() === 'edge-neural';
-    let attempt = await this.synthesizeSection(plan, forceEdgeFirst);
-    if (shouldRetrySectionOnEdge(attempt.kind, forceEdgeFirst)) {
-      this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: ${attempt.kind} ` +
-        '(Gemini quota died mid-section); retrying whole section on Edge');
-      attempt = await this.synthesizeSection(plan, true);
+    const attempt = await this.synthesizeSection(plan, forceEdgeFirst, priority);
+    let ready: { turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>; providers: Set<string>; voices: Set<string> } | null = null;
+    if (attempt.kind === 'ok') {
+      ready = attempt;
+    } else if (attempt.kind === 'mixed') {
+      this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: mixed providers ` +
+        '(Gemini quota died mid-section); converting non-Edge segments only');
+      ready = await this.convertSectionToEdge(plan, attempt.results, priority);
+    } else {
+      this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: ` +
+        `${attempt.failedSegments}/${plan.segments.length} segments failed after recovery; ` +
+        `${await this.cachedSegmentCount(plan)} cached segments kept for resume`);
     }
-    if (attempt.kind !== 'ok') {
+    if (!ready) {
       recordAudioOutcome('listeningGeneration', false);
       return null;
     }
-    const mastered = await this.stitch(attempt.turns); // ffmpeg loudnorm I=-16 TP=-1.5 in server stitcher
+    const mastered = await this.stitch(ready.turns); // ffmpeg loudnorm I=-16 TP=-1.5 in server stitcher
     if (!mastered || mastered.length < 4096) {
       recordAudioOutcome('listeningGeneration', false);
       return null;
     }
-    recordAudioOutcome('listeningGeneration', true, [...attempt.providers][0] || null);
+    recordAudioOutcome('listeningGeneration', true, [...ready.providers][0] || null);
     const meta: SectionAudioMeta = {
       planHash: plan.planHash,
       audioSha256: crypto.createHash('sha256').update(mastered).digest('hex'),
-      bytes: mastered.length, providers: [...attempt.providers], voices: [...attempt.voices],
+      bytes: mastered.length, providers: [...ready.providers], voices: [...ready.voices],
       generatedAt: new Date().toISOString(), segmentCount: plan.segments.length,
     };
     const tmp = `${this.fileFor(plan)}.tmp-${process.pid}`;
@@ -491,6 +670,7 @@ export class ListeningAudioLibrary {
     await fs.promises.rename(tmp, this.fileFor(plan)); // atomic publish
     await fs.promises.writeFile(this.metaFor(plan), JSON.stringify(meta, null, 2));
     this.rememberAudio(plan, mastered, meta);
+    await this.clearSegmentCache(plan);
     return meta;
   }
   /**
@@ -514,13 +694,22 @@ export class ListeningAudioLibrary {
     for (const plan of slice) {
       if (stoppedEarly) { skipped++; continue; }
       if (await this.readyMeta(plan)) { ready++; continue; }
+      // The daily budget exists to protect Gemini TTS quota. When
+      // Gemini is in quota backoff and Edge will serve the whole
+      // section (provider hint), prewarm burns no Gemini quota, so
+      // the cap must not leave every section cold for first Play —
+      // that is exactly the cold-cache failure behind audit 6.7.
+      // An explicit budget of 0 still disables prewarm entirely.
+      const edgeServing = this.providerHint?.() === 'edge-neural';
+      const effectiveBudget = edgeServing && this.prewarmBudget > 0
+        ? Infinity : this.prewarmBudget;
       const decision = planPrewarmBudget(
-        this.readBudgetState().segmentsUsed, this.prewarmBudget, plan.segments.length);
+        this.readBudgetState().segmentsUsed, effectiveBudget, plan.segments.length);
       if (!decision.allowed) {
         skipped++;
         this.log(`[ListeningAudio] prewarm SKIP ${plan.setId} section ${plan.section} ` +
           `(${plan.segments.length} segments): daily prewarm budget exhausted ` +
-          `(remaining ${decision.remainingBefore}/${this.prewarmBudget} segments today); ` +
+          `(remaining ${decision.remainingBefore}/${effectiveBudget} segments today); ` +
           'section stays pending-generation and will generate on demand or on a later prewarm');
         continue;
       }

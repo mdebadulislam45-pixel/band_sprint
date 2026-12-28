@@ -9,6 +9,7 @@ import { partnerCallParamsFromSearch } from '../../router/useAppRouter';
 import { audioService } from '../../services/audioService';
 import { getPreferredSpeakingRate } from '../../config/voiceConfig';
 import { classifyVoiceLabel } from '../../utils/listeningCaptions';
+import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
 import { subscribePlaybackOwner } from '../../services/playbackArbiter';
 import { LivePartnerCall } from './LivePartnerCall';
 import { PartnerAvatar } from './PartnerAvatar';
@@ -46,6 +47,9 @@ export const partnerFirstName = (name: string) =>
 function usePartnerVoice(onShowToast: (m: string) => void) {
   const [voiceTurn, setVoiceTurn] = useState<{ key: string; phase: 'loading' | 'playing' } | null>(null);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  // Explicit Retry beside a failure note (not just "tap Hear again"
+  // buried in prose): replays the exact partner/text/key that failed.
+  const [voiceRetry, setVoiceRetry] = useState<{ partner: SpeakingPartner; text: string; key: string } | null>(null);
   const voiceGenRef = useRef(0);
 
   const stopPartnerVoice = () => {
@@ -81,6 +85,7 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
     const gen = ++voiceGenRef.current;
     audioService.stopOwner('examiner');
     setVoiceNote(null);
+    setVoiceRetry(null);
     setVoiceTurn({ key, phase: 'loading' });
     // Bounded Hear: studio/Edge within the synthesis deadline, then
     // labelled device voice; if nothing is audible within the
@@ -93,15 +98,17 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
       audioService.stopOwner('examiner');
       setVoiceTurn(null);
       setVoiceNote(
-        `Voice did not start for ${partner.name}. Tap Hear to retry — studio voice first, labelled device voice if studio is unavailable.`
+        `Voice did not start for ${partner.name}. Tap Hear to retry — fast partner voice first, labelled device voice if that is unavailable.`
       );
-    }, 25000);
+      setVoiceRetry({ partner, text, key });
+    }, 15000);
     const failNote = () => {
       if (gen !== voiceGenRef.current) return;
       setVoiceTurn(null);
       setVoiceNote(
-        `Voice playback failed for ${partner.name}. Tap Hear to retry — studio voice first, labelled device voice if studio is unavailable.`
+        `Voice playback failed for ${partner.name}. Tap Hear to retry — fast partner voice first, labelled device voice if that is unavailable.`
       );
+      setVoiceRetry({ partner, text, key });
     };
     try {
       await audioService.speakText(text, partner.speakerId, {
@@ -110,7 +117,15 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
         accent: partner.accent,
         rate: getPreferredSpeakingRate(),
         deliveryProfile: 'partner_conversation',
-        synthesisDeadlineMs: 12000,
+        // Edge-primary fast path (same serving listening uses in
+        // Gemini quota backoff) + short deadline: Hear/reply must
+        // not wait on a Gemini probe, then fall to labelled device
+        // voice. speakerId is the partner's own — preview/reply
+        // persona identity matches the live call (partner.liveVoice
+        // is this speakerId's studio voice); only the provider may
+        // be the labelled Edge fallback, and the note below says so.
+        providerHint: 'edge-primary',
+        synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
         onStart: () => {
           if (gen !== voiceGenRef.current) return;
           audible = true;
@@ -119,9 +134,9 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
           const label = audioService.getActiveVoiceLabel();
           const kind = classifyVoiceLabel(label);
           if (kind === 'device' || kind === 'browser') {
-            setVoiceNote(`Studio voice unavailable — device voice used, so partners sound alike here. (${label})`);
+            setVoiceNote(`Fast partner voice unavailable — labelled device voice used, so partners sound alike here. Tap Hear to retry. (${label})`);
           } else if (kind === 'fallback') {
-            setVoiceNote(`Studio voice unavailable — fallback voice used, so this may not sound like ${partner.name} here. (${label})`);
+            setVoiceNote(`Playing ${partner.name}'s fast fallback voice (same partner, not the live-call studio voice). (${label})`);
           }
         },
         onError: failNote,
@@ -134,7 +149,7 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
     }
   };
 
-  return { voiceTurn, voiceNote, setVoiceNote, speakPartner, stopPartnerVoice };
+  return { voiceTurn, voiceNote, setVoiceNote, voiceRetry, speakPartner, stopPartnerVoice };
 }
 
 function ModeDifficultyControls({ mode, difficulty, onMode, onDifficulty }: {
@@ -175,7 +190,7 @@ export const PartnerSelectionPage: React.FC<{
 }> = ({ onNavigate, onShowToast }) => {
   const [mode, setMode] = useState<PartnerMode>('free');
   const [difficulty, setDifficulty] = useState<Difficulty>('standard');
-  const { voiceTurn, voiceNote, speakPartner, stopPartnerVoice } = usePartnerVoice(onShowToast);
+  const { voiceTurn, voiceNote, voiceRetry, speakPartner, stopPartnerVoice } = usePartnerVoice(onShowToast);
 
   return (
     <section className={card} aria-labelledby="partners-h">
@@ -197,7 +212,17 @@ export const PartnerSelectionPage: React.FC<{
       </div>
 
       <ModeDifficultyControls mode={mode} difficulty={difficulty} onMode={setMode} onDifficulty={setDifficulty} />
-      {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
+      {voiceNote && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-amber-600" role="alert">
+          <span>{voiceNote}</span>
+          {voiceRetry && (
+            <button type="button" className="min-h-[32px] font-bold underline cursor-pointer"
+              onClick={() => void speakPartner(voiceRetry.partner, voiceRetry.text, voiceRetry.key)}>
+              Retry voice
+            </button>
+          )}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" role="group" aria-label="Choose your speaking partner">
         {SPEAKING_PARTNERS.map((p) => {
@@ -269,7 +294,7 @@ export const PartnerCallPage: React.FC<{
   const [draft, setDraft] = useState('');
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
-  const { voiceTurn, voiceNote, setVoiceNote, speakPartner, stopPartnerVoice } = usePartnerVoice(onShowToast);
+  const { voiceTurn, voiceNote, setVoiceNote, voiceRetry, speakPartner, stopPartnerVoice } = usePartnerVoice(onShowToast);
   const recGenRef = useRef(0);
   const recRef = useRef<any>(null);
   const startedRef = useRef(0);
@@ -405,7 +430,17 @@ export const PartnerCallPage: React.FC<{
       </div>
 
       <LivePartnerCall partner={partner} mode={mode} difficulty={difficulty} onShowToast={onShowToast} />
-      {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
+      {voiceNote && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-amber-600" role="alert">
+          <span>{voiceNote}</span>
+          {voiceRetry && (
+            <button type="button" className="min-h-[32px] font-bold underline cursor-pointer"
+              onClick={() => void speakPartner(voiceRetry.partner, voiceRetry.text, voiceRetry.key)}>
+              Retry voice
+            </button>
+          )}
+        </p>
+      )}
 
       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Or chat turn-by-turn (fallback)</p>
       <div ref={chatScrollRef} className="min-w-0 max-w-full space-y-3 max-h-[60dvh] overflow-y-auto overscroll-contain pr-1 pb-4 scroll-pb-4" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>

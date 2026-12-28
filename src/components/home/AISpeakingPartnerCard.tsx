@@ -8,6 +8,9 @@ import {
   COMMON_PART1_DRILL_TOPICS
 } from '../speaking/LiveAvatarSpeakingPartner';
 import type { SpeechDeliveryProfileId } from '../../config/speechDirection';
+import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
+import { audioService } from '../../services/audioService';
+import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 
 interface AISpeakingPartnerCardProps {
   onNavigate: (module: string) => void;
@@ -154,7 +157,22 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
     speakBritish(persona.greeting, {
       speakerId: persona.speakerId,
       gender: persona.gender,
-      deliveryProfile: persona.deliveryProfile
+      deliveryProfile: persona.deliveryProfile,
+      // Same fast path/deadline as partner Hear: greeting preview
+      // is the same speakerId the studio call uses, Edge-primary
+      // first, labelled device voice within the deadline.
+      providerHint: 'edge-primary',
+      synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+      onStart: () => {
+        const label = audioService.getActiveVoiceLabel();
+        const kind = classifyVoiceLabel(label);
+        if ((kind === 'device' || kind === 'browser' || kind === 'fallback') && onShowToast) {
+          onShowToast(kind === 'fallback'
+            ? `Playing ${persona.name}'s fast fallback voice. (${label})`
+            : `Fast voice unavailable — labelled device voice for ${persona.name}. Tap Hear greeting to retry. (${label})`);
+        }
+      },
+      onError: () => onShowToast?.(`Voice did not start for ${persona.name} — tap Hear greeting to retry.`)
     });
   };
 

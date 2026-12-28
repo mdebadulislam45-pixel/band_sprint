@@ -81,9 +81,12 @@ test('practice: persistent error + Retry UI and bounded start watchdog', () => {
   const src = read('../../components/listening/ListeningPracticeMode.tsx');
   assert.match(src, /practice-audio-error/);
   assert.match(src, /practice-audio-retry-btn/);
-  assert.match(src, /Preparing studio audio/); // 6.8: 10s is a notice, not a false timeout
+  assert.match(src, /Preparing studio audio/); // notice, not a false timeout
   assert.doesNotMatch(src, /Audio did not start within 10 seconds/);
-  assert.match(src, /10000/);
+  // Audit 6.7: labelled fallback starts early (policy constants),
+  // never the old 10s-notice + 15s-wait silence.
+  assert.match(src, /PRACTICE_STUDIO_FALLBACK_AFTER_MS/);
+  assert.match(src, /PREPARING_NOTICE_AFTER_MS/);
   // Own-audio attach stays available in Practice.
   assert.match(src, /OfficialAudioAttachBar/);
 });

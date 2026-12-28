@@ -36,6 +36,8 @@ export interface LexicalPlayOptions {
   accent?: string;
   gender?: 'male' | 'female';
   deliveryProfile?: SpeakOptions['deliveryProfile'];
+  synthesisDeadlineMs?: number;
+  providerHint?: 'edge-primary';
   onStart?: () => void;
   onError?: (err?: unknown) => void;
 }
@@ -124,6 +126,8 @@ export function useLexicalVoice() {
         speakerId: options.speakerId,
         accent: options.accent,
         gender: options.gender,
+        synthesisDeadlineMs: options.synthesisDeadlineMs,
+        providerHint: options.providerHint,
         deliveryProfile:
           options.deliveryProfile ||
           (text.trim().split(/\s+/).length <= 6

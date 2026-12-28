@@ -256,7 +256,7 @@ describe('no false unavailable toast while Edge studio serves', () => {
       path.join(process.cwd(), 'src/components/listening/ListeningPracticeMode.tsx'), 'utf8');
     assert.match(practice, /prewarmListeningSection\(activeSet\.id, activePart\)/);
     // Play Line caption moves on audible start, overrides frozen clock.
-    assert.match(practice, /setPlayLineCaption\(\{ index: i, line:/);
+    assert.match(practice, /setPlayLineCaption\(\{ index, line \}\)/);
     assert.match(practice, /playLineCaption\?\.line \|\|/);
   });
 });

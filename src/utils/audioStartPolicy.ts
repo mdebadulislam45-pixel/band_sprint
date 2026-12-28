@@ -17,7 +17,28 @@ export const AUTHORIZED_FILE_START_TIMEOUT_MS = 6_000;
 /** Mid-play: clock stopped advancing = true stall, fail for retry. */
 export const MID_PLAY_STALL_TIMEOUT_MS = 15_000;
 /** At this point show "Preparing studio audio…", never an error. */
-export const PREPARING_NOTICE_AFTER_MS = 10_000;
+export const PREPARING_NOTICE_AFTER_MS = 2_500;
+/**
+ * Listening Practice first Play (audit 6.7): the studio file is
+ * prewarmed while the student reads the questions, so a cached file
+ * starts almost immediately. If it still has not sounded by this
+ * bound it is a cache-miss generation — the labelled live-dialogue
+ * fallback starts then instead of leaving the student in silence
+ * for ~33s (25s watchdog + first-line synthesis). The studio file
+ * keeps generating server-side and the next Play can land on it.
+ * Exam mocks do not use this: strict mode keeps waiting for the
+ * studio recording.
+ */
+export const PRACTICE_STUDIO_FALLBACK_AFTER_MS = 7_000;
+/** After the practice fallback starts, audible sound or error+Retry. */
+export const PRACTICE_FALLBACK_AUDIBLE_BOUND_MS = 18_000;
+/**
+ * Per-line studio-synthesis deadline inside the practice fallback
+ * dialogue: past it the labelled device voice starts, so first
+ * audible sound is bounded by fallback start + this, not stacked
+ * client timeouts.
+ */
+export const PRACTICE_FALLBACK_LINE_DEADLINE_MS = 6_000;
 /** Default loadTimeoutMs in audioService; smaller values are test hooks. */
 export const DEFAULT_LOAD_TIMEOUT_MS = 25_000;
 

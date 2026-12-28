@@ -16,6 +16,9 @@ import {
   setPreferredVoiceGender,
 } from '../../config/voiceConfig';
 import { useLexicalVoice } from '../vocab/useLexicalVoice';
+import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
+import { audioService } from '../../services/audioService';
+import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 
 interface AccentAuditionModalProps {
   isOpen: boolean;
@@ -67,8 +70,19 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
       accent,
       gender,
       deliveryProfile: 'natural_conversation',
+      providerHint: 'edge-primary',
+      synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+      onStart: () => {
+        const label = audioService.getActiveVoiceLabel();
+        const kind = classifyVoiceLabel(label);
+        if (kind === 'device' || kind === 'browser') {
+          onShowToast(`Fast voice unavailable — labelled device voice audition. Tap Audition to retry. (${label})`);
+        } else if (kind === 'fallback') {
+          onShowToast(`Playing fast fallback voice audition. (${label})`);
+        }
+      },
       onError: () => {
-        onShowToast('Studio stream paused. Try tapping Audition again.');
+        onShowToast('Could not stream this voice right now — tap Audition to retry (fast voice first, labelled device voice if unavailable).');
       }
     });
   };

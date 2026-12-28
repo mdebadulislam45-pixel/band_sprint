@@ -180,9 +180,9 @@ describe('reaudit 6.8: studio serving false timeout', () => {
       authorizedWatchdogMs({ url: '/api/listening-audio/set/1.mp3', loadTimeoutMs: 200, hasProgressed: false }), 200);
   });
 
-  it('practice+exam: 10s is preparing notice, fallback labelled', () => {
+  it('practice+exam: preparing notice then early labelled fallback (practice)', () => {
     const practice = read('src/components/listening/ListeningPracticeMode.tsx');
-    assert.match(practice, /Preparing studio audio — first play can take a while/);
+    assert.match(practice, /Preparing studio audio — fallback voices start soon if it is not ready/);
     assert.match(practice, /fallback practice voices \(not the studio recording\)/);
     assert.doesNotMatch(practice, /Audio did not start within 10 seconds/);
     const exam = read('src/components/listening/ListeningExamMockMode.tsx');

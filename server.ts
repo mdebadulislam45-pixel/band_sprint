@@ -107,6 +107,8 @@ import {
   buildStudioPreflightStatus,
   clampConcurrency,
   decideStudioProviderOrder,
+  edgeStreamTimeoutMs,
+  mapWithConcurrency,
 } from './src/server/studioAudioFastPath.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { handleGetPublicStats } from './src/server/publicStats.ts';
@@ -1788,13 +1790,16 @@ const execFileAsync = promisify(execFile);
  * Every voice ID listed here has been empirically verified against MsEdgeTTS.getVoices().
  */
 const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
-  'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
-  'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-IE-ConnorNeural'],
-  'en-GB-SoniaNeural': ['en-GB-LibbyNeural'],
-  'en-GB-LibbyNeural': ['en-GB-SoniaNeural'],
+  'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural'],
+  'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural'],
+  // en-GB has only Sonia/Libby female neural voices; when one is
+  // unsupported/rate-limited live (Libby, audit 6.7) the chain must
+  // continue to another Commonwealth female, not dead-end the segment.
+  'en-GB-SoniaNeural': ['en-GB-LibbyNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
+  'en-GB-LibbyNeural': ['en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
   'en-AU-WilliamNeural': ['en-AU-WilliamMultilingualNeural', 'en-NZ-MitchellNeural'],
   'en-AU-WilliamMultilingualNeural': ['en-AU-WilliamNeural', 'en-NZ-MitchellNeural'],
-  'en-AU-NatashaNeural': ['en-NZ-MollyNeural', 'en-GB-SoniaNeural'],
+  'en-AU-NatashaNeural': ['en-NZ-MollyNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
   'en-US-ChristopherNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural'],
   'en-US-RogerNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural'],
   'en-US-SteffanNeural': ['en-US-ChristopherNeural', 'en-US-GuyNeural'],
@@ -1804,11 +1809,11 @@ const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
   'en-US-AndrewMultilingualNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
   'en-US-AndrewNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
   'en-CA-LiamNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
-  'en-CA-ClaraNeural': ['en-US-JennyNeural', 'en-US-AriaNeural'],
-  'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-GB-RyanNeural'],
-  'en-NZ-MollyNeural': ['en-AU-NatashaNeural', 'en-GB-SoniaNeural'],
-  'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural'],
-  'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural'],
+  'en-CA-ClaraNeural': ['en-US-JennyNeural', 'en-US-AriaNeural', 'en-GB-SoniaNeural'],
+  'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural'],
+  'en-NZ-MollyNeural': ['en-AU-NatashaNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
+  'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-AU-WilliamNeural'],
+  'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural', 'en-GB-RyanNeural'],
   'bn-BD-NabanitaNeural': ['bn-IN-TanishaaNeural'],
   'bn-BD-PradeepNeural': ['bn-IN-BashkarNeural']
 };
@@ -1953,12 +1958,12 @@ export function humanizeTextForSpeech(rawText: string): string {
 // one-line preview behind the whole library generation. Starts are
 // staggered 120ms apart to avoid a connection burst (429 risk);
 // EDGE_TTS_CONCURRENCY=1 restores the old serial behaviour.
-const EDGE_TTS_CONCURRENCY = clampConcurrency(process.env.EDGE_TTS_CONCURRENCY, 2, 6);
-const MIN_EDGE_START_INTERVAL_MS = 350;
+const EDGE_TTS_CONCURRENCY = clampConcurrency(process.env.EDGE_TTS_CONCURRENCY, 3, 6);
+const MIN_EDGE_START_INTERVAL_MS = 250;
 let edgeActiveStreams = 0;
 let lastEdgeStartAt = 0;
 let edgeStartChain: Promise<unknown> = Promise.resolve();
-const edgeWaiters: Array<() => void> = [];
+const edgeWaiters: Array<{ priority: 'ondemand' | 'prewarm'; resolve: () => void }> = [];
 
 function reserveEdgeStart(): Promise<void> {
   const reserved = edgeStartChain.then(async () => {
@@ -1972,9 +1977,12 @@ function reserveEdgeStart(): Promise<void> {
   return reserved;
 }
 
-async function enqueueEdgeSynthesis<T>(task: () => Promise<T>): Promise<T> {
+async function enqueueEdgeSynthesis<T>(
+  task: () => Promise<T>,
+  priority: 'ondemand' | 'prewarm' = 'ondemand',
+): Promise<T> {
   if (edgeActiveStreams >= EDGE_TTS_CONCURRENCY) {
-    await new Promise<void>((resolve) => edgeWaiters.push(resolve));
+    await new Promise<void>((resolve) => edgeWaiters.push({ priority, resolve }));
   } else {
     edgeActiveStreams += 1;
   }
@@ -1982,8 +1990,11 @@ async function enqueueEdgeSynthesis<T>(task: () => Promise<T>): Promise<T> {
     await reserveEdgeStart();
     return await task();
   } finally {
-    const next = edgeWaiters.shift();
-    if (next) next(); // slot transfers, count unchanged
+    // A learner pressing Play jumps queued prewarm streams: boot
+    // prewarm of the whole library must not starve first Play.
+    const idx = edgeWaiters.findIndex((w) => w.priority === 'ondemand');
+    const next = idx >= 0 ? edgeWaiters.splice(idx, 1)[0] : edgeWaiters.shift();
+    if (next) next.resolve(); // slot transfers, count unchanged
     else edgeActiveStreams = Math.max(0, edgeActiveStreams - 1);
   }
 }
@@ -2004,8 +2015,19 @@ let edgeTtsCircuitBrokenUntil = 0;
 // must not circuit-break every persona into the single device voice —
 // that is what made all Voice Lab samples sound identical.
 const edgeVoiceRateLimitedUntil = new Map<string, number>();
+// Voice-specific failures (unsupported_voice, e.g. en-GB-LibbyNeural
+// live in audit 6.7) are remembered per voice: without this, EVERY
+// segment of a section re-probed the dead voice first and paid its
+// failure latency before reaching the sibling that actually serves,
+// which is how a healthy Edge (12/12) still produced 33s section
+// failures. Sibling voices keep serving during the cooldown.
+const edgeVoiceUnsupportedUntil = new Map<string, number>();
+export const EDGE_UNSUPPORTED_VOICE_COOLDOWN_MS = 10 * 60_000;
+export const EDGE_VOICE_TIMEOUT_COOLDOWN_MS = 90_000;
 function edgeVoiceCircuitOpen(voiceName: string): boolean {
-  return Date.now() < edgeTtsCircuitBrokenUntil || Date.now() < (edgeVoiceRateLimitedUntil.get(voiceName) || 0);
+  return Date.now() < edgeTtsCircuitBrokenUntil
+    || Date.now() < (edgeVoiceRateLimitedUntil.get(voiceName) || 0)
+    || Date.now() < (edgeVoiceUnsupportedUntil.get(voiceName) || 0);
 }
 
 interface SpeakerAcousticSignature {
@@ -3053,7 +3075,8 @@ async function synthesizeSingleEdgeStream(
   voiceName: string,
   rateStr: string,
   pitchStr: string = '+0Hz',
-  timeoutMs: number = 8000
+  timeoutMs: number = edgeStreamTimeoutMs(chunkText.length),
+  priority: 'ondemand' | 'prewarm' = 'ondemand'
 ): Promise<Buffer | null> {
   if (edgeVoiceCircuitOpen(voiceName)) {
     recordVoiceProviderOutcome('edge-neural', false, 'circuit_open', voiceName);
@@ -3112,6 +3135,9 @@ async function synthesizeSingleEdgeStream(
         recordVoiceProviderOutcome('edge-neural', true, 'ok', voiceName);
       } else {
         recordVoiceProviderOutcome('edge-neural', false, 'empty_audio', voiceName);
+        // Empty audio from one voice: sideline it briefly so the
+        // next segments go straight to a sibling that serves.
+        edgeVoiceUnsupportedUntil.set(voiceName, Date.now() + EDGE_VOICE_TIMEOUT_COOLDOWN_MS);
       }
       return buf;
     } catch (err: any) {
@@ -3152,11 +3178,21 @@ async function synthesizeSingleEdgeStream(
         edgeTtsCircuitBrokenUntil = Date.now() + 30_000;
         console.warn(`[EdgeTTS] Network/egress failure (${classified.reason}: ${msg.slice(0, 80)}). Cooldown set for 30s.`);
       } else if (!isRateLimit) {
-        console.warn(`[EdgeTTS] Voice-specific failure for ${voiceName}: ${msg.slice(0, 80)}.`);
+        // Remember the dead voice (unsupported_voice / timeout) so
+        // later segments skip straight to the sibling chain instead
+        // of re-paying this failure on every segment of the section.
+        edgeVoiceUnsupportedUntil.set(
+          voiceName,
+          Date.now() + (classified.reason === 'timeout'
+            ? EDGE_VOICE_TIMEOUT_COOLDOWN_MS
+            : EDGE_UNSUPPORTED_VOICE_COOLDOWN_MS),
+        );
+        console.warn(`[EdgeTTS] Voice-specific failure for ${voiceName}: ${msg.slice(0, 80)}. ` +
+          'Per-voice cooldown set; sibling voices keep serving.');
       }
       return null;
     }
-  });
+  }, priority);
 }
 
 /**
@@ -3179,7 +3215,8 @@ async function generateNativeNeuralEdgeMp3(
   character: IELTSCharacterVoice,
   speed: number = 1.0,
   deliveryProfileId?: string,
-  forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback'
+  forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback',
+  priority: 'ondemand' | 'prewarm' = 'ondemand'
 ): Promise<{
   buffer: Buffer;
   providerUsed: ServerTtsProviderId;
@@ -3222,24 +3259,33 @@ async function generateNativeNeuralEdgeMp3(
     if (forceProvider === 'translate-tts-fallback' || Date.now() < edgeTtsCircuitBrokenUntil) {
       return null;
     }
-    const segments = splitTextIntoSegments(humanizedText, 600);
+    const segments = splitTextIntoSegments(humanizedText, 500);
     const voiceCandidates = [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])];
 
     for (const candidateVoice of voiceCandidates) {
       if (edgeVoiceCircuitOpen(candidateVoice)) {
         continue;
       }
-      const edgeSegmentBuffers: Buffer[] = [];
+      // Chunks of one long segment (Section 2/4 monologues run to
+      // ~5,000 chars = ~10 chunks) synthesize in bounded parallel,
+      // order preserved, instead of one-by-one: sequential chunks
+      // behind the Edge queue were the 33s first-Play failure. The
+      // global Edge queue still bounds total streams / 429 risk.
+      let edgeSegmentBuffers: Buffer[] = [];
       let candidateComplete = true;
-
-      for (const segment of segments) {
-        const segmentBuf = await synthesizeSingleEdgeStream(segment, candidateVoice, rateStr, pitchStr);
-        if (segmentBuf && segmentBuf.length > 128) {
-          edgeSegmentBuffers.push(segmentBuf);
-        } else {
-          candidateComplete = false;
-          break;
-        }
+      try {
+        edgeSegmentBuffers = await mapWithConcurrency(segments, 3, async (segment) => {
+          const segmentBuf = await synthesizeSingleEdgeStream(
+            segment, candidateVoice, rateStr, pitchStr,
+            edgeStreamTimeoutMs(segment.length), priority,
+          );
+          if (!segmentBuf || segmentBuf.length <= 128) {
+            throw new Error('edge chunk failed');
+          }
+          return segmentBuf;
+        });
+      } catch {
+        candidateComplete = false;
       }
 
       if (candidateComplete && edgeSegmentBuffers.length === segments.length && edgeSegmentBuffers.length > 0) {
@@ -3566,6 +3612,7 @@ export async function getOrGenerateAudio(
     accent?: string;
     deliveryProfile?: string;
     forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback';
+    synthesisPriority?: 'ondemand' | 'prewarm';
   }
 ): Promise<GeneratedAudioArtifact | null> {
   let character = resolveCharacterVoice(speakerId, genderOverride, cacheContext?.accent);
@@ -3779,7 +3826,8 @@ export async function getOrGenerateAudio(
         character,
         clampedSpeed,
         cacheContext?.deliveryProfile,
-        cacheContext?.forceProvider
+        cacheContext?.forceProvider,
+        cacheContext?.synthesisPriority || 'ondemand'
       );
 
       if (!synthResult || !synthResult.buffer || synthResult.buffer.length < 256) {
@@ -4081,6 +4129,7 @@ export const listeningAudioLibrary = new ListeningAudioLibrary(
       deliveryProfile,
       contentVersion: 'listening-audio-v3-edge-distinct',
       forceProvider: opts?.forceProvider,
+      synthesisPriority: opts?.priority || 'ondemand',
     });
     return art ? { buffer: art.buffer, providerUsed: art.providerUsed, actualVoiceId: art.actualVoiceId } : null;
   },
@@ -4170,7 +4219,21 @@ app.get('/api/listening-audio/:setId/:section.mp3', audioOutcomeMiddleware('list
   const plan = listeningAudioLibrary.find(req.params.setId, Number(req.params.section));
   if (!plan) return res.status(404).json({ error: 'Unknown listening section.' });
   const audio = await listeningAudioLibrary.readAudio(plan);
-  if (!audio) return res.status(503).json({ error: 'Listening audio generation unavailable right now; live dialogue fallback applies.', planHash: plan.planHash });
+  if (!audio) {
+    // Deadline hit (or generation failed): trigger the labelled
+    // client fallback NOW (<~8s, not 33s) while generation continues
+    // in the background and segment-caches for the next Play/Retry.
+    const generating = listeningAudioLibrary.isGenerating(plan);
+    res.setHeader('X-Listening-Fallback', 'labelled-device-voice');
+    res.setHeader('X-Listening-Generation', generating ? 'generating' : 'failed');
+    if (generating) res.setHeader('Retry-After', '5');
+    return res.status(503).json({
+      error: 'Listening audio generation unavailable right now; live dialogue fallback applies.',
+      planHash: plan.planHash, generating,
+      cachedSegments: await listeningAudioLibrary.cachedSegmentCount(plan),
+      segmentCount: plan.segments.length,
+    });
+  }
   res.setHeader('Content-Type', 'audio/mpeg');
   // The URL carries no plan hash, so a regenerated section must not be
   // masked by a 30-day immutable HTTP cache (stale duration/captions):
@@ -4209,7 +4272,7 @@ if (
   process.env.LISTENING_AUDIO_PREWARM === '1' ||
   (process.env.NODE_ENV === 'production' && process.env.LISTENING_AUDIO_PREWARM !== '0')
 ) {
-  setTimeout(() => { void listeningAudioLibrary.prewarm(); }, 5000).unref?.();
+  setTimeout(() => { void listeningAudioLibrary.prewarm(); }, 1000).unref?.();
 }
 
 export const sourceZipDependencies = {

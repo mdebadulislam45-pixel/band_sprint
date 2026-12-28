@@ -28,6 +28,19 @@ import { mapWithConcurrency, withWaitBound } from '../studioAudioFastPath.ts';
  *  deadline instead of stacking provider queues (partner Hear). */
 export const TTS_SINGLE_SYNTH_WAIT_MS = 25_000;
 
+/** Fast-path (partner Hear/reply, studio preview) synthesis bound:
+ *  Edge-primary requested up front, so a one-line clip either lands
+ *  quickly or the client reaches its labelled device voice + retry
+ *  within its 8s deadline — never the 25s stacked wait. */
+export const TTS_FAST_SYNTH_WAIT_MS = 6_500;
+
+/** Only this exact client hint may reorder providers (Edge first).
+ *  It can only choose the cheaper/faster provider, never bypass
+ *  auth/quota guards, and the result stays labelled non-primary. */
+export function parseProviderHint(raw: unknown): 'edge-primary' | undefined {
+  return raw === 'edge-primary' ? 'edge-primary' : undefined;
+}
+
 export type TtsProviderId =
   | 'gemini-neural-tts'
   | 'edge-neural'
@@ -297,8 +310,10 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         recId,
         deliveryProfile,
         profile,
-        contentVersion = 'v15'
+        contentVersion = 'v15',
+        providerHint: providerHintRaw
       } = req.body;
+      const providerHint = parseProviderHint(providerHintRaw);
 
       if (!text || typeof text !== 'string') {
         return res.status(400).json({ error: 'Text is required for TTS generation.' });
@@ -320,9 +335,14 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           recId,
           contentVersion,
           accent,
-          deliveryProfile: deliveryProfile || profile
+          deliveryProfile: deliveryProfile || profile,
+          // Edge-primary fast path, same serving listening uses
+          // during Gemini quota backoff (providerHint there). Forced
+          // Edge keeps its own cache namespace + short-TTL
+          // non-primary labelling; it never becomes canonical audio.
+          forceProvider: providerHint ? 'edge-neural' : undefined
         }),
-        TTS_SINGLE_SYNTH_WAIT_MS
+        providerHint ? TTS_FAST_SYNTH_WAIT_MS : TTS_SINGLE_SYNTH_WAIT_MS
       );
       const result = bounded.completed ? bounded.value : null;
 
@@ -331,10 +351,11 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         // device voice). Never a 200 that silently swaps in the
         // single-voice Translate fallback — that is opt-in only
         // (ENABLE_TRANSLATE_TTS_FALLBACK=true, off by default).
-        res.setHeader('Retry-After', '5');
+        res.setHeader('Retry-After', providerHint ? '2' : '5');
+        if (providerHint) res.setHeader('X-Fast-Voice-Path', 'edge-primary');
         return res.status(503).json({
           error: 'Studio voices are temporarily unavailable. Please retry in a few seconds.',
-          retryAfterSeconds: 5,
+          retryAfterSeconds: providerHint ? 2 : 5,
           providerOrder: VOICE_PROVIDER_ORDER_LABEL,
           voiceDisclosure:
             'Server voices unavailable right now; retry, or the device browser voice will be used and may not match the persona accent or gender.'
@@ -342,6 +363,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       }
 
       refundIfCacheHit(req, result.cacheStatus);
+      if (providerHint) res.setHeader('X-Fast-Voice-Path', 'edge-primary');
       res.setHeader('Content-Type', result.mimeType);
       res.setHeader('Content-Length', String(result.buffer.length));
       res.setHeader('X-Audio-Provenance', 'original-practice-native-multi-accent-studio');

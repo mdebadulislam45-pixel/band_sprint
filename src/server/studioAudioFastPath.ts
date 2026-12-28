@@ -401,3 +401,16 @@ export async function mapWithConcurrency<T, R>(
   if (failed) throw firstError;
   return results;
 }
+
+/**
+ * Per-stream Edge timeout scaled by chunk length. The old flat 8s
+ * bound killed long monologue chunks (Section 2/4 segments run to
+ * ~5,000 chars, split into ~500-600 char chunks whose synthesis can
+ * legitimately exceed 8s), and the sibling-voice redo then burned a
+ * second full timeout before the segment — and with it the whole
+ * section — failed. Short chunks still fail fast. Pure.
+ */
+export function edgeStreamTimeoutMs(chunkChars: number): number {
+  const chars = Number.isFinite(chunkChars) ? Math.max(0, chunkChars) : 0;
+  return Math.max(8_000, Math.min(20_000, 5_000 + chars * 10));
+}

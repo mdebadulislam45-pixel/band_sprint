@@ -45,8 +45,10 @@ describe('Voice Lab samples distinct by ear', () => {
 
   it('Edge pacing is gentle enough to avoid self-inflicted 429s', () => {
     const server = read('server.ts');
-    assert.match(server, /EDGE_TTS_CONCURRENCY, 2, 6/);
-    assert.match(server, /MIN_EDGE_START_INTERVAL_MS = 350/);
+    // 3-wide / 250ms stagger (audit 6.7 first-Play fix): still paced
+    // against self-inflicted 429s, per-voice circuits absorb the rest.
+    assert.match(server, /EDGE_TTS_CONCURRENCY, 3, 6/);
+    assert.match(server, /MIN_EDGE_START_INTERVAL_MS = 250/);
   });
 
   it('identical cached samples are purged by namespace bump', () => {

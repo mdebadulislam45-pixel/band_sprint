@@ -148,7 +148,7 @@ test('practice+exam: immediate loading, bounded watchdog, error+Retry surfaces',
   assert.doesNotMatch(practice, /Audio did not start within 10 seconds/);
   assert.match(practice, /practice-audio-retry-btn/);
   // Watchdog re-arms while paused instead of disarming forever.
-  assert.match(practice, /if \(svc\.isPaused\) \{\s*armStartWatchdog\(token, waitedMs\)/);
+  assert.match(practice, /if \(svc\.isPaused\) \{\s*armStartWatchdog\(token, stage\)/);
 
   const exam = read('../../components/listening/ListeningExamMockMode.tsx');
   assert.match(exam, /Loading Part \$\{activePart\} Audio/);

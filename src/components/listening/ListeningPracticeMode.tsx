@@ -57,6 +57,12 @@ import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
 import { listeningAudioUrl, prewarmListeningSection } from '../../services/listeningAudioClient';
 import {
+  PRACTICE_FALLBACK_AUDIBLE_BOUND_MS,
+  PRACTICE_FALLBACK_LINE_DEADLINE_MS,
+  PRACTICE_STUDIO_FALLBACK_AFTER_MS,
+  PREPARING_NOTICE_AFTER_MS
+} from '../../utils/audioStartPolicy';
+import {
   captionIndexAtProgress,
   captionSpeakerDisplay,
   captionSpeakerLabel,
@@ -129,6 +135,14 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // line replay (preserveDisplayState), so progress-derived captions
   // stayed on the old line while a different line was sounding.
   const [playLineCaption, setPlayLineCaption] = useState<{ index: number; line: DialogueLine } | null>(null);
+  // Play Line feedback: Loading from the click, Playing when audible,
+  // persistent inline error with retry — never a silent no-op.
+  const [playLineStatus, setPlayLineStatus] = useState<{
+    index: number;
+    phase: 'loading' | 'playing' | 'error';
+    message?: string;
+  } | null>(null);
+  const playLineWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playLineTokenRef = useRef<number>(0);
   const playLineCaptionRef = useRef<{ index: number; line: DialogueLine } | null>(null);
   playLineCaptionRef.current = playLineCaption;
@@ -178,8 +192,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setOfficialAudioEntry(getOfficialAudio(officialAudioKey));
   }, [officialAudioKey]);
 
-  // Practice applies the student's saved voice pace on entry (exam
-  // mocks alone force 1.0x, transiently).
+  // Practice speed starts from the student's saved Voice pace on
+  // entry, but practice speed changes are session-only: they never
+  // write back to Voice pace (Profile), and leaving restores it.
   useEffect(() => {
     audioService.setPlaybackRate(getPreferredSpeakingRate(), false);
   }, []);
@@ -190,6 +205,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       playbackTokenRef.current += 1;
       if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
       audioService.stop();
+      audioService.setPlaybackRate(getPreferredSpeakingRate(), false);
     };
   }, []);
 
@@ -293,21 +309,30 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setActiveCaptionIndex(-1);
     setActiveCaptionLine(null);
     playLineTokenRef.current += 1;
+    if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
     setPlayLineCaption(null);
+    setPlayLineStatus(null);
   }, []);
 
-  // Start watchdog (reaudit 6.6 silent-Ready): Play must reach
-  // audible Playing fast or a persistent error+Retry within a bound
-  // — never reset to Ready in silence. Stages: ~10s "Preparing
-  // studio audio…" (cache-miss generation is slow, not failed);
-  // ~25s still silent on the studio file -> labelled live-dialogue
-  // fallback actually starts (the 6.9 safety net) instead of waiting
-  // out whole-section generation; ~50s still nothing audible ->
-  // stop + persistent error+Retry. Dialogue clock estimates from
-  // skipped lines are NOT audible proof. Paused re-arms.
-  const armStartWatchdog = useCallback((token: number, waitedMs = 0) => {
+  // Start watchdog (audit 6.7 first-Play): the studio file is
+  // prewarmed while questions are read, so a cached file sounds
+  // almost immediately. Stages: ~2.5s "Preparing studio audio…";
+  // ~7s still silent -> labelled live-dialogue fallback starts
+  // early (never the old ~33s silence: 25s watchdog + first-line
+  // synthesis) while the studio file keeps generating for the next
+  // Play; fallback then has its own audible bound before a
+  // persistent error+Retry. Fallback only from the start — a
+  // seek/resume mid-part never restarts dialogue from line 1.
+  // Dialogue clock estimates from skipped lines are NOT audible
+  // proof. Paused re-arms the same stage.
+  const armStartWatchdog = useCallback((token: number, stage = 0) => {
     if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
-    const waitMs = waitedMs === 0 ? 10000 : waitedMs === 10000 ? 15000 : 25000;
+    const waitMs =
+      stage === 0
+        ? PREPARING_NOTICE_AFTER_MS
+        : stage === 1
+          ? PRACTICE_STUDIO_FALLBACK_AFTER_MS - PREPARING_NOTICE_AFTER_MS
+          : PRACTICE_FALLBACK_AUDIBLE_BOUND_MS;
     startWatchdogRef.current = setTimeout(() => {
       if (playbackTokenRef.current !== token) return;
       const svc = audioService.getState();
@@ -322,17 +347,23 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         return;
       }
       if (svc.isPaused) {
-        armStartWatchdog(token, waitedMs);
+        armStartWatchdog(token, stage);
         return;
       }
-      if (waitedMs === 0) {
+      if (stage === 0) {
         setIsPreparingStudioAudio(true);
-        armStartWatchdog(token, waitMs);
+        armStartWatchdog(token, 1);
         return;
       }
-      if (waitedMs === 10000 && dialogueFallbackRef.current?.()) {
-        // Fallback dialogue is starting; give it its own bound.
-        armStartWatchdog(token, 25000);
+      if (stage === 1) {
+        if (svc.currentTime <= 0.25 && dialogueFallbackRef.current?.()) {
+          // Fallback dialogue is starting; give it its own bound.
+          armStartWatchdog(token, 2);
+          return;
+        }
+        // No fallback from here (attached file / seek / resume):
+        // one final audible bound, then error+Retry.
+        armStartWatchdog(token, 2);
         return;
       }
       setIsStartingAudio(false);
@@ -355,7 +386,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     dialogueAudibleRef.current = false;
     dialogueFallbackRef.current = null;
     playLineTokenRef.current += 1;
+    if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
     setPlayLineCaption(null);
+    setPlayLineStatus(null);
     armStartWatchdog(token);
     audioService.unlockAudio();
     setCurrentPlaybackPracticeVoiceLabel('');
@@ -415,12 +448,15 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setCurrentPlaybackPracticeVoiceLabel(
       'Studio recording unavailable — fallback practice voices (not the studio recording).'
     );
-    onShowToast('Studio recording unavailable — playing labelled fallback practice voices.');
+    onShowToast('Studio recording is still preparing — playing labelled fallback practice voices.');
     setPlaybackKind('dialogue');
     void audioService.playDialogueSequentially(lines, {
       examId: activeSet.id,
       recordingId: `${activeSet.id}-part-${activePart}-practice`,
       requireAllLinesComplete: false,
+      // First audible sound early: a slow line hands over to the
+      // labelled device voice instead of stacking synthesis waits.
+      synthesisDeadlineMs: PRACTICE_FALLBACK_LINE_DEADLINE_MS,
       onStart: () => {
         if (playbackTokenRef.current !== token) return;
         dialogueAudibleRef.current = true;
@@ -505,6 +541,66 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const handleReplay = () => {
     soundManager.playBeep(560, 0.03);
     startPartAudioFromBeginning();
+  };
+
+  const handlePlayLine = (line: DialogueLine, index: number) => {
+    const token = ++playLineTokenRef.current;
+    if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
+    // Immediate feedback from the click, before synthesis returns.
+    setPlayLineStatus({ index, phase: 'loading' });
+    audioService.unlockAudio();
+    const fail = () => {
+      if (playLineTokenRef.current !== token) return;
+      if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
+      setPlayLineCaption(null);
+      setPlayLineStatus({
+        index,
+        phase: 'error',
+        message: 'Could not play this line. Tap Play Line to retry.',
+      });
+      onShowToast('Could not play this line. Tap Play Line to retry.');
+    };
+    // Backstop: synthesis deadline + device fallback are bounded in
+    // the service; if nothing audible arrives, surface the error
+    // instead of leaving the button looking dead.
+    playLineWatchdogRef.current = setTimeout(() => {
+      if (playLineTokenRef.current !== token) return;
+      setPlayLineStatus((prev) =>
+        prev && prev.index === index && prev.phase === 'loading'
+          ? { index, phase: 'error', message: 'This line did not start. Tap Play Line to retry.' }
+          : prev
+      );
+    }, 20000);
+    void audioService
+      .speakText(line.text, line.speakerId || 'speaker_04', {
+        gender: line.gender,
+        owner: 'exam',
+        // Current practice speed, live-adjustable during the line.
+        rate: audioState.playbackRate,
+        // Section duration/clock stay put: no scrubber jump to
+        // line length, and Resume restarts the section in place.
+        preserveDisplayState: true,
+        // Studio clip or labelled device voice within this bound.
+        synthesisDeadlineMs: 8000,
+        // Caption moves when the line is actually audible
+        // (onStart), not on click while synthesis is loading.
+        onStart: () => {
+          if (playLineTokenRef.current !== token) return;
+          if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
+          setPlayLineStatus({ index, phase: 'playing' });
+          setPlayLineCaption({ index, line });
+          setActiveCaptionIndex(index);
+          setActiveCaptionLine(line);
+        },
+        onEnd: () => {
+          if (playLineTokenRef.current !== token) return;
+          if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
+          setPlayLineCaption(null);
+          setPlayLineStatus(null);
+        },
+        onError: fail,
+      })
+      .catch(fail);
   };
 
   const handleSelectSet = (newSetId: string) => {
@@ -971,6 +1067,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   startPartAudioFromBeginning(target);
                   return;
                 }
+                // Seek while playing keeps Playing: stale start
+                // flags must not flip the status to Loading/Ready.
+                if (audioState.currentTime > 0.25) {
+                  setIsStartingAudio(false);
+                  setIsPreparingStudioAudio(false);
+                }
                 audioService.seek(target);
               }}
               className="w-full h-2 bg-[#EEF3F1] dark:bg-[#0B1514] rounded-lg accent-[#0F4C45] cursor-pointer"
@@ -980,8 +1082,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               <span>
                 {playbackError
                   ? 'Audio failed to start'
+                  : isAudioActivelyPlaying && !isStartingAudio && currentTime > 0.25
+                  ? 'Playing Practice Audio'
                   : isPreparingStudioAudio
-                  ? 'Preparing studio audio — first play can take a while…'
+                  ? 'Preparing studio audio — fallback voices start soon if it is not ready…'
                   : isAudioBuffering
                   ? 'Loading audio…'
                   : isAudioActivelyPlaying
@@ -1039,7 +1143,14 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
 
               <button
                 type="button"
-                onClick={() => hasStartedCurrentPart && audioService.seekRelative(-10)}
+                onClick={() => {
+                  if (!hasStartedCurrentPart) return;
+                  if (audioState.currentTime > 0.25) {
+                    setIsStartingAudio(false);
+                    setIsPreparingStudioAudio(false);
+                  }
+                  audioService.seekRelative(-10);
+                }}
                 disabled={!hasStartedCurrentPart}
                 className="px-2.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/40 text-xs font-mono font-bold disabled:opacity-40 cursor-pointer"
               >
@@ -1047,7 +1158,14 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => hasStartedCurrentPart && audioService.seekRelative(10)}
+                onClick={() => {
+                  if (!hasStartedCurrentPart) return;
+                  if (audioState.currentTime > 0.25) {
+                    setIsStartingAudio(false);
+                    setIsPreparingStudioAudio(false);
+                  }
+                  audioService.seekRelative(10);
+                }}
                 disabled={!hasStartedCurrentPart}
                 className="px-2.5 py-2 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/40 text-xs font-mono font-bold disabled:opacity-40 cursor-pointer"
               >
@@ -1070,14 +1188,25 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 border border-[#D3DDDA] dark:border-[#1F8A70]/40 rounded-lg p-0.5 text-[11px] font-mono font-bold">
+              <span
+                className="text-[11px] font-mono font-bold text-[#566664] dark:text-slate-400"
+                title="Practice speed for this session only — it does not change your Voice pace in Profile"
+              >
+                Practice speed
+              </span>
+              <div
+                role="group"
+                aria-label="Practice speed (this session only, separate from Voice pace)"
+                className="flex items-center gap-1 border border-[#D3DDDA] dark:border-[#1F8A70]/40 rounded-lg p-0.5 text-[11px] font-mono font-bold"
+              >
                 {LISTENING_PRACTICE_SPEEDS.map((speed) => (
                   <button
                     key={speed}
                     type="button"
                     data-testid={`practice-speed-${speed}`}
                     aria-pressed={Math.abs(audioState.playbackRate - speed) < 0.05}
-                    onClick={() => audioService.setPlaybackRate(speed)}
+                    title={`Practice speed ${formatSpeedLabel(speed)} — applies live, this session only (Voice pace unchanged)`}
+                    onClick={() => audioService.setPlaybackRate(speed, false)}
                     className={`px-2 py-1 rounded-md cursor-pointer ${
                       Math.abs(audioState.playbackRate - speed) < 0.05
                         ? 'bg-[#0F4C45] text-white'
@@ -1424,37 +1553,42 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() => {
-                              const token = ++playLineTokenRef.current;
-                              void audioService.speakText(line.text, line.speakerId || 'speaker_04', {
-                                gender: line.gender,
-                                // Section duration/clock stay put:
-                                // no scrubber jump to line length.
-                                preserveDisplayState: true,
-                                // Caption moves when the line is
-                                // actually audible (onStart), not on
-                                // click while synthesis is loading.
-                                onStart: () => {
-                                  if (playLineTokenRef.current !== token) return;
-                                  setPlayLineCaption({ index: i, line: line as DialogueLine });
-                                  setActiveCaptionIndex(i);
-                                  setActiveCaptionLine(line as DialogueLine);
-                                },
-                                onEnd: () => {
-                                  if (playLineTokenRef.current === token) setPlayLineCaption(null);
-                                },
-                                onError: () => {
-                                  if (playLineTokenRef.current === token) setPlayLineCaption(null);
-                                },
-                              });
-                            }}
-                            className="text-[11px] font-bold text-[#566664] hover:text-[#0F4C45] flex items-center gap-1 cursor-pointer"
+                            data-testid={`practice-play-line-${i}`}
+                            aria-busy={playLineStatus?.index === i && playLineStatus.phase === 'loading'}
+                            disabled={
+                              playLineStatus?.index === i && playLineStatus.phase !== 'error'
+                            }
+                            onClick={() => handlePlayLine(line as DialogueLine, i)}
+                            className="min-h-[36px] text-[11px] font-bold text-[#566664] hover:text-[#0F4C45] flex items-center gap-1 cursor-pointer disabled:cursor-wait disabled:opacity-80"
                           >
-                            <Volume2 className="w-3 h-3" />
-                            <span>Play Line</span>
+                            {playLineStatus?.index === i && playLineStatus.phase === 'loading' ? (
+                              <>
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <span>Loading…</span>
+                              </>
+                            ) : playLineStatus?.index === i && playLineStatus.phase === 'playing' ? (
+                              <>
+                                <Volume2 className="w-3 h-3" />
+                                <span>Playing…</span>
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3 h-3" />
+                                <span>Play Line</span>
+                              </>
+                            )}
                           </button>
                         </div>
                         <p className="text-[#0E1F1E] dark:text-slate-200 leading-relaxed">{line.text}</p>
+                        {playLineStatus?.index === i && playLineStatus.phase === 'error' && (
+                          <p
+                            role="alert"
+                            data-testid={`practice-play-line-error-${i}`}
+                            className="text-[11px] font-semibold text-rose-700 dark:text-rose-300"
+                          >
+                            {playLineStatus.message}
+                          </p>
+                        )}
                       </div>
                     );
                   })}
