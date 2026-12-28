@@ -989,6 +989,60 @@ export function selectBestDeviceVoice(
 }
 
 /**
+ * Device-fallback identity per persona. When studio providers are down
+ * (Gemini quota + Edge rate-limit), every sample fell to ONE device
+ * voice per gender with a ±0.14 hash pitch step — by ear, all the
+ * same (2026-12-28 Voice Lab verdict). Each persona now gets a wide,
+ * deterministic pitch+rate pair (unique within its gender) and, when
+ * the device offers several voices for the locale, a rotated voice.
+ * Labelled device fallback — never claimed as studio.
+ */
+export function devicePersonaProsody(
+  speakerId: string | undefined,
+  gender: 'male' | 'female'
+): { pitch: number; rate: number; variantIndex: number } {
+  const roster = PROFESSIONAL_STUDIO_VOICES.filter((v) => v.gender === gender);
+  let index = roster.findIndex((v) => v.speakerId === speakerId);
+  if (index < 0) {
+    let h = 0;
+    const id = speakerId || gender;
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+    index = h % 8;
+  }
+  // Formula spread: pitch steps 0.03 apart (audible), rate cycles on a
+  // coprime period so pitch+rate pairs stay unique past 12 personas.
+  const basePitch = gender === 'male' ? 0.66 : 0.98;
+  const pitchStep = gender === 'male' ? 0.035 : 0.05;
+  const pitch = Math.round((basePitch + (index % 14) * pitchStep) * 100) / 100;
+  const rates = [0.92, 1.0, 0.96, 1.05, 0.94, 1.02, 0.98, 1.07, 0.9, 1.04, 0.95, 1.01, 0.93];
+  return { pitch, rate: rates[index % rates.length], variantIndex: index };
+}
+
+export function selectDeviceVoiceForPersona(
+  speakerId: string | undefined,
+  gender: 'male' | 'female',
+  locale?: string,
+  voices?: SpeechSynthesisVoice[]
+): DeviceVoiceSelection {
+  const base = selectBestDeviceVoice(gender, locale, voices);
+  const voiceList = currentVoiceList(voices);
+  if (!speakerId || voiceList.length < 2) return base;
+  const isLocaleVoice = localeVoiceMatcher(locale);
+  const pool = voiceList.filter(
+    (v) =>
+      !isChildVoiceName(v.name) &&
+      isLocaleVoice(v) &&
+      (gender === 'male'
+        ? isStrictlyMaleVoice(v)
+        : isKnownFemaleVoice(v) && !isStrictlyMaleVoice(v))
+  );
+  if (pool.length < 2) return base;
+  const { variantIndex } = devicePersonaProsody(speakerId, gender);
+  const chosen = pool[variantIndex % pool.length];
+  return deviceSelection(chosen, gender, true);
+}
+
+/**
  * Returns the one preferred voice gender from the canonical preference.
  * Every generic surface (examiner, Daily Sprint, vocab/idioms, AI tools,
  * hardware check, Bangla cues) uses this; named dialogue characters and

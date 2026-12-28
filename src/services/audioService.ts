@@ -33,6 +33,8 @@ import {
   getPreferredStudioSpeakerId,
   getPreferredVoiceGender,
   selectBestDeviceVoice,
+  selectDeviceVoiceForPersona,
+  devicePersonaProsody,
   IELTS_ACCENTS,
   OfficialIELTSAccent,
   resolveSpeakerForAccentAndGender,
@@ -3928,10 +3930,13 @@ class AudioService {
         };
         return (meta && map[meta.accent]) || getPreferredAccentLocale();
       })();
-      const selection = selectBestDeviceVoice(
-        effectiveGender,
-        isBarnaby ? BARNABY_VOICE_PROFILE.locale : speakerAccentLocale
-      );
+      const selection = isBarnaby
+        ? selectBestDeviceVoice(effectiveGender, BARNABY_VOICE_PROFILE.locale)
+        : selectDeviceVoiceForPersona(
+            options?.speakerId || this.state.currentSpeakerId,
+            effectiveGender,
+            speakerAccentLocale
+          );
       const chosenVoice = selection.voice;
 
       // Clearly distinguish browser speech synthesis fallback from cloud neural TTS
@@ -3976,16 +3981,21 @@ class AudioService {
       // Per-speaker pitch step: device fallback has one voice per
       // gender, so without this every same-gender dialogue speaker
       // sounds like one person (live one-speaker report).
-      const speakerPitchOffset = (() => {
-        const id = options?.speakerId || this.state.currentSpeakerId || '';
-        if (!id || isBarnaby) return 0;
-        let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-        return [-0.14, -0.07, 0, 0.07, 0.14, 0.21][h % 6];
-      })();
+      // Wide per-persona pitch+rate: one device voice per gender made
+      // every Voice Lab sample sound identical when studio providers
+      // were down. Explicit pitch still wins.
+      const personaProsody = isBarnaby
+        ? null
+        : devicePersonaProsody(options?.speakerId || this.state.currentSpeakerId, effectiveGender);
       const safeBrowserPitch =
         typeof options?.pitch === 'number' && isFinite(options.pitch)
           ? Math.max(0, Math.min(2.0, options.pitch))
-          : Math.max(0.5, Math.min(1.8, targetBrowserPitchPref + speakerPitchOffset));
+          : personaProsody
+            ? personaProsody.pitch
+            : Math.max(0.5, Math.min(1.8, targetBrowserPitchPref));
+      const effectiveBrowserRate = personaProsody
+        ? Math.max(0.5, Math.min(2.0, safeBrowserRate * personaProsody.rate))
+        : safeBrowserRate;
 
       let idx = 0;
       let fallbackStartFired = false;
@@ -4029,7 +4039,7 @@ class AudioService {
         } else {
           utt.lang = persona.locale || 'en-GB';
         }
-        utt.rate = safeBrowserRate;
+        utt.rate = effectiveBrowserRate;
         utt.pitch = safeBrowserPitch;
         utt.volume = Math.max(0, Math.min(1, this.state.volume));
 

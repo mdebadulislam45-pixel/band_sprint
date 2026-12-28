@@ -32,6 +32,7 @@ import { computeSmartSprintBrief } from '../utils/smartSprintBrief';
 import { ScorePredictorCard } from './home/ScorePredictorCard';
 import {
   loadSprintBudget,
+  SPRINT_BUDGET_STORAGE_KEY,
   saveSprintBudget,
   SkillReadinessBar,
   SprintBudgetSelector
@@ -72,16 +73,32 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   const [isVaultQuizOpen, setIsVaultQuizOpen] = useState(false);
   // One shared budget anchored to the daily goal: Up Next, the sprint
   // plan and the study-goal ring all show the same minutes by default.
-  const initialDailyGoal = deriveDailyMinutes({
+  // THE daily goal for the whole dashboard (goal ring, sprint budget,
+  // Weekly Momentum): one derivation, recomputed every render so a
+  // late-hydrating profile/diagnostic can never leave one card on the
+  // 30-min default while another shows the stored 60.
+  const dailyGoalMinutes = deriveDailyMinutes({
     profileDailyMinutes: user?.progress?.dailyMinutes,
     diagnosticDailyMinutes: diagnostic?.dailyMinutes,
     surveyDailyMinutes: survey?.dailyMinutes
   });
   const [sprintBudget, setSprintBudget] = useState<SprintBudgetMinutes>(() =>
-    loadSprintBudget(initialDailyGoal)
+    loadSprintBudget(dailyGoalMinutes)
   );
+  const [budgetExplicitlyChosen, setBudgetExplicitlyChosen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SPRINT_BUDGET_STORAGE_KEY) !== null;
+    } catch {
+      return false;
+    }
+  });
+  // Until the learner picks a budget themselves, it follows the goal.
+  useEffect(() => {
+    if (!budgetExplicitlyChosen) setSprintBudget(dailyGoalMinutes);
+  }, [dailyGoalMinutes, budgetExplicitlyChosen]);
   const handleSprintBudgetChange = (next: SprintBudgetMinutes) => {
     setSprintBudget(next);
+    setBudgetExplicitlyChosen(true);
     saveSprintBudget(next);
   };
 
@@ -131,8 +148,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     onNavigate(applySavedPracticeResume(session));
   };
   const intendedFormat = deriveExamTrack({ selected: examMode, profileFormat: user?.progress?.intendedFormat, diagnosticFormat: diagnostic?.examType, surveyTrack: survey?.examTrack });
-  const dailyPaceMins = deriveDailyMinutes({ profileDailyMinutes: user?.progress?.dailyMinutes, diagnosticDailyMinutes: diagnostic?.dailyMinutes, surveyDailyMinutes: survey?.dailyMinutes });
-  const budgetOptions = sprintBudgetOptions(dailyPaceMins);
+  const budgetOptions = sprintBudgetOptions(dailyGoalMinutes);
   const daysRemaining = examDateSnapshot.daysRemaining;
 
   const normalizedDiagnostic = useMemo(
@@ -228,7 +244,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       streakDays: activity.streakDays,
       activeToday: activity.activeToday,
       todayMinutes: activity.todayMinutes,
-      dailyGoalMinutes: dailyPaceMins,
+      dailyGoalMinutes: dailyGoalMinutes,
       // examDateStore returns null days for a passed date; -1 keeps
       // "passed" distinct from "not set" in the smart derivations.
       examDaysRemaining: examDateSnapshot.examDate
@@ -249,7 +265,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     scorePredictor,
     diagnostic,
     smartBrief.dueReviewCount,
-    dailyPaceMins,
+    dailyGoalMinutes,
     examDateSnapshot,
     profileActiveSession,
     topSavedSession,
@@ -497,9 +513,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         <FadeInSection immediate delay={0.08} y={10} className="lg:col-span-8 space-y-6">
           <section
             data-testid="home-daily-sprint-launcher"
-            className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-5 flex flex-col gap-4"
           >
-            <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div className="flex items-start gap-4 min-w-0 w-full">
               {/* Homescreen App Icon Shortcut for Daily Sprint */}
               <button
                 type="button"
@@ -524,39 +540,37 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 </span>
               </button>
 
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono text-[#566664] dark:text-slate-400">
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] font-mono text-[#566664] dark:text-slate-400">
                   <span className="font-bold uppercase tracking-wide text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1">
                     <Flame className="w-3 h-3 text-[#F4A62A]" />
                     <span>Pomodoro timer</span>
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">
+                  <span className="tabular-nums whitespace-nowrap">
                     {sprintProgress.pomodoroBlocksCompleted} blocks · {sprintProgress.pomodoroFocusMinutesLogged}m today
                   </span>
-                  <span aria-hidden="true">·</span>
                   <span className="tabular-nums font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
                     {smartBrief.todayReadinessPct}% of today's plan done (items + focus goal)
                   </span>
                   {smartBrief.dueReviewCount > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-[#9B6314] dark:text-[#F4A62A]">
-                        {smartBrief.dueReviewCount} Daily Sprint review cards due today
-                      </span>
-                    </>
+                    <span className="font-semibold text-[#9B6314] dark:text-[#F4A62A]">
+                      {smartBrief.dueReviewCount} Daily Sprint review {smartBrief.dueReviewCount === 1 ? 'card' : 'cards'} due today
+                    </span>
                   )}
                 </div>
                 <h2 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                  Daily IELTS Sprint — 4 daily ring tasks fed by 5 Bangla quota pools
+                  Daily IELTS Sprint
                 </h2>
+                <p className="text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
+                  4 daily ring tasks fed by 5 Bangla quota pools
+                </p>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
                   {smartBrief.coachHeadline}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap w-full sm:justify-end">
               <button
                 type="button"
                 data-testid="open-vault-flash-quiz-btn"
@@ -564,7 +578,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   setIsVaultQuizOpen(true);
                 }}
-                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] text-[#0F4C45] dark:text-[#6EE7B7] font-bold text-xs sm:text-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+                className="flex-1 sm:flex-none justify-center min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] text-[#0F4C45] dark:text-[#6EE7B7] font-bold text-xs sm:text-sm transition inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Zap className="w-4 h-4 text-[#F4A62A]" />
                 <span>Mistake Flash Quiz</span>
@@ -577,7 +591,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('check');
                   onNavigate('/learn/daily-sprint');
                 }}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs sm:text-sm transition inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs sm:text-sm transition inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>Open Daily Sprint</span>
                 <ArrowRight className="w-4 h-4 text-[#F4A62A]" />
@@ -604,6 +618,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             user={user}
             diagnostic={diagnostic}
             targetBand={targetBand}
+            dailyGoalMinutes={dailyGoalMinutes}
             onNavigate={onNavigate}
             onShowToast={onShowToast}
           />
@@ -616,6 +631,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             user={user}
             diagnostic={diagnostic}
             targetBand={targetBand}
+            dailyGoalMinutes={dailyGoalMinutes}
             onNavigate={onNavigate}
             onShowToast={onShowToast}
           />

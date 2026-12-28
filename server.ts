@@ -1812,8 +1812,8 @@ export function humanizeTextForSpeech(rawText: string): string {
 // one-line preview behind the whole library generation. Starts are
 // staggered 120ms apart to avoid a connection burst (429 risk);
 // EDGE_TTS_CONCURRENCY=1 restores the old serial behaviour.
-const EDGE_TTS_CONCURRENCY = clampConcurrency(process.env.EDGE_TTS_CONCURRENCY, 4, 6);
-const MIN_EDGE_START_INTERVAL_MS = 120;
+const EDGE_TTS_CONCURRENCY = clampConcurrency(process.env.EDGE_TTS_CONCURRENCY, 2, 6);
+const MIN_EDGE_START_INTERVAL_MS = 350;
 let edgeActiveStreams = 0;
 let lastEdgeStartAt = 0;
 let edgeStartChain: Promise<unknown> = Promise.resolve();
@@ -1859,6 +1859,13 @@ const inFlightAudioSynthesis = new Map<
  */
 // Circuit breaker for Edge WebSocket when blocked by container egress (prevents 6x retry lag per chunk)
 let edgeTtsCircuitBrokenUntil = 0;
+// Rate limits are per-voice: one voice's 429 (en-GB-SoniaNeural live)
+// must not circuit-break every persona into the single device voice —
+// that is what made all Voice Lab samples sound identical.
+const edgeVoiceRateLimitedUntil = new Map<string, number>();
+function edgeVoiceCircuitOpen(voiceName: string): boolean {
+  return Date.now() < edgeTtsCircuitBrokenUntil || Date.now() < (edgeVoiceRateLimitedUntil.get(voiceName) || 0);
+}
 
 interface SpeakerAcousticSignature {
   signatureId: string;
@@ -2907,12 +2914,12 @@ async function synthesizeSingleEdgeStream(
   pitchStr: string = '+0Hz',
   timeoutMs: number = 8000
 ): Promise<Buffer | null> {
-  if (Date.now() < edgeTtsCircuitBrokenUntil) {
+  if (edgeVoiceCircuitOpen(voiceName)) {
     recordVoiceProviderOutcome('edge-neural', false, 'circuit_open', voiceName);
     return null;
   }
   return enqueueEdgeSynthesis(async () => {
-    if (Date.now() < edgeTtsCircuitBrokenUntil) {
+    if (edgeVoiceCircuitOpen(voiceName)) {
       recordVoiceProviderOutcome('edge-neural', false, 'circuit_open', voiceName);
       return null;
     }
@@ -2986,11 +2993,11 @@ async function synthesizeSingleEdgeStream(
           return null;
         } catch (retryErr: any) {
           const retryMsg = String(retryErr?.message || retryErr || '');
-          // Short 8s circuit for a rate-limit blip: one voice's 429
-          // must not dump every other persona into fallback for 30s.
-          edgeTtsCircuitBrokenUntil = Date.now() + 8_000;
+          // Per-voice 20s circuit: sibling voices and other personas
+          // keep serving distinct Edge voices during this voice's 429.
+          edgeVoiceRateLimitedUntil.set(voiceName, Date.now() + 20_000);
           recordVoiceProviderOutcome('edge-neural', false, 'rate_limited', voiceName);
-          console.warn(`[EdgeTTS] Rate limit persists after backoff retry (${retryMsg.slice(0, 60)}). Circuit breaker set for 8s.`);
+          console.warn(`[EdgeTTS] Rate limit persists after backoff retry (${retryMsg.slice(0, 60)}). Per-voice circuit set for 20s.`);
           return null;
         }
       }
@@ -3078,8 +3085,8 @@ async function generateNativeNeuralEdgeMp3(
     const voiceCandidates = [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])];
 
     for (const candidateVoice of voiceCandidates) {
-      if (Date.now() < edgeTtsCircuitBrokenUntil) {
-        break;
+      if (edgeVoiceCircuitOpen(candidateVoice)) {
+        continue;
       }
       const edgeSegmentBuffers: Buffer[] = [];
       let candidateComplete = true;

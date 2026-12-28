@@ -60,6 +60,8 @@ interface HomeExtendedBlocksProps {
   user?: UserProfile | null;
   diagnostic?: DiagnosticResult | null;
   targetBand?: number;
+  /** Canonical daily goal from HomeDashboard — never re-derived here. */
+  dailyGoalMinutes?: number;
   onNavigate: (path: string) => void;
   onShowToast: (msg: string) => void;
 }
@@ -69,6 +71,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
   user,
   diagnostic = null,
   targetBand = 7.5,
+  dailyGoalMinutes: dailyGoalMinutesProp,
   onNavigate,
   onShowToast
 }) => {
@@ -318,7 +321,10 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
   }, [examHistory, normalizedDiagnostic, predictor, savedSessions]);
 
   // Today's study minutes (atomically synced from Today's Study Tasks + Pomodoro Sprint + completed exams)
-  const dailyGoalMinutes = deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes, surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes });
+  const dailyGoalMinutes =
+    typeof dailyGoalMinutesProp === 'number' && dailyGoalMinutesProp > 0
+      ? Math.round(dailyGoalMinutesProp)
+      : deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes, surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes });
   // Explicitly logged minutes only: no invented 15 min per exam record.
   const todayMinutesStudied = activity.todayMinutes + pomodoroMinutesToday;
 
@@ -587,13 +593,13 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         {/* Today's Study Goal & Weekly XP Progress Bars */}
         <div className="pt-3 border-t border-[#EEF3F1] dark:border-[#1F8A70]/25 space-y-3">
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs">
               <span className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">Today’s study goal</span>
               <span
                 data-testid="today-goal-minutes"
-                className="font-mono font-semibold text-[#0F4C45] dark:text-[#1F8A70] tabular-nums"
+                className="font-mono font-semibold text-[#0F4C45] dark:text-[#1F8A70] tabular-nums whitespace-nowrap"
               >
-                {todayMinutesStudied} / {dailyGoalMinutes} min · {goalPercent}% of today's goal
+                {todayMinutesStudied} / {dailyGoalMinutes} min · {goalPercent}%
               </span>
             </div>
             <div className="w-full h-2 rounded-full bg-[#EEF3F1] dark:bg-[#0B1514] overflow-hidden">
