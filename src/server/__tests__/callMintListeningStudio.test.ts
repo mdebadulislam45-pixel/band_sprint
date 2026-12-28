@@ -100,7 +100,7 @@ test('captions: practice syncs by progress, official recording never fakes capti
   assert.match(src, /script captions are unavailable/);
   // Speaker always visible: active line, else first line (never blank).
   assert.match(src, /data-testid="practice-caption-speaker"/);
-  assert.match(src, /captionSpeakerDisplay\(\s*activeCaptionLine,/);
+  assert.match(src, /captionSpeakerLabel\(displayCaptionLine/);
 });
 
 test('captions: papers runner shows live caption text with speaker label', () => {

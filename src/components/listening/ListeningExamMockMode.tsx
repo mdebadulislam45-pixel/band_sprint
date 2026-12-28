@@ -25,6 +25,8 @@ import {
   formatListeningClock,
   getListeningModeSets,
   isRestoredListeningSessionExpired,
+  listeningTimingForSet,
+  LISTENING_FINAL_CHECK_SECONDS,
   type ListeningExamEvaluationSummary,
   type ListeningModeTestSet
 } from '../../utils/listeningModeContent';
@@ -45,7 +47,7 @@ interface ListeningExamMockModeProps {
 type PartAudioStatus = 'ready' | 'playing' | 'played';
 type ExamStage = 'lobby' | 'active' | 'results';
 
-const FINAL_CHECK_SECONDS = 120; // Standard 2-minute check on computer IELTS (NO 10-minute transfer time)
+const FINAL_CHECK_SECONDS = LISTENING_FINAL_CHECK_SECONDS; // Standard 2-minute check on computer IELTS (NO 10-minute transfer time)
 
 interface ListeningMockSession {
   setId: string;
@@ -146,6 +148,12 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     };
   });
   const [partAudioError, setPartAudioError] = useState<string | null>(null);
+  // Immediate Loading… from the Play click + bounded start watchdog:
+  // this surface previously had neither, so a silently-dead start
+  // sat at 'Playing (Once Only)' / 00:00 with re-clicks disabled.
+  const [isStartingAudio, setIsStartingAudio] = useState<boolean>(false);
+  const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dialogueAudibleRef = useRef<boolean>(false);
   const retryCountRef = useRef<Record<number, number>>({});
   const [audioProgressState, setAudioProgressState] = useState<{ currentTime: number; duration: number }>({
     currentTime: 0,
@@ -154,13 +162,15 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   const [isFinalCheckPhase, setIsFinalCheckPhase] = useState<boolean>(restoredSession?.isFinalCheckPhase ?? false);
   const [finalCheckRemainingSec, setFinalCheckRemainingSec] = useState<number>(FINAL_CHECK_SECONDS);
 
-  // Clock covers the actual section files (baked reading/check pauses
-  // included) plus the final 2-minute check phase after Part 4.
-  // totalAudioSeconds is that file sum; the old dialogue-only sum
-  // gave Set 16 a 24:10 clock for ~29:31 of audio.
-  const examClockSecFor = (setId: string) =>
-    Math.ceil(sets.find((set) => set.id === setId)?.totalAudioSeconds || 1680) +
-    FINAL_CHECK_SECONDS;
+  // Canonical clock (listeningTimingForSet): the same number the
+  // mock card and full-mock blueprint show for this paper. Set 16
+  // previously read 29:35 here vs 30:31 on the card because the two
+  // playback models (baked-pause files vs dialogue+buffers) were
+  // totalled separately; the canonical clock covers both.
+  const examClockSecFor = (setId: string) => {
+    const set = sets.find((candidate) => candidate.id === setId);
+    return set ? listeningTimingForSet(set).examClockSeconds : 1680 + FINAL_CHECK_SECONDS;
+  };
   const examDurationSec = examClockSecFor(selectedSetId);
   const deadlineRef = useRef<number>(
     restoredSession
@@ -215,6 +225,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   useEffect(() => {
     return () => {
       playbackTokenRef.current += 1;
+      if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
       audioService.stop();
     };
   }, []);
@@ -495,6 +506,8 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
     const token = ++playbackTokenRef.current;
     setPartAudioError(null);
+    setIsStartingAudio(true);
+    dialogueAudibleRef.current = false;
     setCurrentPlaybackVoiceLabel('');
     audioService.unlockAudio();
     audioService.setPlaybackRate(1.0);
@@ -508,6 +521,34 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
 
     setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'playing' }));
 
+    // Bounded start (~12s: 4s session preflight + 6s file-start bound
+    // + dialogue fallback headroom). Nothing audible and counter
+    // still 00:00 => persistent error + Retry, never a dead
+    // 'Playing' button. Nothing was heard, so retry stays fair and
+    // counts toward the same 2-retry lock as dialogue errors.
+    if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+    startWatchdogRef.current = setTimeout(() => {
+      if (playbackTokenRef.current !== token) return;
+      const svc = audioService.getState();
+      if (dialogueAudibleRef.current || svc.currentTime > 0.25) {
+        setIsStartingAudio(false);
+        return;
+      }
+      playbackTokenRef.current += 1;
+      audioService.stop();
+      setIsStartingAudio(false);
+      retryCountRef.current[activePart] = (retryCountRef.current[activePart] || 0) + 1;
+      if (retryCountRef.current[activePart] > 2) {
+        setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
+        setPartAudioError('Audio failed after 2 retries. This part is now locked, as in the real exam.');
+      } else {
+        setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'ready' }));
+        setPartAudioError(
+          'Audio did not start. Check your connection and headset volume, then press Retry Stream.'
+        );
+      }
+    }, 12000);
+
     // Pre-generated mastered section MP3 first; live dialogue only as fallback.
     let fellBack = false;
     const playLiveDialogue = () => { if (fellBack) return; fellBack = true;
@@ -516,6 +557,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       recordingId: `${activeSet.id}-part-${activePart}-mock`,
       rate: 1.0,
       requireAllLinesComplete: true,
+      onStart: () => {
+        if (playbackTokenRef.current !== token) return;
+        dialogueAudibleRef.current = true;
+        setIsStartingAudio(false);
+      },
       onComplete: () => {
         if (playbackTokenRef.current !== token) return;
         setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
@@ -530,6 +576,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       },
       onError: (err) => {
         if (playbackTokenRef.current !== token) return;
+        setIsStartingAudio(false);
         const msg = err instanceof Error ? err.message : 'Audio playback error occurred.';
         setPartAudioError(msg);
         // Reset only back to ready if playback failed before completing so the candidate isn't stuck with zero audio
@@ -582,6 +629,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
     }
     soundManager.playBeep(520, 0.02);
   };
+
+  // Advancing counter proves the start worked.
+  useEffect(() => {
+    if (audioProgressState.currentTime > 0.25) setIsStartingAudio(false);
+  }, [audioProgressState.currentTime]);
 
   const progressPercentage = useMemo(() => {
     if (partAudioStatus[activePart] === 'played') return 100;
@@ -728,8 +780,12 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               <li>No transcript button and no live captions are available.</li>
               <li>Includes a 2-minute check at the end of Part 4. There is <strong>no 10-minute transfer time</strong> on computer IELTS.</li>
               <li>
-                Clock for this paper: about <strong>{formatListeningClock(examClockSecFor(selectedSetId))}</strong>{' '}
-                (section audio with reading/checking pauses, plus the final 2-minute check). Other papers differ.
+                Exam clock for this paper: about{' '}
+                <strong>{formatListeningClock(listeningTimingForSet(activeSet).examClockSeconds)}</strong>{' '}
+                — section audio about {formatListeningClock(listeningTimingForSet(activeSet).audioSeconds)}{' '}
+                (reading/check pauses included) plus the final 2-minute check, with buffer so the
+                clock always covers the audio. This is the same clock shown on the mock card;
+                each part's audio length is shorter than the full exam clock.
               </li>
               <li>BandSprint audio only in this strict exam — attaching your own recording is available in Practice, never here.</li>
             </ul>
@@ -1065,7 +1121,9 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                   {currentPartStatus === 'ready'
                     ? `Play Part ${activePart} Audio`
                     : currentPartStatus === 'playing'
-                    ? `Playing Part ${activePart} (Once Only)`
+                    ? isStartingAudio
+                      ? `Loading Part ${activePart} Audio…`
+                      : `Playing Part ${activePart} (Once Only)`
                     : `Part ${activePart} Audio Played`}
                 </span>
               </button>
@@ -1091,6 +1149,29 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               className="h-full bg-[#0066CC] transition-all duration-300"
               style={{ width: `${progressPercentage}%` }}
             />
+          </div>
+
+          <div
+            data-testid="mock-audio-status"
+            className="flex items-center justify-between text-[11px] font-mono tabular-nums opacity-80"
+          >
+            <span>
+              {formatTimerClock(
+                currentPartStatus === 'ready' ? 0 : audioProgressState.currentTime
+              )}{' '}
+              / ≈{formatTimerClock(activePartSection.fileEstimatedDurationSec)} part audio
+            </span>
+            <span>
+              {partAudioError
+                ? 'Audio failed to start'
+                : currentPartStatus === 'ready'
+                  ? 'Ready to play'
+                  : currentPartStatus === 'playing'
+                    ? isStartingAudio
+                      ? 'Loading audio…'
+                      : 'Playing'
+                    : 'Played'}
+            </span>
           </div>
 
           {partAudioError && (

@@ -436,7 +436,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white">Examiner Accent, Studio Audio &amp; Companion Settings</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Choose from all {IELTS_ACCENTS.length} IELTS accents, {PROFESSIONAL_STUDIO_VOICES.length} studio neural voices, offline audio packs, and Barnaby visibility</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Choose from all {IELTS_ACCENTS.length} IELTS accents, {PROFESSIONAL_STUDIO_VOICES.length} studio personas (some share an underlying voice — disclosed per card), offline audio packs, and Barnaby visibility</p>
                 </div>
               </div>
               <button

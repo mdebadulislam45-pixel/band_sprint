@@ -8,7 +8,7 @@ export interface ShadowingItem {
   phoneticKeyWords: string[];
   intonationPattern: 'rising-falling' | 'falling' | 'listing-rising-falling';
   contextNote?: string;
-  modelVoice?: 'speaker_04' | 'speaker_01' | 'speaker_02' | 'speaker_03';
+  modelVoice?: 'speaker_04' | 'speaker_05' | 'speaker_17' | 'speaker_18';
 }
 
 export const SHADOWING_ITEMS: ShadowingItem[] = [
@@ -35,7 +35,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['fascinates', 'profession', 'intricate', 'collaboratively'],
     intonationPattern: 'falling',
     contextNote: 'Part 1 question regarding what you like about your job or degree.',
-    modelVoice: 'speaker_01'
+    modelVoice: 'speaker_17'
   },
   {
     id: 'shad_p1_03',
@@ -47,7 +47,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['overwhelmed', 'deadlines', 'recharge', 'brisk'],
     intonationPattern: 'rising-falling',
     contextNote: 'Natural answer for how you relax on weekends.',
-    modelVoice: 'speaker_02'
+    modelVoice: 'speaker_18'
   },
   {
     id: 'shad_p1_04',
@@ -71,7 +71,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['reasonably', 'punctual', 'frustration', 'gridlock'],
     intonationPattern: 'falling',
     contextNote: 'Describing commuting habits.',
-    modelVoice: 'speaker_03'
+    modelVoice: 'speaker_17'
   },
 
   // 2. Part 2: Long Turn & Descriptive Narratives
@@ -97,7 +97,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['prominently', 'unwavering', 'dedication', 'disadvantaged'],
     intonationPattern: 'falling',
     contextNote: 'Speaking about a mentor or influential person.',
-    modelVoice: 'speaker_03'
+    modelVoice: 'speaker_17'
   },
   {
     id: 'shad_p2_03',
@@ -109,7 +109,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['hurdle', 'perseverance', 'fulfillment', 'exhilarating'],
     intonationPattern: 'rising-falling',
     contextNote: 'Concluding an achievement narrative in Part 2.',
-    modelVoice: 'speaker_01'
+    modelVoice: 'speaker_17'
   },
   {
     id: 'shad_p2_04',
@@ -121,7 +121,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['fundamentally', 'transformed', 'resilience', 'interpersonal'],
     intonationPattern: 'falling',
     contextNote: 'Reflecting on an experience in the conclusion of Part 2.',
-    modelVoice: 'speaker_02'
+    modelVoice: 'speaker_18'
   },
 
   // 3. Part 3: Academic & Abstract Discussion
@@ -147,7 +147,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['subsidies', 'redirected', 'mitigate', 'irreversible', 'ecological'],
     intonationPattern: 'falling',
     contextNote: 'Proposing policy solutions in Part 3.',
-    modelVoice: 'speaker_03'
+    modelVoice: 'speaker_17'
   },
   {
     id: 'shad_p3_03',
@@ -171,7 +171,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['memorization', 'superseded', 'experiential', 'methodologies', 'inquiry'],
     intonationPattern: 'rising-falling',
     contextNote: 'Evaluating pedagogical methods in Part 3.',
-    modelVoice: 'speaker_03'
+    modelVoice: 'speaker_17'
   },
 
   // 4. Band 8-9 Collocations & Discourse Markers
@@ -209,7 +209,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['rigorous', 'journalistic', 'digital', 'instantaneous', 'accessibility'],
     intonationPattern: 'listing-rising-falling',
     contextNote: 'Demonstrating parallel complex sentence structures.',
-    modelVoice: 'speaker_03'
+    modelVoice: 'speaker_17'
   },
   {
     id: 'shad_col_04',
@@ -235,7 +235,7 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['scientists', 'frequently', 'inspect', 'structured', 'projects'],
     intonationPattern: 'falling',
     contextNote: 'Articulation workout for consonant clusters.',
-    modelVoice: 'speaker_01'
+    modelVoice: 'speaker_17'
   },
   {
     id: 'shad_pron_02',
@@ -247,6 +247,6 @@ export const SHADOWING_ITEMS: ShadowingItem[] = [
     phoneticKeyWords: ['majority', 'population', 'prefer', 'information'],
     intonationPattern: 'rising-falling',
     contextNote: 'Rhythm and English stress-timing exercise.',
-    modelVoice: 'speaker_02'
+    modelVoice: 'speaker_18'
   }
 ];

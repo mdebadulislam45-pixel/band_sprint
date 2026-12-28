@@ -81,8 +81,8 @@ test('practice: persistent error + Retry UI and bounded start watchdog', () => {
   const src = read('../../components/listening/ListeningPracticeMode.tsx');
   assert.match(src, /practice-audio-error/);
   assert.match(src, /practice-audio-retry-btn/);
-  assert.match(src, /Audio did not start\. Check your connection/);
-  assert.match(src, /35000/);
+  assert.match(src, /Audio did not start within 10 seconds/);
+  assert.match(src, /10000/);
   // Own-audio attach stays available in Practice.
   assert.match(src, /OfficialAudioAttachBar/);
 });
@@ -113,12 +113,12 @@ test('durations: Set 16 clock covers its audio; no hard-coded 30:54/2h45 cards',
   const mockPage = read('../../components/pages/MockTestPage.tsx');
   assert.doesNotMatch(mockPage, /30:54 clock/);
   assert.doesNotMatch(mockPage, />2h 45m</);
-  assert.match(mockPage, /getCDIELTSSkillDurationSec\('listening', listeningDurations\)/);
+  assert.match(mockPage, /getListeningTimingForSetId\(selectedSet\?\.id\)/);
   assert.match(mockPage, /Total stage time for this paper/);
 
   const exam = read('../../components/listening/ListeningExamMockMode.tsx');
-  assert.match(exam, /Clock for this paper: about/);
-  assert.match(exam, /formatListeningClock\(examClockSecFor\(selectedSetId\)\)/);
+  assert.match(exam, /Exam clock for this paper: about/);
+  assert.match(exam, /listeningTimingForSet\(activeSet\)\.examClockSeconds/);
 
   const cd = read('../../components/cdielts/CDIELTSExamMode.tsx');
   assert.doesNotMatch(cd, /formatTimer\(CDIELTS_LISTENING_INITIAL_CLOCK_SECONDS\)/);

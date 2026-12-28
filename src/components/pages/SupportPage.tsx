@@ -48,11 +48,54 @@ export const SupportPage: React.FC = () => {
           <section className="space-y-1">
             <h2 className="font-bold text-sm text-slate-900 dark:text-white">Contacting us</h2>
             <p>
-              Honest note: BandSprint does not have a support mailbox connected yet, so there is
-              no email address or message form here that would actually reach the team — we will
-              not pretend otherwise. When a real support channel opens, it will be listed on this
-              page.
+              Honest status: BandSprint does not have a support mailbox connected yet, so there
+              is no email address or message form here that would actually reach the team — we
+              will not pretend otherwise, and we will not publish a personal inbox as
+              &ldquo;support&rdquo;. When a real support channel opens, it will be listed on this
+              page first. Until then, the help routes below are the ones that actually work —
+              most problems can be fixed from inside your account in under a minute.
             </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="font-bold text-sm text-slate-900 dark:text-white">
+              Fastest help, by problem
+            </h2>
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">Account, sign-in or password:</strong>{' '}
+                use &ldquo;Forgot password&rdquo; on the{' '}
+                <a href="/login" className="font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">sign-in page</a>,
+                or continue with Google if you signed up that way. You sign in once and stay
+                signed in — audio never asks you to log in again.
+              </li>
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">Voice, accent or no audio:</strong>{' '}
+                open{' '}
+                <a href="/profile/settings" className="font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">Profile → Settings</a>{' '}
+                for the voice studio and examiner accent choices, and check your device volume
+                and browser sound permission for this site.
+              </li>
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">Your data — export or delete:</strong>{' '}
+                signed-in students can export their data and delete their account themselves
+                from the Data Backup card in{' '}
+                <a href="/profile/settings" className="font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">Profile → Settings</a>{' '}
+                — no email request needed.
+              </li>
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">Study help:</strong>{' '}
+                the in-app{' '}
+                <a href="/profile/help" className="font-bold text-[#0F4C45] dark:text-teal-300 hover:underline">Help &amp; Support page</a>{' '}
+                and Barnaby (Ask Barnaby, inside the app) answer practice, band and study-plan
+                questions from your own results.
+              </li>
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">Billing:</strong>{' '}
+                everything is free right now and no card is taken, so there is never a charge to
+                dispute or a billing reference to find.
+              </li>
+            </ul>
           </section>
 
           <section className="space-y-1">

@@ -19,7 +19,10 @@ import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './comm
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
 import { normalizeCompletedDiagnosticScores } from '../utils/scorePredictor';
-import { deriveDailyMinutes, deriveSkillBands } from '../utils/studentNumbers';
+import { deriveActivitySummary, deriveDailyMinutes, deriveSkillBands, deriveVaultCounts } from '../utils/studentNumbers';
+import { getStreakState } from '../services/streakService';
+import { SmartNextActionCard } from './home/SmartNextActionCard';
+import type { SmartDashboardInput, SmartSkill } from '../utils/smartDashboard';
 import { getMistakes } from '../utils/vaultStorage';
 import {
   DAILY_SPRINT_SYNCED_EVENT,
@@ -152,6 +155,58 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     user?.progress?.examHistory,
     user?.progress?.currentBandEstimate,
     survey
+  ]);
+
+  // Smart dashboard input (Part A): only real derivations — weakest
+  // skill/band from studentNumbers, due counts from the vault + Daily
+  // Sprint queues, streak/activity from the streak store, countdown
+  // from examDateStore. Unknowns stay null; nothing is fabricated.
+  const smartInput = useMemo<SmartDashboardInput>(() => {
+    let mistakes = [] as ReturnType<typeof getMistakes>;
+    try {
+      mistakes = getMistakes();
+    } catch {
+      mistakes = [];
+    }
+    const activity = deriveActivitySummary({
+      streakState: getStreakState(),
+      examHistory: user?.progress?.examHistory || []
+    });
+    const predictorWeakest = scorePredictor.weakestSkill;
+    const fallbackWeakest = (diagnostic?.weakest || surveyWeakest || null) as SmartSkill | null;
+    return {
+      hasBaseline: derivedBands.hasBaseline,
+      weakestSkill: (predictorWeakest?.skill as SmartSkill | undefined) || fallbackWeakest,
+      weakestBand: predictorWeakest && predictorWeakest.estimatedBand > 0
+        ? predictorWeakest.estimatedBand
+        : null,
+      dueVaultCount: deriveVaultCounts(mistakes).due,
+      dueDailyReviewCount: smartBrief.dueReviewCount,
+      streakDays: activity.streakDays,
+      activeToday: activity.activeToday,
+      todayMinutes: activity.todayMinutes,
+      dailyGoalMinutes: dailyPaceMins,
+      // examDateStore returns null days for a passed date; -1 keeps
+      // "passed" distinct from "not set" in the smart derivations.
+      examDaysRemaining: examDateSnapshot.examDate
+        ? examDateSnapshot.daysRemaining ?? -1
+        : null,
+      examDateLabel: examDateSnapshot.examDate ? examDateSnapshot.formattedDate : null,
+      activeSession: activeSession?.title && activeSession?.module
+        ? { title: activeSession.title, route: activeSession.module }
+        : null
+    };
+  }, [
+    derivedBands.hasBaseline,
+    scorePredictor,
+    diagnostic,
+    surveyWeakest,
+    smartBrief.dueReviewCount,
+    dailyPaceMins,
+    examDateSnapshot,
+    activeSession,
+    user?.progress?.examHistory,
+    vaultVersion
   ]);
 
   const weakestLabel = useMemo(() => {
@@ -338,6 +393,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       {/* =====================================================================
           1.75 SCORE PREDICTOR (Diagnostic + Full Mock Estimates, Weakest Skill First)
       ===================================================================== */}
+      <FadeInSection immediate delay={0.04} y={8}>
+        <SmartNextActionCard
+          input={smartInput}
+          onNavigate={onNavigate}
+          onOpenBandModal={onOpenBandModal}
+        />
+      </FadeInSection>
+
       <FadeInSection immediate delay={0.06} y={8}>
         <ScorePredictorCard predictor={scorePredictor} onNavigate={onNavigate} />
       </FadeInSection>

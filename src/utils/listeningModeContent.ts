@@ -244,6 +244,62 @@ export function evaluateListeningExam(
   };
 }
 
+/** Final 2-minute answer check after Part 4 (computer IELTS). */
+export const LISTENING_FINAL_CHECK_SECONDS = 120;
+/**
+ * Pre-read + section-review + final-check buffers in the full-mock
+ * (CDIELTSExamMode) listening model, where pauses are explicit
+ * phases around dialogue audio instead of baked into section files.
+ * Mirrors CDIELTS_TOTAL_BUFFER_SECONDS (4x35 + 4x60 + 120).
+ */
+export const LISTENING_MOCK_BUFFER_SECONDS = 500;
+
+export interface ListeningTiming {
+  /** Estimated section-file audio, baked reading/check pauses included. */
+  audioSeconds: number;
+  /** Dialogue-only estimate (full-mock model, pauses are separate phases). */
+  dialogueSeconds: number;
+  finalCheckSeconds: number;
+  /**
+   * THE exam clock every surface must show for this paper. The two
+   * playback models estimate the same scripts differently (Set 16:
+   * 27:35 of section files + 2:00 check = 29:35 standalone, vs
+   * 22:10 dialogue + 8:20 buffers = 30:31 full mock), so the clock
+   * is the larger of the two model totals — it always covers the
+   * audio actually played, and card / standalone exam / mock agree
+   * on one number instead of three.
+   */
+  examClockSeconds: number;
+  sectionAudioSeconds: Record<1 | 2 | 3 | 4, number>;
+}
+
+/** Canonical timing for a set; the single source for all duration labels. */
+export function listeningTimingForSet(set: ListeningModeTestSet): ListeningTiming {
+  const dialogue = getExamSectionAudioDurations(set.id);
+  const dialogueSeconds = dialogue[1] + dialogue[2] + dialogue[3] + dialogue[4];
+  const audioSeconds = Math.ceil(set.totalAudioSeconds);
+  return {
+    audioSeconds,
+    dialogueSeconds: Math.round(dialogueSeconds),
+    finalCheckSeconds: LISTENING_FINAL_CHECK_SECONDS,
+    examClockSeconds: Math.max(
+      audioSeconds + LISTENING_FINAL_CHECK_SECONDS,
+      Math.ceil(dialogueSeconds) + LISTENING_MOCK_BUFFER_SECONDS
+    ),
+    sectionAudioSeconds: {
+      1: Math.ceil(set.sections[1].fileEstimatedDurationSec),
+      2: Math.ceil(set.sections[2].fileEstimatedDurationSec),
+      3: Math.ceil(set.sections[3].fileEstimatedDurationSec),
+      4: Math.ceil(set.sections[4].fileEstimatedDurationSec)
+    }
+  };
+}
+
+export function getListeningTimingForSetId(setId: string | undefined): ListeningTiming | null {
+  const set = getListeningModeSets().find((s) => s.id === setId);
+  return set ? listeningTimingForSet(set) : null;
+}
+
 /** m:ss for a duration in seconds (exam clocks / honest labels). */
 export function formatListeningClock(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds || 0));

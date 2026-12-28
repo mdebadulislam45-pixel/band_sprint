@@ -140,7 +140,9 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       skill: DiagnosticSkill
     ): { band: number | null; source: string; isWeakest: boolean; route: string } => {
       const predEntry = predictor.orderedSkills.find((entry) => entry.skill === skill);
-      if (predEntry) {
+      // 0.0 displays as Not assessed (reaudit 6.1), same as every other
+      // surface: fall through to the not-assessed card below.
+      if (predEntry && predEntry.estimatedBand > 0) {
         return {
           band: predEntry.estimatedBand,
           source: predEntry.isWeakest ? 'Weakest · #1 Focus' : predEntry.sourceLabel,
@@ -149,7 +151,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         };
       }
       const historyLatest = agg.skills[skill].latest;
-      if (historyLatest !== null) {
+      if (historyLatest !== null && historyLatest > 0) {
         return {
           band: historyLatest,
           source: 'Latest evaluated',
@@ -157,7 +159,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
           route: `/practice/${skill}`
         };
       }
-      if (normalizedDiagnostic) {
+      if (normalizedDiagnostic && (normalizedDiagnostic.scores[skill] ?? 0) > 0) {
         return {
           band: normalizedDiagnostic.scores[skill],
           source: 'Diagnostic baseline',
@@ -167,7 +169,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
       }
       return {
         band: null,
-        source: 'Start diagnostic',
+        source: 'Not assessed',
         isWeakest: false,
         route: `/practice/${skill}`
       };

@@ -994,8 +994,13 @@ export function describeExamHistoryDisplay(
     test.totalQuestions > 0 &&
     (test.completedSkills?.reading === true || test.examType === 'reading_only');
 
-  const lMin = hasListeningQuestions ? 0.0 : 0.5;
-  const rMin = hasReadingQuestions ? 0.0 : 0.5;
+  // Display contract (reaudit 6.1): a 0.0 skill band reads as
+  // Not assessed in mock/history lists, even with attempted questions
+  // on record. The stored record itself is never rewritten.
+  void hasListeningQuestions;
+  void hasReadingQuestions;
+  const lMin = 0.5;
+  const rMin = 0.5;
 
   const lBand =
     !diagnosticOnly &&

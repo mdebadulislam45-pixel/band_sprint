@@ -1713,7 +1713,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
 
           <div className="flex flex-wrap items-center gap-3">
             <LexicalAudioToolbar
-              items={filteredCards.map((c) => ({
+              items={visibleListCards.map((c) => ({
                 id: c.item,
                 text: `${c.item}. ${c.exampleSentence}`
               }))}

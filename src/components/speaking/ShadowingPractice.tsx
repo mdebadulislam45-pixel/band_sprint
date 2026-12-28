@@ -118,7 +118,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [selectedVoice, setSelectedVoice] = useState<
-    'speaker_04' | 'speaker_05' | 'speaker_01' | 'speaker_02' | 'speaker_03'
+    'speaker_04' | 'speaker_05' | 'speaker_17' | 'speaker_18'
   >('speaker_04');
   const [activeWordIndex, setActiveWordIndex] = useState<number | null>(null);
   const [speakingWordIdx, setSpeakingWordIdx] = useState<number | null>(null);
@@ -399,7 +399,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
 
     audioService.speak(currentItem.targetSentence, {
       speakerId: selectedVoice,
-      gender: selectedVoice === 'speaker_05' || selectedVoice === 'speaker_02' ? 'female' : 'male',
+      gender: selectedVoice === 'speaker_05' || selectedVoice === 'speaker_18' ? 'female' : 'male',
       deliveryProfile: 'pronunciation_model',
       onStart: () => {
         setIsPlayingAudio(true);
@@ -457,7 +457,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
       setSpeakingWordIdx(tokenIndex);
       speakWithWebSpeech(cleanWord, {
         rate: 0.78,
-        gender: selectedVoice === 'speaker_05' || selectedVoice === 'speaker_02' ? 'female' : 'male',
+        gender: selectedVoice === 'speaker_05' || selectedVoice === 'speaker_18' ? 'female' : 'male',
         onStart: () => setSpeakingWordIdx(tokenIndex),
         onEnd: () => setSpeakingWordIdx((prev) => (prev === tokenIndex ? null : prev)),
         onError: () => setSpeakingWordIdx((prev) => (prev === tokenIndex ? null : prev))
@@ -510,7 +510,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
 
     audioService.speak(currentItem.targetSentence, {
       speakerId: selectedVoice,
-      gender: selectedVoice === 'speaker_05' || selectedVoice === 'speaker_02' ? 'female' : 'male',
+      gender: selectedVoice === 'speaker_05' || selectedVoice === 'speaker_18' ? 'female' : 'male',
       deliveryProfile: 'pronunciation_model',
       onStart: () => {
         setIsPlayingAudio(true);
@@ -928,7 +928,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
       setSpeakingWordText(wordText);
       speakWithWebSpeech(cleanWord, {
         rate: 0.75,
-        gender: selectedVoice === 'speaker_05' || selectedVoice === 'speaker_02' ? 'female' : 'male',
+        gender: selectedVoice === 'speaker_05' || selectedVoice === 'speaker_18' ? 'female' : 'male',
         onStart: () => setSpeakingWordText(wordText),
         onEnd: () => setSpeakingWordText((prev) => (prev === wordText ? null : prev)),
         onError: () => setSpeakingWordText((prev) => (prev === wordText ? null : prev))
@@ -1257,9 +1257,8 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
             >
               <option value="speaker_04">Prof. Arthur · Male British RP</option>
               <option value="speaker_05">Dr. Clara · Female British RP</option>
-              <option value="speaker_01">Thomas · Male Conversational</option>
-              <option value="speaker_02">Libby · Female Natural</option>
-              <option value="speaker_03">Alistair · Academic Lecturer</option>
+              <option value="speaker_17">Oliver Vance · Male British</option>
+              <option value="speaker_18">Dr. Eleanor Vance · Female British</option>
             </select>
           </div>
         </div>

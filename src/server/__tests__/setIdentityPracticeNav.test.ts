@@ -123,7 +123,7 @@ test('caption speaker is always visible (active, next, or Narrator)', () => {
 
   const listening = read('src/components/listening/ListeningPracticeMode.tsx');
   assert.match(listening, /data-testid="practice-caption-speaker"/);
-  assert.match(listening, /captionSpeakerDisplay\(\s*activeCaptionLine,/);
+  assert.match(listening, /captionSpeakerLabel\(displayCaptionLine/);
   assert.ok(!/activeCaptionLine && playbackKind !== 'official'/.test(listening));
 
   const runner = read('src/components/practice/PracticePapers10to21Runner.tsx');

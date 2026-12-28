@@ -18,7 +18,7 @@ describe('live audio fail fix',()=>{
   assert.match(read('src/services/audioService.ts'),/wallElapsedSec/);
  });
  it('captions speakerName label',()=>{
-  assert.match(read('src/components/listening/ListeningPracticeMode.tsx'),/activeCaptionLine\?\.speakerName/);
+  assert.match(read('src/components/listening/ListeningPracticeMode.tsx'),/captionSpeakerLabel\(displayCaptionLine/);
  });
  it('partner short name strips Dr title',()=>{
   for(const p of ['src/components/coaches/SpeakingPartnersPanel.tsx','src/components/coaches/LivePartnerCall.tsx']){

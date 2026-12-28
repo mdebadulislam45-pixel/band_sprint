@@ -58,18 +58,18 @@ export const PageLoader: React.FC<{ label?: string }> = ({
       </div>
       {/* Neutral skeleton bars: shape only, no invented content. */}
       <div aria-hidden="true" className="space-y-4">
-        <div className="h-8 w-2/5 max-w-xs rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
-        <div className="h-4 w-3/5 max-w-md rounded-lg bg-slate-200/80 dark:bg-slate-800/80 animate-pulse" />
+        <div className="h-8 w-2/5 max-w-xs rounded-xl bs-skeleton" />
+        <div className="h-4 w-3/5 max-w-md rounded-lg bs-skeleton" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <div
               key={i}
               className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11201E] p-4 space-y-3"
             >
-              <div className="h-10 w-10 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
-              <div className="h-4 w-3/4 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
-              <div className="h-3 w-full rounded-lg bg-slate-200/80 dark:bg-slate-800/80 animate-pulse" />
-              <div className="h-3 w-2/3 rounded-lg bg-slate-200/80 dark:bg-slate-800/80 animate-pulse" />
+              <div className="h-10 w-10 rounded-xl bs-skeleton" />
+              <div className="h-4 w-3/4 rounded-lg bs-skeleton" />
+              <div className="h-3 w-full rounded-lg bs-skeleton" />
+              <div className="h-3 w-2/3 rounded-lg bs-skeleton" />
             </div>
           ))}
         </div>

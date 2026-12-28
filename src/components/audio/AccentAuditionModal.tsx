@@ -136,7 +136,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                 </h3>
               </div>
               <p className="text-xs text-[#566664] dark:text-slate-400">
-                Computer-voice personas across all {IELTS_ACCENTS.length} official IELTS accents (Gemini studio voices first, distinct per persona except elders who share; Edge locale fallback disclosed on each card). Auditioning is preview-only and changes nothing until you tap Save or Set Active.
+                Computer-voice personas across all {IELTS_ACCENTS.length} official IELTS accents — {PROFESSIONAL_STUDIO_VOICES.length} personas, some sharing an underlying voice (Gemini studio voices first; Edge locale fallback disclosed on each card). Auditioning is preview-only and changes nothing until you tap Save or Set Active.
               </p>
             </div>
 

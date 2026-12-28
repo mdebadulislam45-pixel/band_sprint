@@ -47,7 +47,7 @@ test('all listening surfaces route through distinct-voice dialogue paths', () =>
   assert.match(audio, /genericAssignment/);
   assert.match(audio, /speakerPitchOffset/);
   const server = fs.readFileSync(new URL('../../../server.ts', import.meta.url), 'utf8');
-  assert.match(server, /\$\{character\.id\}_\$\{character\.gender\}_\$\{geminiVoice\}/, 'server cache hash includes speaker+voice');
+  assert.match(server, /buildStudioTtsCacheKey\(\{[\s\S]*?speakerId: character\.id,[\s\S]*?geminiVoice,/, 'server cache hash includes speaker+voice');
 });
 
 test('real CD listening timing: reading, group break, answer check', async () => {

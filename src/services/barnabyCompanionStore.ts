@@ -460,11 +460,14 @@ export function getStudentContextSnapshot(currentPage = '/'): StudentContextSnap
     : [];
   const agg = aggregateExamHistory(rawHistory);
 
+  // 0.0 displays as Not assessed in Barnaby grounding too (reaudit 6.1):
+  // map it to null here so no Barnaby text cites "Listening Band 0.0".
+  const displayBand = (v: number | null): number | null => (v !== null && v > 0 ? v : null);
   const skillBands: Record<IeltsSkillKey, number | null> = {
-    listening: agg.skills.listening.latest,
-    reading: agg.skills.reading.latest,
-    writing: agg.skills.writing.latest,
-    speaking: agg.skills.speaking.latest
+    listening: displayBand(agg.skills.listening.latest),
+    reading: displayBand(agg.skills.reading.latest),
+    writing: displayBand(agg.skills.writing.latest),
+    speaking: displayBand(agg.skills.speaking.latest)
   };
 
   // Completed diagnostic estimate is preserved separately from verified exam scores
@@ -881,10 +884,10 @@ function smartOfflineReply(query: string, ctx: StudentContextSnapshot): Partial<
 
   // 1. Progress, current band, overall estimate, gap to target, and days left
   if (q.includes('band') || q.includes('progress') || q.includes('baseline') || q.includes('distance') || q.includes('target') || q.includes('far') || q.includes('overall')) {
-    const writingStr = ctx.skillBands.writing !== null ? `Writing Band ${ctx.skillBands.writing.toFixed(1)}` : 'Writing: No attempts yet';
-    const readingStr = ctx.skillBands.reading !== null ? `Reading Band ${ctx.skillBands.reading.toFixed(1)}` : 'Reading: No attempts yet';
-    const listeningStr = ctx.skillBands.listening !== null ? `Listening Band ${ctx.skillBands.listening.toFixed(1)}` : 'Listening: No attempts yet';
-    const speakingStr = ctx.skillBands.speaking !== null ? `Speaking Band ${ctx.skillBands.speaking.toFixed(1)}` : 'Speaking: No attempts yet';
+    const writingStr = ctx.skillBands.writing !== null ? `Writing Band ${ctx.skillBands.writing.toFixed(1)}` : 'Writing: Not assessed';
+    const readingStr = ctx.skillBands.reading !== null ? `Reading Band ${ctx.skillBands.reading.toFixed(1)}` : 'Reading: Not assessed';
+    const listeningStr = ctx.skillBands.listening !== null ? `Listening Band ${ctx.skillBands.listening.toFixed(1)}` : 'Listening: Not assessed';
+    const speakingStr = ctx.skillBands.speaking !== null ? `Speaking Band ${ctx.skillBands.speaking.toFixed(1)}` : 'Speaking: Not assessed';
 
     const overallStr = ctx.latestVerifiedOverallBand !== null
       ? `Band ${ctx.latestVerifiedOverallBand.toFixed(1)} (Verified Mock)`

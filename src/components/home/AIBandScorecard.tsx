@@ -48,8 +48,9 @@ export const AIBandScorecard: React.FC<AIBandScorecardProps> = ({
   const delta = validOverallBand !== null ? +(targetBand - validOverallBand).toFixed(1) : null;
   const isTargetAchieved = delta !== null && delta <= 0;
 
-  const lScore = validateOptionalHalfBand(skillBands?.listening, 0.0);
-  const rScore = validateOptionalHalfBand(skillBands?.reading, 0.0);
+  // 0.0 displays as Not assessed (reaudit 6.1) on every surface.
+  const lScore = validateOptionalHalfBand(skillBands?.listening, 0.5);
+  const rScore = validateOptionalHalfBand(skillBands?.reading, 0.5);
   const wScore = validateOptionalHalfBand(skillBands?.writing, 1.0);
   const sScore = validateOptionalHalfBand(skillBands?.speaking, 1.0);
 

@@ -79,16 +79,16 @@ describe('gender/accent distinct provider voices', () => {
 
   it('Translate fallback never serves identical female base for male', () => {
     const server = read('server.ts');
-    assert.match(server, /cleanFallbackBuffer\.equals\(rawConcat\)\) return null/);
-    assert.match(server, /pitch-shifted-x0\.78-for-male-persona/);
+    assert.match(server, /cleanFallbackBuffer\.equals\(rawConcat\)\) \{/);
+    assert.match(server, /pitch-shifted-x\$\{degradedPitchRatio\.toFixed\(3\)\}-for-/);
   });
 
   it('old same-audio caches busted by namespace bumps', () => {
-    assert.match(read('server.ts'), /v28_partner_level_studio/);
-    assert.match(read('server.ts'), /v9_barnaby_foxcat_studio/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v29_distinct_persona_studio/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v10_barnaby_foxcat_studio/);
     assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v4_/);
-    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v6-gender-distinct/);
-    assert.match(read('src/services/ttsClient.ts'), /bandsprint-audio-pack-v5/);
+    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v8-distinct-persona/);
+    assert.match(read('src/services/ttsClient.ts'), /bandsprint-audio-pack-v6/);
     assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v2/);
   });
 });

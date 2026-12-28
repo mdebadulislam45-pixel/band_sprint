@@ -436,7 +436,7 @@ export const PartnerCallPage: React.FC<{
                   <p className="font-bold">3 · Drill</p>
                   <p>🏋️ {turn.correction.drill}</p>
                   <p className="font-bold">4 · Next</p>
-                  <p>➡️ Next one question is below — answer it when ready.</p>
+                  <p>➡️ The next question is below — answer it when ready.</p>
                   <p className="text-[11px] text-slate-400">{turn.correction.bandNote}</p>
                 </div>
               </details>

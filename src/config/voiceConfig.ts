@@ -210,7 +210,7 @@ export const BARNABY_VOICE_PROFILE: CompanionVoiceProfile = {
   browserRatePreference: 1.0,
   pitchPreference: 1.0,
   deliveryProfile: 'barnaby_companion',
-  cacheVersionPrefix: 'v8_barnaby_foxcat',
+  cacheVersionPrefix: 'v9_barnaby_foxcat',
   styleInstruction:
     'Barnaby, a clever purple fox/cat IELTS learning companion. Warm masculine young-adult voice, medium slightly bright pitch, clear international English with a gentle British colour. Sound curious, playful and encouraging with a smile in the voice; expressive but controlled, natural pace, never robotic, never an old professor, never theatrical. Coach like a trusted friend: honest, patient, motivating.',
   personaDescription:
@@ -232,7 +232,7 @@ export function isBarnabyCompanionVoice(identifier?: string | null): boolean {
  * Builds a deterministic, collision-proof synthesis cache key incorporating provider,
  * speakerId, voiceId, gender, locale, deliveryProfile, rate, pitch, and normalized text.
  * Uses a separate cache namespace for Barnaby ('v2_barnaby_mentor') so changing Barnaby
- * never invalidates or collides with Arthur or Clara ('v24_studio_neural').
+ * never invalidates or collides with Arthur or Clara ('v25_distinct_persona_studio').
  */
 export function buildVoiceSynthesisCacheKey(params: {
   provider: string;
@@ -247,7 +247,7 @@ export function buildVoiceSynthesisCacheKey(params: {
 }): string {
   const cleanText = params.text.trim().replace(/\s+/g, ' ');
   const isBarnaby = isBarnabyCompanionVoice(params.speakerId) || params.deliveryProfile === 'barnaby_companion';
-  const namespace = isBarnaby ? BARNABY_VOICE_PROFILE.cacheVersionPrefix : 'v24_studio_neural';
+  const namespace = isBarnaby ? BARNABY_VOICE_PROFILE.cacheVersionPrefix : 'v25_distinct_persona_studio';
   return [
     namespace,
     params.provider.trim().toLowerCase(),

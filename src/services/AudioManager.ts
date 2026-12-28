@@ -36,6 +36,7 @@ import {
   type PlaybackOwner
 } from './playbackArbiter';
 import { soundManager } from '../utils/audioEffects';
+import { parseUiSoundPreference, shouldPlayUiSound } from '../utils/uiSoundGate';
 
 const STORAGE_KEY_UI_SOUND_ENABLED = 'bandsprint_ui_sounds_enabled_v1';
 
@@ -124,7 +125,8 @@ export class AudioManagerService {
   private activeAbortController: AbortController | null = null;
   private metadataRegistry: Map<string, AudioItemMetadata> = new Map();
   private isPlaybackLocked: boolean = false;
-  private uiSoundsEnabled: boolean = true;
+  // Off by default (Part D): only an explicit opt-in enables UI sounds.
+  private uiSoundsEnabled: boolean = false;
   private listeners: Set<(state: { activeAudioId: string | null; activeQuestionId: string | null; isPlaying: boolean }) => void> = new Set();
 
   constructor() {
@@ -142,11 +144,9 @@ export class AudioManagerService {
     if (typeof window === 'undefined') return;
     try {
       const raw = localStorage.getItem(STORAGE_KEY_UI_SOUND_ENABLED);
-      if (raw === 'false') {
-        this.uiSoundsEnabled = false;
-      }
+      this.uiSoundsEnabled = parseUiSoundPreference(raw);
     } catch {
-      this.uiSoundsEnabled = true;
+      this.uiSoundsEnabled = false;
     }
   }
 
@@ -160,14 +160,39 @@ export class AudioManagerService {
       try {
         localStorage.setItem(STORAGE_KEY_UI_SOUND_ENABLED, enabled ? 'true' : 'false');
       } catch {}
+      try {
+        window.dispatchEvent(new Event('bandsprint_ui_sound_changed'));
+      } catch {}
     }
+  }
+
+  /**
+   * Part D gate: UI sounds never play during a CD exam (route or active
+   * overlay), on a listening route, on a partner call, or over playing
+   * listening/TTS audio — even when the learner opted in.
+   */
+  private canPlayUiSound(): boolean {
+    if (typeof window === 'undefined') return false;
+    let audioPlaying = false;
+    try {
+      const state = audioService.getState();
+      audioPlaying = Boolean(state.isPlaying || state.isLoading);
+    } catch {}
+    return shouldPlayUiSound({
+      enabled: this.uiSoundsEnabled,
+      pathname: window.location?.pathname,
+      examActive: Boolean(
+        (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__
+      ),
+      audioPlaying
+    }).play;
   }
 
   /**
    * Subtle, low-volume tactile Web Audio UI click for IELTS Hub buttons, tabs, and checkboxes.
    */
   public playUiClick(variant: 'soft' | 'tab' | 'toggle' | 'check' = 'soft'): void {
-    if (!this.uiSoundsEnabled) return;
+    if (!this.canPlayUiSound()) return;
     try {
       const ctx = soundManager.initCtx();
       if (!ctx) return;
@@ -245,7 +270,7 @@ export class AudioManagerService {
    * Subtle, warm ascending two-tone chime when a Pomodoro sprint starts or resumes.
    */
   public playPomodoroStart(): void {
-    if (!this.uiSoundsEnabled) return;
+    if (!this.canPlayUiSound()) return;
     try {
       const ctx = soundManager.initCtx();
       if (!ctx) return;
@@ -272,7 +297,7 @@ export class AudioManagerService {
    * Gentle descending soft tone when a Pomodoro sprint is paused.
    */
   public playPomodoroPause(): void {
-    if (!this.uiSoundsEnabled) return;
+    if (!this.canPlayUiSound()) return;
     try {
       const ctx = soundManager.initCtx();
       if (!ctx) return;
@@ -299,7 +324,7 @@ export class AudioManagerService {
    * Clean low-volume tap when resetting the Pomodoro timer.
    */
   public playPomodoroReset(): void {
-    if (!this.uiSoundsEnabled) return;
+    if (!this.canPlayUiSound()) return;
     try {
       const ctx = soundManager.initCtx();
       if (!ctx) return;
@@ -323,7 +348,7 @@ export class AudioManagerService {
    * Warm, low-volume harmonic chime when a Pomodoro sprint block finishes.
    */
   public playPomodoroComplete(): void {
-    if (!this.uiSoundsEnabled) return;
+    if (!this.canPlayUiSound()) return;
     try {
       const ctx = soundManager.initCtx();
       if (!ctx) return;

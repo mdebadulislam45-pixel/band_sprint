@@ -71,7 +71,8 @@ describe('VOICE WAVE2 — provider order', () => {
     assert.match(server, /PRIMARY: Gemini AI Studio TTS/);
     assert.ok(!server.includes('gemini-3.8-flash'), 'invented Gemini model must never return');
     // Cache namespace changed so Edge-era audio is not served as Gemini-primary.
-    assert.match(server, /v28_partner_level_studio/);
+    assert.match(server, /STUDIO_CACHE_NAMESPACE/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v29_distinct_persona_studio/);
   });
 
   it('style prompt is preserved on retry or labelled dropped, never silent', () => {
@@ -92,7 +93,7 @@ describe('VOICE WAVE2 — provider order', () => {
     assert.match(translateFallbackDisclosure('male'), /pitch-shifted down \(x0\.78\)/);
     assert.match(translateFallbackDisclosure('female'), /single female base voice/);
     const server = read('server.ts');
-    assert.match(server, /pitch-shifted-x0\.78-for-male-persona/);
+    assert.match(server, /pitch-shifted-x\$\{degradedPitchRatio\.toFixed\(3\)\}-for-/);
     assert.match(server, /female-base-voice/);
   });
 });

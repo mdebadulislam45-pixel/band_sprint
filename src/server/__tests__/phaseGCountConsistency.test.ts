@@ -63,10 +63,10 @@ describe('Phase G — voice/accent counts derived, never hardcoded', () => {
     assert.match(profile, /\{IELTS_ACCENTS\.length\} IELTS accents/);
     assert.match(
       profile,
-      /\{PROFESSIONAL_STUDIO_VOICES\.length\} studio neural voices/
+      /\{PROFESSIONAL_STUDIO_VOICES\.length\} studio personas \(some share an underlying voice/
     );
     assert.doesNotMatch(profile, /\b\d+ IELTS accents/);
-    assert.doesNotMatch(profile, /\b\d+ studio neural voices/);
+    assert.doesNotMatch(profile, /\b\d+ studio (neural voices|personas)/);
   });
 
   it('accent panel and audition modal derive the accent count', () => {

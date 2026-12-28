@@ -109,7 +109,7 @@ describe('non-primary cache: short TTL, never persistent', () => {
   });
 
   it('persistent offline cache is v4 and provider-stamped primary only', async () => {
-    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v5');
+    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v6');
     const mk = (provider?: string) =>
       new Response(new Uint8Array(1024), {
         headers: {

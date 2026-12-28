@@ -44,10 +44,7 @@ import {
   resumeTargetFromSession,
 } from '../../lib/testPaperLibrary';
 import { CD_EXAM_SESSION_STORAGE_BASE_KEY, CD_SPEAKING_STAGE_SEC } from '../../lib/cdExamSession';
-import {
-  getCDIELTSSkillDurationSec,
-  getExamSectionAudioDurations,
-} from '../../utils/cdieltsEvaluationEngine';
+import { getListeningTimingForSetId } from '../../utils/listeningModeContent';
 import { getUserScopedKey } from '../../utils/userStorage';
 
 import {
@@ -190,15 +187,15 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
   const selectedSet =
     MOCK_EXAM_SETS.find((s) => s.id === selectedSetId) || MOCK_EXAM_SETS[0];
 
-  // Honest per-paper durations, computed from the same timing table
-  // the CD exam clock uses. The old cards hard-coded Set 18's
-  // 30:54 / 22:34 and a 2h 45m total that its own blueprint
-  // (30 + 60 + 60 + 14 = 2h 44m) contradicted.
-  const listeningDurations = getExamSectionAudioDurations(selectedSet?.id);
-  const listeningAudioSec = Math.round(
-    listeningDurations[1] + listeningDurations[2] + listeningDurations[3] + listeningDurations[4]
-  );
-  const listeningClockSec = getCDIELTSSkillDurationSec('listening', listeningDurations);
+  // Canonical per-paper timing (listeningTimingForSet): the same
+  // source the standalone Listening exam clock uses, so card, exam
+  // and full-mock total agree. Set 16 previously read 30:31 here
+  // vs 29:35 in the exam because dialogue+buffers and
+  // file+check were totalled separately. Audio length and exam
+  // clock are labelled distinctly below.
+  const listeningTiming = getListeningTimingForSetId(selectedSet?.id);
+  const listeningAudioSec = listeningTiming?.audioSeconds ?? 0;
+  const listeningClockSec = listeningTiming?.examClockSeconds ?? 0;
   const fullMockStageSec =
     listeningClockSec + 60 * 60 + 60 * 60 + CD_SPEAKING_STAGE_SEC;
   const fmtClock = (sec: number) =>
@@ -289,7 +286,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
     {
       module: 'listening' as const,
       title: 'Listening CD-IELTS Mock',
-      meta: `40 Questions · ${fmtClock(listeningClockSec)} clock for this paper (approx. ${fmtClock(listeningAudioSec)} audio + buffers) · Single-play audio`,
+      meta: `40 Questions · ${fmtClock(listeningClockSec)} exam clock for this paper (approx. ${fmtClock(listeningAudioSec)} section audio incl. reading/check pauses + final 2:00 check) · Single-play audio`,
       icon: Headphones
     },
     {
@@ -434,7 +431,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
           {/* 4-Skill Blueprint Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
             {[
-              { label: 'Listening', value: `40 Qs · ${fmtClock(listeningClockSec)}`, icon: Headphones },
+              { label: 'Listening', value: `40 Qs · ${fmtClock(listeningClockSec)} exam clock`, icon: Headphones },
               { label: 'Reading', value: '40 Qs · 60m', icon: BookOpen },
               { label: 'Writing', value: '2 Tasks · 60m', icon: PenTool },
               { label: 'Speaking', value: '3 Parts · 11–14m', icon: Mic }
@@ -510,7 +507,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
               Total stage time for this paper:{' '}
               <strong className="text-white">about {fmtStageTotal(fullMockStageSec)}</strong>
               <span className="text-white/70">
-                {' '}(Listening {fmtClock(listeningClockSec)} + Reading 60m + Writing 60m +
+                {' '}(Listening {fmtClock(listeningClockSec)} exam clock + Reading 60m + Writing 60m +
                 Speaking stage window {Math.round(CD_SPEAKING_STAGE_SEC / 60)}m; the interview
                 itself is 11–14m)
               </span>
@@ -940,8 +937,8 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
                             overallBand: overallVal,
                             summaryText: desc.statusNote || `${desc.title} (${desc.skillSummaryParts.join(' · ')})`,
                             skills: [
-                              { label: 'Listening', band: validateOptionalHalfBand(test.listeningBand), allowZero: true },
-                              { label: 'Reading', band: validateOptionalHalfBand(test.readingBand), allowZero: true },
+                              { label: 'Listening', band: validateOptionalHalfBand(test.listeningBand), allowZero: false },
+                              { label: 'Reading', band: validateOptionalHalfBand(test.readingBand), allowZero: false },
                               { label: 'Writing', band: validateOptionalHalfBand(test.writingBand) },
                               { label: 'Speaking', band: validateOptionalHalfBand(test.speakingBand) }
                             ]

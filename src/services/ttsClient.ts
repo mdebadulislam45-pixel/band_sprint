@@ -164,7 +164,9 @@ export function estimateSynthesisTimeoutMs(text: string): number {
  * in-memory / Cache-Storage identifier only — it is never sent to the
  * server, and it contains a hash, not the utterance text.
  */
-export const TTS_CACHE_VERSION = 'tts-cache-v7-partner-level';
+// v8 (2026-12-28 same-voice ear verdict): purge any same-voice
+// fallback clips cached under the old identity.
+export const TTS_CACHE_VERSION = 'tts-cache-v8-distinct-persona';
 export const TTS_DEFAULT_MODEL = 'gemini-neural-tts';
 export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
   const identity = JSON.stringify([
@@ -198,8 +200,10 @@ export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
 /** THE offline audio Cache Storage name — every writer/reader must use it. */
 // v4: v3 entries carry no provider stamp, so Edge-fallback clips cached
 // during a Gemini outage are indistinguishable from primary audio.
-export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v5';
+// v6 (2026-12-28): same-voice purge, paired with TTS_CACHE_VERSION v8.
+export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v6';
 export const LEGACY_OFFLINE_AUDIO_CACHE_NAMES = [
+  'bandsprint-audio-pack-v5',
   'bandsprint-audio-pack-v4',
   'bandsprint-audio-pack-v3',
   'bandsprint-audio-pack-v2',
@@ -276,6 +280,34 @@ export function promptSignInForTts(owner?: string, force = false): void {
       })
     );
   } catch {}
+}
+
+export const VOICE_FALLBACK_EVENT = 'bandsprint_voice_fallback';
+
+let lastVoiceFallbackNoticeAt = 0;
+const VOICE_FALLBACK_NOTICE_DEDUPE_MS = 60_000;
+
+/**
+ * Fallback audio must never pass as the studio persona voice
+ * (2026-12-28 ear verdict: every persona sounded the same because a
+ * fallback was serving). When non-primary audio is what will actually
+ * play, surface WHY once a minute; App listens and toasts it. The
+ * message is the truthful voice label, never a persona claim.
+ */
+export function notifyVoiceFallbackOnce(provider: string | undefined, message: string): void {
+  if (typeof window === 'undefined' || !provider || provider === 'gemini-neural-tts') return;
+  const now = Date.now();
+  if (now - lastVoiceFallbackNoticeAt < VOICE_FALLBACK_NOTICE_DEDUPE_MS) return;
+  lastVoiceFallbackNoticeAt = now;
+  try {
+    window.dispatchEvent(
+      new CustomEvent(VOICE_FALLBACK_EVENT, { detail: { provider, message } })
+    );
+  } catch {}
+}
+
+export function resetVoiceFallbackNoticeForTesting(): void {
+  lastVoiceFallbackNoticeAt = 0;
 }
 
 export function isLocallySignedInForStudio(): boolean {

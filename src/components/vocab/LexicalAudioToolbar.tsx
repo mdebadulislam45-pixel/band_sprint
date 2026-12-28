@@ -105,7 +105,10 @@ export const LexicalAudioToolbar: React.FC<LexicalAudioToolbarProps> = ({
       return;
     }
 
-    const queue = items.slice(0, 20);
+    // Pronounce the whole page the student is looking at: callers pass
+    // the actual visible page items, so the queue and its label count
+    // derive from items.length — never a hard-coded cap.
+    const queue = items;
     if (queue.length === 0) return;
 
     const myToken = batchTokenRef.current + 1;
@@ -189,7 +192,7 @@ export const LexicalAudioToolbar: React.FC<LexicalAudioToolbarProps> = ({
           <>
             <Volume2 className="w-3.5 h-3.5 shrink-0" />
             <span>
-              Pronounce Page ({Math.min(items.length, 20)} {Math.min(items.length, 20) === 1 ? nounLabel.replace(/s$/, '') : nounLabel})
+              Pronounce Page ({items.length} {items.length === 1 ? nounLabel.replace(/s$/, '') : nounLabel})
             </span>
           </>
         )}

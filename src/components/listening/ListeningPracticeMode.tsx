@@ -137,9 +137,14 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // Persistent, in-player failure state: a toast alone left Play stuck
   // at 00:00 with no visible error and no retry affordance.
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+  // Immediate click feedback: set synchronously on Play so the button
+  // reads Loading… from the click, before any service state arrives.
+  const [isStartingAudio, setIsStartingAudio] = useState<boolean>(false);
   const playbackTokenRef = useRef<number>(0);
   const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dialogueLineStartedRef = useRef<boolean>(false);
+  // True only once dialogue audio is actually sounding (onStart),
+  // not when a line merely begins synthesizing (onLineStart).
+  const dialogueAudibleRef = useRef<boolean>(false);
   const questionRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const { overlayClassName } = useFullScreenSection(true);
 
@@ -249,6 +254,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       startWatchdogRef.current = null;
     }
     setPlaybackError(null);
+    setIsStartingAudio(false);
     audioService.stop();
     setPlaybackKind(null);
     setHasStartedCurrentPart(false);
@@ -257,27 +263,40 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setActiveCaptionLine(null);
   }, []);
 
-  const startPartAudioFromBeginning = useCallback((seekTargetSec?: number) => {
-    const token = ++playbackTokenRef.current;
-    setPlaybackError(null);
-    dialogueLineStartedRef.current = false;
+  // Bounded start: within ~10s of the click the counter must be
+  // advancing, dialogue must be audible, or a persistent error with
+  // Retry must be visible. The old 35s watchdog also disarmed itself
+  // permanently if the user happened to be paused when it fired, and
+  // onLineStart (synthesis begin, not sound) disarmed it too — both
+  // left a dead Play at 00:00 with no error. Paused now re-arms.
+  const armStartWatchdog = useCallback((token: number) => {
     if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
-    // Bounded start: file watchdog (15s) + live-dialogue fallback get
-    // room, but playback that never advances past 00:00 must surface
-    // an error with Retry instead of sitting dead forever.
     startWatchdogRef.current = setTimeout(() => {
       if (playbackTokenRef.current !== token) return;
       const svc = audioService.getState();
-      if (dialogueLineStartedRef.current || svc.currentTime > 0.25 || svc.isPaused) return;
-      playbackTokenRef.current += 1;
-      audioService.stop();
-      setPlaybackKind(null);
-      setHasStartedCurrentPart(false);
-      setActivePlaybackSetPartKey(null);
+      if (dialogueAudibleRef.current || svc.currentTime > 0.25) {
+        setIsStartingAudio(false);
+        return;
+      }
+      if (svc.isPaused) {
+        armStartWatchdog(token);
+        return;
+      }
+      setIsStartingAudio(false);
+      // Do not stop the stream: a slow dialogue fallback may still
+      // land, and progress clears this error. Retry restarts cleanly.
       setPlaybackError(
-        'Audio did not start. Check your connection and device volume, then press Retry.'
+        'Audio did not start within 10 seconds. Check your connection and device volume, then press Retry.'
       );
-    }, 35000);
+    }, 10000);
+  }, []);
+
+  const startPartAudioFromBeginning = useCallback((seekTargetSec?: number) => {
+    const token = ++playbackTokenRef.current;
+    setPlaybackError(null);
+    setIsStartingAudio(true);
+    dialogueAudibleRef.current = false;
+    armStartWatchdog(token);
     audioService.unlockAudio();
     setCurrentPlaybackPracticeVoiceLabel('');
     setHasStartedCurrentPart(true);
@@ -308,6 +327,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     const lines = activeSection.dialogueLines;
     if (!lines || lines.length === 0) {
       setHasStartedCurrentPart(false);
+      setIsStartingAudio(false);
       setActivePlaybackSetPartKey(null);
       setPlaybackError(`Audio script for Part ${activePart} is unavailable.`);
       return;
@@ -327,9 +347,13 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       examId: activeSet.id,
       recordingId: `${activeSet.id}-part-${activePart}-practice`,
       requireAllLinesComplete: false,
+      onStart: () => {
+        if (playbackTokenRef.current !== token) return;
+        dialogueAudibleRef.current = true;
+        setIsStartingAudio(false);
+      },
       onLineStart: (idx, line) => {
         if (playbackTokenRef.current !== token) return;
-        dialogueLineStartedRef.current = true;
         setActiveCaptionIndex(idx);
         setActiveCaptionLine(line);
       },
@@ -340,6 +364,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       onError: (err) => {
         if (playbackTokenRef.current !== token) return;
         const msg = err instanceof Error ? err.message : 'Unable to play audio stream.';
+        setIsStartingAudio(false);
         setHasStartedCurrentPart(false);
         setActivePlaybackSetPartKey(null);
         setPlaybackKind(null);
@@ -355,7 +380,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     // Seek-before-play: land at the scrubbed position once metadata
     // arrives instead of silently restarting from 0.
     if (seekTargetSec && seekTargetSec > 0) audioService.seek(seekTargetSec);
-  }, [activeSection.dialogueLines, activeSection.fileCaptionLines, activePart, activeSet.id, currentSetPartKey, officialAudioEntry, onShowToast]);
+  }, [activeSection.dialogueLines, activeSection.fileCaptionLines, activePart, activeSet.id, currentSetPartKey, officialAudioEntry, onShowToast, armStartWatchdog]);
 
   const handlePlayOrPause = () => {
     audioService.unlockAudio();
@@ -365,11 +390,17 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     }
     // Pause while playing AND while loading/synthesizing: tapping the
     // button during buffering used to restart the part from the top.
-    if (isThisPartActiveStream && (audioState.isPlaying || audioState.isLoading) && !audioState.isPaused) {
+    if (isThisPartActiveStream && (audioState.isPlaying || audioState.isLoading || isStartingAudio) && !audioState.isPaused) {
       audioService.pause();
       return;
     }
     if (isThisPartActiveStream && audioState.isPaused) {
+      // Resume is a fresh start bound: if it never advances, the
+      // watchdog surfaces error + Retry instead of dead 'playing'.
+      if (audioState.currentTime <= 0.25) {
+        setIsStartingAudio(true);
+        armStartWatchdog(playbackTokenRef.current);
+      }
       audioService.resume();
       return;
     }
@@ -428,13 +459,23 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const isTranscriptUnlocked = checkedInPartCount > 0 || answeredInPartCount > 0;
 
   const isAudioActivelyPlaying = isThisPartActiveStream && audioState.isPlaying && !audioState.isPaused;
-  const isAudioBuffering = isThisPartActiveStream && audioState.isLoading;
+  const isAudioBuffering = isThisPartActiveStream && (audioState.isLoading || isStartingAudio);
   const isAudioPaused = isThisPartActiveStream && audioState.isPaused;
   const currentTime = isThisPartActiveStream ? audioState.currentTime : 0;
   const totalDuration =
     isThisPartActiveStream && audioState.duration > 0
       ? audioState.duration
       : activeSection.fileEstimatedDurationSec;
+
+  // Real progress proves the start succeeded: clear Loading and any
+  // start-timeout error (a slow fallback that landed late).
+  useEffect(() => {
+    if (!isThisPartActiveStream || audioState.currentTime <= 0.25) return;
+    setIsStartingAudio(false);
+    setPlaybackError((prev) =>
+      prev && prev.startsWith('Audio did not start') ? null : prev
+    );
+  }, [isThisPartActiveStream, audioState.currentTime]);
 
   // File playback has no line callbacks: sync caption + speaker by
   // progress so they move with the audio (and with seeks/pauses).
@@ -453,6 +494,36 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       setActiveCaptionLine((fileLines[idx] as DialogueLine) || null);
     }
   }, [playbackKind, isThisPartActiveStream, audioState.currentTime, audioState.duration, activeSection, activeCaptionIndex]);
+
+  // Caption shown is derived from playback position in render, not
+  // only from the sync effect: a missed effect left the box stuck on
+  // the Narrator intro while Emma/Callum (etc.) were speaking.
+  const captionFileLines = activeSection.fileCaptionLines.length
+    ? activeSection.fileCaptionLines
+    : activeSection.dialogueLines;
+  const derivedFileCaptionLine =
+    playbackKind === 'file' && isThisPartActiveStream
+      ? captionFileLines[
+          captionIndexAtProgress(
+            captionFileLines,
+            audioState.currentTime,
+            audioState.duration > 0
+              ? audioState.duration
+              : activeSection.fileEstimatedDurationSec
+          )
+        ] || null
+      : null;
+  const displayCaptionLine =
+    derivedFileCaptionLine ||
+    (hasStartedCurrentPart ? activeCaptionLine : null);
+  // Actual dialogue speakers for this part (never just 'Narrator').
+  const dialogueSpeakerNames = [
+    ...new Set(
+      activeSection.dialogueLines
+        .map((line) => captionSpeakerLabel(line))
+        .filter((name) => name !== 'Narrator' && !/examiner/i.test(name))
+    )
+  ];
 
   const hasMapGroupInPart = partQuestions.some((q) => {
     const t = (q.type || '').toLowerCase();
@@ -811,9 +882,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   ? 'Paused'
                   : 'Ready · Replay & Pause Enabled'}
               </span>
-              <span title={isThisPartActiveStream && audioState.duration > 0 ? undefined : 'Estimated part length, including reading and checking pauses'}>
+              <span title="Part audio length including reading/check pauses — this is the audio, not the exam clock">
                 {isThisPartActiveStream && audioState.duration > 0 ? '' : '≈'}
-                {formatElapsedTime(totalDuration)}
+                {formatElapsedTime(totalDuration)} part audio
               </span>
             </div>
           </div>
@@ -974,17 +1045,17 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                   Speaker:{' '}
                   {playbackKind === 'official' && isThisPartActiveStream
                     ? 'unavailable for attached recording'
-                    : captionSpeakerDisplay(
-                        activeCaptionLine,
-                        activeSection.fileCaptionLines[0],
-                        activeSection.dialogueLines[0]
-                      )}
+                    : displayCaptionLine
+                      ? captionSpeakerLabel(displayCaptionLine as DialogueLine)
+                      : dialogueSpeakerNames.length
+                        ? `Narrator intro, then ${dialogueSpeakerNames.join(' & ')}`
+                        : captionSpeakerDisplay(activeSection.dialogueLines[0])}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-[#0E1F1E] dark:text-slate-100 leading-relaxed">
                 {playbackKind === 'official' && isThisPartActiveStream
                   ? 'Your attached recording is playing — script captions are unavailable for it.'
-                  : activeCaptionLine?.text ||
+                  : displayCaptionLine?.text ||
                     'Press Play to start Part ' + activePart + ' audio with live captions.'}
               </p>
             </div>

@@ -64,6 +64,7 @@ import {
   isTtsAuthRequiredError,
   isTtsCacheEntryFresh,
   promptSignInForTts,
+  notifyVoiceFallbackOnce,
   isLocallySignedInForStudio,
   type TtsSynthesisRequest
 } from './ttsClient';
@@ -852,7 +853,6 @@ class AudioService {
   private fetchImplForTesting: typeof fetch | null = null;
   /** Set on dialogue 401: remaining lines use device voice, no re-POST. */
   private dialogueAuthRequired = false;
-  private listeningPreflightDone = false;
   /** Cancels a pending listening-session preflight when playback stops/changes. */
   private authorizedStartToken = 0;
   /** File play requested while paused during session preflight; resume() starts it. */
@@ -1055,6 +1055,9 @@ class AudioService {
           pitchShiftDisclosure: h.get('x-pitch-shift-disclosure') || undefined
         };
         const voiceLabel = formatAudioVoiceLabel(telemetry, requestedAccent);
+        // Non-primary audio is labelled AND surfaced (deduped toast
+        // event): fallback must never pass as the studio persona.
+        if (result.nonPrimary) notifyVoiceFallbackOnce(result.provider, voiceLabel);
         const audioSrc =
           typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
             ? URL.createObjectURL(result.blob)
@@ -1546,8 +1549,7 @@ class AudioService {
     // the provider-token fetch or mint failed). Play is still attempted
     // when ensure fails: the cookie may work, and the element error
     // path stays the honest fallback.
-    if (url.includes('/api/listening-audio/') && typeof window !== 'undefined' && !this.listeningPreflightDone) {
-      this.listeningPreflightDone = true;
+    if (url.includes('/api/listening-audio/') && typeof window !== 'undefined') {
       const startToken = ++this.authorizedStartToken;
       // Loading must be visible from the click: the session ensure can
       // take seconds, and with no state change the player sat at
@@ -1574,7 +1576,7 @@ class AudioService {
             new Promise<null>((resolve) => {
               const t = setTimeout(
                 () => resolve(null),
-                Math.min(this.loadTimeoutMs, 10000)
+                Math.min(this.loadTimeoutMs, 4000)
               );
               (t as any)?.unref?.();
             })
@@ -1587,21 +1589,27 @@ class AudioService {
         }
         // Stopped / superseded while ensuring: never resurrect playback.
         if (this.authorizedStartToken !== startToken) {
-          this.listeningPreflightDone = false;
           return;
         }
         // Paused during preflight: hold the request; resume() starts it
         // instead of the audio bursting in after the user paused.
         if (this.pausedDuringLoad || this.state.isPaused) {
-          this.listeningPreflightDone = false;
           this.pendingAuthorizedPlay = { url, options };
           this.updateState({ isLoading: false, isPlaying: false, isPaused: true });
           return;
         }
-        return this.playAuthorizedAudioUrl(url, options);
+        // Start directly, NOT via playAuthorizedAudioUrl: recursing
+        // re-acquired the arbiter lease, which preempted our own
+        // lease and ran stopActiveSync() mid-start (state reset to
+        // idle, authorized token bumped) before the element was set.
+        return this.startAuthorizedAudioUrl(url, options);
       })();
     }
-    this.listeningPreflightDone = false;
+    return this.startAuthorizedAudioUrl(url, options);
+  }
+
+  /** Element playback for an authorized URL; lease already acquired. */
+  private startAuthorizedAudioUrl(url: string, options?: SpeakOptions): Promise<void> {
     const myGen = this.stopActiveSync();
     this.isDialogueCancelled = false;
     // Clear any prior TTS playlist so seek()/resume() operate directly on the official audio file
@@ -1743,7 +1751,15 @@ class AudioService {
                 : 'Audio did not start in time. Please check your connection and retry.'
             )
           );
-        }, Math.min(this.loadTimeoutMs, 15000));
+        }, Math.min(
+          this.loadTimeoutMs,
+          // Never-started audio fails fast so the caller can fall
+          // back to live dialogue TTS within ~10s of the click
+          // (4s session preflight + 6s start bound); a mid-play
+          // stall keeps the longer bound so a brief network dip
+          // does not restart the part from the top.
+          lastProgressSec > 0.25 ? 15000 : 6000
+        ));
       };
       armAuthorizedLoadTimer();
 
@@ -1818,14 +1834,21 @@ class AudioService {
       };
 
       audio.onabort = () => {
-        if (settled) return;
-        settled = true;
-        clearLoadTimer();
-        if (this.playbackGeneration === myGen) {
-          this.detachAudioHandlers(audio);
-          this.updateState({ isPlaying: false, isPaused: false, isLoading: false });
+        if (settled || this.playbackGeneration !== myGen) return;
+        // User pause during load can abort the pending load: stay
+        // alive and resumable (handlers + watchdog intact) instead
+        // of settling, which left resume() playing into dead
+        // handlers whose later error was swallowed forever.
+        if (this.state.isPaused || this.pausedDuringLoad) {
+          this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
+          return;
         }
-        settlePromise();
+        // Any other abort (interrupted load, SW/range hiccup, src
+        // superseded outside our generation guard) is a failure the
+        // caller must hear about: silently resetting to idle left
+        // Play at 00:00 'Ready' with no error, no Retry and no
+        // dialogue fallback — the live dead-Play bug.
+        failPlayback(new Error('Audio load was interrupted. Please retry.'));
       };
 
       audio.onended = () => done();
@@ -1839,12 +1862,35 @@ class AudioService {
         audio.volume = Math.max(0, Math.min(1, this.state.volume));
         audio.playbackRate = Math.max(0.75, Math.min(1.5, this.state.playbackRate || 1.0));
         audio.src = url;
-        const p = audio.play();
-        if (p !== undefined) {
+        let interruptedRetries = 0;
+        const attemptPlay = () => {
+          const p = audio.play();
+          if (p === undefined) return;
           this.activePlayPromise = p;
           p.catch((err) => {
-            if (isInterruptedPlaybackError(err)) {
+            if (!isInterruptedPlaybackError(err)) {
+              failPlayback(err);
+              return;
+            }
+            if (this.playbackGeneration !== myGen) {
+              // Superseded/stopped by a newer playback: settle quietly.
               cancelPlayback();
+              return;
+            }
+            if (this.state.isPaused || this.pausedDuringLoad) {
+              // Our own pause interrupted play(): remain resumable.
+              // Settling here (the old behaviour) cleared the
+              // watchdog and made every later element event a no-op,
+              // so Resume showed 'playing' at 00:00 forever.
+              this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
+              return;
+            }
+            // Interrupted by something else (new load request, unlock
+            // prime, SW): retry once, then fail loudly so the caller
+            // falls back instead of sitting dead at 00:00.
+            if (interruptedRetries < 1 && !settled) {
+              interruptedRetries += 1;
+              attemptPlay();
               return;
             }
             failPlayback(err);
@@ -1853,9 +1899,13 @@ class AudioService {
               this.activePlayPromise = null;
             }
           });
-        }
+        };
+        attemptPlay();
       } catch (err) {
-        if (isInterruptedPlaybackError(err)) {
+        if (
+          isInterruptedPlaybackError(err) &&
+          this.playbackGeneration !== myGen
+        ) {
           cancelPlayback();
         } else {
           failPlayback(err);
@@ -3927,7 +3977,7 @@ class AudioService {
         void this.playAuthorizedAudioUrl(pending.url, pending.options);
         return;
       }
-      this.updateState({ isPlaying: true, isPaused: false, error: null });
+      this.updateState({ isPlaying: true, isPaused: false, isLoading: true, error: null });
       if (
         this.currentPlaylist.length === 0 &&
         this.sharedAudio &&
@@ -3935,7 +3985,20 @@ class AudioService {
         !this.sharedAudio.ended &&
         this.sharedAudio.src
       ) {
-        this.sharedAudio.play().catch(() => {});
+        // A rejected resume must not read as 'playing' at 00:00:
+        // surface paused+error so the player offers Retry. Element
+        // handlers from the original start are still attached (they
+        // no longer settle on pause-interruption), so a later error
+        // also reaches the caller's fallback.
+        this.sharedAudio.play().catch((err) => {
+          if (isInterruptedPlaybackError(err) && (this.state.isPaused || this.pausedDuringLoad)) return;
+          this.updateState({
+            isPlaying: false,
+            isPaused: true,
+            isLoading: false,
+            error: 'Audio could not resume. Please press Retry.'
+          });
+        });
       }
       return;
     }

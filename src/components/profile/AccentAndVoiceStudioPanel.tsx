@@ -369,7 +369,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
               : `2. Studio Examiner & Lecturer Voices (${ACCENT_METADATA[selectedAccent].label})`}
           </div>
           <span className="text-[11px] text-[#566664] dark:text-slate-400">
-            Gemini AI Studio voices first — distinct voice per persona (elders share), Edge fallback disclosed per card · {PROFESSIONAL_STUDIO_VOICES.length} personas (incl. {elderVoices.length} elder)
+            Gemini AI Studio voices first — {PROFESSIONAL_STUDIO_VOICES.length} personas (incl. {elderVoices.length} elder), some sharing an underlying voice, disclosed per card · Edge fallback also disclosed per card
           </span>
         </div>
 

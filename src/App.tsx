@@ -533,6 +533,17 @@ function AppContent() {
     return () => window.removeEventListener(TTS_AUTH_REQUIRED_EVENT, handler);
   }, [showToast]);
 
+  // Voice fallback honesty: non-primary audio must never pass as the
+  // studio persona (2026-12-28 ear verdict). Toast the truthful label.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      if (detail?.message) showToast(detail.message);
+    };
+    window.addEventListener('bandsprint_voice_fallback', handler);
+    return () => window.removeEventListener('bandsprint_voice_fallback', handler);
+  }, [showToast]);
+
   // Return from Firebase password-reset page (?passwordReset=done):
   // prompt the one-time confirm with the NEW password so the server
   // session mints and studio voices work again.
@@ -1251,20 +1262,19 @@ function AppContent() {
           {/* Lazy-Loaded Route Content with crisp editorial transition */}
           <ErrorBoundary key={`${currentPath}:${user?.id || 'guest'}`} label={routeInfo ? `${routeInfo.title} page` : 'page'}>
             <Suspense fallback={<PageLoader label={routeInfo ? `Loading ${routeInfo.title}…` : 'Loading…'} />}>
-              {/* No opacity-0 start: a route must never depend on an
-                  animation running to become visible (Speaking rendered
-                  blank after 404 → Home when the fade never progressed).
-                  Content is visible on first paint; the loader covers
-                  lazy chunks. */}
-              <motion.div
+              {/* Fade-slide route entrance (Part C), CSS-only and keyed
+                  by route. It starts at opacity 0.35, never 0: a route
+                  must not depend on an animation progressing to become
+                  visible (Speaking rendered blank after 404 → Home when
+                  the old fade never progressed). prefers-reduced-motion
+                  disables it in index.css; the skeleton loader covers
+                  lazy chunks with matching card geometry. */}
+              <div
                 key={`${currentPath}:${user?.id || 'guest'}`}
-                initial={false}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                className="page-shell"
+                className="page-shell bs-route-enter"
               >
                 {renderActiveRoute()}
-              </motion.div>
+              </div>
             </Suspense>
           </ErrorBoundary>
         </main>

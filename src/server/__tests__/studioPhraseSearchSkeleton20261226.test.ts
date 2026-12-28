@@ -151,7 +151,9 @@ describe('loading skeletons do not linger or fake content', () => {
     // Skeleton renders on the first frame (no invisible delay = no blank
     // white route), is aria-hidden shape-only, and carries a real label.
     assert.match(loader, /data-testid="page-loader-skeleton"/);
-    assert.match(loader, /animate-pulse/);
+    // Part C: shared bs-skeleton shimmer token (reduced-motion safe in
+    // index.css) replaced the ad-hoc animate-pulse bars.
+    assert.match(loader, /bs-skeleton/);
     assert.doesNotMatch(loader, /PAGE_LOADER_DELAY_MS|if \(!visible\)/);
     assert.match(loader, /PAGE_LOADER_SLOW_MS = 13_000/);
     assert.match(loader, /Retry/);

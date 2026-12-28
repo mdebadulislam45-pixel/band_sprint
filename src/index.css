@@ -1693,3 +1693,106 @@ html { scroll-padding-top: calc(4.5rem + env(safe-area-inset-top)); }
     .card-bandsprint { border-radius: 14px; }
   }
 }
+
+/* =====================================================================
+   Parts B & C — design tokens, skeleton continuity, route transitions.
+   One card/eyebrow/stat-tile language (matching .card-bandsprint and
+   .btn-primary above), a shimmer skeleton with the same geometry as
+   the cards it stands in for, and a fade-slide route entrance that
+   never starts invisible: content must not depend on an animation
+   progressing to become visible (the old blank-route bug).
+   ===================================================================== */
+.bs-card {
+  background-color: #FFFFFF;
+  border: 1px solid #D3DDDA;
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(15, 76, 69, 0.04);
+  padding: 1rem;
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  .bs-card { padding: 1.25rem; }
+}
+.dark .bs-card {
+  background-color: #11201E;
+  border-color: rgba(31, 138, 112, 0.35);
+}
+
+.bs-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0F4C45;
+}
+.dark .bs-eyebrow { color: #6EE7B7; }
+
+.bs-stat-tile {
+  border: 1px solid #D3DDDA;
+  border-radius: 12px;
+  background-color: #F7F9F8;
+  padding: 0.625rem 0.75rem;
+  min-height: 44px;
+  transition: border-color 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+}
+.dark .bs-stat-tile {
+  background-color: #0B1514;
+  border-color: rgba(31, 138, 112, 0.35);
+}
+button.bs-stat-tile:hover {
+  border-color: rgba(15, 76, 69, 0.45);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -10px rgba(15, 76, 69, 0.25);
+}
+button.bs-stat-tile:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #F4A62A;
+}
+
+@keyframes bs-skeleton-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.bs-skeleton {
+  background-color: #E3EAE7;
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: bs-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.dark .bs-skeleton {
+  background-color: #1A2E2A;
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.08) 50%, transparent 70%);
+}
+
+/* Route entrance: fade-slide from partially visible (never opacity 0),
+   transform/opacity only, short enough to feel instant. Keyed by route
+   in App.tsx so each navigation replays it exactly once. */
+@keyframes bs-route-enter {
+  from {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.bs-route-enter {
+  animation: bs-route-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-route-enter,
+  .bs-skeleton {
+    animation: none !important;
+  }
+  button.bs-stat-tile:hover {
+    transform: none !important;
+  }
+  .bs-stat-tile {
+    transition: none !important;
+  }
+}

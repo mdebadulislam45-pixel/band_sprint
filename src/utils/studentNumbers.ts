@@ -207,9 +207,16 @@ export function deriveSkillBands(params: {
   const skillBands = {} as Record<DiagnosticSkill, number | null>;
   for (const skill of SKILL_KEYS) {
     const entry = predictor.orderedSkills.find((s) => s.skill === skill);
-    skillBands[skill] = entry
+    const raw = entry
       ? entry.estimatedBand
       : agg.skills[skill].latest ?? normDiagnostic?.scores[skill] ?? null;
+    // Display contract (reaudit 6.1): a 0.0 skill band is shown as
+    // "Not assessed" on every surface this feeds (Home, Progress,
+    // Barnaby grounding) — never "Listening 0.0 · Latest evaluated"
+    // beside other skills' "Not assessed". The stored record and the
+    // aggregation layer keep the measured value untouched; only this
+    // shared display derivation maps 0.0 to null.
+    skillBands[skill] = raw !== null && raw > 0 ? raw : null;
   }
 
   const overallBand =
@@ -227,10 +234,11 @@ export function deriveSkillBands(params: {
     evaluated: {
       overallLatest: agg.overall.latest,
       perSkillBest: {
-        listening: agg.skills.listening.best,
-        reading: agg.skills.reading.best,
-        writing: agg.skills.writing.best,
-        speaking: agg.skills.speaking.best
+        // Same 0.0 display contract as skillBands above.
+        listening: agg.skills.listening.best || null,
+        reading: agg.skills.reading.best || null,
+        writing: agg.skills.writing.best || null,
+        speaking: agg.skills.speaking.best || null
       },
       evaluatedSkillCount: agg.evaluatedAnySkillCount
     },

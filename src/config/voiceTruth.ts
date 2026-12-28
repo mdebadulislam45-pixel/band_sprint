@@ -165,7 +165,7 @@ export function disclosureForProvider(
   if (provider === 'gemini-neural-tts') return disclosure.geminiSummary;
   if (provider === 'edge-neural') return disclosure.edgeSummary;
   if (provider === 'translate-tts-fallback') {
-    return 'Degraded Translate TTS fallback: single female base voice for this locale; accent and persona identity are approximate.';
+    return 'Degraded Translate TTS fallback: female base voice pitch-shifted by a per-persona ratio; accent and persona identity are approximate.';
   }
   return disclosure.summary;
 }
@@ -250,7 +250,13 @@ export function buildVoiceDisclosure(
 
   const describeSharers = (names: string[]): string => {
     const display = options?.displayPersonaNames;
-    if (!display) return names.join(', ');
+    // No display list = no names: naming sharers the student cannot find
+    // in the studio list (ghost personas) reads as broken text. Sharing
+    // is still disclosed, generically, with the sharer count in the
+    // shared* arrays for anyone auditing the full roster.
+    if (!display) {
+      return `other BandSprint persona${names.length === 1 ? '' : 's'}`;
+    }
     const listed = names.filter((n) => display.has(n));
     const unlisted = names.length - listed.length;
     const generic =
@@ -349,8 +355,8 @@ export function hasGenderWord(
  */
 export function translateFallbackDisclosure(gender: 'male' | 'female'): string {
   return gender === 'male'
-    ? 'Degraded Translate TTS fallback: female base voice pitch-shifted down (x0.78) for this male persona; not a native male voice.'
-    : 'Degraded Translate TTS fallback: single female base voice for this locale; accent and persona identity are approximate.';
+    ? 'Degraded Translate TTS fallback: female base voice pitch-shifted down by a per-persona ratio for this male persona; not a native male voice.'
+    : 'Degraded Translate TTS fallback: female base voice pitch-shifted by a per-persona ratio; accent and persona identity are approximate.';
 }
 
 /** Header-safe ASCII version of a disclosure string. */

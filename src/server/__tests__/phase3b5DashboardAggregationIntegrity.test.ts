@@ -605,7 +605,8 @@ describe('Phase 3B.5 — Dashboard, Progress & Historical Aggregation Integrity'
     assert.match(donutHtml, /0%/);
     assert.match(donutHtml, /7\.5/);
 
-    // AIBandScorecard with null scores shows '—' and 'Not assessed' and preserves genuine 0.0 L
+    // AIBandScorecard: a 0.0 skill band displays as 'Not assessed'
+    // (reaudit 6.1 display contract; stored/aggregated value untouched).
     const scorecardHtml = ReactDOMServer.renderToStaticMarkup(
       React.createElement(AIBandScorecard, {
         estimatedBand: null,
@@ -613,7 +614,7 @@ describe('Phase 3B.5 — Dashboard, Progress & Historical Aggregation Integrity'
         onNavigate: () => {}
       })
     );
-    assert.match(scorecardHtml, /0\.0/);
+    assert.doesNotMatch(scorecardHtml, /0\.0/);
     assert.match(scorecardHtml, /Not assessed/);
 
     // QuestionHistoryPage at 0 attempts must NEVER fabricate "Band 6.0"

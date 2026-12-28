@@ -83,6 +83,17 @@ import {
 import { createTtsRouter } from './src/server/routes/ttsRoutes.ts';
 import { createAccountDataRouter } from './src/server/routes/accountDataRoutes.ts';
 import { audioReliabilitySnapshot, recordAudioOutcome } from './src/server/reliabilityCounters.ts';
+import {
+  classifyEdgeTtsError,
+  degradedTranslatePitchRatio,
+  recordVoiceProviderOutcome,
+  voiceProviderDiagnosticsSnapshot,
+  type VoiceFailureReason
+} from './src/server/voiceProviderDiagnostics.ts';
+import {
+  buildStudioTtsCacheKey,
+  STUDIO_CACHE_NAMESPACE
+} from './src/server/studioVoiceIdentity.ts';
 import { ListeningAudioLibrary, parseByteRangeHeader } from './src/server/listeningAudioLibrary.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { logger } from './src/server/utils/logger.ts';
@@ -2230,7 +2241,10 @@ async function fetchNativeUkNeuralMp3(
   return null;
 }
 
-const STUDIO_MASTERING_VERSION = 'v24_studio_mastered';
+// v25 (2026-12-28 same-voice ear verdict): bumped with the cache
+// namespaces so disk entries mastered/cached under the old identity
+// are purged instead of replayed as distinct studio personas.
+const STUDIO_MASTERING_VERSION = 'v25_studio_mastered';
 const STUDIO_VOICE_FILTER_CHAIN =
   'highpass=f=70,equalizer=f=3000:t=q:w=1.4:g=1.4,loudnorm=I=-16:TP=-1.5:LRA=11:linear=false,afade=t=in:st=0:d=0.012,adelay=45|45,apad=pad_dur=0.11';
 const STUDIO_DEEP_ELDER_FILTER_CHAIN =
@@ -2587,9 +2601,17 @@ async function synthesizeWithGeminiNeuralTts(
 } | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
+    // Never silent: a missing key means EVERY persona falls back to
+    // the same-voice path. Health must be able to say so.
+    recordVoiceProviderOutcome('gemini-neural-tts', false, 'no_api_key');
+    logger.warn('GeminiTTS', 'GEMINI_API_KEY not configured; studio voices falling back');
     return null;
   }
-  if (!consumeQuota('ai', {}, { scopes: ['global'] }).allowed) return null;
+  if (!consumeQuota('ai', {}, { scopes: ['global'] }).allowed) {
+    recordVoiceProviderOutcome('gemini-neural-tts', false, 'internal_quota_gate');
+    logger.warn('GeminiTTS', 'Internal AI quota gate denied TTS; studio voices falling back');
+    return null;
+  }
 
   const ai = new GoogleGenAI({
     apiKey,
@@ -2620,6 +2642,9 @@ async function synthesizeWithGeminiNeuralTts(
 
     for (const modelName of modelsToTry) {
       if ((geminiModelBackoffUntil[modelName] || 0) > Date.now()) {
+        // Backoff skips were silent: with both models backed off every
+        // persona quietly degraded to the same fallback voice.
+        recordVoiceProviderOutcome('gemini-neural-tts', false, 'model_backoff', modelName);
         continue;
       }
 
@@ -2684,14 +2709,38 @@ async function synthesizeWithGeminiNeuralTts(
               return ensureWavBuffer(rawBuf, 24000, 1, 16);
             }
           }
+          recordVoiceProviderOutcome('gemini-neural-tts', false, 'empty_audio', modelName);
+          logger.warn('GeminiTTS', 'Gemini TTS returned no audio', { model: modelName, voiceName });
         } catch (err: any) {
           const classified = classifyGeminiError(err);
+          const msg = String(err?.message || err || '');
+          const reason: VoiceFailureReason =
+            classified.category === 'auth_invalid'
+              ? 'auth_invalid'
+              : classified.category === 'quota_exhausted' ||
+                  msg.includes('429') ||
+                  msg.includes('quota') ||
+                  msg.includes('RESOURCE_EXHAUSTED')
+                ? 'quota_exhausted'
+                : classified.category === 'model_unavailable'
+                  ? 'model_unavailable'
+                  : classified.category === 'timeout' || msg.includes('timeout after')
+                    ? 'timeout'
+                    : classified.category === 'transient_service'
+                      ? 'network_error'
+                      : 'unknown_error';
+          recordVoiceProviderOutcome('gemini-neural-tts', false, reason, modelName);
+          // Reason slug + model + voice only — never the key or text.
+          logger.warn('GeminiTTS', 'Gemini TTS failed; falling back', {
+            model: modelName,
+            voiceName,
+            reason
+          });
           if (classified.category === 'auth_invalid') {
             geminiModelBackoffUntil[modelName] = Date.now() + 5 * 60 * 1000;
             return null;
           }
-          const msg = String(err?.message || err || '');
-          if (classified.category === 'quota_exhausted' || msg.includes('429') || msg.includes('quota') || msg.includes('RESOURCE_EXHAUSTED')) {
+          if (reason === 'quota_exhausted') {
             const retryMatch = msg.match(/"retryDelay"\s*:\s*"(\d+)s"/i);
             const retrySec = retryMatch ? parseInt(retryMatch[1], 10) : 0;
             const isDailyQuota = msg.includes('GenerateRequestsPerDay') || msg.includes('requests per day');
@@ -2702,6 +2751,11 @@ async function synthesizeWithGeminiNeuralTts(
                 ? 20 * 60 * 1000
                 : 30_000;
             geminiModelBackoffUntil[modelName] = Date.now() + backoffMs;
+          }
+          if (reason === 'model_unavailable') {
+            // A dead/renamed model must not be retried first on every
+            // persona audition; back it off and let the next model serve.
+            geminiModelBackoffUntil[modelName] = Date.now() + 10 * 60 * 1000;
           }
         }
         return null;
@@ -2724,8 +2778,10 @@ async function synthesizeWithGeminiNeuralTts(
 
   const mp3Buffer = await convertWavBuffersToCleanMp3(wavChunks, requestedSpeed);
   if (!mp3Buffer || mp3Buffer.length < 256) {
+    recordVoiceProviderOutcome('gemini-neural-tts', false, 'empty_audio', usedModel);
     return null;
   }
+  recordVoiceProviderOutcome('gemini-neural-tts', true, 'ok', usedModel);
 
   return {
     buffer: mp3Buffer,
@@ -2756,9 +2812,13 @@ async function applySpeakerVocalTractCalibration(
     return Buffer.alloc(0);
   }
   const clampedSpeed = Math.max(0.85, Math.min(1.25, Number(requestedSpeed) || 1.0));
-  // Translate TTS returns a female base voice; calibrate pitch down cleanly for male speakers when used as degraded fallback
-  const pitchShiftRatio =
-    isDegradedFallback && character.gender === 'male' ? 0.78 : 1.0;
+  // Translate TTS returns ONE female base voice per locale. A flat
+  // x0.78-male/x1.0-female made every degraded persona sound the same
+  // (2026-12-28 ear verdict); each persona now gets a deterministic
+  // distinct pitch ratio, disclosed as a degraded approximation.
+  const pitchShiftRatio = isDegradedFallback
+    ? degradedTranslatePitchRatio(character.id, character.gender)
+    : 1.0;
   return stitchAndPreserveMp3Segments(
     validChunks,
     clampedSpeed,
@@ -2775,10 +2835,12 @@ async function synthesizeSingleEdgeStream(
   timeoutMs: number = 8000
 ): Promise<Buffer | null> {
   if (Date.now() < edgeTtsCircuitBrokenUntil) {
+    recordVoiceProviderOutcome('edge-neural', false, 'circuit_open', voiceName);
     return null;
   }
   return enqueueEdgeSynthesis(async () => {
     if (Date.now() < edgeTtsCircuitBrokenUntil) {
+      recordVoiceProviderOutcome('edge-neural', false, 'circuit_open', voiceName);
       return null;
     }
 
@@ -2824,10 +2886,17 @@ async function synthesizeSingleEdgeStream(
     };
 
     try {
-      return await runAttempt();
+      const buf = await runAttempt();
+      if (buf && buf.length > 128) {
+        recordVoiceProviderOutcome('edge-neural', true, 'ok', voiceName);
+      } else {
+        recordVoiceProviderOutcome('edge-neural', false, 'empty_audio', voiceName);
+      }
+      return buf;
     } catch (err: any) {
       const msg = String(err?.message || err || '');
-      const isRateLimit = msg.includes('429');
+      const classified = classifyEdgeTtsError(msg);
+      const isRateLimit = classified.kind === 'rate_limited';
 
       // If a transient 429 rate limit is encountered, perform an internal backoff and single retry
       if (isRateLimit) {
@@ -2839,31 +2908,21 @@ async function synthesizeSingleEdgeStream(
           }
         } catch (retryErr: any) {
           const retryMsg = String(retryErr?.message || retryErr || '');
-          edgeTtsCircuitBrokenUntil = Date.now() + 4000;
-          console.warn(`[EdgeTTS] Rate limit persists after backoff retry (${retryMsg.slice(0, 60)}). Circuit breaker set for 4s.`);
+          edgeTtsCircuitBrokenUntil = Date.now() + 30_000;
+          recordVoiceProviderOutcome('edge-neural', false, 'rate_limited', voiceName);
+          console.warn(`[EdgeTTS] Rate limit persists after backoff retry (${retryMsg.slice(0, 60)}). Circuit breaker set for 30s.`);
           return null;
         }
       }
 
-      const isVoiceSpecific =
-        msg.includes('turn.end') ||
-        msg.includes('truncated') ||
-        msg.includes('timeout after') ||
-        msg.includes('Voice') ||
-        msg.includes('unsupported') ||
-        msg.includes('not found') ||
-        msg.includes('404');
-
-      const isNetworkWide =
-        !isVoiceSpecific &&
-        (msg.includes('ECONNREFUSED') ||
-          msg.includes('ENOTFOUND') ||
-          msg.includes('EHOSTUNREACH') ||
-          msg.includes('503'));
-
-      if (isNetworkWide) {
-        edgeTtsCircuitBrokenUntil = Date.now() + 4000;
-        console.warn(`[EdgeTTS] Network outage detected (${msg.slice(0, 80)}). Cooldown set for 4s.`);
+      // EPROTO/ECONNRESET/401/403 websocket rejections are egress/
+      // endpoint failures, not voice failures (voiceProviderDiagnostics):
+      // circuit-break instead of retrying every sibling voice for every
+      // persona before landing on the single-voice fallback.
+      recordVoiceProviderOutcome('edge-neural', false, classified.reason, voiceName);
+      if (classified.kind === 'network_wide') {
+        edgeTtsCircuitBrokenUntil = Date.now() + 30_000;
+        console.warn(`[EdgeTTS] Network/egress failure (${classified.reason}: ${msg.slice(0, 80)}). Cooldown set for 30s.`);
       } else if (!isRateLimit) {
         console.warn(`[EdgeTTS] Voice-specific failure for ${voiceName}: ${msg.slice(0, 80)}.`);
       }
@@ -3092,34 +3151,49 @@ async function generateNativeNeuralEdgeMp3(
 
   if (rawChunks.length !== segments.length) {
     // Partial audio must never be served as a complete utterance.
+    recordVoiceProviderOutcome('translate-tts-fallback', false, 'network_error', character.accentCode);
     return null;
   }
 
+  const degradedPitchRatio = degradedTranslatePitchRatio(character.id, character.gender);
   const cleanFallbackBuffer = await applySpeakerVocalTractCalibration(
     rawChunks,
     character,
     speedClamped,
     true /* isDegradedFallback */
   );
-  // Never serve the identical female base voice for a male persona: if
+  // Never serve the identical female base voice for ANY persona: if
   // ffmpeg pitch-shift was unavailable the stitch returns the raw chunk
   // unchanged, which is exactly the "all voices same" failure. Fail so
   // the client uses its gender-pitched device voice (labelled) instead.
-  if (character.gender === 'male') {
-    const rawConcat = rawChunks.length === 1 ? rawChunks[0] : Buffer.concat(rawChunks);
-    if (cleanFallbackBuffer.equals(rawConcat)) return null;
+  const rawConcat = rawChunks.length === 1 ? rawChunks[0] : Buffer.concat(rawChunks);
+  if (cleanFallbackBuffer.equals(rawConcat)) {
+    recordVoiceProviderOutcome('translate-tts-fallback', false, 'unknown_error', 'pitch-shift-unavailable');
+    logger.warn('TranslateTTS', 'Pitch-shift unavailable; refusing identical base voice', {
+      speakerId: character.id
+    });
+    return null;
   }
+  recordVoiceProviderOutcome('translate-tts-fallback', true, 'ok', character.accentCode);
+  logger.warn('TranslateTTS', 'Degraded single-base-voice fallback served (Gemini+Edge unavailable)', {
+    speakerId: character.id,
+    accentCode: character.accentCode,
+    pitchRatio: degradedPitchRatio
+  });
 
   return {
     buffer: cleanFallbackBuffer,
     providerUsed: 'translate-tts-fallback',
     actualVoiceId:
       `translate-tts:${character.accentCode}:${sig.signatureId}:female-base-voice` +
-      (character.gender === 'male' ? ':pitch-shifted-x0.78-for-male-persona' : ''),
+      `:pitch-shifted-x${degradedPitchRatio.toFixed(3)}-for-${character.id}`,
     fallbackStatus: 'degraded-translate-fallback',
     failureCategory: 'provider_unavailable',
     stylePromptStatus: 'not-applicable',
-    pitchShiftDisclosure: translateFallbackDisclosure(character.gender)
+    pitchShiftDisclosure:
+      'Degraded Translate TTS fallback: single female base voice for this locale, ' +
+      `pitch-shifted x${degradedPitchRatio.toFixed(3)} for ${character.id}; ` +
+      'studio voices are unavailable, this is not the persona accent voice.'
   };
 }
 
@@ -3257,15 +3331,27 @@ export async function getOrGenerateAudio(
   const providerTag = cacheContext?.forceProvider || 'gemini-studio-unique-v3';
 
   const isBarnaby = character.id === 'speaker_barnaby' || profileKey === 'barnaby_companion';
-  const cacheNamespace = isBarnaby ? 'v9_barnaby_foxcat_studio' : 'v28_partner_level_studio';
 
-  // Strict cache key isolation: Barnaby uses v2_barnaby_mentor while examiners & speakers use v24_studio_neural
-  const hash = crypto
-    .createHash('sha256')
-    .update(
-      `${cacheNamespace}_${STUDIO_MASTERING_VERSION}_model:${providerTag}_style:${profileKey}_${versionTag}_${character.id}_${character.gender}_${geminiVoice}_${character.edgeVoice}_${sig.signatureId}_${character.accentCode}_${pitchTag}_${clampedSpeed.toFixed(2)}_${cleanText}`
-    )
-    .digest('hex');
+  // Strict cache key isolation (studioVoiceIdentity.ts, unit-proven):
+  // namespace + mastering + provider + style + version + persona +
+  // gender + Gemini voice + Edge voice + signature + accent + pitch +
+  // speed + text. Distinct personas can never share a cache entry.
+  const hash = buildStudioTtsCacheKey({
+    isBarnaby,
+    masteringVersion: STUDIO_MASTERING_VERSION,
+    providerTag,
+    deliveryProfile: profileKey,
+    contentVersion: versionTag,
+    speakerId: character.id,
+    gender: character.gender,
+    geminiVoice,
+    edgeVoice: character.edgeVoice,
+    signatureId: sig.signatureId,
+    accentCode: character.accentCode,
+    pitchTag,
+    speed: clampedSpeed,
+    cleanText
+  });
 
   const computeMeta = (
     buf: Buffer,
@@ -7849,7 +7935,25 @@ app.get('/api/health', (req, res) => {
       geminiTtsKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       geminiTtsModel: process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts',
       edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
-      cacheNamespace: 'v28_partner_level_studio',
+      edgeCircuitOpenUntil:
+        edgeTtsCircuitBrokenUntil > Date.now()
+          ? new Date(edgeTtsCircuitBrokenUntil).toISOString()
+          : null,
+      // Per-model Gemini backoff (quota/auth/model-unavailable): while
+      // every model is listed here, studio voices are NOT serving and
+      // personas degrade to Edge/Translate — the same-voice failure.
+      geminiModelBackoffUntil: Object.fromEntries(
+        Object.entries(geminiModelBackoffUntil)
+          .filter(([, until]) => until > Date.now())
+          .map(([model, until]) => [model, new Date(until).toISOString()])
+      ),
+      cacheNamespace: STUDIO_CACHE_NAMESPACE,
+      masteringVersion: STUDIO_MASTERING_VERSION,
+      // Per-provider success/failure + last failure reason slug
+      // (voiceProviderDiagnostics; counts/slugs only, no secrets/text).
+      // gemini.everServed=false with translate successes = the exact
+      // "all studio voices sound the same" state.
+      providerDiagnostics: voiceProviderDiagnosticsSnapshot(),
       // Aggregate success/error counts since process start only —
       // no user, text, IP or per-request data (reliabilityCounters).
       reliability: audioReliabilitySnapshot(),

@@ -71,7 +71,9 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
             BandSprint does not have a support mailbox connected yet, so there is no message
             form here — anything typed into one would go nowhere, and we will not collect your
             name, email or message just to store it on this device. When a real support
-            channel opens, it will be listed on the support page.
+            channel opens, it will be listed on the support page first. The routes below work
+            today: in-app help for study and account questions, and Settings for voice/accent
+            choices plus data export and account deletion.
           </p>
           <p>
             Everything on BandSprint is free right now — no card, no payment — so no billing
@@ -91,6 +93,12 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-sm font-bold text-slate-700 dark:text-slate-200 hover:underline"
           >
             <HelpCircle className="w-4 h-4" /> In-app help
+          </a>
+          <a
+            href="/profile/settings"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-sm font-bold text-slate-700 dark:text-slate-200 hover:underline"
+          >
+            <HelpCircle className="w-4 h-4" /> Settings &amp; data
           </a>
           <a
             href="/privacy"

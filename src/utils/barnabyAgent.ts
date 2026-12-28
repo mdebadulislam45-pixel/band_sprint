@@ -192,7 +192,7 @@ export function deriveWeakestSkill(
   let lowest = Infinity;
   for (const skill of BARNABY_SKILLS) {
     const band = skillBands[skill];
-    if (typeof band === 'number' && Number.isFinite(band) && band < lowest) {
+    if (typeof band === 'number' && Number.isFinite(band) && band > 0 && band < lowest) {
       lowest = band;
       weakest = skill;
     }
@@ -207,7 +207,7 @@ export function deriveWeakestSkills(
   let lowest = Infinity;
   for (const skill of BARNABY_SKILLS) {
     const band = skillBands[skill];
-    if (typeof band === 'number' && Number.isFinite(band) && band < lowest) {
+    if (typeof band === 'number' && Number.isFinite(band) && band > 0 && band < lowest) {
       lowest = band;
     }
   }

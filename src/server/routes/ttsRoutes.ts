@@ -164,7 +164,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         'X-Shared-Base-Voice',
         headerSafeDisclosure(
           sharedWith.length > 0
-            ? `${baseVoice} shared with ${sharedWith.join(', ')}`
+            ? `${baseVoice} shared with ${sharedWith.length} other BandSprint persona${sharedWith.length === 1 ? '' : 's'}`
             : `${baseVoice} unique to this persona`
         )
       );
