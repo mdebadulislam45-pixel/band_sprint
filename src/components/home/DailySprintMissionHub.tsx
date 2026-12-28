@@ -57,7 +57,7 @@ const DEFAULT_MISSIONS: Mission[] = [
     id: 'mission_speaking',
     skill: 'Speaking',
     title: 'Part 2 Cue Card & Fluency Run',
-    subtitle: 'Practice structured 2-minute delivery with British prompts',
+    subtitle: 'Practice structured 2-minute delivery with IELTS-style prompts',
     duration: '8 min',
     minutes: 8,
     route: '/practice/speaking',

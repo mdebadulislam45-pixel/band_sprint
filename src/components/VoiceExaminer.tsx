@@ -38,6 +38,7 @@ import {
 import { soundManager } from '../utils/audioEffects';
 import { greetingFirstName } from '../utils/copyLabels';
 import { exportScorecardPdf } from '../utils/pdfExport';
+import { cefrLabelFromBand } from '../utils/cefr';
 import { speakBritish, stopSpeech, audioService } from '../utils/britishVoice';
 import { ieltsAudioEngine } from '../services/IELTSAudioEngine';
 import {
@@ -2671,15 +2672,12 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                         candidateEmailOrId: candidateIdentity.origin || 'International',
                         examMode: 'IELTS Speaking Simulation (Parts 1-3)',
                         overallBand: typeof overallBand === 'number' ? overallBand : null,
+                        // One band->CEFR mapping (utils/cefr): this
+                        // surface used C2 at >=8.0 and B1 below 5.5,
+                        // disagreeing with every other report.
                         cefrLabel:
                           typeof overallBand === 'number'
-                            ? overallBand >= 8.0
-                              ? 'C2 (Mastery)'
-                              : overallBand >= 7.0
-                                ? 'C1 (Effective Operational)'
-                                : overallBand >= 5.5
-                                  ? 'B2 (Vantage)'
-                                  : 'B1 (Threshold)'
+                            ? cefrLabelFromBand(overallBand)
                             : typeof partialThreeCriterionIndex === 'number'
                               ? `Partial 3/4 Index: ${partialThreeCriterionIndex.toFixed(1)}`
                               : 'Unassessed',
@@ -2763,13 +2761,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                 <span className="text-slate-400 uppercase block text-[10px]">CEFR / Assessment Mode</span>
                 <strong className="text-emerald-700 text-sm">
                   {typeof overallBand === 'number'
-                    ? overallBand >= 8.0
-                      ? 'C2 (Mastery)'
-                      : overallBand >= 7.0
-                        ? 'C1 (Effective Operational)'
-                        : overallBand >= 5.5
-                          ? 'B2 (Vantage)'
-                          : 'B1 (Threshold)'
+                    ? cefrLabelFromBand(overallBand)
                     : 'Partial Transcript-Only (3/4 Criteria)'}
                 </strong>
               </div>

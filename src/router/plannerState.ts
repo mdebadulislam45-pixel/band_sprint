@@ -23,7 +23,9 @@ export const DEFAULT_PLANNER_STATE: PlannerState = {
   track: 'Academic',
   currentBand: 6.0,
   targetBand: 7.5,
-  dailyMinutes: 60
+  // Canonical daily goal (DEFAULT_DAILY_MINUTES in studentNumbers): the
+  // planner must not open on 60 while dashboard/profile default to 30.
+  dailyMinutes: 30
 };
 
 function validBand(value: unknown): number | null {

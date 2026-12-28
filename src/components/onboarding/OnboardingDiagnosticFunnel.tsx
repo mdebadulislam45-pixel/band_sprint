@@ -27,6 +27,9 @@ import { saveUser, getCurrentUser, createDefaultProgress, ACTIVE_USER_KEY } from
 import { UserProfile } from '../../types';
 import { BarnabyCrest } from '../common/BarnabyCrest';
 import { BARNABY_CORE_TAGLINE } from '../../types/barnaby';
+import { deriveExamTrack, resolveTargetBand } from '../../utils/studentNumbers';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
+import { loadExamSetup } from '../../services/examSetupService';
 
 interface OnboardingDiagnosticFunnelProps {
   isOpen: boolean;
@@ -47,10 +50,10 @@ export const OnboardingDiagnosticFunnel: React.FC<OnboardingDiagnosticFunnelProp
 
   // Survey Data State
   const [purpose, setPurpose] = useState<string>('study');
-  const [intendedFormat, setIntendedFormat] = useState<'Academic' | 'General Training'>('Academic');
+  const [intendedFormat, setIntendedFormat] = useState<'Academic' | 'General Training'>(() => deriveExamTrack({ profileFormat: getCurrentUser()?.progress?.intendedFormat, surveyTrack: loadOnboardingSurvey()?.examTrack, setupMode: loadExamSetup().examMode }));
   const [targetCountry, setTargetCountry] = useState<string>('United Kingdom');
   const [currentLevel, setCurrentLevel] = useState<number>(6.0);
-  const [targetBand, setTargetBand] = useState<number>(7.5);
+  const [targetBand, setTargetBand] = useState<number>(() => resolveTargetBand({ profile: getCurrentUser()?.progress?.targetBand, survey: loadOnboardingSurvey()?.targetBand }).band);
   const [timeline, setTimeline] = useState<string>('1-3months');
   const [painPoints, setPainPoints] = useState<string[]>(['writing_task2', 'speaking_fluency']);
   const [prepMethod, setPrepMethod] = useState<string>('coaching');

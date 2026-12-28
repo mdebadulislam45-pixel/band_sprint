@@ -81,7 +81,7 @@ export const AdvancedLabsDock: React.FC<AdvancedLabsDockProps> = ({
       id: 'speaking',
       name: 'AI Speaking Interviewer',
       category: 'Oral Exam',
-      description: 'Part 1, 2, 3 oral simulation with generated British-style voice prompts',
+      description: 'Part 1, 2, 3 oral simulation — studio voice prompts when available, labelled device-voice fallback',
       icon: Mic2,
       route: 'speaking',
       variant: 'rose'

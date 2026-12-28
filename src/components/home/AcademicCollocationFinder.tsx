@@ -264,7 +264,7 @@ export const AcademicCollocationFinder: React.FC<AcademicCollocationFinderProps>
                           ? 'bg-purple-600 text-white border-purple-600'
                           : 'bg-white dark:bg-slate-800 text-slate-500 hover:text-purple-600 border-slate-200 dark:border-slate-700'
                       }`}
-                      title="Listen with British RP Voice"
+                      title="Listen (device voice; studio voice when available)"
                     >
                       <Volume2 className={`w-3.5 h-3.5 ${isPlaying ? 'animate-pulse' : ''}`} />
                     </button>

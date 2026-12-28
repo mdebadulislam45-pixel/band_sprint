@@ -33,8 +33,9 @@ interface SpeakingPersona {
 /**
  * Six named AI speaking partners. They are AI personas, not real people —
  * no photos, no credentials, no invented qualifications. Each persona maps
- * onto one of the three existing studio characters (Clara / Arthur /
- * Barnaby) and the existing British voice system, with its own greeting,
+ * onto one of the three existing partner characters (Clara / Arthur /
+ * Barnaby) and the existing voice system (studio when available,
+ * labelled device fallback), with its own greeting,
  * role and drill focus.
  */
 const SPEAKING_PARTNERS: SpeakingPersona[] = [
@@ -194,7 +195,7 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
           </h3>
           <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed">
             Simulate authentic face-to-face IELTS interviews (Parts 1–3) with real-time fluency scoring and instant grammar feedback.
-            Pick a partner — each one speaks and coaches differently. They are AI personas, not real examiners.
+            Pick a partner — each one speaks and coaches differently. They are AI personas, not real examiners. Studio voices play when available; otherwise a labelled device-voice fallback is used.
           </p>
         </div>
 

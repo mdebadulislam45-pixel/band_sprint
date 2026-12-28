@@ -26,7 +26,19 @@ import {
   type ListeningAudioManifest, type ListeningSectionPlan,
 } from '../listeningAudio/pipeline.ts';
 import { MOCK_EXAM_SETS } from '../data/mockExams.ts';
-import { mapWithConcurrency } from './studioAudioFastPath.ts';
+import {
+  mapWithConcurrency,
+  shouldRetrySectionOnEdge,
+  withWaitBound,
+} from './studioAudioFastPath.ts';
+
+/** One segment synthesis bound: a hung provider call must not hold
+ *  the whole section (and every Play joined to it) indefinitely. */
+export const SEGMENT_SYNTH_TIMEOUT_MS = 40_000;
+/** How long a Play GET waits for on-demand generation before the
+ *  honest 503 that triggers labelled client fallback. Generation
+ *  itself continues in the background and caches for the next Play. */
+export const SECTION_GENERATION_WAIT_MS = 80_000;
 
 export interface SegmentSynthResult { buffer: Buffer; providerUsed: string; actualVoiceId: string }
 export type SegmentSynthesizer = (
@@ -169,6 +181,9 @@ export interface ListeningAudioLibraryOptions {
    * mixed-provider (which used to discard the finished section).
    */
   providerHint?: () => 'edge-neural' | undefined;
+  /** Test overrides for the segment / generation-wait bounds. */
+  segmentTimeoutMs?: number;
+  generationWaitMs?: number;
 }
 
 interface BudgetState { date: string; segmentsUsed: number }
@@ -184,6 +199,8 @@ export class ListeningAudioLibrary {
   private readonly segmentConcurrency: number;
   private readonly sectionConcurrency: number;
   private readonly providerHint?: () => 'edge-neural' | undefined;
+  private readonly segmentTimeoutMs: number;
+  private readonly generationWaitMs: number;
   // Whole-section buffers in RAM (LRU, byte-capped): a cached section
   // must start in <2s, and range requests must not re-read the whole
   // MP3 from disk per chunk.
@@ -206,6 +223,8 @@ export class ListeningAudioLibrary {
     this.segmentConcurrency = Math.max(1, Math.min(8, options.segmentConcurrency || 4));
     this.sectionConcurrency = Math.max(1, Math.min(4, options.sectionConcurrency || 2));
     this.providerHint = options.providerHint;
+    this.segmentTimeoutMs = options.segmentTimeoutMs || SEGMENT_SYNTH_TIMEOUT_MS;
+    this.generationWaitMs = options.generationWaitMs || SECTION_GENERATION_WAIT_MS;
     this.log = options.log || ((m) => console.info(m));
     this.now = options.now || (() => new Date());
     const env = options.env || process.env;
@@ -376,10 +395,12 @@ export class ListeningAudioLibrary {
       // one-by-one loop made a 20-32 segment section take the sum of
       // every segment's latency before the first byte could serve.
       results = await mapWithConcurrency(plan.segments, this.segmentConcurrency, async (seg) => {
-        const result = await this.synthesize(
+        const synth = this.synthesize(
           seg.text, seg.speakerId, seg.gender, seg.deliveryProfile,
           forceEdge ? { forceProvider: 'edge-neural' as const } : undefined,
         );
+        const bounded = await withWaitBound(synth, this.segmentTimeoutMs);
+        const result = bounded.completed ? bounded.value : null;
         if (!result || result.buffer.length < 256) {
           throw new Error('segment synthesis failed'); // partial = failure, never served
         }
@@ -410,8 +431,8 @@ export class ListeningAudioLibrary {
     // dropping the learner to device voice after the full wait.
     const forceEdgeFirst = this.providerHint?.() === 'edge-neural';
     let attempt = await this.synthesizeSection(plan, forceEdgeFirst);
-    if (attempt.kind === 'mixed' && !forceEdgeFirst) {
-      this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: mixed providers ` +
+    if (shouldRetrySectionOnEdge(attempt.kind, forceEdgeFirst)) {
+      this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: ${attempt.kind} ` +
         '(Gemini quota died mid-section); retrying whole section on Edge');
       attempt = await this.synthesizeSection(plan, true);
     }
@@ -479,7 +500,19 @@ export class ListeningAudioLibrary {
       this.audioMemoryCache.set(plan.planHash, hit);
       return hit;
     }
-    const meta = (await this.readyMeta(plan)) || (await this.generate(plan));
+    let meta = await this.readyMeta(plan);
+    if (!meta) {
+      // Bounded wait: past it, honest 503 -> labelled client fallback
+      // now, while generation continues and caches for the next Play.
+      // An unbounded await held the element (and Play) hostage to
+      // provider queues with no first byte.
+      const bounded = await withWaitBound(this.generate(plan), this.generationWaitMs);
+      meta = bounded.completed ? bounded.value : null;
+      if (!bounded.completed) {
+        this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: generation ` +
+          `still running after ${this.generationWaitMs}ms; serving 503 for client fallback`);
+      }
+    }
     if (!meta) return null;
     const buffer = await fs.promises.readFile(this.fileFor(plan));
     this.rememberAudio(plan, buffer, meta);

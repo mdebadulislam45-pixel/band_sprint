@@ -14,10 +14,14 @@ import { DiagnosticSkill } from '../../services/diagnosticResultStore';
 import { ScorePredictorResult } from '../../utils/scorePredictor';
 import { audioManager } from '../../services/AudioManager';
 import { SKILL_TREND_COLORS } from '../../utils/dashboardBlueprint';
+import type { CanonicalNextAction } from '../../utils/smartSprintBrief';
 
 interface ScorePredictorCardProps {
   predictor: ScorePredictorResult;
   onNavigate: (path: string) => void;
+  /** Canonical first move — the predictor never pushes the diagnostic
+   *  (or a weakest drill) ahead of resuming an unfinished attempt. */
+  nextAction?: CanonicalNextAction;
 }
 
 const SKILL_ICONS: Record<DiagnosticSkill, typeof Headphones> = {
@@ -29,8 +33,11 @@ const SKILL_ICONS: Record<DiagnosticSkill, typeof Headphones> = {
 
 export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
   predictor,
-  onNavigate
+  onNavigate,
+  nextAction
 }) => {
+  const firstMove =
+    nextAction && nextAction.kind !== 'diagnostic' ? nextAction : null;
   if (predictor.status === 'awaiting_baseline') {
     return (
       <section
@@ -47,24 +54,42 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
               See your 4-skill estimated band &amp; weakest-skill drill
             </h2>
             <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
-              Complete the ~10-minute diagnostic (estimate) or a full mock test to see your estimated overall band, estimated individual skill bands, and direct next-drill guidance.
+              {firstMove
+                ? firstMove.predictorHeadline
+                : 'Complete the ~10-minute diagnostic (estimate) or a full mock test to see your estimated overall band, estimated individual skill bands, and direct next-drill guidance.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              data-testid="score-predictor-start-diagnostic-btn"
-              onClick={() => {
-                audioManager.playUiClick('check');
-                onNavigate('/learn/diagnostic');
-              }}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition"
-            >
-              <Compass className="w-4 h-4 text-[#F4A62A]" />
-              <span>Start Diagnostic (~10 min est.)</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />
-            </button>
+            {firstMove ? (
+              <button
+                type="button"
+                data-testid="score-predictor-first-move-btn"
+                onClick={() => {
+                  audioManager.playUiClick('check');
+                  onNavigate(firstMove.route);
+                }}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition"
+              >
+                <Compass className="w-4 h-4 text-[#F4A62A]" />
+                <span>{firstMove.label}</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="score-predictor-start-diagnostic-btn"
+                onClick={() => {
+                  audioManager.playUiClick('check');
+                  onNavigate('/learn/diagnostic');
+                }}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition"
+              >
+                <Compass className="w-4 h-4 text-[#F4A62A]" />
+                <span>Start Diagnostic (~10 min est.)</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -151,6 +176,29 @@ export const ScorePredictorCard: React.FC<ScorePredictorCardProps> = ({
           </div>
         </div>
       </div>
+
+      {firstMove && (firstMove.kind === 'resume' || firstMove.kind === 'due-reviews') && (
+        <div
+          data-testid="score-predictor-first-move"
+          className="rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#0F4C45]/40 dark:border-[#1F8A70]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <p className="text-xs text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed min-w-0">
+            {firstMove.predictorHeadline}
+          </p>
+          <button
+            type="button"
+            data-testid="score-predictor-first-move-btn"
+            onClick={() => {
+              audioManager.playUiClick('check');
+              onNavigate(firstMove.route);
+            }}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition"
+          >
+            <span>{firstMove.label}</span>
+            <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />
+          </button>
+        </div>
+      )}
 
       {/* Priority #1 Block: Weakest Skill First + Direct Next Recommended Drill */}
       {weakest && (

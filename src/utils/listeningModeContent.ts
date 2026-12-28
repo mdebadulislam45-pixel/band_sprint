@@ -23,8 +23,18 @@ export interface ListeningSectionBundle {
   /** Captions for the pre-rendered MP3: same segment plan (intro,
    *  baked reading/group/check pauses, outro) the file was made from. */
   fileCaptionLines: CaptionLine[];
-  /** Estimated seconds of that MP3, pauses included. */
+  /**
+   * Estimated seconds of that MP3 from the one calibrated estimator
+   * (estimateSectionFileSeconds): studio speech pace plus the
+   * silence the stitcher actually bakes in. This is the duration
+   * surfaces display before load; it must not jump on load.
+   */
   fileEstimatedDurationSec: number;
+  /**
+   * Dialogue-only table value for the full-mock exam-clock model
+   * (pauses are separate phases there). Never display this as a
+   * part's audio duration — that was the 05:42 -> 06:59 jump.
+   */
   estimatedDurationSec: number;
   questions: QuestionItem[];
 }
@@ -39,12 +49,12 @@ export interface ListeningModeTestSet {
   sections: Record<1 | 2 | 3 | 4, ListeningSectionBundle>;
   allQuestions: QuestionItem[];
   /**
-   * Estimated seconds of the four pre-rendered section files summed,
-   * baked reading/group/check pauses included (Part 4's file already
-   * contains the final 2-minute check pause). This — not the
-   * dialogue-only table — is what a file-playing exam clock must
-   * cover; the old dialogue sum gave Set 16 a 24:10 clock for
-   * ~29:31 of audio, auto-submitting mid-Part-4.
+   * Estimated seconds of the four pre-rendered section files summed
+   * (stitched reading/group pauses included; the trailing check
+   * pause is not in the files — the stitcher drops it — so the
+   * final check is added separately in listeningTimingForSet).
+   * This — not the dialogue-only table — is what a file-playing
+   * exam clock must cover.
    */
   totalAudioSeconds: number;
 }

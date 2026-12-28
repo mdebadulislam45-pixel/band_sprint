@@ -26,7 +26,7 @@ import {
   RefreshCw,
   AlertCircle
 } from 'lucide-react';
-import { IELTS_QUESTION_BANK, QuestionBankItem, questionBankTitleKey } from '../../data/ieltsQuestionBankData';
+import { IELTS_QUESTION_BANK, QUESTION_BANK_COUNT, QUESTION_BANK_MERGED_COUNT, QuestionBankItem, questionBankTitleKey } from '../../data/ieltsQuestionBankData';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import {
@@ -344,7 +344,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
     });
   }, [hideCompleted, completedMap, selectedModule, selectedTopic, searchQuery]);
 
-  const totalBankCount = dedupedCloudDrills.length + IELTS_QUESTION_BANK.length;
+  const totalBankCount = dedupedCloudDrills.length + IELTS_QUESTION_BANK.length; // = QUESTION_BANK_COUNT, derived
   const completedCount = Object.keys(completedMap).length;
   const wordCount = typedAnswer.trim() ? typedAnswer.trim().split(/\s+/).length : 0;
 
@@ -488,7 +488,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
             IELTS Question Bank
           </h1>
           <p className="text-xs sm:text-sm text-white/80 max-w-2xl leading-relaxed">
-            Practice shared <strong className="text-white">2-Pass Blind-Verified</strong> drills with zero repeats, generate fresh exam-standard passages &amp; Task 1 charts on demand, or convert your own personal study PDFs privately into a timed split-screen exam room.
+            Practice shared <strong className="text-white">2-Pass Blind-Verified</strong> drills, generate fresh exam-standard passages &amp; Task 1 charts on demand, or convert your own personal study PDFs privately into a timed split-screen exam room. The curated bank holds {QUESTION_BANK_COUNT} items after merging {QUESTION_BANK_MERGED_COUNT} near-duplicates; themes can still recur across skills and Speaking Parts 2–3, as they do in the real exam.
           </p>
         </div>
 

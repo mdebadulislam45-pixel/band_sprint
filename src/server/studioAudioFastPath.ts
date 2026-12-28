@@ -168,6 +168,43 @@ export function buildStudioPreflightStatus(opts: {
   };
 }
 
+/**
+ * Whole-section Edge retry decision (reaudit 6.6): a section whose
+ * Gemini-first synthesis FAILED outright (quota died on every
+ * segment) must retry on Edge exactly like a mixed-provider result.
+ * Retrying only `mixed` discarded the section to a 503 after the
+ * full generation wait, dropping Play into fallback. Pure.
+ */
+export function shouldRetrySectionOnEdge(
+  attemptKind: 'ok' | 'mixed' | 'failed',
+  forceEdgeFirst: boolean,
+): boolean {
+  return !forceEdgeFirst && (attemptKind === 'mixed' || attemptKind === 'failed');
+}
+
+/**
+ * Race a promise against a wait bound without cancelling the
+ * underlying work (section generation keeps running and caches; the
+ * waiter falls back instead of hanging past the client's bound).
+ */
+export async function withWaitBound<T>(
+  promise: Promise<T>,
+  waitMs: number,
+): Promise<{ completed: true; value: T } | { completed: false }> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      promise.then((value) => ({ completed: true as const, value })),
+      new Promise<{ completed: false }>((resolve) => {
+        timer = setTimeout(() => resolve({ completed: false }), waitMs);
+        if (typeof (timer as any)?.unref === 'function') (timer as any).unref();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /** Clamp an env-tunable concurrency knob to a safe range. Pure. */
 export function clampConcurrency(raw: string | undefined, fallback: number, max: number): number {
   const n = Number(raw);

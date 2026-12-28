@@ -156,6 +156,11 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // True only once dialogue audio is actually sounding (onStart),
   // not when a line merely begins synthesizing (onLineStart).
   const dialogueAudibleRef = useRef<boolean>(false);
+  const playbackKindRef = useRef<'file' | 'dialogue' | 'official' | null>(null);
+  // Labelled live-dialogue fallback for the current Play attempt;
+  // the start watchdog invokes it at its bound if the studio file
+  // still has not sounded.
+  const dialogueFallbackRef = useRef<(() => boolean) | null>(null);
   const questionRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const { overlayClassName } = useFullScreenSection(true);
 
@@ -196,6 +201,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     4: 'Practice audio uses computer voices, not real exam recordings.'
   });
   const [currentPlaybackPracticeVoiceLabel, setCurrentPlaybackPracticeVoiceLabel] = useState<string>('');
+
+  useEffect(() => {
+    playbackKindRef.current = playbackKind;
+  }, [playbackKind]);
 
   const activeStreamKeyRef = useRef<string | null>(null);
   activeStreamKeyRef.current = activePlaybackSetPartKey;
@@ -276,6 +285,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setPlaybackError(null);
     setIsStartingAudio(false);
     setIsPreparingStudioAudio(false);
+    dialogueFallbackRef.current = null;
     audioService.stop();
     setPlaybackKind(null);
     setHasStartedCurrentPart(false);
@@ -286,20 +296,27 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setPlayLineCaption(null);
   }, []);
 
-  // Start watchdog (reaudit 6.8): slow studio serving is not a
-  // failure. At ~10s with nothing audible we only show "Preparing
-  // studio audio…" — a cache-miss section is synthesized server-side
-  // before the first byte and the old 10s error falsely timed that
-  // out. Error+Retry only after the generation-covering bound, and
-  // fallback only on a true audioService error (labelled there).
-  // Paused re-arms instead of disarming.
+  // Start watchdog (reaudit 6.6 silent-Ready): Play must reach
+  // audible Playing fast or a persistent error+Retry within a bound
+  // — never reset to Ready in silence. Stages: ~10s "Preparing
+  // studio audio…" (cache-miss generation is slow, not failed);
+  // ~25s still silent on the studio file -> labelled live-dialogue
+  // fallback actually starts (the 6.9 safety net) instead of waiting
+  // out whole-section generation; ~50s still nothing audible ->
+  // stop + persistent error+Retry. Dialogue clock estimates from
+  // skipped lines are NOT audible proof. Paused re-arms.
   const armStartWatchdog = useCallback((token: number, waitedMs = 0) => {
     if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
-    const waitMs = waitedMs === 0 ? 10000 : 120000;
+    const waitMs = waitedMs === 0 ? 10000 : waitedMs === 10000 ? 15000 : 25000;
     startWatchdogRef.current = setTimeout(() => {
       if (playbackTokenRef.current !== token) return;
       const svc = audioService.getState();
-      if (dialogueAudibleRef.current || svc.currentTime > 0.25) {
+      const audible =
+        dialogueAudibleRef.current ||
+        (playbackKindRef.current !== 'dialogue' &&
+          svc.isPlaying &&
+          svc.currentTime > 0.25);
+      if (audible) {
         setIsStartingAudio(false);
         setIsPreparingStudioAudio(false);
         return;
@@ -313,8 +330,17 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         armStartWatchdog(token, waitMs);
         return;
       }
+      if (waitedMs === 10000 && dialogueFallbackRef.current?.()) {
+        // Fallback dialogue is starting; give it its own bound.
+        armStartWatchdog(token, 25000);
+        return;
+      }
       setIsStartingAudio(false);
       setIsPreparingStudioAudio(false);
+      audioService.stop();
+      setHasStartedCurrentPart(false);
+      setActivePlaybackSetPartKey(null);
+      setPlaybackKind(null);
       setPlaybackError(
         'Audio did not start. Check your connection and device volume, then press Retry.'
       );
@@ -327,6 +353,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setIsStartingAudio(true);
     setIsPreparingStudioAudio(false);
     dialogueAudibleRef.current = false;
+    dialogueFallbackRef.current = null;
     playLineTokenRef.current += 1;
     setPlayLineCaption(null);
     armStartWatchdog(token);
@@ -342,10 +369,16 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
       void audioService.playAuthorizedAudioUrl(officialAudioEntry.url, {
         onEnd: () => {
           if (playbackTokenRef.current !== token) return;
+          if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+          setIsStartingAudio(false);
+          setIsPreparingStudioAudio(false);
           onShowToast(`Finished official Part ${activePart} recording. Press Replay anytime.`);
         },
         onError: () => {
           if (playbackTokenRef.current !== token) return;
+          if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+          setIsStartingAudio(false);
+          setIsPreparingStudioAudio(false);
           setHasStartedCurrentPart(false);
           setActivePlaybackSetPartKey(null);
           setPlaybackKind(null);
@@ -374,9 +407,10 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setActiveCaptionLine((activeSection.fileCaptionLines[0] as DialogueLine) || lines[0] || null);
 
     let fellBack = false;
-    const playLiveDialogue = () => { if (fellBack) return; fellBack = true;
-    // True failure only (element/HTTP error or generation bound):
-    // fallback is announced and labelled, never a silent swap.
+    let skippedLines = 0;
+    const playLiveDialogue = (): boolean => { if (fellBack) return false; fellBack = true;
+    // Element/HTTP error or the watchdog bound: fallback is
+    // announced and labelled, never a silent swap.
     setIsPreparingStudioAudio(false);
     setCurrentPlaybackPracticeVoiceLabel(
       'Studio recording unavailable — fallback practice voices (not the studio recording).'
@@ -398,24 +432,44 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         setActiveCaptionIndex(idx);
         setActiveCaptionLine(line);
       },
+      onLineSkipped: () => {
+        skippedLines += 1;
+      },
       onComplete: () => {
         if (playbackTokenRef.current !== token) return;
-        onShowToast(`Finished Part ${activePart} playback. Press Replay anytime to listen again.`);
+        if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+        setIsStartingAudio(false);
+        setIsPreparingStudioAudio(false);
+        onShowToast(
+          skippedLines > 0
+            ? `Finished Part ${activePart} playback, but ${skippedLines} line(s) could not play. Press Replay to try again.`
+            : `Finished Part ${activePart} playback. Press Replay anytime to listen again.`
+        );
       },
       onError: (err) => {
         if (playbackTokenRef.current !== token) return;
+        if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
         const msg = err instanceof Error ? err.message : 'Unable to play audio stream.';
         setIsStartingAudio(false);
+        setIsPreparingStudioAudio(false);
         setHasStartedCurrentPart(false);
         setActivePlaybackSetPartKey(null);
         setPlaybackKind(null);
         setPlaybackError(`${msg} Press Retry to try again.`);
       }
     });
+    return true;
     };
+    dialogueFallbackRef.current = playLiveDialogue;
     setPlaybackKind('file');
     void audioService.playAuthorizedAudioUrl(listeningAudioUrl(activeSet.id, activePart), {
-      onEnd: () => { if (playbackTokenRef.current === token) onShowToast(`Finished Part ${activePart} recording. Press Replay anytime.`); },
+      onEnd: () => {
+        if (playbackTokenRef.current !== token) return;
+        if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+        setIsStartingAudio(false);
+        setIsPreparingStudioAudio(false);
+        onShowToast(`Finished Part ${activePart} recording. Press Replay anytime.`);
+      },
       onError: () => { if (playbackTokenRef.current === token) playLiveDialogue(); }
     });
     // Seek-before-play: land at the scrubbed position once metadata
@@ -514,15 +568,18 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     : activeSection.fileEstimatedDurationSec;
 
   // Real progress proves the start succeeded: clear Loading and any
-  // start-timeout error (a slow fallback that landed late).
+  // start-timeout error (a slow fallback that landed late). Dialogue
+  // currentTime alone is not proof — skipped lines advance it by
+  // estimate in silence; dialogue needs its audible onStart.
   useEffect(() => {
     if (!isThisPartActiveStream || audioState.currentTime <= 0.25) return;
+    if (playbackKind === 'dialogue' && !dialogueAudibleRef.current) return;
     setIsStartingAudio(false);
     setIsPreparingStudioAudio(false);
     setPlaybackError((prev) =>
       prev && prev.startsWith('Audio did not start') ? null : prev
     );
-  }, [isThisPartActiveStream, audioState.currentTime]);
+  }, [isThisPartActiveStream, audioState.currentTime, playbackKind]);
 
   // File playback has no line callbacks: sync caption + speaker by
   // progress so they move with the audio (and with seeks/pauses).

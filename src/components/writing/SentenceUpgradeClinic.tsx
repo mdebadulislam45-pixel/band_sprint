@@ -11,6 +11,9 @@ import {
 import { getStoredSessionToken } from '../../services/authService';
 import { speakWithWebSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
+import { resolveTargetBand } from '../../utils/studentNumbers';
+import { getCurrentUser } from '../../utils/userStorage';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 
 interface SentenceUpgradeClinicProps {
   initialText?: string;
@@ -61,7 +64,8 @@ export const SentenceUpgradeClinic: React.FC<SentenceUpgradeClinicProps> = ({
 }) => {
   const [draftText, setDraftText] = useState<string>(initialText || SAMPLE_BAND6_DRAFTS[0].text);
   const [taskContext, setTaskContext] = useState<string>('Writing Task 2');
-  const [targetBand, setTargetBand] = useState<number>(8.0);
+  // Seed from the learner's saved target (canonical 7.5 default), not an invented 8.0.
+  const [targetBand, setTargetBand] = useState<number>(() => resolveTargetBand({ profile: getCurrentUser()?.progress?.targetBand, survey: loadOnboardingSurvey()?.targetBand }).band);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<SentenceUpgradeResult | null>(null);

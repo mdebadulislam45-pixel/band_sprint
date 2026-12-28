@@ -8,7 +8,23 @@ import { loadDiagnosticResult, DiagnosticSkill } from '../services/diagnosticRes
 import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
 import { getMistakes } from './vaultStorage';
 import { aggregateExamHistory } from './historyAggregation';
-import { deriveDailyMinutes, derivePlanPercent, DUE_LABELS } from './studentNumbers';
+import {
+  deriveActivitySummary,
+  deriveDailyMinutes,
+  derivePlanPercent,
+  deriveVaultCounts,
+  DUE_LABELS
+} from './studentNumbers';
+import { getStreakState } from '../services/streakService';
+import {
+  deriveNextBestAction,
+  type NextBestAction,
+  type SmartDashboardInput
+} from './smartDashboard';
+import {
+  applySavedPracticeResume,
+  collectSavedPracticeSessions
+} from './savedPracticeSessions';
 import {
   DailySprintProgressState,
   getTodayDateKey,
@@ -19,6 +35,74 @@ import { UserProfile } from '../types';
 
 export type SmartSprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar';
 
+/**
+ * THE canonical next-best-action. Dashboard hero, Up Next, Barnaby's
+ * tip, the Score Predictor CTA and the Daily Sprint header all render
+ * this one derivation, so they can never push different first moves
+ * (previously Up Next said "resume Set 16" while Barnaby/predictor
+ * pushed the diagnostic and Daily Sprint pushed a spelling sprint).
+ * Priority lives in smartDashboard.deriveNextBestAction: an
+ * unfinished attempt (resume) always wins, then due reviews, then
+ * the diagnostic when there is no baseline.
+ */
+export interface CanonicalNextAction extends NextBestAction {
+  /** Barnaby tip headline — same recommendation, Barnaby's voice. */
+  barnabyHeadline: string;
+  barnabyBody: string;
+  /** Daily Sprint header line — sprint focus is explicitly second. */
+  dailySprintHeadline: string;
+  /** Score Predictor line — diagnostic never outranks a resume. */
+  predictorHeadline: string;
+}
+
+export function deriveCanonicalNextAction(
+  input: SmartDashboardInput,
+  opts: { sprintTabLabel?: string | null } = {}
+): CanonicalNextAction {
+  const action = deriveNextBestAction(input);
+  const tab = opts.sprintTabLabel
+    ? `${opts.sprintTabLabel.charAt(0).toUpperCase()}${opts.sprintTabLabel.slice(1)}`
+    : null;
+  const sprintAfter = tab ? `then today's ${tab} sprint` : `then today's Daily Sprint`;
+  switch (action.kind) {
+    case 'resume':
+      return {
+        ...action,
+        barnabyHeadline: `First move: ${action.label}`,
+        barnabyBody: `${action.reason} The diagnostic and sprint drills wait until this is finished.`,
+        dailySprintHeadline: `First: ${action.label} — ${sprintAfter}.`,
+        predictorHeadline: `First move: ${action.label}. A diagnostic can wait until this attempt is finished.`
+      };
+    case 'due-reviews':
+      return {
+        ...action,
+        barnabyHeadline: `First move: ${action.label}`,
+        barnabyBody: action.reason,
+        dailySprintHeadline: `First: ${action.label} — ${sprintAfter}.`,
+        predictorHeadline: `First move: ${action.label}. ${action.reason}`
+      };
+    case 'diagnostic':
+      return {
+        ...action,
+        barnabyHeadline: `First move: ${action.label}`,
+        barnabyBody: `${action.reason} Then every drill can target your real weakest skill.`,
+        dailySprintHeadline: `First: ${action.label} — ${sprintAfter}.`,
+        predictorHeadline: `First move: ${action.label}. ${action.reason}`
+      };
+    default:
+      return {
+        ...action,
+        barnabyHeadline: `First move: ${action.label}`,
+        barnabyBody: action.reason,
+        dailySprintHeadline:
+          action.route === '/learn/daily-sprint'
+            ? `First: ${action.label}. ${action.reason}`
+            : `First: ${action.label} — ${sprintAfter}.`,
+        predictorHeadline: `First move: ${action.label}. ${action.reason}`
+      };
+  }
+}
+
 export interface SmartSprintBrief {
   dateKey: string;
   weakestSkill: DiagnosticSkill | null;
@@ -28,6 +112,8 @@ export interface SmartSprintBrief {
   recommendedTab: SmartSprintTabId;
   recommendedTabReason: string;
   coachHeadline: string;
+  /** Canonical first move — shared by hero/Up Next/Barnaby/predictor/Daily Sprint. */
+  nextAction: CanonicalNextAction;
   dueReviewCount: number;
   vaultMistakeCount: number;
   dailyGoalMinutes: number;
@@ -63,9 +149,12 @@ export function computeSmartSprintBrief(
   const weakestLabel = weakestSkill ? WEAK_SKILL_META[weakestSkill]?.label || weakestSkill : 'Not assessed yet';
 
   let vaultMistakeCount = 0;
+  let dueVaultCount = 0;
   let topVaultModule: string | null = null;
   try {
-    const unresolved = getMistakes().filter((m) => !m.mastered);
+    const allMistakes = getMistakes();
+    dueVaultCount = deriveVaultCounts(allMistakes).due;
+    const unresolved = allMistakes.filter((m) => !m.mastered);
     vaultMistakeCount = unresolved.length;
     if (unresolved.length > 0) {
       const counts: Record<string, number> = {};
@@ -117,14 +206,61 @@ export function computeSmartSprintBrief(
     recommendedTabReason = 'Reading priority: master C1 academic synonyms for TFNG & paraphrasing.';
   }
 
-  let coachHeadline = recommendedTabReason;
-  if (dueReviewCount > 0) {
-    coachHeadline = `Start with ${DUE_LABELS.dailyReview(dueReviewCount)}${vaultMistakeCount > 0 ? ` (${vaultMistakeCount} unmastered in Mistake Vault)` : ''}, then target ${weakestLabel} (${recommendedTab}).`;
-  } else if (!weakestSkill) {
-    coachHeadline = 'Not assessed yet — take the diagnostic to find your weakest skill; meanwhile start with vocabulary.';
-  } else if (sprintState.pomodoroBlocksCompleted === 0) {
-    coachHeadline = `Recommended first: ${recommendedTab.charAt(0).toUpperCase() + recommendedTab.slice(1)} sprint (${recommendedPreset.replace('_', '/')}m) for ${weakestLabel}.`;
-  }
+  // Canonical first move (see deriveCanonicalNextAction): resume an
+  // unfinished attempt beats due reviews, the diagnostic and any
+  // sprint tab. The sprint tab is only ever the follow-up, never a
+  // competing "first" — that conflict is what this replaces.
+  const profileActive = user?.progress?.activeSession;
+  const topSaved = (() => {
+    try {
+      return collectSavedPracticeSessions(undefined, user?.id)[0] || null;
+    } catch {
+      return null;
+    }
+  })();
+  const activity = (() => {
+    try {
+      return deriveActivitySummary({
+        streakState: getStreakState(),
+        examHistory: user?.progress?.examHistory || []
+      });
+    } catch {
+      return { streakDays: 0, activeToday: false, todayMinutes: 0 };
+    }
+  })();
+  const weakestBand = weakestSkill
+    ? skillPairs.find(([skill]) => skill === weakestSkill)?.[1] ?? null
+    : null;
+  const nextAction = deriveCanonicalNextAction(
+    {
+      hasBaseline: Boolean(diagnostic) || agg.completedFullMockCount > 0,
+      weakestSkill: weakestSkill || diagnostic?.weakest || null,
+      weakestBand,
+      dueVaultCount,
+      dueDailyReviewCount: dueReviewCount,
+      streakDays: activity.streakDays,
+      activeToday: activity.activeToday,
+      todayMinutes: activity.todayMinutes,
+      dailyGoalMinutes,
+      examDaysRemaining: null,
+      examDateLabel: null,
+      activeSession:
+        profileActive?.title && profileActive?.module
+          ? { title: profileActive.title, route: profileActive.module }
+          : topSaved
+            ? {
+                title: `${topSaved.skillLabel} ${topSaved.title}`,
+                route: applySavedPracticeResume(topSaved, null)
+              }
+            : null
+    },
+    { sprintTabLabel: recommendedTab }
+  );
+
+  const coachHeadline =
+    nextAction.kind === 'resume'
+      ? nextAction.dailySprintHeadline
+      : `${nextAction.dailySprintHeadline} ${recommendedTabReason}`;
 
   // Compute today's smart readiness percentage (Pomodoro + Targets + Clear SR Queue)
   const quotaTargetCount = DAILY_QUOTA_COUNTS[sprintState.quotaTier].total;
@@ -150,6 +286,7 @@ export function computeSmartSprintBrief(
     recommendedTab,
     recommendedTabReason,
     coachHeadline,
+    nextAction,
     dueReviewCount,
     vaultMistakeCount,
     dailyGoalMinutes,

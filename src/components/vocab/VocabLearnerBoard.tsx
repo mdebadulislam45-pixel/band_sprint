@@ -17,7 +17,8 @@ import {
 import { getActiveUser, getAllUsers } from '../../utils/userStorage';
 import { soundManager } from '../../utils/audioEffects';
 import { getStreakState } from '../../services/streakService';
-import { deriveActivitySummary } from '../../utils/studentNumbers';
+import { deriveActivitySummary, resolveTargetBand } from '../../utils/studentNumbers';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 
 export const VOCAB_LEARNER_BOARD_STORAGE_KEY = 'ielts_vocab_learner_board_v1';
 export const VOCAB_ACTIVE_LEARNER_ID_KEY = 'ielts_vocab_active_learner_id_v1';
@@ -58,6 +59,8 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
   onShowToast
 }) => {
   const activePlatformUser = getActiveUser();
+  // Saved target wins; unset = canonical 7.5 default, never invented 8.0.
+  const resolvedTargetBand = resolveTargetBand({ profile: activePlatformUser?.progress?.targetBand, survey: loadOnboardingSurvey()?.targetBand }).band;
   const realStreakDays = deriveActivitySummary({
     streakState: getStreakState(),
     examHistory: activePlatformUser?.progress?.examHistory
@@ -88,7 +91,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
       name: activePlatformUser?.name || 'You (Active Learner)',
       masteredCount,
       c1c2MasteredCount,
-      targetBand: activePlatformUser?.progress?.targetBand || 8.0,
+      targetBand: resolvedTargetBand,
       streakDays: realStreakDays,
       updatedAt: Date.now(),
       isCurrentUser: true
@@ -101,7 +104,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
   const [editNameInput, setEditNameInput] = useState('');
   const [showAddLearnerForm, setShowAddLearnerForm] = useState(false);
   const [newLearnerName, setNewLearnerName] = useState('');
-  const [newLearnerTargetBand, setNewLearnerTargetBand] = useState<number>(8.0);
+  const [newLearnerTargetBand, setNewLearnerTargetBand] = useState<number>(resolvedTargetBand);
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   // Sync live masteredCount and c1c2MasteredCount for the active learner whenever cards change
@@ -114,6 +117,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
           l.id === activeLearnerId
             ? {
                 ...l,
+                targetBand: resolvedTargetBand,
                 masteredCount,
                 c1c2MasteredCount,
                 streakDays: realStreakDays,
@@ -128,7 +132,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
           name: activePlatformUser?.name || 'You (Active Learner)',
           masteredCount,
           c1c2MasteredCount,
-          targetBand: activePlatformUser?.progress?.targetBand || 8.0,
+          targetBand: resolvedTargetBand,
           streakDays: realStreakDays,
           updatedAt: Date.now(),
           isCurrentUser: true
@@ -176,7 +180,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
         name: activePlatformUser?.name || 'You (Active Learner)',
         masteredCount,
         c1c2MasteredCount,
-        targetBand: 8.0,
+        targetBand: resolvedTargetBand,
         streakDays: realStreakDays,
         updatedAt: Date.now(),
         isCurrentUser: true
@@ -421,7 +425,7 @@ export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({
             />
             <select
               value={newLearnerTargetBand}
-              onChange={(e) => setNewLearnerTargetBand( parseFloat(e.target.value) || 8.0 )}
+              onChange={(e) => setNewLearnerTargetBand( parseFloat(e.target.value) || resolvedTargetBand )}
               className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               aria-label="Target Band Score"
             >

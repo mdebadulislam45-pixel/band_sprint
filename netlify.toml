@@ -15,6 +15,14 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
+# The service worker script itself must revalidate on every deploy,
+# or autoUpdate clients can be stranded on the previous shell (the
+# Render server already sends no-cache for /sw.js; match it here).
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
 [[headers]]
   for = "/index.html"
   [headers.values]

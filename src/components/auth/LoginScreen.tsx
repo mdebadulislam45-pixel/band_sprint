@@ -21,6 +21,9 @@ import { BandSprintLogo } from '../common/BandSprintLogo';
 import { loginCandidateWithServer } from '../../services/authService';
 import { UserProfile } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
+import { hydratePlannerState } from '../../router/plannerState';
+import { DEFAULT_TARGET_BAND } from '../../utils/studentNumbers';
 
 interface LoginScreenProps {
   onSuccess: (user: UserProfile) => void;
@@ -40,7 +43,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [emailOrName, setEmailOrName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [targetBand, setTargetBand] = useState<number>(7.5);
+  // Saved planner/survey target wins over the canonical default.
+  const [targetBand, setTargetBand] = useState<number>(() => hydratePlannerState(typeof window !== 'undefined' ? window.location.search : null)?.targetBand ?? loadOnboardingSurvey()?.targetBand ?? DEFAULT_TARGET_BAND);
 
   const [touched, setTouched] = useState<{ identifier?: boolean; password?: boolean }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);

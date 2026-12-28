@@ -1,11 +1,13 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CalendarClock, Flame, Layers, Target, X } from 'lucide-react';
 import {
-  deriveBarnabyTip,
-  deriveNextBestAction,
   deriveSecondarySignals,
   type SmartDashboardInput
 } from '../../utils/smartDashboard';
+import {
+  deriveCanonicalNextAction,
+  type CanonicalNextAction
+} from '../../utils/smartSprintBrief';
 import { audioManager } from '../../services/AudioManager';
 import { CardHeader, EmptyState, SectionCard, SkeletonBlock } from '../common/DesignPrimitives';
 import { UiSoundToggle } from '../common/UiSoundToggle';
@@ -35,6 +37,9 @@ const SIGNAL_ICONS = {
 
 interface SmartNextActionCardProps {
   input: SmartDashboardInput;
+  /** Canonical first move from Home (smartSprintBrief) — hero, Barnaby,
+   *  predictor and Daily Sprint render this same object. */
+  nextAction?: CanonicalNextAction;
   onNavigate: (path: string) => void;
   onOpenBandModal: () => void;
   /** Shared 10/25/60 budget — same state as the sprint plan below. */
@@ -52,6 +57,7 @@ interface SmartNextActionCardProps {
  */
 export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
   input,
+  nextAction,
   onNavigate,
   onOpenBandModal,
   budget,
@@ -73,11 +79,25 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
       document.removeEventListener('visibilitychange', refresh);
     };
   }, []);
-  const action = useMemo(() => deriveNextBestAction(input), [input, nowTick]);
+  const action = useMemo(
+    () => nextAction ?? deriveCanonicalNextAction(input),
+    [input, nextAction, nowTick]
+  );
   const signals = useMemo(() => deriveSecondarySignals(input), [input, nowTick]);
+  // Barnaby's tip IS the canonical action — never a competing first move
+  // (it previously pushed due reviews / the diagnostic over a resume).
   const tip = useMemo(
-    () => deriveBarnabyTip(input, new Date(nowTick).getHours()),
-    [input, nowTick]
+    () => ({
+      id: `canonical-${action.kind}`,
+      headline: action.barnabyHeadline,
+      body: action.barnabyBody,
+      actionLabel: action.label,
+      route: action.route as string | null,
+      avatarState: (action.kind === 'maintain' ? 'celebrating' : 'teaching') as
+        | 'teaching'
+        | 'celebrating'
+    }),
+    [action]
   );
   const tipUpdatedLabel = new Date(nowTick).toLocaleTimeString([], {
     hour: '2-digit',

@@ -13,6 +13,7 @@ import {
 } from '../../utils/dashboardBlueprint';
 import type { DiagnosticSkill } from '../../services/diagnosticResultStore';
 import type { SmartSkill } from '../../utils/smartDashboard';
+import type { CanonicalNextAction } from '../../utils/smartSprintBrief';
 import { getMistakes } from '../../utils/vaultStorage';
 import { loadSpellingProgress } from '../../utils/spellingProgressStore';
 import { soundManager } from '../../utils/audioEffects';
@@ -125,6 +126,8 @@ export const SprintBudgetSelector: React.FC<{
   weakestLabel?: string | null;
   recommendedTabLabel?: string | null;
   hasBaseline: boolean;
+  /** Canonical first move — this plan is what follows it, never a rival first. */
+  nextAction?: CanonicalNextAction;
   /** Controlled by Home so the Up Next hero and this plan agree. */
   budget?: SprintBudgetMinutes;
   onBudgetChange?: (budget: SprintBudgetMinutes) => void;
@@ -136,6 +139,7 @@ export const SprintBudgetSelector: React.FC<{
   weakestLabel,
   recommendedTabLabel,
   hasBaseline,
+  nextAction,
   budget: controlledBudget,
   onBudgetChange,
   onNavigate
@@ -191,6 +195,11 @@ export const SprintBudgetSelector: React.FC<{
           ))}
         </div>
       </div>
+      {nextAction && nextAction.kind !== 'daily-goal' && nextAction.kind !== 'streak' && (
+        <p className="text-[11px] font-semibold text-[#0F4C45] dark:text-[#6EE7B7]" data-testid="sprint-plan-first-move">
+          First move (Up Next): {nextAction.label} — this sprint plan is what follows.
+        </p>
+      )}
       <ol className="space-y-1.5" data-testid="sprint-budget-plan">
         {plan.items.map((item, idx) => (
           <li key={item.id}>

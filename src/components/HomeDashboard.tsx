@@ -256,56 +256,20 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   }, [scorePredictor, diagnostic, surveyWeakest]);
 
 
-  // Primary action decision: Diagnostic first (contextualized to survey goals), or Priority Weak Skill / Resume / Study Plan
-  const primaryHeroAction = useMemo(() => {
-    // Reaudit 6.8: an unfinished attempt always wins Continue/Resume,
-    // even before a diagnostic baseline exists.
-    if (profileActiveSession?.title && profileActiveSession?.module) {
-      return {
-        label: `Continue ${profileActiveSession.title}`,
-        hint: profileActiveSession.subtitle || `Resume exactly where you left off · Target Band ${targetBand.toFixed(1)}.`,
-        path: profileActiveSession.module,
-        isResume: true,
-        savedSession: null as SavedPracticeSession | null
-      };
-    }
-    if (topSavedSession) {
-      return {
-        label: `Continue ${topSavedSession.skillLabel} ${topSavedSession.title}`,
-        hint: `Saved draft on this device · ${topSavedSession.progressLabel} · resume exactly where you left off.`,
-        path: topSavedSession.route,
-        isResume: true,
-        savedSession: topSavedSession
-      };
-    }
-    if (!diagnostic) {
-      if (surveyWeakest) {
-        const meta = WEAK_SKILL_META[surveyWeakest];
-        return {
-          label: meta.actionLabel,
-          hint: `Aiming for Band ${targetBand.toFixed(1)} · Priority #1: ${meta.label} · ${dailyPaceMins} min/day plan ready.`,
-          path: meta.route,
-          isResume: false,
-          savedSession: null as SavedPracticeSession | null
-        };
-      }
-      return {
-        label: 'Start 10-min Diagnostic',
-        hint: `Get your starting band across all 4 skills and lock in your Band ${targetBand.toFixed(1)} study plan.`,
-        path: '/learn/diagnostic',
-        isResume: false,
-        savedSession: null as SavedPracticeSession | null
-      };
-    }
-    const diagBand = normalizedDiagnostic?.scores.overall ?? null;
-    return {
-      label: 'Open My Study Plan',
-      hint: `${diagBand !== null ? `Starting band ${diagBand.toFixed(1)}` : 'Diagnostic baseline recorded'} · Priority focus: ${weakestLabel || 'All skills'} · ${dailyPaceMins} min/day.`,
-      path: '/learn/study-plan',
-      isResume: false,
-      savedSession: null as SavedPracticeSession | null
-    };
-  }, [diagnostic, normalizedDiagnostic, profileActiveSession, topSavedSession, weakestLabel, targetBand, surveyWeakest, dailyPaceMins]);
+  // ONE canonical first move (smartSprintBrief.nextAction): the hero,
+  // Up Next, Barnaby's tip, the predictor and the Daily Sprint header
+  // all render this same derivation — resume beats diagnostic/sprint.
+  const canonicalAction = smartBrief.nextAction;
+  const primaryHeroAction = useMemo(() => ({
+    label: canonicalAction.label,
+    hint: canonicalAction.reason,
+    path: canonicalAction.route,
+    isResume: canonicalAction.kind === 'resume',
+    savedSession:
+      canonicalAction.kind === 'resume' && !profileActiveSession
+        ? topSavedSession
+        : null
+  }), [canonicalAction, profileActiveSession, topSavedSession]);
 
   return (
     <div className="w-full min-w-0 space-y-6 pb-24 md:pb-16 select-none animate-fade-in">
@@ -452,6 +416,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       <FadeInSection immediate delay={0.04} y={8}>
         <SmartNextActionCard
           input={smartInput}
+          nextAction={canonicalAction}
           onNavigate={(path) => {
             // Resume action: restore the exact paper/set selection
             // before opening the room, not just the route.
@@ -468,7 +433,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       </FadeInSection>
 
       <FadeInSection immediate delay={0.06} y={8}>
-        <ScorePredictorCard predictor={scorePredictor} onNavigate={onNavigate} />
+        <ScorePredictorCard predictor={scorePredictor} onNavigate={onNavigate} nextAction={canonicalAction} />
       </FadeInSection>
 
       {savedSessions.length > 0 && (
@@ -618,6 +583,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             weakestSkill={smartInput.weakestSkill}
             weakestLabel={weakestLabel}
             recommendedTabLabel={smartBrief.recommendedTab}
+            nextAction={canonicalAction}
             hasBaseline={derivedBands.hasBaseline}
             budget={sprintBudget}
             onBudgetChange={handleSprintBudgetChange}

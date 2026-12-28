@@ -20,7 +20,12 @@ import {
 } from '../../config/voiceTruth.ts';
 import { enforceQuota, maybePruneTtsDiskCache } from '../quota.ts';
 import { recordAudioOutcome } from '../reliabilityCounters.ts';
-import { mapWithConcurrency } from '../studioAudioFastPath.ts';
+import { mapWithConcurrency, withWaitBound } from '../studioAudioFastPath.ts';
+
+/** Single-utterance synthesis bound: past it, honest 503 + Retry so
+ *  the client reaches its labelled device voice within its own
+ *  deadline instead of stacking provider queues (partner Hear). */
+export const TTS_SINGLE_SYNTH_WAIT_MS = 25_000;
 
 export type TtsProviderId =
   | 'gemini-neural-tts'
@@ -297,13 +302,17 @@ export function createTtsRouter(deps: TtsRouterDeps) {
 
       const genderOverride =
         gender === 'female' ? 'female' : gender === 'male' ? 'male' : undefined;
-      const result = await getOrGenerateAudio(cleanText, speakerId, speed, genderOverride, {
-        examId,
-        recId,
-        contentVersion,
-        accent,
-        deliveryProfile: deliveryProfile || profile
-      });
+      const bounded = await withWaitBound(
+        getOrGenerateAudio(cleanText, speakerId, speed, genderOverride, {
+          examId,
+          recId,
+          contentVersion,
+          accent,
+          deliveryProfile: deliveryProfile || profile
+        }),
+        TTS_SINGLE_SYNTH_WAIT_MS
+      );
+      const result = bounded.completed ? bounded.value : null;
 
       if (!result) {
         // Honest 503 + Retry (client retries once, then labelled

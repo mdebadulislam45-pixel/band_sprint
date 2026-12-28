@@ -22,7 +22,7 @@ import {
 } from '../../utils/dailySprintProgressStore';
 import { triggerBarnabyCelebration } from '../../utils/barnabyStateEngine';
 import { audioManager } from '../../services/AudioManager';
-import { ROADMAP_MILESTONES_PERCENT_LABEL } from '../../utils/studentNumbers';
+import { ROADMAP_MILESTONES_PERCENT_LABEL, resolveTargetBand } from '../../utils/studentNumbers';
 
 export const LEARNING_PATH_STORAGE_KEY = 'bandsprint_learning_path_completed_v1';
 export const LEARNING_PATH_UPDATED_EVENT = 'bandsprint_learning_path_updated';
@@ -86,7 +86,7 @@ export function saveManualLearningPathIds(ids: string[]): void {
 }
 
 /**
- * Pure computation of the 7-stage evolving Band 8.0 Learning Path map.
+ * Pure computation of the 7-stage evolving learning-path map (goal = saved target band).
  * Derives live completion from Diagnostic, Daily Sprint progress, Exam History,
  * and manually confirmed milestones so the Framer Motion line reflects real mastery.
  */
@@ -99,7 +99,8 @@ export function computeLearningPathNodes(
   lineProgress: number;
   goalBand: number;
 } {
-  const goalBand = Math.max(8.0, Number((input.targetBand || 8.0).toFixed(1)));
+  // Saved target wins; unset falls to the canonical 7.5 default — never an invented 8.0 floor.
+  const goalBand = resolveTargetBand({ profile: input.targetBand }).band;
   const manualSet = new Set(input.manualCompletedIds);
   const completedMods = new Set(input.user?.progress?.completedModules || []);
   const examHistory = input.user?.progress?.examHistory || [];

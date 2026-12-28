@@ -163,7 +163,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     {
       id: 'cmd_listening',
       title: 'Listening',
-      sub: '40 Questions · Realistic British Audio · Auto-Check',
+      sub: '40 Questions · Studio voices when available, labelled device-voice fallback · Auto-Check',
       icon: Headphones,
       action: () => {
         onNavigate('listening');
@@ -194,7 +194,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     {
       id: 'cmd_voice_studio',
       title: 'Voice Studio & Accent Settings',
-      sub: 'Examiner accent, studio voices, Barnaby voice — in Profile settings',
+      sub: 'Examiner accent & Barnaby voice settings — studio voices when available, device fallback labelled',
       icon: Mic,
       action: () => { onNavigate('/profile/settings'); onClose(); },
       category: 'Profile',
@@ -214,7 +214,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     {
       id: 'cmd_settings',
       title: 'App Settings',
-      sub: 'Voice studio, Barnaby, reminders, theme and install — in Profile settings',
+      sub: 'Voice & accent settings, Barnaby, reminders, theme and install — in Profile settings',
       icon: Settings,
       action: () => { onNavigate('/profile/settings'); onClose(); },
       category: 'Preferences',
@@ -302,7 +302,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     {
       id: 'cmd_shadowing',
       title: 'British Shadowing',
-      sub: 'Listen & repeat with waveform alignment',
+      sub: 'Listen & repeat with waveform alignment — studio voice when available, device fallback labelled',
       icon: Headphones,
       action: () => {
         onNavigate('shadowing');

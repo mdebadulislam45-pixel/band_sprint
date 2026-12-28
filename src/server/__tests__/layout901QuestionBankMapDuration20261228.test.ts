@@ -12,7 +12,6 @@ import {
   estimateSpeechSeconds,
 } from '../../utils/listeningCaptions';
 import { getListeningModeSets } from '../../utils/listeningModeContent';
-import { getExamSectionAudioDurations } from '../../utils/cdieltsEvaluationEngine';
 import { criticalOverlapArea, pickDockSpot } from '../../components/barnaby/barnabyGuard';
 
 const read = (rel: string) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -76,9 +75,9 @@ test('layout: pickDockSpot moves badge off a control even on dense screens', () 
 // ---- Question Bank near-duplicates / honest count ----
 
 test('question bank: near-duplicates merged, count is the deduped length', () => {
-  // Shipped 116 with repeats; 9 near-duplicates collapse away.
-  assert.equal(IELTS_QUESTION_BANK.length, 107);
-  assert.equal(Object.keys(QUESTION_BANK_MERGED_INTO).length, 9);
+  // Shipped 116 with repeats; 10 near-duplicates collapse away.
+  assert.equal(IELTS_QUESTION_BANK.length, 106);
+  assert.equal(Object.keys(QUESTION_BANK_MERGED_INTO).length, 10);
   const ids = new Set(IELTS_QUESTION_BANK.map((q) => q.id));
   assert.equal(ids.size, IELTS_QUESTION_BANK.length, 'ids unique');
   for (const [dup, keep] of Object.entries(QUESTION_BANK_MERGED_INTO)) {
@@ -123,12 +122,16 @@ test('question bank: page dedupes cloud drills against curated titles before cou
 test('map: header uses the actual section, never hardcoded SECTION 2', () => {
   const visuals = read('../../components/cdielts/CDIELTSInteractiveVisuals.tsx');
   assert.doesNotMatch(visuals, /UNIVERSITY CAMPUS PLAN · SECTION 2/);
-  assert.match(visuals, /SECTION \$\{sectionNumber\}/);
+  // Header + plan content derive from the part's actual questions
+  // (listeningMapVisual), not a hardcoded campus/section.
+  assert.match(visuals, /deriveListeningMapPlan/);
+  assert.doesNotMatch(visuals, /Main Dining Hall|North Auditorium/);
   const practice = read('../../components/listening/ListeningPracticeMode.tsx');
   assert.match(practice, /sectionNumber=\{activePart\}/);
   assert.match(practice, /title=\{activeSection\.title\}/);
   const sheet = read('../../components/cdielts/CDIELTSListeningSheet.tsx');
   assert.match(sheet, /sectionNumber=\{listeningSection\}/);
+  assert.match(sheet, /questions=\{group\.items\.map/);
   // Set 17 Part 1 really has a map question, so the header shows there.
   const set17 = getListeningModeSets().find((s) => s.id === 'practice-17')!;
   assert.ok(set17.sections[1].questions.some((q) => /map/i.test(q.type || '')));
@@ -138,36 +141,43 @@ test('map: header uses the actual section, never hardcoded SECTION 2', () => {
 // ---- Duration estimate stability ----
 
 test('duration: one calibrated speaking rate everywhere', () => {
-  assert.equal(ESTIMATED_SPEECH_WORDS_PER_SEC, 2.2);
-  assert.ok(Math.abs(estimateSpeechSeconds('one two three four five six seven eight nine ten eleven') - 5) < 0.01);
+  // Calibrated to the observed 06:59 Part 2 file (see
+  // listeningCaptions): 1.9 words/s averaged with 12.9 chars/s.
+  assert.equal(ESTIMATED_SPEECH_WORDS_PER_SEC, 1.9);
+  const eleven = 'one two three four five six seven eight nine ten eleven';
+  assert.ok(Math.abs(estimateSpeechSeconds(eleven) -
+    (11 / 1.9 + eleven.length / 12.9) / 2) < 0.01);
   const pipeline = read('../../listeningAudio/pipeline.ts');
   assert.doesNotMatch(pipeline, /spokenChars \/ 14\.5/);
-  assert.match(pipeline, /spokenWords \/ ESTIMATED_SPEECH_WORDS_PER_SEC/);
+  assert.match(pipeline, /estimateSectionFileSeconds\(segments\)/);
   const svc = read('../../services/audioService.ts');
   assert.doesNotMatch(svc, /words \/ 2\.05/);
   assert.doesNotMatch(svc, /wordCount \/ 2\.5/);
 });
 
-test('duration: file estimates track dialogue + baked pauses (no +72s load jump)', () => {
-  // Parts 1-3 bake 20+15+30=65s of pauses, Part 4 bakes 155s; the
-  // estimate may differ from dialogue-table + pauses only by the
-  // intro/outro wording swap, well under the old +72s shift.
+test('duration: file estimates match the stitched file (no load jump)', () => {
+  // Anchor: the reaudit Part 2 file is 06:59 (419s); the old
+  // dialogue-table estimate showed 05:42 and the words/2.2 +
+  // all-plan-pauses estimate 06:36. The one calibrated estimator
+  // (speech pace + stitched pauses; trailing check pause is
+  // dropped by the server stitcher) lands on the real duration.
+  const set17 = getListeningModeSets().find((s) => s.id === 'practice-17')!;
+  assert.ok(Math.abs(set17.sections[2].fileEstimatedDurationSec - 419) <= 3,
+    `set17 part2 estimate ${set17.sections[2].fileEstimatedDurationSec} vs real 419`);
+  // Every section estimate is the plan estimate (one estimator),
+  // and Part 4 no longer counts 120s of trailing silence the
+  // stitcher never writes.
   for (const set of getListeningModeSets()) {
-    const dialogue = getExamSectionAudioDurations(set.id);
     for (const part of [1, 2, 3, 4] as const) {
-      const pauses = part === 4 ? 155 : 65;
-      const expected = dialogue[part] + pauses;
       const estimate = set.sections[part].fileEstimatedDurationSec;
-      // 60s bound: Set 16 Part 1's dialogue table is itself an
-      // outlier (1.97 wps vs ~2.21 elsewhere); every other section
-      // lands within ~25s.
-      assert.ok(Math.abs(estimate - expected) <= 60,
-        `${set.id} part ${part}: estimate ${estimate} vs dialogue+pauses ${Math.round(expected)}`);
+      assert.ok(estimate > 300 && estimate < 540, `${set.id} part ${part}: ${estimate}`);
     }
+    assert.ok(set.sections[4].fileEstimatedDurationSec < 430,
+      `${set.id} part 4 must not include the dropped 120s outro pause`);
   }
   const plan = planListeningSection('set-x', 'Set X', 1, 'Part 1',
     'Receptionist: Good morning, how can I help you today?\nCaller: I would like to book a room for two nights please.');
-  assert.ok(plan.estimatedSeconds > 65, 'estimate includes baked pauses');
+  assert.ok(plan.estimatedSeconds > 20, 'estimate includes the baked reading pause');
 });
 
 test('duration: displayed total holds estimate until playback advances', () => {

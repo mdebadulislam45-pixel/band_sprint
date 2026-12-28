@@ -173,7 +173,7 @@ test('dashboard + practice + skill cards share the one collector and resume stri
   const dashboard = read('src/components/HomeDashboard.tsx');
   assert.match(dashboard, /collectSavedPracticeSessions\(undefined, user\?\.id\)/);
   assert.match(dashboard, /data-testid="dashboard-resume-strip"/);
-  assert.match(dashboard, /Continue \$\{topSavedSession\.skillLabel\}/);
+  assert.match(dashboard, /smartBrief\.nextAction/);
   const practice = read('src/components/pages/PracticePage.tsx');
   assert.match(practice, /collectSavedPracticeSessions\(undefined, getCurrentUser\(\)\?\.id\)/);
   assert.doesNotMatch(practice, /loadAllListeningPracticeDrafts/, 'local duplicate collector gone');

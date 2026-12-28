@@ -73,7 +73,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       path: '/learn/daily-sprint',
       title: 'Pomodoro & Daily Sprint',
       shortName: 'Daily Sprint',
-      description: 'Timed Pomodoro sprints across 5 daily targets (Vocab, Idioms, Phrases, 30–50 Spelling, Grammar) with Bangla meanings + Mastery Exam.',
+      description: 'Timed Pomodoro sprints: 4 daily ring tasks fed by 5 quota pools (Vocab 20 · Idioms 10 · Phrases 10 · Spelling 40 · Grammar 6 standard) with Bangla meanings + Mastery Exam.',
       icon: Target,
       meta: 'বাংলা + Exam'
     },

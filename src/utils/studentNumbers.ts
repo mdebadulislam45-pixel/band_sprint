@@ -23,6 +23,8 @@ import {
 } from './scorePredictor';
 
 export const DEFAULT_DAILY_MINUTES = 30;
+/** THE default target when the learner never chose one. No surface may invent 8.0 (or any other) instead. */
+export const DEFAULT_TARGET_BAND = 7.5;
 export const SKILL_KEYS: DiagnosticSkill[] = ['listening', 'reading', 'writing', 'speaking'];
 
 function safeCount(value: unknown): number {
@@ -392,7 +394,7 @@ export function resolveTargetBand(params: {
   for (const [v, label] of [[params.diagnostic, 'from your diagnostic'], [params.profile, 'from your profile'], [params.survey, 'from your signup survey']] as const) {
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) return { band: v, isDefault: false, sourceLabel: label };
   }
-  return { band: 7.5, isDefault: true, sourceLabel: 'default — set yours in Profile' };
+  return { band: DEFAULT_TARGET_BAND, isDefault: true, sourceLabel: 'default — set yours in Profile' };
 }
 
 export type ExamTrack = 'Academic' | 'General Training';

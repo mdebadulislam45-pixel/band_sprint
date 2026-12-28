@@ -28,50 +28,109 @@ export interface FileCaptionSegment {
 /**
  * Caption lines for the pre-rendered section MP3, built from the SAME
  * segment plan the file was stitched from. The file bakes in a narrator
- * intro, a 20s reading pause, a 15s question-group pause and a
- * 30s/120s answer-check outro; captioning it with dialogue-only lines
- * spread every caption over that silence, so captions ran ahead of the
- * voices for the whole part. Long baked pauses become their own honest
- * caption slice instead of stretching the previous speaker's line.
+ * intro, a 20s reading pause and a 15s question-group pause;
+ * captioning it with dialogue-only lines spread every caption over
+ * that silence, so captions ran ahead of the voices for the whole
+ * part. Long baked pauses become their own honest caption slice
+ * instead of stretching the previous speaker's line.
+ *
+ * The plan's trailing answer-check pause (30s, or 120s in Part 4)
+ * is NOT in the file: the server stitcher
+ * (stitchDialogueMp3Segments) writes no pad after the final segment
+ * and caps every other pad at 30s. Caption slices and the duration
+ * estimate must model the stitched file, not the plan's intent, or
+ * the displayed total jumps when the real duration loads (Part 4
+ * was over-estimated by ~120s of silence that never plays).
  */
 export function buildFileCaptionLines(segments: FileCaptionSegment[]): CaptionLine[] {
   const lines: CaptionLine[] = [];
   segments.forEach((seg, i) => {
-    const pauseSec = Math.max(0, seg.pauseAfterMs || 0) / 1000;
     const isLast = i === segments.length - 1;
+    // Stitched pad after this segment (see estimateStitchedPauseSeconds).
+    const pauseSec = isLast
+      ? 0
+      : Math.min(30, Math.max(0, seg.pauseAfterMs || 0) / 1000);
     if (pauseSec >= 5) {
       lines.push({ speaker: seg.speaker, text: seg.text, pauseAfterMs: 0 });
       lines.push({
         speaker: 'Narrator',
-        text: isLast
-          ? 'Check your answers.'
-          : i === 0
-            ? 'Reading time — look at the questions.'
-            : 'Look at the next questions.',
+        text: i === 0
+          ? 'Reading time — look at the questions.'
+          : 'Look at the next questions.',
         pauseAfterMs: 0,
         weightSec: pauseSec,
       });
     } else {
-      lines.push({ speaker: seg.speaker, text: seg.text, pauseAfterMs: seg.pauseAfterMs });
+      lines.push({
+        speaker: seg.speaker,
+        text: seg.text,
+        pauseAfterMs: isLast ? 0 : seg.pauseAfterMs,
+      });
     }
   });
   return lines;
 }
 
 /**
- * Calibrated studio-TTS delivery rate (~132 wpm exam pace). Every
- * duration estimate — section-file plan, caption slices, live
- * dialogue total, single-line estimate — must use this one rate.
- * They previously disagreed (14.5 chars/s ≈ 150+ wpm for files,
- * 2.05 words/s dialogue, 2.5 words/s single line), so the displayed
- * total jumped by over a minute (+72s observed) when the real audio
- * duration replaced the estimate on load.
+ * Calibrated studio-TTS delivery pace. Every duration estimate —
+ * section-file plan, caption slices, live dialogue total,
+ * single-line estimate — must use this one estimator. They
+ * previously disagreed (14.5 chars/s for files, 2.05 then
+ * 2.2 words/s dialogue), so the displayed total jumped on load
+ * (05:42 estimate -> 06:59 real file, +77s, reaudit).
+ *
+ * Calibration anchor: that 06:59 (419s) Part 2 file. Its plan is
+ * 725 spoken words / 4,937 chars plus 36.7s of stitched pauses
+ * (20s reading + 15s group + turn pads; trailing check pause is
+ * dropped by the stitcher). Speech therefore took ~382s:
+ * 1.90 words/s and 12.9 chars/s. A words-only model overestimates
+ * short-word Part 1 dialogue and underestimates long-word Part 4
+ * lectures, so the estimator averages the word and char models —
+ * both hit the anchor, and they bracket the other parts.
  */
-export const ESTIMATED_SPEECH_WORDS_PER_SEC = 2.2;
+export const ESTIMATED_SPEECH_WORDS_PER_SEC = 1.9;
+export const ESTIMATED_SPEECH_CHARS_PER_SEC = 12.9;
 
 export function estimateSpeechSeconds(text: string): number {
-  const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
-  return words / ESTIMATED_SPEECH_WORDS_PER_SEC;
+  const clean = String(text || '').trim();
+  if (!clean) return 0;
+  const words = clean.split(/\s+/).filter(Boolean).length;
+  const byWords = words / ESTIMATED_SPEECH_WORDS_PER_SEC;
+  const byChars = clean.length / ESTIMATED_SPEECH_CHARS_PER_SEC;
+  return (byWords + byChars) / 2;
+}
+
+/**
+ * Silence actually stitched into a section file: the server
+ * stitcher pads every segment except the last by
+ * clamp(pauseAfterMs, 120ms, 30s) and writes no trailing pad, so
+ * the plan's 30s/120s answer-check outro pause never plays.
+ * If the stitcher is ever fixed to keep the trailing pause, this
+ * function is the one place the estimate must flip with it.
+ */
+export function estimateStitchedPauseSeconds(
+  segments: Array<{ pauseAfterMs?: number }>
+): number {
+  return segments
+    .slice(0, -1)
+    .reduce(
+      (sum, seg) =>
+        sum + Math.max(120, Math.min(30000, Math.round(seg.pauseAfterMs ?? 360))) / 1000,
+      0
+    );
+}
+
+/**
+ * THE section-file duration estimate: calibrated speech for every
+ * segment plus the silence the stitcher actually bakes in. This is
+ * what practice/exam surfaces display before load, so it must land
+ * within a few seconds of the real file duration.
+ */
+export function estimateSectionFileSeconds(
+  segments: Array<{ text: string; pauseAfterMs?: number }>
+): number {
+  const speech = segments.reduce((sum, seg) => sum + estimateSpeechSeconds(seg.text), 0);
+  return Math.round(speech + estimateStitchedPauseSeconds(segments));
 }
 
 /** Practice listening starts at true 1.0x; slower/faster is a user choice. */

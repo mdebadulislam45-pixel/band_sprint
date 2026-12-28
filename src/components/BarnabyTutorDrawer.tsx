@@ -57,6 +57,9 @@ import {
   deriveVaultCounts,
 } from '../utils/studentNumbers';
 import { getCurrentUser } from '../utils/userStorage';
+import { deriveExamTrack } from '../utils/studentNumbers';
+import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
+import { loadExamSetup } from '../services/examSetupService';
 import { loadDiagnosticResult } from '../services/diagnosticResultStore';
 import { getMistakes } from '../utils/vaultStorage';
 import { loadVocabProgress } from '../utils/vocabProgressStore';
@@ -196,11 +199,13 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
   userName = 'Candidate',
   currentEstimate,
   targetBand,
-  examMode = 'Academic',
+  examMode: examModeProp,
   topWeakness = null,
   screenContextOverride,
   initialTab = 'coach',
 }) => {
+  // Omitted prop must not invent Academic for a GT learner.
+  const examMode = deriveExamTrack({ selected: examModeProp, profileFormat: getCurrentUser()?.progress?.intendedFormat, surveyTrack: loadOnboardingSurvey()?.examTrack, setupMode: loadExamSetup().examMode });
   const [activeTab, setActiveTab] = useState<BarnabyDrawerTab>(initialTab);
   const [socraticMode, setSocraticMode] = useState(false);
   const [input, setInput] = useState('');

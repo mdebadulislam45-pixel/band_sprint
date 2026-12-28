@@ -31,6 +31,9 @@ import {
 } from '../../services/diagnosticResultStore';
 import { getSavedExamDate, setSavedExamDate } from '../../services/examDateStore';
 import { loadExamSetup, saveExamSetup } from '../../services/examSetupService';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
+import { deriveDailyMinutes, deriveExamTrack } from '../../utils/studentNumbers';
+import { getCurrentUser } from '../../utils/userStorage';
 import type {
   DiagnosticResult,
   DiagnosticSkill,
@@ -261,10 +264,14 @@ interface DiagnosticTestProps {
 
 export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNavigateToPlan, onShowToast }) => {
   const [step, setStep] = useState<Step>('setup');
-  const [targetBand, setTargetBand] = useState(7.5);
+  // Seed setup from the learner's saved choices (single source): target via
+  // loadExamSetup precedence, track via deriveExamTrack, minutes via
+  // deriveDailyMinutes — never fresh 7.5/Academic/60 defaults that contradict
+  // planner/profile/dashboard.
+  const [targetBand, setTargetBand] = useState(() => loadExamSetup().targetBand);
   const [examDate, setExamDate] = useState(() => getSavedExamDate() || '');
-  const [dailyMinutes, setDailyMinutes] = useState(60);
-  const [examType, setExamType] = useState<'Academic' | 'General Training'>('Academic');
+  const [dailyMinutes, setDailyMinutes] = useState(() => deriveDailyMinutes({ profileDailyMinutes: getCurrentUser()?.progress?.dailyMinutes, surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes }));
+  const [examType, setExamType] = useState<'Academic' | 'General Training'>(() => deriveExamTrack({ profileFormat: getCurrentUser()?.progress?.intendedFormat, surveyTrack: loadOnboardingSurvey()?.examTrack, setupMode: loadExamSetup().examMode }));
 
   const [listeningAnswers, setListeningAnswers] = useState<Record<number, number>>({});
   const [readingAnswers, setReadingAnswers] = useState<Record<number, number>>({});

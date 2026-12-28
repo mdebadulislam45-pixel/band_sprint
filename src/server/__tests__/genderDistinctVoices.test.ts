@@ -89,6 +89,6 @@ describe('gender/accent distinct provider voices', () => {
     assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v4_/);
     assert.match(read('src/services/ttsClient.ts'), /tts-cache-v9-edge-distinct-male/);
     assert.match(read('src/services/ttsClient.ts'), /bandsprint-audio-pack-v6/);
-    assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v3/);
+    assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v4/);
   });
 });

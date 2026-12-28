@@ -5,6 +5,7 @@ import {
   buildFileCaptionLines,
   captionIndexAtProgress,
   classifyVoiceLabel,
+  estimateSpeechSeconds,
 } from '../../utils/listeningCaptions.ts';
 import { planListeningSection } from '../../listeningAudio/pipeline.ts';
 import { parseByteRangeHeader } from '../listeningAudioLibrary.ts';
@@ -23,11 +24,14 @@ test('captions: file caption lines include intro, reading pause and outro', () =
   assert.equal(lines[0].speaker, 'Narrator');
   assert.match(lines[1].text, /Reading time/);
   assert.equal(lines[1].weightSec, 20);
-  assert.match(lines[lines.length - 1].text, /Check your answers/);
-  assert.equal(lines[lines.length - 1].weightSec, 30);
+  // Outro speech is captioned, but its 30s check pause is not a
+  // caption slice: the server stitcher drops the trailing pad, so
+  // that silence never plays (see listeningCaptions).
+  assert.match(lines[lines.length - 1].text, /end of Part 1/);
+  assert.equal(lines[lines.length - 1].weightSec, undefined);
   // During the 20s reading pause the caption is the pause, not dialogue.
   const total = plan.estimatedSeconds;
-  const introSec = lines[0].text.trim().split(/\s+/).length / 2.2;
+  const introSec = estimateSpeechSeconds(lines[0].text);
   const duringPause = captionIndexAtProgress(lines, introSec + 10, total);
   assert.match(lines[duringPause].text, /Reading time/);
   // Dialogue caption only once dialogue actually starts.

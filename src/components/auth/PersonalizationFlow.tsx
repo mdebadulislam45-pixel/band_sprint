@@ -14,6 +14,8 @@ import {
 import { BandSprintLogo } from '../common/BandSprintLogo';
 import { UserProfile } from '../../types';
 import { updateCurrentUserProfile } from '../../utils/userStorage';
+import { deriveDailyMinutes, resolveTargetBand } from '../../utils/studentNumbers';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 
 interface PersonalizationFlowProps {
   user: UserProfile;
@@ -23,10 +25,11 @@ interface PersonalizationFlowProps {
 export const PersonalizationFlow: React.FC<PersonalizationFlowProps> = ({ user, onComplete }) => {
   // Screens: 1 (Target Band), 2 (Exam Timeline), 3 (Focus Area), 4 (Practice Daily), 5 (Ready Summary)
   const [currentStep, setCurrentStep] = useState<number>(1);
-  const [targetBand, setTargetBand] = useState<number>(user.progress.targetBand || 7.5);
+  const [targetBand, setTargetBand] = useState<number>(() => resolveTargetBand({ profile: user.progress.targetBand, survey: loadOnboardingSurvey()?.targetBand }).band);
   const [examTimeline, setExamTimeline] = useState<string>('1–3 months');
-  const [focusModule, setFocusModule] = useState<string>('Writing');
-  const [dailyTime, setDailyTime] = useState<string>('30 minutes');
+  // No invented weakest: seed only from a recorded weakest skill, else 'Not sure'.
+  const [focusModule, setFocusModule] = useState<string>(() => user.progress.weakestSkill ? user.progress.weakestSkill[0].toUpperCase() + user.progress.weakestSkill.slice(1) : 'Not sure');
+  const [dailyTime, setDailyTime] = useState<string>(() => { const m = deriveDailyMinutes({ profileDailyMinutes: user.progress.dailyMinutes, surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes }); return m >= 60 ? '1 hour' : `${m} minutes`; });
 
   const totalQuestions = 4;
 

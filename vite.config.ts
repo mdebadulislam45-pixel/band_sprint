@@ -200,14 +200,20 @@ export default defineConfig({
             }
           },
           {
-            // Listening MP3s: cache on first play so replays and offline
-            // review work. rangeRequests lets <audio> seek from cache.
+            // Listening MP3s: the section URL is unversioned (no plan
+            // hash) and the server revalidates by ETag, so CacheFirst
+            // for 30 days replayed stale/regenerated sections forever
+            // and defeated server audio fixes (reaudit 6.6/7.1).
+            // NetworkFirst: fresh audio when reachable, cached copy
+            // only when generation/network is slow or offline.
+            // v2 namespace abandons every v1 stale entry on deploy.
             urlPattern: /^(?!.*\/api\/tts\/).*\.mp3(?:\?.*)?$/i,
-            handler: 'CacheFirst',
+            handler: 'NetworkFirst',
             options: {
-              cacheName: 'listening-audio-mp3',
+              cacheName: 'listening-audio-mp3-v2',
+              networkTimeoutSeconds: 4,
               expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheableResponse: { statuses: [200] },
               rangeRequests: true
             }
           },

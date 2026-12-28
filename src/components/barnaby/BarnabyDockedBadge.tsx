@@ -199,7 +199,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
             : undefined,
         transition: prefersReducedMotion ? undefined : 'translate 300ms ease-out',
       }}
-      className={`barnaby-dock-in group fixed z-30 h-16 w-16 origin-bottom-right select-none md:h-[72px] md:w-[72px] [--barnaby-dock-bottom:96px] md:[--barnaby-dock-bottom:24px] ${
+      className={`barnaby-dock-in group pointer-events-none fixed z-30 h-16 w-16 origin-bottom-right select-none md:h-[72px] md:w-[72px] [--barnaby-dock-bottom:96px] md:[--barnaby-dock-bottom:24px] ${
         reducedMotion ? 'barnaby-anim-paused' : ''
       }`}
     >
@@ -225,7 +225,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
             ? 'Focus Mode (sleeping) · Click for quick hint'
             : 'Ask Barnaby'
         }
-        className="relative flex h-full w-full origin-bottom-right cursor-pointer items-center justify-center rounded-2xl bg-transparent transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:scale-[1.04] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 motion-reduce:active:scale-100"
+        className="pointer-events-auto relative flex h-full w-full origin-bottom-right cursor-pointer items-center justify-center rounded-2xl bg-transparent transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:scale-[1.04] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 motion-reduce:active:scale-100"
       >
         <span
           data-testid="floating-barnaby-docked-stage"
@@ -276,7 +276,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
             e.stopPropagation();
             onHide();
           }}
-          className="absolute right-0 top-0 z-30 flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-start justify-end rounded-full bg-transparent text-[#566664] transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:text-[#EEF3F1]"
+          className="pointer-events-auto absolute right-0 top-0 z-30 flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-start justify-end rounded-full bg-transparent text-[#566664] transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:text-[#EEF3F1]"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 shadow-sm dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95">
             <X className="h-3 w-3" />

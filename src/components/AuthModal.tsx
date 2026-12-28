@@ -39,7 +39,9 @@ import {
 } from '../utils/userStorage';
 import { getExamDateSnapshot } from '../services/examDateStore';
 import { getStreakState } from '../services/streakService';
-import { deriveActivitySummary, plural } from '../utils/studentNumbers';
+import { deriveActivitySummary, deriveExamTrack, plural, resolveTargetBand } from '../utils/studentNumbers';
+import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
+import { loadExamSetup } from '../services/examSetupService';
 import { soundManager } from '../utils/audioEffects';
 import { handleGoogleSignInAction } from '../utils/googleAuth';
 import { GoogleSignInModal } from './auth/GoogleSignInModal';
@@ -75,8 +77,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // Register form state
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
-  const [regBand, setRegBand] = useState<number>(7.5);
-  const [regFormat, setRegFormat] = useState<'Academic' | 'General Training'>('Academic');
+  // Saved planner/survey/setup choices seed registration — not fresh defaults.
+  const [regBand, setRegBand] = useState<number>(() => resolveTargetBand({ survey: loadOnboardingSurvey()?.targetBand, profile: loadExamSetup().targetBand }).band);
+  const [regFormat, setRegFormat] = useState<'Academic' | 'General Training'>(() => deriveExamTrack({ surveyTrack: loadOnboardingSurvey()?.examTrack, setupMode: loadExamSetup().examMode }));
   const [regCountry, setRegCountry] = useState('Canada / UK / Australia');
   const [regDate, setRegDate] = useState('');
   const [regPass, setRegPass] = useState('');
@@ -86,7 +89,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   // Edit target band state
   const [editingGoal, setEditingGoal] = useState(false);
-  const [tempTargetBand, setTempTargetBand] = useState<number>(activeUser?.progress.targetBand || 7.5);
+  const [tempTargetBand, setTempTargetBand] = useState<number>(() => resolveTargetBand({ profile: activeUser?.progress.targetBand, survey: loadOnboardingSurvey()?.targetBand }).band);
   const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
 
   useEffect(() => {

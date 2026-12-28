@@ -128,6 +128,7 @@ import { getTopWeakness, TOP_WEAKNESS_UPDATED_EVENT } from '../utils/userStorage
 import { getDueMistakes, getHighestFrequencyErrorCategory } from '../utils/vaultStorage';
 import { getCompletedMissionsToday, getStreakState } from '../services/streakService';
 import { deriveActivitySummary } from '../utils/studentNumbers';
+import { collectSavedPracticeSessions } from '../utils/savedPracticeSessions';
 import { useBarnabyDragPhysics } from '../hooks/useBarnabyDragPhysics';
 import { BARNABY_VOICE_LABEL_EVENT } from '../hooks/useBarnabyLipSync';
 // Rig is heavy (3D canvas + pose art): load it only when Barnaby is
@@ -2342,6 +2343,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
       return;
     }
     const timer = window.setTimeout(() => {
+      // Canonical first move: an unfinished attempt outranks this
+      // ambient nudge — never push a different first move over a resume.
+      try {
+        if (collectSavedPracticeSessions().length > 0) return;
+      } catch {}
       const topErr = getHighestFrequencyErrorCategory();
       const dueCount = getDueMistakes().length;
       if (!topErr || (topErr.count < 2 && dueCount < 2)) return;
@@ -2987,12 +2993,12 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               anchorPos={{
                 x: Math.max(
                   8,
-                  visualViewport.width - (visualViewport.width < 768 ? 64 : 72) - 14 + dockOffset.dx
+                  visualViewport.width - (visualViewport.width < 768 ? 64 : 72) - 20 + dockOffset.dx
                 ),
                 y: Math.max(
                   76,
                   visualViewport.height -
-                    (visualViewport.width < 768 ? 88 : 16) -
+                    (visualViewport.width < 768 ? 96 : 24) -
                     (visualViewport.width < 768 ? 64 : 72) +
                     dockOffset.dy
                 ),
@@ -3070,8 +3076,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               isSpeakingCue={isSpeakingCue}
               voiceLabel={activeVoiceLabel}
               anchorPos={{
-                x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 12),
-                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 88 : 16) - getBarnabyFootprint(viewportWidth).height),
+                x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 20),
+                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 80 : 24) - getBarnabyFootprint(viewportWidth).height),
                 size: getBarnabyCharacterSize(viewportWidth),
                 width: getBarnabyCharacterSize(viewportWidth),
                 height: getBarnabyCharacterSize(viewportWidth),
@@ -3099,8 +3105,8 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               <BarnabyQuickMenu
                 menuRef={quickMenuRef}
                 anchorPos={{
-                x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 12),
-                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 88 : 16) - getBarnabyFootprint(viewportWidth).height),
+                x: Math.max(8, visualViewport.width - getBarnabyFootprint(viewportWidth).width - 20),
+                y: Math.max(76, visualViewport.height - (viewportWidth < 768 ? 80 : 24) - getBarnabyFootprint(viewportWidth).height),
                 size: getBarnabyCharacterSize(viewportWidth),
                 width: getBarnabyCharacterSize(viewportWidth),
                 height: getBarnabyCharacterSize(viewportWidth),

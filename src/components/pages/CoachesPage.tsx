@@ -16,6 +16,8 @@ import { SPEAKING_PARTNERS } from '../../utils/speakingPartners';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { getExamDateSnapshot } from '../../services/examDateStore';
 import { getStoredSessionToken } from '../../services/authService';
+import { deriveDailyMinutes } from '../../utils/studentNumbers';
+import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { audioService } from '../../services/audioService';
 
 interface Props {
@@ -178,7 +180,8 @@ export const CoachesPage: React.FC<Props> = ({ user, onNavigate, onShowToast }) 
   };
 
   // Adaptive plan
-  const [minutesPerDay, setMinutesPerDay] = useState(60);
+  // Saved daily goal wins; canonical default is 30, not a local 60.
+  const [minutesPerDay, setMinutesPerDay] = useState(() => deriveDailyMinutes({ profileDailyMinutes: user?.progress?.dailyMinutes, surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes }));
   const plan = useMemo(() => {
     const history = user?.progress?.examHistory || [];
     const agg = aggregateExamHistory(history);

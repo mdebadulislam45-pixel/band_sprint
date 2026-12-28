@@ -306,6 +306,7 @@ export const CDIELTSListeningSheet: React.FC<CDIELTSListeningSheetProps> = ({
                       }}
                       disabled={isLocked}
                       sectionNumber={listeningSection}
+                      questions={group.items.map((it) => it.question)}
                     />
                   </div>
                 )}

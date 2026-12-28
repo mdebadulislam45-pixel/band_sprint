@@ -6,7 +6,11 @@
  */
 import { withListeningPreflightBound } from '../utils/listeningPreflight';
 
-export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v3';
+// v4 (reaudit 6.6/7.1): v3 offline entries could hold sections
+// generated before the Edge-retry/distinct-voice fixes under the
+// same unversioned URL; a new namespace abandons them instead of
+// replaying stale audio forever.
+export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v4';
 
 export function listeningAudioUrl(setId: string, section: number): string {
   return `/api/listening-audio/${encodeURIComponent(setId)}/${section}.mp3`;
@@ -101,10 +105,35 @@ export async function playListeningSection(
     current?.pause(); current = audio;
     try {
       await new Promise<void>((resolve, reject) => {
-        audio.onplaying = () => { if (opts.mode === 'exam') examPlayed.add(key); opts.onStart?.(); };
-        audio.onended = () => { opts.onComplete?.(); resolve(); };
-        audio.onerror = () => reject(new Error('Pre-generated listening audio unavailable'));
-        audio.play().catch(reject);
+        let settled = false;
+        let started = false;
+        // Bounded start: a generation-wait GET that never produces
+        // sound must fail into the caller's labelled fallback within
+        // a bound, never hang or silently reset to Ready.
+        const startTimer = setTimeout(() => {
+          if (settled || started) return;
+          settled = true;
+          try { audio.pause(); } catch {}
+          reject(new Error('Pre-generated listening audio did not start in time'));
+        }, 45000);
+        const settle = (fn: () => void) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(startTimer);
+          fn();
+        };
+        audio.onplaying = () => {
+          started = true;
+          clearTimeout(startTimer);
+          if (opts.mode === 'exam') examPlayed.add(key);
+          opts.onStart?.();
+        };
+        audio.onended = () => settle(() => { opts.onComplete?.(); resolve(); });
+        audio.onerror = () =>
+          settle(() => reject(new Error('Pre-generated listening audio unavailable')));
+        audio.onabort = () =>
+          settle(() => reject(new Error('Pre-generated listening audio load interrupted')));
+        audio.play().catch((err) => settle(() => reject(err)));
       });
     } finally {
       if (blob) { try { URL.revokeObjectURL(src); } catch {} }

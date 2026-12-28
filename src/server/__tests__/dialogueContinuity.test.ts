@@ -316,9 +316,13 @@ async function runContinuitySuite() {
         }
         audio._trigger('loadedmetadata');
         audio._trigger('play');
+        audio.currentTime = 0.5;
+        audio._trigger('timeupdate');
         setTimeout(() => {
           if (!audio.paused) {
+            audio.currentTime = audio.duration;
             audio.ended = true;
+            audio._trigger('timeupdate');
             audio._trigger('ended');
           }
         }, 15);
@@ -361,9 +365,13 @@ async function runContinuitySuite() {
         playCallsPerLine[idx] = (playCallsPerLine[idx] || 0) + 1;
         audio._trigger('loadedmetadata');
         audio._trigger('play');
+        audio.currentTime = 0.5;
+        audio._trigger('timeupdate');
         setTimeout(() => {
           if (!audio.paused) {
+            audio.currentTime = audio.duration;
             audio.ended = true;
+            audio._trigger('timeupdate');
             audio._trigger('ended');
           }
         }, 15);

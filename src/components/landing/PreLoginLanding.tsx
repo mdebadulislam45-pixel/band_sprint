@@ -291,12 +291,15 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
       const existingSurvey = loadOnboardingSurvey();
       const mappedDaily: SurveyDailyMinutes = dailyMinutes;
       const timeline = existingSurvey?.examTimeline || '60_days';
-      saveOnboardingSurvey({
+      // No weakest skill is known yet: never invent 'speaking'. The planner
+      // + exam setup above already carry track/target/minutes; the survey
+      // (which requires a weakest skill) is only refreshed when one exists.
+      if (existingSurvey?.weakestSkill) saveOnboardingSurvey({
         purpose: existingSurvey?.purpose || (plannerTrack === 'General Training' ? 'immigration_pr' : 'study_abroad'),
         examTrack: plannerTrack,
         currentBand,
         targetBand: studyBlueprint.effectiveTarget,
-        weakestSkill: existingSurvey?.weakestSkill || 'speaking',
+        weakestSkill: existingSurvey.weakestSkill,
         coachingPainPoint: existingSurvey?.coachingPainPoint || 'slow_feedback',
         examTimeline: timeline,
         examDate: existingSurvey?.examDate || computeExamDateFromTimeline(timeline),

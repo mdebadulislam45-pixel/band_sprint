@@ -1552,6 +1552,9 @@ export const QUESTION_BANK_NEAR_DUPLICATE_GROUPS: string[][] = [
   ['qb_spk2_3', 'qb_sp2_9'],
   // Team project / teamwork goal cue card
   ['qb_spk2_4', 'qb_sp2_11'],
+  // Natural-place cue card (restored in nature vs place near water —
+  // same Part 2 task, differently worded)
+  ['qb_sp2_9', 'qb_s2_bn_2'],
 ];
 
 /** Dropped near-duplicate id -> surviving canonical id. */
@@ -1661,3 +1664,12 @@ export function questionBankTitleKey(title: string): string {
 
 
 
+
+/**
+ * Honest bank size: derived from the deduped bank itself, never a
+ * hardcoded marketing number. Near-duplicates above are merged away
+ * (QUESTION_BANK_MERGED_INTO); broader themes can still recur across
+ * skills / Speaking Parts 2-3, so no "zero repeats" claim is made.
+ */
+export const QUESTION_BANK_COUNT = IELTS_QUESTION_BANK.length;
+export const QUESTION_BANK_MERGED_COUNT = Object.keys(QUESTION_BANK_MERGED_INTO).length;

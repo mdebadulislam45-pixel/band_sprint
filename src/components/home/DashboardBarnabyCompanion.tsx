@@ -24,6 +24,11 @@ import {
   BARNABY_EMOTE_EVENT,
 } from '../../utils/barnabyStateEngine';
 import { BARNABY_PERFORMANCE_FLAIR_EVENT } from '../../utils/barnabyPerformanceFlair';
+import { deriveCanonicalNextAction } from '../../utils/smartSprintBrief';
+import {
+  applySavedPracticeResume,
+  collectSavedPracticeSessions
+} from '../../utils/savedPracticeSessions';
 
 interface DashboardBarnabyCompanionProps {
   onNavigate: (path: string) => void;
@@ -167,7 +172,38 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
     return typeof window !== 'undefined' ? getStudentContextSnapshot('/') : SSR_FALLBACK_CTX;
   }, [contextTick]);
 
-  const coachTip = useMemo(() => generateContextAwareCoachTip(studentCtx), [studentCtx]);
+  const coachTip = useMemo(() => {
+    // Canonical first move wins: an unfinished attempt outranks the
+    // diagnostic/weakest-skill coach tip (same rule as Up Next).
+    try {
+      const topSaved = collectSavedPracticeSessions()[0] || null;
+      if (topSaved) {
+        const action = deriveCanonicalNextAction({
+          hasBaseline: false,
+          weakestSkill: null,
+          weakestBand: null,
+          dueVaultCount: 0,
+          dueDailyReviewCount: 0,
+          streakDays: 0,
+          activeToday: false,
+          todayMinutes: 0,
+          dailyGoalMinutes: 0,
+          examDaysRemaining: null,
+          examDateLabel: null,
+          activeSession: {
+            title: `${topSaved.skillLabel} ${topSaved.title}`,
+            route: applySavedPracticeResume(topSaved, null)
+          }
+        });
+        return {
+          mood: 'happy' as const,
+          text: `${action.barnabyHeadline}. ${action.barnabyBody}`,
+          suggestedAction: { label: action.label, route: action.route }
+        };
+      }
+    } catch {}
+    return generateContextAwareCoachTip(studentCtx);
+  }, [studentCtx, contextTick]);
   const bond = useMemo(() => getBondStage(state.bondXp), [state.bondXp]);
 
   const baseAvatarState = mapBarnabyMoodToAvatarState(state.mood, {

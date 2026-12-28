@@ -46,11 +46,14 @@ export function authorizedWatchdogMs(opts: {
  * Duration display stability: streamed MP3s refine duration as more
  * buffers arrive; publishing every refinement makes the scrubber,
  * total-time label and caption sync jump. Keep the displayed value
- * while refinements stay within 2% (sub-second on a part), adopt
- * genuinely different durations immediately.
+ * while refinements stay within a second (the old 2% band was ~8s
+ * on a part — a visible jump by itself), adopt genuinely different
+ * durations immediately. The pre-load estimate itself comes from
+ * the one calibrated estimator in listeningCaptions, so adopting
+ * the real duration on load moves the label by only a few seconds.
  */
 export function stableDurationSec(displayed: number, incoming: number): number {
   if (!Number.isFinite(incoming) || incoming <= 0) return displayed;
   if (!Number.isFinite(displayed) || displayed <= 0) return incoming;
-  return Math.abs(incoming - displayed) / displayed < 0.02 ? displayed : incoming;
+  return Math.abs(incoming - displayed) <= 1 ? displayed : incoming;
 }

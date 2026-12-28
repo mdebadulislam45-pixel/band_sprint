@@ -298,7 +298,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
         name: 'Speaking',
         icon: Mic,
         path: speaking.route,
-        desc: 'British voice examiner & Parts 1–3',
+        desc: 'Voice examiner (studio when available, device fallback labelled) & Parts 1–3',
         band: speaking.band,
         source: speaking.source,
         isWeakest: speaking.isWeakest,
@@ -681,7 +681,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
 
       <OfflinePacksCard todayVocab={wordOfTheDay} onShowToast={onShowToast} />
 
-      {/* WORD OF THE DAY (With British Audio & বাংলা) */}
+      {/* WORD OF THE DAY (device-voice pronunciation & বাংলা) */}
       <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 space-y-3">
         <div className="flex items-center justify-between text-xs text-[#566664] dark:text-slate-400">
           <span className="font-semibold text-[#0F4C45] dark:text-[#1F8A70]">Word of the Day</span>

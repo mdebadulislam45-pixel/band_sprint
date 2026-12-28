@@ -66,10 +66,10 @@ describe('voice preview matches the actual live voice', () => {
     }
   });
 
-  it('preview uses conversational delivery at natural rate, not examiner style', () => {
+  it('preview uses conversational delivery at saved pace, not examiner style', () => {
     const panel = read('src/components/coaches/SpeakingPartnersPanel.tsx');
     assert.match(panel, /deliveryProfile: 'partner_conversation'/);
-    assert.match(panel, /rate: 1\.0/);
+    assert.match(panel, /rate: getPreferredSpeakingRate\(\)/);
     assert.match(panel, /accent: partner\.accent/);
     const server = read('server.ts');
     assert.match(server, /deliveryProfileId === 'partner_conversation'/);

@@ -813,6 +813,9 @@ export interface SpeakOptions {
    *  duration/currentTime on display during and after the line, so
    *  the scrubber never jumps to the line's length and back. */
   preserveDisplayState?: boolean;
+  /** Bound the studio-synthesis wait before the labelled device
+   *  fallback starts (partner Hear passes a short bound). */
+  synthesisDeadlineMs?: number;
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err: any) => void;
@@ -873,6 +876,11 @@ class AudioService {
   private pendingAuthorizedPlay: { url: string; options?: SpeakOptions } | null = null;
   private dialogueReauthCancelled = false;
   private dialogueActiveGeneration = -1;
+  /** What the shared element is playing: a file (pace via element
+   *  playbackRate) or server-calibrated synthesis (element stays
+   *  1.0; pace is baked into the request). Changing pace mid-line
+   *  must not double-compound synthesis audio. */
+  private elementRateMode: 'file' | 'synthesis' = 'synthesis';
 
   private state: AudioPlaybackState = {
     isPlaying: false,
@@ -1010,7 +1018,7 @@ class AudioService {
   public async fetchAudioWithTelemetry(
     request: TtsSynthesisRequest,
     requestedAccent: string = 'British English',
-    options?: { signal?: AbortSignal; owner?: PlaybackOwner }
+    options?: { signal?: AbortSignal; owner?: PlaybackOwner; deadlineMs?: number }
   ): Promise<{
     audioSrc: string;
     telemetry: AudioVoiceTelemetry;
@@ -1029,7 +1037,29 @@ class AudioService {
       };
     }
     const inflight = this.inflightSynthesis.get(cacheKey);
-    if (inflight) return inflight;
+    if (inflight) {
+      // Joining a lookahead/prewarm job must not inherit its unbounded
+      // wait: the same deadline race applies to the shared promise.
+      const deadlineMs = options?.deadlineMs;
+      if (!deadlineMs || deadlineMs <= 0) return inflight;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const raced = await Promise.race([
+        inflight,
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), deadlineMs);
+        })
+      ]);
+      if (timer) clearTimeout(timer);
+      if (raced !== null) return raced;
+      return {
+        audioSrc: '',
+        telemetry: { isConfirmed: false, requestedVoice: requestedAccent },
+        voiceLabel: formatAudioVoiceLabel(null, requestedAccent),
+        error: new Error(
+          `Studio voice did not respond within ${Math.round(deadlineMs / 1000)}s.`
+        )
+      };
+    }
 
     const job = (async () => {
       try {
@@ -1120,6 +1150,32 @@ class AudioService {
 
     this.inflightSynthesis.set(cacheKey, job);
     try {
+      // Bounded studio wait (reaudit 6.6 silent-Ready): the TTS client
+      // timeout (12-60s) plus its transient retry stacked to ~40s+
+      // before any fallback could start. Race the job against the
+      // caller's deadline and hand over to the labelled device voice;
+      // the underlying job keeps running and caches its blob, so a
+      // retry/next line can still land on studio audio.
+      const deadlineMs = options?.deadlineMs;
+      if (deadlineMs && deadlineMs > 0) {
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const deadline = new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), deadlineMs);
+        });
+        const raced = await Promise.race([job, deadline]);
+        if (timer) clearTimeout(timer);
+        if (raced === null) {
+          return {
+            audioSrc: '',
+            telemetry: { isConfirmed: false, requestedVoice: requestedAccent },
+            voiceLabel: formatAudioVoiceLabel(null, requestedAccent),
+            error: new Error(
+              `Studio voice did not respond within ${Math.round(deadlineMs / 1000)}s.`
+            )
+          };
+        }
+        return raced;
+      }
       return await job;
     } finally {
       if (this.inflightSynthesis.get(cacheKey) === job) {
@@ -1621,6 +1677,7 @@ class AudioService {
   /** Element playback for an authorized URL; lease already acquired. */
   private startAuthorizedAudioUrl(url: string, options?: SpeakOptions): Promise<void> {
     const myGen = this.stopActiveSync();
+    this.elementRateMode = 'file';
     this.isDialogueCancelled = false;
     // Clear any prior TTS playlist so seek()/resume() operate directly on the official audio file
     this.currentPlaylist = [];
@@ -1947,7 +2004,7 @@ class AudioService {
   ): Promise<string | null> {
     const clean = cleanSpeechText(text);
     if (!clean) return null;
-    const request = this.buildTtsRequest(clean, speakerId, genderOverride, this.state.playbackRate);
+    const request = this.buildTtsRequest(clean, speakerId, genderOverride, getPreferredSpeakingRate());
     // Fetch once through the telemetry path: the blob + voice label are
     // cached, so playback reuses this exact response instead of firing a
     // second TTS request. Returns the cache key, never a text URL.
@@ -1960,7 +2017,7 @@ class AudioService {
   ): Promise<void> {
     for (const item of items.slice(0, 4)) {
       if (item.text) {
-        const request = this.buildTtsRequest(item.text, item.speakerId || 'speaker_04', item.gender);
+        const request = this.buildTtsRequest(item.text, item.speakerId || 'speaker_04', item.gender, getPreferredSpeakingRate());
         void this.fetchAudioWithTelemetry(request).catch(() => {});
       }
     }
@@ -2098,6 +2155,19 @@ class AudioService {
     }
     if (options?.examId || options?.recordingId) return 'exam';
     return 'examiner';
+  }
+
+  /**
+   * Voice pace applied everywhere (reaudit 7.1): an explicit rate
+   * wins; exam-owned playback keeps the transient state rate (exam
+   * mocks force true 1.0 without overwriting the saved pace); every
+   * other surface reads the saved pace fresh, so an exam's transient
+   * 1.0 can never leak into partner/examiner/Barnaby playback.
+   */
+  private effectiveSpeakRate(owner: PlaybackOwner, explicit?: number): number {
+    if (explicit && explicit > 0) return clampSpeakingRate(explicit);
+    if (owner === 'exam') return this.state.playbackRate || 1.0;
+    return getPreferredSpeakingRate();
   }
 
   private playbackLockedError(owner: PlaybackOwner): Error {
@@ -2446,8 +2516,11 @@ class AudioService {
     this.currentPlaylistOptions = null;
     this.playlistIndex = 0;
 
+    this.elementRateMode = 'synthesis';
     const wordCount = clean.split(/\s+/).length;
-    const estRate = options?.rate || this.state.playbackRate || 1.0;
+    const estRate = this.effectiveSpeakRate(owner, options?.rate);
+    // Carry the effective pace into device fallback too.
+    options = { ...options, rate: estRate };
     const estimatedDuration = Math.max(2, Math.ceil(wordCount / ESTIMATED_SPEECH_WORDS_PER_SEC / estRate));
 
     this.updateState({
@@ -2472,7 +2545,7 @@ class AudioService {
       clean,
       resolvedSpeakerId,
       resolvedGender,
-      options?.rate || this.state.playbackRate,
+      estRate,
       {
         examId: options?.examId,
         recordingId: options?.recordingId,
@@ -2485,7 +2558,12 @@ class AudioService {
     this.synthesisAbort = new AbortController();
     const fetched = await this.fetchAudioWithTelemetry(request, activeAccent, {
       signal: this.synthesisAbort.signal,
-      owner
+      owner,
+      // Bounded: partner Hear / Play Line must reach studio audio or
+      // the labelled device voice fast, never stack client retries.
+      deadlineMs:
+        options?.synthesisDeadlineMs ??
+        Math.min(20000, Math.max(12000, 10000 + clean.length * 20))
     });
     if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
       return;
@@ -2587,9 +2665,13 @@ class AudioService {
         ).then(settlePromise);
       };
 
-      // Startup watchdog (hung-loading recovery): if the blob element
-      // never starts, fall back to device voice instead of spinning
-      // forever. Paused-during-load re-arms instead of firing.
+      // Startup/stall watchdog (hung-loading recovery): metadata or a
+      // bare `play` event is NOT proof of sound — the element can sit
+      // at 00:00 buffering forever after both (silent-Ready / stuck
+      // Playing). Only an advancing clock re-arms this; otherwise the
+      // labelled device voice takes over. Paused re-arms.
+      let lastProgressSec = 0;
+      let maxCurrentTimeSec = 0;
       const armLoadTimer = () => {
         clearLoadTimer();
         loadTimer = setTimeout(() => {
@@ -2598,21 +2680,32 @@ class AudioService {
             armLoadTimer();
             return;
           }
-          fallbackToSynthesis(new Error('Audio load timeout'));
-        }, this.loadTimeoutMs);
+          const nowSec = audio.currentTime || 0;
+          if (nowSec > lastProgressSec + 0.05) {
+            lastProgressSec = nowSec;
+            armLoadTimer();
+            return;
+          }
+          fallbackToSynthesis(
+            new Error(
+              maxCurrentTimeSec > 0.05
+                ? 'Audio stalled — playback stopped advancing.'
+                : 'Audio load timeout'
+            )
+          );
+        }, maxCurrentTimeSec > 0.05 ? this.loadTimeoutMs : Math.min(this.loadTimeoutMs, 8000));
       };
       armLoadTimer();
 
       const applyUtteranceMetadata = () => {
         if (this.playbackGeneration !== myGen || settled) return;
-        clearLoadTimer();
         const realDur = keepDisplay
           ? displaySnapshot!.duration
           : audio.duration && isFinite(audio.duration) && audio.duration > 0
             ? stableDurationSec(this.state.duration, audio.duration)
             : estimatedDuration;
         this.updateState({
-          isLoading: false,
+          isLoading: (audio.currentTime || 0) <= 0,
           isPlaying: true,
           duration: realDur
         });
@@ -2622,9 +2715,9 @@ class AudioService {
 
       audio.onplay = () => {
         if (this.playbackGeneration !== myGen || settled) return;
-        clearLoadTimer();
+        // Watchdog stays armed until the clock advances (see above).
         this.updateState({
-          isLoading: false,
+          isLoading: (audio.currentTime || 0) <= 0,
           isPlaying: true,
           isPaused: false,
           // From the telemetry of the response actually playing; when the
@@ -2651,11 +2744,16 @@ class AudioService {
 
       audio.ontimeupdate = () => {
         if (this.playbackGeneration !== myGen || settled) return;
-        clearLoadTimer();
+        const nowSec = audio.currentTime || 0;
+        if (nowSec > maxCurrentTimeSec) maxCurrentTimeSec = nowSec;
+        if (nowSec > lastProgressSec + 0.05) {
+          lastProgressSec = nowSec;
+          armLoadTimer();
+        }
         this.updateState({
-          isLoading: false,
+          isLoading: nowSec <= 0 && !audio.paused,
           isPlaying: !audio.paused,
-          currentTime: keepDisplay ? displaySnapshot!.currentTime : audio.currentTime || 0
+          currentTime: keepDisplay ? displaySnapshot!.currentTime : nowSec
         });
       };
 
@@ -2667,7 +2765,27 @@ class AudioService {
         this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
       };
 
+      audio.onabort = () => {
+        if (settled || this.playbackGeneration !== myGen) return;
+        if (this.state.isPaused || this.pausedDuringLoad) {
+          this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
+          return;
+        }
+        fallbackToSynthesis(new Error('Audio load was interrupted.'));
+      };
+
       audio.onended = () => {
+        // Instant `ended` at 00:00 on a real-length clip is a failed
+        // start masquerading as completion (silent Ready): device
+        // voice takes over instead of reporting success.
+        const dur =
+          audio.duration && isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : 0;
+        if (maxCurrentTimeSec <= 0.05 && dur > 1 && (audio.currentTime || 0) < dur - 0.25) {
+          fallbackToSynthesis(new Error('Audio ended before it started.'));
+          return;
+        }
         finish();
       };
 
@@ -2784,7 +2902,11 @@ class AudioService {
     this.synthesisAbort = new AbortController();
     const fetched = await this.fetchAudioWithTelemetry(request, requestedAccent, {
       signal: this.synthesisAbort.signal,
-      owner: meta?.owner || this.currentOwner || 'exam'
+      owner: meta?.owner || this.currentOwner || 'exam',
+      // One dialogue line gets a bounded studio wait; past it the
+      // labelled device voice starts instead of silence stacking
+      // client timeout + retry (~40s silent-Ready regression).
+      deadlineMs: 15000
     });
     if (this.isDialogueCancelled || this.playbackGeneration !== myGen) {
       return Promise.resolve();
@@ -2920,8 +3042,11 @@ class AudioService {
         ).then(resolve);
       };
 
-      // Startup watchdog (hung-loading recovery): a line that never
-      // starts falls back to device voice; paused lines re-arm.
+      // Startup/stall watchdog: metadata/`play` is not proof of sound
+      // (element can buffer at 00:00 forever after both — the silent
+      // dialogue regression). Only an advancing clock re-arms; a line
+      // that never advances falls back to labelled device voice.
+      let lastLineProgressSec = 0;
       const armLineLoadTimer = () => {
         clearLoadTimer();
         loadTimer = setTimeout(() => {
@@ -2930,14 +3055,25 @@ class AudioService {
             armLineLoadTimer();
             return;
           }
-          handleLineFailure(new Error('Dialogue line load timeout'));
-        }, this.loadTimeoutMs);
+          const nowSec = audio.currentTime || 0;
+          if (nowSec > lastLineProgressSec + 0.05) {
+            lastLineProgressSec = nowSec;
+            armLineLoadTimer();
+            return;
+          }
+          handleLineFailure(
+            new Error(
+              maxCurrentTimeSec > 0.05
+                ? 'Dialogue line stalled — playback stopped advancing'
+                : 'Dialogue line load timeout'
+            )
+          );
+        }, maxCurrentTimeSec > 0.05 ? this.loadTimeoutMs : Math.min(this.loadTimeoutMs, 8000));
       };
       armLineLoadTimer();
 
       const applyLineMetadata = () => {
         if (this.playbackGeneration !== myGen || done) return;
-        clearLoadTimer();
         const dur =
           audio.duration && isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
         if (dur > 0) {
@@ -2950,17 +3086,18 @@ class AudioService {
             try { audio.currentTime = offset; } catch {}
           }
         }
-        this.updateState({ isLoading: false, isPlaying: true });
+        this.updateState({ isLoading: (audio.currentTime || 0) <= 0, isPlaying: true });
       };
       audio.onloadedmetadata = applyLineMetadata;
       audio.ondurationchange = applyLineMetadata;
 
       audio.onplay = () => {
         if (this.playbackGeneration !== myGen || done) return;
-        clearLoadTimer();
-        hasProgressedAudio = true;
+        // Not audible proof yet: onFirstPlay (dialogue onStart) fires
+        // on first clock progress below, so watchdogs keyed on
+        // "audible" cannot be disarmed by a buffering element.
         this.updateState({
-          isLoading: false,
+          isLoading: (audio.currentTime || 0) <= 0,
           isPlaying: true,
           isPaused: false,
           activeVoiceLabel: confirmedLabel,
@@ -2969,20 +3106,24 @@ class AudioService {
         if (isBarnabyLine) {
           this.startBarnabyRmsAudioLoop(audio, audioSrc, myGen);
         }
-        if (!hasNotifiedPlay) {
-          hasNotifiedPlay = true;
-          meta?.onFirstPlay?.();
-        }
       };
 
       audio.ontimeupdate = () => {
         if (this.playbackGeneration !== myGen || done) return;
-        clearLoadTimer();
         const cur = audio.currentTime || 0;
-        if (cur > 0) {
+        if (cur > 0.05) {
           hasProgressedAudio = true;
           if (cur > maxCurrentTimeSec) {
             maxCurrentTimeSec = cur;
+          }
+          if (cur > lastLineProgressSec + 0.05) {
+            lastLineProgressSec = cur;
+            armLineLoadTimer();
+          }
+          this.updateState({ isLoading: false, isPlaying: !audio.paused });
+          if (!hasNotifiedPlay) {
+            hasNotifiedPlay = true;
+            meta?.onFirstPlay?.();
           }
         }
         const dur =
@@ -3002,14 +3143,32 @@ class AudioService {
         this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
       };
 
+      audio.onabort = () => {
+        if (done || this.playbackGeneration !== myGen || this.isDialogueCancelled) return;
+        if (this.state.isPaused || this.pausedDuringLoad) {
+          this.updateState({ isPlaying: false, isPaused: true, isLoading: false });
+          return;
+        }
+        handleLineFailure(new Error('Dialogue line load was interrupted'));
+      };
+
       audio.onended = () => {
         if (this.playbackGeneration !== myGen || done) return;
         const dur =
           validDurationSec ||
           (audio.duration && isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0);
-        if (!hasProgressedAudio && dur <= 0 && maxCurrentTimeSec <= 0) {
-          handleLineFailure(new Error('Audio element ended prematurely with zero duration'));
+        // Instant ended at 00:00 never sounded: fail into device
+        // voice instead of counting a silent line played. Ended at
+        // the end position (currentTime ≈ duration, short clips may
+        // fire no timeupdate) is a real completion.
+        const endedAtEnd = dur > 0 && (audio.currentTime || 0) >= dur - 0.25;
+        if ((!hasProgressedAudio || maxCurrentTimeSec <= 0.05) && !endedAtEnd) {
+          handleLineFailure(new Error('Audio element ended before it started'));
           return;
+        }
+        if (!hasNotifiedPlay) {
+          hasNotifiedPlay = true;
+          meta?.onFirstPlay?.();
         }
         // Small 120ms buffer drain guard to allow mobile hardware/Bluetooth PCM buffers to flush before resolving line completion
         setTimeout(() => {
@@ -3297,7 +3456,11 @@ class AudioService {
       return { speakerId: sp.id, speakerName: displayLabel || sp.name, accent: sp.accent, gender: fallbackGender };
     };
 
-    const effectiveRate = options?.rate || this.state.playbackRate || 1.0;
+    this.elementRateMode = 'synthesis';
+    // Pace re-read per line: a speed change mid-dialogue applies
+    // from the next line, not only on the next Play.
+    const currentRate = () => this.effectiveSpeakRate(owner, options?.rate);
+    const effectiveRate = currentRate();
     this.currentPlaylist = lines;
     this.currentPlaylistOptions = options || null;
     const measured = this.measuredLineDurations.get(lines);
@@ -3343,6 +3506,11 @@ class AudioService {
     let hasFiredDialogueStart = false;
     let fatalLineError: any = null;
     let completedLinesCount = 0;
+    // Lines that actually sounded (element clock progress or device
+    // utterance start). Completion without any audible line is a
+    // failure, never a silent "Finished".
+    const audibleLineIndices = new Set<number>();
+    const audibleLinesCount = () => audibleLineIndices.size;
     let consecutiveFailures = 0;
     const expectedLinesCount = lines.length - startIndex;
 
@@ -3401,7 +3569,7 @@ class AudioService {
           contentVersion: options?.contentVersion,
           accent: lv.accent,
           deliveryProfile: line.deliveryProfile || options?.deliveryProfile,
-          rate: effectiveRate,
+          rate: currentRate(),
           owner,
           startOffsetSec,
           onMetadataLoaded: (realDurSec) => {
@@ -3418,6 +3586,7 @@ class AudioService {
             }
           },
           onFirstPlay: () => {
+            if (this.playbackGeneration === myGen) audibleLineIndices.add(i);
             if (!hasFiredDialogueStart && this.playbackGeneration === myGen) {
               hasFiredDialogueStart = true;
               options?.onStart?.();
@@ -3431,7 +3600,7 @@ class AudioService {
                     lines[i + 1].text,
                     lookaheadLv.speakerId,
                     lookaheadLv.gender,
-                    effectiveRate,
+                    currentRate(),
                     {
                       examId: options?.examId || options?.testId,
                       recordingId: options?.recordingId,
@@ -3451,6 +3620,7 @@ class AudioService {
           },
           onLineCompleted: (playedSec) => {
             linePlayedDurationSec = playedSec;
+            if (playedSec > 0.05) audibleLineIndices.add(i);
           },
           onError: (err) => {
             lineErrorOccurred = err;
@@ -3515,7 +3685,7 @@ class AudioService {
               contentVersion: options?.contentVersion,
               accent: lv.accent,
               deliveryProfile: line.deliveryProfile || options?.deliveryProfile,
-              rate: effectiveRate,
+              rate: currentRate(),
               owner,
               startOffsetSec,
               onMetadataLoaded: (realDurSec) => {
@@ -3531,8 +3701,17 @@ class AudioService {
                   this.updateState({ duration: totalDuration });
                 }
               },
+              onFirstPlay: () => {
+                if (this.playbackGeneration !== myGen) return;
+                audibleLineIndices.add(i);
+                if (!hasFiredDialogueStart) {
+                  hasFiredDialogueStart = true;
+                  options?.onStart?.();
+                }
+              },
               onLineCompleted: (playedSec) => {
                 retryPlayedSec = playedSec;
+                if (playedSec > 0.05) audibleLineIndices.add(i);
               },
               onError: (err) => {
                 retryErrorOccurred = err;
@@ -3550,12 +3729,24 @@ class AudioService {
             consecutiveFailures += 1;
             const finalLineError = retryErrorOccurred || lineErrorOccurred;
 
-            // If 3 consecutive turns fail completely even after retry, audio connection is permanently broken
+            // 3 consecutive fully-failed turns = broken playback:
+            // halt with a visible error instead of racing silently
+            // through the whole script advancing the clock by
+            // estimates. (Two failures can still recover on turn 3.)
             if (consecutiveFailures >= 3) {
               fatalLineError = finalLineError;
               console.error(
-                `[AudioService] 3 consecutive dialogue turns failed after retries. Halting dialogue safely to prevent inconsistent state.`
+                `[AudioService] ${consecutiveFailures} consecutive dialogue turns failed after retries (audible=${audibleLinesCount()}). Halting with visible error.`
               );
+              // Record this turn as skipped too, for honest counts.
+              this.skippedDialogueTurns.push({
+                lineIndex: i,
+                speaker: lv.speakerName || line.speaker || 'Speaker',
+                speakerId: lv.speakerId,
+                text: line.text,
+                error: finalLineError
+              });
+              options?.onLineSkipped?.(i, line, finalLineError);
               break;
             }
 
@@ -3613,7 +3804,9 @@ class AudioService {
       const hasFatalFailure =
         fatalLineError !== null ||
         (!allowSkippedLines && this.skippedDialogueTurns.length > 0) ||
-        (completedLinesCount === 0 && this.skippedDialogueTurns.length > 0);
+        (completedLinesCount === 0 && this.skippedDialogueTurns.length > 0) ||
+        // Nothing ever sounded: never report completion / silent Ready.
+        audibleLinesCount() === 0;
 
       if (hasFatalFailure) {
         const errObj =
@@ -3824,7 +4017,11 @@ class AudioService {
         }
 
         const chunk = clauses[idx];
-        if (idx === 0) fireFallbackStart();
+        // onStart fires only when the utterance actually starts
+        // (utt.onstart below). Firing it pre-speak disarmed every
+        // caller watchdog and let a wedged Android speechSynthesis
+        // read as "Playing" while silent, then reset to Ready with
+        // no error (reaudit 6.6).
         const utt = new SpeechSynthesisUtterance(chunk);
         if (chosenVoice && !retryWithDefaultVoice) {
           utt.voice = chosenVoice;
@@ -3838,6 +4035,38 @@ class AudioService {
 
         let done = false;
         let hasUtteranceStarted = false;
+        let utteranceStartedAtMs = 0;
+        const speakRequestedAtMs = Date.now();
+        // Never-started device speech is a failure the caller must
+        // hear about — always, not only when a media error preceded
+        // it. Advancing silently counted unheard lines as played and
+        // whole dialogues "completed" in silence.
+        const failNeverStarted = (cause?: any) => {
+          if (done || settled) return;
+          done = true;
+          clearTimeout(timer);
+          clearTimeout(startTimer);
+          try { window.speechSynthesis.cancel(); } catch {}
+          if (this.playbackGeneration !== myGen) {
+            settleOnce();
+            return;
+          }
+          const err =
+            cause instanceof Error && cause.message
+              ? cause
+              : fromMediaError instanceof Error
+                ? fromMediaError
+                : new Error('Device voice did not start. Please press Retry.');
+          settleOnce(() => {
+            this.updateState({
+              isPlaying: false,
+              isPaused: false,
+              isLoading: false,
+              error: err.message
+            });
+            options?.onError?.(err);
+          });
+        };
         const retryWithDefaultVoiceOnce = (): boolean => {
           if (fallbackRetried || hasUtteranceStarted || settled ||
               this.playbackGeneration !== myGen || this.isDialogueCancelled) return false;
@@ -3851,29 +4080,25 @@ class AudioService {
           return true;
         };
         const startTimer = setTimeout(() => {
-          if (!done && !hasUtteranceStarted) retryWithDefaultVoiceOnce();
+          if (done || hasUtteranceStarted) return;
+          // Bounded: pinned voice wedged -> one default-voice retry;
+          // still silent -> visible failure, never silent Ready.
+          if (!retryWithDefaultVoiceOnce()) failNeverStarted();
         }, 1800);
-        const safetyMs = Math.max(4500, chunk.split(/\s+/).length * 600 + 2500);
+        const safetyMs = Math.max(
+          4500,
+          (chunk.split(/\s+/).length * 600) / Math.max(0.5, safeBrowserRate) + 4000
+        );
         const timer = setTimeout(() => {
           if (!done) {
-            if (!hasUtteranceStarted && retryWithDefaultVoiceOnce()) return;
-            done = true;
-            clearTimeout(startTimer);
-            if (!hasUtteranceStarted && fromMediaError && this.playbackGeneration === myGen) {
-              settleOnce(() => {
-                this.updateState({
-                  isPlaying: false,
-                  isPaused: false,
-                  isLoading: false,
-                  error:
-                    typeof fromMediaError?.message === 'string'
-                      ? fromMediaError.message
-                      : 'Audio playback failed'
-                });
-                options?.onError?.(fromMediaError);
-              });
+            if (!hasUtteranceStarted) {
+              if (!retryWithDefaultVoiceOnce()) failNeverStarted();
               return;
             }
+            // Started (audible) but onend never arrived: advance so
+            // one wedged end event cannot hang the whole dialogue.
+            done = true;
+            clearTimeout(startTimer);
             idx++;
             speakNext(retryWithDefaultVoice);
           }
@@ -3881,6 +4106,7 @@ class AudioService {
 
         utt.onstart = () => {
           hasUtteranceStarted = true;
+          utteranceStartedAtMs = Date.now();
           clearTimeout(startTimer);
           if (isBarnaby && this.playbackGeneration === myGen && !settled) {
             if (!this.barnabyRmsActive) {
@@ -3908,6 +4134,22 @@ class AudioService {
 
         utt.onend = () => {
           if (done || settled) return;
+          // Instant end (cancel race) on a multi-word chunk never
+          // sounded. A late end without onstart (some browsers skip
+          // it) after real elapsed time is accepted as spoken.
+          const wordCount = chunk.split(/\s+/).filter(Boolean).length;
+          const soundedMs = hasUtteranceStarted
+            ? Date.now() - utteranceStartedAtMs
+            : Date.now() - speakRequestedAtMs;
+          if (wordCount > 2 && soundedMs < 300) {
+            hasUtteranceStarted = false;
+            if (!retryWithDefaultVoiceOnce()) failNeverStarted();
+            return;
+          }
+          if (!hasUtteranceStarted) {
+            hasUtteranceStarted = true;
+            if (idx === 0) fireFallbackStart();
+          }
           done = true;
           clearTimeout(timer);
           clearTimeout(startTimer);
@@ -3921,22 +4163,21 @@ class AudioService {
 
         utt.onerror = (err) => {
           if (done || settled) return;
-          if (!hasUtteranceStarted && retryWithDefaultVoiceOnce()) return;
+          if (!hasUtteranceStarted) {
+            if (!retryWithDefaultVoiceOnce()) {
+              failNeverStarted(
+                err && typeof err === 'object' && 'error' in err
+                  ? new Error(`Device voice failed (${String((err as any).error)}). Please press Retry.`)
+                  : undefined
+              );
+            }
+            return;
+          }
+          // Error after audible start: the learner heard this chunk;
+          // advance instead of dead-ending (partner "unavailable").
           done = true;
           clearTimeout(timer);
           clearTimeout(startTimer);
-          if (fromMediaError && this.playbackGeneration === myGen) {
-            settleOnce(() => {
-              this.updateState({
-                isPlaying: false,
-                isPaused: false,
-                isLoading: false,
-                error: 'Audio playback failed'
-              });
-              options?.onError?.(err || fromMediaError);
-            });
-            return;
-          }
           idx++;
           speakNext(retryWithDefaultVoice);
         };
@@ -4189,7 +4430,11 @@ class AudioService {
   public setPlaybackRate(rate: number, persist: boolean = true): void {
     const clamped = clampSpeakingRate(rate);
     if (persist) { try { setPreferredSpeakingRate(clamped); } catch {} }
-    if (this.sharedAudio) {
+    if (this.sharedAudio && this.elementRateMode === 'file') {
+      // File playback: pace lives on the element. Synthesis audio is
+      // server-calibrated at the requested pace — touching the
+      // element rate mid-line would double-compound it; the new pace
+      // applies from the next line/utterance instead.
       try {
         this.sharedAudio.playbackRate = clamped;
       } catch {}

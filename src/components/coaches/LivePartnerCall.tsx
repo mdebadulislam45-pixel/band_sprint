@@ -325,7 +325,7 @@ export const LivePartnerCall: React.FC<{
       {error && <p className="text-xs text-rose-600" role="alert">{error}</p>}
 
       {timeline.length > 0 && (
-        <div ref={scrollRef} className="min-w-0 max-h-[50dvh] overflow-y-auto space-y-2 pr-1" aria-live="polite" aria-label="Live call transcript">
+        <div ref={scrollRef} className="min-w-0 max-w-full max-h-[50dvh] overflow-y-auto overscroll-contain space-y-2 pr-1 pb-1" aria-live="polite" aria-label="Live call transcript">
           {timeline.map((item) => item.kind === 'turn' ? (
             <div key={`t${item.turn.id}`} className={item.turn.role === 'you' ? 'flex justify-end' : 'flex'}>
               <div className={`min-w-0 max-w-[85%] break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${item.turn.role === 'you' ? 'bg-[#0F4C45] text-white rounded-tr-md' : 'bg-white dark:bg-[#11201E] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-tl-md'}`}>
@@ -341,15 +341,18 @@ export const LivePartnerCall: React.FC<{
                 <ChevronDown className="w-4 h-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
               </summary>
               <div className="space-y-1 pb-1.5">
+                <p>{item.correction.praise}</p>
                 <p className="font-bold">1 · Fix</p>
                 {item.correction.fixes.length ? item.correction.fixes.map((f, fi) => <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>) : <p>✏️ No grammar fix needed — nice.</p>}
                 {item.correction.vocabUpgrade && <p>📚 {item.correction.vocabUpgrade}</p>}
+                {item.correction.pronunciationTip && <p>🎙️ {item.correction.pronunciationTip}</p>}
                 <p className="font-bold">2 · Better answer</p>
                 <p>⭐ {item.correction.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
                 <p className="font-bold">3 · Drill</p>
                 <p>🏋️ {item.correction.drill}</p>
                 <p className="font-bold">4 · Next</p>
                 <p>➡️ {partner.name} asks the next one question — listen, then answer.</p>
+                <p className="text-[11px] text-slate-400">{item.correction.bandNote}</p>
               </div>
             </details>
           ))}

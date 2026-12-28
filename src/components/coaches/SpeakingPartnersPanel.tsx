@@ -7,6 +7,7 @@ import {
 import { buildPartnerCallPath, PARTNER_SELECTION_PATH } from '../../utils/livePartnerCall';
 import { partnerCallParamsFromSearch } from '../../router/useAppRouter';
 import { audioService } from '../../services/audioService';
+import { getPreferredSpeakingRate } from '../../config/voiceConfig';
 import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 import { subscribePlaybackOwner } from '../../services/playbackArbiter';
 import { LivePartnerCall } from './LivePartnerCall';
@@ -37,9 +38,10 @@ export const partnerFirstName = (name: string) =>
  * Preview must sound like the actual live call (user report 2026-12-25:
  * preview differed). Same Gemini voice name already (speakerId's studio
  * voice === partner.liveVoice, test-asserted); the audible difference was
- * delivery: preview used the formal examiner style direction and the
- * user's saved playback rate. Now conversational delivery, the partner's
- * own accent, and rate 1.0 — matching the live call's natural pace.
+ * delivery: preview used the formal examiner style direction. Now
+ * conversational delivery and the partner's own accent. Pace is the
+ * student's saved voice pace (reaudit 7.1: pace applied everywhere);
+ * voice identity still matches the live call.
  */
 function usePartnerVoice(onShowToast: (m: string) => void) {
   const [voiceTurn, setVoiceTurn] = useState<{ key: string; phase: 'loading' | 'playing' } | null>(null);
@@ -80,15 +82,39 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
     audioService.stopOwner('examiner');
     setVoiceNote(null);
     setVoiceTurn({ key, phase: 'loading' });
+    // Bounded Hear: studio/Edge within the synthesis deadline, then
+    // labelled device voice; if nothing is audible within the
+    // watchdog bound, stop and show a persistent retry note instead
+    // of a transient "unavailable" toast dead-end.
+    let audible = false;
+    const watchdog = setTimeout(() => {
+      if (gen !== voiceGenRef.current || audible) return;
+      voiceGenRef.current += 1;
+      audioService.stopOwner('examiner');
+      setVoiceTurn(null);
+      setVoiceNote(
+        `Voice did not start for ${partner.name}. Tap Hear to retry — studio voice first, labelled device voice if studio is unavailable.`
+      );
+    }, 25000);
+    const failNote = () => {
+      if (gen !== voiceGenRef.current) return;
+      setVoiceTurn(null);
+      setVoiceNote(
+        `Voice playback failed for ${partner.name}. Tap Hear to retry — studio voice first, labelled device voice if studio is unavailable.`
+      );
+    };
     try {
       await audioService.speakText(text, partner.speakerId, {
         owner: 'examiner',
         gender: partner.gender,
         accent: partner.accent,
-        rate: 1.0,
+        rate: getPreferredSpeakingRate(),
         deliveryProfile: 'partner_conversation',
+        synthesisDeadlineMs: 12000,
         onStart: () => {
           if (gen !== voiceGenRef.current) return;
+          audible = true;
+          clearTimeout(watchdog);
           setVoiceTurn({ key, phase: 'playing' });
           const label = audioService.getActiveVoiceLabel();
           const kind = classifyVoiceLabel(label);
@@ -98,15 +124,12 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
             setVoiceNote(`Studio voice unavailable — fallback voice used, so this may not sound like ${partner.name} here. (${label})`);
           }
         },
-        onError: () => {
-          if (gen !== voiceGenRef.current) return;
-          setVoiceTurn(null);
-          onShowToast('Voice playback unavailable — read the text instead.');
-        },
+        onError: failNote,
       });
     } catch {
-      if (gen === voiceGenRef.current) onShowToast('Voice playback unavailable — read the text instead.');
+      failNote();
     } finally {
+      clearTimeout(watchdog);
       if (gen === voiceGenRef.current) setVoiceTurn(null);
     }
   };
@@ -385,12 +408,14 @@ export const PartnerCallPage: React.FC<{
       {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
 
       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Or chat turn-by-turn (fallback)</p>
-      <div ref={chatScrollRef} className="min-w-0 space-y-3 max-h-[60dvh] overflow-y-auto pr-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
+      <div ref={chatScrollRef} className="min-w-0 max-w-full space-y-3 max-h-[60dvh] overflow-y-auto overscroll-contain pr-1 pb-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
         {session.turns.map((turn, i) => turn.role === 'partner' ? (
-          <div key={i} className="flex gap-2.5">
-            <PartnerAvatar partnerId={partner.id} name={partner.name} size={40}
-              state={voiceTurn?.key === `turn-${i}` && voiceTurn.phase === 'playing' ? 'speaking' : 'idle'} />
-            <div className="min-w-0 max-w-[85%] break-words [overflow-wrap:anywhere] rounded-2xl rounded-tl-md bg-[#EEF3F1] dark:bg-[#0B1514] px-3.5 py-2.5">
+          <div key={i} className="flex min-w-0 max-w-full gap-2.5">
+            <span className="shrink-0">
+              <PartnerAvatar partnerId={partner.id} name={partner.name} size={40}
+                state={voiceTurn?.key === `turn-${i}` && voiceTurn.phase === 'playing' ? 'speaking' : 'idle'} />
+            </span>
+            <div className="min-w-0 flex-1 max-w-[calc(100%-3.25rem)] break-words [overflow-wrap:anywhere] rounded-2xl rounded-tl-md bg-[#EEF3F1] dark:bg-[#0B1514] px-3.5 py-2.5">
               <p className="text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A]">{partner.name}</p>
               <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">{turn.text}</p>
               {voiceTurn?.key === `turn-${i}` ? (
@@ -417,7 +442,7 @@ export const PartnerCallPage: React.FC<{
               </div>
             </div>
             {turn.correction && (
-              <details className="ml-2 min-w-0 break-words [overflow-wrap:anywhere] rounded-2xl border border-amber-200 sm:ml-11 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-slate-700 dark:text-slate-200 group">
+              <details className="ml-0 min-w-0 max-w-full break-words [overflow-wrap:anywhere] rounded-2xl border border-amber-200 sm:ml-11 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-slate-700 dark:text-slate-200 group">
                 <summary className="font-bold flex items-center gap-1.5 cursor-pointer min-h-[32px] list-none [&::-webkit-details-marker]:hidden">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden />
                   <span className="min-w-0 flex-1">{first}'s correction — Fix → Better answer → Drill → Next</span>

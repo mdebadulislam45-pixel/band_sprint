@@ -72,6 +72,10 @@ import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress,
 } from '../utils/dailySprintProgressStore';
+import { deriveDailyMinutes, deriveExamTrack } from '../utils/studentNumbers';
+import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
+import { loadExamSetup } from '../services/examSetupService';
+import { getCurrentUser } from '../utils/userStorage';
 
 export interface BarnabyCompanionProps {
   /** Optional explicit canonical pose override (e.g. 'studying' on Learn, 'analyzing' on Progress) */
@@ -147,7 +151,7 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
   isActiveExam = false,
   currentPath = '/',
   onNavigate,
-  examMode = 'Academic',
+  examMode: examModeProp,
   compactStrip = false,
   hideRig = false,
 }) => {
@@ -199,8 +203,10 @@ export const BarnabyCompanion: React.FC<BarnabyCompanionProps> = ({
   const effectiveExamDate = examDate ?? baseline.examDate;
   const effectiveDaysRemaining = daysRemaining ?? baseline.daysUntilExam;
   const effectiveTargetBand = baseline.targetBand ?? targetBand;
+  // Omitted prop must not invent Academic for a GT learner.
+  const examMode = deriveExamTrack({ selected: examModeProp, profileFormat: getCurrentUser()?.progress?.intendedFormat, surveyTrack: loadOnboardingSurvey()?.examTrack, setupMode: loadExamSetup().examMode });
   const studyPlan = useMemo(
-    () => buildBarnabyStudyPlan(baseline, { minutes: 30 }),
+    () => buildBarnabyStudyPlan(baseline, { minutes: deriveDailyMinutes({ profileDailyMinutes: getCurrentUser()?.progress?.dailyMinutes, surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes }) }),
     [baseline]
   );
   const celebrationTimerRef = useRef<number | null>(null);
