@@ -103,12 +103,18 @@ export const SkillReadinessBar: React.FC<{
 
 export const SPRINT_BUDGET_STORAGE_KEY = 'bandsprint_sprint_budget_v1';
 
-export function loadSprintBudget(): SprintBudgetMinutes {
+export function loadSprintBudget(dailyGoalMinutes?: number | null): SprintBudgetMinutes {
+  const goal =
+    typeof dailyGoalMinutes === 'number' && Number.isFinite(dailyGoalMinutes) && dailyGoalMinutes > 0
+      ? Math.round(dailyGoalMinutes)
+      : 30;
   try {
-    const saved = Number(localStorage.getItem(SPRINT_BUDGET_STORAGE_KEY));
-    return isSprintBudget(saved) ? saved : 25;
+    const raw = localStorage.getItem(SPRINT_BUDGET_STORAGE_KEY);
+    const saved = Number(raw);
+    // No saved choice -> the daily goal itself, never a rival default.
+    return raw !== null && isSprintBudget(saved) ? saved : goal;
   } catch {
-    return 25;
+    return goal;
   }
 }
 
@@ -118,7 +124,7 @@ export function saveSprintBudget(budget: SprintBudgetMinutes): void {
   } catch {}
 }
 
-/** 10/25/60 selector — filters today's sprint candidates to the budget. */
+/** Daily-goal-anchored selector — filters today's sprint candidates. */
 export const SprintBudgetSelector: React.FC<{
   dueVaultCount: number;
   dueDailyReviewCount: number;
@@ -130,6 +136,7 @@ export const SprintBudgetSelector: React.FC<{
   nextAction?: CanonicalNextAction;
   /** Controlled by Home so the Up Next hero and this plan agree. */
   budget?: SprintBudgetMinutes;
+  budgetOptions?: SprintBudgetMinutes[];
   onBudgetChange?: (budget: SprintBudgetMinutes) => void;
   onNavigate: (path: string) => void;
 }> = ({
@@ -141,6 +148,7 @@ export const SprintBudgetSelector: React.FC<{
   hasBaseline,
   nextAction,
   budget: controlledBudget,
+  budgetOptions,
   onBudgetChange,
   onNavigate
 }) => {
@@ -177,7 +185,7 @@ export const SprintBudgetSelector: React.FC<{
           role="group"
           aria-label="Sprint minutes"
         >
-          {SPRINT_BUDGETS.map((minutes) => (
+          {(budgetOptions && budgetOptions.length ? budgetOptions : SPRINT_BUDGETS).map((minutes) => (
             <button
               key={minutes}
               type="button"

@@ -87,8 +87,8 @@ export function validTargetBand(value: unknown): number | null {
 
 /**
  * THE target-band precedence, shared by Practice/Home/Progress/Barnaby:
- * diagnostic (the goal the student last confirmed in a test setup) ->
- * profile -> saved exam setup -> survey -> 7.5 default. Every writer
+ * signed-in profile (canonical account goal) -> diagnostic -> saved
+ * exam setup -> survey -> 7.5 default. Every writer
  * (ExamSetup, diagnostic finish, survey) writes through saveExamSetup,
  * which mirrors into the profile, so the sources converge instead of
  * each page picking its own.
@@ -100,8 +100,8 @@ export function resolveTargetBand(sources: {
   surveyTargetBand?: number | null;
 }): { targetBand: number; source: 'diagnostic' | 'profile' | 'saved-setup' | 'survey' | 'default' } {
   const order = [
-    ['diagnostic', sources.diagnosticTargetBand],
     ['profile', sources.profileTargetBand],
+    ['diagnostic', sources.diagnosticTargetBand],
     ['saved-setup', sources.savedTargetBand],
     ['survey', sources.surveyTargetBand],
   ] as const;
@@ -146,10 +146,14 @@ export function loadExamSetup(): ExamSetup {
   const unifiedDate = getSavedExamDate();
   const diag = typeof localStorage !== 'undefined' ? loadDiagnosticResult() : null;
   let profileTargetBand: number | null = null;
+  let profileExamMode: ExamMode | null = null;
   try {
     const user = getActiveUser();
     if (user && user.id && user.id !== 'default_candidate') {
       profileTargetBand = validTargetBand(user.progress?.targetBand);
+      if (user.progress?.intendedFormat === 'Academic' || user.progress?.intendedFormat === 'General Training') {
+        profileExamMode = user.progress.intendedFormat;
+      }
     }
   } catch {
     // storage unavailable
@@ -164,15 +168,22 @@ export function loadExamSetup(): ExamSetup {
   });
 
   if (saved) {
-    return { ...saved, targetBand, examDate: unifiedDate ?? saved.examDate };
+    // Profile track wins over a stale saved setup (Practice showed
+    // General Training while Profile/dashboard showed Academic).
+    return {
+      ...saved,
+      targetBand,
+      examMode: profileExamMode ?? saved.examMode,
+      examDate: unifiedDate ?? saved.examDate,
+    };
   }
 
   const targetExamDate = unifiedDate || (isValidExamDateString(diag?.examDate) ? diag.examDate : null);
   return sanitiseSetup({
     targetBand,
     examDate: targetExamDate,
-    examMode: diag?.examType ?? DEFAULT_EXAM_SETUP.examMode,
-    mockSetId: diag?.examType === 'General Training' ? 'gt-test-1' : 'practice-16',
+    examMode: profileExamMode ?? diag?.examType ?? DEFAULT_EXAM_SETUP.examMode,
+    mockSetId: (profileExamMode ?? diag?.examType) === 'General Training' ? 'gt-test-1' : 'practice-16',
     scope: 'full',
   });
 }
@@ -191,6 +202,9 @@ export function saveExamSetup(
         // Progress and Barnaby move with an ExamSetup/diagnostic change.
         user.progress.examDate = clean.examDate || undefined;
         user.progress.targetBand = clean.targetBand;
+        // Track write-through too: explicit ExamSetup/header selection
+        // becomes the profile track every other surface reads.
+        user.progress.intendedFormat = clean.examMode;
         saveUser(user);
       }
     }

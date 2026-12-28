@@ -37,9 +37,9 @@ describe('target band bypasses resolve through studentNumbers', () => {
     }
   });
 
-  it('survey-only and diagnostic goals win; unset stays labelled default', () => {
+  it('survey-only goal wins; profile beats diagnostic; unset stays labelled default', () => {
     assert.equal(resolveTargetBand({ survey: 6.5 }).band, 6.5);
-    assert.equal(resolveTargetBand({ diagnostic: 8.0, profile: 7.0, survey: 6.5 }).band, 8.0);
+    assert.equal(resolveTargetBand({ diagnostic: 8.0, profile: 7.0, survey: 6.5 }).band, 7.0);
     assert.equal(resolveTargetBand({ profile: 0 }).isDefault, true);
     // Printable report + speaking-sim PDF omit the default instead of
     // printing 7.5 as the learner's goal.

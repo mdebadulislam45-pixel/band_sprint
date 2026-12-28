@@ -408,7 +408,7 @@ export const PartnerCallPage: React.FC<{
       {voiceNote && <p className="text-xs text-amber-600" role="alert">{voiceNote}</p>}
 
       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Or chat turn-by-turn (fallback)</p>
-      <div ref={chatScrollRef} className="min-w-0 max-w-full space-y-3 max-h-[60dvh] overflow-y-auto overscroll-contain pr-1 pb-1" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
+      <div ref={chatScrollRef} className="min-w-0 max-w-full space-y-3 max-h-[60dvh] overflow-y-auto overscroll-contain pr-1 pb-4 scroll-pb-4" aria-live="polite" aria-label={`Conversation with ${partner.name}`}>
         {session.turns.map((turn, i) => turn.role === 'partner' ? (
           <div key={i} className="flex min-w-0 max-w-full gap-2.5">
             <span className="shrink-0">
@@ -485,10 +485,10 @@ export const PartnerCallPage: React.FC<{
         {!supported && <span className="text-xs text-slate-500 self-center">Voice capture unsupported here — type below, same corrections.</span>}
       </div>
       {micError && <p className="text-xs text-rose-600" role="alert">{micError}</p>}
-      {/* Sticky only on tall viewports: at short heights (901x500) the
-          stuck composer floated up over the live-call controls above
-          it, clipping Call/Explain. There it stays in flow. */}
-      <div className="z-10 space-y-2 bg-white py-2 dark:bg-[#11201E] [@media(min-height:700px)]:sticky [@media(min-height:700px)]:bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] sm:[@media(min-height:700px)]:bottom-0">
+      {/* Composer stays in flow after the chat scroll area. A sticky
+          composer overlapped Clara's last bubble + Hear button at
+          desktop heights (Gemini 7.3); in-flow can never clip a turn. */}
+      <div className="space-y-2 bg-white py-2 dark:bg-[#11201E]">
       <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
         Or type your answer
         <textarea className={`${input} mt-1 min-h-[80px]`} value={draft} onChange={(e) => setDraft(e.target.value)}

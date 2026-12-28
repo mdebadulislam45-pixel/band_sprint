@@ -1361,7 +1361,12 @@ function AppContent() {
           className={
             isFullScreenSection
               ? `${fullScreenLayout.scrollClassName} px-4 sm:px-6 lg:px-8 py-5 sm:py-6`
-              : 'flex-1 w-full min-w-0 px-3 min-[413px]:px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6'
+              : `flex-1 w-full min-w-0 px-3 min-[413px]:px-4 sm:px-6 lg:pl-8 pt-4 sm:pt-6 ${
+                  // Reserve the Barnaby dock gutter on desktop so cards/
+                  // CTAs never sit under the floating character; exam and
+                  // listening routes hide him and keep full width.
+                  hideFloatingBarnaby ? 'lg:pr-8' : 'lg:pr-32'
+                }`
           }
         >
           {/* Lazy-Loaded Route Content with crisp editorial transition */}

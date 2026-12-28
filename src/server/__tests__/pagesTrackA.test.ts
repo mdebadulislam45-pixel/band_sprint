@@ -19,10 +19,10 @@ const root = process.cwd();
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
 
 describe('Track A pages — target band single source', () => {
-  it('one precedence: diagnostic -> profile -> saved setup -> survey -> 7.5', () => {
+  it('one precedence: profile -> diagnostic -> saved setup -> survey -> 7.5', () => {
     assert.deepEqual(
       resolveTargetBand({ diagnosticTargetBand: 8, profileTargetBand: 7, savedTargetBand: 6.5, surveyTargetBand: 6 }),
-      { targetBand: 8, source: 'diagnostic' }
+      { targetBand: 7, source: 'profile' }
     );
     assert.deepEqual(
       resolveTargetBand({ profileTargetBand: 7, savedTargetBand: 6.5, surveyTargetBand: 6 }),

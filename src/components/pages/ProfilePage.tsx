@@ -63,9 +63,10 @@ import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPa
 import { NotificationSettingsPanel } from '../reminders/NotificationSettingsPanel';
 import { PhoneNumberCard } from '../profile/PhoneNumberCard';
 import { OfflineAudioSettingsPanel } from '../common/OfflineAudioSettingsPanel';
-import { resolveTargetBand } from '../../utils/studentNumbers';
+import { deriveExamTrack, resolveTargetBand } from '../../utils/studentNumbers';
 import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
+import { loadExamSetup, saveExamSetup } from '../../services/examSetupService';
 
 interface ProfilePageProps {
   user?: UserProfile | null;
@@ -140,7 +141,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const safeTargetBandLabel = resolvedTarget.isDefault
     ? 'Not set'
     : `Band ${resolvedTarget.band.toFixed(1)}`;
-  const safeFormat = effectiveUser.progress.intendedFormat || 'Academic';
+  const safeFormat = deriveExamTrack({
+    profileFormat: effectiveUser.progress.intendedFormat,
+    diagnosticFormat: loadDiagnosticResult()?.examType,
+    surveyTrack: loadOnboardingSurvey()?.examTrack,
+    setupMode: loadExamSetup().examMode,
+  });
   const safeCountry = effectiveUser.progress.targetCountry || '';
   const safeExamDate = effectiveUser.progress.examDate || '';
 
@@ -209,6 +215,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
     if (updated) {
       setSavedExamDate(editExamDate ? editExamDate : null);
+      // Canonical sync: Practice/App/header read exam setup + the
+      // selected-track key; a Profile edit must move all of them.
+      saveExamSetup({
+        ...loadExamSetup(),
+        targetBand: editTargetBand > 0 ? editTargetBand : loadExamSetup().targetBand,
+        examMode: editFormat,
+        examDate: editExamDate || null,
+      });
+      try {
+        localStorage.setItem('ielts_exam_mode', editFormat);
+        window.dispatchEvent(new CustomEvent('ielts_exam_mode_changed', { detail: editFormat }));
+      } catch {}
       soundManager.playSuccess();
       setIsEditing(false);
       setNewPassword('');
@@ -290,7 +308,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               {safeName}
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed break-all sm:break-words">
-              {safeEmail} · {safeTargetBand > 0 ? `Target Band ${safeTargetBand.toFixed(1)}` : 'Not assessed — no target set'}
+              {safeEmail} · {resolvedTarget.isDefault ? 'Target band not set' : `Target Band ${resolvedTarget.band.toFixed(1)}`}
             </p>
             <PinnedBadgesStrip user={effectiveUser} mistakeCount={mistakeCount} />
           </div>

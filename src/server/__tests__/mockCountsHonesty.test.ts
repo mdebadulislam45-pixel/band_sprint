@@ -150,15 +150,15 @@ describe('band/target numbers single source', () => {
     assert.equal(resolveTargetBand({ profile: 0 }).isDefault, true);
   });
 
-  it('diagnostic target wins over profile and survey everywhere', () => {
+  it('profile target wins over stale diagnostic and survey everywhere', () => {
     const bands = deriveSkillBands({
       examHistory: [],
       diagnostic,
       profileTargetBand: 8.0,
       surveyTargetBand: 6.5
     });
-    assert.equal(bands.targetBand, 7.5);
-    assert.equal(bands.targetSource, 'diagnostic');
+    assert.equal(bands.targetBand, 8.0);
+    assert.equal(bands.targetSource, 'profile');
     assert.equal(
       resolveTargetBand({ diagnostic: 7.5, profile: 8.0, survey: 6.5 }).band,
       bands.targetBand

@@ -13,7 +13,7 @@ import { audioManager } from '../services/AudioManager';
 import { sanitizeCandidateName } from '../utils/nameSanitizer';
 import { loadDiagnosticResult } from '../services/diagnosticResultStore';
 import { useExamDate } from '../services/examDateStore';
-import { loadOnboardingSurvey, WEAK_SKILL_META } from '../services/onboardingSurveyStore';
+import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
 import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
@@ -36,7 +36,7 @@ import {
   SkillReadinessBar,
   SprintBudgetSelector
 } from './home/DashboardBlueprintCards';
-import type { SprintBudgetMinutes } from '../utils/dashboardBlueprint';
+import { sprintBudgetOptions, type SprintBudgetMinutes } from '../utils/dashboardBlueprint';
 import {
   applySavedPracticeResume,
   collectSavedPracticeSessions,
@@ -70,8 +70,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     collectSavedPracticeSessions(undefined, user?.id)
   );
   const [isVaultQuizOpen, setIsVaultQuizOpen] = useState(false);
-  // One shared 10/25/60 budget: Up Next hero and sprint plan agree.
-  const [sprintBudget, setSprintBudget] = useState<SprintBudgetMinutes>(loadSprintBudget);
+  // One shared budget anchored to the daily goal: Up Next, the sprint
+  // plan and the study-goal ring all show the same minutes by default.
+  const initialDailyGoal = deriveDailyMinutes({
+    profileDailyMinutes: user?.progress?.dailyMinutes,
+    diagnosticDailyMinutes: diagnostic?.dailyMinutes,
+    surveyDailyMinutes: survey?.dailyMinutes
+  });
+  const [sprintBudget, setSprintBudget] = useState<SprintBudgetMinutes>(() =>
+    loadSprintBudget(initialDailyGoal)
+  );
   const handleSprintBudgetChange = (next: SprintBudgetMinutes) => {
     setSprintBudget(next);
     saveSprintBudget(next);
@@ -123,8 +131,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     onNavigate(applySavedPracticeResume(session));
   };
   const intendedFormat = deriveExamTrack({ selected: examMode, profileFormat: user?.progress?.intendedFormat, diagnosticFormat: diagnostic?.examType, surveyTrack: survey?.examTrack });
-  const surveyWeakest = user?.progress?.weakestSkill || survey?.weakestSkill || null;
-  const dailyPaceMins = deriveDailyMinutes({ diagnosticDailyMinutes: diagnostic?.dailyMinutes, profileDailyMinutes: user?.progress?.dailyMinutes, surveyDailyMinutes: survey?.dailyMinutes });
+  const dailyPaceMins = deriveDailyMinutes({ profileDailyMinutes: user?.progress?.dailyMinutes, diagnosticDailyMinutes: diagnostic?.dailyMinutes, surveyDailyMinutes: survey?.dailyMinutes });
+  const budgetOptions = sprintBudgetOptions(dailyPaceMins);
   const daysRemaining = examDateSnapshot.daysRemaining;
 
   const normalizedDiagnostic = useMemo(
@@ -204,10 +212,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       examHistory: user?.progress?.examHistory || []
     });
     const predictorWeakest = scorePredictor.weakestSkill;
-    const fallbackWeakest = (diagnostic?.weakest || surveyWeakest || null) as SmartSkill | null;
+    // Measured weakest only. A survey/diagnostic focus preference is
+    // not a measurement; without a baseline the plan must say
+    // Not assessed / diagnostic, never "weakest measured skill".
     return {
       hasBaseline: derivedBands.hasBaseline,
-      weakestSkill: (predictorWeakest?.skill as SmartSkill | undefined) || fallbackWeakest,
+      weakestSkill: derivedBands.hasBaseline
+        ? ((predictorWeakest?.skill as SmartSkill | undefined) || null)
+        : null,
       weakestBand: predictorWeakest && predictorWeakest.estimatedBand > 0
         ? predictorWeakest.estimatedBand
         : null,
@@ -236,7 +248,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
     derivedBands.hasBaseline,
     scorePredictor,
     diagnostic,
-    surveyWeakest,
     smartBrief.dueReviewCount,
     dailyPaceMins,
     examDateSnapshot,
@@ -247,13 +258,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   ]);
 
   const weakestLabel = useMemo(() => {
-    if (scorePredictor.weakestSkill) {
-      return scorePredictor.weakestSkill.label;
-    }
-    const key = diagnostic?.weakest || surveyWeakest;
-    if (!key) return null;
-    return WEAK_SKILL_META[key]?.label || null;
-  }, [scorePredictor, diagnostic, surveyWeakest]);
+    if (!derivedBands.hasBaseline) return null;
+    return scorePredictor.weakestSkill?.label || null;
+  }, [derivedBands.hasBaseline, scorePredictor]);
 
 
   // ONE canonical first move (smartSprintBrief.nextAction): the hero,
@@ -428,6 +435,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
           }}
           onOpenBandModal={onOpenBandModal}
           budget={sprintBudget}
+          budgetOptions={budgetOptions}
           onBudgetChange={handleSprintBudgetChange}
         />
       </FadeInSection>
@@ -540,7 +548,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   )}
                 </div>
                 <h2 className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                  Daily IELTS Sprint, 5 Bangla Targets &amp; Mastery Exam
+                  Daily IELTS Sprint — 4 daily ring tasks fed by 5 Bangla quota pools
                 </h2>
                 <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
                   {smartBrief.coachHeadline}
@@ -586,6 +594,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             nextAction={canonicalAction}
             hasBaseline={derivedBands.hasBaseline}
             budget={sprintBudget}
+            budgetOptions={budgetOptions}
             onBudgetChange={handleSprintBudgetChange}
             onNavigate={onNavigate}
           />

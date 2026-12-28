@@ -85,11 +85,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   const [examMode, setExamMode] = useState<'Academic' | 'General Training'>(() => {
     if (propExamMode) return propExamMode;
+    // Signed-in profile track is canonical; a stale stored selection
+    // must not outrank it (explicit changes write through to profile).
+    if (user?.progress?.intendedFormat) return user.progress.intendedFormat;
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('ielts_exam_mode');
       if (stored === 'Academic' || stored === 'General Training') return stored;
     }
-    return user?.progress?.intendedFormat || 'Academic';
+    return 'Academic';
   });
 
   useEffect(() => {

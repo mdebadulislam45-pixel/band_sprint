@@ -21,8 +21,8 @@ const root = process.cwd();
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
 
 describe('Phase E — numbers single source of truth', () => {
-  it('deriveDailyMinutes prefers diagnostic, then profile, then survey, else 30', () => {
-    assert.equal(deriveDailyMinutes({ diagnosticDailyMinutes: 60, profileDailyMinutes: 45 }), 60);
+  it('deriveDailyMinutes prefers profile, then diagnostic, then survey, else 30', () => {
+    assert.equal(deriveDailyMinutes({ diagnosticDailyMinutes: 60, profileDailyMinutes: 45 }), 45);
     assert.equal(deriveDailyMinutes({ profileDailyMinutes: 45, surveyDailyMinutes: 90 }), 45);
     assert.equal(deriveDailyMinutes({ surveyDailyMinutes: 90 }), 90);
     assert.equal(deriveDailyMinutes({}), 30);

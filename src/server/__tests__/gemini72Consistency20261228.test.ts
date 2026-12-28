@@ -10,10 +10,10 @@ import { clampSpeakingRate } from '../../config/voiceConfig';
 const read = (p: string) => readFileSync(p, 'utf8');
 
 describe('Gemini 7.2 consistency', () => {
-  it('track: GT profile/survey beats stale Academic default; selection wins', () => {
+  it('track: profile beats stale selection/setup (Gemini 7.3)', () => {
     assert.equal(deriveExamTrack({ profileFormat: 'General Training' }), 'General Training');
     assert.equal(deriveExamTrack({ surveyTrack: 'General Training', setupMode: 'Academic' }), 'General Training');
-    assert.equal(deriveExamTrack({ selected: 'Academic', profileFormat: 'General Training' }), 'Academic');
+    assert.equal(deriveExamTrack({ selected: 'Academic', profileFormat: 'General Training' }), 'General Training');
     assert.equal(deriveExamTrack({}), 'Academic');
     const app = read('src/App.tsx');
     assert.doesNotMatch(app, /useState<'Academic' \| 'General Training'>\('Academic'\)/);

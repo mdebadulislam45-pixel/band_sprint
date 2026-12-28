@@ -570,7 +570,7 @@ export const MockTestPage: React.FC<MockTestPageProps> = ({
       <TestPaperLibrary
         history={history}
         selectedSetId={selectedSetId}
-        defaultTrack="Academic"
+        defaultTrack={user.progress.intendedFormat || loadExamSetup().examMode}
         resume={(() => {
           try {
             const raw = localStorage.getItem(

@@ -69,10 +69,14 @@ export function libraryPracticePath(skill: LibrarySkill, setId: string): string 
 }
 
 export function difficultyLabel(level?: string): string {
-  const l = (level || '').toUpperCase();
+  const l = (level || '').toUpperCase().replace(/\s+/g, '');
+  // Preserve the paper's full CEFR range: B2-C1 cards must not read
+  // plain C1 while the selector above reads B2-C1 (Gemini 7.3).
+  if (l.includes('B2') && l.includes('C1')) return 'Hard · B2–C1';
+  if (l.includes('B1') && l.includes('B2')) return 'Foundation · B1–B2';
   if (l.includes('C1')) return 'Hard · C1';
   if (l.includes('B2')) return 'Medium · B2';
-  if (l.includes('B1')) return 'Foundation · B1–B2';
+  if (l.includes('B1')) return 'Foundation · B1';
   return level ? `Level ${level}` : 'Full test level';
 }
 

@@ -25,7 +25,11 @@ import {
   setPreferredVoiceGender,
   resolveSpeakerForAccentAndGender,
   StudioVoicePersona,
+  getPreferredSpeakingRate,
+  setPreferredSpeakingRate,
 } from '../../config/voiceConfig';
+import { audioService } from '../../services/audioService';
+import { LISTENING_PRACTICE_SPEEDS, formatSpeedLabel } from '../../utils/listeningCaptions';
 import { useLexicalVoice } from '../vocab/useLexicalVoice';
 import { soundManager } from '../../utils/audioEffects';
 import {
@@ -54,6 +58,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
   const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>(() =>
     getPreferredStudioSpeakerId()
   );
+  const [voicePace, setVoicePace] = useState<number>(() => getPreferredSpeakingRate());
   const voice = useLexicalVoice();
   const playingSpeakerId = voice.voiceTurn?.phase === 'playing' ? voice.activeId : null;
   const loadingSpeakerId = voice.voiceTurn?.phase === 'loading' ? voice.activeId : null;
@@ -79,6 +84,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       setVoiceGender(getPreferredVoiceGender());
       setSelectedAccent(getPreferredAccent());
       setSelectedSpeakerId(getPreferredStudioSpeakerId());
+      setVoicePace(getPreferredSpeakingRate());
     };
     window.addEventListener('ielts_accent_changed', onVoicePrefSync);
     window.addEventListener('ielts_voice_gender_changed', onVoicePrefSync);
@@ -120,6 +126,14 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
     if (nextGender === 'female' && voiceFilter === 'elder') setVoiceFilter('accent');
     soundManager.playBeep(nextGender === 'male' ? 520 : 620, 0.035);
     onShowToast(`Previewing ${nextGender === 'female' ? 'Female' : 'Male'} voices — tap Save to keep this choice.`);
+  };
+
+  const handleSelectVoicePace = (rate: number) => {
+    const saved = setPreferredSpeakingRate(rate);
+    audioService.setPlaybackRate(saved, true);
+    setVoicePace(saved);
+    soundManager.playBeep(560, 0.035);
+    onShowToast(`Voice pace set to ${formatSpeedLabel(saved)} for practice audio. Strict CD exam stays at 1.0×.`);
   };
 
   const handleSelectVoice = (voice: StudioVoicePersona) => {
@@ -294,6 +308,47 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
                 }`}
               >
                 {g === 'male' ? 'Male Voice' : 'Female Voice'}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Voice pace — same 0.75× / 1.0× / 1.25× Listening Practice uses.
+          Persisted preference; strict CD exam always plays at 1.0×. */}
+      <div
+        data-testid="profile-voice-pace-selector"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25"
+      >
+        <div className="space-y-0.5 min-w-0">
+          <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
+            Voice pace (practice audio)
+          </div>
+          <p className="text-xs text-[#0E1F1E] dark:text-slate-200 font-medium">
+            Applies to Listening Practice, partners and drills. Strict CD exam stays at 1.0×.
+          </p>
+        </div>
+        <div
+          role="group"
+          aria-label="Voice pace"
+          className="inline-flex items-center p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shrink-0 self-start sm:self-center"
+        >
+          {LISTENING_PRACTICE_SPEEDS.map((rate) => {
+            const isActive = Math.abs(voicePace - rate) < 0.001;
+            return (
+              <button
+                key={rate}
+                type="button"
+                data-testid={`profile-voice-pace-${rate}`}
+                aria-pressed={isActive}
+                onClick={() => handleSelectVoicePace(rate)}
+                className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer tabular-nums ${
+                  isActive
+                    ? 'bg-[#0F4C45] text-white'
+                    : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
+                }`}
+              >
+                {formatSpeedLabel(rate)}
               </button>
             );
           })}

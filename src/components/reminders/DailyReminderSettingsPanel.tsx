@@ -424,7 +424,7 @@ export const DailyReminderSettingsPanel: React.FC<DailyReminderSettingsPanelProp
           <label className="pt-1.5 flex items-center justify-between gap-3 cursor-pointer select-none">
             <span className="text-xs text-[#566664] dark:text-slate-300 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
-              <span>Skip alert if today’s 4 Daily Sprint tasks are already 100% done</span>
+              <span>Skip alert if today’s 4 daily ring tasks (fed by 5 quota pools) are already 100% done</span>
             </span>
             <input
               type="checkbox"

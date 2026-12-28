@@ -1,7 +1,7 @@
 /**
  * Dashboard blueprint extras — pure derivations, no invented numbers.
  *
- * 4-skill readiness bars, 10/25/60 sprint-budget filtering, Mistake
+ * 4-skill readiness bars, daily-goal sprint-budget filtering, Mistake
  * Vault due-by-trap grouping, weekly momentum (this week vs last),
  * offline pack snapshot (vault due + spelling wrong + today's vocab),
  * printable weekly-report rows, CD highlighter colours and the
@@ -100,14 +100,28 @@ export function deriveSkillReadinessBars(params: {
 }
 
 /* ------------------------------------------------------------------ */
-/* 10 / 25 / 60 sprint-budget selector                                 */
+/* Sprint-budget selector: quick / daily goal / long                  */
 /* ------------------------------------------------------------------ */
 
-export const SPRINT_BUDGETS = [10, 25, 60] as const;
-export type SprintBudgetMinutes = (typeof SPRINT_BUDGETS)[number];
+export const SPRINT_BUDGETS = [10, 30, 60] as const;
+/** Any sane minute budget; the middle option is the learner's daily goal. */
+export type SprintBudgetMinutes = number;
 
 export function isSprintBudget(value: unknown): value is SprintBudgetMinutes {
-  return value === 10 || value === 25 || value === 60;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 5 && value <= 180;
+}
+
+/**
+ * Budget options anchored to the daily goal, so Up Next/Daily Sprint
+ * default to the same minutes the study-goal ring shows (Gemini 7.3:
+ * goal 30 vs pills 25). Quick 10 and long 60 flank the goal.
+ */
+export function sprintBudgetOptions(dailyGoalMinutes?: number | null): SprintBudgetMinutes[] {
+  const goal =
+    typeof dailyGoalMinutes === 'number' && Number.isFinite(dailyGoalMinutes) && dailyGoalMinutes > 0
+      ? Math.round(dailyGoalMinutes)
+      : 30;
+  return Array.from(new Set([10, goal, 60])).sort((a, b) => a - b);
 }
 
 export interface SprintPlanItem {
@@ -178,7 +192,9 @@ export function buildSprintPlan(params: {
       divisible: true
     });
   }
-  if (params.weakestSkill) {
+  // Measured weakest only: without a baseline there is no measured
+  // weakest skill, whatever a survey focus preference says.
+  if (params.hasBaseline && params.weakestSkill) {
     const label = params.weakestLabel || SKILL_DISPLAY_LABEL[params.weakestSkill];
     candidates.push({
       id: 'weakest-drill',

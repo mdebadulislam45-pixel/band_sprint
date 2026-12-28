@@ -64,7 +64,7 @@ describe('dashboard blueprint — readiness bars + trend colours', () => {
   });
 });
 
-describe('dashboard blueprint — 10/25/60 sprint selector filters', () => {
+describe('dashboard blueprint — sprint selector filters', () => {
   const base = {
     dueVaultCount: 4,
     dueDailyReviewCount: 6,
@@ -230,7 +230,8 @@ describe('dashboard blueprint — up next hero + Barnaby stale chip', () => {
 
 it('reaudit 6.8: Continue resume attempt wins before diagnostic', () => {
   const src = fs.readFileSync(path.join(process.cwd(),'src/components/HomeDashboard.tsx'),'utf8');
-  const resumeAt = src.indexOf('Continue ${profileActiveSession.title}');
-  const diagnosticAt = src.indexOf('if (!diagnostic)', resumeAt);
-  assert.ok(resumeAt > 0 && diagnosticAt > resumeAt);
+  // Canonical next action (smartSprintBrief) puts resume first; Home
+  // renders that same derivation as the hero primary action.
+  assert.match(src, /canonicalAction\.kind === 'resume'/);
+  assert.match(src, /resume beats diagnostic\/sprint/);
 });

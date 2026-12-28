@@ -299,6 +299,7 @@ const BarnabyLayeredPose: React.FC<{
           src={src}
           alt=""
           aria-hidden="true"
+          data-barnaby-decorative-layer="true"
           referrerPolicy="no-referrer"
           decoding="sync"
           draggable={false}
@@ -321,6 +322,7 @@ const BarnabyLayeredPose: React.FC<{
           src={src}
           alt=""
           aria-hidden="true"
+          data-barnaby-decorative-layer="true"
           referrerPolicy="no-referrer"
           decoding="sync"
           draggable={false}
@@ -338,6 +340,7 @@ const BarnabyLayeredPose: React.FC<{
           src={src}
           alt=""
           aria-hidden="true"
+          data-barnaby-decorative-layer="true"
           referrerPolicy="no-referrer"
           decoding="sync"
           draggable={false}
@@ -355,6 +358,7 @@ const BarnabyLayeredPose: React.FC<{
           src={src}
           alt=""
           aria-hidden="true"
+          data-barnaby-decorative-layer="true"
           referrerPolicy="no-referrer"
           decoding="sync"
           draggable={false}
@@ -372,6 +376,7 @@ const BarnabyLayeredPose: React.FC<{
         src={src}
         alt=""
         aria-hidden="true"
+        data-barnaby-decorative-layer="true"
         referrerPolicy="no-referrer"
         decoding="sync"
         draggable={false}
@@ -1265,6 +1270,7 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
               src={poseSrc(activePose)}
               alt=""
               aria-hidden="true"
+              data-barnaby-decorative-layer="true"
               referrerPolicy="no-referrer"
               draggable={false}
               onError={handlePoseImageError}

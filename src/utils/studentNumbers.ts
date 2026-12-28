@@ -164,7 +164,7 @@ export interface DerivedSkillBands {
     perSkillBest: Record<DiagnosticSkill, number | null>;
     evaluatedSkillCount: number;
   };
-  /** Resolved once: diagnostic -> profile -> survey -> 7.5 default. */
+  /** Resolved once: profile -> diagnostic -> survey -> 7.5 default. */
   targetBand: number;
   /** True when targetBand is the 7.5 default, not the learner's choice. */
   targetIsDefault: boolean;
@@ -181,15 +181,16 @@ export function deriveSkillBands(params: {
 }): DerivedSkillBands {
   const examHistory = params.examHistory ?? [];
   const diagnostic = params.diagnostic ?? null;
-  // First POSITIVE target wins (explicit override, then diagnostic ->
-  // profile -> survey — the same order Home/Progress/Profile/drawer use
-  // via resolveTargetBand). A stored 0 means "no target set": passing it
+  // First POSITIVE target wins (explicit override, then the signed-in
+  // profile -> diagnostic -> survey). Profile is canonical: a stale
+  // diagnostic/setup goal must not outrank the account goal shown in
+  // the header/dashboard. A stored 0 means "no target set": passing it
   // through used to clamp the predictor target to Band 4.0 while Home
   // (which skipped 0 with ||) showed the survey/default goal.
   const targetCandidates: Array<[number | null | undefined, DerivedSkillBands['targetSource']]> = [
     [params.targetBand, 'profile'],
-    [diagnostic?.targetBand, 'diagnostic'],
     [params.profileTargetBand, 'profile'],
+    [diagnostic?.targetBand, 'diagnostic'],
     [params.surveyTargetBand, 'survey']
   ];
   const resolved = targetCandidates.find(
@@ -315,7 +316,7 @@ export function deriveReadiness(params: {
 
 /**
  * The one daily-minutes target every page shows: the learner's stored choice
- * (diagnostic first, then profile), never a per-page phase constant.
+ * (signed-in profile first, then diagnostic/survey), never a per-page phase constant.
  */
 export function deriveDailyMinutes(params: {
   diagnosticDailyMinutes?: number | null;
@@ -323,8 +324,8 @@ export function deriveDailyMinutes(params: {
   surveyDailyMinutes?: number | null;
 }): number {
   for (const v of [
-    params.diagnosticDailyMinutes,
     params.profileDailyMinutes,
+    params.diagnosticDailyMinutes,
     params.surveyDailyMinutes
   ]) {
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) return Math.round(v);
@@ -391,7 +392,7 @@ export const DUE_LABELS = {
 export function resolveTargetBand(params: {
   diagnostic?: number | null; profile?: number | null; survey?: number | null;
 }): { band: number; isDefault: boolean; sourceLabel: string } {
-  for (const [v, label] of [[params.diagnostic, 'from your diagnostic'], [params.profile, 'from your profile'], [params.survey, 'from your signup survey']] as const) {
+  for (const [v, label] of [[params.profile, 'from your profile'], [params.diagnostic, 'from your diagnostic'], [params.survey, 'from your signup survey']] as const) {
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) return { band: v, isDefault: false, sourceLabel: label };
   }
   return { band: DEFAULT_TARGET_BAND, isDefault: true, sourceLabel: 'default — set yours in Profile' };
@@ -400,10 +401,11 @@ export function resolveTargetBand(params: {
 export type ExamTrack = 'Academic' | 'General Training';
 
 /**
- * THE track precedence: explicit selection (drawer/header) -> profile ->
+ * THE track precedence: signed-in profile -> explicit selection ->
  * diagnostic -> survey/planner -> saved exam setup -> Academic default.
- * Before this, App hardcoded 'Academic' and Home let that stale default
- * outrank a GT profile, so GT students saw Academic content/dashboard.
+ * Explicit selection writes through to the profile (saveExamSetup), so
+ * a stale localStorage/setup track can never outrank the account track
+ * shown on Profile/dashboard (Gemini 7.3: GT Practice vs Academic home).
  */
 export function deriveExamTrack(params: {
   selected?: string | null;
@@ -412,7 +414,7 @@ export function deriveExamTrack(params: {
   surveyTrack?: string | null;
   setupMode?: string | null;
 }): ExamTrack {
-  for (const v of [params.selected, params.profileFormat, params.diagnosticFormat, params.surveyTrack, params.setupMode]) {
+  for (const v of [params.profileFormat, params.selected, params.diagnosticFormat, params.surveyTrack, params.setupMode]) {
     if (v === 'Academic' || v === 'General Training') return v;
   }
   return 'Academic';

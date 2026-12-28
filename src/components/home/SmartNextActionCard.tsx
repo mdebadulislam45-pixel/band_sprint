@@ -42,8 +42,9 @@ interface SmartNextActionCardProps {
   nextAction?: CanonicalNextAction;
   onNavigate: (path: string) => void;
   onOpenBandModal: () => void;
-  /** Shared 10/25/60 budget — same state as the sprint plan below. */
+  /** Shared daily-goal budget — same state as the sprint plan below. */
   budget?: SprintBudgetMinutes;
+  budgetOptions?: SprintBudgetMinutes[];
   onBudgetChange?: (budget: SprintBudgetMinutes) => void;
 }
 
@@ -61,6 +62,7 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
   onNavigate,
   onOpenBandModal,
   budget,
+  budgetOptions,
   onBudgetChange
 }) => {
   // Freshness tick: a dashboard left open must never show a stale
@@ -178,7 +180,7 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
             role="group"
             aria-label="Up next time budget in minutes"
           >
-            {SPRINT_BUDGETS.map((minutes) => (
+            {(budgetOptions && budgetOptions.length ? budgetOptions : SPRINT_BUDGETS).map((minutes) => (
               <button
                 key={minutes}
                 type="button"
