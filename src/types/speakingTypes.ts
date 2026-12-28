@@ -69,6 +69,7 @@ export interface SpeakingAnswerRecord {
   improvements?: string[];
   sampleBandScore?: number;
   notes?: string;
+  audioBytes?: number;
   instantFeedback?: InstantSpeakingFeedback;
 }
 
@@ -123,6 +124,7 @@ export type SpeakingAssessmentStatus =
   | 'evaluated'
   | 'partial_transcript_only'
   | 'insufficient_evidence'
+  | 'unassessed'
   | 'unavailable';
 
 export interface InstantSpeakingFeedback {

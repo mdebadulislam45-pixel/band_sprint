@@ -10,7 +10,8 @@ import {
   resolveSpeakerForAccentAndGender,
   OfficialIELTSAccent,
   BritishRegionalAccent,
-  resolveRegionalExaminerSpeaker
+  resolveRegionalExaminerSpeaker,
+  isBarnabyCompanionVoice
 } from '../config/voiceConfig';
 import { SpeechDeliveryProfileId, inferSpeechDeliveryProfile } from '../config/speechDirection';
 import {
@@ -161,24 +162,27 @@ export function speakBritish(text: string, options: SpeakOptions = {}): void {
 
   const preferredAccent = getPreferredAccent();
   const preferredStudioSpeaker = getPreferredStudioSpeakerId();
+  const preferredGender = options.gender || getPreferredVoiceGender();
 
   let targetSpeakerId = options.speakerId;
   if (!targetSpeakerId) {
     if (options.accent && ['British', 'Australian', 'American', 'Canadian', 'New Zealand', 'Irish'].includes(options.accent)) {
       targetSpeakerId = resolveSpeakerForAccentAndGender(
         options.accent as OfficialIELTSAccent,
-        options.gender || getPreferredVoiceGender()
+        preferredGender
       );
-    } else if (options.gender) {
-      targetSpeakerId = resolveSpeakerForAccentAndGender(preferredAccent, options.gender);
     } else {
-      targetSpeakerId = preferredStudioSpeaker;
+      targetSpeakerId = resolveSpeakerForAccentAndGender(preferredAccent, preferredGender);
+    }
+  } else {
+    const sp = IELTS_SPEAKERS[targetSpeakerId];
+    if (sp && sp.gender !== preferredGender && !options.gender && !isBarnabyCompanionVoice(targetSpeakerId)) {
+      targetSpeakerId = resolveSpeakerForAccentAndGender(preferredAccent, preferredGender);
     }
   }
 
   const speakerDef = targetSpeakerId ? IELTS_SPEAKERS[targetSpeakerId] : undefined;
-  const resolvedGender: 'male' | 'female' =
-    options.gender || speakerDef?.gender || getPreferredVoiceGender();
+  const resolvedGender: 'male' | 'female' = preferredGender;
 
   if (options.regionalAccent) {
     const regional = resolveRegionalExaminerSpeaker(resolvedGender, options.regionalAccent);

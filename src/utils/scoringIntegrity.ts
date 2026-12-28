@@ -17,6 +17,7 @@ export type AssessmentStatus =
   | 'evaluated'
   | 'partial_transcript_only'
   | 'insufficient_evidence'
+  | 'unassessed'
   | 'unavailable';
 
 export interface TextQualitySignals {

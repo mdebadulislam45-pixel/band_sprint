@@ -8073,10 +8073,45 @@ async function startServer() {
 
   try {
     if (!isProduction) {
-      // Cache pre-bundled dependencies (versioned with ?v=hash by Vite) and keep source modules fresh
+      // Keep dev source modules and pre-bundled dependencies fresh so stale ?v= hashes never split React across instances
+      let cachedViteBrowserHash = '';
+      let cachedViteMetaMtime = 0;
+      const getCurrentViteBrowserHash = () => {
+        try {
+          const metaPath = path.resolve(process.cwd(), 'node_modules/.vite/deps/_metadata.json');
+          const stat = fs.statSync(metaPath);
+          if (stat.mtimeMs !== cachedViteMetaMtime) {
+            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+            cachedViteBrowserHash = typeof meta?.browserHash === 'string' ? meta.browserHash : '';
+            cachedViteMetaMtime = stat.mtimeMs;
+          }
+        } catch {
+          cachedViteBrowserHash = '';
+          cachedViteMetaMtime = 0;
+        }
+        return cachedViteBrowserHash;
+      };
+
       app.use((req, res, next) => {
         if (req.originalUrl.includes('node_modules/.vite/')) {
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          const vMatch = req.originalUrl.match(/[?&]v=([a-zA-Z0-9_-]+)/);
+          const currentHash = getCurrentViteBrowserHash();
+          const isStaleHash = !vMatch || !currentHash || vMatch[1] !== currentHash;
+          const devDepCacheControl = isStaleHash
+            ? 'no-store, no-cache, must-revalidate, max-age=0'
+            : 'no-cache, must-revalidate';
+          res.setHeader('Cache-Control', devDepCacheControl);
+          if (isStaleHash) {
+            res.setHeader('Pragma', 'no-cache');
+          }
+          // Prevent Vite middleware from overwriting dev dep Cache-Control back to max-age=31536000,immutable
+          const originalSetHeader = res.setHeader.bind(res);
+          res.setHeader = ((name: string, value: any) => {
+            if (typeof name === 'string' && name.toLowerCase() === 'cache-control') {
+              return originalSetHeader(name, devDepCacheControl);
+            }
+            return originalSetHeader(name, value);
+          }) as typeof res.setHeader;
         } else if (
           req.originalUrl === '/' ||
           req.originalUrl === '/index.html' ||
