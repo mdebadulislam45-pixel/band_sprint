@@ -11,6 +11,7 @@ import {
 import { audioManager } from '../../services/AudioManager';
 import { CardHeader, EmptyState, SectionCard, SkeletonBlock } from '../common/DesignPrimitives';
 import { UiSoundToggle } from '../common/UiSoundToggle';
+import { GlowSpotlight, Magnetic } from '../common/PremiumEffects';
 import {
   SPRINT_BUDGETS,
   type SprintBudgetMinutes
@@ -166,6 +167,7 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
   };
 
   return (
+    <GlowSpotlight className="bs-hover-lift rounded-2xl">
     <SectionCard testId="smart-next-action-card" labelledBy="smart-next-action-title" className="space-y-4">
       <div data-testid="up-next-hero" className="contents">
       <CardHeader
@@ -213,15 +215,17 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          data-testid="smart-next-action-btn"
-          onClick={() => go(action.route)}
-          className="btn-primary cursor-pointer min-h-[46px]"
-        >
-          <span>{action.label}</span>
-          <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-        </button>
+        <Magnetic>
+          <button
+            type="button"
+            data-testid="smart-next-action-btn"
+            onClick={() => go(action.route)}
+            className="btn-primary bs-liquid-btn cursor-pointer min-h-[46px]"
+          >
+            <span>{action.label}</span>
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </button>
+        </Magnetic>
         {!input.hasBaseline && (
           <p className="text-xs text-[#566664] dark:text-slate-400">
             Bands stay “Not assessed” until you measure them — no guessed numbers.
@@ -340,6 +344,7 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
         />
       )}
     </SectionCard>
+    </GlowSpotlight>
   );
 };
 

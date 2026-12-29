@@ -88,7 +88,7 @@ const FiveBarWaveform: React.FC<AudioPlaybackWaveformProps> = ({
             aria-hidden="true"
             className={`w-[3px] rounded-full origin-center transition-transform duration-100 ease-out motion-reduce:transition-none ${
               isPlaying && hasSignal
-                ? 'bg-[#0F4C45] dark:bg-[#7CD4C4]'
+                ? 'bs-waveform-bar bs-waveform-bar--playing'
                 : 'bg-slate-400 dark:bg-slate-500'
             }`}
             style={{ height: Math.max(8, height - 10), transform: `scaleY(${scale})` }}
@@ -114,7 +114,7 @@ const CanvasWaveform: React.FC<AudioPlaybackWaveformProps> = ({
   height = 32,
   barCount = 20,
   variant = 'bars',
-  color = '#2563EB',
+  color = '#1F8A70',
   label,
   showLabel = false,
   className = '',
@@ -209,7 +209,7 @@ const CanvasWaveform: React.FC<AudioPlaybackWaveformProps> = ({
           else ctx.lineTo(x, y);
         }
 
-        ctx.strokeStyle = isPlaying ? '#06B6D4' : isLoading ? '#F59E0B' : '#94A3B8';
+        ctx.strokeStyle = isPlaying ? '#1F8A70' : isLoading ? '#F4A62A' : '#94A3B8';
         ctx.lineWidth = 2.5;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -224,14 +224,16 @@ const CanvasWaveform: React.FC<AudioPlaybackWaveformProps> = ({
           const barH = Math.max(2, barHeightsRef.current[i]);
           const y = (h - barH) / 2;
 
-          // Gradient color: Cyan to Electric Blue to Amber highlights
+          // Brand gradient: mint peak → emerald → pine base, with a
+          // soft glow while playing (premium layer; shadow is
+          // skipped under reduced motion, where the frame is static).
           const grad = ctx.createLinearGradient(0, y, 0, y + barH);
           if (isPlaying) {
-            grad.addColorStop(0, '#38BDF8'); // Sky blue peak
-            grad.addColorStop(0.5, '#2563EB'); // Royal blue mid
-            grad.addColorStop(1, '#06B6D4'); // Cyan base
+            grad.addColorStop(0, '#6EE7B7'); // Mint peak
+            grad.addColorStop(0.5, '#1F8A70'); // Emerald mid
+            grad.addColorStop(1, '#0F4C45'); // Pine base
           } else if (isLoading) {
-            grad.addColorStop(0, '#FBBF24'); // Amber peak
+            grad.addColorStop(0, '#FDE68A'); // Pale amber peak
             grad.addColorStop(1, '#D97706'); // Warm gold
           } else {
             grad.addColorStop(0, '#CBD5E1'); // Slate idle
@@ -239,6 +241,8 @@ const CanvasWaveform: React.FC<AudioPlaybackWaveformProps> = ({
           }
 
           ctx.fillStyle = grad;
+          ctx.shadowColor = isPlaying && !reduceMotion ? 'rgba(31, 138, 112, 0.55)' : 'transparent';
+          ctx.shadowBlur = isPlaying && !reduceMotion ? 6 : 0;
           // Rounded rect
           const radius = Math.min(barWidth / 2, 2);
           ctx.beginPath();
@@ -286,7 +290,7 @@ const CanvasWaveform: React.FC<AudioPlaybackWaveformProps> = ({
 
         {/* Glowing aura overlay when playing */}
         {isPlaying && (
-          <div className="absolute inset-0 pointer-events-none bg-blue-500/10 dark:bg-cyan-500/10 blur-sm rounded-lg" />
+          <div className="absolute inset-0 pointer-events-none bg-emerald-500/10 dark:bg-emerald-400/10 blur-sm rounded-lg" />
         )}
       </div>
 
@@ -315,7 +319,7 @@ const CanvasWaveform: React.FC<AudioPlaybackWaveformProps> = ({
             </span>
           ) : isPlaying ? (
             <span className="text-blue-600 dark:text-cyan-400 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span>{label || 'Live Audio Processing'}</span>
             </span>
           ) : (

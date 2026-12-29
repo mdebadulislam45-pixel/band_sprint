@@ -16,6 +16,7 @@ import { useExamDate } from '../services/examDateStore';
 import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
 import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
+import { AuroraBackdrop, Magnetic, ParallaxLayer } from './common/PremiumEffects';
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
 import { normalizeCompletedDiagnosticScores } from '../utils/scorePredictor';
@@ -302,9 +303,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       <section
         data-testid="daily-command-center-hero"
         data-barnaby-avoid="true"
-        className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-4 sm:p-7"
+        className="relative overflow-hidden rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-4 sm:p-7"
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        {/* Premium layer: aurora gradient glow drifting on a subtle
+            parallax; decorative only, stilled by reduced motion and
+            never mounted in exam rooms. */}
+        <ParallaxLayer depth={10} className="absolute inset-0 pointer-events-none" >
+          <AuroraBackdrop />
+        </ParallaxLayer>
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           {/* Left: Greeting + Next Best Action */}
           <div className="space-y-3 max-w-2xl min-w-0">
             <p className="text-xs font-medium text-[#EEF3F1]/80">
@@ -318,6 +325,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             </p>
 
             <div className="pt-1 flex flex-wrap items-center gap-3">
+              <Magnetic>
               <button
                 type="button"
                 onClick={() => {
@@ -337,6 +345,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 )}
                 <span className="min-w-0 break-words">{primaryHeroAction.label}</span>
               </button>
+              </Magnetic>
 
             </div>
           </div>

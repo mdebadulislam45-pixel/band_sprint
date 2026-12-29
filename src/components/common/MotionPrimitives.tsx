@@ -38,15 +38,24 @@ export const FadeInSection: React.FC<FadeInSectionProps> = ({
 }) => {
   const reduceMotion = useReducedMotion();
   const offsetY = reduceMotion ? 0 : y;
+  // Premium reveal: rise + de-blur + settle scale. Reduced motion
+  // starts at the final state — no blur, no movement, fully visible.
+  const revealInitial = {
+    opacity: reduceMotion ? 1 : 0.85,
+    y: offsetY,
+    scale: reduceMotion ? 1 : 0.992,
+    filter: reduceMotion ? 'blur(0px)' : 'blur(4px)'
+  };
+  const revealFinal = { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' };
   // Opacity floor (audit 6.4): sections must never start invisible —
   // dashboard cards photographed/scrolled mid-fade read washed pale,
   // and a whileInView section below the fold sat at opacity 0.
   if (immediate) {
     return (
       <motion.div
-        initial={{ opacity: reduceMotion ? 1 : 0.85, y: offsetY }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.36, delay, ease: EASE_EDITORIAL }}
+        initial={revealInitial}
+        animate={revealFinal}
+        transition={{ duration: 0.44, delay, ease: EASE_EDITORIAL }}
         className={className}
       >
         {children}
@@ -56,10 +65,10 @@ export const FadeInSection: React.FC<FadeInSectionProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: reduceMotion ? 1 : 0.85, y: offsetY }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={revealInitial}
+      whileInView={revealFinal}
       viewport={{ once: true, amount: 0.14 }}
-      transition={{ duration: 0.42, delay, ease: EASE_EDITORIAL }}
+      transition={{ duration: 0.5, delay, ease: EASE_EDITORIAL }}
       className={className}
     >
       {children}
@@ -121,21 +130,28 @@ export const StaggerGroup: React.FC<StaggerGroupProps> = ({
 export const StaggerItem: React.FC<{
   children: React.ReactNode;
   className?: string;
-}> = ({ children, className = '' }) => (
-  <motion.div
-    variants={{
-      hidden: { opacity: 0.85, y: 12 },
-      visible: {
-        opacity: 1,
-        y: 0,
-        transition: { duration: 0.34, ease: EASE_EDITORIAL }
-      }
-    }}
-    className={className}
-  >
-    {children}
-  </motion.div>
-);
+}> = ({ children, className = '' }) => {
+  const reduceMotion = useReducedMotion();
+  return (
+    <motion.div
+      variants={{
+        hidden: reduceMotion
+          ? { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }
+          : { opacity: 0.85, y: 12, scale: 0.992, filter: 'blur(4px)' },
+        visible: {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          filter: 'blur(0px)',
+          transition: { duration: 0.42, ease: EASE_EDITORIAL }
+        }
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+};
 
 interface AnimatedNumberProps {
   value: number;

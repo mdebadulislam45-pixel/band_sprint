@@ -32,6 +32,7 @@ import {
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
 import { audioManager } from '../../services/AudioManager';
 import { TODAY_PLAN_PERCENT_LABEL } from '../../utils/studentNumbers';
+import { confettiAllowed } from '../common/premiumEffectsLogic';
 
 export interface DailySprintTaskItem {
   id: string;
@@ -187,7 +188,22 @@ export const DailySprintProgressRingCard: React.FC<DailySprintProgressRingCardPr
   const previousCompletionPctRef = useRef<number>(completionPct);
 
   const triggerRingConfetti = useCallback(() => {
-    if (prefersReducedMotion()) return;
+    // Premium-effects gate: no confetti under reduced motion
+    // (OS or in-app), inside an active exam, or into a hidden tab.
+    if (
+      !confettiAllowed({
+        reducedMotion: prefersReducedMotion(),
+        inAppReduceMotion:
+          typeof document !== 'undefined' &&
+          document.documentElement.classList.contains('bandsprint-reduce-motion'),
+        examActive:
+          typeof window !== 'undefined' &&
+          Boolean((window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__),
+        documentHidden: typeof document !== 'undefined' && document.hidden
+      })
+    ) {
+      return;
+    }
     let origin = { x: 0.35, y: 0.45 };
     const el = ringContainerRef.current;
     if (el && typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {

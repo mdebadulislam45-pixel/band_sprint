@@ -443,11 +443,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         data-focus-trap-dialog="true"
         aria-label="Search BandSprint"
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-4 sm:p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 animate-fade-in text-slate-900 dark:text-slate-100"
+        className="bs-search-morph bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-4 sm:p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100"
       >
         {/* Search Input Bar */}
         <div className="relative">
-          <Search aria-hidden="true" className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <span className="bs-shared-search-icon absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true"><Search className="w-5 h-5 text-slate-400 dark:text-slate-500" /></span>
           <label htmlFor="global-search-input" className="sr-only">
             Search pages, tools and vocabulary
           </label>
@@ -497,7 +497,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </p>
 
         {/* Results Container */}
-        <div id="global-search-results" role="listbox" aria-label="Search results" className="max-h-[60vh] overflow-y-auto space-y-4 pr-1">
+        <div id="global-search-results" role="listbox" aria-label="Search results" className="bs-success-stagger max-h-[60vh] overflow-y-auto space-y-4 pr-1">
           {/* Quick Action Commands */}
           {filteredCommands.length > 0 && (
             <div className="space-y-1">

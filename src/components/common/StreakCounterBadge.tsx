@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { AnimatedNumber } from './MotionPrimitives';
+import { confettiAllowed } from './premiumEffectsLogic';
 import { playStreakCelebrationIfEnabled } from '../../utils/audioEffects';
 import type { StreakUpdateEventDetail } from '../../services/streakService';
 
@@ -44,6 +45,20 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Premium-effects gate: no confetti under reduced motion (OS or
+ *  in-app), inside an active exam, or into a hidden tab. */
+function streakConfettiAllowed(): boolean {
+  if (typeof window === 'undefined') return false;
+  return confettiAllowed({
+    reducedMotion: prefersReducedMotion(),
+    inAppReduceMotion: document.documentElement.classList.contains('bandsprint-reduce-motion'),
+    examActive: Boolean(
+      (window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__
+    ),
+    documentHidden: document.hidden
+  });
+}
+
 export const StreakCounterBadge: React.FC<StreakCounterBadgeProps> = ({
   streakDays,
   variant = 'inline',
@@ -78,7 +93,7 @@ export const StreakCounterBadge: React.FC<StreakCounterBadgeProps> = ({
       playStreakCelebrationIfEnabled();
     }
 
-    if (enableConfetti && !prefersReducedMotion() && typeof window !== 'undefined') {
+    if (enableConfetti && streakConfettiAllowed()) {
       const el = containerRef.current;
       let origin = { x: 0.72, y: 0.35 };
       if (el && window.innerWidth > 0 && window.innerHeight > 0) {
@@ -101,6 +116,32 @@ export const StreakCounterBadge: React.FC<StreakCounterBadgeProps> = ({
           colors: ['#F4A62A', '#FDE68A', '#0F4C45', '#1F8A70', '#6EE7B7'],
           disableForReducedMotion: true,
         });
+        // Second, smaller side bursts for a premium finish.
+        window.setTimeout(() => {
+          if (!streakConfettiAllowed()) return;
+          confetti({
+            particleCount: 14,
+            angle: 60,
+            spread: 55,
+            startVelocity: 22,
+            scalar: 0.6,
+            ticks: 80,
+            origin: { x: Math.max(0.05, origin.x - 0.12), y: origin.y },
+            colors: ['#F4A62A', '#1F8A70', '#6EE7B7'],
+            disableForReducedMotion: true,
+          });
+          confetti({
+            particleCount: 14,
+            angle: 120,
+            spread: 55,
+            startVelocity: 22,
+            scalar: 0.6,
+            ticks: 80,
+            origin: { x: Math.min(0.95, origin.x + 0.12), y: origin.y },
+            colors: ['#FDE68A', '#0F4C45', '#F4A62A'],
+            disableForReducedMotion: true,
+          });
+        }, 160);
       } catch {
         // Non-fatal in headless/SSR contexts
       }

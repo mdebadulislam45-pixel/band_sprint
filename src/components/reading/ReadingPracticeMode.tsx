@@ -273,7 +273,7 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
 
       return chunks.map((c, idx) =>
         c.hl ? (
-          <mark key={idx} className="bg-[#FCE8C4] text-[#0E1F1E] px-0.5 rounded-[2px]">
+          <mark key={idx} className="bs-annotation-highlight bg-[#FCE8C4] text-[#0E1F1E] px-0.5 rounded-[2px]">
             {c.text}
           </mark>
         ) : (

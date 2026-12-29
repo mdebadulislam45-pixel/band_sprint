@@ -580,7 +580,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
           <mark
             key={idx}
             data-highlight-text={chunk.text}
-            className={`${highlighterMarkClass(chunk.color ?? 'yellow')} px-0.5 rounded-[1px]`}
+            className={`bs-annotation-highlight ${highlighterMarkClass(chunk.color ?? 'yellow')} px-0.5 rounded-[1px]`}
           >
             {chunk.text}
           </mark>

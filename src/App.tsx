@@ -19,6 +19,8 @@ import { useFullScreenSection } from './hooks/useFullScreenSection';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageLoader, ModalLoadingFallback } from './components/common/LoadingStates';
+import { routeTransitionClass } from './components/common/premiumEffectsLogic';
+import { AnimatedToastCheck } from './components/common/ReelEffects';
 import { OfflineStatusIndicator } from './components/common/OfflineStatusIndicator';
 import { DeferredToastQueue, toastGateDecision, shouldDismissToastOnRouteChange } from './utils/examToastGate';
 // Lightweight Listening practice list: static (catalog-only, no heavy
@@ -1003,7 +1005,7 @@ function AppContent() {
         )}
         <div aria-live="polite" aria-atomic="true">
           {toastMessage && !hideExamChrome && (
-            <div role="status" data-testid="app-toast" className="fixed bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0B3833] text-white border-2 border-[#F4A62A] px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-[13px] leading-snug font-bold">
+            <div role="status" data-testid="app-toast" className="bs-success-stagger fixed bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0B3833] text-white border-2 border-[#F4A62A] px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-[13px] leading-snug font-bold">
               <span>{toastMessage}</span>
               {toastAction === 'reauth' && <button type="button" onClick={() => { setToastMessage(null); setToastAction(null); setIsReauthOpen(true); }} className="shrink-0 rounded-lg bg-[#F4A62A] px-3 py-2 font-black text-[#0E1F1E]">Confirm now</button>}
             </div>
@@ -1423,11 +1425,14 @@ function AppContent() {
                   must not depend on an animation progressing to become
                   visible (Speaking rendered blank after 404 → Home when
                   the old fade never progressed). prefers-reduced-motion
-                  disables it in index.css; the skeleton loader covers
+                  disables it in index.css; strict CD exam routes get no
+                  entrance at all plus the bs-exam-quiet scope (premium
+                  effects layer) so a timed room has zero distraction;
+                  the skeleton loader covers
                   lazy chunks with matching card geometry. */}
               <div
                 key={`${currentPath}:${user?.id || 'guest'}`}
-                className="page-shell bs-route-enter"
+                className={routeTransitionClass(hideExamChrome)}
               >
                 {renderActiveRoute()}
               </div>
@@ -1567,7 +1572,7 @@ function AppContent() {
             aria-atomic="true"
             data-testid="app-toast" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-4 md:left-[17rem] lg:left-[19rem] right-auto z-50 w-[min(24rem,calc(100vw-7.5rem))] bg-[#0B3833] text-white border-2 border-[#F4A62A] px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-[13px] leading-snug font-bold select-none"
           >
-            <span className="w-2 h-2 rounded-full bg-[#F4A62A] shrink-0" />
+            <AnimatedToastCheck className="w-5 h-5 shrink-0" />
             <span>{toastMessage}</span>
             {toastAction === 'reauth' && (
               <button type="button" onClick={() => { setToastMessage(null); setToastAction(null); setIsReauthOpen(true); }} className="shrink-0 rounded-lg bg-[#F4A62A] px-3 py-2 font-black text-[#0E1F1E] cursor-pointer">

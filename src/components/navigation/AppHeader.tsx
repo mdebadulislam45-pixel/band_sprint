@@ -322,11 +322,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             audioManager.playUiClick('soft');
             onOpenSearch();
           }}
-          className="min-w-[44px] min-h-[44px] sm:w-auto sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#566664] dark:text-slate-300 transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          className="bs-search-expand bs-hover-lift min-w-[44px] min-h-[44px] sm:w-auto sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#566664] dark:text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
           title="Search materials (⌘K)"
           aria-label="Search materials"
         >
-          <Search className="w-4 h-4" />
+          <span className="bs-shared-search-icon" aria-hidden="true"><Search className="w-4 h-4" /></span>
+          <span className="bs-search-expand-label hidden xl:inline text-[11px] font-semibold">Search</span>
           <span className="hidden xl:inline text-[11px] font-mono text-[#566664]">⌘K</span>
         </button>
 
@@ -344,15 +345,15 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             toggleTheme();
             audioManager.playUiClick('toggle');
           }}
-          className="min-w-[44px] min-h-[44px] sm:w-auto sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          className="bs-hover-lift min-w-[44px] min-h-[44px] sm:w-auto sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
           title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
-          {isDark ? (
-            <Sun className="w-4 h-4 text-amber-400" />
-          ) : (
-            <Moon className="w-4 h-4 text-[#0E1F1E]" />
-          )}
+          <span className={`bs-theme-slide ${isDark ? 'is-dark' : 'is-light'}`} aria-hidden="true">
+            <span className="bs-theme-slide-knob">
+              {isDark ? <Sun className="w-3.5 h-3.5 text-amber-500" /> : <Moon className="w-3.5 h-3.5 text-[#0E1F1E]" />}
+            </span>
+          </span>
           <span className="hidden sm:inline text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1]">
             {isDark ? 'Light' : 'Dark'}
           </span>
@@ -394,7 +395,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 if (outcome !== 'accepted') setShowPwaModal(true);
               } else setShowPwaModal(true);
             }}
-            className="min-w-[44px] min-h-[44px] px-0 sm:px-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
+            className="bs-liquid-btn bs-hover-lift min-w-[44px] min-h-[44px] px-0 sm:px-2.5 rounded-xl bg-[#0F4C45] text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
             title="Install BandSprint for Offline Study"
             aria-label="Install BandSprint app"
           >
@@ -446,7 +447,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <div
               id="account-menu"
               role="menu"
-              className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-16px)] rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/40 shadow-lg py-2 z-50"
+              className="bs-origin-menu bs-success-stagger absolute right-0 mt-2 w-60 max-w-[calc(100vw-16px)] rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/40 shadow-lg py-2 z-50"
             >
               <div className="px-4 py-2.5 border-b border-[#EEF3F1] dark:border-[#1F8A70]/20">
                 <div className="text-xs font-bold text-[#0E1F1E] dark:text-white truncate">

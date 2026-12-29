@@ -220,7 +220,9 @@ describe('Parts B & C — design tokens and transitions', () => {
       /@media \(prefers-reduced-motion: reduce\) \{\s*\.bs-route-enter,\s*\.bs-skeleton \{\s*animation: none !important;/
     );
     const app = read('src/App.tsx');
-    assert.match(app, /className="page-shell bs-route-enter"/);
+    // Premium layer: routeTransitionClass gives non-exam routes the
+    // bs-route-enter entrance and strict exam routes bs-exam-quiet.
+    assert.match(app, /className=\{routeTransitionClass\(hideExamChrome\)\}/);
     assert.match(app, /key=\{`\$\{currentPath\}:\$\{user\?\.id \|\| 'guest'\}`\}/);
   });
 

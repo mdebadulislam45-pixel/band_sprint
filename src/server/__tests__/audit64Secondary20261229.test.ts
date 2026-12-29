@@ -140,7 +140,7 @@ test('dashboard cards: no invisible/washed start, stronger card contrast', () =>
   const motion = read('src/components/common/MotionPrimitives.tsx');
   assert.doesNotMatch(motion, /opacity: 0[,}]/);
   assert.match(motion, /opacity: reduceMotion \? 1 : 0\.85/);
-  assert.match(motion, /hidden: \{ opacity: 0\.85/);
+  assert.match(motion, /hidden: reduceMotion[\s\S]*?opacity: 0\.85/);
 
   const css = read('src/index.css');
   assert.match(css, /\.bs-card \{[^}]*border: 1px solid #A9C2BB;[^}]*box-shadow: 0 2px 8px rgba\(15, 76, 69, 0\.12\)/s);

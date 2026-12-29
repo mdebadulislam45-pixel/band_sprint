@@ -51,7 +51,7 @@ export const PageLoader: React.FC<{ label?: string }> = ({
       aria-busy="true"
       aria-label={isTakingLong ? 'This is taking longer than usual' : label}
       data-testid="page-loader-skeleton"
-      className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-8 sm:py-12 min-h-[60vh] bg-[#F7F9F8] dark:bg-[#0B1514] rounded-3xl"
+      className="bs-skeleton-handoff w-full max-w-5xl mx-auto px-3 sm:px-6 py-8 sm:py-12 min-h-[60vh] bg-[#F7F9F8] dark:bg-[#0B1514] rounded-3xl"
     >
       <div className="flex items-center gap-3 pb-6">
         <LoadingSpinner label={label} />
@@ -59,17 +59,34 @@ export const PageLoader: React.FC<{ label?: string }> = ({
       {/* Neutral skeleton bars: shape only, no invented content. */}
       <div aria-hidden="true" className="space-y-4">
         <div className="h-8 w-2/5 max-w-xs rounded-xl bs-skeleton" />
-        <div className="h-4 w-3/5 max-w-md rounded-lg bs-skeleton" />
+        <div
+          className="h-4 w-3/5 max-w-md rounded-lg bs-skeleton"
+          style={{ '--bs-skeleton-delay': '0.12s' } as React.CSSProperties}
+        />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <div
               key={i}
               className="bs-card space-y-3"
             >
-              <div className="h-10 w-10 rounded-xl bs-skeleton" />
-              <div className="h-4 w-3/4 rounded-lg bs-skeleton" />
-              <div className="h-3 w-full rounded-lg bs-skeleton" />
-              <div className="h-3 w-2/3 rounded-lg bs-skeleton" />
+              {/* Staggered shimmer wave across the grid (premium
+                  layer); reduced motion stills it in index.css. */}
+              <div
+                className="h-10 w-10 rounded-xl bs-skeleton"
+                style={{ '--bs-skeleton-delay': `${i * 0.14}s` } as React.CSSProperties}
+              />
+              <div
+                className="h-4 w-3/4 rounded-lg bs-skeleton"
+                style={{ '--bs-skeleton-delay': `${i * 0.14 + 0.07}s` } as React.CSSProperties}
+              />
+              <div
+                className="h-3 w-full rounded-lg bs-skeleton"
+                style={{ '--bs-skeleton-delay': `${i * 0.14 + 0.14}s` } as React.CSSProperties}
+              />
+              <div
+                className="h-3 w-2/3 rounded-lg bs-skeleton"
+                style={{ '--bs-skeleton-delay': `${i * 0.14 + 0.21}s` } as React.CSSProperties}
+              />
             </div>
           ))}
         </div>

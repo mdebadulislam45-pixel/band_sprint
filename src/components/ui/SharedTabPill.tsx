@@ -85,7 +85,7 @@ export const SharedTabPill: React.FC<SharedTabPillProps> = ({
               <motion.span
                 layoutId={group}
                 aria-hidden="true"
-                className="bs-tab-indicator"
+                className="bs-tab-indicator bs-shared-element"
                 transition={
                   reduceMotion
                     ? { duration: 0 }
