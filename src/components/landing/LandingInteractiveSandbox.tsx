@@ -1,11 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
-  BookOpen,
   CheckCircle2,
-  Headphones,
-  Mic,
-  PenTool,
   RotateCcw,
   Square,
   Volume2,
@@ -13,6 +9,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
+import { SlidingTabs } from '../common/ReelEffects2';
 import { soundManager } from '../../utils/audioEffects';
 import {
   LISTENING_SAMPLE_TURNS,
@@ -104,49 +101,18 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
         </p>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="IELTS Module Preview Switcher"
-        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#EEF3F1] border border-[#D3DDDA]"
-      >
-        {[
-          { id: 'writing' as PreviewTabId, label: 'Writing', sub: 'Live Rubric Check', icon: PenTool },
-          { id: 'listening' as PreviewTabId, label: 'Listening', sub: 'Trap Audio Drill', icon: Headphones },
-          { id: 'reading' as PreviewTabId, label: 'Reading', sub: 'Evidence & TFNG', icon: BookOpen },
-          { id: 'speaking' as PreviewTabId, label: 'Speaking', sub: 'Examiner Prompts', icon: Mic }
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activePreviewTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              id={`preview-tab-${tab.id}`}
-              aria-selected={isActive}
-              aria-controls={`preview-panel-${tab.id}`}
-              onClick={() => {
-                soundManager.playBeep(540, 0.03);
-                onStopAudio();
-                onSelectTab(tab.id);
-              }}
-              className={`relative min-h-[52px] px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 flex items-center gap-3 cursor-pointer ${focusRing} ${
-                isActive
-                  ? 'bg-[#0F4C45] text-white shadow-sm'
-                  : 'bg-transparent text-[#0E1F1E] hover:bg-white/70'
-              }`}
-            >
-              <Icon className={`relative z-10 w-4 h-4 shrink-0 ${isActive ? 'text-[#F4A62A]' : 'text-[#0F4C45]'}`} />
-              <div className="relative z-10 min-w-0">
-                <div className="text-xs sm:text-sm font-semibold truncate">{tab.label}</div>
-                <div className={`text-[11px] truncate ${isActive ? 'text-[#EEF3F1]/80' : 'text-[#566664]'}`}>
-                  {tab.sub}
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      {/* 8-reel sliding tab: indicator glides between modules. */}
+      <SlidingTabs
+        label="IELTS Module Preview Switcher"
+        idPrefix="preview-tab"
+        tabs={['Writing', 'Listening', 'Reading', 'Speaking']}
+        activeIndex={['writing', 'listening', 'reading', 'speaking'].indexOf(activePreviewTab)}
+        onSelect={(index) => {
+          soundManager.playBeep(540, 0.03);
+          onStopAudio();
+          onSelectTab(['writing', 'listening', 'reading', 'speaking'][index] as PreviewTabId);
+        }}
+      />
 
       <div
         id={`preview-panel-${activePreviewTab}`}

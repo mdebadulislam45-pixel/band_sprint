@@ -21,6 +21,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageLoader, ModalLoadingFallback } from './components/common/LoadingStates';
 import { routeTransitionClass } from './components/common/premiumEffectsLogic';
 import { AnimatedToastCheck } from './components/common/ReelEffects';
+import { CursorFollower } from './components/common/ReelEffects2';
 import { OfflineStatusIndicator } from './components/common/OfflineStatusIndicator';
 import { DeferredToastQueue, toastGateDecision, shouldDismissToastOnRouteChange } from './utils/examToastGate';
 // Lightweight Listening practice list: static (catalog-only, no heavy
@@ -1557,6 +1558,9 @@ function AppContent() {
       {isReauthOpen && (
         <SessionReauthModal email={user?.email || getCurrentUser()?.email || ''} name={user?.name || getCurrentUser()?.name} onClose={() => setIsReauthOpen(false)} onShowToast={showToast} />
       )}
+
+      {/* 8-reel cursor follower: fine-pointer only, exam/reduced-motion off. */}
+      {!hideExamChrome && <CursorFollower />}
 
       {/* Toast Notification Container */}
       <AnimatePresence>

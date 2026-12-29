@@ -17,6 +17,7 @@ import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
 import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
 import { AuroraBackdrop, Magnetic, ParallaxLayer } from './common/PremiumEffects';
+import { SegmentedProgress, SparkleBurst } from './common/ReelEffects2';
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
 import { normalizeCompletedDiagnosticScores } from '../utils/scorePredictor';
@@ -346,8 +347,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 <span className="min-w-0 break-words">{primaryHeroAction.label}</span>
               </button>
               </Magnetic>
-
+              <SparkleBurst active={smartBrief.todayReadinessPct >= 100} seed={7} />
             </div>
+            {/* 8-reel segmented progress: today's plan in story segments. */}
+            <SegmentedProgress
+              value={smartBrief.todayReadinessPct}
+              max={100}
+              segments={10}
+              label={`${smartBrief.todayReadinessPct}% of today's plan done`}
+              className="max-w-md pt-1"
+            />
           </div>
 
           {/* Right: Clean Tabular Band & Countdown Metrics */}

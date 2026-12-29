@@ -21,6 +21,7 @@ import {
   SPEAKING_SAMPLE_PARTS,
   type PreviewTabId
 } from './landingData';
+import { ComparisonPanels, EasingGraph, FlipCard3D, FloatingGlassCard, FlowDiagram, KineticCaption, NumberedStepCards, ProgressRing } from '../common/ReelEffects2';
 import { LandingHeader } from './LandingHeader';
 import { LandingInteractiveSandbox } from './LandingInteractiveSandbox';
 import { LandingFooter } from './LandingFooter';
@@ -72,6 +73,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
   onOpenContact
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [wordFlipped, setWordFlipped] = useState(false);
 
   // Count pills come from GET /api/public/stats (exact shipped-bank
   // lengths). Until/unless it answers, the shared static counts —
@@ -630,40 +632,69 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[
+            {/* 8-reel numbered step cards + flow diagram */}
+            <NumberedStepCards
+              activeIndex={0}
+              steps={[
                 {
-                  step: '01.',
                   title: 'Take the diagnostic (~10 min, estimate)',
                   description:
-                    'A real mini-test across Listening, Reading, Writing, and Speaking — not a personality quiz. Pinpoint your baseline band and weakest skill immediately.',
+                    'A real mini-test across Listening, Reading, Writing, and Speaking — not a personality quiz. Pinpoint your baseline band and weakest skill immediately.'
                 },
                 {
-                  step: '02.',
                   title: 'Follow your personal study plan',
                   description:
-                    'BandSprint allocates your daily study minutes around your target band, exam date, and weakest skill — with clear daily checklists you can finish on mobile or laptop.',
+                    'BandSprint allocates your daily study minutes around your target band, exam date, and weakest skill — with clear daily checklists you can finish on mobile or laptop.'
                 },
                 {
-                  step: '03.',
                   title: 'Practice & fix mistakes with AI feedback',
                   description:
-                    `Sit ${mockSetCount} full original mock tests, get 4-criteria Writing and Speaking evaluations every day, and review logged errors in your Mistake Vault.`,
+                    `Sit ${mockSetCount} full original mock tests, get 4-criteria Writing and Speaking evaluations every day, and review logged errors in your Mistake Vault.`
                 }
-              ].map((item) => (
-                <div
-                  key={item.step}
-                  className="p-6 rounded-2xl bg-white border border-[#D3DDDA] flex flex-col justify-between gap-5"
-                >
-                  <div className="space-y-3">
-                    <span className="font-mono text-sm font-bold text-[#0F4C45] tabular-nums">
-                      {item.step}
-                    </span>
-                    <h3 className="font-display text-lg font-bold text-[#0E1F1E]">{item.title}</h3>
-                    <p className="text-sm text-[#566664] leading-relaxed">{item.description}</p>
-                  </div>
+              ]}
+            />
+            <FlowDiagram nodes={['Diagnostic', 'Study plan', 'Daily practice', 'Mock test', 'Exam day']} activeIndex={0} />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              <div className="space-y-4">
+                <ComparisonPanels
+                  left={{ label: 'Sample draft', value: 6, display: 'Band 6.0' }}
+                  right={{ label: 'Revised sample', value: 8, display: 'Band 8.0' }}
+                />
+                <div className="flex items-center gap-4">
+                  <ProgressRing value={6} max={9} label="6.0" sublabel="of Band 9" />
+                  <FlipCard3D
+                    flipped={wordFlipped}
+                    onFlip={() => setWordFlipped((v) => !v)}
+                    label="Flip vocabulary card for substantial"
+                    className="flex-1"
+                    front={
+                      <span className="flex h-full flex-col justify-between rounded-[inherit] bg-[#0F4C45] p-1 text-white">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-[#F4A62A]">Tap to flip</span>
+                        <span className="font-display text-2xl font-bold">substantial</span>
+                        <span className="text-xs opacity-80">adjective · B2</span>
+                      </span>
+                    }
+                    back={
+                      <span className="flex h-full flex-col justify-between rounded-[inherit] bg-[#F4A62A] p-1 text-[#0E1F1E]">
+                        <span className="text-[11px] font-bold uppercase tracking-wide">Meaning · অর্থ</span>
+                        <span className="text-sm font-semibold leading-relaxed">Large in amount or importance — উল্লেখযোগ্য। “A substantial increase in costs.”</span>
+                        <span className="text-xs opacity-80">Tap to flip back</span>
+                      </span>
+                    }
+                  />
                 </div>
-              ))}
+              </div>
+              <FloatingGlassCard>
+                <div className="text-[#0E1F1E] dark:text-[#EEF3F1]">
+                <KineticCaption
+                  text="Every correction shows exactly what to fix next."
+                  playing
+                  durationMs={3600}
+                  className="font-display text-lg font-bold"
+                />
+                <EasingGraph className="mt-3" />
+                </div>
+              </FloatingGlassCard>
             </div>
           </div>
         </section>

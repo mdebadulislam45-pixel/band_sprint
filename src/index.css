@@ -2326,3 +2326,126 @@ input[type="radio"]:focus-visible,
 .bandsprint-reduce-motion .bs-hover-lift:hover { transform:none; box-shadow:none; }
 .bs-exam-quiet .bs-annotation-highlight { animation:none !important; background-size:100% 100%; }
 .bs-exam-quiet .bs-liquid-btn::before { display:none !important; }
+
+/* =====================================================================
+   8-reel effects layer: segmented progress, numbered step cards,
+   kinetic captions, easing graph, submit morph, sliding tab, swipe
+   delete, 3D flip, comparison panels, floating glass, flow diagram,
+   progress rings, sparkle, cursor follower. Transform/opacity only;
+   stilled by reduced motion, in-app toggle and bs-exam-quiet.
+   ===================================================================== */
+.bs-segment-track { flex:1; height:.45rem; border-radius:999px; background:rgba(127,160,152,.28); overflow:hidden; }
+.bs-segment-fill { display:block; height:100%; width:100%; border-radius:inherit; transform-origin:left center;
+  background:linear-gradient(90deg,#1F8A70,#2FA37C 60%,#F4A62A); transition:transform .55s cubic-bezier(.22,1,.36,1); }
+.bs-step-cards { display:grid; gap:1rem; }
+@media (min-width:768px){ .bs-step-cards{ grid-template-columns:repeat(3,1fr);} }
+.bs-step-card { position:relative; display:flex; gap:.9rem; padding:1.25rem; border-radius:1rem;
+  background:#fff; border:1px solid #D3DDDA; color:#0E1F1E; transition:transform .3s cubic-bezier(.22,1,.36,1), box-shadow .3s ease, border-color .3s ease; }
+.dark .bs-step-card { background:#122B28; border-color:rgba(255,255,255,.12); color:#EEF3F1; }
+.bs-step-card--active { border-color:#F4A62A; box-shadow:0 16px 36px -20px rgba(244,166,42,.65); }
+@media (hover:hover) and (pointer:fine){ .bs-step-card:hover{ transform:translateY(-3px);} }
+.bs-step-number { flex-shrink:0; width:2.4rem; height:2.4rem; border-radius:.8rem; display:flex; align-items:center; justify-content:center;
+  font-family:ui-monospace,monospace; font-weight:800; font-size:.85rem; background:#EEF3F1; color:#0F4C45; }
+.bs-step-card--active .bs-step-number { background:linear-gradient(135deg,#F4A62A,#F6BE55); color:#0E1F1E; }
+.bs-step-card--done .bs-step-number { background:#1F8A70; color:#fff; }
+.bs-kinetic-caption { line-height:1.55; }
+.bs-kinetic-word { border-radius:.35em; padding:0 .12em; transition:background-color .18s ease, color .18s ease, transform .18s ease; display:inline-block; }
+.bs-kinetic-word.is-active { background:linear-gradient(100deg,rgba(244,166,42,.85),rgba(253,230,138,.9)); color:#0E1F1E; transform:translateY(-1px) scale(1.04); font-weight:700; }
+.bs-kinetic-word.is-past { opacity:.72; }
+.bs-easing-diagonal { stroke:rgba(127,160,152,.45); stroke-dasharray:3 3; stroke-width:1; }
+.bs-easing-curve { stroke:rgba(127,160,152,.55); stroke-width:1.6; transition:stroke .25s ease, stroke-width .25s ease; }
+.bs-easing-curve.is-active { stroke:#1F8A70; stroke-width:2.6; }
+.bs-easing-handle { fill:#F4A62A; stroke:#fff; stroke-width:1; }
+.bs-easing-tab { min-height:44px; padding:.35rem .8rem; border-radius:999px; font-size:.75rem; font-weight:700;
+  border:1px solid #D3DDDA; color:inherit; background:transparent; cursor:pointer; transition:background .25s ease,color .25s ease; }
+.bs-easing-tab.is-active { background:#0F4C45; color:#fff; border-color:#0F4C45; }
+.bs-submit-morph { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:46px;
+  padding:.65rem 1.4rem; border-radius:999px; font-weight:800; font-size:.875rem; cursor:pointer;
+  background:var(--bs-gradient-brand); color:#fff; transform-origin:center; }
+.bs-submit-morph:disabled { opacity:.75; cursor:wait; }
+.bs-submit-check { stroke:#FDE68A; stroke-width:2.8; stroke-linecap:round; stroke-linejoin:round;
+  stroke-dasharray:26; stroke-dashoffset:26; animation:bs-check-draw .4s ease-out forwards; }
+.bs-sliding-tabs { position:relative; display:flex; border-radius:999px; padding:.25rem;
+  background:rgba(127,160,152,.18); isolation:isolate; }
+.bs-sliding-tab-indicator { position:absolute; top:.25rem; bottom:.25rem; border-radius:999px; z-index:0;
+  background:linear-gradient(120deg,#0F4C45,#1F8A70); box-shadow:0 8px 20px -10px var(--bs-glow-teal);
+  transition:left .38s cubic-bezier(.34,1.3,.64,1), width .38s cubic-bezier(.22,1,.36,1); }
+.bs-sliding-tab { position:relative; z-index:1; flex:1; min-height:44px; border-radius:999px; font-size:.8rem; font-weight:700;
+  color:inherit; background:transparent; cursor:pointer; transition:color .25s ease; }
+.bs-sliding-tab.is-active { color:#fff; }
+.bs-swipe-row { position:relative; display:flex; align-items:stretch; overflow:hidden; border-radius:.9rem; }
+.bs-swipe-delete { position:absolute; right:0; top:0; bottom:0; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(90deg,#DC2626,#B91C1C); color:#fff; overflow:hidden; }
+.bs-swipe-content { position:relative; flex:1; min-width:0; touch-action:pan-y; background:inherit; }
+.bs-swipe-delete-btn { flex-shrink:0; width:44px; min-height:44px; display:flex; align-items:center; justify-content:center;
+  color:#DC2626; background:transparent; cursor:pointer; }
+.bs-flip3d-scene { perspective:1100px; display:block; width:100%; text-align:left; background:transparent; cursor:pointer; }
+.bs-flip3d-inner { position:relative; display:block; transform-style:preserve-3d; min-height:9rem; }
+.bs-flip3d-face { position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  border-radius:1rem; padding:1.1rem; overflow:auto; }
+.bs-flip3d-face--back { transform:rotateY(180deg); }
+.bs-compare { display:flex; align-items:stretch; gap:.6rem; }
+.bs-compare-panel { flex:1; min-width:0; padding:1rem; border-radius:1rem; border:1px solid #D3DDDA; background:#fff; color:#0E1F1E;
+  transition:box-shadow .3s ease, border-color .3s ease, transform .3s cubic-bezier(.22,1,.36,1); }
+.dark .bs-compare-panel { background:#122B28; border-color:rgba(255,255,255,.12); color:#EEF3F1; }
+.bs-compare-panel.is-leader { border-color:#F4A62A; box-shadow:0 16px 36px -20px rgba(244,166,42,.7); transform:translateY(-2px); }
+.bs-compare-delta { align-self:center; flex-shrink:0; min-width:2.6rem; text-align:center; font-family:ui-monospace,monospace;
+  font-weight:800; font-size:.85rem; padding:.4rem .5rem; border-radius:999px; background:#EEF3F1; color:#0F4C45; }
+.dark .bs-compare-delta { background:rgba(255,255,255,.1); color:#6EE7B7; }
+.bs-glass-card { border-radius:1.1rem; padding:1.1rem; color:#EEF3F1;
+  background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.06));
+  border:1px solid rgba(255,255,255,.28); backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+  box-shadow:0 24px 48px -24px rgba(8,43,39,.55); }
+@keyframes bs-glass-float { from{ transform:translateY(0);} to{ transform:translateY(-7px);} }
+.bs-glass-card--floating { animation:bs-glass-float 4.5s ease-in-out infinite alternate; }
+.bs-flow { position:relative; height:9.5rem; }
+.bs-flow-line { position:absolute; inset:0; width:100%; height:100%; }
+.bs-flow-path { stroke:rgba(31,138,112,.5); stroke-width:1.4; stroke-dasharray:4 3; vector-effect:non-scaling-stroke;
+  animation:bs-flow-dash 2.6s linear infinite; }
+@keyframes bs-flow-dash { to{ stroke-dashoffset:-14; } }
+.bs-flow-node { position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:.35rem; width:6.5rem; text-align:center; }
+.bs-flow-dot { width:2rem; height:2rem; border-radius:999px; display:flex; align-items:center; justify-content:center;
+  font-size:.75rem; font-weight:800; background:#EEF3F1; color:#0F4C45; border:2px solid #D3DDDA; transition:all .3s ease; }
+.bs-flow-node--active .bs-flow-dot { background:linear-gradient(135deg,#F4A62A,#F6BE55); border-color:#F4A62A; color:#0E1F1E;
+  box-shadow:0 0 0 6px rgba(244,166,42,.22); }
+.bs-flow-node--done .bs-flow-dot { background:#1F8A70; border-color:#1F8A70; color:#fff; }
+.bs-flow-label { font-size:.7rem; font-weight:700; line-height:1.25; }
+.bs-progress-ring { position:relative; flex-shrink:0; }
+.bs-ring-track { stroke:rgba(127,160,152,.3); stroke-width:8; }
+.bs-ring-fill { stroke:url(#bs-ring-gradient); stroke:#2FA37C; stroke-width:8; stroke-linecap:round; }
+.bs-ring-centre { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+.bs-sparkle-burst { position:relative; display:inline-flex; width:1.4rem; height:1.4rem; align-items:center; justify-content:center; pointer-events:none; }
+.bs-sparkle-core { width:1.1rem; height:1.1rem; color:#F4A62A; animation:bs-sparkle-pop .55s cubic-bezier(.34,1.56,.64,1) both; }
+.bs-sparkle-particle { position:absolute; left:50%; top:50%; border-radius:999px;
+  background:radial-gradient(circle,#FDE68A,#F4A62A); animation:bs-sparkle-fly .7s cubic-bezier(.22,1,.36,1) both; }
+@keyframes bs-sparkle-pop { from{ transform:scale(.4) rotate(-24deg); opacity:.4;} to{ transform:scale(1) rotate(0); opacity:1;} }
+@keyframes bs-sparkle-fly { from{ transform:translate(-50%,-50%) scale(1); opacity:1;}
+  to{ transform:translate(calc(-50% + var(--bs-sparkle-x)), calc(-50% + var(--bs-sparkle-y))) scale(.2); opacity:0;} }
+.bs-cursor-follower { position:fixed; left:0; top:0; z-index:70; width:2.1rem; height:2.1rem; border-radius:999px;
+  pointer-events:none; border:1.5px solid rgba(47,163,124,.65);
+  background:radial-gradient(circle,rgba(110,231,183,.18),transparent 68%); will-change:transform; }
+/* Still the 8-reel layer: reduced motion / in-app toggle / exam. */
+@media (prefers-reduced-motion: reduce) {
+  .bs-segment-fill,.bs-step-card,.bs-kinetic-word,.bs-sliding-tab-indicator,.bs-swipe-content,
+  .bs-compare-panel,.bs-easing-curve { transition:none !important; }
+  .bs-glass-card--floating,.bs-flow-path,.bs-sparkle-core,.bs-sparkle-particle,.bs-submit-check { animation:none !important; }
+  .bs-submit-check { stroke-dashoffset:0; }
+  .bs-kinetic-word.is-active { transform:none; }
+  .bs-cursor-follower { display:none !important; }
+}
+.bandsprint-reduce-motion .bs-segment-fill,
+.bandsprint-reduce-motion .bs-step-card,
+.bandsprint-reduce-motion .bs-kinetic-word,
+.bandsprint-reduce-motion .bs-sliding-tab-indicator,
+.bandsprint-reduce-motion .bs-swipe-content,
+.bandsprint-reduce-motion .bs-compare-panel { transition:none !important; }
+.bandsprint-reduce-motion .bs-glass-card--floating,
+.bandsprint-reduce-motion .bs-flow-path,
+.bandsprint-reduce-motion .bs-sparkle-core,
+.bandsprint-reduce-motion .bs-sparkle-particle,
+.bandsprint-reduce-motion .bs-submit-check { animation:none !important; }
+.bandsprint-reduce-motion .bs-submit-check { stroke-dashoffset:0; }
+.bandsprint-reduce-motion .bs-cursor-follower { display:none !important; }
+.bs-exam-quiet .bs-cursor-follower,
+.bs-exam-quiet .bs-sparkle-burst { display:none !important; }
+.bs-exam-quiet .bs-glass-card { backdrop-filter:none; -webkit-backdrop-filter:none; }

@@ -5,11 +5,10 @@ import {
   Copy,
   FileText,
   HelpCircle,
-  Loader2,
   Lock,
   LogIn,
-  Send
 } from 'lucide-react';
+import { SubmitMorphButton } from '../common/ReelEffects2';
 
 /**
  * THE Help & Support page (/support; /help and the old /profile/help
@@ -497,18 +496,14 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <button
+                  {/* 8-reel submit morph: narrows to spinner, check on stored. */}
+                  <SubmitMorphButton
                     type="submit"
+                    state={isSending ? 'busy' : sentReference ? 'done' : 'idle'}
+                    label="Store feedback for review"
+                    doneLabel="Stored"
                     disabled={!canSend}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C45] px-4 text-sm font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {isSending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Send className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    {isSending ? 'Storing…' : 'Store feedback for review'}
-                  </button>
+                  />
                   <button
                     type="button"
                     onClick={handleCopy}

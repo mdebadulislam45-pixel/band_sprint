@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   FileDown, Users, Share2, UserPlus, Accessibility, WifiOff, Trophy,
-  Copy, Trash2, RefreshCw, HardDriveDownload
+  Copy, RefreshCw, HardDriveDownload
 } from 'lucide-react';
+import { SwipeDeleteRow } from '../common/ReelEffects2';
 import type { UserProfile } from '../../types';
 import {
   AccessibilityPrefs, buildLeaderboard, decodeShareSummary, encodeShareSummary,
@@ -318,28 +319,36 @@ export const CommunityPage: React.FC<Props> = ({ user, onNavigate, onShowToast }
           <Trophy className="w-5 h-5" aria-hidden /> {t.leaderboard}
         </h2>
         <ol className="space-y-2">
-          {leaderboard.map((row, i) => (
-            <li key={`${row.name}-${i}`} className={`flex items-center gap-3 rounded-xl border p-3 ${row.isSelf ? 'border-[#0F4C45] bg-[#EEF3F1] dark:bg-[#0B1514]' : 'border-slate-200 dark:border-slate-700'}`}>
-              <span className="font-black text-slate-400 w-6 text-center">{i + 1}</span>
-              <span className="flex-1 min-w-0">
-                <span className="block font-bold text-sm text-slate-900 dark:text-white truncate">
-                  {row.name}{row.isSelf && ' (you)'}
+          {leaderboard.map((row, i) => {
+            const content = (
+              <span className={`flex items-center gap-3 rounded-xl border p-3 w-full ${row.isSelf ? 'border-[#0F4C45] bg-[#EEF3F1] dark:bg-[#0B1514]' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-transparent'}`}>
+                <span className="font-black text-slate-400 w-6 text-center">{i + 1}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block font-bold text-sm text-slate-900 dark:text-white truncate">
+                    {row.name}{row.isSelf && ' (you)'}
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    {row.streakDays} {t.streak} · {a11y.uiLanguage === 'en' ? plural(row.completedFullMocks, 'full mock completed', 'full mocks completed') : `${row.completedFullMocks} ${t.mocks}`}
+                    {row.bestOverallBand !== null && ` · best ${row.bestOverallBand.toFixed(1)}`}
+                  </span>
                 </span>
-                <span className="block text-xs text-slate-500">
-                  {row.streakDays} {t.streak} · {a11y.uiLanguage === 'en' ? plural(row.completedFullMocks, 'full mock completed', 'full mocks completed') : `${row.completedFullMocks} ${t.mocks}`}
-                  {row.bestOverallBand !== null && ` · best ${row.bestOverallBand.toFixed(1)}`}
-                </span>
+                <span className="font-black text-[#0F4C45] dark:text-[#F4A62A]">{row.totalXp.toLocaleString()} XP</span>
               </span>
-              <span className="font-black text-[#0F4C45] dark:text-[#F4A62A]">{row.totalXp.toLocaleString()} XP</span>
-              {!row.isSelf && (
-                <button type="button" aria-label={`Remove ${row.name}`}
-                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-rose-600 cursor-pointer"
-                  onClick={() => setFriends(saveFriends(friends.filter((f) => f.name !== row.name)))}>
-                  <Trash2 className="w-4 h-4" aria-hidden />
-                </button>
-              )}
-            </li>
-          ))}
+            );
+            return (
+              <li key={`${row.name}-${i}`}>
+                {row.isSelf ? content : (
+                  /* 8-reel swipe-to-delete (button kept for keyboard users). */
+                  <SwipeDeleteRow
+                    deleteLabel={`Remove ${row.name}`}
+                    onDelete={() => setFriends(saveFriends(friends.filter((f) => f.name !== row.name)))}
+                  >
+                    {content}
+                  </SwipeDeleteRow>
+                )}
+              </li>
+            );
+          })}
         </ol>
         {friends.length === 0 && (
           <p className="text-xs text-slate-500">
