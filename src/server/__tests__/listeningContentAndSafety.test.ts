@@ -3,7 +3,7 @@
  * Listening Content Integrity, Explicit Mapping, and Playback Safety
  *
  * Verifies:
- * 1. Independent identification of Sections 1-4 for all five mock examination sets.
+ * 1. Independent identification of Sections 1-4 for all six mock examination sets.
  * 2. Section 1 contains genuine calibrated practice content and isAvailable: true.
  * 3. Sections 2-4 are explicitly marked isAvailable: false with missingReason.
  * 4. Extraction never splits ordinary paragraphs or returns Section 1 as a substitute for Sections 2-4.
@@ -25,10 +25,10 @@ async function runPhase1Tests() {
   console.log('--- STARTING IELTS SPRINT PHASE 1 TEST SUITE ---\n');
   let passedCount = 0;
 
-  // Test 1: All 5 mock examination sets have independently identified Sections 1-4
+  // Test 1: All 6 mock examination sets have independently identified Sections 1-4
   {
-    console.log('[Test 1] Independent identification of Sections 1-4 across all 5 mock exams');
-    assert.strictEqual(MOCK_EXAM_SETS.length, 5, 'Should have exactly 5 mock exam sets');
+    console.log('[Test 1] Independent identification of Sections 1-4 across all 6 mock exams');
+    assert.strictEqual(MOCK_EXAM_SETS.length, 6, 'Should have exactly 6 mock exam sets');
     
     for (const exam of MOCK_EXAM_SETS) {
       assert.ok(exam.listeningSections, `Exam ${exam.id} must have listeningSections map`);
@@ -39,13 +39,13 @@ async function runPhase1Tests() {
         assert.strictEqual(typeof sec.isAvailable, 'boolean', `isAvailable must be boolean for ${exam.id} Section ${s}`);
       }
     }
-    console.log('✓ PASS: All 5 mock exams have independently mapped Sections 1-4.\n');
+    console.log('✓ PASS: All 6 mock exams have independently mapped Sections 1-4.\n');
     passedCount++;
   }
 
-  // Test 2: Sections 1-4 isAvailable: true with genuine script across all 5 complete mock exams
+  // Test 2: Sections 1-4 isAvailable: true with genuine script across all 6 complete mock exams
   {
-    console.log('[Test 2] Verification of 4-section completeness & availability across all 5 mock exams');
+    console.log('[Test 2] Verification of 4-section completeness & availability across all 6 mock exams');
     for (const exam of MOCK_EXAM_SETS) {
       for (let s = 1; s <= 4; s++) {
         const sec = getExamListeningSection(exam, s as 1 | 2 | 3 | 4);
@@ -53,7 +53,7 @@ async function runPhase1Tests() {
         assert.ok(sec.script && sec.script.length > 500, `Exam ${exam.id} Section ${s} must have authentic script`);
       }
     }
-    console.log('✓ PASS: All 5 mock exams have all 4 listening sections available with authentic scripts.\n');
+    console.log('✓ PASS: All 6 mock exams have all 4 listening sections available with authentic scripts.\n');
     passedCount++;
   }
 
@@ -101,7 +101,7 @@ async function runPhase1Tests() {
         assert.ok(text.length > 300, `Exam ${exam.id} Section ${s} must return authentic dialogue`);
       }
     }
-    console.log('✓ PASS: Paragraph-slicing defect completely eliminated; all 5 exams return full section dialogue.\n');
+    console.log('✓ PASS: Paragraph-slicing defect completely eliminated; all 6 exams return full section dialogue.\n');
     passedCount++;
   }
 

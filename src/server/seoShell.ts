@@ -21,7 +21,16 @@ export interface RouteSeo {
 const SITE = 'BandSprint';
 const NOT_OFFICIAL = 'Original IELTS-style practice, not the official IELTS test.';
 
-export const SEO_BASE_URL = 'https://band-sprint.onrender.com';
+import { DEFAULT_SITE_URL, resolveSiteUrl } from '../config/siteUrl.ts';
+
+/**
+ * Live canonical origin. APP_URL (passed in by server.ts) overrides
+ * it once a custom domain is bought and connected; unset or
+ * malformed values fall back to the live onrender host so a bad env
+ * var can never poison canonical/OG/sitemap URLs. See
+ * docs/DOMAIN-READINESS.md.
+ */
+export const SEO_BASE_URL = DEFAULT_SITE_URL;
 
 export const ROUTE_SEO: RouteSeo[] = [
   { path: '/', title: `${SITE} — AI IELTS Preparation`, description: `Computer-delivered IELTS practice mocks for Listening, Reading, Writing and Speaking, with AI feedback and Bangla explanations. ${NOT_OFFICIAL}` },
@@ -240,15 +249,20 @@ function replaceMeta(html: string, attr: 'name' | 'property', key: string, conte
 }
 
 /** Rewrite the SPA shell's head metadata for one route. Pure + testable. */
-export function renderSeoShell(html: string, pathname: string, baseUrl: string = SEO_BASE_URL): string {
+export function renderSeoShell(html: string, pathname: string, baseUrl?: string): string {
   const seo = seoForPath(pathname);
-  const canonical = `${baseUrl.replace(/\/$/, '')}${seo.path === '/' ? '/' : seo.path}`;
+  const base = resolveSiteUrl(baseUrl);
+  const canonical = `${base}${seo.path === '/' ? '/' : seo.path}`;
   let out = html.replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtmlAttr(seo.title)}</title>`);
   out = replaceMeta(out, 'name', 'description', seo.description);
   out = replaceMeta(out, 'name', 'robots', seo.indexable ? 'index, follow' : 'noindex, follow');
   out = replaceMeta(out, 'property', 'og:title', seo.title);
   out = replaceMeta(out, 'property', 'og:description', seo.description);
   out = replaceMeta(out, 'property', 'og:url', canonical);
+  // Social images must move with the canonical host on a domain
+  // switch, not keep pointing at the old origin.
+  out = replaceMeta(out, 'property', 'og:image', `${base}/og-image.png`);
+  out = replaceMeta(out, 'name', 'twitter:image', `${base}/og-image.png`);
   out = replaceMeta(out, 'property', 'og:image:alt', seo.title);
   out = replaceMeta(out, 'name', 'twitter:title', seo.title);
   out = replaceMeta(out, 'name', 'twitter:description', seo.description);
@@ -260,8 +274,8 @@ export function renderSeoShell(html: string, pathname: string, baseUrl: string =
 }
 
 /** Sitemap for the indexable routes only, generated at serve time. */
-export function buildSitemapXml(baseUrl: string = SEO_BASE_URL, lastmod: string): string {
-  const base = baseUrl.replace(/\/$/, '');
+export function buildSitemapXml(baseUrl: string | undefined, lastmod: string): string {
+  const base = resolveSiteUrl(baseUrl);
   const urls = ROUTE_SEO.filter((r) => seoForPath(r.path).indexable)
     .map((r) => {
       const loc = `${base}${r.path === '/' ? '/' : r.path}`;

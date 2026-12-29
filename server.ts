@@ -102,7 +102,10 @@ import {
   buildStudioTtsCacheKey,
   STUDIO_CACHE_NAMESPACE
 } from './src/server/studioVoiceIdentity.ts';
-import { ListeningAudioLibrary, parseByteRangeHeader } from './src/server/listeningAudioLibrary.ts';
+import {
+  ListeningAudioLibrary, isDegradedSectionMeta, parseByteRangeHeader,
+  resolveAudioCacheDir,
+} from './src/server/listeningAudioLibrary.ts';
 import {
   EdgeVoiceCircuitRegistry,
   PriorityAudioScheduler,
@@ -889,15 +892,28 @@ function setAudioMemoryCache(key: string, entry: AudioMemoryCacheEntry): void {
   }
 }
 
-// Cache directory on disk for persistence across server restarts
-const CACHE_DIR = path.join(process.cwd(), '.audio_cache');
-if (!fs.existsSync(CACHE_DIR)) {
-  try {
-    fs.mkdirSync(CACHE_DIR, { recursive: true });
-  } catch (err) {
-    console.warn('Could not create audio cache directory:', err);
-  }
+// General audio cache dir (canonical TTS + preview/sample clips +
+// stitch temp): persistent when AUDIO_CACHE_DIR /
+// LISTENING_AUDIO_CACHE_DIR / DATA_DIR / RENDER_DISK_PATH points at a
+// mounted disk, ephemeral cwd/.audio_cache otherwise. Previously
+// hardcoded ephemeral, so sample/preview clips re-synthesized after
+// every deploy even with a persistent listening mount configured.
+const resolvedAudioCache = resolveAudioCacheDir(process.env, process.cwd());
+let CACHE_DIR = resolvedAudioCache.dir;
+let AUDIO_CACHE_DIR_SOURCE: string = resolvedAudioCache.source;
+try {
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+} catch (err) {
+  console.warn(`[AudioCache] WARNING cache dir ${CACHE_DIR} (from ${AUDIO_CACHE_DIR_SOURCE}) ` +
+    `is not writable (${(err as Error)?.message || err}); falling back to ephemeral .audio_cache`);
+  CACHE_DIR = path.join(process.cwd(), '.audio_cache');
+  AUDIO_CACHE_DIR_SOURCE = 'fallback';
+  try { fs.mkdirSync(CACHE_DIR, { recursive: true }); } catch {}
 }
+console.info(`[AudioCache] cacheDir=${CACHE_DIR} source=${AUDIO_CACHE_DIR_SOURCE} ` +
+  (AUDIO_CACHE_DIR_SOURCE === 'fallback'
+    ? '(ephemeral: lost on deploy/restart; set AUDIO_CACHE_DIR or DATA_DIR to a persistent mount)'
+    : '(persistent mount)'));
 
 const AUDIO_DISK_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 async function pruneAudioDiskCache(): Promise<void> {
@@ -3821,7 +3837,12 @@ export async function getOrGenerateAudio(
   // preview file cache (disk + memory) with their true provider
   // labels, instead of re-synthesizing against background prewarm
   // on every tap (audit 6.4: previews 0/21, partners 0/9).
-  const isPreviewClip = synthesisPriority === 'ondemand' && isPreviewClipRequest({
+  // Explicit previewClip hint (boot voice-sample pre-generation)
+  // caches even at prewarm priority, so sample synthesis yields to
+  // interactive work instead of preempting it; unhinted prewarm
+  // (listening segments) never enters the preview cache.
+  const isPreviewClip = (synthesisPriority === 'ondemand' || cacheContext?.previewClip)
+    && isPreviewClipRequest({
     previewClipHint: cacheContext?.previewClip
       || cacheContext?.forceProvider === 'edge-neural',
     isBarnaby,
@@ -3838,7 +3859,10 @@ export async function getOrGenerateAudio(
       || studioProviderDecision().edgePrimary);
   if (previewCacheUsable) {
     const cachedPreview = await previewClipCache.get(hash);
-    if (cachedPreview) {
+    // A formant-degraded clip cached while the fallback was enabled
+    // must not replay after the owner disables it.
+    if (cachedPreview && !(cachedPreview.entry.providerUsed === 'translate-tts-fallback'
+      && !isTranslateTtsFallbackEnabled(process.env))) {
       return computeMeta(
         cachedPreview.entry.buffer,
         cachedPreview.source === 'memory' ? 'HIT-MEMORY' : 'HIT-DISK',
@@ -4434,10 +4458,20 @@ app.get('/api/listening-audio/:setId/:section.mp3', audioOutcomeMiddleware('list
   res.setHeader('X-Listening-Audio-Sha256', audio.meta.audioSha256);
   res.setHeader('X-Listening-Providers', audio.meta.providers.join(','));
   res.setHeader('X-Studio-Serving', studioPreflightStatus().serving);
+  if (isDegradedSectionMeta(audio.meta)) {
+    // Truthful quality label: file plays immediately, prewarm
+    // upgrades it when Edge/Gemini recovers.
+    res.setHeader('X-Listening-Degraded', 'formant-translate-fallback');
+  }
   if (req.headers['if-none-match'] === etag && !req.headers.range) {
     return res.status(304).end();
   }
-  const range = parseByteRangeHeader(req.headers.range, audio.buffer.length);
+  // If-Range: a seek against a since-upgraded file must get the
+  // whole new file, not a slice of it spliced onto the old one.
+  const ifRange = req.headers['if-range'];
+  const range = ifRange && ifRange !== etag
+    ? null
+    : parseByteRangeHeader(req.headers.range, audio.buffer.length);
   if (range === 'unsatisfiable') {
     res.setHeader('Content-Range', `bytes */${audio.buffer.length}`);
     return res.status(416).end();
@@ -4489,28 +4523,52 @@ const VOICE_SAMPLE_LINES: Record<string, string> = {
   voice_v2_ie_m: 'Welcome, I am Declan Murphy. Today we trace a century of maritime trade.',
   voice_v2_ie_f: "Hello, I am Niamh O'Connell. Listen for connected speech and weak forms.",
 };
+const voiceSamplePrewarmStatus = {
+  running: false, passes: 0,
+  ready: 0, total: Object.keys(VOICE_SAMPLE_LINES).length,
+  lastPassAt: null as string | null, nextRetryAt: null as string | null,
+};
 if (
   process.env.VOICE_SAMPLE_PREWARM !== '0' &&
   (process.env.NODE_ENV === 'production' || process.env.VOICE_SAMPLE_PREWARM === '1')
 ) {
   setTimeout(() => {
     void (async () => {
-      let ready = 0;
-      for (const [speakerId, line] of Object.entries(VOICE_SAMPLE_LINES)) {
-        try {
-          const artifact = await getOrGenerateAudio(line, speakerId, 1.0, undefined, {
-            contentVersion: 'v15',
-            deliveryProfile: 'natural_conversation',
-            fastVoicePath: true,
-            synthesisPriority: 'ondemand',
-            previewClip: true,
-          });
-          if (artifact && artifact.buffer.length > 256) ready += 1;
-        } catch {}
-        // Spaced sequential synthesis: never burst the free providers.
-        await new Promise((resolve) => setTimeout(resolve, 1_200));
+      voiceSamplePrewarmStatus.running = true;
+      // Retry passes (5min doubling to 30min, max 8): one boot pass
+      // during an Edge rate-limit used to leave samples uncached
+      // for the whole process lifetime. Cached clips (Edge or
+      // short-TTL formant-degraded) make later passes cheap hits.
+      let retryMs = 5 * 60_000;
+      for (let pass = 0; pass < 8; pass++) {
+        let ready = 0;
+        for (const [speakerId, line] of Object.entries(VOICE_SAMPLE_LINES)) {
+          try {
+            const artifact = await getOrGenerateAudio(line, speakerId, 1.0, undefined, {
+              contentVersion: 'v15',
+              deliveryProfile: 'natural_conversation',
+              fastVoicePath: true,
+              // Background work: interactive preview/partner/Play
+              // preempts it; explicit previewClip still file-caches.
+              synthesisPriority: 'prewarm',
+              previewClip: true,
+            });
+            if (artifact && artifact.buffer.length > 256) ready += 1;
+          } catch {}
+          // Spaced sequential synthesis: never burst the free providers.
+          await new Promise((resolve) => setTimeout(resolve, 1_200));
+        }
+        voiceSamplePrewarmStatus.passes += 1;
+        voiceSamplePrewarmStatus.ready = ready;
+        voiceSamplePrewarmStatus.lastPassAt = new Date().toISOString();
+        console.log(`[VoiceSamples] Pre-generated ${ready}/${voiceSamplePrewarmStatus.total} sample clips (pass ${pass + 1})`);
+        if (ready >= voiceSamplePrewarmStatus.total) break;
+        voiceSamplePrewarmStatus.nextRetryAt = new Date(Date.now() + retryMs).toISOString();
+        await new Promise((resolve) => setTimeout(resolve, retryMs));
+        retryMs = Math.min(retryMs * 2, 30 * 60_000);
       }
-      console.log(`[VoiceSamples] Pre-generated ${ready}/${Object.keys(VOICE_SAMPLE_LINES).length} sample clips`);
+      voiceSamplePrewarmStatus.running = false;
+      voiceSamplePrewarmStatus.nextRetryAt = null;
     })();
   }, 2_000).unref?.();
 }
@@ -8550,7 +8608,7 @@ app.post('/api/writing/sentence-upgrade', async (req, res) => {
 /**
  * Health check endpoint
  */
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
   res.json({
     status: 'ok',
     time: new Date().toISOString(),
@@ -8596,6 +8654,7 @@ app.get('/api/health', (req, res) => {
       // gemini.everServed=false with translate successes = the exact
       // "all studio voices sound the same" state.
       studioPreflight: studioPreflightStatus(),
+      voiceSamplePrewarm: { ...voiceSamplePrewarmStatus },
       providerDiagnostics: voiceProviderDiagnosticsSnapshot(),
       // Aggregate success/error counts since process start only —
       // no user, text, IP or per-request data (reliabilityCounters).
@@ -8606,6 +8665,15 @@ app.get('/api/health', (req, res) => {
     // persistent mount to change it. See docs/LISTENING-AUDIO-CACHE.md.
     listeningLibrary: {
       cacheDirSource: listeningAudioLibrary.cacheDirSource,
+      // General audio cache (preview/sample/canonical) persistence:
+      // 'fallback' = ephemeral, clips re-synthesize per deploy.
+      audioCacheDirSource: AUDIO_CACHE_DIR_SOURCE,
+      audioCachePersistent: AUDIO_CACHE_DIR_SOURCE !== 'fallback',
+      // Truthful first-Play readiness: ready sections start from a
+      // cached file; degraded subset is formant-fallback audio
+      // awaiting upgrade. Liveness stays 'ok' either way so the
+      // platform never kills a warming instance.
+      readiness: await listeningAudioLibrary.readinessCounts(),
       backgroundPrewarm: listeningAudioLibrary.backgroundPrewarmStatus(),
       sectionSlots: listeningAudioLibrary.sectionSlotSnapshot(),
       prewarmBudget:

@@ -1330,7 +1330,7 @@ describe('Phase 5.5H.12F.4 — Candidate AI Pilot Integration, Approval-Status U
     });
 
     it('preserves static Sprint & Writing practice sets untouched without pollution', () => {
-      assert.equal(MOCK_EXAM_SETS.length, 5);
+      assert.equal(MOCK_EXAM_SETS.length, 6);
       assert.ok(ACADEMIC_WRITING_SETS.length >= 1);
       assert.ok(GENERAL_TRAINING_WRITING_SETS.length >= 1);
       assert.equal(

@@ -157,12 +157,15 @@ describe('fast voice server route', () => {
     assert.ok(TTS_FAST_SYNTH_WAIT_MS < FAST_VOICE_SYNTHESIS_DEADLINE_MS);
   });
 
-  it('hinted request forces Edge, stamps fast-path header, stays labelled fallback', async () => {
+  it('hinted request takes fast chain (Edge first, formant rescue), labelled fallback', async () => {
     seenContexts.length = 0;
     const res = await post({ text: 'Hello partner.', speakerId: 'speaker_05', providerHint: 'edge-primary' });
     assert.equal(res.status, 200);
     await res.arrayBuffer();
-    assert.equal(seenContexts[0].forceProvider, 'edge-neural');
+    // Fast chain, NOT Edge-only: forcing Edge turned a rate limit
+    // into one identical device voice (2026-12-29 ear verdict).
+    assert.equal(seenContexts[0].fastVoicePath, true);
+    assert.equal(seenContexts[0].forceProvider, undefined);
     assert.equal(res.headers.get('x-fast-voice-path'), 'edge-primary');
     assert.equal(res.headers.get('x-audio-provider'), 'edge-neural');
     assert.equal(res.headers.get('x-fallback-status'), 'edge-fallback');

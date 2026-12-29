@@ -14,8 +14,13 @@
 /** When true, every authenticated user has access to every feature. */
 export const ALL_FEATURES_FREE = true;
 
-/** Canonical live origin. Use this instead of hard-coding the host. */
-export const SITE_ORIGIN = 'https://band-sprint.onrender.com';
+import { DEFAULT_SITE_URL } from './siteUrl.ts';
+
+/**
+ * Canonical live origin (default host; env-driven resolution lives
+ * in siteUrl.ts). Use this instead of hard-coding the host.
+ */
+export const SITE_ORIGIN = DEFAULT_SITE_URL;
 
 /** Short honest message for checkout/trial/promo/payment attempts. */
 export const FREE_FOR_NOW_MESSAGE =

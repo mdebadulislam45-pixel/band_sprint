@@ -8,9 +8,9 @@ import { MOCK_EXAM_SETS } from '../../data/mockExams.ts';
 import { ListeningAudioLibrary } from '../listeningAudioLibrary.ts';
 
 describe('listening audio library pipeline', () => {
-  it('plans every complete set: 5 sets x 4 sections with instructions and pauses', () => {
+  it('plans every complete set: 6 sets x 4 sections with instructions and pauses', () => {
     const plans = buildListeningAudioPlans(MOCK_EXAM_SETS as any);
-    assert.equal(plans.length, 20);
+    assert.equal(plans.length, 24);
     for (const p of plans) {
       assert.equal(p.segments[0].kind, 'instruction');
       assert.equal(p.segments[0].pauseAfterMs, 20000); // CD reading time
@@ -25,7 +25,7 @@ describe('listening audio library pipeline', () => {
       assert.ok(p.planHash.length === 8 && p.audioUrl.includes(p.planHash));
     }
     const manifest = buildListeningAudioManifest(plans);
-    assert.equal(manifest.totals.sections, 20);
+    assert.equal(manifest.totals.sections, 24);
     assert.ok(manifest.sections.every((s) => s.status === 'pending-generation'));
   });
   it('assigns distinct voices per speaker and narrator separately', () => {

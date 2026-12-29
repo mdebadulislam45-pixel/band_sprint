@@ -10,7 +10,8 @@
     "lint": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "preview": "vite preview",
     "test": "tsx --test --test-concurrency=1 --test-timeout=30000 \"src/server/__tests__/*.test.ts\"",
-    "listening-audio:manifest": "tsx scripts/generate-listening-audio.ts"
+    "listening-audio:manifest": "tsx scripts/generate-listening-audio.ts",
+    "test:shard": "node scripts/run-test-shard.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

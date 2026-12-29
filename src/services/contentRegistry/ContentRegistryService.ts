@@ -183,7 +183,8 @@ export function resolveLegacyId(input: string): CanonicalURN | null {
     'practice-17',
     'bc-practice-3',
     'practice-16',
-    'gt-test-1'
+    'gt-test-1',
+    'original-academic-6'
   ];
   if (MOCK_SET_DIRECT_MATCH.includes(clean)) {
     return `urn:ielts:sprint_original:mock_exam:${clean}`;

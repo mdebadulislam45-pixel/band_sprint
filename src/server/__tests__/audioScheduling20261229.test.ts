@@ -281,13 +281,18 @@ describe('PreviewClipCache: preview clips as cached files', () => {
     assert.ok(fs.existsSync(path.join(dir, 'hash-preview-1.mp3')));
   });
 
-  it('never caches degraded/primary audio; expired and stale-mastering files are dropped', async () => {
+  it('caches labelled degraded audio short-TTL, never primary; expired/stale dropped', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-preview-cache-'));
     let now = Date.now();
     const cache = new PreviewClipCache(dir, 'v-test', { ttlMs: 1000, now: () => now });
+    // Formant-degraded clips cache as labelled files (audio
+    // reliability 2026-12-29) so Play Sample is a file hit during
+    // an Edge rate-limit; detail in audioReliability20261229.test.ts.
     assert.equal(await cache.put('hash-degraded',
-      entry({ providerUsed: 'translate-tts-fallback' })), false);
-    assert.equal(await cache.get('hash-degraded'), null);
+      entry({ providerUsed: 'translate-tts-fallback',
+        fallbackStatus: 'degraded-translate-fallback', storedAt: now })), true);
+    assert.equal((await cache.get('hash-degraded'))?.entry.providerUsed,
+      'translate-tts-fallback');
     assert.equal(await cache.put('hash-primary',
       entry({ providerUsed: 'gemini-neural-tts' })), false);
 

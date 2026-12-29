@@ -9,7 +9,25 @@ services:
     # docs/LISTENING-AUDIO-CACHE.md (switch this service to Docker
     # runtime, or accept unmastered-concat fallback).
     runtime: node
+    # Free plan honesty: the instance spins down after idle, so the
+    # first load after a quiet period is slow (the /support FAQ says
+    # so to students), and the disk is ephemeral (see disk block
+    # below). Starter+ removes spin-down and unlocks the disk.
+    # Nothing in code can fix cold start on free; do not claim
+    # otherwise. Health check below is a liveness probe only
+    # (/healthz answers without DB/auth), so a green check means
+    # "process up", not "audio/auth proven" (docs/PROOF-CHECKLIST.md).
     plan: free
+    # --- Custom domain (OWNER ACTION, not bought yet) ---
+    # bandsprint.app is NOT purchased. Do not uncomment until the
+    # domain is bought, DNS points at Render, and the full switch
+    # checklist in docs/DOMAIN-READINESS.md is done in one sitting
+    # (APP_URL/ALLOWED_ORIGINS, Supabase redirects, Firebase
+    # authorized domain + OAuth handler, Search Console). Canonical/
+    # OG/sitemap/robots/manifest then move via APP_URL alone.
+    # domains:
+    #   - bandsprint.app
+    #   - www.bandsprint.app
     # --- Persistent listening-audio cache (OWNER ACTION, paid plan) ---
     # A Render Persistent Disk requires a paid instance (Starter or
     # above); adding `disk:` on the free plan would break the deploy,
@@ -42,6 +60,10 @@ services:
         value: "true"
       - key: ADMIN_EMAILS
         sync: false
+      # Single domain knob: server canonical/OG/sitemap read APP_URL,
+      # and the build derives VITE_SITE_URL from it (vite.config.ts),
+      # so changing this one value + redeploy moves every surface.
+      # Do NOT set VITE_SITE_URL separately on Render.
       - key: APP_URL
         value: https://band-sprint.onrender.com
       - key: ALLOWED_ORIGINS

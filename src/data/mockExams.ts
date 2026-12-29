@@ -10,6 +10,7 @@ import { SPRINT_16_SET } from './mockData/sprintMock16';
 import { SPRINT_17_SET } from './mockData/sprintMock17';
 import { SPRINT_18_SET } from './mockData/sprintMock18';
 import { BC_PRACTICE_3_SET } from './mockData/bcPractice3';
+import { ORIGINAL_ACADEMIC_6_SET } from './mockData/originalAcademic6';
 
 import type {
   QuestionItem,
@@ -103,13 +104,15 @@ export function getExamListeningSection(
 
 
 // Complete Live Mock Examinations Registry (Original practice sets only for client build)
-// All 5 sets ship with full Listening Sections 1-4 scripts and 40 listening questions each.
+// All 6 sets (5 Academic + 1 General Training) ship with full Listening
+// Sections 1-4 scripts, 40 Listening + 40 Reading questions each.
 export const MOCK_EXAM_SETS: MockExamSet[] = [
   GT_TEST_1_SET,
   SPRINT_16_SET,
   SPRINT_17_SET,
   SPRINT_18_SET,
   BC_PRACTICE_3_SET,
+  ORIGINAL_ACADEMIC_6_SET,
 ];
 
 /**

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { ArrowLeft, FileText, Lock, ShieldCheck } from 'lucide-react';
 import { LegalContent, type LegalTab } from '../commercial/legalContent';
+import { canonicalUrl } from '../../config/siteUrl';
 
 const META: Record<LegalTab, { title: string; heading: string; description: string }> = {
   privacy: {
@@ -27,8 +28,9 @@ export const LegalPage: React.FC<{ tab: LegalTab }> = ({ tab }) => {
     setMeta('meta[name="robots"]', 'content', 'index, follow');
     setMeta('meta[property="og:title"]', 'content', meta.title);
     setMeta('meta[property="og:description"]', 'content', meta.description);
-    setMeta('meta[property="og:url"]', 'content', `https://band-sprint.onrender.com/${tab}`);
-    setMeta('link[rel="canonical"]', 'href', `https://band-sprint.onrender.com/${tab}`);
+    const canonical = canonicalUrl(`/${tab}`, import.meta.env.VITE_SITE_URL);
+    setMeta('meta[property="og:url"]', 'content', canonical);
+    setMeta('link[rel="canonical"]', 'href', canonical);
   }, [meta, tab]);
 
   return (

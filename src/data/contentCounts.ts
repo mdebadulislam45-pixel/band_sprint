@@ -10,7 +10,7 @@
  */
 
 /** Full original mock exam sets shipped (src/data/mockExams.ts). */
-export const FULL_MOCK_SET_COUNT = 5;
+export const FULL_MOCK_SET_COUNT = 6;
 
 /** Academic collocations shipped (src/data/collocationsData.ts). */
 export const ACADEMIC_COLLOCATION_COUNT = 313;

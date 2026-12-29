@@ -9,6 +9,7 @@ import {
   LogIn,
 } from 'lucide-react';
 import { SubmitMorphButton } from '../common/ReelEffects2';
+import { canonicalUrl } from '../../config/siteUrl';
 
 /**
  * THE Help & Support page (/support; /help and the old /profile/help
@@ -158,6 +159,45 @@ const FAQ: Array<{ q: string; a: React.ReactNode }> = [
     )
   },
   {
+    q: 'Why does Google say "to continue to ...firebaseapp.com" when I sign in?',
+    a: (
+      <>
+        That line names the sign-in helper domain our Google login runs through
+        (my-exam-portal-668a9.firebaseapp.com), not a different app — Google prints a
+        domain there, never the app name. It is expected for now; moving it to our own
+        domain is on the list. Safety check that always applies: only enter your Google
+        password on a google.com page, and start sign-in from BandSprint itself — if a
+        page asking for your password is on any other address, close it and report it
+        through the form below.
+      </>
+    )
+  },
+  {
+    q: 'The site is very slow to open the first time, then fine.',
+    a: (
+      <>
+        That is the free hosting waking up: after a quiet period the server sleeps, so the
+        first load can take noticeably longer than usual. Give it a moment rather than
+        tapping repeatedly — your sign-in and saved progress are not lost while it wakes.
+        Once loaded, pages you have opened before can also work offline. If it stays
+        broken after a full minute and one refresh, send feedback below with your device
+        and browser.
+      </>
+    )
+  },
+  {
+    q: 'What happens after I send feedback? Can I track it?',
+    a: (
+      <>
+        Your message is stored in the team&rsquo;s server-side review queue with the
+        reference ID shown on this page. There is no ticket page and no status tracker —
+        keep the reference if you follow up. Feedback is read for fixes; a reply is only
+        possible when you were signed in (your account email is attached), and even then
+        it is not guaranteed. Nothing you send here is published.
+      </>
+    )
+  },
+  {
     q: 'Can I install BandSprint like an app?',
     a: (
       <>
@@ -189,8 +229,9 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     );
     setMeta('meta[name="robots"]', 'content', 'index, follow');
     setMeta('meta[property="og:title"]', 'content', 'Help & Support — BandSprint');
-    setMeta('meta[property="og:url"]', 'content', 'https://band-sprint.onrender.com/support');
-    setMeta('link[rel="canonical"]', 'href', 'https://band-sprint.onrender.com/support');
+    const canonical = canonicalUrl('/support', import.meta.env.VITE_SITE_URL);
+    setMeta('meta[property="og:url"]', 'content', canonical);
+    setMeta('link[rel="canonical"]', 'href', canonical);
   }, []);
 
   const prefix = `[Support · ${category}] `;

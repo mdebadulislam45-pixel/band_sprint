@@ -68,6 +68,15 @@ export const LISTENING_SET_CATALOG: ListeningSetCatalogItem[] = [
     listeningTitle: 'Greenfield Eco-Resort Booking & Transport Logistics',
     questionCount: 40,
   },
+  {
+    id: 'original-academic-6',
+    title: 'BandSprint Original Academic Mock 6 · Complete Examination',
+    badge: 'Complete Mock Exam · Academic',
+    format: 'Academic',
+    level: 'B2-C1',
+    listeningTitle: 'Joining Northfield Rowing Club',
+    questionCount: 40,
+  },
 ];
 
 /** Mirrors PRACTICE_LIBRARY_COUNTS (practicePapers10to21) for list copy. */

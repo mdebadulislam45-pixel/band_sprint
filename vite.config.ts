@@ -3,7 +3,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { DEFAULT_SITE_URL, resolveSiteUrl } from './src/config/siteUrl';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,11 +13,55 @@ const __dirname = path.dirname(__filename);
 const buildVersion =
   process.env.VITE_BUILD_VERSION || new Date().toISOString();
 
+// Canonical origin, resolved once at build time: VITE_SITE_URL, then
+// APP_URL (already set on Render), then the live onrender default.
+// bandsprint.app is NOT bought yet, so with no env change this is
+// exactly today's host and nothing moves. On domain day the owner
+// sets APP_URL (docs/DOMAIN-READINESS.md) and one redeploy rewrites
+// index.html canonical/OG/JSON-LD, the manifest related-app URL,
+// dist/robots.txt and — via the define below — every client-side
+// canonical, in step with the server's APP_URL-driven sitemap/SEO.
+const siteUrl = resolveSiteUrl(
+  process.env.VITE_SITE_URL,
+  process.env.APP_URL
+);
+
+/**
+ * Rewrite the default origin baked into index.html (canonical, OG,
+ * Twitter, JSON-LD) to the resolved site URL, and stamp the same
+ * origin into dist/robots.txt (public/robots.txt is copied verbatim
+ * and its Sitemap line must be absolute). No-op while siteUrl is the
+ * default, so today's build is byte-identical in these surfaces.
+ */
+const siteUrlPlugin = {
+  name: 'bandsprint-site-url',
+  transformIndexHtml(html: string) {
+    return siteUrl === DEFAULT_SITE_URL
+      ? html
+      : html.split(DEFAULT_SITE_URL).join(siteUrl);
+  },
+  writeBundle(options: { dir?: string }) {
+    if (siteUrl === DEFAULT_SITE_URL || !options.dir) return;
+    const robotsPath = path.join(options.dir, 'robots.txt');
+    if (!fs.existsSync(robotsPath)) return;
+    const robots = fs.readFileSync(robotsPath, 'utf8');
+    fs.writeFileSync(
+      robotsPath,
+      robots.split(DEFAULT_SITE_URL).join(siteUrl),
+      'utf8'
+    );
+  }
+};
+
 export default defineConfig({
   define: {
     'import.meta.env.VITE_BUILD_VERSION': JSON.stringify(buildVersion),
+    // Client canonicals read this; defining it from the resolved
+    // build value means APP_URL alone moves client + server together.
+    'import.meta.env.VITE_SITE_URL': JSON.stringify(siteUrl),
   },
   plugins: [
+    siteUrlPlugin,
     react(),
     tailwindcss(),
     VitePWA({
@@ -54,7 +100,7 @@ export default defineConfig({
         categories: ['education', 'productivity'],
         prefer_related_applications: false,
         related_applications: [
-          { platform: 'webapp', url: 'https://band-sprint.onrender.com/manifest.webmanifest' }
+          { platform: 'webapp', url: `${siteUrl}/manifest.webmanifest` }
         ],
         background_color: '#F7F9F8',
         theme_color: '#0F4C45',

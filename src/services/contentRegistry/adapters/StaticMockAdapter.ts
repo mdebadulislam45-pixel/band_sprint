@@ -32,7 +32,8 @@ const MOCK_SET_ALIAS_MAP: Record<string, string> = {
   'mock-set-2': 'practice-17',
   'mock-set-3': 'bc-practice-3',
   'mock-set-4': 'practice-16',
-  'mock-set-5': 'gt-test-1'
+  'mock-set-5': 'gt-test-1',
+  'original-academic-6': 'original-academic-6'
 };
 
 export class StaticMockAdapter implements IContentAdapter {

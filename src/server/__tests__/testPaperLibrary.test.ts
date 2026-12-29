@@ -13,19 +13,19 @@ const rec = (p: Partial<ExamHistoryRecord>): ExamHistoryRecord => ({
   submissionType: 'manual', correctCount: 0, totalQuestions: 80, ...p,
 });
 
-test('library cards: honest counts from the 5 real original sets, no Cambridge book labels', () => {
+test('library cards: honest counts from the 6 real original sets, no Cambridge book labels', () => {
   const cards = buildTestPaperCards(MOCK_EXAM_SETS, []);
   assert.equal(cards.length, MOCK_EXAM_SETS.length);
-  assert.equal(cards.length, 5);
+  assert.equal(cards.length, 6);
   for (const c of cards) {
     assert.ok(!/cambridge\s*(ielts\s*)?\d/i.test(c.label + c.title), c.label);
     assert.ok(c.listeningQuestions > 0 && c.readingQuestions > 0);
     assert.equal(c.done, false);
     assert.equal(c.bestOverallBand, null);
   }
-  assert.ok(filterCardsByTrack(cards, 'Academic').length >= 1);
-  assert.ok(filterCardsByTrack(cards, 'General Training').length >= 1);
-  assert.equal(filterCardsByTrack(cards, 'All').length, 5);
+  assert.equal(filterCardsByTrack(cards, 'Academic').length, 5);
+  assert.equal(filterCardsByTrack(cards, 'General Training').length, 1);
+  assert.equal(filterCardsByTrack(cards, 'All').length, 6);
 });
 
 test('done/best only from records stamped with that paper', () => {

@@ -14,9 +14,9 @@ import { deriveActiveReadingHeading, extractActiveReadingPassage } from '../../u
 function runReconstructedMockExamsTests() {
   console.log('=== Running BandSprint Phase 5.4B Reconstructed Mock Exam Verification Suite ===\n');
 
-  assert.equal(MOCK_EXAM_SETS.length, 5, `Expected 5 mock exam sets in MOCK_EXAM_SETS, found ${MOCK_EXAM_SETS.length}`);
+  assert.equal(MOCK_EXAM_SETS.length, 6, `Expected 6 mock exam sets in MOCK_EXAM_SETS, found ${MOCK_EXAM_SETS.length}`);
 
-  const targetIds = ['practice-18', 'practice-17', 'bc-practice-3', 'practice-16', 'gt-test-1'];
+  const targetIds = ['practice-18', 'practice-17', 'bc-practice-3', 'practice-16', 'gt-test-1', 'original-academic-6'];
   
   for (const id of targetIds) {
     const exam = MOCK_EXAM_SETS.find(e => e.id === id);
@@ -114,12 +114,12 @@ function runReconstructedMockExamsTests() {
     console.log(`  ✓ Psychometric Band Calculation Validated (PASSED)\n`);
   }
 
-  // 8. Unique Content / Zero Duplicate Prompts Across All 400 Questions
+  // 8. Unique Content / Zero Duplicate Prompts Across All 480 Questions
   const scriptsSet = new Set(MOCK_EXAM_SETS.map(e => e.listeningScript));
-  assert.equal(scriptsSet.size, 5, 'All 5 mock exam listening scripts must be distinct');
+  assert.equal(scriptsSet.size, 6, 'All 6 mock exam listening scripts must be distinct');
 
   const readingSet = new Set(MOCK_EXAM_SETS.map(e => e.readingPassage));
-  assert.equal(readingSet.size, 5, 'All 5 mock exam reading passages must be distinct');
+  assert.equal(readingSet.size, 6, 'All 6 mock exam reading passages must be distinct');
 
   const allNormalizedPrompts = new Map<string, string>();
   for (const exam of MOCK_EXAM_SETS) {
@@ -132,7 +132,7 @@ function runReconstructedMockExamsTests() {
       allNormalizedPrompts.set(norm, `${exam.id} Q${q.id}`);
     }
   }
-  assert.equal(allNormalizedPrompts.size, 400, 'All 400 questions across the 5 mock exams must have unique prompts');
+  assert.equal(allNormalizedPrompts.size, 480, 'All 480 questions across the 6 mock exams must have unique prompts');
 
   // Verify GT Test 1 has no cross-module duplication between listening and reading and no overlap with Sprint Practice Set 16 Section 2
   const gtExam = MOCK_EXAM_SETS.find(e => e.id === 'gt-test-1')!;
@@ -163,7 +163,7 @@ function runReconstructedMockExamsTests() {
       );
     });
   }
-  console.log('✓ Reading Question Order & Passage Mapping (Q41-53 P1, Q54-66 P2, Q67-80 P3) Verified Across All 5 Exams (PASSED)');
+  console.log('✓ Reading Question Order & Passage Mapping (Q41-53 P1, Q54-66 P2, Q67-80 P3) Verified Across All 6 Exams (PASSED)');
 
   // 11. PHASE 5.5A — P0 Reading & Listening Answer-Key & Acceptable Alternatives Verification
   const c18 = MOCK_EXAM_SETS.find(e => e.id === 'practice-18')!;
@@ -605,7 +605,7 @@ function runReconstructedMockExamsTests() {
     );
   }
 
-  // Verify all 5 exams retain 40 Listening + 40 Reading questions and zero duplicate question IDs
+  // Verify all 6 exams retain 40 Listening + 40 Reading questions and zero duplicate question IDs
   for (const exam of MOCK_EXAM_SETS) {
     const lQs = exam.questions.filter((q) => q.section === 'listening');
     const rQs = exam.questions.filter((q) => q.section === 'reading');
@@ -616,8 +616,8 @@ function runReconstructedMockExamsTests() {
   }
 
   console.log('✓ Phase 5.5A.2 Answer-Key Hygiene & Raw/Runtime Sprint Practice Set 17 Passage Metadata Verified (PASSED)');
-  console.log('✓ All 400 Questions Across 5 Mock Exam Sets Have Unique Prompts (PASSED)');
-  console.log('✓ All 5 Mock Exam Sets are unique and distinct (PASSED)');
+  console.log('✓ All 480 Questions Across 6 Mock Exam Sets Have Unique Prompts (PASSED)');
+  console.log('✓ All 6 Mock Exam Sets are unique and distinct (PASSED)');
   console.log('✓ Speaking Topic Bank contains 5 distinct topics (PASSED)');
   console.log('\n=== ALL PHASE 5.4B, PHASE 5.5, PHASE 5.5A & PHASE 5.5A.2 RECONSTRUCTED MOCK EXAM TESTS PASSED SUCCESSFULLY ===');
 }

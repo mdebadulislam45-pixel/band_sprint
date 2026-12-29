@@ -25,6 +25,20 @@ import path from 'path';
 /** Preview clips are fixed persona lines; a week of reuse is safe
  *  because the key carries persona/voice/profile/text/mastering. */
 export const PREVIEW_CLIP_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Formant-degraded preview clips (Edge rate-limited, Gemini quota
+ *  exhausted) ARE cached as labelled files — otherwise every Play
+ *  Sample / partner Hear re-synthesizes against the rate limit and
+ *  lands on the identical device voice — but only briefly, so a
+ *  recovered Edge/Gemini replaces them within hours, not a week. */
+export const PREVIEW_DEGRADED_CLIP_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+export function previewClipTtlMs(providerUsed: string, ttlMs: number): number {
+  return providerUsed === 'translate-tts-fallback'
+    ? Math.min(ttlMs, PREVIEW_DEGRADED_CLIP_CACHE_TTL_MS)
+    : ttlMs;
+}
+export function isCacheablePreviewProvider(providerUsed: string): boolean {
+  return providerUsed === 'edge-neural' || providerUsed === 'translate-tts-fallback';
+}
 export const PREVIEW_CLIP_MAX_TEXT_CHARS = 1_200;
 
 export interface PreviewClipEntry {
@@ -105,8 +119,9 @@ export class PreviewClipCache {
   private metaFor(hash: string): string {
     return path.join(this.dir, `${hash}.meta.json`);
   }
-  private fresh(storedAt: number): boolean {
-    return Number.isFinite(storedAt) && this.now() - storedAt < this.ttlMs;
+  private fresh(storedAt: number, providerUsed = 'edge-neural'): boolean {
+    return Number.isFinite(storedAt)
+      && this.now() - storedAt < previewClipTtlMs(providerUsed, this.ttlMs);
   }
 
   private remember(hash: string, entry: PreviewClipEntry): void {
@@ -130,7 +145,7 @@ export class PreviewClipCache {
   ): Promise<{ entry: PreviewClipEntry; source: 'memory' | 'disk' } | null> {
     const hit = this.memory.get(hash);
     if (hit) {
-      if (this.fresh(hit.storedAt)) {
+      if (this.fresh(hit.storedAt, hit.providerUsed)) {
         this.remember(hash, hit); // refresh LRU order
         return { entry: hit, source: 'memory' };
       }
@@ -146,11 +161,14 @@ export class PreviewClipCache {
       const valid = buffer.length > 256
         && meta?.previewClip === true
         && meta.vocalCalibrationVersion === this.masteringVersion
-        // Only the labelled Edge fallback is preview-cached; degraded
-        // Translate audio must never be replayed as a persona voice.
-        && meta.providerUsed === 'edge-neural'
+        // Only labelled fallbacks are preview-cached (Edge, or
+        // formant-degraded Translate on its short TTL); primary
+        // audio belongs to the canonical cache. Labels travel with
+        // the file, so degraded audio is never replayed AS a
+        // persona/studio voice.
+        && isCacheablePreviewProvider(meta.providerUsed)
         && typeof meta.actualVoiceId === 'string' && meta.actualVoiceId.length > 0
-        && this.fresh(meta.createdAt);
+        && this.fresh(meta.createdAt, meta.providerUsed);
       if (!valid) {
         await Promise.all([
           fs.promises.unlink(this.fileFor(hash)).catch(() => {}),
@@ -162,7 +180,9 @@ export class PreviewClipCache {
         buffer,
         providerUsed: meta.providerUsed,
         actualVoiceId: meta.actualVoiceId,
-        fallbackStatus: meta.fallbackStatus || 'edge-fallback',
+        fallbackStatus: meta.fallbackStatus
+          || (meta.providerUsed === 'translate-tts-fallback'
+            ? 'degraded-translate-fallback' : 'edge-fallback'),
         failureCategory: meta.failureCategory || 'provider_unavailable',
         stylePromptStatus: meta.stylePromptStatus,
         pitchShiftDisclosure: meta.pitchShiftDisclosure,
@@ -177,12 +197,12 @@ export class PreviewClipCache {
 
   /**
    * Store a synthesized preview clip in memory AND as a file.
-   * Returns false (stores nothing) for anything that is not the
-   * labelled Edge fallback — primary audio belongs to the canonical
-   * cache, degraded audio to no cache at all.
+   * Returns false (stores nothing) for primary/other providers —
+   * primary audio belongs to the canonical cache. Labelled Edge
+   * and formant-degraded clips cache here (degraded: short TTL).
    */
   async put(hash: string, entry: PreviewClipEntry): Promise<boolean> {
-    if (entry.providerUsed !== 'edge-neural' || entry.buffer.length <= 256) {
+    if (!isCacheablePreviewProvider(entry.providerUsed) || entry.buffer.length <= 256) {
       return false;
     }
     this.remember(hash, entry);
@@ -237,10 +257,16 @@ export class PreviewClipCache {
   }
 
   snapshot() {
+    let degradedEntries = 0;
+    for (const entry of this.memory.values()) {
+      if (entry.providerUsed === 'translate-tts-fallback') degradedEntries++;
+    }
     return {
       memoryEntries: this.memory.size,
       memoryBytes: this.memoryBytes,
+      degradedEntries,
       ttlMs: this.ttlMs,
+      degradedTtlMs: previewClipTtlMs('translate-tts-fallback', this.ttlMs),
     };
   }
 }

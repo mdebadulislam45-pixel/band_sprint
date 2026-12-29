@@ -22,6 +22,7 @@ import { enforceQuota, maybePruneTtsDiskCache, refundQuota } from '../quota.ts';
 import { audioOutcomeMiddleware } from '../reliabilityCounters.ts';
 import { BARNABY_CACHE_NAMESPACE, STUDIO_CACHE_NAMESPACE } from '../studioVoiceIdentity.ts';
 import { mapWithConcurrency, withWaitBound } from '../studioAudioFastPath.ts';
+import { parseByteRangeHeader } from '../listeningAudioLibrary.ts';
 
 /** Single-utterance synthesis bound: past it, honest 503 + Retry so
  *  the client reaches its labelled device voice within its own
@@ -295,6 +296,25 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       // Legacy GET stream: client synthesis is POST-only now. Never
       // let a browser/SW cache text-URL audio (degraded or not).
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      // Accept-Ranges was advertised but ranges were ignored, so a
+      // seek re-downloaded/restarted the clip. Serve real 206/416
+      // slices (If-Range mismatch -> whole current file).
+      const etag = `"${result.audioSha256}"`;
+      res.setHeader('ETag', etag);
+      const ifRange = req.headers['if-range'];
+      const range = ifRange && ifRange !== etag
+        ? null
+        : parseByteRangeHeader(req.headers.range, result.buffer.length);
+      if (range === 'unsatisfiable') {
+        res.setHeader('Content-Range', `bytes */${result.buffer.length}`);
+        return res.status(416).end();
+      }
+      if (range) {
+        const slice = result.buffer.subarray(range.start, range.end + 1);
+        res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${result.buffer.length}`);
+        res.setHeader('Content-Length', String(slice.length));
+        return res.status(206).send(slice);
+      }
       return res.send(result.buffer);
     } catch (err: any) {
       return res.status(500).send(err?.message || 'TTS stream error');

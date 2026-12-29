@@ -232,15 +232,15 @@ SPEAKER 1: Sounds good. Let's aim to complete the first slide deck draft by Frid
   });
 
   it('5. preserves static MOCK_EXAM_SETS isolation without dynamic pollution', () => {
-    // Assert static registry length remains exactly 5 sets
-    assert.equal(MOCK_EXAM_SETS.length, 5, 'Static MOCK_EXAM_SETS must contain exactly 5 static Sprint/BC sets');
+    // Assert static registry length remains exactly 6 sets
+    assert.equal(MOCK_EXAM_SETS.length, 6, 'Static MOCK_EXAM_SETS must contain exactly 6 static original sets');
 
-    const expectedIds = ['practice-18', 'practice-17', 'bc-practice-3', 'practice-16', 'gt-test-1'];
+    const expectedIds = ['practice-18', 'practice-17', 'bc-practice-3', 'practice-16', 'gt-test-1', 'original-academic-6'];
     const actualIds = MOCK_EXAM_SETS.map(s => s.id);
     assert.deepEqual([...actualIds].sort(), [...expectedIds].sort(), 'Static MOCK_EXAM_SETS IDs must be completely unpolluted');
 
     // Convert draft again to ensure no side effects
     convertAiDraftToListeningMockSet(sampleAiDraft);
-    assert.equal(MOCK_EXAM_SETS.length, 5, 'Static registry must remain untouched after converting AI draft');
+    assert.equal(MOCK_EXAM_SETS.length, 6, 'Static registry must remain untouched after converting AI draft');
   });
 });

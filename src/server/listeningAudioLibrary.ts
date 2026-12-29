@@ -116,6 +116,59 @@ export function resolveListeningCacheDir(
   return { dir: fallbackDir, source: 'fallback' };
 }
 
+export type AudioCacheDirSource =
+  | 'AUDIO_CACHE_DIR' | 'LISTENING_AUDIO_CACHE_DIR' | 'DATA_DIR'
+  | 'RENDER_DISK_PATH' | 'fallback';
+
+/**
+ * Resolve the GENERAL audio cache dir (canonical TTS cache, preview /
+ * voice-sample clips, stitch temp). Pure: env + cwd injected.
+ * Previously this was hardcoded to cwd/.audio_cache, so even with a
+ * persistent LISTENING_AUDIO_CACHE_DIR mounted, every preview/sample
+ * clip and canonical TTS file still vanished on deploy and first
+ * Play Sample re-synthesized. Precedence: AUDIO_CACHE_DIR >
+ * sibling of LISTENING_AUDIO_CACHE_DIR (same persistent mount) >
+ * $DATA_DIR/audio-cache > $RENDER_DISK_PATH/audio-cache > fallback.
+ */
+export function resolveAudioCacheDir(
+  env: Record<string, string | undefined>, cwd: string,
+): { dir: string; source: AudioCacheDirSource } {
+  const explicit = env.AUDIO_CACHE_DIR?.trim();
+  if (explicit) return { dir: path.resolve(explicit), source: 'AUDIO_CACHE_DIR' };
+  const listening = env.LISTENING_AUDIO_CACHE_DIR?.trim();
+  if (listening) {
+    return {
+      dir: path.join(path.dirname(path.resolve(listening)), 'audio-cache'),
+      source: 'LISTENING_AUDIO_CACHE_DIR',
+    };
+  }
+  const dataDir = env.DATA_DIR?.trim();
+  if (dataDir) return { dir: path.join(path.resolve(dataDir), 'audio-cache'), source: 'DATA_DIR' };
+  const renderDisk = env.RENDER_DISK_PATH?.trim();
+  if (renderDisk) {
+    return { dir: path.join(path.resolve(renderDisk), 'audio-cache'), source: 'RENDER_DISK_PATH' };
+  }
+  return { dir: path.join(cwd, '.audio_cache'), source: 'fallback' };
+}
+
+/** A section served (partly) by the formant-degraded fallback: ready
+ *  for Play, but never the final quality — prewarm upgrades it. */
+export function isDegradedSectionMeta(meta: { providers: string[] } | null | undefined): boolean {
+  return Boolean(meta?.providers?.includes('translate-tts-fallback'));
+}
+/** How long a degraded section may serve before prewarm re-generates
+ *  it hoping Edge/Gemini recovered. Play keeps serving the degraded
+ *  file meanwhile; a failed upgrade never deletes it. */
+export const DEGRADED_SECTION_UPGRADE_AFTER_MS = 6 * 60 * 60 * 1000;
+export function sectionNeedsUpgrade(
+  meta: SectionAudioMeta | null | undefined, nowMs: number,
+  afterMs: number = DEGRADED_SECTION_UPGRADE_AFTER_MS,
+): boolean {
+  if (!isDegradedSectionMeta(meta)) return false;
+  const generated = Date.parse(meta!.generatedAt);
+  return !Number.isFinite(generated) || nowMs - generated >= afterMs;
+}
+
 /**
  * Parse LISTENING_AUDIO_PREWARM_BUDGET (segments per UTC day). Pure.
  * Unset/invalid/negative -> default cap; "0" disables prewarm synthesis;
@@ -267,6 +320,8 @@ interface BudgetState { date: string; segmentsUsed: number }
 
 export interface PrewarmResult {
   ready: number; failed: number; skipped: number; total: number;
+  /** Ready-but-formant-degraded sections awaiting a quality upgrade. */
+  degraded: number;
   budgetUsedToday: number; budgetRemainingToday: number;
   stoppedEarly: boolean;
 }
@@ -292,8 +347,11 @@ export class ListeningAudioLibrary {
   private readonly generationWaitMs: number;
   private readonly sleep: (ms: number) => Promise<void>;
   private prewarmPass: Promise<PrewarmResult> | null = null;
-  private backgroundPrewarm: { running: boolean; passes: number; lastResult: PrewarmResult | null; nextRetryMs: number | null } =
-    { running: false, passes: 0, lastResult: null, nextRetryMs: null };
+  private backgroundPrewarm: {
+    running: boolean; passes: number; lastResult: PrewarmResult | null;
+    nextRetryMs: number | null; nextRetryAt: string | null; lastPassAt: string | null;
+  } = { running: false, passes: 0, lastResult: null, nextRetryMs: null, nextRetryAt: null, lastPassAt: null };
+  private readinessCache: { at: number; value: { ready: number; degraded: number; total: number; pending: number } } | null = null;
   // Whole-section buffers in RAM (LRU, byte-capped): a cached section
   // must start in <2s, and range requests must not re-read the whole
   // MP3 from disk per chunk.
@@ -451,14 +509,18 @@ export class ListeningAudioLibrary {
   async manifest(): Promise<ListeningAudioManifest & {
     ready: number; pending: number;
     prewarmBudget: ReturnType<ListeningAudioLibrary['prewarmBudgetStatus']>;
+    degraded: number;
   }> {
     const ready = new Set<string>();
+    let degraded = 0;
     await mapWithConcurrency(this.plans, 8, async (plan) => {
-      if (await this.readyMeta(plan)) ready.add(plan.planHash);
+      const meta = await this.readyMeta(plan);
+      if (meta) { ready.add(plan.planHash); if (isDegradedSectionMeta(meta)) degraded++; }
     });
     return {
       ...buildListeningAudioManifest(this.plans, ready),
       ready: ready.size,
+      degraded,
       pending: this.plans.length - ready.size,
       prewarmBudget: this.prewarmBudgetStatus(),
     };
@@ -558,6 +620,7 @@ export class ListeningAudioLibrary {
   generate(
     plan: ListeningSectionPlan,
     priority: 'ondemand' | 'prewarm' = 'ondemand',
+    opts: { forceUpgrade?: boolean } = {},
   ): Promise<SectionAudioMeta | null> {
     const key = plan.planHash;
     if (this.inflight.has(key) && priority === 'ondemand') {
@@ -576,7 +639,7 @@ export class ListeningAudioLibrary {
         // while queued (learner pressed Play on a prewarm section).
         const admittedPriority = await this.acquireSectionSlot(priority, key);
         try {
-          return await this.generateNow(plan, admittedPriority);
+          return await this.generateNow(plan, admittedPriority, opts.forceUpgrade);
         } finally {
           this.releaseSectionSlot(admittedPriority);
         }
@@ -604,12 +667,24 @@ export class ListeningAudioLibrary {
     if (cached && (!forceEdge || cached.providerUsed === 'edge-neural')) return cached;
     const substitute = chooseSubstituteSpeaker(
       seg.speakerId, seg.gender, plan.segments.map((x) => x.speakerId));
-    const attempts: Array<{ speakerId: string; forceEdge: boolean }> = [
+    const attempts: Array<{ speakerId: string; forceEdge: boolean; degradedRescue?: boolean }> = [
       { speakerId: seg.speakerId, forceEdge },
       { speakerId: seg.speakerId, forceEdge },
       ...(substitute ? [{ speakerId: substitute, forceEdge }] : []),
       ...(forceEdge ? [] : [{ speakerId: seg.speakerId, forceEdge: true }]),
       ...(!forceEdge && substitute ? [{ speakerId: substitute, forceEdge: true }] : []),
+      // LAST RESORT (0/20 root cause): when Gemini quota is exhausted
+      // the hint forces every segment onto Edge, and forced-Edge
+      // synthesis returns null instead of downgrading — so an Edge
+      // rate-limit kept every section unready forever even though
+      // the formant-distinct degraded fallback was enabled. One
+      // unforced attempt runs the full chain (Edge first while
+      // Gemini is backed off, then labelled formant-degraded), so
+      // the section completes as a cached file with truthful
+      // provider labels and per-persona formant voices instead of
+      // a 503 into the single device voice. Prewarm upgrades the
+      // degraded section later (sectionNeedsUpgrade).
+      ...(forceEdge ? [{ speakerId: seg.speakerId, forceEdge: false, degradedRescue: true }] : []),
     ];
     for (const [attemptIndex, attempt] of attempts.entries()) {
       if (attemptIndex > 0) {
@@ -627,6 +702,11 @@ export class ListeningAudioLibrary {
         result = bounded.completed ? bounded.value : null;
       } catch { result = null; }
       if (result && result.buffer.length >= 256) {
+        if (attempt.degradedRescue) {
+          this.log(`[ListeningAudio] ${plan.setId} section ${plan.section} segment ${seg.index}: ` +
+            `forced Edge failed; unforced chain served ${result.providerUsed} ${result.actualVoiceId} ` +
+            '(labelled degraded rescue; section will be upgraded by prewarm)');
+        }
         if (attempt.speakerId !== seg.speakerId) {
           this.log(`[ListeningAudio] ${plan.setId} section ${plan.section} segment ${seg.index}: ` +
             `${seg.speakerId} failed; substitute speaker ${attempt.speakerId} served ` +
@@ -685,6 +765,10 @@ export class ListeningAudioLibrary {
     const converted = await mapWithConcurrency(
       plan.segments, this.segmentConcurrency, async (seg, i) => {
         if (results[i].providerUsed === 'edge-neural') return results[i];
+        // Formant-degraded segments are already the last resort:
+        // re-probing the rate-limited Edge for them only delays the
+        // section. Keep them, labelled, beside the Edge segments.
+        if (results[i].providerUsed === 'translate-tts-fallback') return results[i];
         // Bypass the segment cache (it holds the non-Edge copy).
         const substitute = chooseSubstituteSpeaker(
           seg.speakerId, seg.gender, plan.segments.map((x) => x.speakerId));
@@ -715,11 +799,16 @@ export class ListeningAudioLibrary {
   private async generateNow(
     plan: ListeningSectionPlan,
     priority: 'ondemand' | 'prewarm' = 'ondemand',
+    forceUpgrade = false,
   ): Promise<SectionAudioMeta | null> {
     const cached = this.audioMemoryCache.get(plan.planHash);
-    if (cached) return cached.meta;
+    if (cached && !forceUpgrade) return cached.meta;
     const existing = await this.readyMeta(plan);
-    if (existing) return existing;
+    if (existing && !forceUpgrade) return existing;
+    // forceUpgrade (degraded-section quality upgrade): fall through
+    // and re-synthesize; the old file stays publishable until the
+    // new mastered file atomically replaces it below, so a failed
+    // upgrade never takes a ready section offline.
     // Decide the provider family ONCE per section. When Gemini quota
     // is in backoff the hint forces Edge for every segment up front.
     // Segment-level recovery (retry / substitute / forced Edge) runs
@@ -754,7 +843,7 @@ export class ListeningAudioLibrary {
       planHash: plan.planHash,
       audioSha256: crypto.createHash('sha256').update(mastered).digest('hex'),
       bytes: mastered.length, providers: [...ready.providers], voices: [...ready.voices],
-      generatedAt: new Date().toISOString(), segmentCount: plan.segments.length,
+      generatedAt: this.now().toISOString(), segmentCount: plan.segments.length,
     };
     const tmp = `${this.fileFor(plan)}.tmp-${process.pid}`;
     await fs.promises.writeFile(tmp, mastered);
@@ -783,7 +872,7 @@ export class ListeningAudioLibrary {
   }
 
   private async prewarmPassNow(limit = Infinity): Promise<PrewarmResult> {
-    let ready = 0, failed = 0, skipped = 0, consecutiveFailures = 0;
+    let ready = 0, failed = 0, skipped = 0, degraded = 0, consecutiveFailures = 0;
     let stoppedEarly = false;
     // Breadth-first (Sets 16-18 Section 1, then every Section 1, ...)
     // so a budget-capped cold cache readies what learners open first.
@@ -798,7 +887,17 @@ export class ListeningAudioLibrary {
         const plan = slice[cursor++];
         if (!plan) return;
         if (stoppedEarly) { skipped++; continue; }
-        if (await this.readyMeta(plan)) { ready++; continue; }
+        const existingMeta = await this.readyMeta(plan);
+        const upgradeDue = sectionNeedsUpgrade(existingMeta, this.now().getTime());
+        if (existingMeta && !upgradeDue) {
+          ready++;
+          if (isDegradedSectionMeta(existingMeta)) degraded++;
+          continue;
+        }
+        if (existingMeta && upgradeDue) {
+          this.log(`[ListeningAudio] prewarm UPGRADE ${plan.setId} section ${plan.section}: ` +
+            'formant-degraded section is due a quality re-generation');
+        }
         // The daily budget exists to protect Gemini TTS quota. When
         // Gemini is in quota backoff and Edge will serve the whole
         // section (provider hint), prewarm burns no Gemini quota, so
@@ -832,10 +931,15 @@ export class ListeningAudioLibrary {
         if (stoppedEarly) { skipped++; continue; }
         if (!edgeServing) this.chargeBudget(plan.segments.length);
         activeGenerations += 1;
-        const generated = await this.generate(plan, 'prewarm')
+        const generated = await this.generate(plan, 'prewarm', { forceUpgrade: upgradeDue })
           .finally(() => { activeGenerations -= 1; });
         if (generated) {
           ready++;
+          if (isDegradedSectionMeta(generated)) degraded++;
+          consecutiveFailures = 0;
+        } else if (existingMeta) {
+          // Failed upgrade: the degraded file still serves Play.
+          ready++; degraded++;
           consecutiveFailures = 0;
         } else {
           failed++;
@@ -856,7 +960,7 @@ export class ListeningAudioLibrary {
       `skipped=${skipped} of ${slice.length}; ` +
       `budget used today ${status.usedToday}/${this.prewarmBudget} segments`);
     return {
-      ready, failed, skipped, total: slice.length,
+      ready, failed, skipped, degraded, total: slice.length,
       budgetUsedToday: status.usedToday, budgetRemainingToday: status.remainingToday,
       stoppedEarly,
     };
@@ -887,15 +991,21 @@ export class ListeningAudioLibrary {
         const result = await this.prewarm();
         this.backgroundPrewarm.passes += 1;
         this.backgroundPrewarm.lastResult = result;
-        if (result.ready >= result.total) {
+        this.backgroundPrewarm.lastPassAt = this.now().toISOString();
+        if (result.ready >= result.total && result.degraded === 0) {
           this.backgroundPrewarm.nextRetryMs = null;
+          this.backgroundPrewarm.nextRetryAt = null;
           this.log(`[ListeningAudio] background prewarm complete: all ${result.total} sections ready`);
           break;
         }
+        // All ready but some formant-degraded: keep a slow recheck
+        // alive so sections upgrade when Edge/Gemini recovers,
+        // instead of locking degraded audio in forever.
         const retryMs = result.failed > 0 ? failureBackoffMs : 15 * 60_000;
         failureBackoffMs = result.failed > 0
           ? Math.min(failureBackoffMs * 2, 10 * 60_000) : 60_000;
         this.backgroundPrewarm.nextRetryMs = retryMs;
+        this.backgroundPrewarm.nextRetryAt = new Date(this.now().getTime() + retryMs).toISOString();
         this.log(`[ListeningAudio] background prewarm: ${result.ready}/${result.total} ready, ` +
           `retrying in ${Math.round(retryMs / 1000)}s (resume from segment cache)`);
         await this.sleep(retryMs);
@@ -907,6 +1017,28 @@ export class ListeningAudioLibrary {
   stopBackgroundPrewarm(): void {
     this.backgroundPrewarm.running = false;
     this.backgroundPrewarm.nextRetryMs = null;
+    this.backgroundPrewarm.nextRetryAt = null;
+  }
+
+  /**
+   * Truthful readiness counts for health (ready/degraded/total),
+   * 5s-cached so a frequent health probe never stats the library
+   * per request. Ready includes degraded (Play starts from file);
+   * degraded is reported separately, never hidden inside ready.
+   */
+  async readinessCounts(): Promise<{ ready: number; degraded: number; total: number; pending: number }> {
+    const nowMs = this.now().getTime();
+    if (this.readinessCache && nowMs - this.readinessCache.at < 5_000) {
+      return this.readinessCache.value;
+    }
+    let ready = 0, degraded = 0;
+    await mapWithConcurrency(this.plans, 8, async (plan) => {
+      const meta = this.audioMemoryCache.get(plan.planHash)?.meta || (await this.readyMeta(plan));
+      if (meta) { ready++; if (isDegradedSectionMeta(meta)) degraded++; }
+    });
+    const value = { ready, degraded, total: this.plans.length, pending: this.plans.length - ready };
+    this.readinessCache = { at: nowMs, value };
+    return value;
   }
 
   async readAudio(plan: ListeningSectionPlan): Promise<{ buffer: Buffer; meta: SectionAudioMeta } | null> {
