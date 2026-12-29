@@ -14,6 +14,7 @@ import {
   getPreferredVoiceGender,
   setPreferredStudioSpeakerId,
   setPreferredVoiceGender,
+  STUDIO_VOICE_COUNTS,
 } from '../../config/voiceConfig';
 import { useLexicalVoice } from '../vocab/useLexicalVoice';
 import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
@@ -34,6 +35,10 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
   const voice = useLexicalVoice();
   const playingSpeakerId = voice.voiceTurn?.phase === 'playing' ? voice.activeId : null;
   const loadingSpeakerId = voice.voiceTurn?.phase === 'loading' ? voice.activeId : null;
+  const deviceFallbackSpeakerId =
+    voice.voiceTurn?.phase === 'playing' && voice.voiceTurn.deviceFallback
+      ? voice.activeId
+      : null;
   const [voiceGender, setVoiceGender] = useState<'male' | 'female'>(() => getPreferredVoiceGender());
   const [selectedAccent, setSelectedAccent] = useState<OfficialIELTSAccent>(() => getPreferredAccent());
   const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>(() => getPreferredStudioSpeakerId());
@@ -72,6 +77,10 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
       deliveryProfile: 'natural_conversation',
       providerHint: 'edge-primary',
       synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+      deviceFallbackOnError: true,
+      onDeviceFallbackStart: (label) => {
+        onShowToast(`Studio voice unavailable — playing (device fallback) audition. Tap Retry voice to try the studio voice again. (${label})`);
+      },
       onStart: () => {
         const label = audioService.getActiveVoiceLabel();
         const kind = classifyVoiceLabel(label);
@@ -82,7 +91,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
         }
       },
       onError: () => {
-        onShowToast('Could not stream this voice right now — tap Audition to retry (fast voice first, labelled device voice if unavailable).');
+        onShowToast('Voice did not start — tap Retry voice to try the studio voice again.');
       }
     });
   };
@@ -150,7 +159,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                 </h3>
               </div>
               <p className="text-xs text-[#566664] dark:text-slate-400">
-                Computer-voice personas across all {IELTS_ACCENTS.length} official IELTS accents — {PROFESSIONAL_STUDIO_VOICES.length} personas, some sharing an underlying voice (Gemini studio voices first; Edge locale fallback disclosed on each card). Auditioning is preview-only and changes nothing until you tap Save or Set Active.
+                Computer-voice personas across all {IELTS_ACCENTS.length} official IELTS accent targets — {STUDIO_VOICE_COUNTS.personas} personas, {STUDIO_VOICE_COUNTS.distinctGeminiVoices} distinct Gemini voices, {STUDIO_VOICE_COUNTS.distinctEdgeBaseVoices} distinct Edge base voices ({STUDIO_VOICE_COUNTS.distinctEdgeConfigs} distinct Edge voice+prosody configs); shared base voices disclosed on each card, never counted as distinct. Auditioning is preview-only and changes nothing until you tap Save or Set Active.
               </p>
             </div>
 
@@ -282,7 +291,7 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
                       ) : isPlaying ? (
                         <>
                           <VolumeX className="w-3.5 h-3.5" />
-                          <span>Stop</span>
+                          <span>{deviceFallbackSpeakerId === voice.speakerId ? 'Playing (device fallback) · Stop' : 'Stop'}</span>
                         </>
                       ) : (
                         <>

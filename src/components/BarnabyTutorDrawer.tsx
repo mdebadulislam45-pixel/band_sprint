@@ -227,6 +227,7 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
     stop: lipStop,
     voiceLabel: drawerVoiceLabel,
     voiceState: drawerVoiceState,
+    voiceDeviceFallback: drawerVoiceDeviceFallback,
   } = useBarnabyLipSync({
     onSpeakingChange: (speaking) => {
       setIsAvatarSpeaking(speaking);
@@ -1157,7 +1158,11 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                             drawerVoiceState === 'loading' && spokenMessageId === msg.id
                               ? 'Loading Barnaby studio voice, tap to stop'
                               : isAvatarSpeaking && spokenMessageId === msg.id
-                              ? 'Stop reading'
+                              ? drawerVoiceDeviceFallback
+                                ? 'Playing device fallback, tap to stop'
+                                : 'Stop reading'
+                              : drawerVoiceState === 'error' && spokenMessageId === msg.id
+                              ? 'Retry Barnaby studio voice'
                               : 'Read reply aloud'
                           }
                           className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#566664] hover:text-[#134E41] dark:text-slate-400 dark:hover:text-[#6EE7B7] transition-colors cursor-pointer"
@@ -1170,7 +1175,12 @@ export const BarnabyTutorDrawer: React.FC<BarnabyTutorDrawerProps> = ({
                           ) : isAvatarSpeaking && spokenMessageId === msg.id ? (
                             <>
                               <VolumeX className="w-3 h-3" />
-                              <span>Stop</span>
+                              <span>{drawerVoiceDeviceFallback ? 'Playing (device fallback) · Stop' : 'Stop'}</span>
+                            </>
+                          ) : drawerVoiceState === 'error' && spokenMessageId === msg.id ? (
+                            <>
+                              <Volume2 className="w-3 h-3" />
+                              <span>Retry voice</span>
                             </>
                           ) : (
                             <>

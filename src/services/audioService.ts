@@ -213,7 +213,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Australian Male · Academic & Environmental Sciences Lecturer',
     accent: 'Australian English (en-AU)',
     gender: 'male',
-    edgeVoiceName: 'en-AU-WilliamNeural',
+    edgeVoiceName: 'en-AU-WilliamMultilingualNeural',
     geminiVoiceName: 'Fenrir',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -331,7 +331,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Irish Female · Applied Linguistics Researcher',
     accent: 'Irish English (en-IE)',
     gender: 'female',
-    edgeVoiceName: 'en-GB-SoniaNeural',
+    edgeVoiceName: 'en-IE-EmilyNeural',
     geminiVoiceName: 'Erinome',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -388,7 +388,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Sprint Speaking Assessor · Scottish persona (Irish en-IE voice approximation)',
     accent: 'Scottish persona (approximation - Irish en-IE voice)',
     gender: 'female',
-    edgeVoiceName: 'en-GB-SoniaNeural',
+    edgeVoiceName: 'en-IE-EmilyNeural',
     geminiVoiceName: 'Laomedeia',
     defaultRate: 0.96,
     defaultPitch: 1.0
@@ -410,7 +410,7 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
     role: 'Oxbridge Tutorial Fellow & Seminar Moderator',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'female',
-    edgeVoiceName: 'en-GB-LibbyNeural',
+    edgeVoiceName: 'en-GB-HollieNeural',
     geminiVoiceName: 'Gacrux',
     defaultRate: 0.98,
     defaultPitch: 1.0
@@ -462,10 +462,10 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   speaker_23: {
     id: 'speaker_23',
     name: 'Grandpa Reginald Whitmore (UK Deep Elder)',
-    role: 'British elder persona (pitch-shifted shared Ryan voice) & Emeritus IELTS Chair',
+    role: 'British elder persona (own Edge Oliver voice, elder prosody) & Emeritus IELTS Chair',
     accent: 'British Received Pronunciation (en-GB)',
     gender: 'male',
-    edgeVoiceName: 'en-GB-RyanNeural',
+    edgeVoiceName: 'en-GB-OliverNeural',
     geminiVoiceName: 'Schedar',
     defaultRate: 0.92,
     defaultPitch: 0.85
@@ -473,11 +473,11 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
   speaker_24: {
     id: 'speaker_24',
     name: 'Grandpa Roger Holloway (US Deep Elder)',
-    role: 'American elder persona (pitch-shifted Roger voice) & Retired University Dean',
+    role: 'American elder persona (own Gemini Iapetus; pitch-shifted Roger voice) & Retired University Dean',
     accent: 'American English (en-US)',
     gender: 'male',
     edgeVoiceName: 'en-US-RogerNeural',
-    geminiVoiceName: 'Fenrir',
+    geminiVoiceName: 'Iapetus',
     defaultRate: 0.92,
     defaultPitch: 0.86
   },
@@ -508,8 +508,9 @@ export const IELTS_SPEAKERS: Record<string, SpeakerDefinition> = {
 // VOICE WAVE2: attach shared-base-voice / approximation disclosure to every
 // client persona, mirroring the server roster.
 {
+  // Actual Edge prosody applied server-side (EDGE_PERSONA_PROSODY).
   const pitchHz: Record<string, number> = {
-    speaker_23: -16, speaker_24: -14, speaker_25: -14, speaker_26: -14
+    speaker_23: -28, speaker_24: -26, speaker_25: -25, speaker_26: -27
   };
   const claimed = (sp: SpeakerDefinition): string =>
     sp.id.includes('scottish') ? 'Scottish'

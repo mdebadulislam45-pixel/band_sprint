@@ -1,7 +1,34 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { ListeningModeSelector } from './listening/ListeningModeSelector';
-import { ListeningExamMockMode } from './listening/ListeningExamMockMode';
-import { ListeningPracticeMode } from './listening/ListeningPracticeMode';
+import { PageLoader } from './common/LoadingStates';
+import { loadChunkWithRetry } from '../utils/lazyChunk';
+
+/**
+ * Mode rooms load on demand (audit 6.4): statically importing both
+ * rooms made the Listening selector/list first load pull the exam +
+ * practice chunks and the full mock-exam banks before painting.
+ * The selector now renders immediately; a room chunk loads only when
+ * chosen locally (route navigation lazy-loads it in App), behind a
+ * skeleton with bounded retry.
+ */
+const ListeningExamMockMode = lazy(() =>
+  loadChunkWithRetry(
+    () =>
+      import('./listening/ListeningExamMockMode').then((m) => ({
+        default: m.ListeningExamMockMode,
+      })),
+    { retries: 1 }
+  )
+);
+const ListeningPracticeMode = lazy(() =>
+  loadChunkWithRetry(
+    () =>
+      import('./listening/ListeningPracticeMode').then((m) => ({
+        default: m.ListeningPracticeMode,
+      })),
+    { retries: 1 }
+  )
+);
 
 interface ListeningLabProps {
   onShowToast: (msg: string) => void;
@@ -18,19 +45,23 @@ export const ListeningLab: React.FC<ListeningLabProps> = React.memo(({
 
   if (selectedLocalMode === 'exam') {
     return (
-      <ListeningExamMockMode
-        onShowToast={onShowToast}
-        onBack={() => setSelectedLocalMode('selector')}
-      />
+      <Suspense fallback={<PageLoader label="Loading Listening CD Exam Mock Test…" />}>
+        <ListeningExamMockMode
+          onShowToast={onShowToast}
+          onBack={() => setSelectedLocalMode('selector')}
+        />
+      </Suspense>
     );
   }
 
   if (selectedLocalMode === 'practice') {
     return (
-      <ListeningPracticeMode
-        onShowToast={onShowToast}
-        onBack={() => setSelectedLocalMode('selector')}
-      />
+      <Suspense fallback={<PageLoader label="Loading Listening Practice…" />}>
+        <ListeningPracticeMode
+          onShowToast={onShowToast}
+          onBack={() => setSelectedLocalMode('selector')}
+        />
+      </Suspense>
     );
   }
 

@@ -467,7 +467,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
               <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
                 Pick Up Where You Left Off
               </h2>
-              <span className="text-xs text-[#566664] dark:text-slate-400">
+              <span className="text-xs font-medium text-[#3E4F4C] dark:text-slate-200">
                 Auto-saved drafts on this device
               </span>
             </div>
@@ -478,7 +478,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   type="button"
                   data-testid="dashboard-resume-card"
                   onClick={() => resumeSavedSession(session)}
-                  className="p-4 text-left flex items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 transition cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
+                  className="p-4 text-left flex items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#11201E] border border-[#A9C2BB] dark:border-[#1F8A70]/60 shadow-sm hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 transition cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
                 >
                   <span className="min-w-0 space-y-1">
                     <span className="block text-[11px] font-mono text-[#0F4C45] dark:text-[#F4A62A] font-semibold tabular-nums">
@@ -513,7 +513,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         <FadeInSection immediate delay={0.08} y={10} className="lg:col-span-8 space-y-6">
           <section
             data-testid="home-daily-sprint-launcher"
-            className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-5 flex flex-col gap-4"
+            className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#A9C2BB] dark:border-[#1F8A70]/60 shadow-sm p-4 sm:p-5 flex flex-col gap-4"
           >
             <div className="flex items-start gap-4 min-w-0 w-full">
               {/* Homescreen App Icon Shortcut for Daily Sprint */}

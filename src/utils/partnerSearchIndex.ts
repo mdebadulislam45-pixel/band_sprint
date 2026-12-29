@@ -24,7 +24,7 @@ export const PARTNER_SEARCH_INDEX: PartnerSearchEntry[] = [
   { id: 'christopher', name: 'Christopher Brooks', title: 'American Debate Partner', accent: 'American' },
   { id: 'emily', name: 'Dr. Emily Byrne', title: 'Irish Encourager', accent: 'Irish' },
   { id: 'reginald', name: 'Grandpa Reginald Whitmore', title: 'Elder Professor', accent: 'British' },
-  { id: 'nasrin', name: 'Nasrin Rahman', title: 'Bangla-Supportive Mentor', accent: 'British' },
+  { id: 'nasrin', name: 'Nasrin Rahman', title: 'Bangla-Supportive Mentor', accent: 'British — shared with Eleanor Vance' },
 ];
 
 /** Selection page (per-card AI label + Call), never straight into a call. */

@@ -405,49 +405,82 @@ export class ConcurrencyLimitError extends Error {
 }
 
 export interface ConcurrencyLimiter {
-  run<T>(task: () => Promise<T>, options?: { timeoutMs?: number }): Promise<T>;
+  run<T>(
+    task: () => Promise<T>,
+    options?: { timeoutMs?: number; priority?: 'ondemand' | 'prewarm' },
+  ): Promise<T>;
   readonly active: number;
   readonly queued: number;
 }
 
 /**
- * Semaphore with a bounded queue and per-task timeout. Used to bound
- * ffmpeg stitching (server.ts) so a burst of TTS requests cannot spawn
- * unbounded subprocesses or hang forever on a stuck encode. Note the
- * timeout rejects the caller; the underlying task should also pass a
- * matching timeout to execFile/spawn so the child is actually killed.
+ * Semaphore with bounded per-priority queues and per-task timeout.
+ * Used to bound ffmpeg stitching (server.ts) so a burst of TTS
+ * requests cannot spawn unbounded subprocesses or hang forever on a
+ * stuck encode. Interactive (ondemand) encodes jump queued background
+ * prewarm encodes, and prewarm may never occupy the last slot when
+ * concurrency > 1 (reserved capacity, audit 6.4: a section-mastering
+ * prewarm encode must not queue a preview/partner clip behind it).
+ * Note the timeout rejects the caller; the underlying task should
+ * also pass a matching timeout to execFile/spawn so the child is
+ * actually killed.
  */
 export function createConcurrencyLimiter(maxConcurrent: number, maxQueued: number): ConcurrencyLimiter {
-  let active = 0;
-  const queue: Array<() => void> = [];
+  const concurrency = Math.max(1, Math.floor(maxConcurrent) || 1);
+  const prewarmLimit = concurrency > 1 ? concurrency - 1 : concurrency;
+  const activeByPriority = { ondemand: 0, prewarm: 0 };
+  const queue: Array<{ priority: 'ondemand' | 'prewarm'; resolve: () => void }> = [];
 
-  async function acquire(): Promise<void> {
-    if (active < maxConcurrent) {
-      active += 1;
-      return;
+  const totalActive = () => activeByPriority.ondemand + activeByPriority.prewarm;
+
+  function pump(): void {
+    for (;;) {
+      const idx = queue.findIndex((w) =>
+        totalActive() < concurrency
+        && (w.priority === 'ondemand' || activeByPriority.prewarm < prewarmLimit));
+      // findIndex scans FIFO, but an admissible ondemand waiter must
+      // win over an earlier prewarm waiter: check ondemand first.
+      const ondemandIdx = queue.findIndex((w) => w.priority === 'ondemand');
+      const chosen = totalActive() < concurrency && ondemandIdx >= 0 ? ondemandIdx : idx;
+      if (chosen < 0) return;
+      const [next] = queue.splice(chosen, 1);
+      activeByPriority[next.priority] += 1;
+      next.resolve();
     }
-    if (queue.length >= maxQueued) {
-      throw new ConcurrencyLimitError('Too many audio processing jobs in progress. Please retry shortly.');
-    }
-    await new Promise<void>((resolve) => queue.push(resolve));
-    active += 1;
   }
 
-  function release(): void {
-    active = Math.max(0, active - 1);
-    const next = queue.shift();
-    if (next) next();
+  async function acquire(priority: 'ondemand' | 'prewarm'): Promise<void> {
+    const queuedForPriority = queue.filter((w) => w.priority === priority).length;
+    const immediatelyAdmissible = totalActive() < concurrency
+      && queue.length === 0
+      && (priority === 'ondemand' || activeByPriority.prewarm < prewarmLimit);
+    if (!immediatelyAdmissible && queuedForPriority >= maxQueued) {
+      throw new ConcurrencyLimitError('Too many audio processing jobs in progress. Please retry shortly.');
+    }
+    await new Promise<void>((resolve) => {
+      queue.push({ priority, resolve });
+      pump();
+    });
+  }
+
+  function release(priority: 'ondemand' | 'prewarm'): void {
+    activeByPriority[priority] = Math.max(0, activeByPriority[priority] - 1);
+    pump();
   }
 
   return {
     get active() {
-      return active;
+      return totalActive();
     },
     get queued() {
       return queue.length;
     },
-    async run<T>(task: () => Promise<T>, options: { timeoutMs?: number } = {}): Promise<T> {
-      await acquire();
+    async run<T>(
+      task: () => Promise<T>,
+      options: { timeoutMs?: number; priority?: 'ondemand' | 'prewarm' } = {},
+    ): Promise<T> {
+      const priority = options.priority ?? 'ondemand';
+      await acquire(priority);
       try {
         if (!options.timeoutMs || options.timeoutMs <= 0) {
           return await task();
@@ -467,7 +500,7 @@ export function createConcurrencyLimiter(maxConcurrent: number, maxQueued: numbe
           if (timer) clearTimeout(timer);
         }
       } finally {
-        release();
+        release(priority);
       }
     }
   };

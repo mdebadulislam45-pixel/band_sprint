@@ -54,9 +54,16 @@ import {
   BandSprintAchievementsPanel,
   PinnedBadgesStrip
 } from '../profile/BandSprintAchievementsPanel';
-import { BARNABY_VOICE_SAMPLES, IELTS_ACCENTS, PROFESSIONAL_STUDIO_VOICES } from '../../config/voiceConfig';
+import { BARNABY_VOICE_SAMPLES, IELTS_ACCENTS, STUDIO_VOICE_COUNTS } from '../../config/voiceConfig';
 import { speakBritish, stopSpeech, audioService } from '../../utils/britishVoice';
 import { classifyVoiceLabel } from '../../utils/listeningCaptions';
+import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
+import {
+  isDeviceSpeechAvailable,
+  primeDeviceSpeech,
+  speakDeviceFallback,
+  type DeviceFallbackHandle,
+} from '../../services/deviceVoiceFallback';
 import { AccentAndVoiceStudioPanel } from '../profile/AccentAndVoiceStudioPanel';
 import { DataBackupAndSyncCard } from '../profile/DataBackupAndSyncCard';
 import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
@@ -159,15 +166,150 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [newPassword, setNewPassword] = useState('');
 
   const [barnabyVoiceState, setBarnabyVoiceState] = useState<'idle'|'loading'|'playing'>('idle');
+  const [barnabyDeviceFallback, setBarnabyDeviceFallback] = useState(false);
+  const [barnabyVoiceNote, setBarnabyVoiceNote] = useState<string | null>(null);
+  const [barnabyVoiceRetry, setBarnabyVoiceRetry] = useState(false);
   const barnabyVoiceGenRef = React.useRef(0);
   const barnabyVoiceTimerRef = React.useRef<number | null>(null);
+  const barnabyFallbackRef = React.useRef<DeviceFallbackHandle | null>(null);
   // Preview must not outlive the page; owner-scoped so it can never
   // stop exam audio.
   React.useEffect(() => () => {
     barnabyVoiceGenRef.current += 1;
     if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+    barnabyFallbackRef.current?.stop();
+    barnabyFallbackRef.current = null;
     stopSpeech('barnaby');
   }, []);
+
+  const stopBarnabyPreview = () => {
+    barnabyVoiceGenRef.current += 1;
+    if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+    barnabyFallbackRef.current?.stop();
+    barnabyFallbackRef.current = null;
+    stopSpeech('barnaby');
+    setBarnabyVoiceState('idle');
+    setBarnabyDeviceFallback(false);
+  };
+
+  const startBarnabyPreview = () => {
+    if (barnabyVoiceState !== 'idle') {
+      stopBarnabyPreview();
+      return;
+    }
+    const gen = ++barnabyVoiceGenRef.current;
+    // Prime device speech on the tap and bound the studio wait: this
+    // preview previously did neither, so after a 12-20s synthesis wait
+    // the device fallback was refused and Barnaby dead-ended in
+    // synthesis-failed (audit 6.4).
+    primeDeviceSpeech();
+    audioService.primeSpeechSynthesis();
+    setBarnabyVoiceState('loading');
+    setBarnabyDeviceFallback(false);
+    setBarnabyVoiceNote(null);
+    setBarnabyVoiceRetry(false);
+    let fallbackEngaged = false;
+
+    const engageDeviceFallback = (): boolean => {
+      if (gen !== barnabyVoiceGenRef.current || fallbackEngaged) return fallbackEngaged;
+      if (!isDeviceSpeechAvailable()) return false;
+      fallbackEngaged = true;
+      stopSpeech('barnaby');
+      const handle = speakDeviceFallback(
+        BARNABY_VOICE_SAMPLES[0],
+        { speakerId: 'speaker_barnaby', gender: 'male', accent: 'British', locale: 'en-GB', pitch: 0.92, rate: 1 },
+        {
+          onStart: (label) => {
+            if (gen !== barnabyVoiceGenRef.current) return;
+            setBarnabyVoiceState('playing');
+            setBarnabyDeviceFallback(true);
+            setBarnabyVoiceNote(`Studio voice unavailable — device fallback used, not Barnaby's real voice. Tap Retry voice to try the studio voice again. (${label})`);
+            setBarnabyVoiceRetry(true);
+          },
+          onEnd: () => {
+            if (gen !== barnabyVoiceGenRef.current) return;
+            barnabyFallbackRef.current = null;
+            setBarnabyVoiceState('idle');
+            setBarnabyDeviceFallback(false);
+          },
+          onError: () => {
+            if (gen !== barnabyVoiceGenRef.current) return;
+            barnabyFallbackRef.current = null;
+            setBarnabyVoiceState('idle');
+            setBarnabyDeviceFallback(false);
+            setBarnabyVoiceNote('Voice did not start — tap Retry voice to try the studio voice again.');
+            setBarnabyVoiceRetry(true);
+          },
+        }
+      );
+      if (!handle) {
+        fallbackEngaged = false;
+        return false;
+      }
+      barnabyFallbackRef.current = handle;
+      return true;
+    };
+
+    const failPreview = () => {
+      if (gen !== barnabyVoiceGenRef.current || fallbackEngaged) return;
+      if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+      if (engageDeviceFallback()) return;
+      setBarnabyVoiceState('idle');
+      setBarnabyVoiceNote(
+        isDeviceSpeechAvailable()
+          ? 'Voice did not start — tap Retry voice to try the studio voice again.'
+          : 'Studio voice unavailable and this browser has no device voice — tap Retry voice to try the studio voice again.'
+      );
+      setBarnabyVoiceRetry(true);
+    };
+
+    // Stuck-Loading guard: nothing audible within the bound hands over
+    // to the labelled device voice instead of resetting silently.
+    if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+    barnabyVoiceTimerRef.current = window.setTimeout(() => {
+      if (gen === barnabyVoiceGenRef.current) failPreview();
+    }, 15000);
+
+    speakBritish(BARNABY_VOICE_SAMPLES[0], {
+      speakerId: 'speaker_barnaby',
+      gender: 'male',
+      accent: 'British',
+      deliveryProfile: 'barnaby_companion',
+      owner: 'barnaby',
+      synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+      primeDeviceVoice: true,
+      onStart: () => {
+        if (gen !== barnabyVoiceGenRef.current || fallbackEngaged) return;
+        if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+        setBarnabyVoiceState('playing');
+        const label = audioService.getActiveVoiceLabel();
+        const kind = classifyVoiceLabel(label);
+        // Edge neural backup IS studio audio serving (Gemini quota
+        // backoff): never claim "studio unavailable" for it. Only
+        // device/browser/degraded voices are not Barnaby.
+        const edgeStudioServing = kind === 'fallback' && !/degraded/i.test(label || '');
+        const deviceFallback = kind === 'device' || kind === 'browser';
+        setBarnabyDeviceFallback(deviceFallback);
+        if (deviceFallback) {
+          setBarnabyVoiceNote(`Studio voice unavailable — device fallback used, not Barnaby's real voice. Tap Retry voice to try the studio voice again. (${label})`);
+          setBarnabyVoiceRetry(true);
+        } else {
+          onShowToast(kind === 'studio'
+            ? "Playing Barnaby's studio voice."
+            : edgeStudioServing
+              ? "Playing Barnaby's backup studio voice."
+              : `Studio voice unavailable — this preview is using a ${kind} voice, not Barnaby's real voice. (${label})`);
+        }
+      },
+      onEnd: () => {
+        if (gen !== barnabyVoiceGenRef.current || fallbackEngaged) return;
+        if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
+        setBarnabyVoiceState('idle');
+        setBarnabyDeviceFallback(false);
+      },
+      onError: () => failPreview(),
+    });
+  };
   const [barnabyVisibility, setBarnabyVisibilityState] = useState<BarnabyVisibilitySetting>(() =>
     getBarnabyVisibility()
   );
@@ -455,7 +597,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white">Examiner Accent, Studio Audio &amp; Companion Settings</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Choose from all {IELTS_ACCENTS.length} IELTS accents, {PROFESSIONAL_STUDIO_VOICES.length} studio personas (some share an underlying voice — disclosed per card), offline audio packs, and Barnaby visibility</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Choose from all {IELTS_ACCENTS.length} IELTS accent targets, {STUDIO_VOICE_COUNTS.personas} studio personas ({STUDIO_VOICE_COUNTS.distinctGeminiVoices} distinct Gemini voices, {STUDIO_VOICE_COUNTS.distinctEdgeBaseVoices} distinct Edge base voices — sharing disclosed per card), offline audio packs, and Barnaby visibility</p>
                 </div>
               </div>
               <button
@@ -557,48 +699,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
               <button type="button" data-testid="barnaby-voice-preview" aria-busy={barnabyVoiceState==='loading'}
                 aria-pressed={barnabyVoiceState!=='idle'}
-                onClick={() => {
-                  if (barnabyVoiceState !== 'idle') {
-                    barnabyVoiceGenRef.current += 1;
-                    if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
-                    stopSpeech('barnaby'); setBarnabyVoiceState('idle'); return;
-                  }
-                  const gen = ++barnabyVoiceGenRef.current;
-                  setBarnabyVoiceState('loading');
-                  // Stuck-Loading guard: if neither start nor error
-                  // arrives (device voice wedged), reset the button.
-                  if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
-                  barnabyVoiceTimerRef.current = window.setTimeout(() => {
-                    if (gen === barnabyVoiceGenRef.current) {
-                      setBarnabyVoiceState((s) => (s === 'loading' ? 'idle' : s));
-                    }
-                  }, 20000);
-                  // Same unified studio path/callbacks as British Test Voice.
-                  // That path DOES fall back to labelled device/browser
-                  // voice when studio is unavailable — say so honestly
-                  // instead of always claiming Barnaby's studio voice.
-                  speakBritish(BARNABY_VOICE_SAMPLES[0], { speakerId:'speaker_barnaby', gender:'male', accent:'British', deliveryProfile:'barnaby_companion', owner:'barnaby',
-                    onStart:()=>{ if (gen !== barnabyVoiceGenRef.current) return;
-                      setBarnabyVoiceState('playing');
-                      const label = audioService.getActiveVoiceLabel();
-                      const kind = classifyVoiceLabel(label);
-                      // Edge neural backup IS studio audio serving
-                      // (Gemini quota backoff): never toast a false
-                      // "studio unavailable" for it. Only device/
-                      // browser/degraded voices are not Barnaby.
-                      const edgeStudioServing = kind === 'fallback' && !/degraded/i.test(label || '');
-                      onShowToast(kind === 'studio'
-                        ? "Playing Barnaby's studio voice."
-                        : edgeStudioServing
-                          ? "Playing Barnaby's backup studio voice."
-                          : `Studio voice unavailable — this preview is using a ${kind} voice, not Barnaby's real voice. (${label})`); },
-                    onEnd:()=>{ if (gen === barnabyVoiceGenRef.current) setBarnabyVoiceState('idle'); },
-                    onError:(err:any)=>{ if (gen !== barnabyVoiceGenRef.current) return;
-                      setBarnabyVoiceState('idle'); onShowToast(err?.authRequired ? 'Barnaby studio voice is reconnecting — tap Play again in a moment.' : 'Could not stream Barnaby right now — tap Play again.');} });
-                }}
+                onClick={startBarnabyPreview}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[#134E41] text-white text-sm font-bold cursor-pointer">
-                {barnabyVoiceState==='loading' ? 'Loading Barnaby… tap to stop' : barnabyVoiceState==='playing' ? 'Stop Barnaby preview' : "Hear Barnaby's voice"}
+                {barnabyVoiceState==='loading' ? 'Loading Barnaby… tap to stop' : barnabyVoiceState==='playing' ? (barnabyDeviceFallback ? 'Playing (device fallback) — Stop' : 'Stop Barnaby preview') : "Hear Barnaby's voice"}
               </button>
+              {barnabyVoiceNote && (
+                <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300" role="alert">
+                  <span>{barnabyVoiceNote}</span>
+                  {barnabyVoiceRetry && barnabyVoiceState==='idle' && (
+                    <button type="button" className="min-h-[32px] font-bold underline cursor-pointer" onClick={startBarnabyPreview}>
+                      Retry voice
+                    </button>
+                  )}
+                </p>
+              )}
               <p className="text-xs text-slate-500 dark:text-slate-400">Warm young-adult companion voice — same Barnaby on every device when the studio voice plays. If studio is unavailable, the preview falls back to your device voice and labels it; that fallback is not Barnaby's real voice.</p>
             </div>
           </div>

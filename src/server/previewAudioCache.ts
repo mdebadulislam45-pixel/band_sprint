@@ -1,0 +1,246 @@
+/**
+ * Preview-clip audio cache: studio previews, partner Hear/greetings
+ * and Barnaby clips as cached FILES (disk + memory), served from
+ * cache instead of re-synthesizing against background prewarm.
+ *
+ * Audit 6.4: 21 studio previews 0 and partners 0/9 while listening
+ * prewarm ran and Gemini was in quota backoff, so every preview was
+ * an Edge synthesis competing with prewarm. Non-primary (Edge) audio
+ * was memory-only with a 10-minute TTL in a shared cache that
+ * prewarm segment synthesis flooded and evicted — so repeat previews
+ * almost never hit cache and every tap re-entered the provider queue
+ * inside a 6.5s deadline.
+ *
+ * This cache is deliberately NOT the canonical disk cache: only
+ * Gemini-primary audio enters that one, so the primary can always
+ * recover. Preview clips live in their own directory/namespace
+ * (the cache key already carries the forced-Edge provider tag),
+ * carry their true provider/voice/fallback labels in metadata, and
+ * expire on a TTL. A cached Edge preview is served labelled as the
+ * Edge fallback it is — never as primary studio audio.
+ */
+import fs from 'fs';
+import path from 'path';
+
+/** Preview clips are fixed persona lines; a week of reuse is safe
+ *  because the key carries persona/voice/profile/text/mastering. */
+export const PREVIEW_CLIP_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const PREVIEW_CLIP_MAX_TEXT_CHARS = 1_200;
+
+export interface PreviewClipEntry {
+  buffer: Buffer;
+  providerUsed: string;
+  actualVoiceId: string;
+  fallbackStatus: string;
+  failureCategory: string;
+  stylePromptStatus?: string;
+  pitchShiftDisclosure?: string;
+  storedAt: number;
+}
+
+/**
+ * Which requests are preview clips. Pure. The fast-path hint
+ * (studio preview / partner Hear) and Barnaby clips qualify;
+ * listening-dialogue segments never do (the section file + segment
+ * cache own those), and long utterances stay on the normal path.
+ */
+export function isPreviewClipRequest(options: {
+  previewClipHint?: boolean;
+  isBarnaby?: boolean;
+  deliveryProfile?: string;
+  textLength: number;
+}): boolean {
+  if (options.deliveryProfile === 'listening_dialogue') return false;
+  if (options.textLength <= 0 || options.textLength > PREVIEW_CLIP_MAX_TEXT_CHARS) {
+    return false;
+  }
+  return Boolean(options.previewClipHint || options.isBarnaby
+    || options.deliveryProfile === 'partner_conversation'
+    || options.deliveryProfile === 'barnaby_companion');
+}
+
+interface PreviewClipMeta {
+  previewClip: true;
+  providerUsed: string;
+  actualVoiceId: string;
+  fallbackStatus: string;
+  failureCategory: string;
+  stylePromptStatus?: string;
+  pitchShiftDisclosure?: string;
+  vocalCalibrationVersion: string;
+  createdAt: number;
+}
+
+export class PreviewClipCache {
+  private memory = new Map<string, PreviewClipEntry>();
+  private memoryBytes = 0;
+  private readonly ttlMs: number;
+  private readonly maxEntries: number;
+  private readonly maxBytes: number;
+  private readonly maxDiskFiles: number;
+  private readonly now: () => number;
+  private lastDiskPruneAt = 0;
+
+  constructor(
+    private readonly dir: string,
+    private readonly masteringVersion: string,
+    options: {
+      ttlMs?: number;
+      maxEntries?: number;
+      maxBytes?: number;
+      maxDiskFiles?: number;
+      now?: () => number;
+    } = {},
+  ) {
+    this.ttlMs = options.ttlMs ?? PREVIEW_CLIP_CACHE_TTL_MS;
+    this.maxEntries = options.maxEntries ?? 64;
+    this.maxBytes = options.maxBytes ?? 16 * 1024 * 1024;
+    this.maxDiskFiles = options.maxDiskFiles ?? 512;
+    this.now = options.now ?? Date.now;
+  }
+
+  private fileFor(hash: string): string {
+    return path.join(this.dir, `${hash}.mp3`);
+  }
+  private metaFor(hash: string): string {
+    return path.join(this.dir, `${hash}.meta.json`);
+  }
+  private fresh(storedAt: number): boolean {
+    return Number.isFinite(storedAt) && this.now() - storedAt < this.ttlMs;
+  }
+
+  private remember(hash: string, entry: PreviewClipEntry): void {
+    const prev = this.memory.get(hash);
+    if (prev) this.memoryBytes -= prev.buffer.length;
+    this.memory.delete(hash);
+    if (entry.buffer.length > this.maxBytes) return;
+    this.memory.set(hash, entry);
+    this.memoryBytes += entry.buffer.length;
+    while (this.memory.size > this.maxEntries || this.memoryBytes > this.maxBytes) {
+      const oldest = this.memory.keys().next().value as string | undefined;
+      if (oldest === undefined || oldest === hash) break;
+      this.memoryBytes -= this.memory.get(oldest)!.buffer.length;
+      this.memory.delete(oldest);
+    }
+  }
+
+  /** Memory first, then the cached file; either way no provider call. */
+  async get(
+    hash: string,
+  ): Promise<{ entry: PreviewClipEntry; source: 'memory' | 'disk' } | null> {
+    const hit = this.memory.get(hash);
+    if (hit) {
+      if (this.fresh(hit.storedAt)) {
+        this.remember(hash, hit); // refresh LRU order
+        return { entry: hit, source: 'memory' };
+      }
+      this.memoryBytes -= hit.buffer.length;
+      this.memory.delete(hash);
+    }
+    try {
+      const [buffer, metaRaw] = await Promise.all([
+        fs.promises.readFile(this.fileFor(hash)),
+        fs.promises.readFile(this.metaFor(hash), 'utf8'),
+      ]);
+      const meta = JSON.parse(metaRaw) as PreviewClipMeta;
+      const valid = buffer.length > 256
+        && meta?.previewClip === true
+        && meta.vocalCalibrationVersion === this.masteringVersion
+        // Only the labelled Edge fallback is preview-cached; degraded
+        // Translate audio must never be replayed as a persona voice.
+        && meta.providerUsed === 'edge-neural'
+        && typeof meta.actualVoiceId === 'string' && meta.actualVoiceId.length > 0
+        && this.fresh(meta.createdAt);
+      if (!valid) {
+        await Promise.all([
+          fs.promises.unlink(this.fileFor(hash)).catch(() => {}),
+          fs.promises.unlink(this.metaFor(hash)).catch(() => {}),
+        ]);
+        return null;
+      }
+      const entry: PreviewClipEntry = {
+        buffer,
+        providerUsed: meta.providerUsed,
+        actualVoiceId: meta.actualVoiceId,
+        fallbackStatus: meta.fallbackStatus || 'edge-fallback',
+        failureCategory: meta.failureCategory || 'provider_unavailable',
+        stylePromptStatus: meta.stylePromptStatus,
+        pitchShiftDisclosure: meta.pitchShiftDisclosure,
+        storedAt: meta.createdAt,
+      };
+      this.remember(hash, entry);
+      return { entry, source: 'disk' };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Store a synthesized preview clip in memory AND as a file.
+   * Returns false (stores nothing) for anything that is not the
+   * labelled Edge fallback — primary audio belongs to the canonical
+   * cache, degraded audio to no cache at all.
+   */
+  async put(hash: string, entry: PreviewClipEntry): Promise<boolean> {
+    if (entry.providerUsed !== 'edge-neural' || entry.buffer.length <= 256) {
+      return false;
+    }
+    this.remember(hash, entry);
+    try {
+      await fs.promises.mkdir(this.dir, { recursive: true });
+      const tmp = `${this.fileFor(hash)}.tmp-${process.pid}`;
+      await fs.promises.writeFile(tmp, entry.buffer);
+      await fs.promises.rename(tmp, this.fileFor(hash)); // atomic publish
+      const meta: PreviewClipMeta = {
+        previewClip: true,
+        providerUsed: entry.providerUsed,
+        actualVoiceId: entry.actualVoiceId,
+        fallbackStatus: entry.fallbackStatus,
+        failureCategory: entry.failureCategory,
+        stylePromptStatus: entry.stylePromptStatus,
+        pitchShiftDisclosure: entry.pitchShiftDisclosure,
+        vocalCalibrationVersion: this.masteringVersion,
+        createdAt: entry.storedAt,
+      };
+      await fs.promises.writeFile(this.metaFor(hash), JSON.stringify(meta));
+      void this.pruneDisk();
+      return true;
+    } catch {
+      return false; // memory copy still serves this process
+    }
+  }
+
+  /** Bound the preview directory: oldest files out past the cap. */
+  private async pruneDisk(): Promise<void> {
+    const now = this.now();
+    if (now - this.lastDiskPruneAt < 10 * 60_000) return;
+    this.lastDiskPruneAt = now;
+    try {
+      const names = (await fs.promises.readdir(this.dir))
+        .filter((n) => n.endsWith('.mp3'));
+      if (names.length <= this.maxDiskFiles) return;
+      const stats = await Promise.all(names.map(async (name) => {
+        try {
+          const stat = await fs.promises.stat(path.join(this.dir, name));
+          return { name, mtimeMs: stat.mtimeMs };
+        } catch { return { name, mtimeMs: 0 }; }
+      }));
+      stats.sort((a, b) => a.mtimeMs - b.mtimeMs);
+      for (const { name } of stats.slice(0, names.length - this.maxDiskFiles)) {
+        await Promise.all([
+          fs.promises.unlink(path.join(this.dir, name)).catch(() => {}),
+          fs.promises.unlink(path.join(this.dir, name.replace(/\.mp3$/, '.meta.json')))
+            .catch(() => {}),
+        ]);
+      }
+    } catch { /* best effort */ }
+  }
+
+  snapshot() {
+    return {
+      memoryEntries: this.memory.size,
+      memoryBytes: this.memoryBytes,
+      ttlMs: this.ttlMs,
+    };
+  }
+}

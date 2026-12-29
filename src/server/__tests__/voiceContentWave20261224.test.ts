@@ -47,7 +47,7 @@ describe('provider truth: one disclosure, per provider', () => {
     assert.ok(d.summary.includes(d.geminiSummary) && d.summary.includes(d.edgeSummary));
   });
 
-  it('elder: shared Gemini voice; pitch shift is Edge-only', () => {
+  it('elder: Gemini sharing only with non-grid persona; pitch shift is Edge-only', () => {
     const reginald = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_23')!;
     const d = getStudioVoiceDisclosure(reginald);
     assert.equal(d.isElderPersona, true);
@@ -57,8 +57,8 @@ describe('provider truth: one disclosure, per provider', () => {
     assert.match(d.geminiSummary, /shared with other BandSprint personas? not listed here as an elder persona/);
     assert.doesNotMatch(d.summary, /Alistair/);
     assert.ok(d.sharedGeminiVoiceWith.some((n) => n.includes('Alistair')), d.summary);
-    assert.doesNotMatch(d.geminiSummary, /-16Hz/);
-    assert.match(d.edgeSummary, /pitch-shifted elder persona: en-GB-RyanNeural shifted by -16Hz/);
+    assert.doesNotMatch(d.geminiSummary, /-28Hz/);
+    assert.match(d.edgeSummary, /pitch-shifted elder persona: en-GB-OliverNeural shifted by -28Hz/);
     // Graham's Orus is shared with non-studio Thomas (full-roster disclosure).
     const graham = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_25')!;
     const gd = getStudioVoiceDisclosure(graham);
@@ -90,7 +90,7 @@ describe('provider truth: one disclosure, per provider', () => {
     for (const c of Object.values(IELTS_CHARACTERS)) {
       assert.doesNotMatch(c.personaPrompt, /Edge voice primary|Gemini fallback|Irish en-IE Connor voice/, c.id);
     }
-    assert.match(read('src/components/audio/AccentAuditionModal.tsx'), /Gemini studio voices first/);
+    assert.match(read('src/components/audio/AccentAuditionModal.tsx'), /distinct Gemini voices/);
     assert.doesNotMatch(read('src/components/audio/AccentAuditionModal.tsx'), /Edge locale voices first/);
   });
 });

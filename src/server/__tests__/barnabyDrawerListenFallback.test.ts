@@ -43,14 +43,19 @@ describe('Barnaby drawer Listen fallback', () => {
     assert.doesNotMatch(auth, /randomBytes\(32\)\.toString\('hex'\)/);
   });
 
-  it('lip-sync hook never device-falls-back signed-in; reconnecting error, loading/playing/error', () => {
+  it('lip-sync hook device-falls-back signed-in too; labelled, loading/playing/error', () => {
     const hook = read('../../hooks/useBarnabyLipSync.ts');
-    assert.match(hook, /isLocallySignedInForStudio\(\)/);
-    // Honest reconnecting error instead of a wrong device voice.
-    assert.match(hook, /failStudio\('Barnaby studio voice is reconnecting/);
+    // Audit 6.4 superseded the signed-in no-fallback policy: studio
+    // failure must be audible on the labelled device voice, never a
+    // synthesis-failed dead end. Retry tries the studio voice again.
+    assert.doesNotMatch(hook, /NEVER device-falls-back/);
+    assert.match(hook, /speakDeviceFallback\(/);
+    assert.match(hook, /primeDeviceSpeech\(\)/);
+    assert.match(hook, /deadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS/);
     assert.match(hook, /setVoice\('loading', 'Loading Barnaby studio voice…'\)/);
     assert.match(hook, /setVoice\('playing', resolvedVoiceLabel\)/);
     assert.match(hook, /voiceState/);
+    assert.match(hook, /voiceDeviceFallback/);
   });
 
   it('dialogue path falls back audibly with an honest reconnecting label', () => {

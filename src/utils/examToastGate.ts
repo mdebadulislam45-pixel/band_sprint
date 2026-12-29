@@ -56,3 +56,21 @@ export class DeferredToastQueue {
     return this.pending;
   }
 }
+
+/**
+ * Route scoping (audit 6.4): a toast belongs to the route that raised
+ * it. A voice-fallback toast raised in Listening leaked onto Profile
+ * after navigation, describing a moment on another page. Informational
+ * toasts dismiss on any route change away from their origin; the
+ * actionable reauth toast survives navigation (it is deferred across
+ * the exam exit by design) and keeps its own longer timer.
+ */
+export function shouldDismissToastOnRouteChange(
+  originPath: string | null | undefined,
+  currentPath: string | null | undefined,
+  action: ToastAction | undefined
+): boolean {
+  if (action === 'reauth') return false;
+  if (!originPath || !currentPath) return false;
+  return originPath !== currentPath;
+}

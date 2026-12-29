@@ -6,6 +6,16 @@
   NODE_VERSION = "22"
 
 [[redirects]]
+  from = "/practice/mock-exam"
+  to = "/practice/mock-tests"
+  status = 301
+
+[[redirects]]
+  from = "/practice/mock-exams"
+  to = "/practice/mock-tests"
+  status = 301
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { audioService } from '../services/audioService';
-import {
-  BARNABY_VOICE_PROFILE,
-  selectBestDeviceVoice
-} from '../config/voiceConfig';
+import { BARNABY_VOICE_PROFILE } from '../config/voiceConfig';
 import {
   acquirePlayback,
   getActivePlaybackOwner,
   stopPlaybackOwner,
   type PlaybackLease
 } from '../services/playbackArbiter';
-import { buildTtsCacheKey, isLocallySignedInForStudio } from '../services/ttsClient';
+import {
+  buildTtsCacheKey,
+  FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+  isLocallySignedInForStudio,
+} from '../services/ttsClient';
+import {
+  isDeviceSpeechAvailable,
+  primeDeviceSpeech,
+  speakDeviceFallback,
+  type DeviceFallbackHandle,
+} from '../services/deviceVoiceFallback';
 
 /**
  * Safety stop for a Barnaby reply, scaled to the reply itself: a long
@@ -236,6 +243,8 @@ export interface UseBarnabyLipSyncResult {
   stop: () => void;
   voiceLabel: string | null;
   voiceState: BarnabyVoiceState;
+  /** True while the labelled device fallback is what is audible. */
+  voiceDeviceFallback: boolean;
 }
 
 // Audio RMS and voice-label event constants/emitters are imported & re-exported above.
@@ -263,12 +272,6 @@ function cleanTextForSpeech(text: string): string {
     .replace(/\.{2,}/g, '. ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function resolveMentorBrowserVoice(): SpeechSynthesisVoice | null {
-  // Barnaby is a locked male persona on every path, including the
-  // signed-out device fallback (previously picked Sonia/Libby).
-  return selectBestDeviceVoice(BARNABY_VOICE_PROFILE.gender, BARNABY_VOICE_PROFILE.locale).voice;
 }
 
 /**
@@ -377,6 +380,7 @@ export function useBarnabyLipSync(
   const [lipSync, setLipSync] = useState<BarnabyLipSyncState>(INITIAL_LIP_SYNC_STATE);
   const [voiceLabel, setVoiceLabel] = useState<string | null>(null);
   const [voiceState, setVoiceState] = useState<BarnabyVoiceState>('idle');
+  const [voiceDeviceFallback, setVoiceDeviceFallback] = useState(false);
   const voiceLabelRef = useRef<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -389,15 +393,19 @@ export function useBarnabyLipSync(
   const decodedEnvelopeRef = useRef<DecodedAudioRmsEnvelope | null>(null);
   const leaseRef = useRef<PlaybackLease | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const usingDeviceFallbackRef = useRef(false);
+  const deviceFallbackRef = useRef<DeviceFallbackHandle | null>(null);
 
   const callbacksRef = useRef({ onSpeakingChange, onLipSyncChange, onVoiceStateChange });
   callbacksRef.current = { onSpeakingChange, onLipSyncChange, onVoiceStateChange };
-  const setVoice = useCallback((state: BarnabyVoiceState, label: string | null) => {
-    setVoiceState(state);
-    if (label !== null) { voiceLabelRef.current = label; setVoiceLabel(label); }
-    callbacksRef.current.onVoiceStateChange?.(state, label);
-  }, []);
+  const setVoice = useCallback(
+    (state: BarnabyVoiceState, label: string | null, deviceFallback = false) => {
+      setVoiceState(state);
+      setVoiceDeviceFallback(deviceFallback);
+      if (label !== null) { voiceLabelRef.current = label; setVoiceLabel(label); }
+      callbacksRef.current.onVoiceStateChange?.(state, label);
+    },
+    []
+  );
 
   // Dynamic articulation state inside animation loop
   const synthStateRef = useRef({
@@ -465,16 +473,9 @@ export function useBarnabyLipSync(
         audioRef.current.currentTime = 0;
       } catch {}
     }
-    if (
-      usingDeviceFallbackRef.current &&
-      typeof window !== 'undefined' &&
-      'speechSynthesis' in window
-    ) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {}
-    }
-    usingDeviceFallbackRef.current = false;
+    deviceFallbackRef.current?.stop();
+    deviceFallbackRef.current = null;
+    setVoiceDeviceFallback(false);
     try {
       audioService.stopOwner('barnaby');
     } catch {}
@@ -720,6 +721,11 @@ export function useBarnabyLipSync(
       }
       leaseRef.current = lease;
       activeBarnabyGlobalStop = stopLocalOnly;
+      // Prime device speech synchronously on the Listen tap so the
+      // labelled fallback can speak after the studio wait instead of
+      // being refused once the gesture has expired.
+      primeDeviceSpeech();
+      audioService.primeSpeechSynthesis();
       setVoice('loading', 'Loading Barnaby studio voice…');
 
       const mySessionId = sessionIdRef.current;
@@ -744,16 +750,20 @@ export function useBarnabyLipSync(
 
       const fallbackToWebSpeech = (labelOverride?: string) => {
         if (mySessionId !== sessionIdRef.current || fallbackUsed) return;
-        // Signed-in Barnaby NEVER device-falls-back (drawer/chat/bubble/
-        // warm-up all share this hook): auth recovery already ran inside
-        // fetchTtsAudio; surface the restore error instead of a wrong voice.
-        if (isLocallySignedInForStudio()) {
-          failStudio('Barnaby studio voice is reconnecting — tap Listen again in a moment.');
+        // Studio failure/timeout must still be audible for signed-in
+        // users too (audit 6.4: Barnaby synthesis-failed dead end).
+        // The device voice is labelled as not Barnaby's studio voice;
+        // tapping Listen again retries the studio voice first.
+        if (!isDeviceSpeechAvailable()) {
+          failStudio(
+            'Studio voice unavailable and this browser has no device voice — tap Listen to retry the studio voice.'
+          );
           return;
         }
         fallbackUsed = true;
 
-        // Guarantee HTML5 audio is completely silenced before falling back to Web Speech
+        // Guarantee HTML5 audio is completely silenced before falling
+        // back to device speech.
         if (audioRef.current) {
           try {
             audioRef.current.onplay = null;
@@ -765,100 +775,89 @@ export function useBarnabyLipSync(
           } catch {}
         }
 
-        if (!('speechSynthesis' in window)) {
-          stop();
+        const fbLabel =
+          labelOverride ||
+          "Device fallback used — not Barnaby's studio voice. Tap Listen to retry the studio voice.";
+        const handle = speakDeviceFallback(
+          cleaned,
+          {
+            speakerId: 'speaker_barnaby',
+            gender: BARNABY_VOICE_PROFILE.gender,
+            accent: BARNABY_VOICE_PROFILE.accent,
+            locale: BARNABY_VOICE_PROFILE.locale,
+            pitch: 0.92, // Barnaby male pitch split on single-voice devices
+            rate: 1,
+          },
+          {
+            onStart: () => {
+              if (mySessionId !== sessionIdRef.current) return;
+              setVoice('playing', fbLabel, true);
+              emitBarnabyVoiceLabel(fbLabel, true);
+              const s = synthStateRef.current;
+              const firstWordMatch = cleaned.slice(0, 18).match(/^\S+/);
+              const firstWord = firstWordMatch ? firstWordMatch[0] : cleaned.slice(0, 6);
+              const cues = buildWordVisemeTimeline(firstWord);
+              s.wordCueQueue = cues;
+              s.boundaryOriginTs = performance.now();
+              s.boundaryBoost = 0.86;
+              s.stressBoost = 0.78;
+              s.currentViseme = cues[0]?.viseme ?? classifyTextSliceToViseme(firstWord);
+              s.currentMouthShapeIndex = mapAmplitudeToVisemeShape(
+                cues[0]?.ampBias ?? 0.6,
+                s.currentViseme
+              ).index;
+              callbacksRef.current.onSpeakingChange?.(true);
+              startLoop('speech_synthesis');
+              armSafetyTimer();
+            },
+            onBoundary: (idx, charLength) => {
+              if (mySessionId !== sessionIdRef.current) return;
+              const s = synthStateRef.current;
+              let len = typeof charLength === 'number' && charLength > 0 ? charLength : 0;
+              if (len === 0) {
+                const tail = cleaned.slice(idx);
+                const nextSpace = tail.search(/\s/);
+                len = nextSpace > 0 ? nextSpace : Math.min(10, tail.length);
+              }
+              const wordSlice = cleaned.slice(idx, idx + len);
+              const cues = buildWordVisemeTimeline(wordSlice);
+              const initialCue = cues[0];
+              const initialSpec = mapAmplitudeToVisemeShape(
+                initialCue?.ampBias ?? 0.62,
+                initialCue?.viseme ?? classifyTextSliceToViseme(wordSlice)
+              );
+              s.wordCueQueue = cues;
+              s.boundaryOriginTs = performance.now();
+              s.boundaryBoost = 0.96;
+              s.currentViseme = initialSpec.viseme;
+              s.currentMouthShapeIndex = initialSpec.index;
+              if (wordSlice.trim().length >= 4 || performance.now() - s.lastSyllableTime > 360) {
+                s.stressBoost = 0.95;
+                s.lastSyllableTime = performance.now();
+              }
+              // Progress re-arms the safety stop for the remaining text.
+              if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
+              safetyTimerRef.current = window.setTimeout(() => {
+                if (mySessionId === sessionIdRef.current) stop();
+              }, barnabySafetyTimeoutMs(cleaned.slice(idx)));
+            },
+            onEnd: () => {
+              if (mySessionId === sessionIdRef.current) stop();
+            },
+            onError: () => {
+              if (mySessionId === sessionIdRef.current) {
+                failStudio('Voice did not start — tap Listen to retry the studio voice.');
+              }
+            },
+          }
+        );
+        if (!handle) {
+          failStudio(
+            'Studio voice unavailable and this browser has no device voice — tap Listen to retry the studio voice.'
+          );
           return;
         }
-        try {
-          usingDeviceFallbackRef.current = true;
-          const utterance = new SpeechSynthesisUtterance(cleaned);
-          const voice = resolveMentorBrowserVoice();
-          if (voice) {
-            utterance.voice = voice;
-            utterance.lang = voice.lang || 'en-GB';
-          } else {
-            utterance.lang = 'en-GB';
-          }
-          utterance.rate = 1.0;
-          utterance.pitch = 0.92; // Barnaby male pitch split on single-voice devices
-          utterance.volume = 0.96;
-
-          const fbLabel =
-            labelOverride ||
-            (voice
-              ? `Voice: Device fallback (${voice.name}) — sign in for studio voices`
-              : 'Voice: Device fallback — sign in for studio voices');
-
-          utterance.onstart = () => {
-            if (mySessionId !== sessionIdRef.current) return;
-            setVoice('playing', fbLabel);
-            emitBarnabyVoiceLabel(fbLabel, true);
-
-            const s = synthStateRef.current;
-            const firstWordMatch = cleaned.slice(0, 18).match(/^\S+/);
-            const firstWord = firstWordMatch ? firstWordMatch[0] : cleaned.slice(0, 6);
-            const cues = buildWordVisemeTimeline(firstWord);
-            s.wordCueQueue = cues;
-            s.boundaryOriginTs = performance.now();
-            s.boundaryBoost = 0.86;
-            s.stressBoost = 0.78;
-            s.currentViseme = cues[0]?.viseme ?? classifyTextSliceToViseme(firstWord);
-            s.currentMouthShapeIndex = mapAmplitudeToVisemeShape(
-              cues[0]?.ampBias ?? 0.6,
-              s.currentViseme
-            ).index;
-            callbacksRef.current.onSpeakingChange?.(true);
-            startLoop('speech_synthesis');
-            armSafetyTimer();
-          };
-
-          utterance.onboundary = (event) => {
-            if (mySessionId !== sessionIdRef.current) return;
-            const s = synthStateRef.current;
-            const idx = typeof event.charIndex === 'number' ? event.charIndex : 0;
-            let len =
-              typeof event.charLength === 'number' && event.charLength > 0 ? event.charLength : 0;
-            if (len === 0) {
-              const tail = cleaned.slice(idx);
-              const nextSpace = tail.search(/\s/);
-              len = nextSpace > 0 ? nextSpace : Math.min(10, tail.length);
-            }
-            const wordSlice = cleaned.slice(idx, idx + len);
-            const cues = buildWordVisemeTimeline(wordSlice);
-            const initialCue = cues[0];
-            const initialSpec = mapAmplitudeToVisemeShape(
-              initialCue?.ampBias ?? 0.62,
-              initialCue?.viseme ?? classifyTextSliceToViseme(wordSlice)
-            );
-
-            s.wordCueQueue = cues;
-            s.boundaryOriginTs = performance.now();
-            s.boundaryBoost = 0.96;
-            s.currentViseme = initialSpec.viseme;
-            s.currentMouthShapeIndex = initialSpec.index;
-
-            if (wordSlice.trim().length >= 4 || performance.now() - s.lastSyllableTime > 360) {
-              s.stressBoost = 0.95;
-              s.lastSyllableTime = performance.now();
-            }
-            // Progress re-arms the safety stop for the remaining text.
-            if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
-            safetyTimerRef.current = window.setTimeout(() => {
-              if (mySessionId === sessionIdRef.current) stop();
-            }, barnabySafetyTimeoutMs(cleaned.slice(idx)));
-          };
-
-          utterance.onend = () => {
-            if (mySessionId === sessionIdRef.current) stop();
-          };
-          utterance.onerror = () => {
-            if (mySessionId === sessionIdRef.current) stop();
-          };
-
-          window.speechSynthesis.speak(utterance);
-        } catch {
-          if (mySessionId === sessionIdRef.current) stop();
-        }
+        deviceFallbackRef.current = handle;
       };
 
       const request = audioService.buildTtsRequest(
@@ -990,14 +989,14 @@ export function useBarnabyLipSync(
         const fetched = await audioService.fetchAudioWithTelemetry(
           request,
           'British English',
-          { signal: abortRef.current.signal, owner: 'barnaby' }
+          { signal: abortRef.current.signal, owner: 'barnaby', deadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS }
         );
         if (mySessionId !== sessionIdRef.current) return;
         if (!fetched.audioSrc) {
           // Logged-in users must always hear Barnaby: studio failure
           // falls back to labelled device voice, never silent fail.
           fallbackToWebSpeech(fetched.authRequired
-            ? (isLocallySignedInForStudio() ? 'Studio voice reconnecting — Barnaby device voice for now.' : fetched.voiceLabel)
+            ? (isLocallySignedInForStudio() ? 'Studio voice reconnecting — device fallback used, not Barnaby\'s studio voice. Tap Listen to retry the studio voice.' : fetched.voiceLabel)
             : undefined);
           return;
         }
@@ -1022,5 +1021,6 @@ export function useBarnabyLipSync(
     stop,
     voiceLabel,
     voiceState,
+    voiceDeviceFallback,
   };
 }

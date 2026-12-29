@@ -13,6 +13,16 @@
 import crypto from 'crypto';
 import { degradedTranslatePitchRatio } from './voiceProviderDiagnostics.ts';
 
+export {
+  personaVoiceConfigHash,
+  geminiConfigHash,
+  edgeBaseVoiceHash,
+  edgeConfigHash,
+  distinctVoiceCounts,
+  type PersonaVoiceConfig,
+  type DistinctVoiceCounts
+} from '../config/voiceTruth.ts';
+
 /**
  * Cache namespaces. Bumped 2026-12-28 (v28 -> v29, Barnaby v9 -> v10)
  * so any same-voice fallback audio cached under the old namespace can

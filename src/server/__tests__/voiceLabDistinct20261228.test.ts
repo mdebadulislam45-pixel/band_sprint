@@ -37,8 +37,10 @@ describe('Voice Lab samples distinct by ear', () => {
 
   it('one Edge voice 429 no longer circuit-breaks every persona', () => {
     const server = read('server.ts');
-    assert.match(server, /edgeVoiceRateLimitedUntil/);
-    assert.match(server, /edgeVoiceRateLimitedUntil\.set\(voiceName, Date\.now\(\) \+ 20_000\)/);
+    // Audit 6.4: per-voice circuits live in EdgeVoiceCircuitRegistry;
+    // a 429 cools down only that voice, siblings keep serving.
+    assert.match(server, /edgeVoiceCircuits\.markRateLimited\(voiceName\)/);
+    assert.match(read('src/server/audioScheduling.ts'), /markRateLimited\(voice: string/);
     assert.match(server, /if \(edgeVoiceCircuitOpen\(candidateVoice\)\) \{\s*continue;/);
     assert.doesNotMatch(server, /edgeTtsCircuitBrokenUntil = Date\.now\(\) \+ 8_000/);
   });

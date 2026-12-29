@@ -87,6 +87,7 @@ export function chooseSubstituteSpeaker(
 }
 export type DialogueStitcher = (
   turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>,
+  priority?: 'ondemand' | 'prewarm',
 ) => Promise<Buffer>;
 
 export interface SectionAudioMeta {
@@ -273,11 +274,17 @@ export interface PrewarmResult {
 export class ListeningAudioLibrary {
   private plans: ListeningSectionPlan[];
   private inflight = new Map<string, Promise<SectionAudioMeta | null>>();
-  // Bounded section parallelism with on-demand priority: the old
-  // single global queue meant a boot-prewarm section (20-32 segments)
-  // blocked a learner pressing Play on Set 16/17 behind it.
-  private activeSections = 0;
-  private sectionWaiters: Array<{ key: string; priority: 'ondemand' | 'prewarm'; resolve: () => void }> = [];
+  // Bounded section parallelism with reserved on-demand capacity
+  // (audit 6.4): background prewarm may hold at most sectionConcurrency
+  // sections, and a learner pressing Play is always admitted into one
+  // reserved overflow slot instead of queueing behind whole prewarm
+  // sections. Provider-stream admission (audioScheduling.ts) still
+  // bounds real synthesis concurrency and pauses prewarm admission
+  // while interactive work is active, so the overflow section cannot
+  // starve previews/partners. Waiters are bounded by construction:
+  // generate() dedupes by plan, so at most one waiter per section.
+  private activeSectionsByPriority = { ondemand: 0, prewarm: 0 };
+  private sectionWaiters: Array<{ key: string; priority: 'ondemand' | 'prewarm'; resolve: (p: 'ondemand' | 'prewarm') => void }> = [];
   private readonly segmentConcurrency: number;
   private readonly sectionConcurrency: number;
   private readonly providerHint?: () => 'edge-neural' | undefined;
@@ -492,19 +499,59 @@ export class ListeningAudioLibrary {
       this.audioMemoryCache.delete(oldest);
     }
   }
-  private acquireSectionSlot(priority: 'ondemand' | 'prewarm', key: string): Promise<void> {
-    if (this.activeSections < this.sectionConcurrency) {
-      this.activeSections += 1;
-      return Promise.resolve();
-    }
-    return new Promise<void>((resolve) => this.sectionWaiters.push({ key, priority, resolve }));
+  private sectionSlotLimit(priority: 'ondemand' | 'prewarm'): number {
+    // Prewarm: the configured parallelism. On-demand Play: that plus
+    // one reserved overflow slot prewarm can never take.
+    return priority === 'ondemand'
+      ? this.sectionConcurrency + 1
+      : this.sectionConcurrency;
   }
-  private releaseSectionSlot() {
-    // On-demand Play always jumps queued prewarm work.
-    const idx = this.sectionWaiters.findIndex((w) => w.priority === 'ondemand');
-    const next = idx >= 0 ? this.sectionWaiters.splice(idx, 1)[0] : this.sectionWaiters.shift();
-    if (next) next.resolve(); // slot transfers, activeSections unchanged
-    else this.activeSections = Math.max(0, this.activeSections - 1);
+  private totalActiveSections(): number {
+    return this.activeSectionsByPriority.ondemand
+      + this.activeSectionsByPriority.prewarm;
+  }
+  private pumpSectionWaiters(): void {
+    for (;;) {
+      // On-demand Play always jumps queued prewarm work, and a queued
+      // prewarm section is only promoted while total sections stay
+      // within the prewarm limit (never into the reserved slot).
+      const idx = this.sectionWaiters.findIndex((w) =>
+        this.totalActiveSections() < this.sectionSlotLimit(w.priority)
+        && (w.priority === 'ondemand'
+          || this.totalActiveSections() < this.sectionConcurrency));
+      const ondemandIdx = this.sectionWaiters.findIndex((w) => w.priority === 'ondemand');
+      const chosen = ondemandIdx >= 0
+        && this.totalActiveSections() < this.sectionSlotLimit('ondemand')
+        ? ondemandIdx : idx;
+      if (chosen < 0) return;
+      const [next] = this.sectionWaiters.splice(chosen, 1);
+      this.activeSectionsByPriority[next.priority] += 1;
+      next.resolve(next.priority);
+    }
+  }
+  private acquireSectionSlot(
+    priority: 'ondemand' | 'prewarm', key: string,
+  ): Promise<'ondemand' | 'prewarm'> {
+    return new Promise<'ondemand' | 'prewarm'>((resolve) => {
+      this.sectionWaiters.push({ key, priority, resolve });
+      this.pumpSectionWaiters();
+    });
+  }
+  private releaseSectionSlot(priority: 'ondemand' | 'prewarm') {
+    this.activeSectionsByPriority[priority] = Math.max(
+      0, this.activeSectionsByPriority[priority] - 1);
+    this.pumpSectionWaiters();
+  }
+  /** Section-slot occupancy for health/tests. */
+  sectionSlotSnapshot() {
+    return {
+      sectionConcurrency: this.sectionConcurrency,
+      active: { ...this.activeSectionsByPriority },
+      queued: {
+        ondemand: this.sectionWaiters.filter((w) => w.priority === 'ondemand').length,
+        prewarm: this.sectionWaiters.filter((w) => w.priority === 'prewarm').length,
+      },
+    };
   }
   /** Generate (or return cached) mastered MP3 for one section. Deduped.
    *  On-demand generation is deliberately NOT prewarm-budget-capped. */
@@ -518,15 +565,20 @@ export class ListeningAudioLibrary {
       // promote its waiter instead of leaving Play behind boot work
       // just because prewarm asked first (dedupe returned its promise).
       const queued = this.sectionWaiters.find((w) => w.key === key);
-      if (queued) queued.priority = 'ondemand';
+      if (queued && queued.priority !== 'ondemand') {
+        queued.priority = 'ondemand';
+        this.pumpSectionWaiters();
+      }
     }
     if (!this.inflight.has(key)) {
       const run = (async (): Promise<SectionAudioMeta | null> => {
-        await this.acquireSectionSlot(priority, key);
+        // Admission priority may have been promoted to on-demand
+        // while queued (learner pressed Play on a prewarm section).
+        const admittedPriority = await this.acquireSectionSlot(priority, key);
         try {
-          return await this.generateNow(plan, priority);
+          return await this.generateNow(plan, admittedPriority);
         } finally {
-          this.releaseSectionSlot();
+          this.releaseSectionSlot(admittedPriority);
         }
       })();
       this.inflight.set(key, run.finally(() => this.inflight.delete(key)));
@@ -692,7 +744,7 @@ export class ListeningAudioLibrary {
       recordAudioOutcome('listeningGeneration', false);
       return null;
     }
-    const mastered = await this.stitch(ready.turns); // ffmpeg loudnorm I=-16 TP=-1.5 in server stitcher
+    const mastered = await this.stitch(ready.turns, priority); // ffmpeg loudnorm I=-16 TP=-1.5 in server stitcher
     if (!mastered || mastered.length < 4096) {
       recordAudioOutcome('listeningGeneration', false);
       return null;

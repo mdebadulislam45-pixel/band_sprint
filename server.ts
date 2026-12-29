@@ -104,6 +104,18 @@ import {
 } from './src/server/studioVoiceIdentity.ts';
 import { ListeningAudioLibrary, parseByteRangeHeader } from './src/server/listeningAudioLibrary.ts';
 import {
+  EdgeVoiceCircuitRegistry,
+  PriorityAudioScheduler,
+  edgeUnsupportedPersistenceEnabled,
+  isAudioSchedulingRejection,
+  resolveEdgeUnsupportedVoicesFile,
+  type AudioPriority,
+} from './src/server/audioScheduling.ts';
+import {
+  PreviewClipCache,
+  isPreviewClipRequest,
+} from './src/server/previewAudioCache.ts';
+import {
   buildStudioPreflightStatus,
   clampConcurrency,
   decideStudioProviderOrder,
@@ -148,7 +160,7 @@ import { contentPipelineService, DAILY_ADMIN_GENERATION_CAP } from './src/server
 import { TOPIC_BANK, getTopicById } from './src/server/contentPipeline/topics.ts';
 import type { QuestionProblemReport } from './src/server/db.ts';
 import helmet from 'helmet';
-import { renderSeoShell, buildSitemapXml, spaShellStatusForPath } from './src/server/seoShell.ts';
+import { renderSeoShell, buildSitemapXml, spaShellStatusForPath, canonicalRedirectForPath } from './src/server/seoShell.ts';
 import {
   registerGeminiSmartRoutes,
   attachGeminiLiveWebSockets,
@@ -1034,7 +1046,10 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     id: 'speaker_06',
     name: 'William (Australian Environmental Specialist)',
     displayName: 'William · Australian Environmental Tutor & Tour Guide',
-    edgeVoice: 'en-AU-WilliamNeural',
+    // Audit 6.4: catalogue en-AU male voice; Graham elder keeps the legacy
+    // WilliamNeural variant with elder prosody (same William voice family,
+    // disclosed on his card, not counted as a distinct base voice family).
+    edgeVoice: 'en-AU-WilliamMultilingualNeural',
     voiceName: 'Fenrir',
     accent: 'Australian',
     accentCode: 'en-AU',
@@ -1182,7 +1197,9 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     id: 'speaker_16',
     name: 'Emily (Irish Linguistics Scholar)',
     displayName: 'Emily · Irish Applied Linguistics Scholar',
-    edgeVoice: 'en-GB-SoniaNeural',
+    // Audit 6.4: native en-IE Emily voice (Edge catalogue) instead of the
+    // shared British Sonia voice; Sonia/Libby remain sibling fallbacks.
+    edgeVoice: 'en-IE-EmilyNeural',
     voiceName: 'Erinome',
     accent: 'Irish',
     accentCode: 'en-IE',
@@ -1253,7 +1270,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     id: 'speaker_uk_scottish_f',
     name: 'Dr. Clara Sterling (Scottish)',
     displayName: 'Dr. Clara Sterling · Scottish Speaking Examiner (Gemini accent-directed; Edge fallback Irish en-IE)',
-    edgeVoice: 'en-GB-SoniaNeural',
+    edgeVoice: 'en-IE-EmilyNeural',
     voiceName: 'Laomedeia',
     accent: 'British',
     accentCode: 'en-IE',
@@ -1314,7 +1331,8 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     id: 'speaker_18',
     name: 'Dr. Eleanor Vance (UK Oxbridge Fellow)',
     displayName: 'Dr. Eleanor · British Oxbridge Academic Fellow (en-GB)',
-    edgeVoice: 'en-GB-LibbyNeural',
+    // Audit 6.4: own en-GB base voice (Hollie) instead of sharing Libby.
+    edgeVoice: 'en-GB-HollieNeural',
     voiceName: 'Gacrux',
     accent: 'British',
     accentCode: 'en-GB',
@@ -1391,12 +1409,14 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     id: 'speaker_23',
     name: 'Grandpa Reginald (UK Deep Elder)',
     displayName: 'Sir Reginald Whitmore · Deep British Grandpa & Emeritus Professor (en-GB)',
-    edgeVoice: 'en-GB-RyanNeural',
+    // Audit 6.4: own en-GB base voice (Oliver) with elder prosody instead
+    // of sharing Arthur/Barnaby's Ryan voice.
+    edgeVoice: 'en-GB-OliverNeural',
     voiceName: 'Schedar',
     accent: 'British',
     accentCode: 'en-GB',
     gender: 'male',
-    role: 'British elder persona (shared Gemini voice; Edge fallback pitch-shifted shared Ryan voice) & Senior Emeritus IELTS Chair',
+    role: 'British elder persona (Gemini Schedar shared only with non-grid Alistair; own Edge Oliver voice, elder prosody) & Senior Emeritus IELTS Chair',
     personaPrompt:
       'Warm, deeply resonant, wise older British gentleman and grandfatherly emeritus professor (late 60s). Speak with rich bass baritone warmth, unhurried dignified BBC storytelling cadence, and reassuring authority.',
     defaultPitch: '-16Hz',
@@ -1407,11 +1427,14 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     name: 'Grandpa Roger (US Deep Elder)',
     displayName: 'Prof. Roger Holloway · Deep American Grandpa & Mentor (en-US)',
     edgeVoice: 'en-US-RogerNeural',
-    voiceName: 'Fenrir',
+    // Audit 6.4: was Fenrir, also sold as Australian William. Iapetus is
+    // Roger's own Gemini voice in the studio grid (shared only with
+    // non-grid Callum, disclosed).
+    voiceName: 'Iapetus',
     accent: 'American',
     accentCode: 'en-US',
     gender: 'male',
-    role: 'American elder persona (shared Gemini voice; Edge fallback pitch-shifted Roger voice) & Retired University Dean',
+    role: 'American elder persona (own Gemini Iapetus in studio grid; own Edge Roger voice, elder prosody) & Retired University Dean',
     personaPrompt:
       'Deep, gravelly, grandfatherly American emeritus professor (late 60s). Speak slowly and warmly with low bass resonance, calm wisdom, and crystal-clear articulation.',
     defaultPitch: '-14Hz',
@@ -1426,7 +1449,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'Australian',
     accentCode: 'en-AU',
     gender: 'male',
-    role: 'Australian elder persona (shared Gemini voice; Edge fallback pitch-shifted shared William voice) & Field Narrator',
+    role: 'Australian elder persona (Gemini Orus shared with non-grid Thomas; Edge William voice family shared with William Fraser, elder prosody) & Field Narrator',
     personaPrompt:
       'Warm, seasoned, deep-voiced Australian grandfather and retired marine historian. Speak with relaxed, rich baritone cadence and authentic Australian vowels.',
     defaultPitch: '-14Hz',
@@ -1441,7 +1464,7 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     accent: 'Irish',
     accentCode: 'en-IE',
     gender: 'male',
-    role: 'Irish elder persona (shared Gemini voice; Edge fallback pitch-shifted shared Connor voice) & Literary Archivist',
+    role: 'Irish elder persona (Gemini Algenib shared with Scottish approximation persona; shares Connor Edge base voice, elder prosody) & Literary Archivist',
     personaPrompt:
       'Deep, warm, grandfatherly Irish storyteller and retired Dublin literature professor. Speak with measured melodious Hiberno-English bass resonance and clear phrasing.',
     defaultPitch: '-14Hz',
@@ -1467,7 +1490,10 @@ export const IELTS_CHARACTERS: Record<string, IELTSCharacterVoice> = {
     claimedAccent: claimedAccentFor(c),
     edgeVoice: c.edgeVoice,
     geminiVoice: c.voiceName || 'Charon',
-    pitchShiftHz: parseInt(c.defaultPitch || '+0Hz', 10) || 0,
+    // Audit 6.4: disclose the prosody actually applied on the Edge path
+    // (EDGE_PERSONA_PROSODY), not the unused defaultPitch label.
+    pitchShiftHz: edgeProsodyForPersona(c.id).pitchHz,
+    edgeRateOffset: edgeProsodyForPersona(c.id).rateOffset + (c.defaultRateOffset ?? 0),
     isElderPersona: isElderSpeakerId(c.id)
   }));
   for (const character of Object.values(IELTS_CHARACTERS)) {
@@ -1813,6 +1839,12 @@ const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
   'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural'],
   'en-NZ-MollyNeural': ['en-AU-NatashaNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
   'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-AU-WilliamNeural'],
+  // Audit 6.4 distinct-voice primaries: if a catalogue voice is ever
+  // unsupported live, degrade to the persona's previous shared voice
+  // (labelled sibling-voice), never to silence/device voice.
+  'en-IE-EmilyNeural': ['en-GB-SoniaNeural', 'en-GB-LibbyNeural', 'en-AU-NatashaNeural'],
+  'en-GB-OliverNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
+  'en-GB-HollieNeural': ['en-GB-LibbyNeural', 'en-GB-SoniaNeural', 'en-AU-NatashaNeural'],
   'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural', 'en-GB-RyanNeural'],
   'bn-BD-NabanitaNeural': ['bn-IN-TanishaaNeural'],
   'bn-BD-PradeepNeural': ['bn-IN-BashkarNeural']
@@ -1952,88 +1984,58 @@ export function humanizeTextForSpeech(rawText: string): string {
     .trim();
 }
 
-// Bounded-parallel MsEdgeTTS synthesis. The old fully-serialized
-// queue (one stream at a time + 600ms pacing) made a 20-32 segment
-// section take the SUM of every segment's latency and queued a
-// one-line preview behind the whole library generation. Starts are
-// staggered 120ms apart to avoid a connection burst (429 risk);
-// EDGE_TTS_CONCURRENCY=1 restores the old serial behaviour.
+// Bounded-parallel MsEdgeTTS synthesis under the priority scheduler
+// (audioScheduling.ts, audit 6.4). Interactive preview/partner/Barnaby
+// and Play work preempts background listening prewarm: prewarm may
+// never occupy the reserved stream (at arrival or on promotion — the
+// old slot-transfer queue eroded the reserve in steady state), is not
+// admitted while interactive work is active/queued, fails fast when
+// its bounded queue is full, and yields with escalating backoff on a
+// provider 429 instead of hammering it. Starts are staggered 250ms
+// apart in priority order to avoid a connection burst (429 risk);
+// EDGE_TTS_CONCURRENCY=1 restores serial synthesis (interactive work
+// still jumps queued prewarm).
 const EDGE_TTS_CONCURRENCY = clampConcurrency(process.env.EDGE_TTS_CONCURRENCY, 3, 6);
 const MIN_EDGE_START_INTERVAL_MS = 250;
-let edgeActiveStreams = 0;
-let lastEdgeStartAt = 0;
-let edgeStartChain: Promise<unknown> = Promise.resolve();
-const edgeWaiters: Array<{ priority: 'ondemand' | 'prewarm'; resolve: () => void }> = [];
+const edgeAudioScheduler = new PriorityAudioScheduler({
+  concurrency: EDGE_TTS_CONCURRENCY,
+  reservedForOndemand: EDGE_TTS_CONCURRENCY > 1 ? 1 : 0,
+  maxQueuedOndemand: 48,
+  maxQueuedPrewarm: 24,
+  minStartIntervalMs: MIN_EDGE_START_INTERVAL_MS,
+  pausePrewarmWhileOndemand: true,
+});
 
-function reserveEdgeStart(): Promise<void> {
-  const reserved = edgeStartChain.then(async () => {
-    const elapsed = Date.now() - lastEdgeStartAt;
-    if (elapsed < MIN_EDGE_START_INTERVAL_MS) {
-      await new Promise((r) => setTimeout(r, MIN_EDGE_START_INTERVAL_MS - elapsed));
-    }
-    lastEdgeStartAt = Date.now();
-  });
-  edgeStartChain = reserved.catch(() => {});
-  return reserved;
-}
-
-async function enqueueEdgeSynthesis<T>(
-  task: () => Promise<T>,
-  priority: 'ondemand' | 'prewarm' = 'ondemand',
-): Promise<T> {
-  // Reserve one stream for on-demand work (partner Hear/preview,
-  // Play segments): continuous background prewarm must never occupy
-  // every Edge slot and push a one-line preview past its deadline.
-  const limit = priority === 'prewarm' && EDGE_TTS_CONCURRENCY > 1
-    ? EDGE_TTS_CONCURRENCY - 1 : EDGE_TTS_CONCURRENCY;
-  if (edgeActiveStreams >= limit) {
-    await new Promise<void>((resolve) => edgeWaiters.push({ priority, resolve }));
-  } else {
-    edgeActiveStreams += 1;
-  }
-  try {
-    await reserveEdgeStart();
-    return await task();
-  } finally {
-    // A learner pressing Play jumps queued prewarm streams: boot
-    // prewarm of the whole library must not starve first Play.
-    const idx = edgeWaiters.findIndex((w) => w.priority === 'ondemand');
-    const next = idx >= 0 ? edgeWaiters.splice(idx, 1)[0] : edgeWaiters.shift();
-    if (next) next.resolve(); // slot transfers, count unchanged
-    else edgeActiveStreams = Math.max(0, edgeActiveStreams - 1);
-  }
-}
-
-// In-flight deduplication map for audio generation so concurrent lookahead and playback requests share the same Promise
-const inFlightAudioSynthesis = new Map<
-  string,
-  Promise<{ buffer: Buffer; mimeType: string; cacheHash: string; character: IELTSCharacterVoice } | null>
->();
-
-/**
- * Synthesizes a single segment of speech in-memory via WebSocket audio stream.
- * Pure RAM buffer collection without temporary file creation or pipe race conditions.
- */
-// Circuit breaker for Edge WebSocket when blocked by container egress (prevents 6x retry lag per chunk)
-let edgeTtsCircuitBrokenUntil = 0;
-// Rate limits are per-voice: one voice's 429 (en-GB-SoniaNeural live)
-// must not circuit-break every persona into the single device voice —
-// that is what made all Voice Lab samples sound identical.
-const edgeVoiceRateLimitedUntil = new Map<string, number>();
-// Voice-specific failures (unsupported_voice, e.g. en-GB-LibbyNeural
-// live in audit 6.7) are remembered per voice: without this, EVERY
-// segment of a section re-probed the dead voice first and paid its
-// failure latency before reaching the sibling that actually serves,
-// which is how a healthy Edge (12/12) still produced 33s section
-// failures. Sibling voices keep serving during the cooldown.
-const edgeVoiceUnsupportedUntil = new Map<string, number>();
+// Per-voice Edge circuit/cooldown registry (audioScheduling.ts):
+// rate limits and timeouts cool down only that voice (one voice's 429
+// must not circuit-break every persona into the single device voice),
+// repeated voice-specific failures mark a voice unsupported
+// permanently, and en-GB-LibbyNeural — proven unsupported_voice live
+// (audits 6.6/6.7/6.4) — is seeded unsupported and never re-probed;
+// synthesis goes straight to the labelled sibling chain. Newly proven
+// unsupported voices persist across restarts in production.
+const edgeVoiceCircuits = new EdgeVoiceCircuitRegistry({
+  persistFile: edgeUnsupportedPersistenceEnabled()
+    ? resolveEdgeUnsupportedVoicesFile()
+    : undefined,
+});
 export const EDGE_UNSUPPORTED_VOICE_COOLDOWN_MS = 10 * 60_000;
 export const EDGE_VOICE_TIMEOUT_COOLDOWN_MS = 90_000;
 function edgeVoiceCircuitOpen(voiceName: string): boolean {
-  return Date.now() < edgeTtsCircuitBrokenUntil
-    || Date.now() < (edgeVoiceRateLimitedUntil.get(voiceName) || 0)
-    || Date.now() < (edgeVoiceUnsupportedUntil.get(voiceName) || 0);
+  return edgeVoiceCircuits.circuitOpen(voiceName);
 }
+
+// In-flight deduplication map for audio generation so concurrent
+// lookahead and playback requests share the same Promise. An
+// interactive joiner promotes queued prewarm synthesis for the same
+// audio instead of waiting behind it at prewarm priority.
+const inFlightAudioSynthesis = new Map<
+  string,
+  {
+    promise: Promise<GeneratedAudioArtifact | null>;
+    priority: AudioPriority;
+  }
+>();
 
 interface SpeakerAcousticSignature {
   signatureId: string;
@@ -2489,6 +2491,14 @@ async function fetchNativeUkNeuralMp3(
 // namespaces so disk entries mastered/cached under the old identity
 // are purged instead of replayed as distinct studio personas.
 const STUDIO_MASTERING_VERSION = 'v26_edge_distinct_male';
+// Preview/partner/Barnaby clips as cached files (disk + memory) in
+// their own non-canonical namespace with truthful provider labels
+// (previewAudioCache.ts, audit 6.4). Only Gemini-primary audio
+// enters the canonical disk cache below.
+const previewClipCache = new PreviewClipCache(
+  path.join(CACHE_DIR, 'preview-clips'),
+  STUDIO_MASTERING_VERSION,
+);
 const STUDIO_VOICE_FILTER_CHAIN =
   'highpass=f=70,equalizer=f=3000:t=q:w=1.4:g=1.4,loudnorm=I=-16:TP=-1.5:LRA=11:linear=false,afade=t=in:st=0:d=0.012,adelay=45|45,apad=pad_dur=0.11';
 const STUDIO_DEEP_ELDER_FILTER_CHAIN =
@@ -2505,7 +2515,8 @@ async function stitchAndPreserveMp3Segments(
   chunks: Buffer[],
   requestedSpeed: number = 1.0,
   isDeepElder: boolean = false,
-  pitchShiftRatio: number = 1.0
+  pitchShiftRatio: number = 1.0,
+  priority: AudioPriority = 'ondemand'
 ): Promise<Buffer> {
   const validChunks = chunks.filter((c) => c && c.length > 128);
   if (validChunks.length === 0) {
@@ -2561,7 +2572,7 @@ async function stitchAndPreserveMp3Segments(
       tmpOut
     );
 
-    await ffmpegLimiter.run(() => execFileAsync('ffmpeg', ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS });
+    await ffmpegLimiter.run(() => execFileAsync('ffmpeg', ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS, priority });
     try {
       const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
@@ -2589,14 +2600,15 @@ async function stitchAndPreserveMp3Segments(
  * and studio loudness leveling so every speaker sits cleanly in the same acoustic space.
  */
 async function stitchDialogueMp3Segments(
-  turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>
+  turns: Array<{ buffer: Buffer; pauseAfterMs?: number }>,
+  priority: AudioPriority = 'ondemand'
 ): Promise<Buffer> {
   const validTurns = turns.filter((t) => t && t.buffer && t.buffer.length > 128);
   if (validTurns.length === 0) {
     return Buffer.alloc(0);
   }
   if (validTurns.length === 1) {
-    return stitchAndPreserveMp3Segments([validTurns[0].buffer], 1.0);
+    return stitchAndPreserveMp3Segments([validTurns[0].buffer], 1.0, false, 1.0, priority);
   }
 
   const uniqueSuffix = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
@@ -2651,7 +2663,7 @@ async function stitchDialogueMp3Segments(
       tmpOut
     );
 
-    await ffmpegLimiter.run(() => execFileAsync('ffmpeg', ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS });
+    await ffmpegLimiter.run(() => execFileAsync('ffmpeg', ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS, priority });
     try {
       const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
@@ -2673,7 +2685,10 @@ async function stitchDialogueMp3Segments(
 
   return stitchAndPreserveMp3Segments(
     validTurns.map((t) => t.buffer),
-    1.0
+    1.0,
+    false,
+    1.0,
+    priority
   );
 }
 
@@ -2684,7 +2699,8 @@ async function stitchDialogueMp3Segments(
  */
 async function convertWavBuffersToCleanMp3(
   wavBuffers: Buffer[],
-  requestedSpeed: number = 1.0
+  requestedSpeed: number = 1.0,
+  priority: AudioPriority = 'ondemand'
 ): Promise<Buffer> {
   const validWavs = wavBuffers
     .filter((b) => b && b.length > 64)
@@ -2733,30 +2749,35 @@ async function convertWavBuffersToCleanMp3(
     } catch {
       resolve(combinedWav);
     }
-  }), { timeoutMs: FFMPEG_TIMEOUT_MS }).catch(() => combinedWav);
+  }), { timeoutMs: FFMPEG_TIMEOUT_MS, priority }).catch(() => combinedWav);
 }
 
-// Serialized pacing queue for Gemini Neural TTS requests to prevent
-// concurrent burst 429s. Free-tier TTS is RPM-capped, so the default
-// gap is 250ms (GEMINI_TTS_MIN_INTERVAL_MS, clamped 100-5000ms).
-let geminiTtsQueue: Promise<any> = Promise.resolve();
-let lastGeminiTtsAt = 0;
+// Serialized pacing scheduler for Gemini Neural TTS requests to
+// prevent concurrent burst 429s. Free-tier TTS is RPM-capped, so the
+// default start gap is 250ms (GEMINI_TTS_MIN_INTERVAL_MS, clamped
+// 100-5000ms). Audit 6.4: the old FIFO promise chain was unbounded
+// and let background prewarm segments queue ahead of interactive
+// preview/partner/Barnaby synthesis for the sum of their latencies
+// (30s timeout each). Interactive work now jumps queued prewarm,
+// prewarm admission pauses while interactive work is active/queued,
+// queues are bounded, and a Gemini 429 pauses prewarm admission with
+// escalating backoff (interactive work is never paused by it).
 const MIN_GEMINI_TTS_INTERVAL_MS = resolveGeminiTtsMinIntervalMs(process.env);
+const geminiAudioScheduler = new PriorityAudioScheduler({
+  concurrency: 1,
+  reservedForOndemand: 0,
+  maxQueuedOndemand: 32,
+  maxQueuedPrewarm: 16,
+  minStartIntervalMs: MIN_GEMINI_TTS_INTERVAL_MS,
+  pausePrewarmWhileOndemand: true,
+});
 
-function enqueueGeminiTts<T>(task: () => Promise<T>): Promise<T> {
-  const next = geminiTtsQueue.then(async () => {
-    const elapsed = Date.now() - lastGeminiTtsAt;
-    if (elapsed < MIN_GEMINI_TTS_INTERVAL_MS) {
-      await new Promise((r) => setTimeout(r, MIN_GEMINI_TTS_INTERVAL_MS - elapsed));
-    }
-    try {
-      return await task();
-    } finally {
-      lastGeminiTtsAt = Date.now();
-    }
-  });
-  geminiTtsQueue = next.catch(() => {});
-  return next;
+function enqueueGeminiTts<T>(
+  task: () => Promise<T>,
+  priority: AudioPriority = 'ondemand',
+  key?: string,
+): Promise<T> {
+  return geminiAudioScheduler.run(task, { priority, key });
 }
 
 // Per-model short circuit-breaker map when a specific Gemini TTS model bucket returns 429
@@ -2778,7 +2799,7 @@ function studioProviderDecision(forceProvider?: string) {
     models: geminiTtsModels(),
     backoffUntilByModel: geminiModelBackoffUntil,
     geminiKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
-    edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
+    edgeCircuitOpen: edgeVoiceCircuits.globalCircuitOpen(),
     forceProvider,
   });
 }
@@ -2788,7 +2809,7 @@ function studioPreflightStatus() {
     models: geminiTtsModels(),
     backoffUntilByModel: geminiModelBackoffUntil,
     geminiKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
-    edgeCircuitBrokenUntil: edgeTtsCircuitBrokenUntil,
+    edgeCircuitBrokenUntil: edgeVoiceCircuits.globalCircuitOpenUntilMs(),
   });
 }
 
@@ -2796,22 +2817,17 @@ function getCharacterGeminiVoiceName(character: IELTSCharacterVoice): string {
   if (character.voiceName) {
     return character.voiceName;
   }
-  if (character.gender === 'female') {
-    if (character.id === 'speaker_02' || character.id === 'speaker_10' || character.id === 'speaker_14') {
-      return 'Kore';
-    }
-    return 'Aoede';
-  }
-  if (character.id === 'speaker_barnaby') {
-    return 'Puck';
-  }
-  if (character.id === 'speaker_01' || character.id === 'speaker_08' || character.id === 'speaker_11' || character.id === 'speaker_15') {
-    return 'Orus';
-  }
-  if (character.id === 'speaker_03' || character.id === 'speaker_06' || character.id === 'speaker_13') {
-    return 'Fenrir';
-  }
-  return 'Charon';
+  // Registry fallback only (every character carries voiceName): mirror
+  // the persona's own registry voice, never a shared stand-in (audit 6.4:
+  // Fenrir must not silently voice Alistair/William/Mitchell alike).
+  const registryFallback: Record<string, string> = {
+    speaker_02: 'Kore', speaker_10: 'Zephyr', speaker_14: 'Leda',
+    speaker_barnaby: 'Puck', speaker_01: 'Orus', speaker_08: 'Iapetus',
+    speaker_11: 'Umbriel', speaker_15: 'Algieba', speaker_03: 'Schedar',
+    speaker_06: 'Fenrir', speaker_13: 'Achird', speaker_24: 'Iapetus'
+  };
+  if (registryFallback[character.id]) return registryFallback[character.id];
+  return character.gender === 'female' ? 'Aoede' : 'Charon';
 }
 
 function buildConversationalExaminerStyle(
@@ -2868,7 +2884,9 @@ async function synthesizeWithGeminiNeuralTts(
   humanizedText: string,
   character: IELTSCharacterVoice,
   requestedSpeed: number = 1.0,
-  deliveryProfileId?: string
+  deliveryProfileId?: string,
+  priority: AudioPriority = 'ondemand',
+  synthesisKey?: string
 ): Promise<{
   buffer: Buffer;
   actualVoiceId: string;
@@ -2914,7 +2932,7 @@ async function synthesizeWithGeminiNeuralTts(
   let usedModel: string = modelsToTry[0];
   const styleState: { status: StylePromptStatus } = { status: 'applied' };
 
-  for (const segment of segments) {
+  for (const [segmentIndex, segment] of segments.entries()) {
     let segmentWav: Buffer | null = null;
     let stopTryingModels = false;
 
@@ -3001,13 +3019,24 @@ async function synthesizeWithGeminiNeuralTts(
           });
           if (decision.modelBackoffMs > 0) {
             geminiModelBackoffUntil[modelName] = Date.now() + decision.modelBackoffMs;
+            // Quota 429: background prewarm yields (escalating pause,
+            // queued prewarm rejected fast) instead of re-probing a
+            // dead quota bucket segment after segment.
+            geminiAudioScheduler.noteRateLimited();
           }
           if (decision.stopTryingModels) {
             stopTryingModels = true;
           }
         }
         return null;
-      });
+      }, priority, synthesisKey ? `${synthesisKey}:gemini:${modelName}:${segmentIndex}` : undefined)
+        .catch((err: unknown): Buffer | null => {
+          // Bounded-queue / prewarm-yield rejection is scheduling,
+          // not a provider failure: fail this segment fast so the
+          // caller reaches its labelled fallback / background retry.
+          if (isAudioSchedulingRejection(err)) return null;
+          throw err;
+        });
 
       if (segmentWav && segmentWav.length > 256) {
         break;
@@ -3024,12 +3053,13 @@ async function synthesizeWithGeminiNeuralTts(
     return null;
   }
 
-  const mp3Buffer = await convertWavBuffersToCleanMp3(wavChunks, requestedSpeed);
+  const mp3Buffer = await convertWavBuffersToCleanMp3(wavChunks, requestedSpeed, priority);
   if (!mp3Buffer || mp3Buffer.length < 256) {
     recordVoiceProviderOutcome('gemini-neural-tts', false, 'empty_audio', usedModel);
     return null;
   }
   recordVoiceProviderOutcome('gemini-neural-tts', true, 'ok', usedModel);
+  if (priority === 'prewarm') geminiAudioScheduler.notePrewarmSuccess();
 
   return {
     buffer: mp3Buffer,
@@ -3053,7 +3083,8 @@ async function applySpeakerVocalTractCalibration(
   rawChunks: Buffer[],
   character: IELTSCharacterVoice,
   requestedSpeed: number = 1.0,
-  isDegradedFallback: boolean = false
+  isDegradedFallback: boolean = false,
+  priority: AudioPriority = 'ondemand'
 ): Promise<Buffer> {
   const validChunks = rawChunks.filter((c) => c && c.length > 128);
   if (validChunks.length === 0) {
@@ -3071,7 +3102,8 @@ async function applySpeakerVocalTractCalibration(
     validChunks,
     clampedSpeed,
     character.gender === 'male' && character.accent === 'Bengali',
-    pitchShiftRatio
+    pitchShiftRatio,
+    priority
   );
 }
 
@@ -3081,123 +3113,132 @@ async function synthesizeSingleEdgeStream(
   rateStr: string,
   pitchStr: string = '+0Hz',
   timeoutMs: number = edgeStreamTimeoutMs(chunkText.length),
-  priority: 'ondemand' | 'prewarm' = 'ondemand'
+  priority: AudioPriority = 'ondemand',
+  synthesisKey?: string
 ): Promise<Buffer | null> {
+  // Circuit-open voices (unsupported / cooling down / egress circuit)
+  // are skipped WITHOUT a provider call and without recording a
+  // provider failure: a skip is not an attempt (audit 6.4 live Edge
+  // failures included 32 circuit_open skips inflating the count).
+  // en-GB-LibbyNeural is seeded unsupported and never re-probed.
   if (edgeVoiceCircuitOpen(voiceName)) {
-    recordVoiceProviderOutcome('edge-neural', false, 'circuit_open', voiceName);
     return null;
   }
-  return enqueueEdgeSynthesis(async () => {
-    if (edgeVoiceCircuitOpen(voiceName)) {
-      recordVoiceProviderOutcome('edge-neural', false, 'circuit_open', voiceName);
-      return null;
-    }
-
-    const runAttempt = async (): Promise<Buffer | null> => {
-      const { MsEdgeTTS, OUTPUT_FORMAT } = await loadMsEdgeTts();
-      const tts = new MsEdgeTTS();
-      let timer: NodeJS.Timeout | null = null;
-      try {
-        await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-        const options: { rate?: string; pitch?: string } = { rate: rateStr };
-        if (pitchStr && pitchStr !== '+0%' && pitchStr !== '+0Hz') {
-          options.pitch = pitchStr;
-        }
-        const { audioStream } = tts.toStream(chunkText, options);
-        const chunks: Buffer[] = [];
-        audioStream.on('data', (d) => chunks.push(Buffer.from(d)));
-
-        const buf = await new Promise<Buffer>((resolve, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error(`Edge synthesis timeout after ${timeoutMs}ms for ${voiceName}`));
-          }, timeoutMs);
-
-          audioStream.on('end', () => {
-            if (timer) clearTimeout(timer);
-            resolve(Buffer.concat(chunks));
-          });
-          audioStream.on('error', (err) => {
-            if (timer) clearTimeout(timer);
-            reject(err);
-          });
-        });
-
-        if (buf && buf.length > 128) {
-          return buf;
-        }
-      } finally {
-        if (timer) clearTimeout(timer);
-        try {
-          tts.close();
-        } catch {}
-      }
-      return null;
-    };
-
+  const runAttempt = async (): Promise<Buffer | null> => {
+    if (edgeVoiceCircuitOpen(voiceName)) return null;
+    const { MsEdgeTTS, OUTPUT_FORMAT } = await loadMsEdgeTts();
+    const tts = new MsEdgeTTS();
+    let timer: NodeJS.Timeout | null = null;
     try {
-      const buf = await runAttempt();
+      await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+      const options: { rate?: string; pitch?: string } = { rate: rateStr };
+      if (pitchStr && pitchStr !== '+0%' && pitchStr !== '+0Hz') {
+        options.pitch = pitchStr;
+      }
+      const { audioStream } = tts.toStream(chunkText, options);
+      const chunks: Buffer[] = [];
+      audioStream.on('data', (d) => chunks.push(Buffer.from(d)));
+
+      const buf = await new Promise<Buffer>((resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Edge synthesis timeout after ${timeoutMs}ms for ${voiceName}`));
+        }, timeoutMs);
+
+        audioStream.on('end', () => {
+          if (timer) clearTimeout(timer);
+          resolve(Buffer.concat(chunks));
+        });
+        audioStream.on('error', (err) => {
+          if (timer) clearTimeout(timer);
+          reject(err);
+        });
+      });
+
       if (buf && buf.length > 128) {
-        recordVoiceProviderOutcome('edge-neural', true, 'ok', voiceName);
-      } else {
-        recordVoiceProviderOutcome('edge-neural', false, 'empty_audio', voiceName);
-        // Empty audio from one voice: sideline it briefly so the
-        // next segments go straight to a sibling that serves.
-        edgeVoiceUnsupportedUntil.set(voiceName, Date.now() + EDGE_VOICE_TIMEOUT_COOLDOWN_MS);
+        return buf;
       }
-      return buf;
-    } catch (err: any) {
-      const msg = String(err?.message || err || '');
-      const classified = classifyEdgeTtsError(msg);
-      const isRateLimit = classified.kind === 'rate_limited';
+    } finally {
+      if (timer) clearTimeout(timer);
+      try {
+        tts.close();
+      } catch {}
+    }
+    return null;
+  };
 
-      // If a transient 429 rate limit is encountered, perform an internal backoff and single retry
-      if (isRateLimit) {
-        await new Promise((r) => setTimeout(r, 1100));
-        try {
-          const retriedBuf = await runAttempt();
-          if (retriedBuf && retriedBuf.length > 128) {
-            // Record the recovery: health must show Edge serving
-            // again, not a stale rate_limited failure.
-            recordVoiceProviderOutcome('edge-neural', true, 'ok', voiceName);
-            return retriedBuf;
-          }
-          recordVoiceProviderOutcome('edge-neural', false, 'empty_audio', voiceName);
-          return null;
-        } catch (retryErr: any) {
-          const retryMsg = String(retryErr?.message || retryErr || '');
-          // Per-voice 20s circuit: sibling voices and other personas
-          // keep serving distinct Edge voices during this voice's 429.
-          edgeVoiceRateLimitedUntil.set(voiceName, Date.now() + 20_000);
-          recordVoiceProviderOutcome('edge-neural', false, 'rate_limited', voiceName);
-          console.warn(`[EdgeTTS] Rate limit persists after backoff retry (${retryMsg.slice(0, 60)}). Per-voice circuit set for 20s.`);
-          return null;
-        }
-      }
-
-      // EPROTO/ECONNRESET/401/403 websocket rejections are egress/
-      // endpoint failures, not voice failures (voiceProviderDiagnostics):
-      // circuit-break instead of retrying every sibling voice for every
-      // persona before landing on the single-voice fallback.
-      recordVoiceProviderOutcome('edge-neural', false, classified.reason, voiceName);
-      if (classified.kind === 'network_wide') {
-        edgeTtsCircuitBrokenUntil = Date.now() + 30_000;
-        console.warn(`[EdgeTTS] Network/egress failure (${classified.reason}: ${msg.slice(0, 80)}). Cooldown set for 30s.`);
-      } else if (!isRateLimit) {
-        // Remember the dead voice (unsupported_voice / timeout) so
-        // later segments skip straight to the sibling chain instead
-        // of re-paying this failure on every segment of the section.
-        edgeVoiceUnsupportedUntil.set(
-          voiceName,
-          Date.now() + (classified.reason === 'timeout'
-            ? EDGE_VOICE_TIMEOUT_COOLDOWN_MS
-            : EDGE_UNSUPPORTED_VOICE_COOLDOWN_MS),
-        );
-        console.warn(`[EdgeTTS] Voice-specific failure for ${voiceName}: ${msg.slice(0, 80)}. ` +
-          'Per-voice cooldown set; sibling voices keep serving.');
-      }
+  let buf: Buffer | null;
+  try {
+    // Priority admission (audioScheduling.ts): interactive work uses
+    // the reserved stream and jumps queued prewarm; prewarm pauses
+    // while interactive work is active/queued, queues are bounded,
+    // and identical synthesis dedupes by key.
+    buf = await edgeAudioScheduler.run(runAttempt, {
+      priority,
+      key: synthesisKey
+        ? `${synthesisKey}:edge:${voiceName}:${crypto.createHash('sha256').update(chunkText).digest('hex').slice(0, 12)}`
+        : undefined,
+    });
+  } catch (err: any) {
+    if (isAudioSchedulingRejection(err)) {
+      // Queue-full / prewarm-yield: scheduling, not a provider
+      // failure. Fail fast to the sibling chain / labelled fallback /
+      // background retry instead of queueing past the deadline.
       return null;
     }
-  }, priority);
+    const msg = String(err?.message || err || '');
+    const classified = classifyEdgeTtsError(msg);
+    recordVoiceProviderOutcome('edge-neural', false, classified.reason, voiceName);
+    if (classified.kind === 'rate_limited') {
+      // Per-voice cooldown; sibling voices keep serving distinct
+      // Edge voices. No in-slot sleep+retry (that held reserved
+      // capacity hostage and hammered the limit): the caller moves
+      // straight to the next sibling candidate. Background prewarm
+      // additionally yields with escalating backoff.
+      edgeVoiceCircuits.markRateLimited(voiceName);
+      const pauseMs = edgeAudioScheduler.noteRateLimited();
+      console.warn(`[EdgeTTS] Rate limited (${voiceName}); per-voice cooldown set, ` +
+        `background prewarm yielding for ${Math.round(pauseMs / 1000)}s, sibling voices keep serving.`);
+    } else if (classified.kind === 'network_wide') {
+      // EPROTO/ECONNRESET/401/403 websocket rejections are egress/
+      // endpoint failures, not voice failures: brief global circuit
+      // instead of retrying every sibling voice for every persona.
+      edgeVoiceCircuits.markNetworkWide(30_000);
+      console.warn(`[EdgeTTS] Network/egress failure (${classified.reason}: ${msg.slice(0, 80)}). Cooldown set for 30s.`);
+    } else if (classified.reason === 'timeout') {
+      edgeVoiceCircuits.markTimeout(voiceName, EDGE_VOICE_TIMEOUT_COOLDOWN_MS);
+      console.warn(`[EdgeTTS] Timeout for ${voiceName}; per-voice cooldown set, sibling voices keep serving.`);
+    } else {
+      // Voice-specific failure: first strike cools the voice down,
+      // a repeat proves it unsupported and it is never re-probed.
+      const { unsupported } = edgeVoiceCircuits.recordVoiceSpecificFailure(voiceName, {
+        cooldownMs: EDGE_UNSUPPORTED_VOICE_COOLDOWN_MS,
+      });
+      console.warn(`[EdgeTTS] Voice-specific failure for ${voiceName}: ${msg.slice(0, 80)}. ` +
+        (unsupported
+          ? 'Voice marked unsupported permanently; sibling voices keep serving.'
+          : 'Per-voice cooldown set; sibling voices keep serving.'));
+    }
+    return null;
+  }
+
+  if (buf && buf.length > 128) {
+    recordVoiceProviderOutcome('edge-neural', true, 'ok', voiceName);
+    edgeVoiceCircuits.markSuccess(voiceName);
+    if (priority === 'prewarm') edgeAudioScheduler.notePrewarmSuccess();
+    return buf;
+  }
+  // Empty audio: the voice may have opened its circuit while queued
+  // (runAttempt re-checks) — only count a real empty provider reply.
+  if (!edgeVoiceCircuitOpen(voiceName)) {
+    recordVoiceProviderOutcome('edge-neural', false, 'empty_audio', voiceName);
+    // Sideline the voice so next segments go straight to a sibling;
+    // repeated empties prove it unsupported (never re-probed).
+    edgeVoiceCircuits.recordVoiceSpecificFailure(voiceName, {
+      cooldownMs: EDGE_VOICE_TIMEOUT_COOLDOWN_MS,
+      strikeLimit: 3,
+    });
+  }
+  return null;
 }
 
 /**
@@ -3221,7 +3262,8 @@ async function generateNativeNeuralEdgeMp3(
   speed: number = 1.0,
   deliveryProfileId?: string,
   forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback',
-  priority: 'ondemand' | 'prewarm' = 'ondemand'
+  priority: AudioPriority = 'ondemand',
+  synthesisKey?: string
 ): Promise<{
   buffer: Buffer;
   providerUsed: ServerTtsProviderId;
@@ -3261,7 +3303,7 @@ async function generateNativeNeuralEdgeMp3(
   const pitchStr = finalPitchHz >= 0 ? `+${finalPitchHz}Hz` : `${finalPitchHz}Hz`;
 
   const runEdgeNeuralSynthesis = async () => {
-    if (forceProvider === 'translate-tts-fallback' || Date.now() < edgeTtsCircuitBrokenUntil) {
+    if (forceProvider === 'translate-tts-fallback' || edgeVoiceCircuits.globalCircuitOpen()) {
       return null;
     }
     const segments = splitTextIntoSegments(humanizedText, 500);
@@ -3282,7 +3324,7 @@ async function generateNativeNeuralEdgeMp3(
         edgeSegmentBuffers = await mapWithConcurrency(segments, 3, async (segment) => {
           const segmentBuf = await synthesizeSingleEdgeStream(
             segment, candidateVoice, rateStr, pitchStr,
-            edgeStreamTimeoutMs(segment.length), priority,
+            edgeStreamTimeoutMs(segment.length), priority, synthesisKey,
           );
           if (!segmentBuf || segmentBuf.length <= 128) {
             throw new Error('edge chunk failed');
@@ -3303,7 +3345,7 @@ async function generateNativeNeuralEdgeMp3(
         const stitchedEdge =
           edgeSegmentBuffers.length === 1 && !isDeepElder
             ? edgeSegmentBuffers[0]
-            : await stitchAndPreserveMp3Segments(edgeSegmentBuffers, 1.0, isDeepElder);
+            : await stitchAndPreserveMp3Segments(edgeSegmentBuffers, 1.0, isDeepElder, 1.0, priority);
         return {
           buffer: stitchedEdge,
           providerUsed: 'edge-neural' as const,
@@ -3349,7 +3391,9 @@ async function generateNativeNeuralEdgeMp3(
       humanizedText,
       character,
       speedClamped,
-      deliveryProfileId
+      deliveryProfileId,
+      priority,
+      synthesisKey
     );
     if (geminiResult && geminiResult.buffer.length > 256) {
       return {
@@ -3396,7 +3440,7 @@ async function generateNativeNeuralEdgeMp3(
     }
 
     if (allPollySucceeded && nativePollyChunks.length > 0) {
-      const preservedNative = await stitchAndPreserveMp3Segments(nativePollyChunks, speedClamped);
+      const preservedNative = await stitchAndPreserveMp3Segments(nativePollyChunks, speedClamped, false, 1.0, priority);
       return {
         buffer: preservedNative,
         providerUsed: 'neural-vocal-tract-studio',
@@ -3428,7 +3472,7 @@ async function generateNativeNeuralEdgeMp3(
     }
 
     if (allUkNeuralSucceeded && ukNeuralChunks.length > 0) {
-      const preservedUkNeural = await stitchAndPreserveMp3Segments(ukNeuralChunks, speedClamped);
+      const preservedUkNeural = await stitchAndPreserveMp3Segments(ukNeuralChunks, speedClamped, false, 1.0, priority);
       return {
         buffer: preservedUkNeural,
         providerUsed: 'neural-vocal-tract-studio',
@@ -3474,7 +3518,8 @@ async function generateNativeNeuralEdgeMp3(
     rawChunks,
     character,
     speedClamped,
-    true /* isDegradedFallback */
+    true, /* isDegradedFallback */
+    priority
   );
   // Never serve the identical female base voice for ANY persona: if
   // ffmpeg pitch-shift was unavailable the stitch returns the raw chunk
@@ -3618,6 +3663,7 @@ export async function getOrGenerateAudio(
     deliveryProfile?: string;
     forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback';
     synthesisPriority?: 'ondemand' | 'prewarm';
+    previewClip?: boolean;
   }
 ): Promise<GeneratedAudioArtifact | null> {
   let character = resolveCharacterVoice(speakerId, genderOverride, cacheContext?.accent);
@@ -3714,6 +3760,45 @@ export async function getOrGenerateAudio(
     if (!vid) return `${geminiVoice}:${sig.signatureId}`;
     return vid.includes(sig.signatureId) ? vid : `${vid}:${sig.signatureId}`;
   };
+
+  const synthesisPriority: AudioPriority = cacheContext?.synthesisPriority || 'ondemand';
+  // Studio preview / partner Hear / Barnaby clips: served from the
+  // preview file cache (disk + memory) with their true provider
+  // labels, instead of re-synthesizing against background prewarm
+  // on every tap (audit 6.4: previews 0/21, partners 0/9).
+  const isPreviewClip = synthesisPriority === 'ondemand' && isPreviewClipRequest({
+    previewClipHint: cacheContext?.previewClip
+      || cacheContext?.forceProvider === 'edge-neural',
+    isBarnaby,
+    deliveryProfile: profileKey,
+    textLength: cleanText.length,
+  });
+  // Unforced clips (Barnaby/partner without the fast-path hint) only
+  // use the Edge preview cache while Gemini is known-unavailable:
+  // once the primary recovers they must regenerate as primary audio
+  // instead of replaying a week-old Edge clip.
+  const previewCacheUsable = isPreviewClip
+    && (cacheContext?.forceProvider === 'edge-neural'
+      || studioProviderDecision().edgePrimary);
+  if (previewCacheUsable) {
+    const cachedPreview = await previewClipCache.get(hash);
+    if (cachedPreview) {
+      return computeMeta(
+        cachedPreview.entry.buffer,
+        cachedPreview.source === 'memory' ? 'HIT-MEMORY' : 'HIT-DISK',
+        cachedPreview.entry.providerUsed as ServerTtsProviderId,
+        ensureSignatureInVoiceId(cachedPreview.entry.actualVoiceId),
+        normalizeVoiceFallbackStatus(
+          cachedPreview.entry.providerUsed as ServerTtsProviderId,
+          cachedPreview.entry.fallbackStatus as ServerTtsFallbackStatus,
+        ),
+        (cachedPreview.entry.failureCategory || 'provider_unavailable') as
+          'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout',
+        (cachedPreview.entry.stylePromptStatus || 'not-applicable') as StylePromptStatus,
+        cachedPreview.entry.pitchShiftDisclosure
+      );
+    }
+  }
 
   // 1. In-memory cache (<1ms) — preserves exact providerUsed & actualVoiceId from original generation
   if (audioMemoryCache.has(hash)) {
@@ -3819,9 +3904,17 @@ export async function getOrGenerateAudio(
     }
   }
 
-  // 3. In-flight request deduplication
-  if (inFlightAudioSynthesis.has(hash)) {
-    return inFlightAudioSynthesis.get(hash)! as Promise<GeneratedAudioArtifact | null>;
+  // 3. In-flight request deduplication. An interactive joiner
+  // promotes queued prewarm synthesis of the same audio to
+  // interactive priority in both provider schedulers.
+  const inFlight = inFlightAudioSynthesis.get(hash);
+  if (inFlight) {
+    if (synthesisPriority === 'ondemand' && inFlight.priority === 'prewarm') {
+      inFlight.priority = 'ondemand';
+      edgeAudioScheduler.promote(hash);
+      geminiAudioScheduler.promote(hash);
+    }
+    return inFlight.promise;
   }
 
   const synthesisPromise = (async (): Promise<GeneratedAudioArtifact | null> => {
@@ -3832,7 +3925,8 @@ export async function getOrGenerateAudio(
         clampedSpeed,
         cacheContext?.deliveryProfile,
         cacheContext?.forceProvider,
-        cacheContext?.synthesisPriority || 'ondemand'
+        synthesisPriority,
+        hash
       );
 
       if (!synthResult || !synthResult.buffer || synthResult.buffer.length < 256) {
@@ -3845,9 +3939,29 @@ export async function getOrGenerateAudio(
         synthResult.fallbackStatus === 'degraded-translate-fallback';
       const isNonPrimaryResult = !isPrimaryVoiceProvider(synthResult.providerUsed);
 
-      if (isNonPrimaryResult) {
+      if (previewCacheUsable && synthResult.providerUsed === 'edge-neural') {
+        // Preview/partner/Barnaby clip: cached as a file (disk +
+        // memory) in the non-canonical preview namespace with its
+        // true Edge-fallback labels, so repeat taps serve from
+        // cache instead of re-entering the provider queue behind
+        // background prewarm (audit 6.4).
+        await previewClipCache.put(hash, {
+          buffer: synthResult.buffer,
+          providerUsed: synthResult.providerUsed,
+          actualVoiceId: finalActualVoiceId,
+          fallbackStatus: synthResult.fallbackStatus,
+          failureCategory: synthResult.failureCategory,
+          stylePromptStatus: synthResult.stylePromptStatus,
+          pitchShiftDisclosure: synthResult.pitchShiftDisclosure,
+          storedAt: Date.now()
+        });
+      } else if (isNonPrimaryResult && synthesisPriority !== 'prewarm') {
         // Memory-only, short-TTL reuse so replays do not regenerate
         // fallback audio; never written to the canonical disk cache.
+        // Background prewarm segments deliberately do NOT populate
+        // this shared cache: hundreds of segment entries flooded and
+        // evicted interactive clips (audit 6.4). The listening
+        // library's per-segment disk cache owns prewarm resume.
         setAudioMemoryCache(hash, {
           buffer: synthResult.buffer,
           mimeType: 'audio/mpeg',
@@ -3876,7 +3990,9 @@ export async function getOrGenerateAudio(
           stylePromptStatus: synthResult.stylePromptStatus,
           pitchShiftDisclosure: synthResult.pitchShiftDisclosure
         };
-        setAudioMemoryCache(hash, result);
+        if (synthesisPriority !== 'prewarm') {
+          setAudioMemoryCache(hash, result);
+        }
         try {
           await fs.promises.writeFile(diskPath, synthResult.buffer);
           await fs.promises.writeFile(
@@ -3917,7 +4033,7 @@ export async function getOrGenerateAudio(
     }
   })();
 
-  inFlightAudioSynthesis.set(hash, synthesisPromise);
+  inFlightAudioSynthesis.set(hash, { promise: synthesisPromise, priority: synthesisPriority });
   return synthesisPromise;
 }
 
@@ -8347,11 +8463,18 @@ app.get('/api/health', (req, res) => {
       geminiTtsApiVersion: GEMINI_TTS_API_VERSION,
       geminiTtsMinIntervalMs: MIN_GEMINI_TTS_INTERVAL_MS,
       translateTtsFallbackEnabled: isTranslateTtsFallbackEnabled(process.env),
-      edgeCircuitOpen: Date.now() < edgeTtsCircuitBrokenUntil,
-      edgeCircuitOpenUntil:
-        edgeTtsCircuitBrokenUntil > Date.now()
-          ? new Date(edgeTtsCircuitBrokenUntil).toISOString()
-          : null,
+      edgeCircuitOpen: edgeVoiceCircuits.globalCircuitOpen(),
+      edgeCircuitOpenUntil: edgeVoiceCircuits.snapshot().globalCircuitOpenUntil,
+      // Audio scheduling truth (audit 6.4): reserved interactive
+      // capacity, bounded queues, prewarm yield pause, per-voice
+      // circuits/cooldowns (unsupported voices never re-probed) and
+      // the preview-clip file cache. Counts/slugs only.
+      audioScheduling: {
+        edge: edgeAudioScheduler.snapshot(),
+        gemini: geminiAudioScheduler.snapshot(),
+        edgeVoices: edgeVoiceCircuits.snapshot(),
+        previewClipCache: previewClipCache.snapshot(),
+      },
       // Per-model Gemini backoff (quota/auth/model-unavailable): while
       // every model is listed here, studio voices are NOT serving and
       // personas degrade to Edge/Translate — the same-voice failure.
@@ -8378,6 +8501,7 @@ app.get('/api/health', (req, res) => {
     listeningLibrary: {
       cacheDirSource: listeningAudioLibrary.cacheDirSource,
       backgroundPrewarm: listeningAudioLibrary.backgroundPrewarmStatus(),
+      sectionSlots: listeningAudioLibrary.sectionSlotSnapshot(),
       prewarmBudget:
         listeningAudioLibrary.prewarmBudget === Infinity
           ? 'unlimited'
@@ -8446,6 +8570,15 @@ async function startServer() {
     res.setHeader('Cache-Control', 'public, max-age=86400');
     const lastmod = new Date().toISOString().slice(0, 10);
     return res.send(buildSitemapXml(process.env.APP_URL || undefined, lastmod));
+  });
+
+  // Legacy alias paths (audit 6.4): /practice/mock-exam was a dead
+  // sitemap/shared URL (404); the live route is /practice/mock-tests.
+  // 301 to the canonical route, preserving the query string.
+  app.get(['/practice/mock-exam', '/practice/mock-exams'], (req, res) => {
+    const target = canonicalRedirectForPath(req.path) || '/practice/mock-tests';
+    const qs = req.originalUrl.includes('?') ? `?${req.originalUrl.split('?').slice(1).join('?')}` : '';
+    return res.redirect(301, `${target}${qs}`);
   });
 
   // Legacy well-known paths browsers/tools request directly. Without these

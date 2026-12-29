@@ -24,6 +24,7 @@ import {
   setPreferredStudioSpeakerId,
   setPreferredVoiceGender,
   resolveSpeakerForAccentAndGender,
+  STUDIO_VOICE_COUNTS,
   StudioVoicePersona,
   getPreferredSpeakingRate,
   setPreferredSpeakingRate,
@@ -64,6 +65,10 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
   const voice = useLexicalVoice();
   const playingSpeakerId = voice.voiceTurn?.phase === 'playing' ? voice.activeId : null;
   const loadingSpeakerId = voice.voiceTurn?.phase === 'loading' ? voice.activeId : null;
+  const deviceFallbackSpeakerId =
+    voice.voiceTurn?.phase === 'playing' && voice.voiceTurn.deviceFallback
+      ? voice.activeId
+      : null;
 
   // Offline-first Mobile PWA Pack state
   const [packStatus, setPackStatus] = useState<OfflinePackStatus>({
@@ -166,6 +171,12 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       // practice uses; provider labelled honestly on start.
       providerHint: 'edge-primary',
       synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+      // Studio failure/timeout must still be audible: labelled device
+      // voice with this persona's pitch/rate/locale, never a dead end.
+      deviceFallbackOnError: true,
+      onDeviceFallbackStart: (label) => {
+        onShowToast(`Studio voice unavailable — playing (device fallback) preview of ${persona.name}, not saved. Tap Retry voice to try the studio voice again. (${label})`);
+      },
       onStart: () => {
         const label = audioService.getActiveVoiceLabel();
         const kind = classifyVoiceLabel(label);
@@ -182,9 +193,9 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         // Auth failure already surfaced the session-restore prompt; do not
         // overwrite it with a misleading "could not stream" message.
         if (e?.name === 'TtsAuthRequiredError' || e?.authRequired) {
-          onShowToast(`${persona.name} needs your signed-in session restored — sign in once, then tap Play again.`);
+          onShowToast(`${persona.name} needs your signed-in session restored — sign in once, then tap Retry voice to try the studio voice again.`);
         } else {
-          onShowToast(`Could not stream ${persona.name} right now — tap Play to retry (fast voice first, labelled device voice if unavailable).`);
+          onShowToast(`Voice did not start for ${persona.name} — tap Retry voice to try the studio voice again.`);
         }
       }
     });
@@ -271,7 +282,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
           ) : playingSpeakerId === previewPersona.speakerId ? (
             <>
               <VolumeX className="w-3.5 h-3.5 text-[#F4A62A]" />
-              <span>Stop Preview</span>
+              <span>{deviceFallbackSpeakerId === previewPersona.speakerId ? 'Playing (device fallback) — Stop' : 'Stop Preview'}</span>
             </>
           ) : (
             <>
@@ -383,7 +394,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
-            1. Select IELTS Accent ({IELTS_ACCENTS.length} accents) or Elder Voices (included in the {PROFESSIONAL_STUDIO_VOICES.length} total)
+            1. Select IELTS Accent Target ({IELTS_ACCENTS.length} accent targets) or Elder Voices (included in the {STUDIO_VOICE_COUNTS.personas} personas)
           </div>
 
           <button
@@ -444,11 +455,11 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         <div className="flex items-center justify-between gap-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
             {voiceFilter === 'elder'
-              ? '2. Elder Personas (shared Gemini voice; pitch-shifted Edge fallback, disclosed per card)'
+              ? '2. Elder Personas (own studio voice each; elder prosody on Edge, any sharing disclosed per card)'
               : `2. Studio Examiner & Lecturer Voices (${ACCENT_METADATA[selectedAccent].label})`}
           </div>
           <span className="text-[11px] text-[#566664] dark:text-slate-400">
-            Gemini AI Studio voices first — {PROFESSIONAL_STUDIO_VOICES.length} personas (incl. {elderVoices.length} elder), some sharing an underlying voice, disclosed per card · Edge fallback also disclosed per card
+            Gemini AI Studio voices first — {STUDIO_VOICE_COUNTS.personas} personas (incl. {elderVoices.length} elder) with {STUDIO_VOICE_COUNTS.distinctGeminiVoices} distinct Gemini voices and {STUDIO_VOICE_COUNTS.distinctEdgeBaseVoices} distinct Edge base voices ({STUDIO_VOICE_COUNTS.distinctEdgeConfigs} distinct Edge voice+prosody configs); shared base voices disclosed per card, never counted as distinct
           </span>
         </div>
 
@@ -509,7 +520,7 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
                     ) : (
                       <Volume2 className="w-3 h-3" />
                     )}
-                    <span>{isLoading ? 'Loading… stop' : isPlaying ? 'Stop' : 'Sample'}</span>
+                    <span>{isLoading ? 'Loading… stop' : isPlaying ? (deviceFallbackSpeakerId === voice.speakerId ? 'Playing (device fallback) · Stop' : 'Stop') : 'Sample'}</span>
                   </button>
                 </div>
 

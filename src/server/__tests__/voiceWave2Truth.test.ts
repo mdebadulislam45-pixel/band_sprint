@@ -114,7 +114,8 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
       assert.match(d.summary, /Edge locale voice \(fallback\):/);
       assert.match(d.summary, /Gemini studio voice \(primary\):/);
     }
-    // Oliver's Gemini voice is unique; Natasha (Edge) shared by Freya; Ryan by Reginald.
+    // Oliver's Gemini voice is unique; Natasha (Edge) shared by Freya;
+    // Reginald has his own Edge Oliver voice (audit 6.4).
     const oliver = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_17')!;
     assert.equal(getStudioVoiceDisclosure(oliver).sharedGeminiVoiceWith.length, 0);
     const freya = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_21')!;
@@ -123,13 +124,14 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
     );
     const reginald = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_23')!;
     const rd = getStudioVoiceDisclosure(reginald);
-    assert.ok(rd.sharedEdgeVoiceWith.some((n) => n.includes('Arthur')));
-    assert.match(rd.pitchShiftDisclosure || '', /-16Hz/);
+    assert.equal(reginald.edgeVoice, 'en-GB-OliverNeural');
+    assert.equal(rd.sharedEdgeVoiceWith.length, 0);
+    assert.match(rd.pitchShiftDisclosure || '', /-28Hz/);
   });
 
   it('Gemini voices are distinct per studio persona', () => {
     const gemini = new Set(PROFESSIONAL_STUDIO_VOICES.map((v) => v.geminiVoice));
-    assert.ok(gemini.size >= 18, `expected >=18 distinct Gemini voices, got ${gemini.size}`);
+    assert.equal(gemini.size, PROFESSIONAL_STUDIO_VOICES.length, 'every studio persona has its own Gemini voice');
   });
 
   it('Scottish/Northern/Welsh approximations are named, not hidden', () => {

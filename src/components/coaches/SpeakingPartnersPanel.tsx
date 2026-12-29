@@ -11,6 +11,12 @@ import { getPreferredSpeakingRate } from '../../config/voiceConfig';
 import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
 import { subscribePlaybackOwner } from '../../services/playbackArbiter';
+import {
+  isDeviceSpeechAvailable,
+  primeDeviceSpeech,
+  speakDeviceFallback,
+  type DeviceFallbackHandle,
+} from '../../services/deviceVoiceFallback';
 import { LivePartnerCall } from './LivePartnerCall';
 import { PartnerAvatar } from './PartnerAvatar';
 import { Breadcrumbs } from '../common/Breadcrumbs';
@@ -45,15 +51,23 @@ export const partnerFirstName = (name: string) =>
  * voice identity still matches the live call.
  */
 function usePartnerVoice(onShowToast: (m: string) => void) {
-  const [voiceTurn, setVoiceTurn] = useState<{ key: string; phase: 'loading' | 'playing' } | null>(null);
+  const [voiceTurn, setVoiceTurn] = useState<{ key: string; phase: 'loading' | 'playing'; deviceFallback?: boolean } | null>(null);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
-  // Explicit Retry beside a failure note (not just "tap Hear again"
-  // buried in prose): replays the exact partner/text/key that failed.
+  // Explicit Retry beside a failure/fallback note (not just "tap Hear
+  // again" buried in prose): replays the exact partner/text/key, and
+  // always tries the studio voice again first.
   const [voiceRetry, setVoiceRetry] = useState<{ partner: SpeakingPartner; text: string; key: string } | null>(null);
   const voiceGenRef = useRef(0);
+  const deviceFallbackRef = useRef<DeviceFallbackHandle | null>(null);
+
+  const stopDeviceFallback = () => {
+    deviceFallbackRef.current?.stop();
+    deviceFallbackRef.current = null;
+  };
 
   const stopPartnerVoice = () => {
     voiceGenRef.current += 1;
+    stopDeviceFallback();
     setVoiceTurn(null);
     // Owner-scoped only. The old fallback cancelled ALL device speech
     // whenever the partner was not the current owner — e.g. tapping
@@ -64,7 +78,9 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
 
   useEffect(() => () => {
     voiceGenRef.current += 1;
+    stopDeviceFallback();
     audioService.stopOwner('examiner');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Preempted by another owner (phrase practice, exam): the partner
@@ -75,9 +91,11 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
       subscribePlaybackOwner((owner) => {
         if (owner && owner !== 'examiner') {
           voiceGenRef.current += 1;
+          stopDeviceFallback();
           setVoiceTurn(null);
         }
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 
@@ -87,34 +105,90 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
     // Send): after the 8s studio deadline the gesture is gone and
     // Chrome can refuse/swallow the fallback utterance, which made
     // every Retry instant-fail the same way (audit 6.6 Clara).
+    stopDeviceFallback();
     audioService.stopOwner('examiner');
+    primeDeviceSpeech();
     audioService.primeSpeechSynthesis();
     setVoiceNote(null);
     setVoiceRetry(null);
     setVoiceTurn({ key, phase: 'loading' });
-    // Bounded Hear: studio/Edge within the synthesis deadline, then
-    // labelled device voice; if nothing is audible within the
-    // watchdog bound, stop and show a persistent retry note instead
-    // of a transient "unavailable" toast dead-end.
     let audible = false;
-    const watchdog = setTimeout(() => {
-      if (gen !== voiceGenRef.current || audible) return;
-      voiceGenRef.current += 1;
+    let fallbackEngaged = false;
+
+    // Studio failure/timeout must still be audible (audit 6.4 partners
+    // 0/9): immediately speak on the labelled device voice with this
+    // partner's pitch/rate/locale. Loading stays up until it provably
+    // starts, then Playing (device fallback) with Stop; the note keeps
+    // Retry visible, and Retry tries the studio voice again.
+    const engageDeviceFallback = (): boolean => {
+      if (gen !== voiceGenRef.current || fallbackEngaged) return fallbackEngaged;
+      if (!isDeviceSpeechAvailable()) return false;
+      fallbackEngaged = true;
       audioService.stopOwner('examiner');
-      setVoiceTurn(null);
-      setVoiceNote(
-        `Voice did not start for ${partner.name}. Tap Hear to retry — fast partner voice first, labelled device voice if that is unavailable.`
+      const handle = speakDeviceFallback(
+        text,
+        {
+          speakerId: partner.speakerId,
+          gender: partner.gender,
+          accent: partner.accent,
+          rate: getPreferredSpeakingRate(),
+        },
+        {
+          onStart: (label) => {
+            if (gen !== voiceGenRef.current) return;
+            audible = true;
+            clearTimeout(watchdog);
+            setVoiceTurn({ key, phase: 'playing', deviceFallback: true });
+            setVoiceNote(
+              `Studio voice unavailable — device fallback used for ${partner.name} (not the live-call studio voice). Tap Retry voice to try the studio voice again. (${label})`
+            );
+            setVoiceRetry({ partner, text, key });
+          },
+          onEnd: () => {
+            if (gen !== voiceGenRef.current) return;
+            deviceFallbackRef.current = null;
+            setVoiceTurn(null);
+          },
+          onError: () => {
+            if (gen !== voiceGenRef.current) return;
+            deviceFallbackRef.current = null;
+            setVoiceTurn(null);
+            setVoiceNote(
+              `Voice did not start for ${partner.name}. Tap Retry voice to try the studio voice again.`
+            );
+            setVoiceRetry({ partner, text, key });
+          },
+        }
       );
-      setVoiceRetry({ partner, text, key });
-    }, 15000);
+      if (!handle) {
+        fallbackEngaged = false;
+        return false;
+      }
+      deviceFallbackRef.current = handle;
+      return true;
+    };
+
     const failNote = () => {
-      if (gen !== voiceGenRef.current) return;
+      if (gen !== voiceGenRef.current || fallbackEngaged) return;
+      clearTimeout(watchdog);
+      if (engageDeviceFallback()) return;
       setVoiceTurn(null);
       setVoiceNote(
-        `Voice playback failed for ${partner.name}. Tap Hear to retry — fast partner voice first, labelled device voice if that is unavailable.`
+        isDeviceSpeechAvailable()
+          ? `Voice did not start for ${partner.name}. Tap Retry voice to try the studio voice again.`
+          : `Studio voice unavailable for ${partner.name} and this browser has no device voice. Tap Retry voice to try the studio voice again.`
       );
       setVoiceRetry({ partner, text, key });
     };
+
+    // Bounded Hear: studio/Edge within the synthesis deadline, then
+    // labelled device voice; if nothing is audible within the watchdog
+    // bound, the device fallback takes over instead of a dead-end note.
+    const watchdog = setTimeout(() => {
+      if (gen !== voiceGenRef.current || audible) return;
+      failNote();
+    }, 15000);
+
     try {
       await audioService.speakText(text, partner.speakerId, {
         owner: 'examiner',
@@ -133,14 +207,16 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
         synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
         primeDeviceVoice: true,
         onStart: () => {
-          if (gen !== voiceGenRef.current) return;
+          if (gen !== voiceGenRef.current || fallbackEngaged) return;
           audible = true;
           clearTimeout(watchdog);
-          setVoiceTurn({ key, phase: 'playing' });
           const label = audioService.getActiveVoiceLabel();
           const kind = classifyVoiceLabel(label);
-          if (kind === 'device' || kind === 'browser') {
-            setVoiceNote(`Fast partner voice unavailable — labelled device voice used, so partners sound alike here. Tap Hear to retry. (${label})`);
+          const deviceFallback = kind === 'device' || kind === 'browser';
+          setVoiceTurn({ key, phase: 'playing', deviceFallback });
+          if (deviceFallback) {
+            setVoiceNote(`Studio voice unavailable — device fallback used for ${partner.name} (not the live-call studio voice). Tap Retry voice to try the studio voice again. (${label})`);
+            setVoiceRetry({ partner, text, key });
           } else if (kind === 'fallback') {
             setVoiceNote(`Playing ${partner.name}'s fast fallback voice (same partner, not the live-call studio voice). (${label})`);
           }
@@ -151,7 +227,9 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
       failNote();
     } finally {
       clearTimeout(watchdog);
-      if (gen === voiceGenRef.current) setVoiceTurn(null);
+      // The studio promise settling after the device fallback took
+      // over must not clear the fallback's Playing state.
+      if (gen === voiceGenRef.current && !fallbackEngaged) setVoiceTurn(null);
     }
   };
 
@@ -263,7 +341,7 @@ export const PartnerSelectionPage: React.FC<{
                   <button type="button" className={`${btnGhost} min-w-0 flex-1 px-2 sm:px-4`} aria-pressed
                     aria-busy={voiceTurn?.phase === 'loading'}
                     aria-label={`Stop ${p.name} voice preview`} onClick={stopPartnerVoice}>
-                    <Square className="w-4 h-4" aria-hidden /> {voiceTurn?.phase === 'loading' ? 'Loading…' : 'Stop'}
+                    <Square className="w-4 h-4" aria-hidden /> {voiceTurn?.phase === 'loading' ? 'Loading…' : voiceTurn?.deviceFallback ? 'Playing (device fallback) · Stop' : 'Stop'}
                   </button>
                 ) : (
                   <button type="button" className={`${btnGhost} min-w-0 flex-1 px-2 sm:px-4`}
@@ -464,7 +542,7 @@ export const PartnerCallPage: React.FC<{
                   aria-pressed aria-busy={voiceTurn.phase === 'loading'}
                   aria-label={`Stop ${partner.name} voice`}
                   onClick={stopPartnerVoice}>
-                  <Square className="w-3.5 h-3.5" aria-hidden /> {voiceTurn.phase === 'loading' ? 'Loading… tap to stop' : 'Stop'}
+                  <Square className="w-3.5 h-3.5" aria-hidden /> {voiceTurn.phase === 'loading' ? 'Loading… tap to stop' : voiceTurn.deviceFallback ? 'Playing (device fallback) · Stop' : 'Stop'}
                 </button>
               ) : (
                 <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0F4C45] dark:text-[#F4A62A] min-h-[32px] cursor-pointer"

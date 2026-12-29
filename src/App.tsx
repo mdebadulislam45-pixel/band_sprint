@@ -20,7 +20,11 @@ import { NotFoundPage } from './components/common/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageLoader, ModalLoadingFallback } from './components/common/LoadingStates';
 import { OfflineStatusIndicator } from './components/common/OfflineStatusIndicator';
-import { DeferredToastQueue, toastGateDecision } from './utils/examToastGate';
+import { DeferredToastQueue, toastGateDecision, shouldDismissToastOnRouteChange } from './utils/examToastGate';
+// Lightweight Listening practice list: static (catalog-only, no heavy
+// chunk) so the list paints on first load; the practice room chunk
+// loads only after a set is chosen (audit 6.4).
+import { ListeningPracticeList } from './components/listening/ListeningPracticeList';
 import { loadChunkWithRetry } from './utils/lazyChunk';
 
 // Top-Level Navigation & Layout
@@ -37,7 +41,10 @@ import { SessionReauthModal } from './components/auth/SessionReauthModal';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
-  retries = 3
+  // Bounded (audit 6.4): 2 retries x 12s slices max before the
+  // stale-shell recovery, not 3 — stacked timeouts + reload made a
+  // slow first load take ~90s.
+  retries = 2
 ): React.LazyExoticComponent<T> {
   return lazy(async () => {
     let lastError: unknown;
@@ -253,6 +260,16 @@ function AppContent() {
         Boolean((window as unknown as Record<string, unknown>).__BANDSPRINT_ACTIVE_EXAM__))
   );
   const deferredToastRef = React.useRef(new DeferredToastQueue());
+  // Route scoping (audit 6.4): remember which route raised the toast;
+  // informational toasts dismiss when the student navigates away, so
+  // a Listening fallback label can never leak onto Profile. Origin is
+  // captured when the toast actually shows (inside the timeout), so
+  // navigate-then-toast flows (sign-out) scope to the landing route.
+  const toastOriginPathRef = React.useRef<string | null>(null);
+  const currentPathRef = React.useRef(currentPath);
+  useEffect(() => {
+    currentPathRef.current = currentPath;
+  }, [currentPath]);
 
   const showToast = useCallback((msg: string, action?: 'reauth') => {
     setTimeout(() => {
@@ -262,10 +279,22 @@ function AppContent() {
         deferredToastRef.current.enqueue({ message: msg, action: action ?? null });
         return;
       }
+      toastOriginPathRef.current = currentPathRef.current;
       setToastAction(action ?? null);
       setToastMessage(msg);
     }, 0);
   }, []);
+
+  useEffect(() => {
+    if (
+      toastMessage &&
+      shouldDismissToastOnRouteChange(toastOriginPathRef.current, currentPath, toastAction)
+    ) {
+      setToastMessage(null);
+      setToastAction(null);
+      toastOriginPathRef.current = null;
+    }
+  }, [currentPath, toastMessage, toastAction]);
 
   useEffect(() => {
     if (toastMessage) {
@@ -382,6 +411,7 @@ function AppContent() {
     if (hideExamChrome) return;
     const deferred = deferredToastRef.current.take();
     if (deferred) {
+      toastOriginPathRef.current = currentPathRef.current;
       setToastAction(deferred.action);
       setToastMessage(deferred.message);
     }
@@ -973,7 +1003,7 @@ function AppContent() {
         )}
         <div aria-live="polite" aria-atomic="true">
           {toastMessage && !hideExamChrome && (
-            <div role="status" className="fixed bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0E1F1E] text-white border border-[#1F8A70]/40 px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-xs font-semibold">
+            <div role="status" data-testid="app-toast" className="fixed bottom-6 left-4 right-auto z-50 max-w-[calc(100vw-8rem)] bg-[#0B3833] text-white border-2 border-[#F4A62A] px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-[13px] leading-snug font-bold">
               <span>{toastMessage}</span>
               {toastAction === 'reauth' && <button type="button" onClick={() => { setToastMessage(null); setToastAction(null); setIsReauthOpen(true); }} className="shrink-0 rounded-lg bg-[#F4A62A] px-3 py-2 font-black text-[#0E1F1E]">Confirm now</button>}
             </div>
@@ -1016,9 +1046,22 @@ function AppContent() {
       case '/practice/listening/exam':
         return <ListeningExamMockMode onShowToast={showToast} onBack={() => navigate('/practice')} />;
       case '/practice/listening/practice':
+        // List first (audit 6.4): without ?set= render the lightweight
+        // catalog list — no mock-exam bank / player chunk blocks first
+        // paint. Choosing a set navigates to ?set=<id>, which loads
+        // the practice room exactly as before.
+        if (!practiceSetId) {
+          return (
+            <ListeningPracticeList
+              onSelectSet={(setId) => navigate(`/practice/listening/practice?set=${setId}`)}
+              onShowToast={showToast}
+              onBack={() => navigate('/practice')}
+            />
+          );
+        }
         return (
           <ListeningPracticeMode
-            key={practiceSetId || 'default'}
+            key={practiceSetId}
             initialSetId={practiceSetId}
             onShowToast={showToast}
             onBack={() => navigate('/practice')}
@@ -1515,14 +1558,14 @@ function AppContent() {
         {toastMessage && !hideExamChrome && (
           <motion.div
             key={toastMessage}
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            initial={{ opacity: 0.9, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.7 }}
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-4 md:left-[17rem] lg:left-[19rem] right-auto z-50 w-[min(24rem,calc(100vw-7.5rem))] bg-[#0F4C45] dark:bg-[#EEF3F1] text-white dark:text-[#0E1F1E] border border-[#1F8A70]/60 dark:border-[#D3DDDA] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-semibold select-none"
+            data-testid="app-toast" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-4 md:left-[17rem] lg:left-[19rem] right-auto z-50 w-[min(24rem,calc(100vw-7.5rem))] bg-[#0B3833] text-white border-2 border-[#F4A62A] px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-[13px] leading-snug font-bold select-none"
           >
             <span className="w-2 h-2 rounded-full bg-[#F4A62A] shrink-0" />
             <span>{toastMessage}</span>

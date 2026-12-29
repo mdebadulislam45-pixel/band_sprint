@@ -4,15 +4,23 @@
  * Pure helpers shared by the server TTS pipeline, the client voice config and
  * the studio UI so no surface invents its own provider order or disclosure:
  *
- * - Gemini AI Studio TTS is PRIMARY: a distinct prebuilt voice per persona
- *   (the only sharing is the elder personas, who reuse a younger persona's
- *   Gemini voice with elder style direction) plus accent style direction.
- *   Gemini audio is therefore 'primary', never a "shared fallback" — except
- *   elder personas, whose status is 'gemini-shared-elder-voice'.
- * - Edge neural locale voices are the FALLBACK. Accent approximations
- *   (Scottish via an Irish en-IE voice, Northern via standard en-GB) and
- *   elder pitch-shifting are properties of that Edge fallback, not of the
- *   Gemini primary, and are disclosed per provider.
+ * - Gemini AI Studio TTS is PRIMARY: every persona in the 21-persona
+ *   studio grid has its OWN prebuilt Gemini voice (audit 6.4: Fenrir was
+ *   sold as both Australian William and North American Roger; Roger now
+ *   has his own voice and Fenrir is William only, Leda is Molly only).
+ *   The wider 33-persona roster exceeds the 30-voice Gemini catalogue
+ *   (and its 16 male voices), so a few elder/non-grid personas still
+ *   share a Gemini base voice with a non-grid persona — disclosed per
+ *   card, never counted as a distinct voice. Accent on Gemini is style
+ *   direction toward the target accent, not a native-accent recording.
+ * - Edge neural locale voices serve first when Gemini is quota-backed-off
+ *   and are otherwise the FALLBACK. Each studio persona has a distinct
+ *   Edge voice+prosody config; where a locale catalogue offers only one
+ *   voice for a gender/accent (Australian female, Irish male) the base
+ *   voice is shared with distinct prosody and disclosed as shared.
+ *   Accent approximations (Scottish via an Irish en-IE voice, Northern
+ *   via standard en-GB) and elder pitch-shifting are properties of that
+ *   Edge path, not of the Gemini primary, and are disclosed per provider.
  * - Google Translate TTS is a degraded, opt-in-only last resort
  *   (ENABLE_TRANSLATE_TTS_FALLBACK=true, off by default) with a single
  *   female base voice per locale; pitch-shifting it for a male persona
@@ -30,7 +38,7 @@ export const VOICE_PROVIDER_ORDER = [
 export type VoiceProviderId = (typeof VOICE_PROVIDER_ORDER)[number] | 'neural-vocal-tract-studio';
 
 export const VOICE_PROVIDER_ORDER_LABEL =
-  'Gemini AI Studio voice first (distinct per persona, accent-directed; elder personas share a younger persona voice); Edge locale voice fallback; degraded Translate TTS only when explicitly opted in (ENABLE_TRANSLATE_TTS_FALLBACK=true), otherwise an honest unavailable error';
+  'Gemini AI Studio voice first (distinct per studio persona, accent-directed; a few elder/non-grid personas share a base voice, disclosed per card); Edge locale voice with per-persona prosody when Gemini is quota-backed-off or as fallback (shared base voice only where the locale catalogue has one voice, disclosed); degraded Translate TTS only when explicitly opted in (ENABLE_TRANSLATE_TTS_FALLBACK=true), otherwise an honest unavailable error';
 
 /**
  * Translate TTS serves ONE female base voice per locale — the exact
@@ -112,7 +120,7 @@ export function describeVoiceProvider(provider: string | undefined | null): stri
     case 'edge-neural':
       return 'Edge neural locale voice (fallback)';
     case 'gemini-neural-tts':
-      return 'Gemini AI Studio voice (primary; distinct per persona, accent-directed; elders share)';
+      return 'Gemini AI Studio voice (primary; distinct per studio persona, accent-directed; elder/non-grid sharing disclosed)';
     case 'translate-tts-fallback':
       return 'Degraded Translate TTS fallback (single female base voice per locale)';
     case 'neural-vocal-tract-studio':
@@ -139,8 +147,10 @@ export interface PersonaVoiceFacts {
   claimedAccent: string;
   edgeVoice: string;
   geminiVoice: string;
-  /** Edge-fallback pitch offset (Hz); large negative for elder personas. */
+  /** Edge pitch offset (Hz) actually applied; large negative for elders. */
   pitchShiftHz?: number;
+  /** Edge rate offset (%) actually applied for this persona. */
+  edgeRateOffset?: number;
   /** Elder persona: shares its Gemini voice; Edge fallback is pitch-shifted. */
   isElderPersona?: boolean;
 }
@@ -193,11 +203,23 @@ export const ACCENT_APPROXIMATIONS: Record<string, string> = {
   speaker_uk_scottish_m:
     'Edge fallback accent approximation: no dedicated Scottish Edge voice is used; the fallback speaks with the Irish en-IE voice (en-IE-ConnorNeural), the same base voice as the Irish personas; not a Scottish voice. The Gemini primary is accent-directed toward Scottish.',
   speaker_uk_scottish_f:
-    'Edge fallback accent approximation: no dedicated Scottish Edge voice is used; the fallback speaks with the Irish en-IE voice (en-GB-SoniaNeural), the same base voice as the Irish personas; not a Scottish voice. The Gemini primary is accent-directed toward Scottish.',
+    'Edge fallback accent approximation: no dedicated Scottish Edge voice is used; the fallback speaks with the Irish en-IE voice (en-IE-EmilyNeural), the same base voice as the Irish personas; not a Scottish voice. The Gemini primary is accent-directed toward Scottish.',
   speaker_uk_northern_m:
     'Edge fallback accent approximation: no dedicated Northern English Edge voice is used; the fallback speaks with a standard en-GB voice (en-GB-ThomasNeural) shared with other British personas; not a Northern voice. The Gemini primary is accent-directed toward Northern English.',
   speaker_uk_northern_f:
     'Edge fallback accent approximation: no dedicated Northern English Edge voice is used; the fallback speaks with a standard en-GB voice (en-GB-LibbyNeural) shared with other British personas; not a Northern voice. The Gemini primary is accent-directed toward Northern English.'
+};
+
+/**
+ * Same-speaker voice-family variants: distinct voice IDs, same underlying
+ * speaker family. Counted as distinct configs, never sold as unrelated
+ * voices (audit 6.4: William vs Graham elder).
+ */
+export const VOICE_FAMILY_NOTES: Record<string, string> = {
+  speaker_06:
+    'Voice-family note: en-AU-WilliamMultilingualNeural is the William voice family also used, elder-prosodied, for Graham Reid; distinct config, same speaker family.',
+  speaker_25:
+    'Voice-family note: en-AU-WilliamNeural is the William voice family also used for William Fraser; elder prosody on a shared speaker family, not an unrelated recorded elder voice.'
 };
 
 const ACCENT_EXPECTED_LOCALE: Record<string, string> = {
@@ -256,11 +278,11 @@ export function buildVoiceDisclosure(
   const geminiSharedElderVoice = isElderPersona && sharedGeminiVoiceWith.length > 0;
   // Pitch-shifting is an Edge-fallback property (elders -14/-16Hz; small
   // offsets elsewhere). Gemini elder audio is style-directed, not Hz-shifted.
+  // Only elder pitch-shifting gets its own disclosure; ordinary persona
+  // prosody offsets are stated in the Edge summary prosody note.
   const pitchShiftDisclosure =
-    facts.pitchShiftHz && facts.pitchShiftHz !== 0
-      ? isElderPersona
-        ? `Edge fallback pitch-shifted elder persona: ${facts.edgeVoice} shifted by ${facts.pitchShiftHz}Hz; it is not a separate recorded elder voice.`
-        : `Edge fallback pitch offset: ${facts.edgeVoice} shifted by ${facts.pitchShiftHz}Hz.`
+    isElderPersona && facts.pitchShiftHz && facts.pitchShiftHz !== 0
+      ? `Edge fallback pitch-shifted elder persona: ${facts.edgeVoice} shifted by ${facts.pitchShiftHz}Hz; it is not a separate recorded elder voice.`
       : null;
 
   const describeSharers = (names: string[]): string => {
@@ -288,14 +310,23 @@ export function buildVoiceDisclosure(
       : sharedGeminiVoiceWith.length > 0
         ? `; the same Gemini voice is also used, elder-directed, for ${describeSharers(sharedGeminiVoiceWith)}.`
         : ', unique to this persona.');
+  const edgeProsodyNote =
+    typeof facts.edgeRateOffset === 'number' || (facts.pitchShiftHz && facts.pitchShiftHz !== 0)
+      ? ` Persona prosody: pitch ${facts.pitchShiftHz ?? 0}Hz, rate ${facts.edgeRateOffset ?? 0}%` +
+        (sharedEdgeVoiceWith.length > 0
+          ? ' (distinct prosody on the shared base voice, not a distinct base voice).'
+          : '.')
+      : '';
   const edgeSummary =
     `Edge locale voice (fallback): ${facts.edgeVoice}` +
     (sharedEdgeVoiceWith.length > 0
       ? `, shared with ${describeSharers(sharedEdgeVoiceWith)}`
       : ', unique to this persona') +
     '.' +
+    edgeProsodyNote +
     (accentApproximation ? ` ${accentApproximation}` : '') +
-    (pitchShiftDisclosure ? ` ${pitchShiftDisclosure}` : '');
+    (pitchShiftDisclosure ? ` ${pitchShiftDisclosure}` : '') +
+    (VOICE_FAMILY_NOTES[facts.speakerId] ? ` ${VOICE_FAMILY_NOTES[facts.speakerId]}` : '');
 
   return {
     speakerId: facts.speakerId,
@@ -384,4 +415,62 @@ export function headerSafeDisclosure(text: string, maxLength = 480): string {
     .replace(/\s+/g, ' ')
     .trim();
   return ascii.length > maxLength ? `${ascii.slice(0, maxLength - 3)}...` : ascii;
+}
+
+/**
+ * Distinctness accounting (audit 6.4): a persona count is never a voice
+ * count. Counts shown to students are derived from the distinct provider
+ * voices / voice+prosody configs below, so personas sharing a base voice
+ * (even with distinct prosody) are not counted as distinct voices.
+ */
+export interface PersonaVoiceConfig {
+  speakerId: string;
+  gender: 'male' | 'female';
+  claimedAccent: string;
+  geminiVoice: string;
+  edgeVoice: string;
+  edgePitchHz: number;
+  edgeRateOffset: number;
+}
+
+/** Stable FNV-1a hash of one provider config; equal hash = same config. */
+export function personaVoiceConfigHash(config: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < config.length; i++) {
+    h ^= config.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+export function geminiConfigHash(p: PersonaVoiceConfig): string {
+  return personaVoiceConfigHash(`gemini|${p.geminiVoice}|${p.gender}`);
+}
+
+export function edgeBaseVoiceHash(p: PersonaVoiceConfig): string {
+  return personaVoiceConfigHash(`edge-base|${p.edgeVoice}|${p.gender}`);
+}
+
+export function edgeConfigHash(p: PersonaVoiceConfig): string {
+  return personaVoiceConfigHash(
+    `edge|${p.edgeVoice}|${p.gender}|pitch${p.edgePitchHz}Hz|rate${p.edgeRateOffset}%`
+  );
+}
+
+export interface DistinctVoiceCounts {
+  personas: number;
+  distinctGeminiVoices: number;
+  distinctEdgeBaseVoices: number;
+  distinctEdgeConfigs: number;
+  accentTargets: number;
+}
+
+export function distinctVoiceCounts(personas: PersonaVoiceConfig[]): DistinctVoiceCounts {
+  return {
+    personas: personas.length,
+    distinctGeminiVoices: new Set(personas.map(geminiConfigHash)).size,
+    distinctEdgeBaseVoices: new Set(personas.map(edgeBaseVoiceHash)).size,
+    distinctEdgeConfigs: new Set(personas.map(edgeConfigHash)).size,
+    accentTargets: new Set(personas.map((p) => p.claimedAccent)).size
+  };
 }

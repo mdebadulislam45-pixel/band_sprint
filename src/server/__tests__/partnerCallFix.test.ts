@@ -184,7 +184,7 @@ test('call UI: prime in tap handler, preflight before socket, greeting status, l
   assert.match(call, /partnerPhaseLabel\(phase/);
   const panel = read('../../components/coaches/SpeakingPartnersPanel.tsx');
   assert.match(panel, /speakText\(text, partner\.speakerId/);
-  assert.match(panel, /device voice used, so partners sound alike/);
+  assert.match(panel, /device fallback used for .*not the live-call studio voice/);
   const player = read('../../utils/livePcmAudio.ts');
   assert.match(player, /prime: \(\) =>/);
 });

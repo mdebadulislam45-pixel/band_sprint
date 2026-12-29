@@ -110,6 +110,10 @@ export interface TtsRouterDeps {
       accent?: string;
       deliveryProfile?: string;
       forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback';
+      /** Interactive request: preempts/pauses background prewarm. */
+      synthesisPriority?: 'ondemand' | 'prewarm';
+      /** Studio preview / partner Hear clip: file-cached for replay. */
+      previewClip?: boolean;
     }
   ) => Promise<TtsAudioArtifact | null>;
   getCharacterGeminiVoiceName: (character: any) => string;
@@ -123,7 +127,7 @@ export interface TtsRouterDeps {
   setAudioMemoryCache: (key: string, entry: TtsAudioCacheEntry) => void;
   deleteAudioMemoryCache: (key: string) => void;
   cacheDir: string;
-  stitchDialogueMp3Segments: (segments: Array<{ buffer: Buffer; pauseAfterMs?: number }>) => Promise<Buffer>;
+  stitchDialogueMp3Segments: (segments: Array<{ buffer: Buffer; pauseAfterMs?: number }>, priority?: 'ondemand' | 'prewarm') => Promise<Buffer>;
   ieltsCharacters: Record<string, unknown>;
 }
 
@@ -338,9 +342,14 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           deliveryProfile: deliveryProfile || profile,
           // Edge-primary fast path, same serving listening uses
           // during Gemini quota backoff (providerHint there). Forced
-          // Edge keeps its own cache namespace + short-TTL
+          // Edge keeps its own cache namespace and truthful
           // non-primary labelling; it never becomes canonical audio.
-          forceProvider: providerHint ? 'edge-neural' : undefined
+          // Preview/partner clips are file-cached (previewAudioCache)
+          // and every request here is interactive: it preempts and
+          // pauses background listening prewarm (audioScheduling).
+          forceProvider: providerHint ? 'edge-neural' : undefined,
+          synthesisPriority: 'ondemand',
+          previewClip: Boolean(providerHint)
         }),
         providerHint ? TTS_FAST_SYNTH_WAIT_MS : TTS_SINGLE_SYNTH_WAIT_MS
       );
@@ -624,7 +633,8 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           contentVersion,
           accent: line.accent,
           deliveryProfile: line.deliveryProfile || 'listening_dialogue',
-          forceProvider
+          forceProvider,
+          synthesisPriority: 'ondemand'
         });
 
       const synthesized = await mapWithConcurrency(dialogue, 4, async (line) => {
@@ -721,7 +731,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         res.setHeader('X-Audio-Complete', 'false');
         return res.json({ fallback: true, partial: true, message: 'Dialogue segment was WAV, not MP3; using device speech rather than mislabelling the format.' });
       }
-      const finalMp3 = await stitchDialogueMp3Segments(turnPayloads);
+      const finalMp3 = await stitchDialogueMp3Segments(turnPayloads, 'ondemand');
       const resolvedProvider: TtsProviderId = audioResults[0].artifact.providerUsed;
       const hasDegradedTurn = audioResults.some(
         (r) =>

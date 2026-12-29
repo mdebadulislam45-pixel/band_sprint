@@ -24,7 +24,9 @@ export interface SpeakingPartner {
   speakerId: string;
   /** Gemini Live native-audio voice — distinct per partner, aligned with
    *  the speakerId's studio Gemini voice so call and Hear sound like the
-   *  same person; none reuses Barnaby's Puck. */
+   *  same person; none reuses Barnaby's Puck. Nasrin's voice is shared
+   *  with studio persona Eleanor Vance (same speaker) — disclosed in
+   *  her accent label, not counted as an extra distinct voice. */
   liveVoice: string;
   avatar: { emoji: string; gradient: string; initials: string };
   catchphrase: string;
@@ -119,7 +121,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     id: 'nasrin', name: 'Nasrin Rahman', title: 'Bangla-Supportive Mentor',
     personality: 'Warm Bangladeshi mentor. Explains tricky points in simple English, Bangla gloss when stuck.',
     teachingStyle: 'Corrects common Bangla-speaker errors (articles, tense, prepositions) with Bangla hints.',
-    accent: 'British', gender: 'female', speakerId: 'speaker_18', liveVoice: 'Gacrux',
+    accent: 'British — shared with Eleanor Vance', gender: 'female', speakerId: 'speaker_18', liveVoice: 'Gacrux',
     avatar: { emoji: '🌸', gradient: 'from-rose-400 to-rose-700', initials: 'NR' },
     catchphrase: 'Parba tumi — you can do this, step by step.',
     greeting: 'Assalamu alaikum! I\'m Nasrin. Ami bujhi — speaking English feels hard at first. We\'ll go step by step, Bangla help when you need it. Kemon acho? Tell me about your day in English.',

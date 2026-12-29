@@ -62,7 +62,7 @@ describe('fast voice client contract', () => {
     const panel = read('../../components/coaches/SpeakingPartnersPanel.tsx');
     assert.match(panel, /providerHint: 'edge-primary'/);
     assert.match(panel, /synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS/);
-    assert.match(panel, /labelled device voice used/);
+    assert.match(panel, /device fallback used for/);
     assert.match(panel, /fast fallback voice \(same partner, not the live-call studio voice\)/);
     assert.match(panel, /Retry voice/);
     assert.doesNotMatch(panel, /synthesisDeadlineMs: 12000/);

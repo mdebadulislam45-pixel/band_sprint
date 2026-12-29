@@ -40,11 +40,11 @@ const TARGET_LANGUAGES = [
 
 const VOICE_MODES = [
   { id: 'mirror', label: 'Mirror Speaker Voice (Default)' },
-  { id: 'Kore', label: 'Kore · Warm Studio' },
-  { id: 'Zephyr', label: 'Zephyr · Clear Studio' },
-  { id: 'Fenrir', label: 'Fenrir · British Formal' },
-  { id: 'Puck', label: 'Puck · Conversational' },
-  { id: 'Charon', label: 'Charon · Deep Formal' },
+  { id: 'Kore', label: 'Kore · Libby (British)' },
+  { id: 'Zephyr', label: 'Zephyr · Jenny (American)' },
+  { id: 'Fenrir', label: 'Fenrir · William (Australian)' },
+  { id: 'Puck', label: 'Puck · Barnaby (companion)' },
+  { id: 'Charon', label: 'Charon · Arthur (British examiner)' },
 ];
 
 export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({

@@ -139,8 +139,14 @@ describe('listening first Play resilience (audit 6.7)', () => {
 
   it('server wiring: unsupported-voice cooldown, sibling chain, parallel chunks, labelled 503', () => {
     const server = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
-    assert.match(server, /edgeVoiceUnsupportedUntil/);
+    // Audit 6.4: unsupported voices live in EdgeVoiceCircuitRegistry
+    // (Libby seeded, never re-probed); cooldown const still bounds
+    // a first voice-specific strike.
+    assert.match(server, /edgeVoiceCircuits\.recordVoiceSpecificFailure\(voiceName/);
     assert.match(server, /EDGE_UNSUPPORTED_VOICE_COOLDOWN_MS/);
+    const scheduling = fs.readFileSync(
+      path.join(process.cwd(), 'src/server/audioScheduling.ts'), 'utf8');
+    assert.match(scheduling, /KNOWN_UNSUPPORTED_EDGE_VOICES = \['en-GB-LibbyNeural'\]/);
     assert.match(server, /'en-GB-LibbyNeural': \['en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'\]/);
     assert.match(server, /mapWithConcurrency\(segments, 3/);
     assert.match(server, /edgeStreamTimeoutMs\(segment\.length\)/);

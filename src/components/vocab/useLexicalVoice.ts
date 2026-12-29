@@ -2,6 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { speakBritish, stopSpeech, type SpeakOptions } from '../../utils/britishVoice';
 import { subscribePlaybackOwner } from '../../services/playbackArbiter';
 import { audioService, cleanSpeechText } from '../../services/audioService';
+import {
+  isDeviceSpeechAvailable,
+  primeDeviceSpeech,
+  speakDeviceFallback,
+  type DeviceFallbackHandle,
+} from '../../services/deviceVoiceFallback';
+import { classifyVoiceLabel } from '../../utils/listeningCaptions';
+import { getPreferredVoiceGender } from '../../config/voiceConfig';
 
 /**
  * One truthful voice state for lexical surfaces (phrases, idioms,
@@ -28,6 +36,8 @@ import { audioService, cleanSpeechText } from '../../services/audioService';
 export interface LexicalVoiceTurn {
   id: string;
   phase: 'loading' | 'playing';
+  /** True when what is actually audible is the labelled device voice. */
+  deviceFallback?: boolean;
 }
 
 export interface LexicalPlayOptions {
@@ -38,7 +48,15 @@ export interface LexicalPlayOptions {
   deliveryProfile?: SpeakOptions['deliveryProfile'];
   synthesisDeadlineMs?: number;
   providerHint?: 'edge-primary';
+  /**
+   * Studio preview surfaces: if the studio stream and the engine's own
+   * device attempt both fail, immediately speak on the labelled device
+   * voice (persona pitch/rate/locale) instead of dead-ending on an
+   * error. Retry still tries the studio voice first.
+   */
+  deviceFallbackOnError?: boolean;
   onStart?: () => void;
+  onDeviceFallbackStart?: (label: string) => void;
   onError?: (err?: unknown) => void;
 }
 
@@ -53,6 +71,12 @@ export function useLexicalVoice() {
   const turnRef = useRef<LexicalVoiceTurn | null>(null);
   turnRef.current = voiceTurn;
   const singleTextRef = useRef<string | null>(null);
+  const deviceFallbackRef = useRef<DeviceFallbackHandle | null>(null);
+
+  const stopDeviceFallback = useCallback(() => {
+    deviceFallbackRef.current?.stop();
+    deviceFallbackRef.current = null;
+  }, []);
 
   const clearTurn = useCallback(() => {
     genRef.current += 1;
@@ -61,12 +85,13 @@ export function useLexicalVoice() {
 
   const stop = useCallback(() => {
     setVoiceError(null);
+    stopDeviceFallback();
     clearTurn();
     // A single-item stop must also stop a batch queue, otherwise the
     // toolbar keeps advancing and re-acquires practice ownership.
     setBatchStopKey((k) => k + 1);
     stopSpeech('practice');
-  }, [clearTurn]);
+  }, [clearTurn, stopDeviceFallback]);
 
   // Preemption: another owner took audible speech (partner preview,
   // examiner, exam). Our clip will never call onEnd, so clear now
@@ -76,10 +101,11 @@ export function useLexicalVoice() {
       subscribePlaybackOwner((owner) => {
         if (owner && owner !== 'practice' && turnRef.current) {
           genRef.current += 1;
+          stopDeviceFallback();
           setVoiceTurn(null);
         }
       }),
-    []
+    [stopDeviceFallback]
   );
 
   // Same-owner preemption: two practice surfaces can be mounted at
@@ -98,10 +124,11 @@ export function useLexicalVoice() {
         ) {
           genRef.current += 1;
           singleTextRef.current = null;
+          stopDeviceFallback();
           setVoiceTurn(null);
         }
       }),
-    []
+    [stopDeviceFallback]
   );
 
   // Leaving the surface stops its audio — no voice trailing onto the
@@ -109,9 +136,10 @@ export function useLexicalVoice() {
   useEffect(
     () => () => {
       genRef.current += 1;
+      stopDeviceFallback();
       stopSpeech('practice');
     },
-    []
+    [stopDeviceFallback]
   );
 
   const play = useCallback(
@@ -125,10 +153,12 @@ export function useLexicalVoice() {
       setVoiceError(null);
       singleTextRef.current = cleanSpeechText(text);
       setBatchStopKey((k) => k + 1);
+      stopDeviceFallback();
       stopSpeech('practice');
       // Prime device speech inside the tap, after stopping the old
       // clip and before any async wait, so the labelled fallback can
       // speak after the studio deadline instead of instant-failing.
+      primeDeviceSpeech();
       audioService.primeSpeechSynthesis();
       setVoiceTurn({ id, phase: 'loading' });
       speakBritish(text, {
@@ -147,7 +177,12 @@ export function useLexicalVoice() {
             : 'partner_conversation'),
         onStart: () => {
           if (gen !== genRef.current) return;
-          setVoiceTurn({ id, phase: 'playing' });
+          const kind = classifyVoiceLabel(audioService.getActiveVoiceLabel());
+          setVoiceTurn({
+            id,
+            phase: 'playing',
+            deviceFallback: kind === 'device' || kind === 'browser',
+          });
           options.onStart?.();
         },
         onEnd: () => {
@@ -156,16 +191,63 @@ export function useLexicalVoice() {
         },
         onError: (err) => {
           if (gen !== genRef.current) return;
+          // Studio stream failed/timed out and the engine's own device
+          // attempt did not start: speak now on the labelled device
+          // voice instead of dead-ending (audit 6.4 previews 0/21).
+          // Loading stays up until the fallback provably starts, then
+          // Playing (device fallback); tap stops it. Retry replays
+          // this same play(), so it tries the studio voice again.
+          if (options.deviceFallbackOnError && isDeviceSpeechAvailable()) {
+            const handle = speakDeviceFallback(
+              text,
+              {
+                speakerId: options.speakerId,
+                gender: options.gender || getPreferredVoiceGender(),
+                accent: options.accent,
+                rate: options.rate,
+              },
+              {
+                onStart: (label) => {
+                  if (gen !== genRef.current) return;
+                  setVoiceTurn({ id, phase: 'playing', deviceFallback: true });
+                  options.onDeviceFallbackStart?.(label);
+                },
+                onEnd: () => {
+                  if (gen !== genRef.current) return;
+                  deviceFallbackRef.current = null;
+                  setVoiceTurn(null);
+                },
+                onError: (fallbackErr) => {
+                  if (gen !== genRef.current) return;
+                  deviceFallbackRef.current = null;
+                  setVoiceTurn(null);
+                  setVoiceError({
+                    id,
+                    message:
+                      'Voice did not start — tap Retry voice to try the studio voice again.'
+                  });
+                  options.onError?.(fallbackErr);
+                },
+              }
+            );
+            if (handle) {
+              deviceFallbackRef.current = handle;
+              return;
+            }
+          }
           setVoiceTurn(null);
           setVoiceError({
             id,
-            message: 'Voice did not start — tap Retry voice (fast voice first, labelled device voice if unavailable).'
+            message:
+              options.deviceFallbackOnError && !isDeviceSpeechAvailable()
+                ? 'Studio voice unavailable and this browser has no device voice — tap Retry voice to try the studio voice again.'
+                : 'Voice did not start — tap Retry voice (fast voice first, labelled device voice if unavailable).'
           });
           options.onError?.(err);
         }
       });
     },
-    [stop]
+    [stop, stopDeviceFallback]
   );
 
   /** LexicalAudioToolbar batch queue: item chosen (still loading). */

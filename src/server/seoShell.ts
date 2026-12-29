@@ -136,6 +136,9 @@ const KNOWN_SPA_PATH_SET = new Set(KNOWN_SPA_PATHS);
 
 /** Short aliases the router resolves; canonicalised before lookup. */
 const SPA_PATH_ALIASES: Record<string, string> = {
+  // Dead sitemap/shared URL (audit 6.4): canonical is mock-tests.
+  '/practice/mock-exam': '/practice/mock-tests',
+  '/practice/mock-exams': '/practice/mock-tests',
   '/help': '/support',
   '/profile/help': '/support',
   '/vocabulary': '/learn/vocabulary',
@@ -156,6 +159,21 @@ export function normalizeSeoPath(pathname: string): string {
   if (!clean.startsWith('/')) clean = `/${clean}`;
   if (clean.length > 1 && clean.endsWith('/')) clean = clean.slice(0, -1);
   return SPA_PATH_ALIASES[clean] || clean || '/';
+}
+
+/**
+ * Canonical redirect target for a legacy alias path, or null when the
+ * path is already canonical/unknown. Servers 301 alias -> canonical
+ * so the dead /practice/mock-exam URL lands on /practice/mock-tests
+ * (query preserved by the caller) instead of a 404 or a duplicate
+ * 200 shell at the wrong URL.
+ */
+export function canonicalRedirectForPath(pathname: string): string | null {
+  let clean = (pathname || '/').split('?')[0].split('#')[0].trim().toLowerCase();
+  clean = clean.replace(/\/{2,}/g, '/');
+  if (!clean.startsWith('/')) clean = `/${clean}`;
+  if (clean.length > 1 && clean.endsWith('/')) clean = clean.slice(0, -1);
+  return SPA_PATH_ALIASES[clean] || null;
 }
 
 export function isKnownSpaPath(pathname: string): boolean {

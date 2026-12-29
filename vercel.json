@@ -3,6 +3,18 @@
   "outputDirectory": "dist",
   "framework": "vite",
   "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/practice/mock-exam",
+      "destination": "/practice/mock-tests",
+      "permanent": true
+    },
+    {
+      "source": "/practice/mock-exams",
+      "destination": "/practice/mock-tests",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!sitemap\\.xml$|robots\\.txt$|manifest\\.(?:json|webmanifest)$|favicon\\.ico$).*)",

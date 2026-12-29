@@ -1,7 +1,9 @@
 import {
   buildVoiceDisclosure,
+  distinctVoiceCounts,
   isChildVoiceName,
   isElderSpeakerId,
+  type PersonaVoiceConfig,
   type PersonaVoiceFacts,
   type VoiceDisclosure
 } from './voiceTruth';
@@ -20,9 +22,10 @@ export { isChildVoiceName, type VoiceDisclosure };
  * - Speaking Lab & Live AI Examiner Mock Tests
  *
  * Provider order: Gemini AI Studio voices are primary (distinct per
- * persona, accent-directed; elder personas share a younger persona's
- * voice), Edge locale voices are the labelled fallback, degraded
- * Translate TTS last. One disclosure per persona via
+ * studio persona, accent-directed; elder/non-grid base-voice sharing
+ * disclosed), Edge locale voices with per-persona prosody serve first
+ * in Gemini quota backoff and otherwise are the labelled fallback,
+ * degraded Translate TTS last. One disclosure per persona via
  * getStudioVoiceDisclosure() (voiceTruth.ts) — no other surface invents
  * its own provider story.
  */
@@ -1180,21 +1183,21 @@ export const ACCENT_METADATA: Record<OfficialIELTSAccent, { flag: string; label:
     label: 'British (RP)',
     maleSpeaker: 'Arthur (RP Examiner)',
     femaleSpeaker: 'Clara (Senior Examiner)',
-    description: 'Standard Southern British (en-GB) Edge voices; personas sharing a base voice disclose it on their card'
+    description: 'Standard Southern British (en-GB) Edge voices; Gemini accent-directed. Elder Reginald has his own Edge voice (Oliver) with elder prosody'
   },
   Australian: {
     flag: '🇦🇺',
     label: 'Australian',
     maleSpeaker: 'William (Marine Tutor)',
     femaleSpeaker: 'Natasha (Community Guide)',
-    description: 'Australian (en-AU) Edge voices; some personas share one base voice - see each card'
+    description: 'Australian (en-AU) Edge voices; Freya shares Natasha\'s base voice (the en-AU catalogue has one female voice) with distinct prosody - disclosed on her card'
   },
   American: {
     flag: '🇺🇸',
     label: 'North American',
     maleSpeaker: 'Christopher (Visiting Fellow)',
     femaleSpeaker: 'Aria (Academic Moderator)',
-    description: 'General American (en-US) Edge voices; some personas share one base voice - see each card'
+    description: 'General American (en-US) Edge voices, distinct per persona; Gemini accent-directed'
   },
   Canadian: {
     flag: '🇨🇦',
@@ -1215,7 +1218,7 @@ export const ACCENT_METADATA: Record<OfficialIELTSAccent, { flag: string; label:
     label: 'Irish',
     maleSpeaker: 'Connor (Heritage Curator)',
     femaleSpeaker: 'Emily (Linguistics Scholar)',
-    description: 'Irish (en-IE) Edge voices; the Scottish approximation personas reuse these same voices'
+    description: 'Irish (en-IE) Edge voices (Connor/Emily); Seamus shares Connor\'s base voice with elder prosody, and the Scottish approximation personas reuse these same voices - disclosed per card'
   }
 };
 
@@ -1246,11 +1249,16 @@ export interface StudioVoicePersona {
   styleTag: string;
   voiceCategory?: 'examiner' | 'lecturer' | 'elder';
   sampleLine: string;
-  /** Edge fallback base voice. May be shared - see disclosure. */
+  /** Edge base voice. May be shared where the locale catalogue has one
+   *  voice for the gender/accent - see disclosure, never counted distinct. */
   edgeVoice: string;
-  /** Gemini primary base voice (distinct per persona; elders share). */
+  /** Gemini primary base voice: distinct for every studio persona. */
   geminiVoice: string;
-  /** Elder personas: Edge fallback pitch shift (Hz); Gemini voice is shared. */
+  /** Edge prosody actually applied (mirror of server EDGE_PERSONA_PROSODY
+   *  pitch + total rate offset incl. defaultRateOffset). Distinct per
+   *  persona, so shared base voices never collapse into one config. */
+  edgeProsody: { pitchHz: number; rateOffset: number };
+  /** Elder personas: Edge pitch shift (Hz, = edgeProsody.pitchHz). */
   pitchShiftHz?: number;
 }
 
@@ -1266,7 +1274,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     voiceCategory: 'examiner',
     sampleLine: 'Good afternoon. I am Professor Arthur Pendelton, your British Received Pronunciation IELTS examiner.',
     edgeVoice: 'en-GB-RyanNeural',
-    geminiVoice: 'Charon'
+    geminiVoice: 'Charon',
+    edgeProsody: { pitchHz: -18, rateOffset: -6 }
   },
   {
     speakerId: 'speaker_05',
@@ -1279,7 +1288,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     voiceCategory: 'examiner',
     sampleLine: 'Welcome to the exam room. I am Doctor Clara Sterling, speaking in standard Southern British English.',
     edgeVoice: 'en-GB-SoniaNeural',
-    geminiVoice: 'Aoede'
+    geminiVoice: 'Aoede',
+    edgeProsody: { pitchHz: -8, rateOffset: -4 }
   },
   {
     speakerId: 'speaker_17',
@@ -1292,7 +1302,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     voiceCategory: 'lecturer',
     sampleLine: 'In Part Four, you will hear a university lecture on urban climate resilience and sustainable architecture.',
     edgeVoice: 'en-GB-ThomasNeural',
-    geminiVoice: 'Enceladus'
+    geminiVoice: 'Enceladus',
+    edgeProsody: { pitchHz: 2, rateOffset: -7 }
   },
   {
     speakerId: 'speaker_18',
@@ -1304,8 +1315,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Seminar Clarity',
     voiceCategory: 'lecturer',
     sampleLine: 'Let us examine how paraphrasing transforms key claims in academic reading passages.',
-    edgeVoice: 'en-GB-LibbyNeural',
-    geminiVoice: 'Gacrux'
+    edgeVoice: 'en-GB-HollieNeural',
+    geminiVoice: 'Gacrux',
+    edgeProsody: { pitchHz: -14, rateOffset: -9 }
   },
   {
     speakerId: 'speaker_06',
@@ -1316,8 +1328,9 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     locale: 'en-AU',
     styleTag: 'Sydney Natural',
     sampleLine: 'G’day and welcome to today’s listening briefing on coastal reef conservation in Queensland.',
-    edgeVoice: 'en-AU-WilliamNeural',
-    geminiVoice: 'Fenrir'
+    edgeVoice: 'en-AU-WilliamMultilingualNeural',
+    geminiVoice: 'Fenrir',
+    edgeProsody: { pitchHz: -10, rateOffset: 4 }
   },
   {
     speakerId: 'speaker_07',
@@ -1329,7 +1342,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Warm AU Cadence',
     sampleLine: 'Before we begin the campus orientation tour, please check your timetable and registration details.',
     edgeVoice: 'en-AU-NatashaNeural',
-    geminiVoice: 'Callirrhoe'
+    geminiVoice: 'Callirrhoe',
+    edgeProsody: { pitchHz: 8, rateOffset: 4 }
   },
   {
     speakerId: 'speaker_21',
@@ -1338,10 +1352,11 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'Australian',
     gender: 'female',
     locale: 'en-AU',
-    styleTag: 'Cultivated AU',
+    styleTag: 'Cultivated AU (shares Natasha Edge base voice, distinct prosody)',
     sampleLine: 'Recent ecological surveys across southern Australia show a measurable recovery in native wetlands.',
     edgeVoice: 'en-AU-NatashaNeural',
-    geminiVoice: 'Vindemiatrix'
+    geminiVoice: 'Vindemiatrix',
+    edgeProsody: { pitchHz: -2, rateOffset: -7 }
   },
   {
     speakerId: 'speaker_09',
@@ -1353,7 +1368,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'General American',
     sampleLine: 'Good morning. Let us review the economic data from our metropolitan transport study.',
     edgeVoice: 'en-US-ChristopherNeural',
-    geminiVoice: 'Alnilam'
+    geminiVoice: 'Alnilam',
+    edgeProsody: { pitchHz: -12, rateOffset: -2 }
   },
   {
     speakerId: 'speaker_19',
@@ -1365,7 +1381,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Academic Lecture',
     sampleLine: 'Notice how the speaker signals a counterargument before introducing the primary statistical evidence.',
     edgeVoice: 'en-US-GuyNeural',
-    geminiVoice: 'Zubenelgenubi'
+    geminiVoice: 'Zubenelgenubi',
+    edgeProsody: { pitchHz: -22, rateOffset: -8 }
   },
   {
     speakerId: 'speaker_20',
@@ -1377,7 +1394,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Studio Interviewer',
     sampleLine: 'In Part Three, I would like to ask you a few more abstract questions related to your cue card topic.',
     edgeVoice: 'en-US-AriaNeural',
-    geminiVoice: 'Pulcherrima'
+    geminiVoice: 'Pulcherrima',
+    edgeProsody: { pitchHz: 10, rateOffset: 0 }
   },
   {
     speakerId: 'speaker_22',
@@ -1389,7 +1407,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Broadcast Studio',
     sampleLine: 'You now have thirty seconds to check your answers before we move on to the final section.',
     edgeVoice: 'en-US-SteffanNeural',
-    geminiVoice: 'Sadachbia'
+    geminiVoice: 'Sadachbia',
+    edgeProsody: { pitchHz: 6, rateOffset: -3 }
   },
   {
     speakerId: 'speaker_11',
@@ -1401,7 +1420,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Standard Canadian',
     sampleLine: 'Hello from Toronto. Today’s fieldwork seminar covers boreal forest carbon monitoring.',
     edgeVoice: 'en-CA-LiamNeural',
-    geminiVoice: 'Umbriel'
+    geminiVoice: 'Umbriel',
+    edgeProsody: { pitchHz: -4, rateOffset: -4 }
   },
   {
     speakerId: 'speaker_12',
@@ -1413,7 +1433,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Crisp Canadian',
     sampleLine: 'Please confirm your student identification number and preferred accommodation wing.',
     edgeVoice: 'en-CA-ClaraNeural',
-    geminiVoice: 'Autonoe'
+    geminiVoice: 'Autonoe',
+    edgeProsody: { pitchHz: 0, rateOffset: -2 }
   },
   {
     speakerId: 'speaker_13',
@@ -1425,7 +1446,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Kiwi (en-NZ voice)',
     sampleLine: 'Welcome to the wildlife reserve briefing. We will discuss island habitat restoration.',
     edgeVoice: 'en-NZ-MitchellNeural',
-    geminiVoice: 'Achird'
+    geminiVoice: 'Achird',
+    edgeProsody: { pitchHz: 4, rateOffset: 0 }
   },
   {
     speakerId: 'speaker_14',
@@ -1437,7 +1459,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Friendly Kiwi',
     sampleLine: 'The student union workshops run every Wednesday afternoon in the main lecture theatre.',
     edgeVoice: 'en-NZ-MollyNeural',
-    geminiVoice: 'Leda'
+    geminiVoice: 'Leda',
+    edgeProsody: { pitchHz: 14, rateOffset: 3 }
   },
   {
     speakerId: 'speaker_15',
@@ -1449,7 +1472,8 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     styleTag: 'Dublin Academic',
     sampleLine: 'Welcome to the cultural archives. Today we trace nineteenth-century maritime trade routes.',
     edgeVoice: 'en-IE-ConnorNeural',
-    geminiVoice: 'Algieba'
+    geminiVoice: 'Algieba',
+    edgeProsody: { pitchHz: -8, rateOffset: 8 }
   },
   {
     speakerId: 'speaker_16',
@@ -1458,11 +1482,12 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'Irish',
     gender: 'female',
     locale: 'en-IE',
-    styleTag: 'Melodious Irish',
+    styleTag: 'Melodious Irish (native en-IE Emily voice)',
     voiceCategory: 'lecturer',
     sampleLine: 'Pay close attention to connected speech and vowel reductions across regional English accents.',
-    edgeVoice: 'en-GB-SoniaNeural',
-    geminiVoice: 'Erinome'
+    edgeVoice: 'en-IE-EmilyNeural',
+    geminiVoice: 'Erinome',
+    edgeProsody: { pitchHz: 6, rateOffset: -6 }
   },
   {
     speakerId: 'speaker_23',
@@ -1471,14 +1496,16 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'British',
     gender: 'male',
     locale: 'en-GB',
-    styleTag: 'Elder persona - own Gemini voice (Schedar, distinct from Arthur); pitch-shifted Edge fallback',
+    styleTag: 'Elder persona - own Gemini voice (Schedar, shared only with non-grid Alistair); own Edge voice (Oliver) with elder prosody',
     voiceCategory: 'elder',
     sampleLine: 'Take a calm breath, my friend. I am Sir Reginald Whitmore—let us walk steadily through your IELTS preparation together.',
-    edgeVoice: 'en-GB-RyanNeural',
+    edgeVoice: 'en-GB-OliverNeural',
     // Was 'Charon' — identical to Arthur, so the two partners sounded the
-    // same in studio/fallback playback. Schedar keeps Reginald distinct.
+    // same in studio/fallback playback. Schedar keeps Reginald distinct
+    // in the studio grid; Edge Oliver is his own base voice too.
     geminiVoice: 'Schedar',
-    pitchShiftHz: -16
+    edgeProsody: { pitchHz: -28, rateOffset: -20 },
+    pitchShiftHz: -28
   },
   {
     speakerId: 'speaker_24',
@@ -1487,12 +1514,15 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'American',
     gender: 'male',
     locale: 'en-US',
-    styleTag: 'Elder persona - shared Gemini voice; pitch-shifted Edge fallback',
+    styleTag: 'Elder persona - own Gemini voice (Iapetus, shared only with non-grid Callum); own Edge voice (Roger) with elder prosody',
     voiceCategory: 'elder',
     sampleLine: 'Good evening. Settle in and listen carefully—clear, unhurried structure is the hallmark of a Band Eight speaker.',
     edgeVoice: 'en-US-RogerNeural',
-    geminiVoice: 'Fenrir',
-    pitchShiftHz: -14
+    // Audit 6.4: was 'Fenrir' — the same Gemini voice sold as Australian
+    // William. Iapetus is Roger's own voice in the studio grid.
+    geminiVoice: 'Iapetus',
+    edgeProsody: { pitchHz: -26, rateOffset: -19 },
+    pitchShiftHz: -26
   },
   {
     speakerId: 'speaker_25',
@@ -1501,12 +1531,13 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'Australian',
     gender: 'male',
     locale: 'en-AU',
-    styleTag: 'Elder persona - shared Gemini voice; pitch-shifted Edge fallback',
+    styleTag: 'Elder persona - Gemini Orus shared with non-grid Thomas; Edge William voice family (shared with William Fraser) with elder prosody',
     voiceCategory: 'elder',
     sampleLine: 'Welcome along. Over forty years in marine research, I have learned that listening for key signposts changes everything.',
     edgeVoice: 'en-AU-WilliamNeural',
     geminiVoice: 'Orus',
-    pitchShiftHz: -14
+    edgeProsody: { pitchHz: -25, rateOffset: -16 },
+    pitchShiftHz: -25
   },
   {
     speakerId: 'speaker_26',
@@ -1515,12 +1546,13 @@ export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
     accent: 'Irish',
     gender: 'male',
     locale: 'en-IE',
-    styleTag: 'Elder persona - shared Gemini voice; pitch-shifted Edge fallback',
+    styleTag: 'Elder persona - Gemini Algenib shared with Scottish approximation persona; shares Connor Edge base voice with elder prosody',
     voiceCategory: 'elder',
     sampleLine: 'Welcome to the study hall. Take your time with every question, and let the rhythm of natural English guide your ear.',
     edgeVoice: 'en-IE-ConnorNeural',
     geminiVoice: 'Algenib',
-    pitchShiftHz: -14
+    edgeProsody: { pitchHz: -27, rateOffset: -20 },
+    pitchShiftHz: -27
   }
 ];
 
@@ -1540,7 +1572,7 @@ const NON_STUDIO_PERSONA_FACTS: PersonaVoiceFacts[] = [
   { speakerId: 'speaker_uk_northern_m', personaName: 'Prof. Arthur Pendelton (Northern UK)', gender: 'male', claimedAccent: 'Northern', edgeVoice: 'en-GB-ThomasNeural', geminiVoice: 'Rasalgethi' },
   { speakerId: 'speaker_uk_northern_f', personaName: 'Dr. Clara Sterling (Northern UK)', gender: 'female', claimedAccent: 'Northern', edgeVoice: 'en-GB-LibbyNeural', geminiVoice: 'Despina' },
   { speakerId: 'speaker_uk_scottish_m', personaName: 'Prof. Arthur Pendelton (Scottish)', gender: 'male', claimedAccent: 'Scottish', edgeVoice: 'en-IE-ConnorNeural', geminiVoice: 'Algenib' },
-  { speakerId: 'speaker_uk_scottish_f', personaName: 'Dr. Clara Sterling (Scottish)', gender: 'female', claimedAccent: 'Scottish', edgeVoice: 'en-GB-SoniaNeural', geminiVoice: 'Laomedeia' },
+  { speakerId: 'speaker_uk_scottish_f', personaName: 'Dr. Clara Sterling (Scottish)', gender: 'female', claimedAccent: 'Scottish', edgeVoice: 'en-IE-EmilyNeural', geminiVoice: 'Laomedeia' },
   { speakerId: 'speaker_bn_f', personaName: 'Nabanita', gender: 'female', claimedAccent: 'Bengali', edgeVoice: 'bn-BD-NabanitaNeural', geminiVoice: 'Sulafat' },
   { speakerId: 'speaker_bn_m', personaName: 'Pradeep', gender: 'male', claimedAccent: 'Bengali', edgeVoice: 'bn-BD-PradeepNeural', geminiVoice: 'Sadaltager' }
 ];
@@ -1559,7 +1591,8 @@ export function getStudioVoiceDisclosure(persona: StudioVoicePersona): VoiceDisc
     claimedAccent: v.accent,
     edgeVoice: v.edgeVoice,
     geminiVoice: v.geminiVoice,
-    pitchShiftHz: v.pitchShiftHz,
+    pitchShiftHz: v.edgeProsody.pitchHz,
+    edgeRateOffset: v.edgeProsody.rateOffset,
     isElderPersona: v.voiceCategory === 'elder' || isElderSpeakerId(v.speakerId)
   });
   return buildVoiceDisclosure(
@@ -1568,6 +1601,25 @@ export function getStudioVoiceDisclosure(persona: StudioVoicePersona): VoiceDisc
     { displayPersonaNames: new Set(PROFESSIONAL_STUDIO_VOICES.map((v) => v.name)) }
   );
 }
+
+/**
+ * Derived distinct-voice counts (audit 6.4): UI copy must use these,
+ * never the persona count as a voice count. Shared base voices
+ * (Freya/Natasha, Seamus/Connor on Edge) count once.
+ */
+export const STUDIO_VOICE_COUNTS = distinctVoiceCounts(
+  PROFESSIONAL_STUDIO_VOICES.map(
+    (v): PersonaVoiceConfig => ({
+      speakerId: v.speakerId,
+      gender: v.gender,
+      claimedAccent: v.accent,
+      geminiVoice: v.geminiVoice,
+      edgeVoice: v.edgeVoice,
+      edgePitchHz: v.edgeProsody.pitchHz,
+      edgeRateOffset: v.edgeProsody.rateOffset
+    })
+  )
+);
 
 export const STORAGE_KEY_STUDIO_SPEAKER = 'ielts_sprint_preferred_studio_speaker_v1';
 

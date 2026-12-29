@@ -57,15 +57,15 @@ describe('reaudit 6.1 — ghost voice text', () => {
 
   it('personas/shared-underlying wording is unified', () => {
     const profile = read('src/components/pages/ProfilePage.tsx');
-    assert.match(profile, /studio personas \(some share an underlying voice/);
+    assert.match(profile, /studio personas \(\{STUDIO_VOICE_COUNTS\.distinctGeminiVoices\} distinct Gemini voices/);
     assert.doesNotMatch(profile, /studio neural voices/);
     assert.match(
       read('src/components/profile/AccentAndVoiceStudioPanel.tsx'),
-      /some sharing an underlying voice, disclosed per card/
+      /shared base voices disclosed per card, never counted as distinct/
     );
     assert.match(
       read('src/components/audio/AccentAuditionModal.tsx'),
-      /some sharing an underlying voice/
+      /shared base voices disclosed on each card, never counted as distinct/
     );
   });
 });

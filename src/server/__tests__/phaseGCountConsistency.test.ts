@@ -60,23 +60,24 @@ describe('Phase G — voice/accent counts derived, never hardcoded', () => {
 
   it('Settings summary derives counts from the actual lists', () => {
     const profile = read('src/components/pages/ProfilePage.tsx');
-    assert.match(profile, /\{IELTS_ACCENTS\.length\} IELTS accents/);
-    assert.match(
-      profile,
-      /\{PROFESSIONAL_STUDIO_VOICES\.length\} studio personas \(some share an underlying voice/
-    );
+    assert.match(profile, /\{IELTS_ACCENTS\.length\} IELTS accent targets/);
+    assert.match(profile, /\{STUDIO_VOICE_COUNTS\.personas\} studio personas/);
+    assert.match(profile, /\{STUDIO_VOICE_COUNTS\.distinctGeminiVoices\} distinct Gemini voices/);
+    assert.match(profile, /\{STUDIO_VOICE_COUNTS\.distinctEdgeBaseVoices\} distinct Edge base voices/);
     assert.doesNotMatch(profile, /\b\d+ IELTS accents/);
     assert.doesNotMatch(profile, /\b\d+ studio (neural voices|personas)/);
   });
 
   it('accent panel and audition modal derive the accent count', () => {
     const panel = read('src/components/profile/AccentAndVoiceStudioPanel.tsx');
-    assert.match(panel, /\{IELTS_ACCENTS\.length\} accents/);
-    assert.match(panel, /\{PROFESSIONAL_STUDIO_VOICES\.length\} personas/);
+    assert.match(panel, /\{IELTS_ACCENTS\.length\} accent targets/);
+    assert.match(panel, /\{STUDIO_VOICE_COUNTS\.personas\} personas/);
+    assert.match(panel, /\{STUDIO_VOICE_COUNTS\.distinctEdgeConfigs\} distinct Edge voice\+prosody configs/);
     assert.doesNotMatch(panel, /\(\d+ accents\)/);
 
     const modal = read('src/components/audio/AccentAuditionModal.tsx');
-    assert.match(modal, /all \{IELTS_ACCENTS\.length\} official IELTS accents/);
+    assert.match(modal, /all \{IELTS_ACCENTS\.length\} official IELTS accent targets/);
+    assert.match(modal, /\{STUDIO_VOICE_COUNTS\.distinctGeminiVoices\} distinct Gemini voices/);
     assert.doesNotMatch(modal, /all \d+ official IELTS accents/);
   });
 });

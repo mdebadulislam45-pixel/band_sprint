@@ -6,7 +6,7 @@ describe('live audio fail fix',()=>{
  it('Barnaby logged-in studio failure falls back audibly, never silent',()=>{
   const s=read('src/hooks/useBarnabyLipSync.ts');
   assert.doesNotMatch(s,/failStudio\(fetched\.authRequired/);
-  assert.match(s,/Studio voice reconnecting — Barnaby device voice/);
+  assert.match(s,/Studio voice reconnecting — device fallback used/);
  });
  it('no signed-in hard fail / banner in dialogue',()=>{
   const s=read('src/services/audioService.ts');

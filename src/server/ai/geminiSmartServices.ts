@@ -130,16 +130,20 @@ export const SUPPORTED_LIVE_TRANSLATE_LANGUAGES = [
   { code: 'ja', label: 'Japanese', nativeName: '日本語' },
 ] as const;
 
+// Labels name the studio persona each Gemini voice actually belongs to
+// (audit 6.4: Fenrir is Australian William, not a British examiner; Leda
+// is New Zealand Molly, not an Irish encourager; Aoede is British Clara,
+// not an Australian mate). Accent is directed, not native-recorded.
 export const LIVE_VOICE_PRESETS = [
-  { id: 'Zephyr', label: 'Zephyr · Clear Studio' },
-  { id: 'Puck', label: 'Puck · Conversational' },
-  { id: 'Charon', label: 'Charon · Deep Formal' },
-  { id: 'Kore', label: 'Kore · Warm articulate' },
-  { id: 'Fenrir', label: 'Fenrir · British Examiner' },
-  { id: 'Aoede', label: 'Aoede · Australian Mate' },
-  { id: 'Orus', label: 'Orus · Australian Storyteller' },
-  { id: 'Leda', label: 'Leda · Irish Encourager' },
-  { id: 'Callirrhoe', label: 'Callirrhoe · Bangla Mentor' },
+  { id: 'Zephyr', label: 'Zephyr · Jenny (American)' },
+  { id: 'Puck', label: 'Puck · Barnaby (companion)' },
+  { id: 'Charon', label: 'Charon · Arthur (British examiner)' },
+  { id: 'Kore', label: 'Kore · Libby (British)' },
+  { id: 'Fenrir', label: 'Fenrir · William (Australian)' },
+  { id: 'Aoede', label: 'Aoede · Clara (British examiner)' },
+  { id: 'Orus', label: 'Orus · Thomas/Graham (shared voice)' },
+  { id: 'Leda', label: 'Leda · Molly (New Zealand)' },
+  { id: 'Callirrhoe', label: 'Callirrhoe · Natasha (Australian)' },
 ] as const;
 
 // Module-scope client cache keyed by active API key so standard (v1) & v1beta SDK clients are reused without per-request re-instantiation

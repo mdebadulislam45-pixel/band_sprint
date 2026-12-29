@@ -108,6 +108,7 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'speaking-practice': '/practice/speaking/practice',
   'examiner': '/practice/speaking',
   'mock-tests': '/practice/mock-tests',
+  'mock-exam': '/practice/mock-tests',
   'mocktest': '/practice/mock-tests',
   'livemock': '/practice/mock-tests',
   'cdielts': '/practice/mock-tests',
@@ -173,6 +174,11 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
 };
 
 const ROUTE_PATH_ALIASES: Record<string, string> = {
+  // Dead sitemap/shared URL (audit 6.4): the live route is
+  // /practice/mock-tests; /practice/mock-exam must resolve there,
+  // never 404. Canonical stays mock-tests (sitemap/SEO unchanged).
+  '/practice/mock-exam': '/practice/mock-tests',
+  '/practice/mock-exams': '/practice/mock-tests',
   '/learn/speed-reading': '/practice/speed-reading',
   '/learn/voice-studio': '/learn/shadowing',
   '/learn/vocab': '/learn/vocabulary',

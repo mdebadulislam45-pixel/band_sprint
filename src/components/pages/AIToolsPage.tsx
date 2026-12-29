@@ -1135,7 +1135,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                 <span className="px-2.5 py-0.5 rounded-full bg-rose-500 text-white font-mono font-bold text-[10px]">
                   EXAMINER BOOTH · PART {speakingPart}
                 </span>
-                <span className="text-xs text-slate-400 font-mono">Male British Voice (Arthur / Fenrir)</span>
+                <span className="text-xs text-slate-400 font-mono">Male British Voice (Arthur / Charon)</span>
               </div>
 
               <div className="flex items-center p-0.5 bg-slate-800 rounded-xl text-xs font-bold">

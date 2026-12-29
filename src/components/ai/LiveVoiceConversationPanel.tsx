@@ -29,12 +29,15 @@ interface LiveVoiceConversationPanelProps {
   onVoiceActivityChange?: (active: boolean) => void;
 }
 
+// Labels name the studio persona each voice belongs to (audit 6.4:
+// Fenrir is Australian William, not a British examiner).
 const VOICE_OPTIONS = [
-  { id: 'Zephyr', label: 'Zephyr · Clear Studio' },
-  { id: 'Fenrir', label: 'Fenrir · British Examiner' },
-  { id: 'Kore', label: 'Kore · Warm Articulate' },
-  { id: 'Charon', label: 'Charon · Deep Formal' },
-  { id: 'Puck', label: 'Puck · Conversational' },
+  { id: 'Charon', label: 'Charon · Arthur (British examiner)' },
+  { id: 'Aoede', label: 'Aoede · Clara (British examiner)' },
+  { id: 'Fenrir', label: 'Fenrir · William (Australian)' },
+  { id: 'Kore', label: 'Kore · Libby (British)' },
+  { id: 'Zephyr', label: 'Zephyr · Jenny (American)' },
+  { id: 'Puck', label: 'Puck · Barnaby (companion)' },
 ];
 
 const PART_OPTIONS = [
@@ -55,7 +58,7 @@ export const LiveVoiceConversationPanel: React.FC<LiveVoiceConversationPanelProp
   onShowToast,
   onVoiceActivityChange,
 }) => {
-  const [voice, setVoice] = useState('Fenrir');
+  const [voice, setVoice] = useState('Charon');
   const [part, setPart] = useState('1');
   const [thinking, setThinking] = useState('minimal');
   const [bilingualHint, setBilingualHint] = useState(true);

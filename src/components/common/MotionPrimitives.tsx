@@ -38,10 +38,13 @@ export const FadeInSection: React.FC<FadeInSectionProps> = ({
 }) => {
   const reduceMotion = useReducedMotion();
   const offsetY = reduceMotion ? 0 : y;
+  // Opacity floor (audit 6.4): sections must never start invisible —
+  // dashboard cards photographed/scrolled mid-fade read washed pale,
+  // and a whileInView section below the fold sat at opacity 0.
   if (immediate) {
     return (
       <motion.div
-        initial={{ opacity: reduceMotion ? 1 : 0, y: offsetY }}
+        initial={{ opacity: reduceMotion ? 1 : 0.85, y: offsetY }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.36, delay, ease: EASE_EDITORIAL }}
         className={className}
@@ -53,7 +56,7 @@ export const FadeInSection: React.FC<FadeInSectionProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: reduceMotion ? 1 : 0, y: offsetY }}
+      initial={{ opacity: reduceMotion ? 1 : 0.85, y: offsetY }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.14 }}
       transition={{ duration: 0.42, delay, ease: EASE_EDITORIAL }}
@@ -121,7 +124,7 @@ export const StaggerItem: React.FC<{
 }> = ({ children, className = '' }) => (
   <motion.div
     variants={{
-      hidden: { opacity: 0, y: 12 },
+      hidden: { opacity: 0.85, y: 12 },
       visible: {
         opacity: 1,
         y: 0,
