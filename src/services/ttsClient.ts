@@ -179,7 +179,7 @@ export function estimateSynthesisTimeoutMs(text: string): number {
  */
 // v8 (2026-12-28 same-voice ear verdict): purge any same-voice
 // fallback clips cached under the old identity.
-export const TTS_CACHE_VERSION = 'tts-cache-v11-new-voice-roster';
+export const TTS_CACHE_VERSION = 'tts-cache-v12-formant-distinct';
 export const TTS_DEFAULT_MODEL = 'gemini-neural-tts';
 export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
   const identity = JSON.stringify([

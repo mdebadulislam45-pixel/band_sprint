@@ -21,6 +21,6 @@ describe('distinct studio voices', () => {
     assert.match(server, /PRIMARY: Gemini AI Studio TTS/);
     assert.match(server, /Read aloud with this voice direction/);
     assert.match(server, /STUDIO_CACHE_NAMESPACE/);
-    assert.match(fs.readFileSync(new URL('../studioVoiceIdentity.ts', import.meta.url), 'utf8'), /v32_new_voice_roster/);
+    assert.match(fs.readFileSync(new URL('../studioVoiceIdentity.ts', import.meta.url), 'utf8'), /v33_formant_distinct/);
   });
 });

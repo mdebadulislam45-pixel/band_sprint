@@ -110,6 +110,10 @@ export interface TtsRouterDeps {
       accent?: string;
       deliveryProfile?: string;
       forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback';
+      /** Preview/partner fast chain: Edge first, then formant-distinct
+       *  degraded fallback — never Edge-only (rate limit = same device
+       *  voice for everyone, 2026-12-29 ear verdict). */
+      fastVoicePath?: boolean;
       /** Interactive request: preempts/pauses background prewarm. */
       synthesisPriority?: 'ondemand' | 'prewarm';
       /** Studio preview / partner Hear clip: file-cached for replay. */
@@ -340,14 +344,16 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           contentVersion,
           accent,
           deliveryProfile: deliveryProfile || profile,
-          // Edge-primary fast path, same serving listening uses
-          // during Gemini quota backoff (providerHint there). Forced
-          // Edge keeps its own cache namespace and truthful
-          // non-primary labelling; it never becomes canonical audio.
+          // Fast voice chain (preview/partner Hear): Edge first while
+          // Gemini is quota-backed-off, then the formant-distinct
+          // degraded fallback. NOT Edge-only: forcing Edge turned an
+          // Edge rate limit into a 503 and one identical device voice
+          // for every persona (2026-12-29 ear verdict). Own cache
+          // namespace, truthful non-primary labelling, never canonical.
           // Preview/partner clips are file-cached (previewAudioCache)
           // and every request here is interactive: it preempts and
           // pauses background listening prewarm (audioScheduling).
-          forceProvider: providerHint ? 'edge-neural' : undefined,
+          fastVoicePath: Boolean(providerHint),
           synthesisPriority: 'ondemand',
           previewClip: Boolean(providerHint)
         }),
@@ -357,9 +363,9 @@ export function createTtsRouter(deps: TtsRouterDeps) {
 
       if (!result) {
         // Honest 503 + Retry (client retries once, then labelled
-        // device voice). Never a 200 that silently swaps in the
-        // single-voice Translate fallback — that is opt-in only
-        // (ENABLE_TRANSLATE_TTS_FALLBACK=true, off by default).
+        // device voice). The degraded fallback is formant-distinct
+        // per persona and labelled; the raw identical base voice is
+        // never served.
         res.setHeader('Retry-After', providerHint ? '2' : '5');
         if (providerHint) res.setHeader('X-Fast-Voice-Path', 'edge-primary');
         return res.status(503).json({

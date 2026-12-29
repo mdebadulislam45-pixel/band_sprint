@@ -92,11 +92,12 @@ services:
       # free tier is RPM-capped, 250 is the code default).
       - key: GEMINI_TTS_MIN_INTERVAL_MS
         value: "250"
-      # Translate TTS = one female base voice per locale (all personas
-      # sound the same). Explicitly OFF: Gemini+Edge down = honest
-      # 503 + Retry, never silent same-voice audio.
+      # Translate TTS = one female base voice per locale, never served
+      # raw: per-persona formant/EQ profile (formantVoice.ts) makes
+      # male/female/accent distinct when Gemini quota + Edge rate
+      # limit leave nothing else. Labelled degraded.
       - key: ENABLE_TRANSLATE_TTS_FALLBACK
-        value: "false"
+        value: "true"
       # Uncomment together with the `disk:` block above (Starter+ plan
       # only) so the listening-audio cache survives deploys. The code
       # reads LISTENING_AUDIO_CACHE_DIR first, then $DATA_DIR/

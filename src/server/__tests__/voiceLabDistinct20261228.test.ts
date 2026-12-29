@@ -54,7 +54,7 @@ describe('Voice Lab samples distinct by ear', () => {
   });
 
   it('identical cached samples are purged by namespace bump', () => {
-    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v11-new-voice-roster/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v32_new_voice_roster/);
+    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v12-formant-distinct/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v33_formant_distinct/);
   });
 });

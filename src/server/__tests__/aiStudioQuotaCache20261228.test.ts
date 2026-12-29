@@ -50,10 +50,10 @@ describe('AI Studio quota/cache hardening (2026-12-28)', () => {
     assert.equal(json.modelBackoffMs, 22_000);
   });
 
-  it('Translate same-voice fallback is opt-in only, default off', () => {
-    assert.equal(isTranslateTtsFallbackEnabled({}), false);
+  it('Translate formant fallback on by default, explicit false disables', () => {
+    assert.equal(isTranslateTtsFallbackEnabled({}), true);
     assert.equal(isTranslateTtsFallbackEnabled({ ENABLE_TRANSLATE_TTS_FALLBACK: 'false' }), false);
-    assert.equal(isTranslateTtsFallbackEnabled({ ENABLE_TRANSLATE_TTS_FALLBACK: '1' }), false);
+    assert.equal(isTranslateTtsFallbackEnabled({ ENABLE_TRANSLATE_TTS_FALLBACK: '1' }), true);
     assert.equal(isTranslateTtsFallbackEnabled({ ENABLE_TRANSLATE_TTS_FALLBACK: 'true' }), true);
 
     const server = read('server.ts');
@@ -94,7 +94,7 @@ describe('AI Studio quota/cache hardening (2026-12-28)', () => {
     for (const key of [
       'GEMINI_TTS_MODEL=',
       'GEMINI_TTS_MIN_INTERVAL_MS=250',
-      'ENABLE_TRANSLATE_TTS_FALLBACK=false',
+      'ENABLE_TRANSLATE_TTS_FALLBACK=true',
       'LISTENING_AUDIO_PREWARM=1',
       'LISTENING_AUDIO_PREWARM_BUDGET=100',
       'LISTENING_AUDIO_CACHE_DIR='

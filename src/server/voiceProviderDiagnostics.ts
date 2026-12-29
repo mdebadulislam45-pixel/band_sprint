@@ -14,6 +14,8 @@
  * provider (never keys, text, user ids or IPs) for /api/health.
  */
 
+import { formantVoiceProfile } from './formantVoice.ts';
+
 export type VoiceProviderSlug =
   | 'gemini-neural-tts'
   | 'edge-neural'
@@ -167,18 +169,6 @@ export function degradedTranslatePitchRatio(
   speakerId: string,
   gender: 'male' | 'female'
 ): number {
-  let hash = 0;
-  const id = String(speakerId || 'speaker_04');
-  for (let i = 0; i < id.length; i++) {
-    hash = (Math.imul(hash, 31) + id.charCodeAt(i)) >>> 0;
-  }
-  // 13 deterministic steps across the persona's gender band.
-  const step = hash % 13;
-  const ratio =
-    gender === 'male'
-      ? 0.7 + step * 0.012 // 0.700 .. 0.844
-      : step < 6
-        ? 0.92 + step * 0.008 // 0.920 .. 0.960
-        : 1.04 + (step - 6) * 0.01; // 1.040 .. 1.100
-  return Math.round(ratio * 1000) / 1000;
+  // Single source: the formant profile actually applied by ffmpeg.
+  return formantVoiceProfile(speakerId, gender).pitchRatio;
 }

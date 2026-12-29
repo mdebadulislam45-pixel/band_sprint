@@ -123,6 +123,7 @@ import {
   mapWithConcurrency,
 } from './src/server/studioAudioFastPath.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
+import { formantFilterFragment, formantVoiceProfile } from './src/server/formantVoice.ts';
 import { handleGetPublicStats } from './src/server/publicStats.ts';
 import { logger } from './src/server/utils/logger.ts';
 import {
@@ -137,6 +138,27 @@ function loadMsEdgeTts() {
     msEdgeTtsModulePromise = import('msedge-tts');
   }
   return msEdgeTtsModulePromise;
+}
+
+// ffmpeg binary: FFMPEG_PATH env wins, then the bundled ffmpeg-static
+// binary (Render's native Node runtime has no system ffmpeg, which
+// silently killed every pitch/formant stage and left the identical
+// base voice), then PATH 'ffmpeg' (Docker image / local dev).
+let ffmpegBinaryPromise: Promise<string> | null = null;
+function resolveFfmpegBinary(): Promise<string> {
+  if (!ffmpegBinaryPromise) {
+    ffmpegBinaryPromise = (async () => {
+      const fromEnv = process.env.FFMPEG_PATH?.trim();
+      if (fromEnv) return fromEnv;
+      try {
+        const mod = await import('ffmpeg-static');
+        const bundled = (mod as { default?: string }).default;
+        if (bundled && fs.existsSync(bundled)) return bundled;
+      } catch {}
+      return 'ffmpeg';
+    })();
+  }
+  return ffmpegBinaryPromise;
 }
 import { buildProjectZipBuffer } from './src/services/sourceZipService.ts';
 import {
@@ -2503,7 +2525,7 @@ async function fetchNativeUkNeuralMp3(
 // v25 (2026-12-28 same-voice ear verdict): bumped with the cache
 // namespaces so disk entries mastered/cached under the old identity
 // are purged instead of replayed as distinct studio personas.
-const STUDIO_MASTERING_VERSION = 'v26_edge_distinct_male';
+const STUDIO_MASTERING_VERSION = 'v27_formant_distinct';
 // Preview/partner/Barnaby clips as cached files (disk + memory) in
 // their own non-canonical namespace with truthful provider labels
 // (previewAudioCache.ts, audit 6.4). Only Gemini-primary audio
@@ -2529,7 +2551,8 @@ async function stitchAndPreserveMp3Segments(
   requestedSpeed: number = 1.0,
   isDeepElder: boolean = false,
   pitchShiftRatio: number = 1.0,
-  priority: AudioPriority = 'ondemand'
+  priority: AudioPriority = 'ondemand',
+  formantProfile?: { pitchRatio: number; bassDb: number; trebleDb: number; tempo: number }
 ): Promise<Buffer> {
   const validChunks = chunks.filter((c) => c && c.length > 128);
   if (validChunks.length === 0) {
@@ -2562,9 +2585,11 @@ async function stitchAndPreserveMp3Segments(
       validChunks.length === 1
         ? '[0:a]aresample=24000'
         : `${inputLabels}concat=n=${validChunks.length}:v=0:a=1,aresample=24000`;
-    const pitchPart = needsPitchShift
-      ? `,asetrate=${Math.round(24000 * pitchShiftRatio)},aresample=24000,atempo=${(1 / pitchShiftRatio).toFixed(4)}`
-      : '';
+    const pitchPart = formantProfile
+      ? `,${formantFilterFragment(formantProfile)}`
+      : needsPitchShift
+        ? `,asetrate=${Math.round(24000 * pitchShiftRatio)},aresample=24000,atempo=${(1 / pitchShiftRatio).toFixed(4)}`
+        : '';
     const speedPart = needsSpeedChange ? `,atempo=${clampedSpeed.toFixed(4)}` : '';
     const activeChain = isDeepElder ? STUDIO_DEEP_ELDER_FILTER_CHAIN : STUDIO_VOICE_FILTER_CHAIN;
     const filterGraph = `${baseFilter}${pitchPart}${speedPart},${activeChain}[outa]`;
@@ -2585,7 +2610,8 @@ async function stitchAndPreserveMp3Segments(
       tmpOut
     );
 
-    await ffmpegLimiter.run(() => execFileAsync('ffmpeg', ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS, priority });
+    const ffmpegBin = await resolveFfmpegBinary();
+    await ffmpegLimiter.run(() => execFileAsync(ffmpegBin, ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS, priority });
     try {
       const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
@@ -2676,7 +2702,8 @@ async function stitchDialogueMp3Segments(
       tmpOut
     );
 
-    await ffmpegLimiter.run(() => execFileAsync('ffmpeg', ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS, priority });
+    const ffmpegBin = await resolveFfmpegBinary();
+    await ffmpegLimiter.run(() => execFileAsync(ffmpegBin, ffmpegArgs, { timeout: FFMPEG_TIMEOUT_MS }), { timeoutMs: FFMPEG_TIMEOUT_MS, priority });
     try {
       const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
@@ -2730,6 +2757,7 @@ async function convertWavBuffersToCleanMp3(
   const clampedSpeed = Math.max(0.75, Math.min(1.3, Number(requestedSpeed) || 1.0));
   const needsExplicitSpeedChange = Math.abs(clampedSpeed - 1.0) >= 0.06;
 
+  const ffmpegBin = await resolveFfmpegBinary();
   return ffmpegLimiter.run(() => new Promise<Buffer>((resolve) => {
     const args = ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0'];
     const filters: string[] = [
@@ -2742,7 +2770,7 @@ async function convertWavBuffersToCleanMp3(
     args.push('-filter:a', filters.join(','));
     args.push('-ar', '24000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', 'pipe:1');
 
-    const ff = spawn('ffmpeg', args);
+    const ff = spawn(ffmpegBin, args);
     const ffKillTimer = setTimeout(() => { try { ff.kill('SIGKILL'); } catch {} }, FFMPEG_TIMEOUT_MS);
     ff.on('close', () => clearTimeout(ffKillTimer));
     const outChunks: Buffer[] = [];
@@ -3116,7 +3144,10 @@ async function applySpeakerVocalTractCalibration(
     clampedSpeed,
     character.gender === 'male' && character.accent === 'Bengali',
     pitchShiftRatio,
-    priority
+    priority,
+    // Degraded base voice: distinct formant+EQ+tempo identity per
+    // persona, never the raw identical female base (formantVoice.ts).
+    isDegradedFallback ? formantVoiceProfile(character.id, character.gender) : undefined
   );
 }
 
@@ -3276,7 +3307,8 @@ async function generateNativeNeuralEdgeMp3(
   deliveryProfileId?: string,
   forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback',
   priority: AudioPriority = 'ondemand',
-  synthesisKey?: string
+  synthesisKey?: string,
+  fastVoicePath: boolean = false
 ): Promise<{
   buffer: Buffer;
   providerUsed: ServerTtsProviderId;
@@ -3320,7 +3352,13 @@ async function generateNativeNeuralEdgeMp3(
       return null;
     }
     const segments = splitTextIntoSegments(humanizedText, 500);
-    const voiceCandidates = [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])];
+    // Fast chain: primary + one sibling only, short per-stream cap,
+    // so a rate-limited Edge fails in ~3.5s and the formant-distinct
+    // degraded fallback still lands inside the client deadline
+    // instead of the identical device voice.
+    const voiceCandidates = fastVoicePath
+      ? [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])].slice(0, 2)
+      : [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])];
 
     for (const candidateVoice of voiceCandidates) {
       if (edgeVoiceCircuitOpen(candidateVoice)) {
@@ -3337,7 +3375,10 @@ async function generateNativeNeuralEdgeMp3(
         edgeSegmentBuffers = await mapWithConcurrency(segments, 3, async (segment) => {
           const segmentBuf = await synthesizeSingleEdgeStream(
             segment, candidateVoice, rateStr, pitchStr,
-            edgeStreamTimeoutMs(segment.length), priority, synthesisKey,
+            fastVoicePath
+              ? Math.min(edgeStreamTimeoutMs(segment.length), 3_500)
+              : edgeStreamTimeoutMs(segment.length),
+            priority, synthesisKey,
           );
           if (!segmentBuf || segmentBuf.length <= 128) {
             throw new Error('edge chunk failed');
@@ -3675,6 +3716,7 @@ export async function getOrGenerateAudio(
     accent?: string;
     deliveryProfile?: string;
     forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback';
+    fastVoicePath?: boolean;
     synthesisPriority?: 'ondemand' | 'prewarm';
     previewClip?: boolean;
   }
@@ -3704,7 +3746,7 @@ export async function getOrGenerateAudio(
   const edgeProsody = edgeProsodyForPersona(character.id);
   const pitchTag = `edge-p${edgeProsody.pitchHz}Hz-r${edgeProsody.rateOffset}`;
   const profileKey = cacheContext?.deliveryProfile || 'default';
-  const providerTag = cacheContext?.forceProvider || 'gemini-studio-unique-v3';
+  const providerTag = cacheContext?.forceProvider || (cacheContext?.fastVoicePath ? 'fast-voice-chain-v2' : 'gemini-studio-unique-v3');
 
   const isBarnaby = character.id === 'speaker_barnaby' || profileKey === 'barnaby_companion';
 
@@ -3792,6 +3834,7 @@ export async function getOrGenerateAudio(
   // instead of replaying a week-old Edge clip.
   const previewCacheUsable = isPreviewClip
     && (cacheContext?.forceProvider === 'edge-neural'
+      || cacheContext?.fastVoicePath
       || studioProviderDecision().edgePrimary);
   if (previewCacheUsable) {
     const cachedPreview = await previewClipCache.get(hash);
@@ -3939,7 +3982,8 @@ export async function getOrGenerateAudio(
         cacheContext?.deliveryProfile,
         cacheContext?.forceProvider,
         synthesisPriority,
-        hash
+        hash,
+        Boolean(cacheContext?.fastVoicePath)
       );
 
       if (!synthResult || !synthResult.buffer || synthResult.buffer.length < 256) {
@@ -3952,10 +3996,10 @@ export async function getOrGenerateAudio(
         synthResult.fallbackStatus === 'degraded-translate-fallback';
       const isNonPrimaryResult = !isPrimaryVoiceProvider(synthResult.providerUsed);
 
-      if (previewCacheUsable && synthResult.providerUsed === 'edge-neural') {
+      if (previewCacheUsable && synthResult.providerUsed !== 'gemini-neural-tts') {
         // Preview/partner/Barnaby clip: cached as a file (disk +
         // memory) in the non-canonical preview namespace with its
-        // true Edge-fallback labels, so repeat taps serve from
+        // true fallback labels (Edge or formant-degraded), so repeat taps serve from
         // cache instead of re-entering the provider queue behind
         // background prewarm (audit 6.4).
         await previewClipCache.put(hash, {
@@ -4419,7 +4463,56 @@ if (
   // Continuous, not one-shot: retry/backoff passes until every
   // section is a ready file (audit 6.6 — one sequential pass that
   // stopped after 2 failures left the whole library cold).
-  listeningAudioLibrary.startBackgroundPrewarm(1000);
+  // Delayed 90s: listening prewarm volume rate-limited Edge for the
+  // whole IP and starved interactive previews (2026-12-29 same-voice
+  // verdict). Sample pre-generation + first students get Edge first.
+  listeningAudioLibrary.startBackgroundPrewarm(90_000);
+}
+
+// Pre-generate the 12 Voice Lab sample clips at boot (sequential,
+// spaced, fast chain) so Play Sample is playing a cached file —
+// distinct Edge voice when Edge serves, formant-distinct degraded
+// clip when it is rate-limited — never live synthesis racing a
+// deadline into the identical device voice. Fixed public sample
+// lines only; no learner text. VOICE_SAMPLE_PREWARM=0 disables.
+const VOICE_SAMPLE_LINES: Record<string, string> = {
+  voice_v2_gb_m: 'Good afternoon, I am Adrian Cole. Let us begin with a few questions about your hometown.',
+  voice_v2_gb_f: 'Welcome, I am Harriet Lane. In Part One, I will ask about your daily routine.',
+  voice_v2_au_m: "G'day, I am Jack Morrison. Today we will practise listening for signpost words.",
+  voice_v2_au_f: "Hello, I am Ruby Hartley. Listen carefully for the speaker's main argument.",
+  voice_v2_us_m: 'Good morning, I am Nathan Reed. Notice how the lecturer signals a contrast.',
+  voice_v2_us_f: 'Hi, I am Maya Brooks. In Part Three, we will discuss wider social questions.',
+  voice_v2_ca_m: 'Hello from Toronto, I am Ethan Laurent. Check the map before the recording starts.',
+  voice_v2_ca_f: 'Welcome, I am Sophie Marchand. Please confirm your registration details.',
+  voice_v2_nz_m: 'Kia ora, I am Liam Kaur. We will hear a briefing about island wildlife.',
+  voice_v2_nz_f: 'Kia ora, I am Aroha Ngata. The workshop begins in the main lecture theatre.',
+  voice_v2_ie_m: 'Welcome, I am Declan Murphy. Today we trace a century of maritime trade.',
+  voice_v2_ie_f: "Hello, I am Niamh O'Connell. Listen for connected speech and weak forms.",
+};
+if (
+  process.env.VOICE_SAMPLE_PREWARM !== '0' &&
+  (process.env.NODE_ENV === 'production' || process.env.VOICE_SAMPLE_PREWARM === '1')
+) {
+  setTimeout(() => {
+    void (async () => {
+      let ready = 0;
+      for (const [speakerId, line] of Object.entries(VOICE_SAMPLE_LINES)) {
+        try {
+          const artifact = await getOrGenerateAudio(line, speakerId, 1.0, undefined, {
+            contentVersion: 'v15',
+            deliveryProfile: 'natural_conversation',
+            fastVoicePath: true,
+            synthesisPriority: 'ondemand',
+            previewClip: true,
+          });
+          if (artifact && artifact.buffer.length > 256) ready += 1;
+        } catch {}
+        // Spaced sequential synthesis: never burst the free providers.
+        await new Promise((resolve) => setTimeout(resolve, 1_200));
+      }
+      console.log(`[VoiceSamples] Pre-generated ${ready}/${Object.keys(VOICE_SAMPLE_LINES).length} sample clips`);
+    })();
+  }, 2_000).unref?.();
 }
 
 export const sourceZipDependencies = {

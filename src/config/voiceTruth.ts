@@ -21,10 +21,11 @@
  *   Accent approximations (Scottish via an Irish en-IE voice, Northern
  *   via standard en-GB) and elder pitch-shifting are properties of that
  *   Edge path, not of the Gemini primary, and are disclosed per provider.
- * - Google Translate TTS is a degraded, opt-in-only last resort
- *   (ENABLE_TRANSLATE_TTS_FALLBACK=true, off by default) with a single
- *   female base voice per locale; pitch-shifting it for a male persona
- *   is disclosed. Off = honest 503, never the same voice for everyone.
+ * - Google Translate TTS is the degraded last resort (on by default,
+ *   ENABLE_TRANSLATE_TTS_FALLBACK=false disables): one female base
+ *   voice per locale, NEVER served raw — every persona gets a distinct
+ *   formant/EQ/tempo profile (formantVoice.ts) and the result is
+ *   labelled degraded. Raw identical base audio is refused.
  * - Non-primary audio (Edge / community / Translate) is short-TTL cache
  *   only, so a transient Gemini outage never becomes the canonical voice.
  */
@@ -38,19 +39,22 @@ export const VOICE_PROVIDER_ORDER = [
 export type VoiceProviderId = (typeof VOICE_PROVIDER_ORDER)[number] | 'neural-vocal-tract-studio';
 
 export const VOICE_PROVIDER_ORDER_LABEL =
-  'Gemini AI Studio voice first (distinct per studio persona, accent-directed; a few elder/non-grid personas share a base voice, disclosed per card); Edge locale voice with per-persona prosody when Gemini is quota-backed-off or as fallback (shared base voice only where the locale catalogue has one voice, disclosed); degraded Translate TTS only when explicitly opted in (ENABLE_TRANSLATE_TTS_FALLBACK=true), otherwise an honest unavailable error';
+  'Gemini AI Studio voice first (distinct per studio persona, accent-directed; a few elder/non-grid personas share a base voice, disclosed per card); Edge locale voice with per-persona prosody when Gemini is quota-backed-off or as fallback (shared base voice only where the locale catalogue has one voice, disclosed); degraded Translate TTS with a distinct per-persona formant profile as last resort (never the raw identical base voice)';
 
 /**
- * Translate TTS serves ONE female base voice per locale — the exact
- * "all voices sound the same" failure. It is therefore opt-in only
- * (ENABLE_TRANSLATE_TTS_FALLBACK=true) and OFF by default: when
- * Gemini and Edge are both unavailable the server returns an honest
- * 503 + Retry instead of silently serving the same-voice fallback.
+ * Translate TTS serves ONE female base voice per locale. Served raw
+ * that is the exact "all voices sound the same" failure, so the raw
+ * base is always refused; with the per-persona formant profile
+ * applied (formantVoice.ts, bundled ffmpeg) it is the only free
+ * provider that serves when Gemini quota is exhausted and Edge is
+ * rate-limited, so it is ON by default as the labelled degraded
+ * last resort. ENABLE_TRANSLATE_TTS_FALLBACK=false disables it
+ * (honest 503 + device voice instead).
  */
 export function isTranslateTtsFallbackEnabled(
   env: Record<string, string | undefined> = {}
 ): boolean {
-  return env.ENABLE_TRANSLATE_TTS_FALLBACK === 'true';
+  return env.ENABLE_TRANSLATE_TTS_FALLBACK !== 'false';
 }
 
 /** The primary provider. Everything else is non-primary (short-TTL cache). */
