@@ -455,6 +455,11 @@ export const PartnerCallPage: React.FC<{
     const recGen = ++recGenRef.current;
     const rec = new Ctor();
     rec.lang = 'en-GB';
+    // One verbatim alternative only: never let recognition swap the
+    // learner's wrong words for a polished guess. The exact final
+    // transcript is what is submitted and shown; correction is a
+    // separate card quoting those exact words.
+    rec.maxAlternatives = 1;
     rec.interimResults = false;
     rec.continuous = true;
     let finalText = '';
@@ -569,6 +574,9 @@ export const PartnerCallPage: React.FC<{
                 </summary>
                 <div className="space-y-1.5 pb-1.5">
                   <p>{turn.correction.praise}</p>
+                  {turn.correction.originalAnswer && (
+                    <p>You said: “{turn.correction.originalAnswer}”</p>
+                  )}
                   <p className="font-bold">1 · Fix</p>
                   {turn.correction.fixes.length ? turn.correction.fixes.map((f, fi) => (
                     <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>

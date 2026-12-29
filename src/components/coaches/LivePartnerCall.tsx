@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff, Send, Sparkles, ChevronDown } from 'lucide-react';
 import { correctAnswer, type PartnerCorrection, type SpeakingPartner, type PartnerMode, type Difficulty } from '../../utils/speakingPartners';
+import { classifyPartnerUserTurn } from '../../utils/partnerTurnIntent';
 import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, ensureLiveCallSession, kickoffAction, mergeTurnIntoTimeline, voiceMismatchWarning, nextPartnerPhase, partnerPhaseLabel, LIVE_CALL_READY_TIMEOUT_MS, type CallStatus, type LiveTurn, type ExplainLang, type PartnerTurnPhase } from '../../utils/livePartnerCall';
 import { createGaplessPcmPlayer, startMicPcmCapture, type GaplessPcmPlayer, type MicPcmController } from '../../utils/livePcmAudio';
 import { ensureServerSessionOnce } from '../../services/authService';
@@ -198,8 +199,19 @@ export const LivePartnerCall: React.FC<{
           player.interrupt(); setPartnerSpeaking(false); // barge-in: stop partner audio now
         } else if (msg.type === 'turnComplete') {
           transcriptRef.current.closeTurn();
-          const userText = transcriptRef.current.takePendingUserText();
-          if (userText) {
+          const pendingText = transcriptRef.current.peekPendingUserText();
+          const intent = pendingText ? classifyPartnerUserTurn(pendingText) : 'answer';
+          // Incomplete sentence: partner waits/repeats — no correction
+          // card, no phase advance, and the unfinished words stay
+          // pending so the completion is corrected as ONE answer.
+          // Repeat request: partner repeats the question; clear the
+          // request so it never pollutes the next answer's correction.
+          const userText = intent === 'incomplete'
+            ? ''
+            : transcriptRef.current.takePendingUserText();
+          if (intent === 'repeat-question' || intent === 'incomplete') {
+            setPhaseBoth('user-answering');
+          } else if (userText) {
             // User answered (or drilled): partner fixes -> better answer -> drill.
             setPhaseBoth(nextPartnerPhase(phaseRef.current,
               phaseRef.current === 'user-drilling' ? 'drill-turn-complete' : 'user-turn-complete'));
@@ -342,6 +354,9 @@ export const LivePartnerCall: React.FC<{
               </summary>
               <div className="space-y-1 pb-1.5">
                 <p>{item.correction.praise}</p>
+                {item.correction.originalAnswer && (
+                  <p>You said: “{item.correction.originalAnswer}”</p>
+                )}
                 <p className="font-bold">1 · Fix</p>
                 {item.correction.fixes.length ? item.correction.fixes.map((f, fi) => <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>) : <p>✏️ No grammar fix needed — nice.</p>}
                 {item.correction.vocabUpgrade && <p>📚 {item.correction.vocabUpgrade}</p>}

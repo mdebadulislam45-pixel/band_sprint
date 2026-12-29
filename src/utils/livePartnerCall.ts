@@ -4,6 +4,11 @@
  * each completed user turn, never mid-sentence.
  */
 import {
+  classifyPartnerUserTurn,
+  isIncompleteUserTurn,
+  isTranscriptRewrite,
+} from './partnerTurnIntent';
+import {
   ensureServerSessionOnce,
   getProviderTokensForAudio,
   ENSURE_SERVER_SESSION_TIMEOUT_MS,
@@ -53,16 +58,69 @@ export class LiveTranscript {
   private nextId = 1;
   private pendingUser = '';
   private openRole: 'you' | 'partner' | null = null;
+  /** Partner just said "take your time / finish your thought": the
+   *  learner's next words complete the SAME turn, they are not a
+   *  new answer — and a polished rewrite of the unfinished turn in
+   *  that slot is a guessed transcript, never the learner's words. */
+  private waitingForCompletion = false;
   /** Append a streaming chunk; merges into the open turn of same role.
    *  After closeTurn() the next chunk starts a NEW turn even for the
    *  same role — merging across a completed turn made a second reply
    *  read as a duplicate of the first ("Lovely…" greeting + reply).
    *  A chunk that merely resends the previous same-role turn
    *  (cumulative final transcription after turnComplete) updates
-   *  that turn in place instead of opening a duplicate bubble. */
+   *  that turn in place instead of opening a duplicate bubble.
+   *
+   *  User words are frozen once shown: a later chunk may extend them
+   *  exactly, but may never rewrite, correct or complete them. A
+   *  divergent cumulative chunk that resembles the open user turn
+   *  (grammar fixed, ending invented) is dropped, keeping the exact
+   *  wrong/unfinished words the learner actually said; the fix
+   *  belongs in the correction card, separately labelled. */
   append(role: 'you' | 'partner', delta: string): LiveTurn[] {
     if (!delta) return this.turns;
     const lastSame = [...this.turns].reverse().find((t) => t.role === role);
+    if (role === 'partner') {
+      const waitPhrase =
+        /\b(take your time|finish (?:your|that) (?:thought|sentence|answer)|continue your thought|go on,? (?:finish|continue))\b/i.test(delta);
+      // A fresh question (e.g. the repeated question) ends the wait:
+      // the next answer is a new turn, never merged into the old one.
+      this.waitingForCompletion = waitPhrase
+        ? true
+        : delta.includes('?') ? false : this.waitingForCompletion;
+    }
+    if (role === 'you' && lastSame) {
+      const mergingIntoOpen = this.openRole === 'you';
+      const completingAfterWait =
+        this.waitingForCompletion && isIncompleteUserTurn(lastSame.text);
+      // Guessed rewrite/completion of words already shown: drop it.
+      // (A deliberate drill repeat comes after a "now you try" partner
+      // turn, not after a wait/continue turn, so it is unaffected.)
+      if ((mergingIntoOpen || completingAfterWait) && isTranscriptRewrite(lastSame.text, delta)) {
+        return [...this.turns];
+      }
+      if (completingAfterWait && classifyPartnerUserTurn(delta) === 'repeat-question') {
+        // He abandoned the unfinished answer and asked for the
+        // question again: separate exact bubble, and the unfinished
+        // words leave the pending correction buffer.
+        this.turns.push({ id: this.nextId++, role: 'you', text: delta });
+        this.pendingUser = delta;
+        this.waitingForCompletion = false;
+        this.openRole = 'you';
+        return [...this.turns];
+      }
+      if (completingAfterWait && !mergingIntoOpen) {
+        // Genuine completion suffix: same bubble, exact words joined.
+        const joined = `${lastSame.text.trimEnd()} ${delta.trimStart()}`;
+        lastSame.text = joined;
+        this.pendingUser = this.pendingUser.trim()
+          ? `${this.pendingUser.trimEnd()} ${delta.trimStart()}`
+          : joined;
+        this.waitingForCompletion = false;
+        this.openRole = 'you';
+        return [...this.turns];
+      }
+    }
     const isResendOfLast =
       lastSame !== undefined &&
       (delta === lastSame.text || delta.startsWith(lastSame.text));
@@ -74,12 +132,21 @@ export class LiveTranscript {
       this.turns.push({ id: this.nextId++, role, text: delta });
       if (role === 'you') this.pendingUser += delta;
     }
+    if (role === 'you') this.waitingForCompletion = false;
     this.openRole = role;
     return [...this.turns];
   }
   /** Mark the current turn complete; next chunk opens a fresh turn. */
   closeTurn(): void {
     this.openRole = null;
+  }
+  /** User text awaiting correction, without clearing it. Incomplete
+   *  turns stay pending so the completion is corrected as one answer. */
+  peekPendingUserText(): string {
+    return this.pendingUser.trim();
+  }
+  clearPendingUserText(): void {
+    this.pendingUser = '';
   }
   /** User text awaiting correction; cleared once taken. */
   takePendingUserText(): string {
@@ -140,6 +207,9 @@ export function isBanglaOrBanglish(text: string): boolean {
 
 /** Should a correction card be shown for this completed user turn? */
 export function shouldCorrect(userText: string): boolean {
+  // A repeat request or an unfinished sentence is never corrected:
+  // repeat the question / wait for the learner to finish instead.
+  if (classifyPartnerUserTurn(userText) !== 'answer') return false;
   if (isBanglaOrBanglish(userText)) return false;
   return userText.trim().split(/\s+/).filter(Boolean).length >= 4;
 }

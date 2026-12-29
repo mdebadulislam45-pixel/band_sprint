@@ -8,6 +8,7 @@
  * Practice only — CD Exam Mock stays strict, no correction during exam.
  */
 import { analyzeSpeakingTranscript } from './coachTrainers';
+import { classifyPartnerUserTurn } from './partnerTurnIntent';
 
 export type PartnerMode = 'free' | 'part1' | 'part2' | 'part3';
 export type Difficulty = 'gentle' | 'standard' | 'challenge';
@@ -177,6 +178,10 @@ export interface PartnerTurn {
 }
 
 export interface PartnerCorrection {
+  /** The learner's exact words, wrong grammar included. The fix and
+   *  better sentence are separate fields — the original is never
+   *  silently replaced by its corrected version. */
+  originalAnswer: string;
   praise: string;
   fixes: Array<{ issue: string; better: string; why: string }>;
   vocabUpgrade: string | null;
@@ -1305,6 +1310,7 @@ export function correctAnswer(partner: SpeakingPartner, answer: string, hadAudio
     !/\b(because|i think|i live|i am from|my name)\b/i.test(answer);
   if (isGreetingOnly) {
     return {
+      originalAnswer: answer,
       praise: 'Hello! Lovely to meet you.',
       fixes: [],
       vocabUpgrade: null,
@@ -1317,6 +1323,7 @@ export function correctAnswer(partner: SpeakingPartner, answer: string, hadAudio
     };
   }
   return {
+    originalAnswer: answer,
     praise: `${praiseByStyle[partner.correctionStyle]} (${analysis.wordCount} words${analysis.wordsPerMinute ? `, ${analysis.wordsPerMinute} wpm` : ''})`,
     fixes,
     vocabUpgrade: vocab ? vocab.upgrade : null,
@@ -1527,6 +1534,34 @@ export function partnerReply(
 ): { session: PartnerSession; correction: PartnerCorrection; partnerText: string } {
   const partner = getPartner(session.partnerId);
   const correction = correctAnswer(partner, answer, opts.hadAudio, opts.durationSeconds);
+  // Not every learner turn is an answer (2026-12-29: Clara guessed a
+  // completed answer when he said he didn't get the question, and
+  // corrected a sentence he had not finished).
+  //  - Repeat request: repeat the exact last question, nothing else.
+  //  - Incomplete: wait, quote his exact unfinished words back, and
+  //    let him finish. No correction card, no next question, and the
+  //    question index does not advance in either case.
+  const intent = classifyPartnerUserTurn(answer);
+  if (intent !== 'answer') {
+    const lastPartnerText = [...session.turns].reverse().find((t) => t.role === 'partner')?.text || '';
+    const questions = lastPartnerText.match(/[^.!?]*\?/g)?.map((q) => q.trim()).filter(Boolean) || [];
+    const lastQuestion = questions[questions.length - 1] || PARTNER_QUESTIONS[session.mode][session.questionIdx];
+    const partnerText = intent === 'repeat-question'
+      ? `Of course — here is the question again: ${lastQuestion}`
+      : `Take your time — finish your thought. You were saying: \u201c${answer.trim()}\u201d`;
+    return {
+      session: {
+        ...session,
+        turns: [
+          ...session.turns,
+          { role: 'user', text: answer },
+          { role: 'partner', text: partnerText }
+        ]
+      },
+      correction,
+      partnerText
+    };
+  }
   const errorCounts = { ...session.errorCounts };
   for (const f of correction.fixes) errorCounts[f.issue] = (errorCounts[f.issue] || 0) + 1;
 

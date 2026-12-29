@@ -2,6 +2,8 @@ import type { Server as HttpServer, IncomingMessage } from 'http';
 import type { Duplex } from 'stream';
 import type express from 'express';
 import {
+  AudioTranscriptionConfigMode,
+  EndSensitivity,
   GoogleGenAI,
   InteractionStatus,
   Modality,
@@ -283,6 +285,12 @@ TURN FLOW — follow this exact loop every round, like a real speaking partner, 
 5. DRILL: one quick drill only: "Now you try — repeat it" (or re-answer in one sentence using the fix). Wait for their try; praise or fix that one thing in a few words. Never drill twice in a row.
 6. NEXT: ask the next ONE question and repeat the loop.
 Keep every spoken turn short (fix + better answer + drill = at most 3-4 short sentences total). The student talks most.
+VERBATIM RULES — never guess the student's answer:
+- Transcribe and quote the student EXACTLY as spoken, wrong grammar, wrong words and unfinished endings included. Never auto-complete, auto-correct, polish or invent any part of what they said, in the transcript or in your reply. The corrected version is a separate, clearly labelled model sentence ("Say it like this: …") — it must never replace or be presented as their words.
+- If the student trails off or stops mid-sentence (for example ending "…so I think"), WAIT in silence for them to finish. If you must speak, say only "Take your time — finish your thought." Never finish their sentence for them, never correct an unfinished sentence, and never move to the next question.
+- If the student says they did not get/understand/hear the question, or asks you to repeat it, repeat your exact last question word for word and nothing else — no correction, no new question, no guessed answer.
+- If you are unsure what the student said, ask them to say it again. Guessing a likely answer is always wrong.
+- In the drill, judge the exact attempt you heard: if they repeat it wrong again, quote their exact wrong words first, then give the model sentence separately. Never pretend a wrong repeat was correct.
 - If the student asks you a question instead of answering, answer it briefly and helpfully (grammar, vocabulary, IELTS strategy, general topics — never refuse a normal question), then return to the loop at the step you left.
 - If interrupted (barge-in), stop immediately and respond to what they said.
 - Remember earlier answers and follow up on them personally.
@@ -345,15 +353,33 @@ export function buildLiveVoiceSessionConfig(params: {
           },
         },
       },
-      inputAudioTranscription: {},
-      outputAudioTranscription: {},
+      // VERBATIM, never SMART: SMART transcription does grammatical
+      // cleanup and inline self-correction, which rewrote the
+      // learner's wrong/unfinished answer into a polished sentence
+      // they never said (2026-12-29). Their exact words stay exact;
+      // correction happens separately in the fix/better-answer step.
+      inputAudioTranscription: {
+        mode: AudioTranscriptionConfigMode.VERBATIM,
+        languageCodes: ['en', 'bn'],
+      },
+      outputAudioTranscription: { mode: AudioTranscriptionConfigMode.VERBATIM },
+      // Wait through thinking pauses instead of jumping in and
+      // completing/correcting a half-finished sentence.
+      realtimeInputConfig: {
+        automaticActivityDetection: {
+          disabled: false,
+          endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
+          silenceDurationMs: 1800,
+          prefixPaddingMs: 300,
+        },
+      },
       // thinkingLevel is a gemini-4-live knob; the 2.5 native-audio
       // fallback models can reject it during setup, so omit it there.
       ...(model.startsWith('gemini-4') ? { thinkingConfig: { thinkingLevel } } : {}),
       systemInstruction: partner
         ? buildPartnerSystemInstruction(partner, params.mode, params.difficulty, params.lang)
         : `You are an encouraging, authentic IELTS Live Speaking Examiner conducting ${partLabel}.
-Speak clearly at natural pace in concise examiner turns (2-3 sentences), ask one focused question at a time, give quick constructive pronunciation or lexical feedback when natural, and respond smoothly if interrupted.${bilingualClause}`,
+Speak clearly at natural pace in concise examiner turns (2-3 sentences), ask one focused question at a time, give quick constructive pronunciation or lexical feedback when natural, and respond smoothly if interrupted. Never guess, complete or correct the candidate's words: quote them exactly, wrong grammar included, wait through mid-sentence pauses, and if they say they did not get the question, repeat your exact last question word for word.${bilingualClause}`,
     },
   };
 }
