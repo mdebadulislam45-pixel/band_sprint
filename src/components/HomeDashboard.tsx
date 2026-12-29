@@ -401,7 +401,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 type="button"
                 onClick={() => {
                   audioManager.playUiClick('soft');
-                  onOpenBandModal();
+                  onNavigate('/profile/details');
                 }}
                 className="w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Exam Date"
