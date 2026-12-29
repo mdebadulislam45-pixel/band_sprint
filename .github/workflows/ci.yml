@@ -25,5 +25,8 @@ jobs:
       - name: TypeScript typecheck (client + server)
         run: npm run lint
 
+      - name: Run regression and integration tests
+        run: npm test
+
       - name: Build production bundle
         run: npm run build

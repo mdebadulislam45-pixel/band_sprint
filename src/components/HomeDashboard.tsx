@@ -303,7 +303,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       <section
         data-testid="daily-command-center-hero"
         data-barnaby-avoid="true"
-        className="relative overflow-hidden rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-4 sm:p-7"
+        className="relative overflow-hidden rounded-[1.6rem] bg-[linear-gradient(125deg,#0B3833_0%,#0F4C45_58%,#126454_100%)] text-white border border-[#1F8A70]/40 p-5 sm:p-8 shadow-[0_24px_65px_-38px_rgba(11,56,51,0.65)]"
       >
         {/* Premium layer: aurora gradient glow drifting on a subtle
             parallax; decorative only, stilled by reduced motion and
@@ -359,7 +359,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onNavigate(diagnostic ? '/progress' : '/learn/diagnostic');
                 }}
-                className="w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-2xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="View Band Progress"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
@@ -401,7 +401,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 type="button"
                 onClick={() => {
                   audioManager.playUiClick('soft');
-                  onOpenBandModal();
+                  onNavigate('/profile/details');
                 }}
                 className="w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Exam Date"
@@ -522,7 +522,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         <FadeInSection immediate delay={0.08} y={10} className="lg:col-span-8 space-y-6">
           <section
             data-testid="home-daily-sprint-launcher"
-            className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#A9C2BB] dark:border-[#1F8A70]/60 shadow-sm p-4 sm:p-5 flex flex-col gap-4"
+            className="rounded-[1.35rem] bg-white dark:bg-[#11201E] border border-[#A9C2BB] dark:border-[#1F8A70]/60 shadow-[0_12px_32px_-26px_rgba(15,76,69,0.45)] p-4 sm:p-5 flex flex-col gap-4"
           >
             <div className="flex items-start gap-4 min-w-0 w-full">
               {/* Homescreen App Icon Shortcut for Daily Sprint */}
