@@ -19,8 +19,8 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
   onSignIn,
   onStartFree,
 }) => (
-  <header className="sticky top-0 z-40 border-b border-[#D3DDDA] bg-[#F7F9F8]/95 backdrop-blur-sm">
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-8">
+  <header className="sticky top-0 z-40 border-b border-[#D8E3DF] bg-[#F7F9F8]/90 backdrop-blur-xl shadow-[0_8px_24px_-22px_rgba(15,76,69,0.5)]">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[68px] sm:h-[76px] flex items-center justify-between gap-8">
       <a
         href="#top"
         className={`inline-flex min-h-[44px] items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg py-1 ${focusRing}`}
@@ -34,7 +34,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
 
       <nav
         aria-label="Primary Navigation"
-        className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#566664]"
+        className="hidden lg:flex items-center gap-8 text-[13px] font-semibold text-[#566664]"
       >
         <a
           href="#practice"
@@ -79,7 +79,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         <button
           type="button"
           onClick={() => onStartFree('/learn/diagnostic')}
-          className={`min-h-[44px] px-5 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
+          className={`min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-bold shadow-[0_8px_18px_-10px_rgba(15,76,69,0.8)] transition-all hover:-translate-y-0.5 flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${focusRing}`}
         >
           <span>Start free diagnostic</span>
           <ArrowRight className="w-4 h-4 shrink-0" />
