@@ -22,6 +22,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { usePWAInstallState } from '../common/pwaInstall';
 import { PWAInstallModal } from '../common/PWAInstallModal';
 import { UiSoundToggle } from '../common/UiSoundToggle';
+import { Magnetic } from '../common/PremiumEffects';
 
 export interface AppHeaderProps {
   currentPage: string;
@@ -384,6 +385,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <span className="hidden sm:inline">Installed ✓</span>
           </span>
         ) : (
+          <Magnetic>
           <button
             type="button"
             onClick={async () => {
@@ -402,6 +404,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <Download className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Install</span>
           </button>
+          </Magnetic>
         )}
 
         <div className="relative shrink-0">

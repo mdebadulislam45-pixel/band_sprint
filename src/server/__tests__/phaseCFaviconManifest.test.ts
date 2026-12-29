@@ -31,7 +31,7 @@ describe('Phase C2 — favicon.ico and manifest.json resolve', () => {
 
   it('index.html references favicons; manifest link is plugin-injected only (no duplicate)', () => {
     const html = read('index.html');
-    assert.match(html, /href="\/favicon\.svg"/);
+    assert.match(html, /href="\/favicon\.svg\?v=3"/);
     assert.match(html, /href="\/favicon\.ico"/);
     // vite-plugin-pwa injects the single manifest link at build time;
     // a hand-written link here shipped two links in dist/index.html.

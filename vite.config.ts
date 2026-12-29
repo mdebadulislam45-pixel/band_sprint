@@ -91,10 +91,10 @@ export default defineConfig({
       manifestFilename: 'manifest.webmanifest',
       includeAssets: [
         'favicon.svg',
-        'apple-touch-icon.png',
-        'pwa-192x192.png',
-        'pwa-512x512.png',
-        'pwa-maskable-512x512.png'
+        'apple-touch-icon-v3.png',
+        'bandsprint-192-v3.png',
+        'bandsprint-512-v3.png',
+        'bandsprint-maskable-512-v3.png'
       ],
       manifest: {
         id: '/',
@@ -117,25 +117,25 @@ export default defineConfig({
         theme_color: '#0F4C45',
         icons: [
           {
-            src: '/favicon.svg',
+            src: '/favicon.svg?v=3',
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any'
           },
           {
-            src: '/pwa-192x192.png',
+            src: '/bandsprint-192-v3.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: '/pwa-512x512.png',
+            src: '/bandsprint-512-v3.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: '/pwa-maskable-512x512.png',
+            src: '/bandsprint-maskable-512-v3.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable'
@@ -147,21 +147,21 @@ export default defineConfig({
             short_name: 'Smart Drill',
             description: 'Quick daily IELTS practice drill',
             url: '/learn/daily-sprint',
-            icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }]
+            icons: [{ src: '/bandsprint-192-v3.png', sizes: '192x192' }]
           },
           {
             name: 'Listening Practice',
             short_name: 'Listening',
             description: 'Practice IELTS Listening sections with generated British-accent audio',
             url: '/practice/listening',
-            icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }]
+            icons: [{ src: '/bandsprint-192-v3.png', sizes: '192x192' }]
           },
           {
             name: 'Mistake Vault',
             short_name: 'Vault Rescue',
             description: 'Review and rescue missed spelling traps and grammar errors',
             url: '/progress/mistakes',
-            icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }]
+            icons: [{ src: '/bandsprint-192-v3.png', sizes: '192x192' }]
           }
         ]
       },
@@ -210,6 +210,20 @@ export default defineConfig({
           /\.[a-z0-9]{2,12}$/i
         ],
         runtimeCaching: [
+          {
+            // Brand icons + manifest: network-first so a new logo /
+            // manifest reaches installed clients immediately instead
+            // of the 30-day stale-while-revalidate image cache below
+            // pinning the old install icon.
+            urlPattern: /\/(?:favicon\.svg|logo(?:-mark)?\.svg|bandsprint-[^/]+\.png|apple-touch-icon[^/]*\.png|pwa-[^/]+\.png|icon-\d+\.png|manifest\.webmanifest)(?:\?.*)?$/i,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'brand-icons-v3',
+              networkTimeoutSeconds: 4,
+              expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 7 },
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
           {
             // Hashed build assets (labs, data chunks, vendor chunks):
             // cache on first use. Filenames are content-hashed, so a cached

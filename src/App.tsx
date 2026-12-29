@@ -21,6 +21,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageLoader, ModalLoadingFallback } from './components/common/LoadingStates';
 import { routeTransitionClass } from './components/common/premiumEffectsLogic';
 import { AnimatedToastCheck } from './components/common/ReelEffects';
+import { AppEffects } from './components/common/AppEffects';
 import { OfflineStatusIndicator } from './components/common/OfflineStatusIndicator';
 import { DeferredToastQueue, toastGateDecision, shouldDismissToastOnRouteChange } from './utils/examToastGate';
 // Lightweight Listening practice list: static (catalog-only, no heavy
@@ -1434,6 +1435,7 @@ function AppContent() {
                 key={`${currentPath}:${user?.id || 'guest'}`}
                 className={routeTransitionClass(hideExamChrome)}
               >
+                <AppEffects disabled={hideExamChrome} routeKey={currentPath} />
                 {renderActiveRoute()}
               </div>
             </Suspense>

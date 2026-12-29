@@ -91,6 +91,14 @@ export function cacheControlForStaticPath(filePath: string): string {
   }
   const isVersionedName =
     /-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/i.test(base) || /-v\d+\.[a-z0-9]+$/i.test(base);
+  // Brand icons: versioned names (bandsprint-192-v3.png) are immutable;
+  // unversioned logo/favicon/manifest URLs must revalidate, or an
+  // installed PWA / browser keeps the old logo from cache forever.
+  if (/^(?:favicon|logo|logo-mark|apple-touch-icon|pwa-|icon-|bandsprint-)/i.test(base)) {
+    return isVersionedName
+      ? 'public, max-age=31536000, immutable'
+      : 'no-cache, must-revalidate';
+  }
   if (normalized.includes('/assets/') && isVersionedName) {
     return 'public, max-age=31536000, immutable';
   }

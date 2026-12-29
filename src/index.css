@@ -2350,3 +2350,305 @@ input[type="radio"]:focus-visible,
 .bandsprint-reduce-motion .bs-submit-check { stroke-dashoffset:0; }
 .bs-exam-quiet .bs-sparkle-burst { display:none !important; }
 .bs-exam-quiet .bs-glass-card { backdrop-filter:none; -webkit-backdrop-filter:none; }
+
+/* =====================================================================
+   App-wide effects layer (2026-12-30): the reel/premium effects on
+   EVERY page, in the flat editorial human look — solid emerald/amber,
+   hairlines, no purple glow, no glass blur, no gradient text.
+   Transform/opacity/background only. Everything here is stilled by
+   prefers-reduced-motion, the in-app .bandsprint-reduce-motion
+   toggle, and the .bs-exam-quiet strict-exam scope.
+   ===================================================================== */
+
+/* Dotted blueprint wash behind every routed page (reels' grid stage,
+   kept faint + flat). Behind content, never interactive. */
+.page-shell { position: relative; isolation: isolate; }
+.page-shell::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle, rgba(15,76,69,.13) 1px, transparent 1.1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(to bottom, black 0, transparent 340px);
+  mask-image: linear-gradient(to bottom, black 0, transparent 340px);
+}
+.dark .page-shell::before {
+  background-image: radial-gradient(circle, rgba(110,231,183,.12) 1px, transparent 1.1px);
+}
+.bs-exam-quiet::before { display: none !important; }
+
+/* Scroll reveal + stagger (AppEffects adds .bs-reveal/.bs-inview).
+   Starts near-visible, never invisible if the observer lags. */
+.bs-reveal { opacity: .35; transform: translateY(14px); }
+.bs-reveal.bs-inview {
+  opacity: 1; transform: none;
+  transition: opacity .5s cubic-bezier(.22,1,.36,1) var(--bs-reveal-delay,0ms),
+              transform .5s cubic-bezier(.22,1,.36,1) var(--bs-reveal-delay,0ms);
+}
+/* Heading marker sweep once its section reveals (annotation effect). */
+.bs-reveal :is(h1,h2) {
+  background-image: linear-gradient(to top, rgba(244,166,42,.38), rgba(244,166,42,.38));
+  background-repeat: no-repeat; background-position: 0 96%; background-size: 0% 3px;
+  transition: background-size .7s cubic-bezier(.22,1,.36,1) calc(var(--bs-reveal-delay,0ms) + 150ms);
+}
+.bs-reveal.bs-inview :is(h1,h2) { background-size: 100% 3px; }
+
+/* Liquid fill restored, flat: amber sweep inside primary/liquid
+   buttons on hover/focus, press settle. No glow shadow. */
+.btn-primary, .bs-liquid-btn {
+  background-image: linear-gradient(to right, #F4A62A, #F4A62A);
+  background-repeat: no-repeat; background-position: left center; background-size: 0% 100%;
+  transition: background-size .38s cubic-bezier(.22,1,.36,1), background-color .15s ease,
+              transform .15s ease, border-color .15s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover, .bs-liquid-btn:hover,
+  .btn-primary:focus-visible, .bs-liquid-btn:focus-visible { background-size: 100% 100%; color: #0B2522; }
+}
+.btn-primary:active, .bs-liquid-btn:active { transform: scale(.97); }
+.bs-liquid-btn::before { content: none; display: none; }
+
+/* Spotlight restored, flat: warm amber wash follows the cursor
+   (--bs-spot-* set by GlowSpotlight), hairline edge brightens. */
+.bs-premium-glow { position: relative; }
+.bs-premium-glow::before {
+  content: ""; display: block; position: absolute; inset: 0; border-radius: inherit;
+  pointer-events: none; opacity: var(--bs-spot-opacity, 0); transition: opacity .3s ease;
+  background: radial-gradient(320px circle at var(--bs-spot-x,50%) var(--bs-spot-y,50%),
+              rgba(244,166,42,.16), transparent 65%);
+}
+.bs-premium-glow::after { content: none; display: none; }
+
+/* Aurora restored, restrained: two flat colour washes drifting very
+   slowly inside hero surfaces that mount AuroraBackdrop. */
+.bs-aurora { display: block !important; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.bs-aurora-orb { display: block; position: absolute; border-radius: 999px; filter: blur(46px); opacity: .35; }
+.bs-aurora-orb--teal { width: 280px; height: 280px; right: -60px; top: -90px; background: #1F8A70; animation: bs-aurora-drift-a 14s ease-in-out infinite alternate; }
+.bs-aurora-orb--amber { width: 200px; height: 200px; left: 34%; bottom: -110px; background: #F4A62A; opacity: .22; animation: bs-aurora-drift-b 18s ease-in-out infinite alternate; }
+@keyframes bs-aurora-drift-a { from { transform: translate(0,0); } to { transform: translate(-34px,22px); } }
+@keyframes bs-aurora-drift-b { from { transform: translate(0,0); } to { transform: translate(28px,-18px); } }
+
+/* Cards/panels everywhere: gentle lift + amber hairline on hover. */
+@media (hover: hover) and (pointer: fine) {
+  main .bs-card, main .bs-panel, main section > .rounded-2xl, main section > .rounded-3xl {
+    transition: transform .28s cubic-bezier(.22,1,.36,1), border-color .28s ease, box-shadow .28s ease;
+  }
+  main .bs-card:hover, main .bs-panel:hover {
+    transform: translateY(-2px); border-color: rgba(244,166,42,.65);
+    box-shadow: 0 10px 24px -18px rgba(11,37,34,.45);
+  }
+}
+
+/* Controls everywhere: press settle, focus ring, input focus wash. */
+main button, header button, nav button { transition: transform .15s ease, background-color .15s ease, color .15s ease, border-color .15s ease; }
+main button:active, header button:active, nav button:active { transform: scale(.97); }
+main :is(input, select, textarea) { transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease; }
+main :is(input, select, textarea):focus {
+  border-color: #0F4C45; box-shadow: 0 0 0 3px rgba(244,166,42,.35); outline: none;
+}
+main a { transition: color .18s ease, text-underline-offset .18s ease; text-underline-offset: 2px; }
+main a:hover { text-underline-offset: 4px; }
+
+/* Progress fills animate to their value on every page. */
+[role="progressbar"] > * { transition: width .65s cubic-bezier(.22,1,.36,1); }
+.bs-segment-fill { transition: width .65s cubic-bezier(.22,1,.36,1); }
+
+/* Tables + lists: row wash; images fade in; dialogs grow from top. */
+main tbody tr { transition: background-color .18s ease; }
+main tbody tr:hover { background-color: rgba(244,166,42,.09); }
+main img { animation: bs-fade-in .45s ease both; }
+[role="dialog"]:not([data-exam-dialog]) { transform-origin: 50% 0; animation: bs-origin-menu-in .3s cubic-bezier(.22,1,.36,1) both; }
+
+/* Sparkle + glass float restored (flat, small). */
+.bs-sparkle-burst { display: block !important; }
+.bs-glass-card--floating { animation: bs-glass-float 5s ease-in-out infinite alternate; }
+.bs-shared-element { box-shadow: 0 2px 10px -4px rgba(244,166,42,.7); }
+.bs-kinetic-word.is-active { transform: scale(1.06); }
+
+/* Hard stops: reduced motion (OS + in-app) and strict exam room. */
+@media (prefers-reduced-motion: reduce) {
+  .bs-reveal, .bs-reveal.bs-inview { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .bs-reveal :is(h1,h2) { background-size: 100% 3px; transition: none !important; }
+  .bs-aurora-orb, .bs-glass-card--floating, main img, [role="dialog"]:not([data-exam-dialog]) { animation: none !important; }
+  .btn-primary, .bs-liquid-btn, main .bs-card, main .bs-panel,
+  main button, header button, nav button, [role="progressbar"] > * { transition: none !important; }
+  main button:active, .btn-primary:active, .bs-liquid-btn:active { transform: none !important; }
+}
+.bandsprint-reduce-motion .bs-reveal,
+.bandsprint-reduce-motion .bs-reveal.bs-inview { opacity: 1 !important; transform: none !important; transition: none !important; }
+.bandsprint-reduce-motion .bs-aurora-orb,
+.bandsprint-reduce-motion .bs-glass-card--floating,
+.bandsprint-reduce-motion main img,
+.bandsprint-reduce-motion [role="dialog"]:not([data-exam-dialog]) { animation: none !important; }
+.bandsprint-reduce-motion .btn-primary,
+.bandsprint-reduce-motion .bs-liquid-btn { transition: none !important; }
+.bs-exam-quiet .bs-reveal { opacity: 1 !important; transform: none !important; }
+.bs-exam-quiet .bs-aurora, .bs-exam-quiet .bs-sparkle-burst { display: none !important; }
+.bs-exam-quiet .btn-primary, .bs-exam-quiet .bs-liquid-btn { background-size: 0% 100% !important; }
+
+/* =====================================================================
+   Gen-Z premium motion layer (2026-12-30, quality pass).
+   Researched direction: spring physics + bold type + sticker-flat
+   amber/emerald + felt micro-interactions (ripple, haptic, tilt,
+   magnetic CTA) — humanist-editorial, NOT purple-gradient AI slop,
+   NO cursor follower (rejected). Transform/opacity only, capped
+   displacement, every page via AppEffects + these global rules.
+   Hard stops unchanged: prefers-reduced-motion, in-app toggle,
+   .bs-exam-quiet strict CD exam room.
+   ===================================================================== */
+:root {
+  --bs-spring: cubic-bezier(.22, 1.36, .36, 1);      /* gentle overshoot */
+  --bs-spring-soft: cubic-bezier(.16, 1, .3, 1);     /* long settle */
+  --bs-amber: #F4A62A;
+  --bs-emerald: #0F4C45;
+}
+
+/* Route entrance: slide + settle-scale + de-blur, opacity floor .35. */
+@keyframes bs-genz-route {
+  from { opacity: .35; transform: translateY(18px) scale(.992); filter: blur(6px); }
+  to   { opacity: 1; transform: none; filter: blur(0); }
+}
+.bs-route-enter--premium { animation: bs-genz-route .44s var(--bs-spring-soft) both; }
+
+/* Reveal variants — pages never move in lockstep. */
+.bs-reveal { filter: blur(3px); }
+.bs-reveal[data-bs-variant="left"]  { transform: translateX(-22px); }
+.bs-reveal[data-bs-variant="right"] { transform: translateX(22px); }
+.bs-reveal[data-bs-variant="pop"]   { transform: translateY(10px) scale(.965); }
+.bs-reveal.bs-inview {
+  filter: blur(0);
+  transition: opacity .55s var(--bs-spring-soft) var(--bs-reveal-delay,0ms),
+              transform .55s var(--bs-spring) var(--bs-reveal-delay,0ms),
+              filter .45s ease var(--bs-reveal-delay,0ms);
+}
+/* List cascade inside a revealed section. */
+.bs-reveal :is(ul, ol) > li { opacity: .4; transform: translateY(8px); }
+.bs-reveal.bs-inview :is(ul, ol) > li {
+  opacity: 1; transform: none;
+  transition: opacity .45s var(--bs-spring-soft), transform .45s var(--bs-spring);
+}
+.bs-reveal.bs-inview :is(ul, ol) > li:nth-child(1) { transition-delay: calc(var(--bs-reveal-delay,0ms) + 40ms); }
+.bs-reveal.bs-inview :is(ul, ol) > li:nth-child(2) { transition-delay: calc(var(--bs-reveal-delay,0ms) + 90ms); }
+.bs-reveal.bs-inview :is(ul, ol) > li:nth-child(3) { transition-delay: calc(var(--bs-reveal-delay,0ms) + 140ms); }
+.bs-reveal.bs-inview :is(ul, ol) > li:nth-child(4) { transition-delay: calc(var(--bs-reveal-delay,0ms) + 190ms); }
+.bs-reveal.bs-inview :is(ul, ol) > li:nth-child(n+5) { transition-delay: calc(var(--bs-reveal-delay,0ms) + 230ms); }
+
+/* Scroll-progress thread + dot-grid parallax. */
+.bs-scroll-progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 90;
+  background: var(--bs-amber); transform: scaleX(0); transform-origin: 0 50%;
+  opacity: 0; transition: opacity .3s ease; pointer-events: none;
+}
+.page-shell::before { transform: translateY(var(--bs-parallax-y, 0px)); }
+
+/* Card tilt + cursor spotlight (vars set by AppEffects, fine pointer). */
+main .bs-card, main .bs-panel { position: relative; }
+main .bs-card::after, main .bs-panel::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  opacity: 0; transition: opacity .35s ease;
+  background: radial-gradient(340px circle at var(--bs-spot-x,50%) var(--bs-spot-y,50%),
+              rgba(244,166,42,.14), transparent 65%);
+}
+@media (hover: hover) and (pointer: fine) {
+  main .bs-card.bs-tilt-active, main .bs-panel.bs-tilt-active {
+    transform: perspective(900px) rotateX(var(--bs-tilt-x,0deg)) rotateY(var(--bs-tilt-y,0deg)) translateY(-2px);
+    transition: transform .18s ease-out, border-color .28s ease, box-shadow .28s ease;
+    will-change: transform;
+  }
+  main .bs-card.bs-tilt-active::after, main .bs-panel.bs-tilt-active::after { opacity: 1; }
+}
+
+/* Sticker-flat primary CTA: hard offset shadow, spring press,
+   magnetic pull via `translate` (AppEffects) composes with transform. */
+.btn-primary {
+  box-shadow: 3px 3px 0 rgba(11,37,34,.9);
+  transition: background-size .38s var(--bs-spring-soft), background-color .15s ease,
+              transform .18s var(--bs-spring), box-shadow .18s ease, translate .25s var(--bs-spring-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover { transform: translate(-1px,-1px); box-shadow: 4px 4px 0 rgba(11,37,34,.9); }
+}
+.btn-primary:active { transform: translate(2px,2px) scale(.985); box-shadow: 1px 1px 0 rgba(11,37,34,.9); }
+.dark .btn-primary { box-shadow: 3px 3px 0 rgba(244,166,42,.55); }
+
+/* Tap ripple (span injected by AppEffects). */
+.bs-ripple-host { overflow: hidden; }
+.bs-ripple {
+  position: absolute; border-radius: 999px; pointer-events: none;
+  background: rgba(244,166,42,.45); transform: scale(0);
+  animation: bs-ripple .65s var(--bs-spring-soft) forwards;
+}
+@keyframes bs-ripple { to { transform: scale(1); opacity: 0; } }
+
+/* Nav: active item pops with spring; icon nudges on hover. */
+nav [aria-current="page"], aside [aria-current="page"] { animation: bs-nav-pop .38s var(--bs-spring) both; }
+@keyframes bs-nav-pop { from { transform: scale(.94); } to { transform: scale(1); } }
+@media (hover: hover) and (pointer: fine) {
+  nav button:hover svg, aside button:hover svg { transform: translateY(-1px) scale(1.08); }
+  nav button svg, aside button svg { transition: transform .25s var(--bs-spring); }
+}
+
+/* Bold Gen-Z type feel + sticker eyebrow. */
+main h1 { letter-spacing: -0.025em; }
+main h2 { letter-spacing: -0.018em; }
+.bs-eyebrow {
+  display: inline-block; transform: rotate(-1.2deg);
+  background: rgba(244,166,42,.22); padding: .18rem .5rem; border-radius: 4px;
+}
+
+/* Chips, checkboxes, radios, switches: spring state change. */
+main :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--bs-emerald); transition: transform .2s var(--bs-spring);
+}
+main :is(input[type="checkbox"], input[type="radio"]):active { transform: scale(1.25); }
+[role="switch"] { transition: background-color .25s ease, transform .2s var(--bs-spring); }
+[role="switch"]:active { transform: scale(.94); }
+
+/* Progress shine sweep while a bar animates to value. */
+[role="progressbar"] > * { position: relative; overflow: hidden; }
+[role="progressbar"] > *::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%);
+  background-size: 220% 100%; animation: bs-progress-shine 1.6s ease-in-out infinite;
+}
+@keyframes bs-progress-shine { from { background-position: 180% 0; } to { background-position: -60% 0; } }
+
+/* Theme flip eases instead of snapping (scoped, cheap properties). */
+body, header, aside, nav {
+  transition: background-color .35s ease, border-color .35s ease, color .25s ease;
+}
+
+/* Selection + scrollbar in brand colours. */
+::selection { background: rgba(244,166,42,.55); color: #0B2522; }
+* { scrollbar-width: thin; scrollbar-color: rgba(15,76,69,.55) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: rgba(15,76,69,.5); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(244,166,42,.8); }
+
+/* Focus ring: amber, spring-in. */
+main :focus-visible, header :focus-visible, nav :focus-visible {
+  outline: 2px solid var(--bs-amber); outline-offset: 2px;
+}
+
+/* Hard stops — Gen-Z layer included. */
+@media (prefers-reduced-motion: reduce) {
+  .bs-route-enter--premium, .bs-ripple, nav [aria-current="page"],
+  [role="progressbar"] > *::after { animation: none !important; }
+  .bs-reveal, .bs-reveal :is(ul,ol) > li { filter: none !important; opacity: 1 !important; transform: none !important; transition: none !important; }
+  .bs-scroll-progress { display: none !important; }
+  .page-shell::before { transform: none !important; }
+  .btn-primary, main .bs-card, main .bs-panel { transition: none !important; }
+  .bs-eyebrow { transform: none; }
+}
+.bandsprint-reduce-motion .bs-route-enter--premium,
+.bandsprint-reduce-motion .bs-ripple,
+.bandsprint-reduce-motion [role="progressbar"] > *::after { animation: none !important; }
+.bandsprint-reduce-motion .bs-reveal,
+.bandsprint-reduce-motion .bs-reveal :is(ul,ol) > li { filter: none !important; opacity: 1 !important; transform: none !important; transition: none !important; }
+.bandsprint-reduce-motion .bs-scroll-progress { display: none !important; }
+.bandsprint-reduce-motion .page-shell::before { transform: none !important; }
+.bandsprint-reduce-motion .bs-eyebrow { transform: none; }
+.bs-exam-quiet .bs-scroll-progress, .bs-exam-quiet .bs-ripple { display: none !important; }
+.bs-exam-quiet .bs-reveal, .bs-exam-quiet .bs-reveal :is(ul,ol) > li {
+  filter: none !important; opacity: 1 !important; transform: none !important;
+}
+.bs-exam-quiet .btn-primary { box-shadow: none !important; translate: none !important; }
+.bs-exam-quiet .bs-eyebrow { transform: none; }

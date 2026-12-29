@@ -17,6 +17,7 @@ import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
 import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
 import { SegmentedProgress } from './common/ReelEffects2';
+import { AuroraBackdrop, Magnetic } from './common/PremiumEffects';
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
 import { normalizeCompletedDiagnosticScores } from '../utils/scorePredictor';
@@ -305,9 +306,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       <section
         data-testid="daily-command-center-hero"
         data-barnaby-avoid="true"
-        className="rounded-lg bg-[#0F4C45] text-ivory border border-[#0B3A35] p-4 sm:p-8 text-left"
+        className="relative overflow-hidden rounded-lg bg-[#0F4C45] text-ivory border border-[#0B3A35] p-4 sm:p-8 text-left"
       >
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+        <AuroraBackdrop />
+        <div className="relative flex flex-col lg:flex-row lg:items-start justify-between gap-6">
           {/* Left: Greeting + Next Best Action */}
           <div className="space-y-3 max-w-2xl min-w-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-white/15 pb-3">
@@ -326,6 +328,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             </p>
 
             <div className="pt-1 flex flex-wrap items-center gap-3">
+              <Magnetic>
               <button
                 type="button"
                 onClick={() => {
@@ -345,6 +348,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 )}
                 <span className="min-w-0 break-words">{primaryHeroAction.label}</span>
               </button>
+              </Magnetic>
             </div>
             {/* Segmented progress: today's plan, flat segments. */}
             <SegmentedProgress

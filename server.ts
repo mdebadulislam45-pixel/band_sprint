@@ -8817,13 +8817,16 @@ async function startServer() {
   // manifest as /manifest.webmanifest (single source, no duplicate file).
   app.get('/favicon.ico', (_req, res) => {
     const candidates = [
+      path.resolve(process.cwd(), 'dist', 'bandsprint-192-v3.png'),
       path.resolve(process.cwd(), 'dist', 'icon-192.png'),
       path.resolve(process.cwd(), 'public', 'icon-192.png')
     ];
     const targetPath = candidates.find((c) => fs.existsSync(c));
     if (targetPath) {
       res.setHeader('Content-Type', 'image/png');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+      // No-cache: the .ico URL never changes, so it must revalidate
+      // or browsers pin the old logo indefinitely.
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       return res.sendFile(targetPath);
     }
     return res.status(404).send('favicon.ico not found');
@@ -8837,7 +8840,7 @@ async function startServer() {
     const targetPath = candidates.find((c) => fs.existsSync(c));
     if (targetPath) {
       res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       return res.sendFile(targetPath);
     }
     return res.status(404).send('manifest.json not found');

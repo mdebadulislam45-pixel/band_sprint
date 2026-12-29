@@ -210,7 +210,17 @@ export function iconPng(size, mode = 'tile') {
   return encodePng(renderIcon(size, mode), size);
 }
 
+// Versioned filenames (…-v3.png): Chrome/Android only refresh an
+// installed PWA's home-screen icon when the manifest icon URL
+// changes, so a new logo MUST ship under new URLs or installed
+// apps keep the old mark forever. Bump the version on logo change.
+export const ICON_VERSION = 3;
 export const ICON_FILES = [
+  ['bandsprint-192-v3.png', 192, 'tile'],
+  ['bandsprint-512-v3.png', 512, 'tile'],
+  ['bandsprint-maskable-512-v3.png', 512, 'maskable'],
+  ['apple-touch-icon-v3.png', 180, 'apple'],
+  // Legacy names kept for notifications / favicon.ico route.
   ['pwa-192x192.png', 192, 'tile'],
   ['pwa-512x512.png', 512, 'tile'],
   ['pwa-maskable-512x512.png', 512, 'maskable'],

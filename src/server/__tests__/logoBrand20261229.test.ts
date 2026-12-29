@@ -36,10 +36,10 @@ describe('BandSprint logo (2026-12-29)', () => {
 
   it('manifest offers the SVG icon plus PNG fallbacks', () => {
     const vite = read('vite.config.ts');
-    assert.match(vite, /src: '\/favicon\.svg'[\s\S]*?type: 'image\/svg\+xml'/);
-    assert.match(vite, /pwa-maskable-512x512\.png/);
+    assert.match(vite, /src: '\/favicon\.svg\?v=3'[\s\S]*?type: 'image\/svg\+xml'/);
+    assert.match(vite, /bandsprint-maskable-512-v3\.png/);
     const manifest = JSON.parse(read('public/manifest.webmanifest'));
-    assert.equal(manifest.icons[0].src, '/favicon.svg');
+    assert.equal(manifest.icons[0].src, '/favicon.svg?v=3');
     assert.equal(manifest.icons[0].type, 'image/svg+xml');
     assert.ok(manifest.icons.some((i: { purpose?: string }) => i.purpose === 'maskable'));
   });

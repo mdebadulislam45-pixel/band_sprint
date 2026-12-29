@@ -501,7 +501,7 @@ export async function deliverDailyReminderNotification(options?: {
   if (typeof window !== 'undefined' && permission === 'granted') {
     const notifOptions: NotificationOptions = {
       body: payload.body,
-      icon: '/icon-192.png',
+      icon: '/bandsprint-192-v3.png',
       badge: '/daily-sprint-icon.svg',
       tag: payload.tag,
       data: { url: payload.url }
@@ -587,7 +587,7 @@ export function triggerStreakReminderNotification(dueQueueCount: number): boolea
         : 'Keep your IELTS Band 8+ streak alive — knock out one quick 15m Daily Sprint block today.';
     new window.Notification('BandSprint Daily IELTS Reminder', {
       body,
-      icon: '/icon-192.png',
+      icon: '/bandsprint-192-v3.png',
       tag: 'bandsprint-daily-reminder'
     });
     return true;
