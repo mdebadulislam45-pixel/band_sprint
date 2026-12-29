@@ -227,13 +227,13 @@ test('long Barnaby reply chunks with full-text boundary offsets', async () => {
   assert.ok(real.every((u) => u.pitch === 0.92 && u.lang === 'en-GB'));
 });
 
-test('distinct pitch/rate/locale for all 21 personas and 9 partners', () => {
-  assert.equal(PROFESSIONAL_STUDIO_VOICES.length, 21);
+test('distinct pitch/rate/locale for all 12 personas and 9 partners', () => {
+  assert.equal(PROFESSIONAL_STUDIO_VOICES.length, 12);
   const personaKeys = PROFESSIONAL_STUDIO_VOICES.map((v: any) => {
     const p = deviceFallbackProsody({ speakerId: v.speakerId, gender: v.gender, accent: v.accent });
     return `${p.pitch}/${p.rate}/${p.locale}`;
   });
-  assert.equal(new Set(personaKeys).size, 21, personaKeys.join(' '));
+  assert.equal(new Set(personaKeys).size, 12, personaKeys.join(' '));
   assert.equal(SPEAKING_PARTNERS.length, 9);
   const partnerKeys = SPEAKING_PARTNERS.map((p: any) => {
     const prosody = deviceFallbackProsody({ speakerId: p.speakerId, gender: p.gender, accent: p.accent });

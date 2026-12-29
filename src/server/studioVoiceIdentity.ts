@@ -28,7 +28,7 @@ export {
  * so any same-voice fallback audio cached under the old namespace can
  * never be replayed as a distinct studio persona.
  */
-export const STUDIO_CACHE_NAMESPACE = 'v31_voice_lab_distinct';
+export const STUDIO_CACHE_NAMESPACE = 'v32_new_voice_roster';
 export const BARNABY_CACHE_NAMESPACE = 'v11_barnaby_edge_distinct';
 
 export interface StudioCacheKeyInput {

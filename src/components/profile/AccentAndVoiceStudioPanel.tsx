@@ -101,19 +101,13 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
     };
   }, []);
 
-  const [voiceFilter, setVoiceFilter] = useState<'accent' | 'elder'>('accent');
-  const elderVoices = PROFESSIONAL_STUDIO_VOICES.filter((v) => v.voiceCategory === 'elder');
-  const voicesForAccent =
-    voiceFilter === 'elder'
-      ? elderVoices
-      : PROFESSIONAL_STUDIO_VOICES.filter((v) => v.accent === selectedAccent);
+  const voicesForAccent = PROFESSIONAL_STUDIO_VOICES.filter((v) => v.accent === selectedAccent);
 
   // Preview-only browsing: accent/gender/card taps never save. Only the
   // explicit Save / Set Active buttons persist (reaudit: audition saved).
   const [previewSpeakerId, setPreviewSpeakerId] = useState<string | null>(null);
   const handleSelectAccent = (accent: OfficialIELTSAccent) => {
     voice.stop();
-    setVoiceFilter('accent');
     setSelectedAccent(accent);
     soundManager.playBeep(580, 0.035);
     onShowToast(`Previewing ${ACCENT_METADATA[accent].label} voices — tap Save accent & voice or Set Active to keep a choice.`);
@@ -130,7 +124,6 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
   const handleSelectVoiceGender = (nextGender: 'male' | 'female') => {
     voice.stop();
     setVoiceGender(nextGender);
-    if (nextGender === 'female' && voiceFilter === 'elder') setVoiceFilter('accent');
     soundManager.playBeep(nextGender === 'male' ? 520 : 620, 0.035);
     onShowToast(`Previewing ${nextGender === 'female' ? 'Female' : 'Male'} voices — tap Save to keep this choice.`);
   };
@@ -394,34 +387,15 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
-            1. Select IELTS Accent Target ({IELTS_ACCENTS.length} accent targets) or Elder Voices (included in the {STUDIO_VOICE_COUNTS.personas} personas)
+            1. Select IELTS Accent Target ({IELTS_ACCENTS.length} accents · {STUDIO_VOICE_COUNTS.personas} new voices)
           </div>
 
-          <button
-            type="button"
-            data-testid="profile-deep-elder-filter-btn"
-            aria-pressed={voiceFilter === 'elder'}
-            onClick={() => {
-              soundManager.playBeep(540, 0.035);
-              voice.stop();
-              setVoiceFilter((prev) => (prev === 'elder' ? 'accent' : 'elder'));
-            }}
-            className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              voiceFilter === 'elder'
-                ? 'bg-[#F4A62A] text-[#0E1F1E]'
-                : 'bg-[#FEF6E8] dark:bg-[#F4A62A]/15 border border-[#F4A62A]/50 text-[#8F5B0E] dark:text-[#F4A62A] hover:brightness-95'
-            }`}
-          >
-            {voiceFilter === 'elder'
-              ? `Showing Elder Voices (${elderVoices.length} of ${PROFESSIONAL_STUDIO_VOICES.length})`
-              : `Elder Voices (${elderVoices.length} of ${PROFESSIONAL_STUDIO_VOICES.length} total)`}
-          </button>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 min-w-0 [&>*]:min-w-0">
           {IELTS_ACCENTS.map((accent) => {
             const meta = ACCENT_METADATA[accent];
-            const isActive = voiceFilter === 'accent' && selectedAccent === accent;
+            const isActive = selectedAccent === accent;
             const voiceCount = PROFESSIONAL_STUDIO_VOICES.filter((v) => v.accent === accent).length;
             return (
               <button
@@ -454,12 +428,10 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#566664] dark:text-slate-400">
-            {voiceFilter === 'elder'
-              ? '2. Elder Personas (own studio voice each; elder prosody on Edge, any sharing disclosed per card)'
-              : `2. Studio Examiner & Lecturer Voices (${ACCENT_METADATA[selectedAccent].label})`}
+            {`2. New Studio Voices (${ACCENT_METADATA[selectedAccent].label})`}
           </div>
           <span className="text-[11px] text-[#566664] dark:text-slate-400">
-            Gemini AI Studio voices first — {STUDIO_VOICE_COUNTS.personas} personas (incl. {elderVoices.length} elder) with {STUDIO_VOICE_COUNTS.distinctGeminiVoices} distinct Gemini voices and {STUDIO_VOICE_COUNTS.distinctEdgeBaseVoices} distinct Edge base voices ({STUDIO_VOICE_COUNTS.distinctEdgeConfigs} distinct Edge voice+prosody configs); shared base voices disclosed per card, never counted as distinct
+            New roster — {STUDIO_VOICE_COUNTS.personas} voices with {STUDIO_VOICE_COUNTS.distinctGeminiVoices} distinct Gemini voices and {STUDIO_VOICE_COUNTS.distinctEdgeBaseVoices} distinct Edge base voices ({STUDIO_VOICE_COUNTS.distinctEdgeConfigs} distinct Edge voice+prosody configs); shared base voices disclosed per card, never counted as distinct
           </span>
         </div>
 

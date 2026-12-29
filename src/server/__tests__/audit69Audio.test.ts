@@ -212,7 +212,7 @@ describe('audit 6.9 — listening cold-cache prewarm', () => {
 
 describe('audit 6.9 — Edge distinct identity (v31) verified', () => {
   it('cache key separates personas differing only in Edge voice/pitch; Barnaby namespace separate', () => {
-    assert.equal(STUDIO_CACHE_NAMESPACE, 'v31_voice_lab_distinct');
+    assert.equal(STUDIO_CACHE_NAMESPACE, 'v32_new_voice_roster');
     const base = {
       isBarnaby: false, masteringVersion: 'v26', providerTag: 'edge-neural',
       deliveryProfile: 'partner_conversation', contentVersion: 'v15',

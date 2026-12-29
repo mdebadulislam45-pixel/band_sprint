@@ -416,7 +416,7 @@ export function getVoicePreference(): VoicePreference {
     version: 1,
     gender: 'male',
     accent: 'British',
-    studioSpeakerId: 'speaker_04',
+    studioSpeakerId: 'voice_v2_gb_m',
     regionalAccent: 'london_rp',
     speakingRate: 1.0,
     updatedAt: 0
@@ -1015,7 +1015,7 @@ export function devicePersonaProsody(
   // Formula spread: pitch steps 0.03 apart (audible), rate cycles on a
   // coprime period so pitch+rate pairs stay unique past 12 personas.
   const basePitch = gender === 'male' ? 0.66 : 0.98;
-  const pitchStep = gender === 'male' ? 0.035 : 0.05;
+  const pitchStep = gender === 'male' ? 0.07 : 0.09; // 6/gender roster: spread >=0.35 audible
   const pitch = Math.round((basePitch + (index % 14) * pitchStep) * 100) / 100;
   const rates = [0.92, 1.0, 0.96, 1.05, 0.94, 1.02, 0.98, 1.07, 0.9, 1.04, 0.95, 1.01, 0.93];
   return { pitch, rate: rates[index % rates.length], variantIndex: index };
@@ -1181,44 +1181,44 @@ export const ACCENT_METADATA: Record<OfficialIELTSAccent, { flag: string; label:
   British: {
     flag: '🇬🇧',
     label: 'British (RP)',
-    maleSpeaker: 'Arthur (RP Examiner)',
-    femaleSpeaker: 'Clara (Senior Examiner)',
-    description: 'Standard Southern British (en-GB) Edge voices; Gemini accent-directed. Elder Reginald has his own Edge voice (Oliver) with elder prosody'
+    maleSpeaker: 'Adrian (London RP)',
+    femaleSpeaker: 'Harriet (Southern British)',
+    description: 'New 2026 roster: Oliver/Hollie Edge voices, distinct Gemini voices'
   },
   Australian: {
     flag: '🇦🇺',
     label: 'Australian',
-    maleSpeaker: 'William (Marine Tutor)',
-    femaleSpeaker: 'Natasha (Community Guide)',
-    description: 'Australian (en-AU) Edge voices; Freya shares Natasha\'s base voice (the en-AU catalogue has one female voice) with distinct prosody - disclosed on her card'
+    maleSpeaker: 'Jack (Sydney)',
+    femaleSpeaker: 'Ruby (Melbourne)',
+    description: 'New 2026 roster: en-AU Edge voices with wide distinct prosody'
   },
   American: {
     flag: '🇺🇸',
     label: 'North American',
-    maleSpeaker: 'Christopher (Visiting Fellow)',
-    femaleSpeaker: 'Aria (Academic Moderator)',
-    description: 'General American (en-US) Edge voices, distinct per persona; Gemini accent-directed'
+    maleSpeaker: 'Nathan (General American)',
+    femaleSpeaker: 'Maya (Studio American)',
+    description: 'New 2026 roster: Brian/Emma Edge voices, distinct Gemini voices'
   },
   Canadian: {
     flag: '🇨🇦',
     label: 'Canadian',
-    maleSpeaker: 'Liam (Fieldwork Director)',
-    femaleSpeaker: 'Clara (University Registrar)',
-    description: 'Canadian (en-CA) Edge voices (Liam/Clara)'
+    maleSpeaker: 'Ethan (Toronto)',
+    femaleSpeaker: 'Sophie (Registrar)',
+    description: 'New 2026 roster: en-CA Edge voices, distinct Gemini voices'
   },
   'New Zealand': {
     flag: '🇳🇿',
     label: 'New Zealand',
-    maleSpeaker: 'Mitchell (Ecology Warden)',
-    femaleSpeaker: 'Molly (Student Officer)',
-    description: 'New Zealand (en-NZ) Edge voices (Mitchell/Molly)'
+    maleSpeaker: 'Liam (Kiwi Guide)',
+    femaleSpeaker: 'Aroha (Student Officer)',
+    description: 'New 2026 roster: en-NZ Edge voices, distinct Gemini voices'
   },
   Irish: {
     flag: '🇮🇪',
     label: 'Irish',
-    maleSpeaker: 'Connor (Heritage Curator)',
-    femaleSpeaker: 'Emily (Linguistics Scholar)',
-    description: 'Irish (en-IE) Edge voices (Connor/Emily); Seamus shares Connor\'s base voice with elder prosody, and the Scottish approximation personas reuse these same voices - disclosed per card'
+    maleSpeaker: 'Declan (Dublin)',
+    femaleSpeaker: 'Niamh (Linguistics)',
+    description: 'New 2026 roster: en-IE Edge voices, distinct Gemini voices'
   }
 };
 
@@ -1263,297 +1263,18 @@ export interface StudioVoicePersona {
 }
 
 export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
-  {
-    speakerId: 'speaker_04',
-    name: 'Prof. Arthur Pendelton',
-    role: 'Chief IELTS Examiner (RP)',
-    accent: 'British',
-    gender: 'male',
-    locale: 'en-GB',
-    styleTag: 'Formal RP Baritone',
-    voiceCategory: 'examiner',
-    sampleLine: 'Good afternoon. I am Professor Arthur Pendelton, your British Received Pronunciation IELTS examiner.',
-    edgeVoice: 'en-GB-RyanNeural',
-    geminiVoice: 'Charon',
-    edgeProsody: { pitchHz: -18, rateOffset: -6 }
-  },
-  {
-    speakerId: 'speaker_05',
-    name: 'Dr. Clara Sterling',
-    role: 'Senior Oral Assessor (RP)',
-    accent: 'British',
-    gender: 'female',
-    locale: 'en-GB',
-    styleTag: 'Articulate RP',
-    voiceCategory: 'examiner',
-    sampleLine: 'Welcome to the exam room. I am Doctor Clara Sterling, speaking in standard Southern British English.',
-    edgeVoice: 'en-GB-SoniaNeural',
-    geminiVoice: 'Aoede',
-    edgeProsody: { pitchHz: -8, rateOffset: -4 }
-  },
-  {
-    speakerId: 'speaker_17',
-    name: 'Oliver Vance',
-    role: 'BBC-Style Broadcast Academic',
-    accent: 'British',
-    gender: 'male',
-    locale: 'en-GB',
-    styleTag: 'Part 4 Lecture',
-    voiceCategory: 'lecturer',
-    sampleLine: 'In Part Four, you will hear a university lecture on urban climate resilience and sustainable architecture.',
-    edgeVoice: 'en-GB-ThomasNeural',
-    geminiVoice: 'Enceladus',
-    edgeProsody: { pitchHz: 2, rateOffset: -7 }
-  },
-  {
-    speakerId: 'speaker_18',
-    name: 'Dr. Eleanor Vance',
-    role: 'Oxbridge Tutorial Fellow',
-    accent: 'British',
-    gender: 'female',
-    locale: 'en-GB',
-    styleTag: 'Seminar Clarity',
-    voiceCategory: 'lecturer',
-    sampleLine: 'Let us examine how paraphrasing transforms key claims in academic reading passages.',
-    edgeVoice: 'en-GB-HollieNeural',
-    geminiVoice: 'Gacrux',
-    edgeProsody: { pitchHz: -14, rateOffset: -9 }
-  },
-  {
-    speakerId: 'speaker_06',
-    name: 'William Fraser',
-    role: 'Australian Marine Tutor',
-    accent: 'Australian',
-    gender: 'male',
-    locale: 'en-AU',
-    styleTag: 'Sydney Natural',
-    sampleLine: 'G’day and welcome to today’s listening briefing on coastal reef conservation in Queensland.',
-    edgeVoice: 'en-AU-WilliamMultilingualNeural',
-    geminiVoice: 'Fenrir',
-    edgeProsody: { pitchHz: -10, rateOffset: 4 }
-  },
-  {
-    speakerId: 'speaker_07',
-    name: 'Natasha Reid',
-    role: 'Australian Community Guide',
-    accent: 'Australian',
-    gender: 'female',
-    locale: 'en-AU',
-    styleTag: 'Warm AU Cadence',
-    sampleLine: 'Before we begin the campus orientation tour, please check your timetable and registration details.',
-    edgeVoice: 'en-AU-NatashaNeural',
-    geminiVoice: 'Callirrhoe',
-    edgeProsody: { pitchHz: 8, rateOffset: 4 }
-  },
-  {
-    speakerId: 'speaker_21',
-    name: 'Dr. Freya Callaghan',
-    role: 'Melbourne Senior Lecturer',
-    accent: 'Australian',
-    gender: 'female',
-    locale: 'en-AU',
-    styleTag: 'Cultivated AU (shares Natasha Edge base voice, distinct prosody)',
-    sampleLine: 'Recent ecological surveys across southern Australia show a measurable recovery in native wetlands.',
-    edgeVoice: 'en-AU-NatashaNeural',
-    geminiVoice: 'Vindemiatrix',
-    edgeProsody: { pitchHz: -2, rateOffset: -7 }
-  },
-  {
-    speakerId: 'speaker_09',
-    name: 'Christopher Brooks',
-    role: 'American Visiting Scholar',
-    accent: 'American',
-    gender: 'male',
-    locale: 'en-US',
-    styleTag: 'General American',
-    sampleLine: 'Good morning. Let us review the economic data from our metropolitan transport study.',
-    edgeVoice: 'en-US-ChristopherNeural',
-    geminiVoice: 'Alnilam',
-    edgeProsody: { pitchHz: -12, rateOffset: -2 }
-  },
-  {
-    speakerId: 'speaker_19',
-    name: 'Prof. Guy Holloway',
-    role: 'US Ivy League Professor',
-    accent: 'American',
-    gender: 'male',
-    locale: 'en-US',
-    styleTag: 'Academic Lecture',
-    sampleLine: 'Notice how the speaker signals a counterargument before introducing the primary statistical evidence.',
-    edgeVoice: 'en-US-GuyNeural',
-    geminiVoice: 'Zubenelgenubi',
-    edgeProsody: { pitchHz: -22, rateOffset: -8 }
-  },
-  {
-    speakerId: 'speaker_20',
-    name: 'Aria Bennett',
-    role: 'US Academic Moderator',
-    accent: 'American',
-    gender: 'female',
-    locale: 'en-US',
-    styleTag: 'Studio Interviewer',
-    sampleLine: 'In Part Three, I would like to ask you a few more abstract questions related to your cue card topic.',
-    edgeVoice: 'en-US-AriaNeural',
-    geminiVoice: 'Pulcherrima',
-    edgeProsody: { pitchHz: 10, rateOffset: 0 }
-  },
-  {
-    speakerId: 'speaker_22',
-    name: 'Andrew Mercer',
-    role: 'North American Studio Narrator',
-    accent: 'American',
-    gender: 'male',
-    locale: 'en-US',
-    styleTag: 'Broadcast Studio',
-    sampleLine: 'You now have thirty seconds to check your answers before we move on to the final section.',
-    edgeVoice: 'en-US-SteffanNeural',
-    geminiVoice: 'Sadachbia',
-    edgeProsody: { pitchHz: 6, rateOffset: -3 }
-  },
-  {
-    speakerId: 'speaker_11',
-    name: 'Liam MacLeod',
-    role: 'Canadian Fieldwork Director',
-    accent: 'Canadian',
-    gender: 'male',
-    locale: 'en-CA',
-    styleTag: 'Standard Canadian',
-    sampleLine: 'Hello from Toronto. Today’s fieldwork seminar covers boreal forest carbon monitoring.',
-    edgeVoice: 'en-CA-LiamNeural',
-    geminiVoice: 'Umbriel',
-    edgeProsody: { pitchHz: -4, rateOffset: -4 }
-  },
-  {
-    speakerId: 'speaker_12',
-    name: 'Clara Tremblay',
-    role: 'Canadian University Registrar',
-    accent: 'Canadian',
-    gender: 'female',
-    locale: 'en-CA',
-    styleTag: 'Crisp Canadian',
-    sampleLine: 'Please confirm your student identification number and preferred accommodation wing.',
-    edgeVoice: 'en-CA-ClaraNeural',
-    geminiVoice: 'Autonoe',
-    edgeProsody: { pitchHz: 0, rateOffset: -2 }
-  },
-  {
-    speakerId: 'speaker_13',
-    name: 'Mitchell Hale',
-    role: 'New Zealand Ecology Warden',
-    accent: 'New Zealand',
-    gender: 'male',
-    locale: 'en-NZ',
-    styleTag: 'Kiwi (en-NZ voice)',
-    sampleLine: 'Welcome to the wildlife reserve briefing. We will discuss island habitat restoration.',
-    edgeVoice: 'en-NZ-MitchellNeural',
-    geminiVoice: 'Achird',
-    edgeProsody: { pitchHz: 4, rateOffset: 0 }
-  },
-  {
-    speakerId: 'speaker_14',
-    name: 'Molly Sinclair',
-    role: 'New Zealand Student Officer',
-    accent: 'New Zealand',
-    gender: 'female',
-    locale: 'en-NZ',
-    styleTag: 'Friendly Kiwi',
-    sampleLine: 'The student union workshops run every Wednesday afternoon in the main lecture theatre.',
-    edgeVoice: 'en-NZ-MollyNeural',
-    geminiVoice: 'Leda',
-    edgeProsody: { pitchHz: 14, rateOffset: 3 }
-  },
-  {
-    speakerId: 'speaker_15',
-    name: 'Connor Gallagher',
-    role: 'Irish Heritage Curator',
-    accent: 'Irish',
-    gender: 'male',
-    locale: 'en-IE',
-    styleTag: 'Dublin Academic',
-    sampleLine: 'Welcome to the cultural archives. Today we trace nineteenth-century maritime trade routes.',
-    edgeVoice: 'en-IE-ConnorNeural',
-    geminiVoice: 'Algieba',
-    edgeProsody: { pitchHz: -8, rateOffset: 8 }
-  },
-  {
-    speakerId: 'speaker_16',
-    name: 'Dr. Emily Byrne',
-    role: 'Irish Linguistics Scholar',
-    accent: 'Irish',
-    gender: 'female',
-    locale: 'en-IE',
-    styleTag: 'Melodious Irish (native en-IE Emily voice)',
-    voiceCategory: 'lecturer',
-    sampleLine: 'Pay close attention to connected speech and vowel reductions across regional English accents.',
-    edgeVoice: 'en-IE-EmilyNeural',
-    geminiVoice: 'Erinome',
-    edgeProsody: { pitchHz: 6, rateOffset: -6 }
-  },
-  {
-    speakerId: 'speaker_23',
-    name: 'Grandpa Reginald Whitmore',
-    role: 'Deep British Elder & Emeritus Chair',
-    accent: 'British',
-    gender: 'male',
-    locale: 'en-GB',
-    styleTag: 'Elder persona - own Gemini voice (Schedar, shared only with non-grid Alistair); own Edge voice (Oliver) with elder prosody',
-    voiceCategory: 'elder',
-    sampleLine: 'Take a calm breath, my friend. I am Sir Reginald Whitmore—let us walk steadily through your IELTS preparation together.',
-    edgeVoice: 'en-GB-OliverNeural',
-    // Was 'Charon' — identical to Arthur, so the two partners sounded the
-    // same in studio/fallback playback. Schedar keeps Reginald distinct
-    // in the studio grid; Edge Oliver is his own base voice too.
-    geminiVoice: 'Schedar',
-    edgeProsody: { pitchHz: -28, rateOffset: -20 },
-    pitchShiftHz: -28
-  },
-  {
-    speakerId: 'speaker_24',
-    name: 'Grandpa Roger Holloway',
-    role: 'Deep American Elder & Retired Dean',
-    accent: 'American',
-    gender: 'male',
-    locale: 'en-US',
-    styleTag: 'Elder persona - own Gemini voice (Iapetus, shared only with non-grid Callum); own Edge voice (Roger) with elder prosody',
-    voiceCategory: 'elder',
-    sampleLine: 'Good evening. Settle in and listen carefully—clear, unhurried structure is the hallmark of a Band Eight speaker.',
-    edgeVoice: 'en-US-RogerNeural',
-    // Audit 6.4: was 'Fenrir' — the same Gemini voice sold as Australian
-    // William. Iapetus is Roger's own voice in the studio grid.
-    geminiVoice: 'Iapetus',
-    edgeProsody: { pitchHz: -26, rateOffset: -19 },
-    pitchShiftHz: -26
-  },
-  {
-    speakerId: 'speaker_25',
-    name: 'Uncle Graham Reid',
-    role: 'Deep Australian Elder Historian',
-    accent: 'Australian',
-    gender: 'male',
-    locale: 'en-AU',
-    styleTag: 'Elder persona - Gemini Orus shared with non-grid Thomas; Edge William voice family (shared with William Fraser) with elder prosody',
-    voiceCategory: 'elder',
-    sampleLine: 'Welcome along. Over forty years in marine research, I have learned that listening for key signposts changes everything.',
-    edgeVoice: 'en-AU-WilliamNeural',
-    geminiVoice: 'Orus',
-    edgeProsody: { pitchHz: -25, rateOffset: -16 },
-    pitchShiftHz: -25
-  },
-  {
-    speakerId: 'speaker_26',
-    name: 'Grandpa Seamus Doyle',
-    role: 'Deep Irish Elder Storyteller',
-    accent: 'Irish',
-    gender: 'male',
-    locale: 'en-IE',
-    styleTag: 'Elder persona - Gemini Algenib shared with Scottish approximation persona; shares Connor Edge base voice with elder prosody',
-    voiceCategory: 'elder',
-    sampleLine: 'Welcome to the study hall. Take your time with every question, and let the rhythm of natural English guide your ear.',
-    edgeVoice: 'en-IE-ConnorNeural',
-    geminiVoice: 'Algenib',
-    edgeProsody: { pitchHz: -27, rateOffset: -20 },
-    pitchShiftHz: -27
-  }
+  { speakerId: 'voice_v2_gb_m', name: 'Dr. Adrian Cole', role: 'British Examiner', accent: 'British', gender: 'male', locale: 'en-GB', styleTag: 'Calm London RP baritone', voiceCategory: 'examiner', sampleLine: 'Good afternoon, I am Adrian Cole. Let us begin with a few questions about your hometown.', edgeVoice: 'en-GB-OliverNeural', geminiVoice: 'Umbriel', edgeProsody: { pitchHz: -16, rateOffset: -5 } },
+  { speakerId: 'voice_v2_gb_f', name: 'Ms. Harriet Lane', role: 'British Examiner', accent: 'British', gender: 'female', locale: 'en-GB', styleTag: 'Bright Southern British clarity', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Harriet Lane. In Part One, I will ask about your daily routine.', edgeVoice: 'en-GB-HollieNeural', geminiVoice: 'Erinome', edgeProsody: { pitchHz: 10, rateOffset: -2 } },
+  { speakerId: 'voice_v2_au_m', name: 'Jack Morrison', role: 'Australian Tutor', accent: 'Australian', gender: 'male', locale: 'en-AU', styleTag: 'Relaxed Sydney cadence', voiceCategory: 'examiner', sampleLine: 'G\'day, I am Jack Morrison. Today we will practise listening for signpost words.', edgeVoice: 'en-AU-WilliamMultilingualNeural', geminiVoice: 'Alnilam', edgeProsody: { pitchHz: -6, rateOffset: 5 } },
+  { speakerId: 'voice_v2_au_f', name: 'Ruby Hartley', role: 'Australian Lecturer', accent: 'Australian', gender: 'female', locale: 'en-AU', styleTag: 'Warm Melbourne cadence', voiceCategory: 'examiner', sampleLine: 'Hello, I am Ruby Hartley. Listen carefully for the speaker\'s main argument.', edgeVoice: 'en-AU-NatashaNeural', geminiVoice: 'Leda', edgeProsody: { pitchHz: 14, rateOffset: 3 } },
+  { speakerId: 'voice_v2_us_m', name: 'Prof. Nathan Reed', role: 'American Professor', accent: 'American', gender: 'male', locale: 'en-US', styleTag: 'Measured General American', voiceCategory: 'examiner', sampleLine: 'Good morning, I am Nathan Reed. Notice how the lecturer signals a contrast.', edgeVoice: 'en-US-BrianNeural', geminiVoice: 'Fenrir', edgeProsody: { pitchHz: -12, rateOffset: -4 } },
+  { speakerId: 'voice_v2_us_f', name: 'Dr. Maya Brooks', role: 'American Moderator', accent: 'American', gender: 'female', locale: 'en-US', styleTag: 'Clear studio American', voiceCategory: 'examiner', sampleLine: 'Hi, I am Maya Brooks. In Part Three, we will discuss wider social questions.', edgeVoice: 'en-US-EmmaNeural', geminiVoice: 'Autonoe', edgeProsody: { pitchHz: 8, rateOffset: 0 } },
+  { speakerId: 'voice_v2_ca_m', name: 'Ethan Laurent', role: 'Canadian Field Director', accent: 'Canadian', gender: 'male', locale: 'en-CA', styleTag: 'Crisp Toronto diction', voiceCategory: 'examiner', sampleLine: 'Hello from Toronto, I am Ethan Laurent. Check the map before the recording starts.', edgeVoice: 'en-CA-LiamNeural', geminiVoice: 'Achird', edgeProsody: { pitchHz: -4, rateOffset: -3 } },
+  { speakerId: 'voice_v2_ca_f', name: 'Sophie Marchand', role: 'Canadian Registrar', accent: 'Canadian', gender: 'female', locale: 'en-CA', styleTag: 'Polished Canadian clarity', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Sophie Marchand. Please confirm your registration details.', edgeVoice: 'en-CA-ClaraNeural', geminiVoice: 'Despina', edgeProsody: { pitchHz: 6, rateOffset: -1 } },
+  { speakerId: 'voice_v2_nz_m', name: 'Liam Kaur', role: 'New Zealand Ecology Guide', accent: 'New Zealand', gender: 'male', locale: 'en-NZ', styleTag: 'Natural Kiwi intonation', voiceCategory: 'examiner', sampleLine: 'Kia ora, I am Liam Kaur. We will hear a briefing about island wildlife.', edgeVoice: 'en-NZ-MitchellNeural', geminiVoice: 'Algieba', edgeProsody: { pitchHz: 2, rateOffset: 2 } },
+  { speakerId: 'voice_v2_nz_f', name: 'Aroha Ngata', role: 'New Zealand Student Officer', accent: 'New Zealand', gender: 'female', locale: 'en-NZ', styleTag: 'Friendly Kiwi warmth', voiceCategory: 'examiner', sampleLine: 'Kia ora, I am Aroha Ngata. The workshop begins in the main lecture theatre.', edgeVoice: 'en-NZ-MollyNeural', geminiVoice: 'Pulcherrima', edgeProsody: { pitchHz: 16, rateOffset: 4 } },
+  { speakerId: 'voice_v2_ie_m', name: 'Declan Murphy', role: 'Irish Heritage Lecturer', accent: 'Irish', gender: 'male', locale: 'en-IE', styleTag: 'Melodious Dublin academic', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Declan Murphy. Today we trace a century of maritime trade.', edgeVoice: 'en-IE-ConnorNeural', geminiVoice: 'Schedar', edgeProsody: { pitchHz: -10, rateOffset: 6 } },
+  { speakerId: 'voice_v2_ie_f', name: 'Niamh O\'Connell', role: 'Irish Linguistics Scholar', accent: 'Irish', gender: 'female', locale: 'en-IE', styleTag: 'Expressive Irish clarity', voiceCategory: 'examiner', sampleLine: 'Hello, I am Niamh O\'Connell. Listen for connected speech and weak forms.', edgeVoice: 'en-IE-EmilyNeural', geminiVoice: 'Vindemiatrix', edgeProsody: { pitchHz: 12, rateOffset: -5 } },
 ];
 
 /**
@@ -1631,7 +1352,7 @@ export function resolveSpeakerForAccentAndGender(
   if (exact) return exact.speakerId;
   const byAccent = PROFESSIONAL_STUDIO_VOICES.find((v) => v.accent === accent);
   if (byAccent) return byAccent.speakerId;
-  return gender === 'female' ? 'speaker_05' : 'speaker_04';
+  return gender === 'female' ? 'voice_v2_gb_f' : 'voice_v2_gb_m';
 }
 
 export function getPreferredStudioSpeakerId(): string {

@@ -368,9 +368,27 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
    * Email/Google sign-in remain the account identity; this never creates
    * a phone-only account and never marks the number verified.
    */
-  router.post('/phone/save', (req, res) => {
+
+  /** Phone routes: session cookie/Bearer first, else verified provider
+   *  token headers (Firebase/Supabase) mint a fresh session — a user
+   *  signed in in the UI must never be told to sign in to save. */
+  async function resolvePhoneAuth(req: express.Request, res: express.Response): Promise<ServerUser | null> {
     const auth = extractAuthUser(req);
-    if (!auth) return res.status(401).json({ error: 'Please sign in before saving a mobile number.' });
+    if (auth) return auth.user;
+    const fb = req.get('x-firebase-id-token');
+    if (fb) {
+      try { const user = findOrCreateFirebaseUser(await verifyFirebaseIdToken(fb)); issueSession(req, res, user); return user; } catch {}
+    }
+    const sb = req.get('x-supabase-access-token');
+    if (sb) {
+      try { const user = findOrCreateSupabaseUser(await verifySupabaseAccessToken(sb)); issueSession(req, res, user); return user; } catch {}
+    }
+    return null;
+  }
+
+  router.post('/phone/save', async (req, res) => {
+    const phoneUser = await resolvePhoneAuth(req, res);
+    if (!phoneUser) return res.status(401).json({ error: 'Please sign in before saving a mobile number.' });
     if (req.body?.consent !== true) {
       return res.status(400).json({ error: 'Consent is required to store your mobile number.', code: 'PHONE_CONSENT_REQUIRED' });
     }
@@ -379,7 +397,7 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
     if (!normalized.valid || !normalized.e164) {
       return res.status(400).json({ error: normalized.error || 'Invalid Bangladesh mobile number.', code: 'PHONE_INVALID' });
     }
-    const user = auth.user;
+    const user = phoneUser;
     const changed = user.phone !== normalized.e164;
     user.phone = normalized.e164;
     if (changed) {

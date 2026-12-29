@@ -28,7 +28,7 @@ describe('Voice Lab samples distinct by ear', () => {
       ({ name, lang: 'en-GB', voiceURI: name, localService: true, default: false }) as SpeechSynthesisVoice;
     const voices = [mk('Microsoft Ryan Online'), mk('Microsoft Thomas Online'), mk('Google UK English Male')];
     const chosen = new Set(
-      PROFESSIONAL_STUDIO_VOICES.filter((v) => v.gender === 'male' && v.accent === 'British').map(
+      PROFESSIONAL_STUDIO_VOICES.filter((v) => v.gender === 'male').map(
         (v) => selectDeviceVoiceForPersona(v.speakerId, 'male', 'en-GB', voices).voice?.name
       )
     );
@@ -54,7 +54,7 @@ describe('Voice Lab samples distinct by ear', () => {
   });
 
   it('identical cached samples are purged by namespace bump', () => {
-    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v10-voice-lab-distinct/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v31_voice_lab_distinct/);
+    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v11-new-voice-roster/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v32_new_voice_roster/);
   });
 });

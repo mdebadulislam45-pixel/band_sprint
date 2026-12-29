@@ -323,10 +323,18 @@ export async function fetchPhoneVerificationStatus(): Promise<PhoneVerificationS
 /** Saves an optional mobile number (unverified) with explicit consent. */
 export async function savePhoneNumber(phone: string, consent: boolean): Promise<{ success: boolean; error?: string; user?: UserProfile; smsProviderConfigured?: boolean }> {
   try {
+    // Logged-in UI != live server session (cookie lost on redeploy/PWA):
+    // silently renew/mint like audio does, never tell a signed-in user
+    // to sign in. Provider tokens ride along as a second path.
+    const ensured = await ensureServerSessionOnce().catch((): null => null);
+    const providerHeaders = {
+      ...(ensured?.providerTokens?.firebaseIdToken ? { 'x-firebase-id-token': ensured.providerTokens.firebaseIdToken } : {}),
+      ...(ensured?.providerTokens?.supabaseAccessToken ? { 'x-supabase-access-token': ensured.providerTokens.supabaseAccessToken } : {})
+    };
     const res = await fetch('/api/auth/phone/save', {
       signal: AbortSignal.timeout(20000),
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(getStoredSessionToken() ? { Authorization: `Bearer ${getStoredSessionToken()}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...providerHeaders, ...(getStoredSessionToken() ? { Authorization: `Bearer ${getStoredSessionToken()}` } : {}) },
       credentials: 'include',
       body: JSON.stringify({ phone, consent })
     });
@@ -340,6 +348,7 @@ export async function savePhoneNumber(phone: string, consent: boolean): Promise<
 
 export async function removePhoneNumber(): Promise<{ success: boolean; error?: string; user?: UserProfile }> {
   try {
+    await ensureServerSessionOnce().catch((): null => null);
     const res = await fetch('/api/auth/phone', {
       signal: AbortSignal.timeout(20000),
       method: 'DELETE',

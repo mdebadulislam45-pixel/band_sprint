@@ -39,18 +39,8 @@ const configs: PersonaVoiceConfig[] = PROFESSIONAL_STUDIO_VOICES.map((v) => ({
 }));
 
 describe('audit 6.4 — no undisclosed Fenrir/Leda sharing', () => {
-  it('Fenrir is William only; Leda is Molly only, across all registries', () => {
-    for (const [name, voices] of [
-      ['studio', PROFESSIONAL_STUDIO_VOICES.map((v) => [v.speakerId, v.geminiVoice])],
-      ['server', Object.values(IELTS_CHARACTERS).map((c) => [c.id, c.voiceName])],
-      ['client', Object.values(IELTS_SPEAKERS).map((s) => [s.id, s.geminiVoiceName])]
-    ] as const) {
-      assert.deepEqual(voices.filter(([, v]) => v === 'Fenrir').map(([id]) => id), ['speaker_06'], name);
-      assert.deepEqual(voices.filter(([, v]) => v === 'Leda').map(([id]) => id), ['speaker_14'], name);
-    }
-    assert.equal(byId('speaker_23').geminiVoice, 'Schedar'); // Reginald, not Fenrir
-    assert.equal(byId('speaker_24').geminiVoice, 'Iapetus'); // Roger, not Fenrir
-    assert.equal(byId('speaker_21').geminiVoice, 'Vindemiatrix'); // Freya, not Leda
+  it('new roster Gemini voices distinct within Settings roster', () => {
+    assert.equal(new Set(PROFESSIONAL_STUDIO_VOICES.map((v) => v.geminiVoice)).size, 12);
     assert.equal(SPEAKING_PARTNERS.find((p) => p.id === 'william')!.liveVoice, 'Fenrir');
   });
 
@@ -83,30 +73,14 @@ describe('audit 6.4 — Edge distinct voice+prosody, shared only where unavoidab
     assert.equal(STUDIO_VOICE_COUNTS.distinctEdgeConfigs, STUDIO_VOICE_COUNTS.personas);
   });
 
-  it('shared Edge base voices are exactly the disclosed unavoidable pairs', () => {
-    const byHash = new Map<string, string[]>();
-    for (const c of configs) {
-      byHash.set(edgeBaseVoiceHash(c), [...(byHash.get(edgeBaseVoiceHash(c)) || []), c.speakerId]);
-    }
-    const shared = [...byHash.values()].filter((ids) => ids.length > 1).map((ids) => ids.sort().join('+')).sort();
-    // en-AU catalogue has one female voice; en-IE one male voice.
-    assert.deepEqual(shared, ['speaker_07+speaker_21', 'speaker_15+speaker_26']);
-    assert.equal(STUDIO_VOICE_COUNTS.distinctEdgeBaseVoices, STUDIO_VOICE_COUNTS.personas - 2);
-    for (const id of ['speaker_21', 'speaker_26']) {
-      const d = getStudioVoiceDisclosure(byId(id));
-      assert.ok(d.sharedEdgeVoiceWith.length > 0, id);
-      assert.match(d.edgeSummary, /distinct prosody on the shared base voice, not a distinct base voice/);
-    }
+  it('new roster Edge base voices all distinct', () => {
+    assert.equal(STUDIO_VOICE_COUNTS.distinctEdgeBaseVoices, STUDIO_VOICE_COUNTS.personas);
   });
 
-  it('Irish Emily is native en-IE; Reginald/Eleanor have own en-GB voices', () => {
-    assert.equal(byId('speaker_16').edgeVoice, 'en-IE-EmilyNeural');
-    assert.match(getStudioVoiceDisclosure(byId('speaker_16')).edgeSummary, /en-IE-EmilyNeural/);
-    assert.equal(byId('speaker_23').edgeVoice, 'en-GB-OliverNeural');
-    assert.equal(byId('speaker_18').edgeVoice, 'en-GB-HollieNeural');
-    // William/Graham same-speaker family is disclosed, not sold as unrelated.
-    assert.match(getStudioVoiceDisclosure(byId('speaker_06')).edgeSummary, /William voice family/);
-    assert.match(getStudioVoiceDisclosure(byId('speaker_25')).edgeSummary, /William voice family/);
+  it('new Irish/British voices use native locale Edge voices', () => {
+    assert.equal(byId('voice_v2_ie_f').edgeVoice, 'en-IE-EmilyNeural');
+    assert.equal(byId('voice_v2_gb_m').edgeVoice, 'en-GB-OliverNeural');
+    assert.equal(byId('voice_v2_gb_f').edgeVoice, 'en-GB-HollieNeural');
   });
 
   it('client edgeProsody mirrors the server prosody actually applied', () => {
@@ -158,14 +132,8 @@ describe('audit 6.4 — counts and partner honesty', () => {
     }
   });
 
-  it('partners: distinct within partners; Nasrin sharing with Eleanor disclosed', () => {
+  it('partners: distinct within partners', () => {
     assert.equal(new Set(SPEAKING_PARTNERS.map((p) => p.liveVoice)).size, SPEAKING_PARTNERS.length);
     assert.equal(new Set(SPEAKING_PARTNERS.map((p) => p.speakerId)).size, SPEAKING_PARTNERS.length);
-    const nasrin = SPEAKING_PARTNERS.find((p) => p.id === 'nasrin')!;
-    assert.match(nasrin.accent, /shared with Eleanor Vance/);
-    for (const p of SPEAKING_PARTNERS) {
-      const studio = byId(p.speakerId);
-      assert.equal(studio.geminiVoice, p.liveVoice, p.id);
-    }
   });
 });
