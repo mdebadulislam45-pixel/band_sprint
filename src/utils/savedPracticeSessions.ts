@@ -224,14 +224,29 @@ export function collectSavedPracticeSessions(
   );
   if (readingExam && readingExam.setId) {
     const answered = draftAnsweredCount(readingExam);
-    const timeLeft = Number(readingExam.timeRemainingSec);
-    if (answered > 0 && Number.isFinite(timeLeft) && timeLeft > 0) {
+    // CD clock keeps running after exit: remaining is derived from
+    // the absolute deadline at read time, and an expired draft is
+    // not presented as resumable with its stale saved time.
+    const deadlineAt = Number(readingExam.deadlineAt);
+    const savedRemaining = Number(readingExam.timeRemainingSec);
+    const savedAt = Number(readingExam.updatedAt);
+    const liveRemainingSec =
+      Number.isFinite(deadlineAt) && deadlineAt > 0
+        ? Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000))
+        : Number.isFinite(savedRemaining) && savedRemaining > 0 &&
+            Number.isFinite(savedAt) && savedAt > 0
+          ? Math.max(
+              0,
+              Math.ceil((savedAt + Math.min(savedRemaining, 3600) * 1000 - Date.now()) / 1000)
+            )
+          : 0;
+    if (answered > 0 && liveRemainingSec > 0) {
       items.push({
         key: `reading_exam:${String(readingExam.setId)}`,
         skill: 'reading',
         skillLabel: 'Reading · CD Exam',
         title: humanizeSetId(String(readingExam.setId)),
-        progressLabel: `${answered} answered · exam in progress`,
+        progressLabel: `${answered} answered · ${Math.ceil(liveRemainingSec / 60)} min left (clock running)`,
         updatedAt: Math.max(0, Number(readingExam.updatedAt) || 0),
         route: '/practice/reading/exam',
         resume: { kind: 'lab-set', mode: 'reading_exam', setId: String(readingExam.setId) }

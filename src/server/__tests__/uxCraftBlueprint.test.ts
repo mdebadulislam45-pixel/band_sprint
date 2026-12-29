@@ -182,7 +182,7 @@ describe('reaudit 6.8: studio serving false timeout', () => {
 
   it('practice+exam: preparing notice then early labelled fallback (practice)', () => {
     const practice = read('src/components/listening/ListeningPracticeMode.tsx');
-    assert.match(practice, /Preparing studio audio — fallback voices start soon if it is not ready/);
+    assert.match(practice, /Preparing studio audio\$\{preparingProgress\}/); // honest segment progress (audit 6.6)
     assert.match(practice, /fallback practice voices \(not the studio recording\)/);
     assert.doesNotMatch(practice, /Audio did not start within 10 seconds/);
     const exam = read('src/components/listening/ListeningExamMockMode.tsx');

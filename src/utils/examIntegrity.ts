@@ -188,6 +188,37 @@ export function resolveExamDeadline(params: {
   return { deadlineAt, remainingSec, expired: remainingSec <= 0, minted };
 }
 
+/**
+ * Live remaining seconds for a saved timed-exam draft. The stored
+ * timeRemainingSec is only the value at save time; the absolute
+ * deadline keeps running after exit (CD strict), so every surface
+ * that shows a saved draft must derive remaining from the deadline
+ * instead of presenting the stale saved value as if time froze.
+ */
+export function draftRemainingSec(
+  draft: {
+    deadlineAt?: number | null;
+    timeRemainingSec?: number | null;
+    updatedAt?: number | null;
+  } | null | undefined,
+  durationSec: number,
+  now: number
+): { remainingSec: number; expired: boolean } {
+  if (!draft) return { remainingSec: 0, expired: true };
+  const resolved = resolveExamDeadline({
+    deadlineAt: draft.deadlineAt ?? null,
+    remainingSec: draft.timeRemainingSec ?? null,
+    savedAt: draft.updatedAt ?? null,
+    durationSec,
+    now,
+  });
+  // A draft with no deadline/remaining evidence at all is not a
+  // resumable timed attempt (resolveExamDeadline would mint a fresh
+  // clock for a NEW attempt — never grant that to a saved draft).
+  if (resolved.minted) return { remainingSec: 0, expired: true };
+  return { remainingSec: resolved.remainingSec, expired: resolved.expired };
+}
+
 /* ------------------------------------------------------------------ */
 /* Standalone single-skill scope: a standalone CD submit scores and   */
 /* records ONLY that skill — never the untouched other skills.        */

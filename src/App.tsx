@@ -21,6 +21,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageLoader, ModalLoadingFallback } from './components/common/LoadingStates';
 import { OfflineStatusIndicator } from './components/common/OfflineStatusIndicator';
 import { DeferredToastQueue, toastGateDecision } from './utils/examToastGate';
+import { loadChunkWithRetry } from './utils/lazyChunk';
 
 // Top-Level Navigation & Layout
 import { AppHeader } from './components/navigation/AppHeader';
@@ -40,15 +41,13 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 ): React.LazyExoticComponent<T> {
   return lazy(async () => {
     let lastError: unknown;
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      try {
-        return await factory();
-      } catch (err) {
-        lastError = err;
-        if (attempt < retries) {
-          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
-        }
-      }
+    try {
+      // Bounded attempts: a hung chunk fetch (Vocabulary first load)
+      // retries automatically instead of sitting on the page loader
+      // until the student presses its manual Retry/reload.
+      return await loadChunkWithRetry(factory, { retries });
+    } catch (err) {
+      lastError = err;
     }
     const msg = lastError instanceof Error ? lastError.message : String(lastError || '');
     const isDynamicImportError =
@@ -56,7 +55,11 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
       msg.includes('error loading dynamically imported module') ||
       msg.includes('Importing a module script failed') ||
       msg.includes('Failed to load module script') ||
-      (lastError instanceof Error && lastError.name === 'ChunkLoadError');
+      (lastError instanceof Error &&
+        (lastError.name === 'ChunkLoadError' ||
+          // Hung chunk fetch after bounded retries: same stale-shell
+          // recovery (guarded purge + reload), never a manual Retry.
+          lastError.name === 'ChunkLoadTimeoutError'));
     const inTimedExam = typeof window !== 'undefined' &&
       /(\/exam\/?$|\/exam\/|cd-exam|mock-test|exam-mode|exam-room)/.test(window.location.pathname);
     if (

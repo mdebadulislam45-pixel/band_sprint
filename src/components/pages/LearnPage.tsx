@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   BookOpen,
   MessageSquareQuote,
@@ -33,6 +33,7 @@ import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
 import { BilingualTipsAndTricksPanel } from '../learn/BilingualTipsAndTricksPanel';
 import { getCurrentUser } from '../../utils/userStorage';
 import { buildMistakeRescueQueue } from '../../utils/mistakeRescueQueue';
+import { prefetchRoute } from '../../router/useAppRouter';
 
 interface LearnItem {
   id: string;
@@ -53,6 +54,14 @@ const LEARN_CARD_ELEVATION_CLASS =
   'rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 shadow-2xs transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu hover:-translate-y-1 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 hover:shadow-[0_14px_28px_-10px_rgba(15,76,69,0.16)] dark:hover:shadow-[0_16px_32px_-12px_rgba(0,0,0,0.5)] motion-reduce:hover:translate-y-0 active:scale-[0.99]';
 
 export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
+  // Vocabulary is the heaviest Learn chunk and its first load timed
+  // out to the loader's manual Retry (audit 6.6). Opening the Learn
+  // hub is the intent signal: warm it at idle (prefetchRoute still
+  // honours save-data/2G) so the tap lands on a cached chunk.
+  useEffect(() => {
+    const timer = window.setTimeout(() => prefetchRoute('/learn/vocabulary'), 600);
+    return () => window.clearTimeout(timer);
+  }, []);
   const diagnostic = loadDiagnosticResult();
   const user = getCurrentUser();
   const rescueSummary = (() => {
@@ -196,6 +205,9 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       <button
         key={item.id}
         type="button"
+        onMouseEnter={() => prefetchRoute(item.path)}
+        onFocus={() => prefetchRoute(item.path)}
+        onTouchStart={() => prefetchRoute(item.path)}
         onClick={() => {
           audioManager.playUiClick('soft');
           onNavigate(item.path);

@@ -37,7 +37,7 @@ import {
   PARTNER_SEARCH_INDEX,
   PARTNER_SEARCH_DESTINATION
 } from '../../utils/partnerSearchIndex';
-import { searchVocabItems } from '../../utils/globalSearchVocab';
+import { searchVocabItems, searchTokensMatch } from '../../utils/globalSearchVocab';
 
 let cachedCombinedVocab: VocabCard[] | null = null;
 
@@ -385,7 +385,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       'keywords' in c ? c.keywords || '' : '',
       'path' in c ? c.path || '' : ''
     ].join(' ').toLowerCase();
-    return queryTokens.every((token) => haystack.includes(token));
+    return searchTokensMatch(haystack, queryTokens);
   });
 
   // Search lexical database (loaded lazily on query). Ranked English

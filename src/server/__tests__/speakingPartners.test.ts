@@ -44,7 +44,9 @@ test('audio answer gets band-relevant note, still no invented band', () => {
 test('part modes and summary', () => {
   for (const mode of ['part1', 'part2', 'part3'] as const) {
     const s = startSession('aria', mode);
-    assert.ok(s.turns[1].text.length > 10);
+    // One opening turn with one question (audit 6.6 duplicate opening).
+    assert.equal(s.turns.length, 1);
+    assert.ok(s.turns[0].text.length > 10);
   }
   let s = startSession('natasha', 'part1');
   for (let i = 0; i < 3; i++) {

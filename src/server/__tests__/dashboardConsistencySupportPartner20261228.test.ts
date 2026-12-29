@@ -150,6 +150,9 @@ test('dashboard: paper, writing (mirrored stores collapse), scoped reading exam 
       setId: 'practice-16',
       userAnswers: { 1: 'TRUE' },
       timeRemainingSec: 1800,
+      // Live absolute deadline: the CD clock keeps running after
+      // exit, so an expired draft is no longer resumable (6.6).
+      deadlineAt: Date.now() + 30 * 60_000,
       updatedAt: 4000
     },
     'bandsprint_cd_reading_exam_draft_v1_someone-else': {

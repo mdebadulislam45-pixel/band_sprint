@@ -73,6 +73,9 @@ import { BAND_7_9_AS_CARDS } from '../data/band7to9PhrasesAndIdioms';
 import { C1_IDIOMS_AND_PHRASES } from '../data/c1IdiomsAndPhrasesData';
 import { B2_IDIOMS_AND_WORDS } from '../data/b2IdiomsWords';
 import { EXPANSION_COLLOCATIONS } from '../data/lexicalExpansion';
+import { normalizeVocabTerm } from '../utils/vocabTerm';
+
+export { normalizeVocabTerm };
 
 interface VocabDeckProps {
   onShowToast: (msg: string) => void;
@@ -997,68 +1000,6 @@ const COLLOCATION_AS_CARDS: VocabCard[] = EXPANSION_COLLOCATIONS.map((c) => ({
   cefr: 'C1',
   mastered: false
 }));
-
-/**
- * Dedupe key for lexical terms, shared by the vocab deck, Idiom Lab and
- * Useful Phrases so all three collapse the same duplicates. Beyond
- * case/punctuation it strips ONE leading article/infinitive marker
- * ("A change of heart" = "Change of heart", "To strike a balance" =
- * "Strike a balance"; "to the point" keeps its "the" so it never merges
- * with "point") and a plural/3rd-person -s on each word ("Costs an arm
- * and a leg" = "Cost an arm and a leg", "automated systems" =
- * "automated system"). -ss/-us/-is/-ics endings and non-plural -s words
- * (news, means, robotics…) are not plurals and stay intact.
- */
-const NON_PLURAL_S_WORDS = new Set(['news', 'means', 'goods', 'clothes', 'series', 'species', 'thanks']);
-/**
- * Placeholder/object variants of the same item, canonicalised so the
- * deck, Idiom Lab and Useful Phrases count each once instead of
- * shipping both spellings as separate cards (e.g. "meet halfway" and
- * "meet someone halfway" carried the identical Bangla gloss).
- */
-const VOCAB_TERM_ALIASES: Record<string, string> = {
-  'come out of the blue': 'out of the blue',
-  'hold someone accountable': 'hold accountable',
-  'take something for granted': 'take for granted',
-  'take initiative': 'take the initiative',
-  'meet someone halfway': 'meet halfway',
-  'get along like a house on fire': 'get on like a house on fire',
-  'burn yourself out': 'burn out',
-  'know somewhere like the back of your hand': 'know something like the back of your hand',
-  'that is a rather intriguing question to consider': 'that is an intriguing question to consider',
-  'it is widely contended that whereas my own conviction is that':
-    'it is widely contended that whereas my own view is',
-  'pave the way for breakthrough innovation': 'pave the way for',
-  'pave the way for sustainable development': 'pave the way for',
-  'in term of affordability': 'in term of',
-  'in the wider context of society': 'in the context of',
-  'in comparison with': 'in comparison to',
-  'stand one ground': 'hold one ground',
-  'take its toll': 'take toll',
-  'take a toll on': 'take toll',
-  'put thing into perspective': 'put into perspective',
-  'feel on top of the world': 'on top of the world'
-};
-
-export const normalizeVocabTerm = (t: string) => {
-  const base = t
-    .toLowerCase()
-    .replace(/\s*\([^)]*\)\s*$/, '')
-    .replace(/[^a-z0-9 ]/g, '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/^(?:a|the|to) (?=\S)/, '')
-    .split(' ')
-    .map((w) =>
-      w.endsWith('ies')
-        ? `${w.slice(0, -3)}y`
-        : w.length > 3 && w.endsWith('s') && !/(?:ss|us|is|ics)$/.test(w) && !NON_PLURAL_S_WORDS.has(w)
-        ? w.slice(0, -1)
-        : w
-    )
-    .join(' ');
-  return VOCAB_TERM_ALIASES[base] ?? base;
-};
 
 export const ALL_COMBINED_VOCAB: VocabCard[] = (() => {
   const map = new Map<string, VocabCard>();

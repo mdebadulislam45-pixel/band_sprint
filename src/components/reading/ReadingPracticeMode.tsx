@@ -46,6 +46,7 @@ import {
 } from '../../utils/practiceLabDrafts';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 import { getCurrentUser } from '../../utils/userStorage';
+import { replaceSetIdInUrl } from '../../router/useAppRouter';
 
 interface ReadingPracticeModeProps {
   onShowToast?: (msg: string) => void;
@@ -121,12 +122,17 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
   const activePartBundle = activeSet.parts[activePart];
   const currentQuestion = allQuestions[activeQuestionIdx] || allQuestions[0];
 
+  // Study clock counts only while this paper is open in the room:
+  // running on the picker / in the papers runner kept the saved
+  // draft's timer running after the student left the paper and
+  // inflated its elapsed time (audit 6.6).
   useEffect(() => {
+    if (!hasPickedPaper || showPapers10to21) return;
     const interval = window.setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [hasPickedPaper, showPapers10to21]);
 
   const jumpToQuestionIndex = useCallback(
     (globalIdx: number) => {
@@ -181,6 +187,8 @@ export const ReadingPracticeMode: React.FC<ReadingPracticeModeProps> = ({
 
   const handleSelectSet = (newSetId: string) => {
     setSelectedSetId(newSetId);
+    // URL moves with the content (?set= names the paper on screen).
+    replaceSetIdInUrl(newSetId);
     const saved = getReadingPracticeDraft(newSetId);
     if (saved) {
       setActivePart(saved.activePart || 1);

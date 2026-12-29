@@ -34,7 +34,8 @@ import {
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
 import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDrafts';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
-import { resolveExamDeadline } from '../../utils/examIntegrity';
+import { draftRemainingSec, resolveExamDeadline } from '../../utils/examIntegrity';
+import { replaceSetIdInUrl } from '../../router/useAppRouter';
 import {
   HIGHLIGHTER_COLORS,
   decodeHighlight,
@@ -213,6 +214,18 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
       setSavedDraft(loadReadingExamDraft(selectedSetId));
     }
   }, [stage, selectedSetId]);
+
+  // The saved draft's CD clock keeps running after exit (strict
+  // mode), so its remaining time on the info screen is derived live
+  // from the absolute deadline and ticks down — never the stale
+  // value stored at save time (audit 6.6).
+  const [infoNowMs, setInfoNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (stage !== 'info') return;
+    setInfoNowMs(Date.now());
+    const interval = window.setInterval(() => setInfoNowMs(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [stage]);
 
   // Submit & Close / Results handler (supports both manual finish and auto-submit on expiry)
   const submitExam = useCallback(
@@ -755,7 +768,10 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                   variant="exam"
                   testIdPrefix="reading-exam-set-card"
                   selectedId={selectedSetId}
-                  onSelect={setSelectedSetId}
+                  onSelect={(nextSetId) => {
+                    setSelectedSetId(nextSetId);
+                    replaceSetIdInUrl(nextSetId);
+                  }}
                   items={sets.map((s) => {
                     const draft = loadReadingExamDraft(s.id);
                     const savedCount = draft
@@ -800,12 +816,21 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
               </div>
 
               {/* Resume Auto-Saved Attempt Notice */}
-              {matchingDraft && (
+              {matchingDraft && (() => {
+                const live = draftRemainingSec(
+                  matchingDraft,
+                  READING_EXAM_DURATION_SEC,
+                  infoNowMs
+                );
+                return (
                 <div className="p-3.5 rounded border border-amber-400 bg-amber-50 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
                   <div>
                     <strong>Auto-saved session found:</strong>{' '}
                     {Object.values(matchingDraft.userAnswers || {}).filter((v) => String(v).trim().length > 0).length}
-                    /40 answered · {formatTimerMMSS(matchingDraft.timeRemainingSec)} remaining.
+                    /40 answered ·{' '}
+                    {live.expired
+                      ? 'time expired while you were away — resuming will auto-submit your saved answers.'
+                      : `${formatTimerMMSS(live.remainingSec)} remaining (the exam clock keeps running while you are away).`}
                   </div>
                   <button
                     type="button"
@@ -816,7 +841,8 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
                     Resume Saved Attempt
                   </button>
                 </div>
-              )}
+                );
+              })()}
 
               <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0]">
                 <span className="text-xs text-[#64748B]">
@@ -1760,7 +1786,7 @@ export const ReadingExamMockMode: React.FC<ReadingExamMockModeProps> = ({
           <div className="bg-white text-[#111827] border border-[#CBD5E1] rounded-md max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain my-auto p-5 sm:p-6 space-y-4 shadow-2xl">
             <h2 className="font-bold text-base text-[#0F172A]">Leave Active Reading Test?</h2>
             <p className="text-xs text-[#475569] leading-relaxed">
-              Your answers and remaining time have been auto-saved. You can resume later from the Reading Test Info screen or stay in the test.
+              Your answers have been auto-saved, but this is a timed CD exam: the clock keeps running after you exit and does not pause. You currently have {formatTimerMMSS(timeRemainingSec)} remaining — resume from the Reading Test Info screen before it expires, or stay in the test.
             </p>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <button

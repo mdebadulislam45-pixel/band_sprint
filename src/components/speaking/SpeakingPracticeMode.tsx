@@ -21,6 +21,7 @@ import {
   HelpCircle,
   LayoutGrid,
   Lightbulb,
+  Loader2,
   Mic,
   Pause,
   Play,
@@ -33,6 +34,9 @@ import {
 import { useFullScreenSection } from '../../hooks/useFullScreenSection';
 import { withUiTimeout, isUiTimeoutError, SPEAKING_EVAL_TIMEOUT_MESSAGE } from '../../utils/uiTimeout';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
+import { audioService } from '../../services/audioService';
+import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
+import { classifyVoiceLabel } from '../../utils/listeningCaptions';
 import { getStoredSessionToken } from '../../services/authService';
 import { audioBlobToEvidence } from '../../utils/speakingAudioEvidence';
 import {
@@ -187,6 +191,13 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   // Voice recording state (no typed answers as speech)
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [isExaminerSpeaking, setIsExaminerSpeaking] = useState<boolean>(false);
+  // Listen to Prompt truthful state: loading until audible, playing
+  // with Stop, persistent error + Retry (was a pulsing icon only,
+  // no label change, silent failure — audit 6.6).
+  const [promptVoice, setPromptVoice] = useState<
+    { phase: 'loading' | 'playing' | 'error'; message?: string } | null
+  >(null);
+  const promptVoiceGenRef = useRef(0);
   const [recordingSec, setRecordingSec] = useState<number>(0);
   const [liveTranscript, setLiveTranscript] = useState<string>('');
   const [micError, setMicError] = useState<string | null>(null);
@@ -511,15 +522,66 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
   }, []);
 
   const handlePlayPromptAudio = (text: string) => {
+    // Tap again while loading/playing stops the prompt.
+    if (promptVoice && promptVoice.phase !== 'error') {
+      promptVoiceGenRef.current += 1;
+      stopSpeech('examiner');
+      setPromptVoice(null);
+      setIsExaminerSpeaking(false);
+      return;
+    }
+    const gen = ++promptVoiceGenRef.current;
     stopSpeech();
-    setIsExaminerSpeaking(true);
+    // Prime device speech on the tap so the labelled fallback can
+    // speak after the studio deadline instead of instant-failing.
+    audioService.primeSpeechSynthesis();
+    setPromptVoice({ phase: 'loading' });
+    const watchdog = window.setTimeout(() => {
+      if (gen !== promptVoiceGenRef.current) return;
+      setPromptVoice((prev) =>
+        prev?.phase === 'loading'
+          ? { phase: 'error', message: 'Prompt voice did not start. Tap Retry prompt.' }
+          : prev
+      );
+      setIsExaminerSpeaking(false);
+    }, 15000);
     speakBritish(text, {
+      owner: 'examiner',
       rate: 0.96,
       speakerId: 'speaker_04',
       gender: 'male',
-      onStart: () => setIsExaminerSpeaking(true),
-      onEnd: () => setIsExaminerSpeaking(false),
-      onError: () => setIsExaminerSpeaking(false)
+      // Same fast path as partner Hear/preview: Edge-primary clip or
+      // labelled device voice within the deadline, never a long
+      // silent wait with no state change.
+      providerHint: 'edge-primary',
+      synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+      primeDeviceVoice: true,
+      onStart: () => {
+        if (gen !== promptVoiceGenRef.current) return;
+        window.clearTimeout(watchdog);
+        setPromptVoice({ phase: 'playing' });
+        setIsExaminerSpeaking(true);
+        const label = audioService.getActiveVoiceLabel();
+        const kind = classifyVoiceLabel(label);
+        if (kind === 'device' || kind === 'browser') {
+          onShowToast?.(`Fast voice unavailable — labelled device voice reading the prompt. (${label})`);
+        }
+      },
+      onEnd: () => {
+        if (gen !== promptVoiceGenRef.current) return;
+        window.clearTimeout(watchdog);
+        setPromptVoice(null);
+        setIsExaminerSpeaking(false);
+      },
+      onError: () => {
+        if (gen !== promptVoiceGenRef.current) return;
+        window.clearTimeout(watchdog);
+        setPromptVoice({
+          phase: 'error',
+          message: 'Prompt voice did not start. Tap Retry prompt (fast voice first, labelled device voice if unavailable).'
+        });
+        setIsExaminerSpeaking(false);
+      }
     });
   };
 
@@ -531,6 +593,8 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
     recognitionGuardRef.current.reset();
     captureFailedRef.current = false;
     stopSpeech();
+    promptVoiceGenRef.current += 1;
+    setPromptVoice(null);
     setIsExaminerSpeaking(false);
     setMicError(null);
     recordedChunksRef.current = [];
@@ -1260,14 +1324,40 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                     </h2>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handlePlayPromptAudio(currentQuestionInfo.questionText)}
-                    className="px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <Volume2 className={`w-3.5 h-3.5 ${isExaminerSpeaking ? 'animate-pulse text-[#0F4C45]' : ''}`} />
-                    <span>Listen to Prompt</span>
-                  </button>
+                  <span className="flex flex-col items-end gap-1 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="speaking-listen-to-prompt"
+                      aria-busy={promptVoice?.phase === 'loading'}
+                      aria-pressed={Boolean(promptVoice && promptVoice.phase !== 'error')}
+                      onClick={() => handlePlayPromptAudio(currentQuestionInfo.questionText)}
+                      className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      {promptVoice?.phase === 'loading' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F4C45]" aria-hidden />
+                      ) : promptVoice?.phase === 'playing' ? (
+                        <Square className="w-3.5 h-3.5 text-rose-600" aria-hidden />
+                      ) : promptVoice?.phase === 'error' ? (
+                        <RotateCcw className="w-3.5 h-3.5 text-rose-600" aria-hidden />
+                      ) : (
+                        <Volume2 className={`w-3.5 h-3.5 ${isExaminerSpeaking ? 'animate-pulse text-[#0F4C45]' : ''}`} aria-hidden />
+                      )}
+                      <span>
+                        {promptVoice?.phase === 'loading'
+                          ? 'Loading prompt… tap to stop'
+                          : promptVoice?.phase === 'playing'
+                            ? 'Playing prompt… tap to stop'
+                            : promptVoice?.phase === 'error'
+                              ? 'Retry prompt'
+                              : 'Listen to Prompt'}
+                      </span>
+                    </button>
+                    {promptVoice?.phase === 'error' && promptVoice.message && (
+                      <span role="alert" className="max-w-[260px] text-right text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                        {promptVoice.message}
+                      </span>
+                    )}
+                  </span>
                 </div>
 
                 {/* Part 2 Bullets + Free Pacing Stopwatch */}

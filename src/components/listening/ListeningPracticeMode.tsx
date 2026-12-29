@@ -20,6 +20,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Square,
   Volume2,
   VolumeX,
   XCircle
@@ -52,15 +53,18 @@ import {
   saveListeningPracticeDraft
 } from '../../utils/practiceLabDrafts';
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
+import { replaceSetIdInUrl } from '../../router/useAppRouter';
 import { getCurrentUser } from '../../utils/userStorage';
 import { OfficialAudioAttachBar } from '../audio/OfficialAudioAttachBar';
 import { getOfficialAudio, type OfficialAudioEntry } from '../../utils/officialAudioStore';
-import { listeningAudioUrl, prewarmListeningSection } from '../../services/listeningAudioClient';
+import { listeningAudioUrl, prewarmListeningSection, waitForListeningSectionReady } from '../../services/listeningAudioClient';
 import {
   PRACTICE_FALLBACK_AUDIBLE_BOUND_MS,
   PRACTICE_FALLBACK_LINE_DEADLINE_MS,
   PRACTICE_STUDIO_FALLBACK_AFTER_MS,
-  PREPARING_NOTICE_AFTER_MS
+  PREPARING_NOTICE_AFTER_MS,
+  STUDIO_PREPARE_POLL_MS,
+  STUDIO_PREPARE_TIMEOUT_MS
 } from '../../utils/audioStartPolicy';
 import {
   captionIndexAtProgress,
@@ -165,6 +169,8 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // Studio audio still being prepared server-side (cache-miss
   // generation): a notice, never an error or a fallback trigger.
   const [isPreparingStudioAudio, setIsPreparingStudioAudio] = useState<boolean>(false);
+  // Honest prepare progress from section status (segments cached/total).
+  const [preparingProgress, setPreparingProgress] = useState<string>('');
   const playbackTokenRef = useRef<number>(0);
   const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // True only once dialogue audio is actually sounding (onStart),
@@ -284,13 +290,17 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     });
   }, [selectedSetId, activePart, userAnswers, checkedQuestions]);
 
-  // Optional relaxed elapsed timer (never locks, never pressures, can be hidden)
+  // Optional relaxed elapsed timer (never locks, never pressures, can be hidden).
+  // It counts only while this paper is open in the room: running on
+  // the picker / in the papers runner inflated the saved draft's
+  // elapsed time for time the student was not studying this set.
   useEffect(() => {
+    if (!hasPickedPaper || showPapers10to21) return;
     const timer = setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [hasPickedPaper, showPapers10to21]);
 
   const stopPartAudio = useCallback(() => {
     playbackTokenRef.current += 1;
@@ -314,18 +324,17 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     setPlayLineStatus(null);
   }, []);
 
-  // Start watchdog (audit 6.7 first-Play): the studio file is
-  // prewarmed while questions are read, so a cached file sounds
+  // Start watchdog (audit 6.6 first-Play): Play polls for the
+  // pre-generated file with Preparing progress; a cached file sounds
   // almost immediately. Stages: ~2.5s "Preparing studio audio…";
-  // ~7s still silent -> labelled live-dialogue fallback starts
-  // early (never the old ~33s silence: 25s watchdog + first-line
-  // synthesis) while the studio file keeps generating for the next
-  // Play; fallback then has its own audible bound before a
+  // labelled fallback only after the generous prepare bound (the old
+  // 7s bound fired before any cold file could exist: studio 0/3);
+  // fallback then has its own audible bound before a
   // persistent error+Retry. Fallback only from the start — a
   // seek/resume mid-part never restarts dialogue from line 1.
   // Dialogue clock estimates from skipped lines are NOT audible
   // proof. Paused re-arms the same stage.
-  const armStartWatchdog = useCallback((token: number, stage = 0) => {
+  const armStartWatchdog = useCallback((token: number, stage = 0, baseSec = 0) => {
     if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
     const waitMs =
       stage === 0
@@ -340,40 +349,44 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         dialogueAudibleRef.current ||
         (playbackKindRef.current !== 'dialogue' &&
           svc.isPlaying &&
-          svc.currentTime > 0.25);
+          // Advancing past where Play/Resume started is the proof;
+          // merely sitting at a paused-seek position is not.
+          svc.currentTime > baseSec + 0.25);
       if (audible) {
         setIsStartingAudio(false);
         setIsPreparingStudioAudio(false);
         return;
       }
       if (svc.isPaused) {
-        armStartWatchdog(token, stage);
+        armStartWatchdog(token, stage, baseSec);
         return;
       }
       if (stage === 0) {
         setIsPreparingStudioAudio(true);
-        armStartWatchdog(token, 1);
+        armStartWatchdog(token, 1, baseSec);
         return;
       }
       if (stage === 1) {
         if (svc.currentTime <= 0.25 && dialogueFallbackRef.current?.()) {
           // Fallback dialogue is starting; give it its own bound.
-          armStartWatchdog(token, 2);
+          armStartWatchdog(token, 2, baseSec);
           return;
         }
         // No fallback from here (attached file / seek / resume):
         // one final audible bound, then error+Retry.
-        armStartWatchdog(token, 2);
+        armStartWatchdog(token, 2, baseSec);
         return;
       }
       setIsStartingAudio(false);
       setIsPreparingStudioAudio(false);
-      audioService.stop();
-      setHasStartedCurrentPart(false);
-      setActivePlaybackSetPartKey(null);
-      setPlaybackKind(null);
+      // Keep the stream identity + position on screen: stopping and
+      // clearing them reset the player to 00:00 'Ready' and lost the
+      // paused-seek position (audit 6.6). Retry resumes from here.
+      audioService.pause();
       setPlaybackError(
-        'Audio did not start. Check your connection and device volume, then press Retry.'
+        baseSec > 0.25
+          ? 'Audio did not resume. Check your connection and device volume, then press Retry to continue from here.'
+          : 'Audio did not start. Check your connection and device volume, then press Retry.'
       );
     }, waitMs);
   }, []);
@@ -498,40 +511,83 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
     };
     dialogueFallbackRef.current = playLiveDialogue;
     setPlaybackKind('file');
-    void audioService.playAuthorizedAudioUrl(listeningAudioUrl(activeSet.id, activePart), {
-      onEnd: () => {
-        if (playbackTokenRef.current !== token) return;
-        if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
-        setIsStartingAudio(false);
-        setIsPreparingStudioAudio(false);
-        onShowToast(`Finished Part ${activePart} recording. Press Replay anytime.`);
-      },
-      onError: () => { if (playbackTokenRef.current === token) playLiveDialogue(); }
-    });
-    // Seek-before-play: land at the scrubbed position once metadata
-    // arrives instead of silently restarting from 0.
-    if (seekTargetSec && seekTargetSec > 0) audioService.seek(seekTargetSec);
+    // Play = playing the pre-generated file (audit 6.6): poll section
+    // status with honest Preparing progress and auto-start the file
+    // on the element primed by unlockAudio() at tap time the moment
+    // it is ready. Cached file: first poll is ready, starts at once.
+    // Labelled fallback only after the generous prepare bound.
+    void (async () => {
+      const outcome = await waitForListeningSectionReady(activeSet.id, activePart, {
+        timeoutMs: STUDIO_PREPARE_TIMEOUT_MS,
+        pollMs: STUDIO_PREPARE_POLL_MS,
+        isCancelled: () => playbackTokenRef.current !== token,
+        onProgress: ({ cachedSegments, segmentCount }) => {
+          if (playbackTokenRef.current !== token) return;
+          setIsPreparingStudioAudio(true);
+          setPreparingProgress(segmentCount > 0
+            ? ` — ${Math.min(cachedSegments, segmentCount)}/${segmentCount} parts ready`
+            : '');
+        },
+      });
+      if (playbackTokenRef.current !== token) return;
+      if (outcome !== 'ready') { playLiveDialogue(); return; }
+      setIsPreparingStudioAudio(false);
+      setPreparingProgress('');
+      void audioService.playAuthorizedAudioUrl(listeningAudioUrl(activeSet.id, activePart), {
+        onEnd: () => {
+          if (playbackTokenRef.current !== token) return;
+          if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+          setIsStartingAudio(false);
+          setIsPreparingStudioAudio(false);
+          onShowToast(`Finished Part ${activePart} recording. Press Replay anytime.`);
+        },
+        onError: () => {
+          if (playbackTokenRef.current !== token) return;
+          const atSec = Math.max(audioService.getState().currentTime || 0, seekTargetSec || 0);
+          if (atSec <= 0.25) { playLiveDialogue(); return; }
+          if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
+          setIsStartingAudio(false);
+          setIsPreparingStudioAudio(false);
+          audioService.pause();
+          setPlaybackError('Audio stopped at this position. Check your connection, then press Retry to continue from here.');
+        }
+      });
+      if (seekTargetSec && seekTargetSec > 0) audioService.seek(seekTargetSec);
+    })();
+    // Seek-before-play is applied when the ready file starts (above).
   }, [activeSection.dialogueLines, activeSection.fileCaptionLines, activePart, activeSet.id, currentSetPartKey, officialAudioEntry, onShowToast, armStartWatchdog]);
 
   const handlePlayOrPause = () => {
     audioService.unlockAudio();
     if (playbackError) {
-      startPartAudioFromBeginning();
+      startPartAudioFromBeginning(
+        audioState.currentTime > 0.25 ? audioState.currentTime : undefined
+      );
       return;
     }
     // Pause while playing AND while loading/synthesizing: tapping the
     // button during buffering used to restart the part from the top.
+    if (isThisPartActiveStream && isStartingAudio && isPreparingStudioAudio && audioState.currentTime <= 0.25) {
+      // Pause while the studio file is still preparing: cancel this
+      // Play attempt (generation continues server-side); pressing
+      // Play again starts the by-then-ready file instead of audio
+      // bursting in after the student paused.
+      stopPartAudio();
+      onShowToast('Studio audio is still preparing — press Play when ready.');
+      return;
+    }
     if (isThisPartActiveStream && (audioState.isPlaying || audioState.isLoading || isStartingAudio) && !audioState.isPaused) {
       audioService.pause();
       return;
     }
     if (isThisPartActiveStream && audioState.isPaused) {
-      // Resume is a fresh start bound: if it never advances, the
-      // watchdog surfaces error + Retry instead of dead 'playing'.
-      if (audioState.currentTime <= 0.25) {
-        setIsStartingAudio(true);
-        armStartWatchdog(playbackTokenRef.current);
-      }
+      // Resume is a fresh start bound at ANY position (pause+seek
+      // included): if the clock never advances past the resume
+      // point, the watchdog surfaces error + Retry at that position
+      // instead of a silent reset to 00:00 'Ready'.
+      setPlaybackError(null);
+      setIsStartingAudio(true);
+      armStartWatchdog(playbackTokenRef.current, 0, audioState.currentTime || 0);
       audioService.resume();
       return;
     }
@@ -544,11 +600,25 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   };
 
   const handlePlayLine = (line: DialogueLine, index: number) => {
+    // Tap again while loading/playing stops the line (was disabled,
+    // so a hung line could not be cancelled from its own button).
+    if (playLineStatus?.index === index && playLineStatus.phase !== 'error') {
+      playLineTokenRef.current += 1;
+      if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
+      audioService.stopOwner('exam');
+      setPlayLineCaption(null);
+      setPlayLineStatus(null);
+      return;
+    }
     const token = ++playLineTokenRef.current;
     if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
     // Immediate feedback from the click, before synthesis returns.
     setPlayLineStatus({ index, phase: 'loading' });
     audioService.unlockAudio();
+    // Prime device speech on this tap: if the studio clip misses the
+    // deadline, the labelled device voice must actually speak the
+    // line, not instant-fail after the gesture has expired.
+    audioService.primeSpeechSynthesis();
     const fail = () => {
       if (playLineTokenRef.current !== token) return;
       if (playLineWatchdogRef.current) clearTimeout(playLineWatchdogRef.current);
@@ -580,8 +650,12 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         // Section duration/clock stay put: no scrubber jump to
         // line length, and Resume restarts the section in place.
         preserveDisplayState: true,
-        // Studio clip or labelled device voice within this bound.
+        // Studio clip (cached studio path first: memory + offline
+        // Cache Storage, same canonical request identity as section
+        // synthesis — no providerHint, which would miss that cache)
+        // or labelled device voice within this bound.
         synthesisDeadlineMs: 8000,
+        primeDeviceVoice: true,
         // Caption moves when the line is actually audible
         // (onStart), not on click while synthesis is loading.
         onStart: () => {
@@ -606,6 +680,9 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   const handleSelectSet = (newSetId: string) => {
     stopPartAudio();
     setSelectedSetId(newSetId);
+    // URL moves with the content: ?set= must name the paper on
+    // screen, not the one the student arrived on (audit 6.6).
+    replaceSetIdInUrl(newSetId);
     const saved = getListeningPracticeDraft(newSetId);
     if (saved) {
       setActivePart(saved.activePart || 1);
@@ -659,9 +736,25 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
   // clock moves, the real duration is settled and adopted once.
   const hasRealDuration =
     isThisPartActiveStream && audioState.duration > 0 && audioState.currentTime > 0.25;
-  const totalDuration = hasRealDuration
-    ? audioState.duration
-    : activeSection.fileEstimatedDurationSec;
+  // Freeze the displayed total once the real duration is known for
+  // this set:part (audit 6.6 shifting estimate): streamed-file
+  // refinements / per-line dialogue measurements must not move the
+  // label or scrubber while playing. Only a clock reaching the
+  // latched end adopts a longer real total.
+  const latchedDurationRef = useRef<{ key: string; duration: number } | null>(null);
+  if (hasRealDuration && latchedDurationRef.current?.key !== currentSetPartKey) {
+    latchedDurationRef.current = { key: currentSetPartKey, duration: audioState.duration };
+  }
+  const latchedDuration =
+    latchedDurationRef.current?.key === currentSetPartKey
+      ? latchedDurationRef.current.duration
+      : 0;
+  const totalDuration =
+    latchedDuration > 0
+      ? currentTime >= latchedDuration - 0.5 && audioState.duration > latchedDuration
+        ? audioState.duration
+        : latchedDuration
+      : activeSection.fileEstimatedDurationSec;
 
   // Real progress proves the start succeeded: clear Loading and any
   // start-timeout error (a slow fallback that landed late). Dialogue
@@ -1052,6 +1145,27 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
             </div>
           </div>
 
+          {/* Speaker avatar + segment waveform (audit 6.6): bars are
+              the real dialogue segments sized by line length, filled
+              up to playback progress — no fake audio data. */}
+          <div className="flex items-center gap-3" data-testid="listening-speaker-waveform">
+            <div aria-hidden="true" className="w-9 h-9 rounded-full bg-[#F4A62A] text-[#0E1F1E] flex items-center justify-center text-xs font-black shrink-0">
+              {(displayCaptionLine ? captionSpeakerLabel(displayCaptionLine as DialogueLine) : 'Narrator').slice(0, 2).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-bold truncate">
+                {displayCaptionLine ? captionSpeakerLabel(displayCaptionLine as DialogueLine) : 'Narrator'}
+              </div>
+              <div className="flex items-end gap-[2px] h-6" aria-hidden="true">
+                {activeSection.dialogueLines.map((line, i) => {
+                  const played = totalDuration > 0 && (i / Math.max(1, activeSection.dialogueLines.length)) <= (currentTime / totalDuration);
+                  const h = 6 + Math.min(18, Math.round((line.text?.length || 20) / 12));
+                  return <span key={i} style={{ height: `${h}px` }} className={`flex-1 min-w-[2px] rounded-sm ${played ? 'bg-[#0F4C45] dark:bg-[#F4A62A]' : 'bg-[#D3DDDA] dark:bg-slate-700'}`} />;
+                })}
+              </div>
+            </div>
+          </div>
+
           {/* Scrubbable Audio Timeline */}
           <div className="space-y-1.5">
             <input
@@ -1081,11 +1195,11 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               <span className="inline-block min-w-[2.75rem]">{formatElapsedTime(currentTime)}</span>
               <span>
                 {playbackError
-                  ? 'Audio failed to start'
+                  ? 'Audio needs Retry'
                   : isAudioActivelyPlaying && !isStartingAudio && currentTime > 0.25
                   ? 'Playing Practice Audio'
                   : isPreparingStudioAudio
-                  ? 'Preparing studio audio — fallback voices start soon if it is not ready…'
+                  ? `Preparing studio audio${preparingProgress}…`
                   : isAudioBuffering
                   ? 'Loading audio…'
                   : isAudioActivelyPlaying
@@ -1246,7 +1360,11 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
               <button
                 type="button"
                 data-testid="practice-audio-retry-btn"
-                onClick={() => startPartAudioFromBeginning()}
+                onClick={() =>
+                  startPartAudioFromBeginning(
+                    currentTime > 0.25 ? currentTime : undefined
+                  )
+                }
                 className="min-h-[40px] px-4 py-2 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1555,21 +1673,31 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                             type="button"
                             data-testid={`practice-play-line-${i}`}
                             aria-busy={playLineStatus?.index === i && playLineStatus.phase === 'loading'}
-                            disabled={
+                            aria-pressed={playLineStatus?.index === i && playLineStatus.phase !== 'error'}
+                            aria-label={
                               playLineStatus?.index === i && playLineStatus.phase !== 'error'
+                                ? 'Stop this line'
+                                : playLineStatus?.index === i
+                                  ? 'Retry this line'
+                                  : 'Play this line'
                             }
                             onClick={() => handlePlayLine(line as DialogueLine, i)}
-                            className="min-h-[36px] text-[11px] font-bold text-[#566664] hover:text-[#0F4C45] flex items-center gap-1 cursor-pointer disabled:cursor-wait disabled:opacity-80"
+                            className="min-h-[36px] text-[11px] font-bold text-[#566664] hover:text-[#0F4C45] flex items-center gap-1 cursor-pointer"
                           >
                             {playLineStatus?.index === i && playLineStatus.phase === 'loading' ? (
                               <>
                                 <Loader2 className="w-3 h-3 animate-spin" />
-                                <span>Loading…</span>
+                                <span>Loading… tap to stop</span>
                               </>
                             ) : playLineStatus?.index === i && playLineStatus.phase === 'playing' ? (
                               <>
-                                <Volume2 className="w-3 h-3" />
-                                <span>Playing…</span>
+                                <Square className="w-3 h-3" />
+                                <span>Playing… tap to stop</span>
+                              </>
+                            ) : playLineStatus?.index === i && playLineStatus.phase === 'error' ? (
+                              <>
+                                <RotateCcw className="w-3 h-3" />
+                                <span>Retry line</span>
                               </>
                             ) : (
                               <>
@@ -1586,7 +1714,14 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                             data-testid={`practice-play-line-error-${i}`}
                             className="text-[11px] font-semibold text-rose-700 dark:text-rose-300"
                           >
-                            {playLineStatus.message}
+                            {playLineStatus.message}{' '}
+                            <button
+                              type="button"
+                              className="min-h-[32px] font-bold underline cursor-pointer"
+                              onClick={() => handlePlayLine(line as DialogueLine, i)}
+                            >
+                              Retry line
+                            </button>
                           </p>
                         )}
                       </div>

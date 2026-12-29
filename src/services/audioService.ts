@@ -46,7 +46,11 @@ import {
   isBarnabyCompanionVoice
 } from '../config/voiceConfig';
 import { SpeechDeliveryProfileId } from '../config/speechDirection';
-import { authorizedWatchdogMs, stableDurationSec } from '../utils/audioStartPolicy';
+import {
+  authorizedWatchdogMs,
+  stabilizeDisplayedDurationSec,
+  stableDurationSec
+} from '../utils/audioStartPolicy';
 import { ESTIMATED_SPEECH_WORDS_PER_SEC } from '../utils/listeningCaptions';
 import {
   buildVoiceDisclosure,
@@ -66,10 +70,13 @@ import {
 } from './playbackArbiter';
 import {
   buildTtsCacheKey,
+  buildTtsPersistentCacheUrl,
   fetchTtsAudio,
   isDegradedTtsTelemetry,
+  isReadableCachedAudioClip,
   isTtsAuthRequiredError,
   isTtsCacheEntryFresh,
+  OFFLINE_AUDIO_CACHE_NAME,
   promptSignInForTts,
   notifyVoiceFallbackOnce,
   isLocallySignedInForStudio,
@@ -820,6 +827,16 @@ export interface SpeakOptions {
   synthesisDeadlineMs?: number;
   /** Edge-primary fast path (partner Hear/reply, voice preview). */
   providerHint?: 'edge-primary';
+  /**
+   * Prime device speechSynthesis synchronously on the tap that
+   * started this playback (partner Hear/reply, studio preview,
+   * Play Line, Listen to Prompt). Chrome/Android can refuse or
+   * swallow a first utterance queued seconds later, after the
+   * studio-synthesis wait has outlived the user gesture — the
+   * labelled device fallback then "instant-fails" on every retry.
+   * Never set for CD exam playback.
+   */
+  primeDeviceVoice?: boolean;
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err: any) => void;
@@ -858,6 +875,9 @@ export interface DialoguePlaybackOptions {
   /** Play Line long-line path: keep the section duration/clock on
    *  display instead of the line playlist's own timeline. */
   preserveDisplayState?: boolean;
+  /** Prime device speechSynthesis on the starting tap (practice
+   *  surfaces only; never CD exam playback). */
+  primeDeviceVoice?: boolean;
 }
 
 type StateListener = (state: AudioPlaybackState) => void;
@@ -873,6 +893,12 @@ class AudioService {
   private dialoguePauseResolver: (() => void) | null = null;
   private loadTimeoutMs = 25000;
   private audioUnlocked = false;
+  /** Last speechSynthesis.cancel() time: Chrome swallows an utterance
+   *  queued in the same tick right after a cancel, so the device
+   *  fallback waits out a short guard window before speaking. */
+  private lastSpeechCancelAt = 0;
+  /** Last successful primeSpeechSynthesis() (silent utterance on tap). */
+  private speechPrimedAt = 0;
   /** Arbiter lease for the current generation; null when silent. */
   private playbackLease: PlaybackLease | null = null;
   private currentOwner: PlaybackOwner | null = null;
@@ -906,6 +932,15 @@ class AudioService {
    * stays Playing until the clock advances past the target.
    */
   private seekHold: { targetSec: number; untilMs: number } | null = null;
+  /**
+   * Position chosen by a seek while paused (audit 6.6: Resume after
+   * pause+seek reset to 00:00 'Ready' and lost the position). The
+   * element can drop/reset its clock while paused (abort, range
+   * reload, metadata arriving late); resume and the first advancing
+   * timeupdate re-apply this target instead of publishing 00:00.
+   * Cleared once the clock reaches it, on stop, or on a fresh play.
+   */
+  private pausedSeekTarget: { targetSec: number; untilMs: number } | null = null;
   /** Authorized file currently owning the element (for Play Line resume). */
   private currentAuthorizedFile: { url: string; options?: SpeakOptions } | null = null;
   /**
@@ -1078,29 +1113,42 @@ class AudioService {
         voiceLabel: cached.voiceLabel
       };
     }
+    // Cached studio audio path: a primary clip already in the offline
+    // Cache Storage (offline pack) plays instantly instead of a fresh
+    // synthesis round-trip. Read-only here — non-primary audio is
+    // never persisted, and isReadableCachedAudioClip enforces the
+    // primary stamp + TTL + readable bytes.
+    const persisted = await this.readPersistedStudioClip(request, requestedAccent);
+    if (persisted) {
+      this.audioResponseCache.set(cacheKey, {
+        audioSrc: persisted.audioSrc,
+        telemetry: persisted.telemetry,
+        voiceLabel: persisted.voiceLabel,
+        timestamp: Date.now(),
+        degraded: false,
+        nonPrimary: false
+      });
+      return persisted;
+    }
     const inflight = this.inflightSynthesis.get(cacheKey);
     if (inflight) {
       // Joining a lookahead/prewarm job must not inherit its unbounded
       // wait: the same deadline race applies to the shared promise.
-      const deadlineMs = options?.deadlineMs;
-      if (!deadlineMs || deadlineMs <= 0) return inflight;
-      let timer: ReturnType<typeof setTimeout> | null = null;
-      const raced = await Promise.race([
-        inflight,
-        new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), deadlineMs);
-        })
-      ]);
-      if (timer) clearTimeout(timer);
-      if (raced !== null) return raced;
-      return {
-        audioSrc: '',
-        telemetry: { isConfirmed: false, requestedVoice: requestedAccent },
-        voiceLabel: formatAudioVoiceLabel(null, requestedAccent),
-        error: new Error(
-          `Studio voice did not respond within ${Math.round(deadlineMs / 1000)}s.`
-        )
-      };
+      const joined = await this.raceSynthesisDeadline(inflight, requestedAccent, options?.deadlineMs);
+      // A joined job poisoned by an earlier caller's abort (Stop /
+      // preemption killed its fetch) must not instant-fail this tap:
+      // start one fresh job instead of returning the stale abort.
+      if (
+        !joined.audioSrc &&
+        !options?.signal?.aborted &&
+        (joined.error as any)?.name === 'AbortError'
+      ) {
+        if (this.inflightSynthesis.get(cacheKey) === inflight) {
+          this.inflightSynthesis.delete(cacheKey);
+        }
+        return this.fetchAudioWithTelemetry(request, requestedAccent, options);
+      }
+      return joined;
     }
 
     const job = (async () => {
@@ -1120,14 +1168,21 @@ class AudioService {
           };
         }
         const result = await fetchTtsAudio(request, {
-          signal: options?.signal,
+          // Deadline callers (partner Hear/reply, preview, Play Line,
+          // prompt) detach from the caller's abort signal: Stop /
+          // preemption must not kill the background job, or the clip
+          // never caches and Retry starts cold against the same slow
+          // synthesis (audit 6.6 retry instant-fail). The caller still
+          // abandons via its deadline race + generation checks; the
+          // job is bounded by deadline+4s and deduped by cache key.
+          signal: options?.deadlineMs ? undefined : options?.signal,
           fetchImpl: this.fetchImplForTesting || undefined,
           origin,
-          // A caller deadline (partner/preview fast path) also caps
-          // the underlying fetch + its one transient retry, so the
-          // background job cannot stack 12-60s timeouts behind the
-          // labelled device fallback. +4s lets the retry join the
-          // server's in-flight synthesis and cache for the next tap.
+          // A caller deadline also caps the underlying fetch + its one
+          // transient retry, so the background job cannot stack
+          // 12-60s timeouts behind the labelled device fallback. +4s
+          // lets the retry join the server's in-flight synthesis and
+          // cache for the next tap.
           timeoutMs: options?.deadlineMs ? options.deadlineMs + 4000 : undefined
         });
         const h = result.headers;
@@ -1197,38 +1252,102 @@ class AudioService {
     })();
 
     this.inflightSynthesis.set(cacheKey, job);
-    try {
-      // Bounded studio wait (reaudit 6.6 silent-Ready): the TTS client
-      // timeout (12-60s) plus its transient retry stacked to ~40s+
-      // before any fallback could start. Race the job against the
-      // caller's deadline and hand over to the labelled device voice;
-      // the underlying job keeps running and caches its blob, so a
-      // retry/next line can still land on studio audio.
-      const deadlineMs = options?.deadlineMs;
-      if (deadlineMs && deadlineMs > 0) {
-        let timer: ReturnType<typeof setTimeout> | null = null;
-        const deadline = new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), deadlineMs);
-        });
-        const raced = await Promise.race([job, deadline]);
-        if (timer) clearTimeout(timer);
-        if (raced === null) {
-          return {
-            audioSrc: '',
-            telemetry: { isConfirmed: false, requestedVoice: requestedAccent },
-            voiceLabel: formatAudioVoiceLabel(null, requestedAccent),
-            error: new Error(
-              `Studio voice did not respond within ${Math.round(deadlineMs / 1000)}s.`
-            )
-          };
-        }
-        return raced;
-      }
-      return await job;
-    } finally {
+    // The inflight entry lives until the JOB settles, not until one
+    // caller's deadline race loses: deleting it at the deadline made
+    // Retry start a second cold synthesis (or join an aborted one)
+    // instead of reusing the clip the first tap was already fetching.
+    void job.finally(() => {
       if (this.inflightSynthesis.get(cacheKey) === job) {
         this.inflightSynthesis.delete(cacheKey);
       }
+    });
+    return this.raceSynthesisDeadline(job, requestedAccent, options?.deadlineMs);
+  }
+
+  /**
+   * Bounded studio wait (reaudit 6.6 silent-Ready): the TTS client
+   * timeout (12-60s) plus its transient retry stacked to ~40s+
+   * before any fallback could start. Race the job against the
+   * caller's deadline and hand over to the labelled device voice;
+   * the underlying job keeps running and caches its blob, so a
+   * retry/next line can still land on studio audio.
+   */
+  private async raceSynthesisDeadline(
+    job: Promise<{
+      audioSrc: string;
+      telemetry: AudioVoiceTelemetry;
+      voiceLabel: string;
+      authRequired?: boolean;
+      reauthCancelled?: boolean;
+      error?: unknown;
+    }>,
+    requestedAccent: string,
+    deadlineMs?: number
+  ): Promise<{
+    audioSrc: string;
+    telemetry: AudioVoiceTelemetry;
+    voiceLabel: string;
+    authRequired?: boolean;
+    reauthCancelled?: boolean;
+    error?: unknown;
+  }> {
+    if (!deadlineMs || deadlineMs <= 0) return job;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const raced = await Promise.race([
+      job,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), deadlineMs);
+      })
+    ]);
+    if (timer) clearTimeout(timer);
+    if (raced !== null) return raced;
+    return {
+      audioSrc: '',
+      telemetry: { isConfirmed: false, requestedVoice: requestedAccent },
+      voiceLabel: formatAudioVoiceLabel(null, requestedAccent),
+      error: new Error(
+        `Studio voice did not respond within ${Math.round(deadlineMs / 1000)}s.`
+      )
+    };
+  }
+
+  /** Primary studio clip from offline Cache Storage, or null. */
+  private async readPersistedStudioClip(
+    request: TtsSynthesisRequest,
+    requestedAccent: string
+  ): Promise<{
+    audioSrc: string;
+    telemetry: AudioVoiceTelemetry;
+    voiceLabel: string;
+  } | null> {
+    try {
+      if (typeof caches === 'undefined' || typeof URL === 'undefined' ||
+          typeof URL.createObjectURL !== 'function') return null;
+      // Bounded: a wedged Cache Storage must never delay synthesis.
+      const hit = await Promise.race([
+        (async () => {
+          const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
+          return cache.match(buildTtsPersistentCacheUrl(request));
+        })(),
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 300))
+      ]);
+      if (!(await isReadableCachedAudioClip(hit))) return null;
+      const blob = await hit!.clone().blob();
+      const telemetry: AudioVoiceTelemetry = {
+        actualVoice: hit!.headers.get('x-actual-voice') || undefined,
+        provider: hit!.headers.get('x-audio-provider') || undefined,
+        characterAccent: requestedAccent,
+        isConfirmed: Boolean(hit!.headers.get('x-actual-voice')),
+        requestedVoice: requestedAccent,
+        isCached: true
+      };
+      return {
+        audioSrc: URL.createObjectURL(blob),
+        telemetry,
+        voiceLabel: formatAudioVoiceLabel(telemetry, requestedAccent)
+      };
+    } catch {
+      return null;
     }
   }
 
@@ -1437,6 +1556,43 @@ class AudioService {
     } catch {}
   }
 
+  /** Cancel device speech, stamping the time for the cancel→speak guard. */
+  private cancelSpeechSynthesis(): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    this.lastSpeechCancelAt = Date.now();
+    try { window.speechSynthesis.cancel(); } catch {}
+  }
+
+  /**
+   * Prime speechSynthesis inside the tap handler: load the voice
+   * list, resume a paused engine, and speak one silent utterance so
+   * the browser registers user activation for device speech. Without
+   * this, a fallback utterance queued after an 8s studio wait can be
+   * refused ('not-allowed') or swallowed — every Retry then fails
+   * instantly the same way (audit 6.6 Clara Hear/reply, studio
+   * preview "could not stream", Play Line silent error). No-op while
+   * real speech is already speaking/pending, so priming can never
+   * talk over a line. Returns true when a prime was queued.
+   */
+  public primeSpeechSynthesis(): boolean {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+    try {
+      const synth = window.speechSynthesis;
+      try { synth.getVoices(); } catch {}
+      if (synth.paused) { try { synth.resume(); } catch {} }
+      if (synth.speaking || synth.pending) return false;
+      if (typeof SpeechSynthesisUtterance === 'undefined') return false;
+      const prime = new SpeechSynthesisUtterance(' ');
+      prime.volume = 0;
+      prime.rate = 1;
+      synth.speak(prime);
+      this.speechPrimedAt = Date.now();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   public subscribe(listener: StateListener): () => void {
     this.listeners.add(listener);
     listener({ ...this.state });
@@ -1476,6 +1632,26 @@ class AudioService {
 
   public getState(): AudioPlaybackState {
     return { ...this.state };
+  }
+
+  /** Re-apply a paused-seek target the element lost; true if it had. */
+  private reapplyPausedSeekTarget(audio: HTMLAudioElement): boolean {
+    const hold = this.pausedSeekTarget;
+    if (!hold) return false;
+    if (Date.now() > hold.untilMs || hold.targetSec <= 0.25) {
+      this.pausedSeekTarget = null;
+      return false;
+    }
+    const nowSec = audio.currentTime || 0;
+    if (nowSec >= hold.targetSec - 0.5) {
+      this.pausedSeekTarget = null;
+      return false;
+    }
+    if (nowSec < hold.targetSec - 2) {
+      try { audio.currentTime = hold.targetSec; } catch {}
+      return true;
+    }
+    return false;
   }
 
   /** True while a seek-while-playing must keep the Playing state. */
@@ -1679,8 +1855,13 @@ class AudioService {
    * preserving full duration, seekability, and complete playback.
    */
   public playAuthorizedAudioUrl(url: string, options?: SpeakOptions): Promise<void> {
-    // A fresh section play supersedes any Play Line resume snapshot.
+    // A fresh section play supersedes any Play Line resume snapshot
+    // and any paused-seek position from the previous track. (Resume
+    // restarts go through startAuthorizedAudioUrl directly, which
+    // preserves the position instead.)
     this.pendingSectionResume = null;
+    this.pausedSeekTarget = null;
+    this.pendingSeekSec = null;
     const owner: PlaybackOwner = options?.owner || 'exam';
     if (!this.acquireForPlayback(owner)) {
       options?.onError?.(this.playbackLockedError(owner));
@@ -1751,7 +1932,24 @@ class AudioService {
 
   /** Element playback for an authorized URL; lease already acquired. */
   private startAuthorizedAudioUrl(url: string, options?: SpeakOptions): Promise<void> {
+    // A seek chosen while paused / before metadata (or during the
+    // session preflight) must survive this start: stopActiveSync
+    // clears pendingSeekSec, which reset Resume to 00:00.
+    const preservedSeekSec =
+      this.pendingSeekSec !== null && this.pendingSeekSec > 0
+        ? this.pendingSeekSec
+        : this.pausedSeekTarget && this.pausedSeekTarget.targetSec > 0
+          ? this.pausedSeekTarget.targetSec
+          : null;
     const myGen = this.stopActiveSync();
+    this.pendingSeekSec = preservedSeekSec;
+    if (preservedSeekSec !== null) {
+      this.pausedSeekTarget = {
+        targetSec: preservedSeekSec,
+        untilMs: Date.now() + 60_000,
+      };
+      this.seekHold = { targetSec: preservedSeekSec, untilMs: Date.now() + 15_000 };
+    }
     this.elementRateMode = 'file';
     this.currentAuthorizedFile = { url, options };
     this.isDialogueCancelled = false;
@@ -1774,7 +1972,8 @@ class AudioService {
       isPaused: false,
       currentSpeakerId: options?.speakerId || 'speaker_04',
       activeText: 'Authorized Official Audio Recording',
-      currentTime: 0,
+      // Landing at a seek/resume position: show it, never flash 00:00.
+      currentTime: preservedSeekSec ?? 0,
       // Never carry the previous track's duration/label into this one:
       // the player showed the old part's length (and a stale
       // fallback/studio label) until metadata arrived — and forever
@@ -1949,7 +2148,15 @@ class AudioService {
           isLoading: !userPaused && !seekHold && (audio.currentTime || 0) <= 0,
           isPlaying: seekHold ? true : !audio.paused,
           ...(seekHold ? { isPaused: false } : {}),
-          ...(dur > 0 ? { duration: stableDurationSec(this.state.duration, dur) } : {})
+          ...(dur > 0
+            ? {
+                duration: stabilizeDisplayedDurationSec(
+                  this.state.duration,
+                  dur,
+                  this.state.currentTime
+                ),
+              }
+            : {})
         });
       };
       audio.onloadedmetadata = applyFileMetadata;
@@ -1988,14 +2195,28 @@ class AudioService {
         if (advancing && this.seekHold && nowSec >= this.seekHold.targetSec - 0.25) {
           this.seekHold = null;
         }
+        // Element lost the paused-seek position (reset to ~00:00
+        // while paused): re-seek and keep publishing the chosen
+        // position instead of silently restarting from the top.
+        if (!this.state.isPaused && this.reapplyPausedSeekTarget(audio)) {
+          this.updateState({
+            isLoading: false,
+            isPlaying: true,
+            isPaused: false,
+            currentTime: this.pausedSeekTarget?.targetSec ?? nowSec,
+          });
+          return;
+        }
+        const stabilizedDur =
+          dur > 0
+            ? stabilizeDisplayedDurationSec(this.state.duration, dur, nowSec)
+            : this.state.duration;
         this.updateState({
           isLoading: nowSec <= 0 && !audio.paused && !this.seekHoldActive(),
           isPlaying: advancing ? true : !audio.paused,
           ...(advancing ? { isPaused: false } : {}),
           currentTime: nowSec,
-          ...(dur > 0 && stableDurationSec(this.state.duration, dur) !== this.state.duration
-            ? { duration: stableDurationSec(this.state.duration, dur) }
-            : {})
+          ...(stabilizedDur !== this.state.duration ? { duration: stabilizedDur } : {})
         });
       };
 
@@ -2314,11 +2535,9 @@ class AudioService {
       typeof window !== 'undefined' &&
       'speechSynthesis' in window
     ) {
-      try {
-        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-          window.speechSynthesis.cancel();
-        }
-      } catch {}
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        this.cancelSpeechSynthesis();
+      }
     }
 
     return gen;
@@ -2330,6 +2549,7 @@ class AudioService {
    */
   public stop(): void {
     this.pendingSectionResume = null;
+    this.pausedSeekTarget = null;
     this.currentAuthorizedFile = null;
     this.stopActiveSync();
     this.releasePlaybackLease();
@@ -2631,6 +2851,7 @@ class AudioService {
         deliveryProfile: options?.deliveryProfile,
         preserveDisplayState: options?.preserveDisplayState,
         synthesisDeadlineMs: options?.synthesisDeadlineMs,
+        primeDeviceVoice: options?.primeDeviceVoice,
         onStart: options?.onStart,
         onComplete: () => options?.onEnd?.(),
         onError: options?.onError
@@ -2649,6 +2870,10 @@ class AudioService {
     }
     this.unlockAudio();
     const myGen = this.stopActiveSync();
+    // Still inside the tap's synchronous call stack: prime device
+    // speech now so the labelled fallback can actually speak after
+    // the studio wait, instead of instant-failing on retry.
+    if (options?.primeDeviceVoice) this.primeSpeechSynthesis();
     this.isDialogueCancelled = false;
     this.currentPlaylist = [];
     this.currentPlaylistOptions = null;
@@ -3435,6 +3660,7 @@ class AudioService {
     }
     this.unlockAudio();
     const myGen = this.stopActiveSync();
+    if (options?.primeDeviceVoice) this.primeSpeechSynthesis();
     this.isDialogueCancelled = false;
     this.dialogueActiveGeneration = myGen;
     this.dialogueAuthRequired = false;
@@ -3667,13 +3893,28 @@ class AudioService {
     const firstVoice = resolveLineVoice(lines[startIndex] || lines[0]);
 
     if (options?.startPaused) this.pausedDuringLoad = true;
+    if (!options?.startPaused && !options?.seekRestart && !preserveSnapshot) {
+      // Fresh dialogue (not a seek restart of the same lines): any
+      // paused-seek position from a previous track is superseded.
+      this.pausedSeekTarget = null;
+    }
     this.updateState({
       // Seek restart while playing keeps Playing (not Loading/Ready)
       // while the target line is prepared.
       isLoading: !options?.startPaused && !options?.seekRestart,
       isPlaying: !options?.startPaused,
       isPaused: Boolean(options?.startPaused),
-      duration: preserveSnapshot ? preserveSnapshot.duration : totalDuration,
+      // Seek restart of the same dialogue keeps the displayed total
+      // frozen; a fresh dialogue publishes its own estimate once.
+      duration: preserveSnapshot
+        ? preserveSnapshot.duration
+        : options?.startPaused || options?.seekRestart
+          ? stabilizeDisplayedDurationSec(
+              this.state.duration,
+              totalDuration,
+              actualCumulativeElapsed
+            )
+          : totalDuration,
       currentTime: preserveSnapshot ? preserveSnapshot.currentTime : actualCumulativeElapsed,
       currentSpeakerId: firstVoice.speakerId,
       currentSpeakerName: firstVoice.speakerName,
@@ -3771,7 +4012,20 @@ class AudioService {
                 lineBaseElapsed + realDurSec + pauseSec,
                 this.playlistDurations.reduce((acc, d) => acc + d, 0)
               );
-              if (!preserveSnapshot) this.updateState({ duration: totalDuration });
+              if (!preserveSnapshot) {
+                // Internal total keeps refining for seek/clamp, but
+                // the displayed total is frozen once known (audit
+                // 6.6 shifting estimate): per-line measurements must
+                // not move the player's total under the student.
+                const displayed = stabilizeDisplayedDurationSec(
+                  this.state.duration,
+                  totalDuration,
+                  this.state.currentTime
+                );
+                if (displayed !== this.state.duration) {
+                  this.updateState({ duration: displayed });
+                }
+              }
             }
           },
           onFirstPlay: () => {
@@ -3893,7 +4147,20 @@ class AudioService {
                     lineBaseElapsed + realDurSec + pauseSec,
                     this.playlistDurations.reduce((acc, d) => acc + d, 0)
                   );
-                  if (!preserveSnapshot) this.updateState({ duration: totalDuration });
+                  if (!preserveSnapshot) {
+                  // Internal total keeps refining for seek/clamp, but
+                  // the displayed total is frozen once known (audit
+                  // 6.6 shifting estimate): per-line measurements must
+                  // not move the player's total under the student.
+                  const displayed = stabilizeDisplayedDurationSec(
+                    this.state.duration,
+                    totalDuration,
+                    this.state.currentTime
+                  );
+                  if (displayed !== this.state.duration) {
+                    this.updateState({ duration: displayed });
+                  }
+                }
                 }
               },
               onFirstPlay: () => {
@@ -4053,9 +4320,11 @@ class AudioService {
   ): Promise<void> {
     return new Promise((resolve) => {
       let settled = false;
+      let stopKeepAliveRef: (() => void) | null = null;
       const settleOnce = (cb?: () => void) => {
         if (settled) return;
         settled = true;
+        stopKeepAliveRef?.();
         this.stopBarnabyRmsMonitor();
         if (this.playbackGeneration === myGen && this.dialogueActiveGeneration !== myGen) {
           this.releasePlaybackLease();
@@ -4216,9 +4485,30 @@ class AudioService {
       };
       // Android Chrome speechSynthesis can wedge after a cancel(): the
       // utterance is accepted but never starts, which used to end as
-      // "Could not stream …". Retry once with the default device voice
-      // (no pinned voice object) after a cancel/resume reset.
-      let fallbackRetried = false;
+      // "Could not stream …". Retry with the default device voice
+      // (no pinned voice object) after a cancel/resume reset — twice,
+      // with growing settle delays: the first retry itself used to
+      // be swallowed by the cancel it followed, so Retry on the
+      // surface instant-failed exactly like the first tap.
+      let fallbackRetries = 0;
+      // Chrome desktop silently pauses long remote-voice utterances
+      // after ~15s; a periodic resume() nudge keeps a started line
+      // audible instead of stalling mid-sentence. Cleared on settle.
+      const keepAlive = setInterval(() => {
+        if (settled || this.playbackGeneration !== myGen) {
+          clearInterval(keepAlive);
+          return;
+        }
+        try {
+          if (window.speechSynthesis.speaking && !window.speechSynthesis.paused &&
+              !this.state.isPaused && !this.pausedDuringLoad) {
+            window.speechSynthesis.resume();
+          }
+        } catch {}
+      }, 8000);
+      (keepAlive as any)?.unref?.();
+      const stopKeepAlive = () => clearInterval(keepAlive);
+      stopKeepAliveRef = stopKeepAlive;
       const speakNext = (retryWithDefaultVoice = false) => {
         if (settled || this.playbackGeneration !== myGen || this.isDialogueCancelled) {
           settleOnce();
@@ -4265,7 +4555,7 @@ class AudioService {
           done = true;
           clearTimeout(timer);
           clearTimeout(startTimer);
-          try { window.speechSynthesis.cancel(); } catch {}
+          this.cancelSpeechSynthesis();
           if (this.playbackGeneration !== myGen) {
             settleOnce();
             return;
@@ -4287,20 +4577,22 @@ class AudioService {
           });
         };
         const retryWithDefaultVoiceOnce = (): boolean => {
-          if (fallbackRetried || hasUtteranceStarted || settled ||
+          if (fallbackRetries >= 2 || hasUtteranceStarted || settled ||
               this.playbackGeneration !== myGen || this.isDialogueCancelled) return false;
-          fallbackRetried = true;
+          fallbackRetries += 1;
           done = true;
           clearTimeout(timer);
           clearTimeout(startTimer);
-          try { window.speechSynthesis.cancel(); } catch {}
+          this.cancelSpeechSynthesis();
           try { window.speechSynthesis.resume(); } catch {}
-          setTimeout(() => speakNext(true), 80);
+          // Settle delay grows per retry: speaking in the same tick
+          // as cancel() is the Chrome swallow this retry exists for.
+          setTimeout(() => speakNext(true), fallbackRetries === 1 ? 150 : 350);
           return true;
         };
         const startTimer = setTimeout(() => {
           if (done || hasUtteranceStarted) return;
-          // Bounded: pinned voice wedged -> one default-voice retry;
+          // Bounded: pinned voice wedged -> default-voice retries;
           // still silent -> visible failure, never silent Ready.
           if (!retryWithDefaultVoiceOnce()) failNeverStarted();
         }, 1800);
@@ -4338,6 +4630,15 @@ class AudioService {
         };
 
         utt.onboundary = (event) => {
+          // Some Android builds skip onstart but fire boundary: that
+          // is audible proof, not a wedge.
+          if (!hasUtteranceStarted && !done && !settled &&
+              this.playbackGeneration === myGen) {
+            hasUtteranceStarted = true;
+            utteranceStartedAtMs = Date.now();
+            clearTimeout(startTimer);
+            if (idx === 0) fireFallbackStart();
+          }
           if (!isBarnaby || this.playbackGeneration !== myGen || settled) return;
           const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
           const restSlice = chunk.slice(charIdx);
@@ -4402,16 +4703,33 @@ class AudioService {
         };
 
         try {
-          if (idx === 0 && !retryWithDefaultVoice &&
-              (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+          const synth = window.speechSynthesis;
+          const primePending =
+            Date.now() - this.speechPrimedAt < 10000 && synth.pending && !synth.speaking;
+          if (idx === 0 && !retryWithDefaultVoice && !primePending &&
+              (synth.speaking || synth.pending)) {
             // Clear a wedged queue left by the stop that preceded this
             // audition; speaking into it can swallow the utterance.
-            window.speechSynthesis.cancel();
+            // A just-primed silent utterance is NOT wedged: queue
+            // behind it so the tap's activation is preserved.
+            this.cancelSpeechSynthesis();
           }
-          if (window.speechSynthesis.paused) {
-            window.speechSynthesis.resume();
+          if (synth.paused) {
+            synth.resume();
           }
-          window.speechSynthesis.speak(utt);
+          // Cancel→speak guard: Chrome drops an utterance queued in
+          // the same tick after cancel(). Wait out the remainder of
+          // the guard window instead of feeding the swallow.
+          const sinceCancelMs = Date.now() - this.lastSpeechCancelAt;
+          if (sinceCancelMs < 120) {
+            setTimeout(() => {
+              if (done || settled || this.playbackGeneration !== myGen ||
+                  this.isDialogueCancelled) return;
+              try { synth.speak(utt); } catch { failNeverStarted(); }
+            }, 120 - sinceCancelMs + 20);
+          } else {
+            synth.speak(utt);
+          }
         } catch (err) {
           clearTimeout(timer);
           settleOnce(() => {
@@ -4488,6 +4806,30 @@ class AudioService {
     // Pause-during-load: synthesis/line loop is holding; just release it.
     if (this.pausedDuringLoad) {
       this.pausedDuringLoad = false;
+      // Seek-while-paused restarted the dialogue loop in startPaused
+      // mode; if that loop is no longer alive (error/completion
+      // while paused), releasing the flag alone left Resume dead at
+      // the seek position. Restart the dialogue AT the position.
+      if (
+        this.currentPlaylist.length > 0 &&
+        this.playlistIndex < this.currentPlaylist.length &&
+        (this.isDialogueCancelled ||
+          this.dialogueActiveGeneration !== this.playbackGeneration)
+      ) {
+        const resumeAtSec = Math.max(
+          this.state.currentTime || 0,
+          this.pausedSeekTarget?.targetSec ?? 0
+        );
+        void this.playDialogueSequentially(this.currentPlaylist, {
+          ...this.currentPlaylistOptions,
+          startIndex: this.playlistIndex,
+          initialElapsed: resumeAtSec,
+          startOffsetSec: Math.max(0, resumeAtSec - this.lineStartElapsed),
+          startPaused: false,
+          seekRestart: true,
+        });
+        return;
+      }
       if (this.pendingAuthorizedPlay) {
         const pending = this.pendingAuthorizedPlay;
         this.pendingAuthorizedPlay = null;
@@ -4510,12 +4852,16 @@ class AudioService {
         // handlers from the original start are still attached (they
         // no longer settle on pause-interruption), so a later error
         // also reaches the caller's fallback.
+        this.reapplyPausedSeekTarget(this.sharedAudio);
         this.sharedAudio.play().catch((err) => {
           if (isInterruptedPlaybackError(err) && (this.state.isPaused || this.pausedDuringLoad)) return;
           this.updateState({
             isPlaying: false,
             isPaused: true,
             isLoading: false,
+            // Position preserved: Retry resumes here, not at 00:00.
+            currentTime:
+              this.pausedSeekTarget?.targetSec ?? this.state.currentTime,
             error: 'Audio could not resume. Please press Retry.'
           });
         });
@@ -4579,23 +4925,112 @@ class AudioService {
         Boolean(this.state.error)) &&
       !this.dialoguePauseTimer
     ) {
+      const resumeAtSec = Math.max(
+        this.state.currentTime || 0,
+        this.pausedSeekTarget?.targetSec ?? 0,
+        this.lineStartElapsed
+      );
       void this.playDialogueSequentially(this.currentPlaylist, {
         ...this.currentPlaylistOptions,
         startIndex: this.playlistIndex,
-        initialElapsed: this.lineStartElapsed
+        initialElapsed: resumeAtSec,
+        startOffsetSec: Math.max(0, resumeAtSec - this.lineStartElapsed),
+        seekRestart: true
       });
       return;
     }
 
-    if (
+    const resumePositionSec = Math.max(
+      this.state.currentTime || 0,
+      this.pausedSeekTarget?.targetSec ?? 0
+    );
+    const elementUsable =
       this.sharedAudio &&
-      this.sharedAudio.paused &&
-      !this.sharedAudio.ended &&
-      this.sharedAudio.src
+      this.sharedAudio.src &&
+      (!this.sharedAudio.ended ||
+        (this.state.duration > 0 && resumePositionSec < this.state.duration - 0.5));
+    if (
+      !elementUsable &&
+      this.currentPlaylist.length === 0 &&
+      this.currentAuthorizedFile &&
+      !(this.state.duration > 0 && resumePositionSec >= this.state.duration - 0.5)
     ) {
+      // The element lost its source / ended while paused after a
+      // seek: restart the same file at the chosen position instead
+      // of silently resetting to 00:00 'Ready'.
+      const file = this.currentAuthorizedFile;
+      if (resumePositionSec > 0) {
+        this.pendingSeekSec = resumePositionSec;
+        this.pausedSeekTarget = {
+          targetSec: resumePositionSec,
+          untilMs: Date.now() + 60_000,
+        };
+      }
+      if (!this.currentOwner) {
+        if (!this.acquireForPlayback(file.options?.owner || 'exam')) {
+          this.updateState({
+            isPlaying: false,
+            isPaused: true,
+            isLoading: false,
+            currentTime: resumePositionSec,
+            error: 'Audio could not resume. Please press Retry.',
+          });
+          return;
+        }
+      }
+      void this.startAuthorizedAudioUrl(file.url, file.options);
+      this.updateState({
+        currentTime: resumePositionSec,
+        isPlaying: true,
+        isPaused: false,
+        isLoading: resumePositionSec <= 0,
+        error: null,
+      });
+      return;
+    }
+    if (this.sharedAudio && this.sharedAudio.paused && this.sharedAudio.src) {
+      // Re-apply a paused-seek target the element dropped, then play.
+      // A rejected play() must surface paused+error at the preserved
+      // position — swallowing it left silent 'Ready' at 00:00.
+      this.reapplyPausedSeekTarget(this.sharedAudio);
+      const el = this.sharedAudio;
       try {
-        this.sharedAudio.play().catch(() => {});
-      } catch {}
+        el.play().catch((err) => {
+          if (isInterruptedPlaybackError(err) && (this.state.isPaused || this.pausedDuringLoad)) return;
+          this.updateState({
+            isPlaying: false,
+            isPaused: true,
+            isLoading: false,
+            currentTime: resumePositionSec,
+            error: 'Audio could not resume. Please press Retry.'
+          });
+        });
+      } catch {
+        this.updateState({
+          isPlaying: false,
+          isPaused: true,
+          isLoading: false,
+          currentTime: resumePositionSec,
+          error: 'Audio could not resume. Please press Retry.'
+        });
+        return;
+      }
+    } else if (
+      this.state.isPaused &&
+      this.currentPlaylist.length === 0 &&
+      !this.currentAuthorizedFile &&
+      !(typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.paused)
+    ) {
+      // Nothing resumable exists: say so at the preserved position
+      // instead of flipping to a silent Playing/Ready state.
+      this.updateState({
+        isPlaying: false,
+        isPaused: true,
+        isLoading: false,
+        currentTime: resumePositionSec,
+        error: 'Audio could not resume. Please press Retry.'
+      });
+      return;
     }
     if (
       this.currentOwner &&
@@ -4620,6 +5055,14 @@ class AudioService {
     // and is applied when metadata lands (pendingSeekSec).
     const target = Math.max(0, knownDuration > 0 ? Math.min(knownDuration, seconds) : seconds);
     const wasPlaying = this.state.isPlaying && !this.state.isPaused && !this.pausedDuringLoad;
+    const wasPaused = this.state.isPaused || this.pausedDuringLoad;
+    if (wasPaused && target > 0) {
+      // Remember the chosen position: Resume must land here even if
+      // the element drops its clock while paused (audit 6.6).
+      this.pausedSeekTarget = { targetSec: target, untilMs: Date.now() + 60_000 };
+    } else if (target <= 0) {
+      this.pausedSeekTarget = null;
+    }
     // Section displaced by Play Line: scrubbing moves the section
     // resume position, never the line blob on the element.
     if (
@@ -4646,7 +5089,6 @@ class AudioService {
         accumulated += this.playlistDurations[i];
         targetIdx = i;
       }
-      const wasPaused = this.state.isPaused || this.pausedDuringLoad;
       if (wasPlaying) {
         this.seekHold = { targetSec: target, untilMs: Date.now() + 15000 };
       }
@@ -4697,6 +5139,12 @@ class AudioService {
       // finite seek target even while duration is Infinity.
       this.pendingSeekSec = target;
       try { audio.currentTime = target; } catch {}
+    } else {
+      // No element source yet (session preflight, pause-before-start,
+      // seek-before-play): the target must still be remembered and
+      // applied when playback actually starts, not dropped so the
+      // part restarts at 00:00.
+      this.pendingSeekSec = target;
     }
     if (wasPlaying) {
       // Hold Playing through seek buffering events (see seekHold).
@@ -4708,7 +5156,10 @@ class AudioService {
         isLoading: false,
       });
     } else {
-      this.updateState({ currentTime: target });
+      this.updateState({
+        currentTime: target,
+        ...(wasPaused ? { isPlaying: false, isPaused: true, isLoading: false } : {}),
+      });
     }
   }
 

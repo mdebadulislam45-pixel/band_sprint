@@ -22,7 +22,7 @@ import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from 
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 import { plural } from '../../utils/studentNumbers';
 import { consumeGlobalSearchTerm } from '../../utils/globalSearchHandoff';
-import { normalizeVocabTerm } from '../VocabDeck';
+import { normalizeVocabTerm } from '../../utils/vocabTerm';
 
 interface UsefulPhrasesPageProps {
   onBack: () => void;

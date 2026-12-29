@@ -43,6 +43,8 @@ export interface SpeakOptions {
   /** Short bound before labelled device fallback (preview fast path). */
   synthesisDeadlineMs?: number;
   providerHint?: 'edge-primary';
+  /** Prime device speechSynthesis on the tap (see audioService). */
+  primeDeviceVoice?: boolean;
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err?: any) => void;
@@ -212,6 +214,7 @@ export function speakBritish(text: string, options: SpeakOptions = {}): void {
       deliveryProfile: inferredProfile,
       synthesisDeadlineMs: options.synthesisDeadlineMs,
       providerHint: options.providerHint,
+      primeDeviceVoice: options.primeDeviceVoice,
       onStart: options.onStart,
       onEnd: options.onEnd,
       onError: options.onError

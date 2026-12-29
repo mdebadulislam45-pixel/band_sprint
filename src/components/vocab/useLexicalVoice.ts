@@ -44,6 +44,10 @@ export interface LexicalPlayOptions {
 
 export function useLexicalVoice() {
   const [voiceTurn, setVoiceTurn] = useState<LexicalVoiceTurn | null>(null);
+  // Persistent error + explicit Retry (studio preview "could not
+  // stream" was a transient toast with no inline way back).
+  const [voiceError, setVoiceError] = useState<{ id: string; message: string } | null>(null);
+  const lastPlayRef = useRef<{ id: string; text: string; options: LexicalPlayOptions } | null>(null);
   const [batchStopKey, setBatchStopKey] = useState(0);
   const genRef = useRef(0);
   const turnRef = useRef<LexicalVoiceTurn | null>(null);
@@ -56,6 +60,7 @@ export function useLexicalVoice() {
   }, []);
 
   const stop = useCallback(() => {
+    setVoiceError(null);
     clearTurn();
     // A single-item stop must also stop a batch queue, otherwise the
     // toolbar keeps advancing and re-acquires practice ownership.
@@ -116,9 +121,15 @@ export function useLexicalVoice() {
         return;
       }
       const gen = ++genRef.current;
+      lastPlayRef.current = { id, text, options };
+      setVoiceError(null);
       singleTextRef.current = cleanSpeechText(text);
       setBatchStopKey((k) => k + 1);
       stopSpeech('practice');
+      // Prime device speech inside the tap, after stopping the old
+      // clip and before any async wait, so the labelled fallback can
+      // speak after the studio deadline instead of instant-failing.
+      audioService.primeSpeechSynthesis();
       setVoiceTurn({ id, phase: 'loading' });
       speakBritish(text, {
         owner: 'practice',
@@ -128,6 +139,7 @@ export function useLexicalVoice() {
         gender: options.gender,
         synthesisDeadlineMs: options.synthesisDeadlineMs,
         providerHint: options.providerHint,
+        primeDeviceVoice: true,
         deliveryProfile:
           options.deliveryProfile ||
           (text.trim().split(/\s+/).length <= 6
@@ -145,6 +157,10 @@ export function useLexicalVoice() {
         onError: (err) => {
           if (gen !== genRef.current) return;
           setVoiceTurn(null);
+          setVoiceError({
+            id,
+            message: 'Voice did not start — tap Retry voice (fast voice first, labelled device voice if unavailable).'
+          });
           options.onError?.(err);
         }
       });
@@ -164,8 +180,18 @@ export function useLexicalVoice() {
     setVoiceTurn((prev) => (prev?.id === id ? { id, phase: 'playing' } : prev));
   }, []);
 
+  /** Replay the exact clip that failed (fresh tap = fresh prime). */
+  const retry = useCallback(() => {
+    const last = lastPlayRef.current;
+    if (!last) return;
+    setVoiceError(null);
+    play(last.id, last.text, last.options);
+  }, [play]);
+
   return {
     voiceTurn,
+    voiceError,
+    retry,
     activeId: voiceTurn?.id ?? null,
     play,
     stop,

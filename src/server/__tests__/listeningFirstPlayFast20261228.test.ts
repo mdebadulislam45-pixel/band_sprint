@@ -34,8 +34,10 @@ const ok = (speakerId: string, providerUsed = 'edge-neural') => ({
 });
 
 describe('listening first Play resilience (audit 6.7)', () => {
-  it('Play deadline is short: labelled fallback triggers under ~8s, not 33s', () => {
-    assert.ok(SECTION_GENERATION_WAIT_MS <= 8_000, `${SECTION_GENERATION_WAIT_MS}`);
+  it('Play wait covers cold generation (audit 6.6 supersedes 7.5s)', () => {
+    // 7.5s fired before any cold 20-32 segment file could exist:
+    // studio 0/3 on Sets 16-18 while Edge segments succeeded.
+    assert.ok(SECTION_GENERATION_WAIT_MS >= 45_000, `${SECTION_GENERATION_WAIT_MS}`);
   });
 
   it('substitute speaker is same-gender, distinct from section speakers', () => {

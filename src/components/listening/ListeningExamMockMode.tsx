@@ -35,8 +35,10 @@ import { loadLastLabSetId, saveLastLabSetId } from '../../utils/practiceLabDraft
 import { resolveTrackDefaultSetId } from '../../utils/trackDefaultSet';
 import { getCurrentUser, getUserScopedKey, recordExamAttempt } from '../../utils/userStorage';
 import { remainingSecFromDeadline, resolveExamDeadline } from '../../utils/examIntegrity';
-import { listeningAudioUrl } from '../../services/listeningAudioClient';
+import { listeningAudioUrl, waitForListeningSectionReady } from '../../services/listeningAudioClient';
+import { STUDIO_PREPARE_POLL_MS, STUDIO_PREPARE_TIMEOUT_MS } from '../../utils/audioStartPolicy';
 import { isTransientVoiceLabel } from '../../utils/listeningCaptions';
+import { replaceSetIdInUrl } from '../../router/useAppRouter';
 
 interface ListeningExamMockModeProps {
   onShowToast: (msg: string) => void;
@@ -155,6 +157,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
   // Studio section still being prepared server-side: notice only,
   // never a retry-counted failure (reaudit 6.8 false timeout).
   const [isPreparingStudioAudio, setIsPreparingStudioAudio] = useState<boolean>(false);
+  const [preparingProgress, setPreparingProgress] = useState<string>('');
   const playClickedAtRef = useRef<number>(0);
   const preparingCompensatedRef = useRef<boolean>(false);
   const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -618,15 +621,38 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
       }
     });
     };
-    void audioService.playAuthorizedAudioUrl(listeningAudioUrl(activeSet.id, activePart), {
-      onEnd: () => {
-        if (playbackTokenRef.current !== token) return;
-        setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
-        if (activePart === 4) { setIsFinalCheckPhase(true); finalCheckDeadlineRef.current = Date.now() + FINAL_CHECK_SECONDS * 1000; setFinalCheckRemainingSec(FINAL_CHECK_SECONDS); }
-        onShowToast(`Part ${activePart} audio completed.`);
-      },
-      onError: () => { if (playbackTokenRef.current === token) playLiveDialogue(); }
-    });
+    // Strict CD mode, same file-first rule (audit 6.6): poll for the
+    // pre-generated recording with Preparing progress and auto-start
+    // it once ready (element primed by unlockAudio at tap); labelled
+    // fallback only after the generous bound. Once-only unchanged:
+    // status stays 'playing' throughout, no pause/replay appears.
+    void (async () => {
+      const outcome = await waitForListeningSectionReady(activeSet.id, activePart, {
+        timeoutMs: STUDIO_PREPARE_TIMEOUT_MS,
+        pollMs: STUDIO_PREPARE_POLL_MS,
+        isCancelled: () => playbackTokenRef.current !== token,
+        onProgress: ({ cachedSegments, segmentCount }) => {
+          if (playbackTokenRef.current !== token) return;
+          setIsPreparingStudioAudio(true);
+          setPreparingProgress(segmentCount > 0
+            ? ` — ${Math.min(cachedSegments, segmentCount)}/${segmentCount} parts ready`
+            : '');
+        },
+      });
+      if (playbackTokenRef.current !== token) return;
+      if (outcome !== 'ready') { playLiveDialogue(); return; }
+      setIsPreparingStudioAudio(false);
+      setPreparingProgress('');
+      void audioService.playAuthorizedAudioUrl(listeningAudioUrl(activeSet.id, activePart), {
+        onEnd: () => {
+          if (playbackTokenRef.current !== token) return;
+          setPartAudioStatus((prev) => ({ ...prev, [activePart]: 'played' }));
+          if (activePart === 4) { setIsFinalCheckPhase(true); finalCheckDeadlineRef.current = Date.now() + FINAL_CHECK_SECONDS * 1000; setFinalCheckRemainingSec(FINAL_CHECK_SECONDS); }
+          onShowToast(`Part ${activePart} audio completed.`);
+        },
+        onError: () => { if (playbackTokenRef.current === token) playLiveDialogue(); }
+      });
+    })();
   };
 
   // Advance strictly in order to the next Part (1 -> 2 -> 3 -> 4). Never backward or out of order.
@@ -797,7 +823,10 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
               variant="exam"
               testIdPrefix="cd-mock-set-card"
               selectedId={selectedSetId}
-              onSelect={setSelectedSetId}
+              onSelect={(nextSetId) => {
+                setSelectedSetId(nextSetId);
+                replaceSetIdInUrl(nextSetId);
+              }}
               items={sets.map((s) => ({
                 id: s.id,
                 title: s.title,
@@ -1206,7 +1235,7 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
                   ? 'Ready to play'
                   : currentPartStatus === 'playing'
                     ? isPreparingStudioAudio
-                      ? 'Preparing studio audio — first play can take a while…'
+                      ? `Preparing studio audio${preparingProgress} — first play can take a while…`
                       : isStartingAudio
                         ? 'Loading audio…'
                         : 'Playing'

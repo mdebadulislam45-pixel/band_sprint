@@ -288,6 +288,14 @@ export const AccentAndVoiceStudioPanel: React.FC<AccentAndVoiceStudioPanelProps>
         </button>
         <span className="text-[11px] text-[#566664] dark:text-slate-400">Browsing and auditioning are preview-only — nothing changes until you Save or Set Active.</span>
       </div>
+      {voice.voiceError && (
+        <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300" role="alert">
+          <span>{voice.voiceError.message}</span>
+          <button type="button" className="min-h-[32px] font-bold underline cursor-pointer" onClick={voice.retry}>
+            Retry voice
+          </button>
+        </p>
+      )}
 
       {/* Voice Profile Selector (Male / Female) */}
       <div

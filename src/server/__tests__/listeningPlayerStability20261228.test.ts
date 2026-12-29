@@ -363,19 +363,18 @@ test('Play Line UI: Loading/Playing/error states with retry affordance', () => {
   assert.match(practice, /synthesisDeadlineMs: 8000/);
 });
 
-test('first Play: labelled fallback starts early, not after ~33s', () => {
+test('first Play: waits/polls for studio file, fallback only after generous bound (audit 6.6)', () => {
   assert.ok(PREPARING_NOTICE_AFTER_MS <= 3000, 'preparing notice is prompt');
+  // The old <=8s fallback guaranteed studio 0/3 on cold Sets 16-18.
   assert.ok(
-    PRACTICE_STUDIO_FALLBACK_AFTER_MS <= 8000,
-    `fallback by ${PRACTICE_STUDIO_FALLBACK_AFTER_MS}ms, not 25s`
+    PRACTICE_STUDIO_FALLBACK_AFTER_MS >= 60_000,
+    `fallback bound ${PRACTICE_STUDIO_FALLBACK_AFTER_MS}ms covers cold generation`
   );
   assert.ok(PRACTICE_FALLBACK_LINE_DEADLINE_MS <= 8000, 'first fallback line bounded');
-  assert.ok(
-    PRACTICE_STUDIO_FALLBACK_AFTER_MS + PRACTICE_FALLBACK_LINE_DEADLINE_MS <= 15000,
-    'worst-case first audible sound well under the old ~33s'
-  );
   const practice = read('../../components/listening/ListeningPracticeMode.tsx');
   assert.match(practice, /PRACTICE_STUDIO_FALLBACK_AFTER_MS/);
+  assert.match(practice, /waitForListeningSectionReady/);
+  assert.match(practice, /Preparing studio audio\$\{preparingProgress\}/);
   assert.match(practice, /synthesisDeadlineMs: PRACTICE_FALLBACK_LINE_DEADLINE_MS/);
   assert.match(practice, /fallback practice voices \(not the studio recording\)/);
   // Fallback never restarts dialogue from line 1 on a mid-part seek/resume.

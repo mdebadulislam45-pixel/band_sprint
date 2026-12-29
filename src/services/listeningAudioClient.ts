@@ -151,6 +151,8 @@ export function stopListeningSection() { current?.pause(); current = null; }
 export interface StudioAudioPreflight {
   ready?: boolean;
   generating?: boolean;
+  cachedSegments?: number;
+  segmentCount?: number;
   providers?: string[];
   studio?: {
     serving: 'gemini' | 'edge' | 'unavailable';
@@ -188,9 +190,9 @@ const prewarmInFlight = new Set<string>();
  * (starts <2s) or already generating at on-demand priority.
  * Fire-and-forget: failure never blocks or errors the player.
  */
-export function prewarmListeningSection(setId: string, section: number): void {
+export function prewarmListeningSection(setId: string, section: number, force = false): void {
   const key = `${setId}:${section}`;
-  if (prewarmInFlight.has(key)) return;
+  if (prewarmInFlight.has(key) && !force) return;
   prewarmInFlight.add(key);
   void (async () => {
     try {
@@ -205,4 +207,81 @@ export function prewarmListeningSection(setId: string, section: number): void {
       setTimeout(() => prewarmInFlight.delete(key), 30_000);
     }
   })();
+}
+
+export type StudioPrepareOutcome = 'ready' | 'timeout' | 'unavailable' | 'cancelled';
+export interface StudioPrepareProgress {
+  cachedSegments: number;
+  segmentCount: number;
+  generating: boolean;
+  waitedMs: number;
+}
+export interface WaitForSectionDeps {
+  fetchStatus?: (setId: string, section: number) => Promise<StudioAudioPreflight | null>;
+  triggerPrewarm?: (setId: string, section: number) => void;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+/**
+ * Play = wait for the pre-generated file, not live synthesis
+ * (audit 6.6). Polls section status (the status route also kicks /
+ * resumes generation server-side), reports honest segment progress,
+ * and resolves 'ready' the moment the mastered file exists so the
+ * caller auto-starts it on the element primed at tap time. Only the
+ * generous timeout — or repeated status failures (auth/network,
+ * where the file GET would fail too) — sends the caller to its
+ * labelled fallback. Deps are injectable for tests.
+ */
+export async function waitForListeningSectionReady(
+  setId: string,
+  section: number,
+  opts: {
+    timeoutMs?: number;
+    pollMs?: number;
+    onProgress?: (p: StudioPrepareProgress) => void;
+    isCancelled?: () => boolean;
+  } = {},
+  deps: WaitForSectionDeps = {},
+): Promise<StudioPrepareOutcome> {
+  const timeoutMs = opts.timeoutMs ?? 90_000;
+  const pollMs = opts.pollMs ?? 2_000;
+  const fetchStatus = deps.fetchStatus ?? fetchListeningSectionStatus;
+  const triggerPrewarm = deps.triggerPrewarm
+    ?? ((id: string, sec: number) => prewarmListeningSection(id, sec, true));
+  const sleep: (ms: number) => Promise<void> = deps.sleep
+    ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const now = deps.now ?? (() => Date.now());
+  const startedAt = now();
+  let statusFailures = 0;
+  let lastTriggerAt = -Infinity;
+  for (;;) {
+    if (opts.isCancelled?.()) return 'cancelled';
+    const waitedMs = now() - startedAt;
+    const status = await fetchStatus(setId, section).catch((): null => null);
+    if (opts.isCancelled?.()) return 'cancelled';
+    if (status?.ready) return 'ready';
+    if (!status) {
+      statusFailures += 1;
+      // ~4 failed polls: status and file share auth/transport, so
+      // waiting the full bound would only delay the labelled fallback.
+      if (statusFailures >= 4) return 'unavailable';
+    } else {
+      statusFailures = 0;
+      opts.onProgress?.({
+        cachedSegments: status.cachedSegments ?? 0,
+        segmentCount: status.segmentCount ?? 0,
+        generating: Boolean(status.generating),
+        waitedMs,
+      });
+      // Not ready and not generating = generation failed or never
+      // started: re-trigger (resumes from segment cache), throttled.
+      if (!status.generating && waitedMs - lastTriggerAt >= 10_000) {
+        lastTriggerAt = waitedMs;
+        triggerPrewarm(setId, section);
+      }
+    }
+    if (now() - startedAt >= timeoutMs) return 'timeout';
+    await sleep(Math.min(pollMs, Math.max(0, timeoutMs - (now() - startedAt))));
+  }
 }

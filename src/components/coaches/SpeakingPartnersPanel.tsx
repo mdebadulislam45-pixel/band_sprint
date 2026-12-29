@@ -83,7 +83,12 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
 
   const speakPartner = async (partner: SpeakingPartner, text: string, key: string) => {
     const gen = ++voiceGenRef.current;
+    // Prime device speech synchronously on the tap (Hear / Retry /
+    // Send): after the 8s studio deadline the gesture is gone and
+    // Chrome can refuse/swallow the fallback utterance, which made
+    // every Retry instant-fail the same way (audit 6.6 Clara).
     audioService.stopOwner('examiner');
+    audioService.primeSpeechSynthesis();
     setVoiceNote(null);
     setVoiceRetry(null);
     setVoiceTurn({ key, phase: 'loading' });
@@ -126,6 +131,7 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
         // be the labelled Edge fallback, and the note below says so.
         providerHint: 'edge-primary',
         synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+        primeDeviceVoice: true,
         onStart: () => {
           if (gen !== voiceGenRef.current) return;
           audible = true;

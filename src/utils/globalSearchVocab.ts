@@ -32,6 +32,25 @@ export function normalizeSearchText(value: unknown): string {
     .trim();
 }
 
+/**
+ * Word-boundary token match (audit 6.6): substring matching made
+ * "art" hit partner/partly/heart and "cat" hit Notification.
+ * Latin tokens must start a word; short tokens (<=3) must be a whole
+ * word, so "cat" no longer matches Category. Bangla/non-Latin tokens
+ * keep substring matching (no word-boundary convention to rely on).
+ */
+export function searchTokenMatches(haystack: string, token: string): boolean {
+  const h = normalizeSearchText(haystack);
+  const t = normalizeSearchText(token);
+  if (!t) return true;
+  if (!/^[a-z0-9][a-z0-9'-]*$/.test(t)) return h.includes(t);
+  const words = h.split(/[^a-z0-9'-]+/).filter(Boolean);
+  return t.length <= 3 ? words.includes(t) : words.some((w) => w.startsWith(t));
+}
+export function searchTokensMatch(haystack: string, tokens: string[]): boolean {
+  return tokens.every((t) => searchTokenMatches(haystack, t));
+}
+
 function scoreItem(item: SearchableVocabItem, query: string, tokens: string[]): number | null {
   const term = normalizeSearchText(item.item);
   const bangla = normalizeSearchText(item.banglaMeaning);
@@ -39,7 +58,7 @@ function scoreItem(item: SearchableVocabItem, query: string, tokens: string[]): 
   const category = normalizeSearchText(item.category);
   const synonyms = (item.synonyms ?? []).map(normalizeSearchText).join(' ');
   const haystack = [term, bangla, definition, category, synonyms].join(' ');
-  if (!tokens.every((token) => haystack.includes(token))) return null;
+  if (!searchTokensMatch(haystack, tokens) && term !== query && !(query.length > 3 && term.startsWith(query))) return null;
 
   let score = 0;
   if (term === query) score += 100;

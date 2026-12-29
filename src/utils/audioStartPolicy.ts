@@ -19,17 +19,19 @@ export const MID_PLAY_STALL_TIMEOUT_MS = 15_000;
 /** At this point show "Preparing studio audio…", never an error. */
 export const PREPARING_NOTICE_AFTER_MS = 2_500;
 /**
- * Listening Practice first Play (audit 6.7): the studio file is
- * prewarmed while the student reads the questions, so a cached file
- * starts almost immediately. If it still has not sounded by this
- * bound it is a cache-miss generation — the labelled live-dialogue
- * fallback starts then instead of leaving the student in silence
- * for ~33s (25s watchdog + first-line synthesis). The studio file
- * keeps generating server-side and the next Play can land on it.
- * Exam mocks do not use this: strict mode keeps waiting for the
- * studio recording.
+ * Listening first Play (audit 6.6, supersedes the 6.7 early-fallback
+ * bound): a cold section legitimately needs 20-60s of Edge synthesis,
+ * so falling back at 7s guaranteed studio 0/3 on Sets 16-18 while
+ * Edge segments were succeeding. Play now polls the section status
+ * with honest "Preparing studio audio…" progress (segments ready /
+ * total) and auto-starts the pre-generated file the moment it is
+ * ready; the labelled fallback starts only after this generous
+ * bound. A cached file still starts almost immediately — the poll's
+ * first check returns ready and playback begins at once.
  */
-export const PRACTICE_STUDIO_FALLBACK_AFTER_MS = 7_000;
+export const STUDIO_PREPARE_TIMEOUT_MS = 90_000;
+export const STUDIO_PREPARE_POLL_MS = 2_000;
+export const PRACTICE_STUDIO_FALLBACK_AFTER_MS = STUDIO_PREPARE_TIMEOUT_MS + 5_000;
 /** After the practice fallback starts, audible sound or error+Retry. */
 export const PRACTICE_FALLBACK_AUDIBLE_BOUND_MS = 18_000;
 /**
@@ -77,4 +79,25 @@ export function stableDurationSec(displayed: number, incoming: number): number {
   if (!Number.isFinite(incoming) || incoming <= 0) return displayed;
   if (!Number.isFinite(displayed) || displayed <= 0) return incoming;
   return Math.abs(incoming - displayed) <= 1 ? displayed : incoming;
+}
+
+/**
+ * In-player total-duration display (audit 6.6: the estimate kept
+ * shifting while playing). Once a total is known/displayed it is
+ * frozen: streamed-file refinements and per-line dialogue
+ * measurements must not move the label/scrubber under the student.
+ * The only adoptions after that are (a) the clock reaching the
+ * displayed end while the real total is longer (never let current
+ * time pass the total), and (b) a genuinely different duration
+ * (>30s away — a different track/part, not a refinement).
+ */
+export function stabilizeDisplayedDurationSec(
+  displayed: number,
+  incoming: number,
+  currentTimeSec = 0
+): number {
+  if (!Number.isFinite(incoming) || incoming <= 0) return displayed;
+  if (!Number.isFinite(displayed) || displayed <= 0) return incoming;
+  if (incoming > displayed && currentTimeSec >= displayed - 0.5) return incoming;
+  return Math.abs(incoming - displayed) > 30 ? incoming : displayed;
 }

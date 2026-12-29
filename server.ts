@@ -1981,7 +1981,12 @@ async function enqueueEdgeSynthesis<T>(
   task: () => Promise<T>,
   priority: 'ondemand' | 'prewarm' = 'ondemand',
 ): Promise<T> {
-  if (edgeActiveStreams >= EDGE_TTS_CONCURRENCY) {
+  // Reserve one stream for on-demand work (partner Hear/preview,
+  // Play segments): continuous background prewarm must never occupy
+  // every Edge slot and push a one-line preview past its deadline.
+  const limit = priority === 'prewarm' && EDGE_TTS_CONCURRENCY > 1
+    ? EDGE_TTS_CONCURRENCY - 1 : EDGE_TTS_CONCURRENCY;
+  if (edgeActiveStreams >= limit) {
     await new Promise<void>((resolve) => edgeWaiters.push({ priority, resolve }));
   } else {
     edgeActiveStreams += 1;
@@ -4148,7 +4153,7 @@ app.get('/api/listening-audio/manifest', async (req, res) => {
   if (!checkRateLimit(`listening_manifest_${auth.user.id}`, ttsRateLimitMap, 120, 60_000)) {
     return sendRateLimited(res, 'Too many listening-audio requests. Please wait a moment.');
   }
-  return res.json({ ...(await listeningAudioLibrary.manifest()), studio: studioPreflightStatus() });
+  return res.json({ ...(await listeningAudioLibrary.manifest()), backgroundPrewarm: listeningAudioLibrary.backgroundPrewarmStatus(), studio: studioPreflightStatus() });
 });
 // Preflight: which provider is actually serving studio audio right
 // now (Gemini vs Edge-primary during quota backoff), so the client
@@ -4169,9 +4174,19 @@ app.get('/api/listening-audio/:setId/:section/status', async (req, res) => {
   }
   const plan = listeningAudioLibrary.find(req.params.setId, Number(req.params.section));
   if (!plan) return res.status(404).json({ error: 'Unknown listening section.' });
+  const status = await listeningAudioLibrary.sectionStatus(plan);
+  // Play polls this route while Preparing: polling must be
+  // self-healing, so a not-ready/not-generating section (failed
+  // generation, cold cache) (re)starts here at on-demand priority,
+  // resuming from cached segments, instead of polling a dead state
+  // until the client's fallback bound.
+  if (!status.ready && !status.generating) {
+    void listeningAudioLibrary.generate(plan, 'ondemand');
+    status.generating = true;
+  }
   return res.json({
     setId: plan.setId, section: plan.section,
-    ...(await listeningAudioLibrary.sectionStatus(plan)),
+    ...status,
     studio: studioPreflightStatus(),
   });
 });
@@ -4220,13 +4235,13 @@ app.get('/api/listening-audio/:setId/:section.mp3', audioOutcomeMiddleware('list
   if (!plan) return res.status(404).json({ error: 'Unknown listening section.' });
   const audio = await listeningAudioLibrary.readAudio(plan);
   if (!audio) {
-    // Deadline hit (or generation failed): trigger the labelled
-    // client fallback NOW (<~8s, not 33s) while generation continues
-    // in the background and segment-caches for the next Play/Retry.
+    // Generous generation wait exhausted (or generation failed):
+    // honest 503 while generation continues in the background and
+    // segment-caches; the client poll/fallback bound decides next.
     const generating = listeningAudioLibrary.isGenerating(plan);
     res.setHeader('X-Listening-Fallback', 'labelled-device-voice');
     res.setHeader('X-Listening-Generation', generating ? 'generating' : 'failed');
-    if (generating) res.setHeader('Retry-After', '5');
+    if (generating) res.setHeader('Retry-After', '10');
     return res.status(503).json({
       error: 'Listening audio generation unavailable right now; live dialogue fallback applies.',
       planHash: plan.planHash, generating,
@@ -4272,7 +4287,10 @@ if (
   process.env.LISTENING_AUDIO_PREWARM === '1' ||
   (process.env.NODE_ENV === 'production' && process.env.LISTENING_AUDIO_PREWARM !== '0')
 ) {
-  setTimeout(() => { void listeningAudioLibrary.prewarm(); }, 1000).unref?.();
+  // Continuous, not one-shot: retry/backoff passes until every
+  // section is a ready file (audit 6.6 — one sequential pass that
+  // stopped after 2 failures left the whole library cold).
+  listeningAudioLibrary.startBackgroundPrewarm(1000);
 }
 
 export const sourceZipDependencies = {
@@ -8359,6 +8377,7 @@ app.get('/api/health', (req, res) => {
     // persistent mount to change it. See docs/LISTENING-AUDIO-CACHE.md.
     listeningLibrary: {
       cacheDirSource: listeningAudioLibrary.cacheDirSource,
+      backgroundPrewarm: listeningAudioLibrary.backgroundPrewarmStatus(),
       prewarmBudget:
         listeningAudioLibrary.prewarmBudget === Infinity
           ? 'unlimited'

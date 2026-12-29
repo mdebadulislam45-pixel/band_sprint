@@ -167,6 +167,15 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
             </button>
           </div>
 
+          {voice.voiceError && (
+            <p className="flex flex-wrap items-center gap-2 px-5 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300" role="alert">
+              <span>{voice.voiceError.message}</span>
+              <button type="button" className="min-h-[32px] font-bold underline cursor-pointer" onClick={voice.retry}>
+                Retry voice
+              </button>
+            </p>
+          )}
+
           {/* Accent & Gender Filter Bar */}
           <div className="px-5 py-3 bg-[#F7F9F8] dark:bg-[#11201E] border-b border-[#D3DDDA] dark:border-[#1F8A70]/20 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">

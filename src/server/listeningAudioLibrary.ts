@@ -11,9 +11,20 @@
  * is retried, then re-voiced with a substitute same-gender speaker,
  * then forced onto Edge; finished segments are disk-cached per plan so
  * a timed-out/failed generation resumes from cached segments instead
- * of re-synthesizing all 20-32; and a Play GET waits at most
- * SECTION_GENERATION_WAIT_MS before the honest 503 that triggers the
- * labelled client fallback, while generation continues in background.
+ * of re-synthesizing all 20-32.
+ *
+ * Audit 6.6 root cause (first Play synthesis-failed 3/3 Sets 16-18,
+ * studio 0/3, Edge success134/fail22): Edge segments WERE succeeding,
+ * but a cold 20-32 segment section at Edge concurrency 3 with 250ms
+ * start pacing + rate-limit retries legitimately needs 20-60s, while
+ * the Play GET gave up at 7.5s and the client fell back at 7s — both
+ * deadlines fired long before the file could exist. Boot prewarm was
+ * sequential, stopped forever after 2 consecutive failures, and never
+ * re-ran, so on ephemeral disk nothing was ever ready. Fix: Play
+ * waits/polls for the pre-generated file (client Preparing progress,
+ * generous bound), background prewarm runs continuously with
+ * retry/backoff until every section is ready, and the direct GET
+ * wait covers real generation time.
  *
  * Cache persistence (docs/LISTENING-AUDIO-CACHE.md): the cache dir is
  * resolved from LISTENING_AUDIO_CACHE_DIR (then $DATA_DIR/listening-library,
@@ -46,7 +57,11 @@ export const SEGMENT_SYNTH_TIMEOUT_MS = 20_000;
 /** How long a Play GET waits for on-demand generation before the
  *  honest 503 that triggers labelled client fallback. Generation
  *  itself continues in the background and caches for the next Play. */
-export const SECTION_GENERATION_WAIT_MS = 7_500;
+export const SECTION_GENERATION_WAIT_MS = 60_000;
+/** Backoff between segment recovery attempts: immediate retries
+ *  hammer a rate-limited Edge (22 rate_limited failures live) and
+ *  burn the attempt budget before the limit window clears. */
+export const SEGMENT_RETRY_BACKOFF_MS = [300, 700, 1_200] as const;
 
 export interface SegmentSynthResult { buffer: Buffer; providerUsed: string; actualVoiceId: string }
 export type SegmentSynthesizer = (
@@ -149,13 +164,21 @@ export function planPrewarmBudget(
  * smaller sections first within a tier so a tight budget readies the
  * most sections. Stable for equal keys.
  */
+export function prewarmTier(plan: { section: number; setId: string }): number {
+  const setNumber = Number(/(\d+)\s*$/.exec(plan.setId)?.[1] || 0);
+  // Sets 16-18 are the current papers learners open first (audit 6.6
+  // first-Play failures were exactly there): their Section 1 warms
+  // before every other section, then all Section 1s, then 2/3/4.
+  if (plan.section === 1 && setNumber >= 16) return 0;
+  return plan.section;
+}
 export function orderPrewarmPlans<T extends { section: number; segments: unknown[]; setId: string }>(
   plans: readonly T[]
 ): T[] {
   return plans
     .map((plan, index) => ({ plan, index }))
     .sort((a, b) =>
-      a.plan.section - b.plan.section ||
+      prewarmTier(a.plan) - prewarmTier(b.plan) ||
       a.plan.segments.length - b.plan.segments.length ||
       a.index - b.index
     )
@@ -235,9 +258,17 @@ export interface ListeningAudioLibraryOptions {
   /** Test overrides for the segment / generation-wait bounds. */
   segmentTimeoutMs?: number;
   generationWaitMs?: number;
+  /** Sleep override (tests): segment retry + background prewarm pacing. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 interface BudgetState { date: string; segmentsUsed: number }
+
+export interface PrewarmResult {
+  ready: number; failed: number; skipped: number; total: number;
+  budgetUsedToday: number; budgetRemainingToday: number;
+  stoppedEarly: boolean;
+}
 
 export class ListeningAudioLibrary {
   private plans: ListeningSectionPlan[];
@@ -252,6 +283,10 @@ export class ListeningAudioLibrary {
   private readonly providerHint?: () => 'edge-neural' | undefined;
   private readonly segmentTimeoutMs: number;
   private readonly generationWaitMs: number;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private prewarmPass: Promise<PrewarmResult> | null = null;
+  private backgroundPrewarm: { running: boolean; passes: number; lastResult: PrewarmResult | null; nextRetryMs: number | null } =
+    { running: false, passes: 0, lastResult: null, nextRetryMs: null };
   // Whole-section buffers in RAM (LRU, byte-capped): a cached section
   // must start in <2s, and range requests must not re-read the whole
   // MP3 from disk per chunk.
@@ -276,6 +311,7 @@ export class ListeningAudioLibrary {
     this.providerHint = options.providerHint;
     this.segmentTimeoutMs = options.segmentTimeoutMs || SEGMENT_SYNTH_TIMEOUT_MS;
     this.generationWaitMs = options.generationWaitMs || SECTION_GENERATION_WAIT_MS;
+    this.sleep = options.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.log = options.log || ((m) => console.info(m));
     this.now = options.now || (() => new Date());
     const env = options.env || process.env;
@@ -523,7 +559,10 @@ export class ListeningAudioLibrary {
       ...(forceEdge ? [] : [{ speakerId: seg.speakerId, forceEdge: true }]),
       ...(!forceEdge && substitute ? [{ speakerId: substitute, forceEdge: true }] : []),
     ];
-    for (const attempt of attempts) {
+    for (const [attemptIndex, attempt] of attempts.entries()) {
+      if (attemptIndex > 0) {
+        await this.sleep(SEGMENT_RETRY_BACKOFF_MS[Math.min(attemptIndex - 1, SEGMENT_RETRY_BACKOFF_MS.length - 1)]);
+      }
       let result: SegmentSynthResult | null = null;
       try {
         const bounded = await withWaitBound(
@@ -681,65 +720,143 @@ export class ListeningAudioLibrary {
    * fit today's budget are skipped (smaller later sections may still
    * fit) and reported, never silently dropped.
    */
-  async prewarm(limit = Infinity): Promise<{
-    ready: number; failed: number; skipped: number; total: number;
-    budgetUsedToday: number; budgetRemainingToday: number;
-    stoppedEarly: boolean;
-  }> {
+  /** Deduped: concurrent callers (boot loop + POST /prewarm) share
+   *  one pass instead of double-charging budget / double-generating. */
+  prewarm(limit = Infinity): Promise<PrewarmResult> {
+    if (!this.prewarmPass) {
+      this.prewarmPass = this.prewarmPassNow(limit)
+        .finally(() => { this.prewarmPass = null; });
+    }
+    return this.prewarmPass;
+  }
+
+  private async prewarmPassNow(limit = Infinity): Promise<PrewarmResult> {
     let ready = 0, failed = 0, skipped = 0, consecutiveFailures = 0;
     let stoppedEarly = false;
-    // Breadth-first (Section 1 of every set first) so a budget-capped
-    // cold cache readies the sections learners actually start with.
+    // Breadth-first (Sets 16-18 Section 1, then every Section 1, ...)
+    // so a budget-capped cold cache readies what learners open first.
+    // Sections generate in parallel up to sectionConcurrency — the
+    // old strictly-sequential loop left the second slot idle and a
+    // 20-section library took the sum of every section's latency.
     const slice = orderPrewarmPlans(this.plans).slice(0, limit);
-    for (const plan of slice) {
-      if (stoppedEarly) { skipped++; continue; }
-      if (await this.readyMeta(plan)) { ready++; continue; }
-      // The daily budget exists to protect Gemini TTS quota. When
-      // Gemini is in quota backoff and Edge will serve the whole
-      // section (provider hint), prewarm burns no Gemini quota, so
-      // the cap must not leave every section cold for first Play —
-      // that is exactly the cold-cache failure behind audit 6.7.
-      // An explicit budget of 0 still disables prewarm entirely.
-      const edgeServing = this.providerHint?.() === 'edge-neural';
-      const effectiveBudget = edgeServing && this.prewarmBudget > 0
-        ? Infinity : this.prewarmBudget;
-      const decision = planPrewarmBudget(
-        this.readBudgetState().segmentsUsed, effectiveBudget, plan.segments.length);
-      if (!decision.allowed) {
-        skipped++;
-        this.log(`[ListeningAudio] prewarm SKIP ${plan.setId} section ${plan.section} ` +
-          `(${plan.segments.length} segments): daily prewarm budget exhausted ` +
-          `(remaining ${decision.remainingBefore}/${effectiveBudget} segments today); ` +
-          'section stays pending-generation and will generate on demand or on a later prewarm');
-        continue;
-      }
-      this.chargeBudget(plan.segments.length);
-      if (await this.generate(plan, 'prewarm')) {
-        ready++;
-        consecutiveFailures = 0;
-      } else {
-        failed++;
-        consecutiveFailures++;
-        if (consecutiveFailures >= PREWARM_MAX_CONSECUTIVE_FAILURES) {
-          stoppedEarly = true;
-          this.log(`[ListeningAudio] prewarm STOP after ${consecutiveFailures} consecutive ` +
-            'section failures (provider likely down); preserving the remaining daily ' +
-            'prewarm budget for a later run instead of charging it section by section');
+    let cursor = 0;
+    let activeGenerations = 0;
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        const plan = slice[cursor++];
+        if (!plan) return;
+        if (stoppedEarly) { skipped++; continue; }
+        if (await this.readyMeta(plan)) { ready++; continue; }
+        // The daily budget exists to protect Gemini TTS quota. When
+        // Gemini is in quota backoff and Edge will serve the whole
+        // section (provider hint), prewarm burns no Gemini quota, so
+        // the cap must not leave every section cold for first Play.
+        // An explicit budget of 0 still disables prewarm entirely.
+        // Edge-served sections are NOT charged: charging them used to
+        // exhaust the budget on free synthesis, then block later
+        // Gemini-served prewarm for the rest of the day.
+        const edgeServing = this.providerHint?.() === 'edge-neural';
+        const effectiveBudget = edgeServing && this.prewarmBudget > 0
+          ? Infinity : this.prewarmBudget;
+        const decision = planPrewarmBudget(
+          this.readBudgetState().segmentsUsed, effectiveBudget, plan.segments.length);
+        if (!decision.allowed) {
+          skipped++;
+          this.log(`[ListeningAudio] prewarm SKIP ${plan.setId} section ${plan.section} ` +
+            `(${plan.segments.length} segments): daily prewarm budget exhausted ` +
+            `(remaining ${decision.remainingBefore}/${effectiveBudget} segments today); ` +
+            'section stays pending-generation and will generate on demand or on a later prewarm');
+          continue;
+        }
+        // After a failure, do not start new sections until in-flight
+        // ones settle: otherwise a worker races ahead into section
+        // C before failure #2 lands and the stop-after-2 guard (and
+        // its budget protection) is bypassed. A success resets the
+        // consecutive count and work resumes. Real timer, not the
+        // injectable sleep, so test sleeps cannot starve generation.
+        while (consecutiveFailures > 0 && activeGenerations > 0 && !stoppedEarly) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        if (stoppedEarly) { skipped++; continue; }
+        if (!edgeServing) this.chargeBudget(plan.segments.length);
+        activeGenerations += 1;
+        const generated = await this.generate(plan, 'prewarm')
+          .finally(() => { activeGenerations -= 1; });
+        if (generated) {
+          ready++;
+          consecutiveFailures = 0;
+        } else {
+          failed++;
+          consecutiveFailures++;
+          if (consecutiveFailures >= PREWARM_MAX_CONSECUTIVE_FAILURES && !stoppedEarly) {
+            stoppedEarly = true;
+            this.log(`[ListeningAudio] prewarm STOP pass after ${consecutiveFailures} consecutive ` +
+              'section failures (provider likely down); background loop retries with ' +
+              'backoff, resuming from cached segments');
+          }
         }
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(this.sectionConcurrency, slice.length || 1) }, worker));
     const status = this.prewarmBudgetStatus();
-    if (skipped > 0) {
-      this.log(`[ListeningAudio] prewarm done: ready=${ready} failed=${failed} ` +
-        `skipped-over-budget=${skipped} of ${slice.length}; ` +
-        `budget used today ${status.usedToday}/${this.prewarmBudget} segments`);
-    }
+    this.log(`[ListeningAudio] prewarm pass done: ready=${ready} failed=${failed} ` +
+      `skipped=${skipped} of ${slice.length}; ` +
+      `budget used today ${status.usedToday}/${this.prewarmBudget} segments`);
     return {
       ready, failed, skipped, total: slice.length,
       budgetUsedToday: status.usedToday, budgetRemainingToday: status.remainingToday,
       stoppedEarly,
     };
   }
+
+  backgroundPrewarmStatus() {
+    return { ...this.backgroundPrewarm };
+  }
+
+  /**
+   * Continuous background pre-generation (boot): pass after pass with
+   * retry/backoff until EVERY section is a ready cached file, so Play
+   * is file playback, not live synthesis. A failed pass (provider
+   * down / rate-limited) retries after 60s doubling to 10min,
+   * resuming from per-segment cache; a budget-skipped pass rechecks
+   * every 15min (Gemini backoff may flip serving to Edge, which is
+   * budget-free, or a new UTC day may reset the budget). Stops only
+   * when the whole library is ready or stopBackgroundPrewarm() runs.
+   * Returns a stop function.
+   */
+  startBackgroundPrewarm(initialDelayMs = 1_000): () => void {
+    if (this.backgroundPrewarm.running) return () => this.stopBackgroundPrewarm();
+    this.backgroundPrewarm.running = true;
+    void (async () => {
+      await this.sleep(initialDelayMs);
+      let failureBackoffMs = 60_000;
+      while (this.backgroundPrewarm.running) {
+        const result = await this.prewarm();
+        this.backgroundPrewarm.passes += 1;
+        this.backgroundPrewarm.lastResult = result;
+        if (result.ready >= result.total) {
+          this.backgroundPrewarm.nextRetryMs = null;
+          this.log(`[ListeningAudio] background prewarm complete: all ${result.total} sections ready`);
+          break;
+        }
+        const retryMs = result.failed > 0 ? failureBackoffMs : 15 * 60_000;
+        failureBackoffMs = result.failed > 0
+          ? Math.min(failureBackoffMs * 2, 10 * 60_000) : 60_000;
+        this.backgroundPrewarm.nextRetryMs = retryMs;
+        this.log(`[ListeningAudio] background prewarm: ${result.ready}/${result.total} ready, ` +
+          `retrying in ${Math.round(retryMs / 1000)}s (resume from segment cache)`);
+        await this.sleep(retryMs);
+      }
+      this.backgroundPrewarm.running = false;
+    })();
+    return () => this.stopBackgroundPrewarm();
+  }
+  stopBackgroundPrewarm(): void {
+    this.backgroundPrewarm.running = false;
+    this.backgroundPrewarm.nextRetryMs = null;
+  }
+
   async readAudio(plan: ListeningSectionPlan): Promise<{ buffer: Buffer; meta: SectionAudioMeta } | null> {
     const hit = this.audioMemoryCache.get(plan.planHash);
     if (hit) {
@@ -750,10 +867,10 @@ export class ListeningAudioLibrary {
     }
     let meta = await this.readyMeta(plan);
     if (!meta) {
-      // Bounded wait: past it, honest 503 -> labelled client fallback
-      // now, while generation continues and caches for the next Play.
-      // An unbounded await held the element (and Play) hostage to
-      // provider queues with no first byte.
+      // Generous bounded wait covering real cold-section generation
+      // (audit 6.6: 7.5s fired before any cold file could exist).
+      // Past it, honest 503 -> client poll/fallback, while generation
+      // continues and segment-caches for the next attempt.
       const bounded = await withWaitBound(this.generate(plan), this.generationWaitMs);
       meta = bounded.completed ? bounded.value : null;
       if (!bounded.completed) {

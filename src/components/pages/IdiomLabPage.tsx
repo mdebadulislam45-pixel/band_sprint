@@ -23,7 +23,7 @@ import { VocabVisualBanner } from '../vocab/VocabVisualCue';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from '../vocab/LexicalTopicPackGrid';
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 import { consumeGlobalSearchTerm } from '../../utils/globalSearchHandoff';
-import { normalizeVocabTerm } from '../VocabDeck';
+import { normalizeVocabTerm } from '../../utils/vocabTerm';
 
 interface IdiomLabPageProps {
   onBack: () => void;

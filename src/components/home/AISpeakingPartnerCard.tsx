@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Mic, Volume2, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Loader2, Mic, RotateCcw, Square, Volume2, ArrowRight } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { getPreferredVoiceGender, setPreferredVoiceGender } from '../../config/voiceConfig';
@@ -131,6 +131,12 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
   );
   const [isStudioModalOpen, setIsStudioModalOpen] = useState<boolean>(false);
   const [topicId, setTopicId] = useState<string>(() => COMMON_PART1_DRILL_TOPICS[0].id);
+  // Hear greeting truthful state per persona: loading -> playing
+  // (tap stops) -> persistent error + Retry, never a dead button.
+  const [greetingVoice, setGreetingVoice] = useState<
+    { id: string; phase: 'loading' | 'playing' | 'error'; message?: string } | null
+  >(null);
+  const greetingGenRef = useRef(0);
 
   useEffect(() => {
     const onGenderSync = (e: Event) => {
@@ -152,8 +158,27 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
     SPEAKING_PARTNERS.find((p) => p.id === selectedPersonaId) || SPEAKING_PARTNERS[0];
 
   const previewGreeting = (persona: SpeakingPersona) => {
+    if (greetingVoice?.id === persona.id && greetingVoice.phase !== 'error') {
+      greetingGenRef.current += 1;
+      stopSpeech();
+      setGreetingVoice(null);
+      return;
+    }
+    const gen = ++greetingGenRef.current;
     stopSpeech();
+    // Prime device speech on the tap so the labelled fallback can
+    // speak after the studio deadline instead of instant-failing.
+    audioService.primeSpeechSynthesis();
     soundManager.playBeep(540, 0.02);
+    setGreetingVoice({ id: persona.id, phase: 'loading' });
+    const watchdog = window.setTimeout(() => {
+      if (gen !== greetingGenRef.current) return;
+      setGreetingVoice((prev) =>
+        prev?.id === persona.id && prev.phase === 'loading'
+          ? { id: persona.id, phase: 'error', message: `Voice did not start for ${persona.name} — tap Retry greeting.` }
+          : prev
+      );
+    }, 15000);
     speakBritish(persona.greeting, {
       speakerId: persona.speakerId,
       gender: persona.gender,
@@ -163,7 +188,11 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
       // first, labelled device voice within the deadline.
       providerHint: 'edge-primary',
       synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS,
+      primeDeviceVoice: true,
       onStart: () => {
+        if (gen !== greetingGenRef.current) return;
+        window.clearTimeout(watchdog);
+        setGreetingVoice({ id: persona.id, phase: 'playing' });
         const label = audioService.getActiveVoiceLabel();
         const kind = classifyVoiceLabel(label);
         if ((kind === 'device' || kind === 'browser' || kind === 'fallback') && onShowToast) {
@@ -172,7 +201,21 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
             : `Fast voice unavailable — labelled device voice for ${persona.name}. Tap Hear greeting to retry. (${label})`);
         }
       },
-      onError: () => onShowToast?.(`Voice did not start for ${persona.name} — tap Hear greeting to retry.`)
+      onEnd: () => {
+        if (gen !== greetingGenRef.current) return;
+        window.clearTimeout(watchdog);
+        setGreetingVoice(null);
+      },
+      onError: () => {
+        if (gen !== greetingGenRef.current) return;
+        window.clearTimeout(watchdog);
+        setGreetingVoice({
+          id: persona.id,
+          phase: 'error',
+          message: `Voice did not start for ${persona.name} — tap Retry greeting (fast voice first, labelled device voice if unavailable).`
+        });
+        onShowToast?.(`Voice did not start for ${persona.name} — tap Retry greeting.`);
+      }
     });
   };
 
@@ -247,15 +290,46 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => previewGreeting(persona)}
-                    className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
-                    aria-label={`Hear ${persona.name}'s greeting`}
-                  >
-                    <Volume2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Hear greeting</span>
-                  </button>
+                  <span className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      onClick={() => previewGreeting(persona)}
+                      className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                      aria-busy={greetingVoice?.id === persona.id && greetingVoice.phase === 'loading'}
+                      aria-pressed={greetingVoice?.id === persona.id && greetingVoice.phase !== 'error'}
+                      aria-label={
+                        greetingVoice?.id === persona.id && greetingVoice.phase === 'error'
+                          ? `Retry ${persona.name}'s greeting`
+                          : greetingVoice?.id === persona.id
+                            ? `Stop ${persona.name}'s greeting`
+                            : `Hear ${persona.name}'s greeting`
+                      }
+                    >
+                      {greetingVoice?.id === persona.id && greetingVoice.phase === 'loading' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 dark:text-blue-400" aria-hidden />
+                      ) : greetingVoice?.id === persona.id && greetingVoice.phase === 'playing' ? (
+                        <Square className="w-3.5 h-3.5 text-rose-600" aria-hidden />
+                      ) : greetingVoice?.id === persona.id && greetingVoice.phase === 'error' ? (
+                        <RotateCcw className="w-3.5 h-3.5 text-rose-600" aria-hidden />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden />
+                      )}
+                      <span>
+                        {greetingVoice?.id === persona.id && greetingVoice.phase === 'loading'
+                          ? 'Loading… tap to stop'
+                          : greetingVoice?.id === persona.id && greetingVoice.phase === 'playing'
+                            ? 'Playing… tap to stop'
+                            : greetingVoice?.id === persona.id && greetingVoice.phase === 'error'
+                              ? 'Retry greeting'
+                              : 'Hear greeting'}
+                      </span>
+                    </button>
+                    {greetingVoice?.id === persona.id && greetingVoice.phase === 'error' && greetingVoice.message && (
+                      <span role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                        {greetingVoice.message}
+                      </span>
+                    )}
+                  </span>
                   <button
                     type="button"
                     onClick={() => handleEnterStudio(persona)}

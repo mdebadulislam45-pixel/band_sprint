@@ -267,6 +267,42 @@ export function setIdFromSearch(search: string | null | undefined): string | und
  * separate routes; the chosen partner travels in the query so reload,
  * back/forward and post-sign-in all land on the same partner.
  */
+/**
+ * The same route carrying a different chosen paper: switching sets
+ * inside a practice room must move ?set= with the content (audit 6.6:
+ * content changed while the URL still said ?set=practice-16, so a
+ * reload/share reopened the wrong paper). Only whitelisted params
+ * survive, exactly as in navigation.
+ */
+export function urlWithSetId(
+  pathname: string,
+  search: string | null | undefined,
+  setId: string
+): string {
+  const kept = new URLSearchParams();
+  if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(setId)) kept.set('set', setId);
+  for (const [name, value] of Object.entries(whitelistedParamsFromSearch(search))) {
+    kept.set(name, value);
+  }
+  const qs = kept.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
+}
+
+/**
+ * Sync ?set= to the set now on screen WITHOUT a router navigation:
+ * replaceState only, so the room does not remount (answers/audio/
+ * elapsed stay put) while reload, share and back/forward all reopen
+ * the paper the student is actually looking at.
+ */
+export function replaceSetIdInUrl(setId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const next = urlWithSetId(window.location.pathname, window.location.search, setId);
+    const current = window.location.pathname + window.location.search;
+    if (next !== current) window.history.replaceState(window.history.state, '', next);
+  } catch { /* URL sync is best-effort; the room itself already switched */ }
+}
+
 export function partnerCallParamsFromSearch(
   search: string | null | undefined
 ): { partner?: string; mode?: string; difficulty?: string } {

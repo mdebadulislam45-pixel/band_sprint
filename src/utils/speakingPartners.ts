@@ -194,14 +194,30 @@ export interface PartnerSession {
   errorCounts: Record<string, number>;
 }
 
+/**
+ * One opening turn, one question. The greeting already ends with its
+ * own question ("What shall we talk about first?"); appending the
+ * mode's first bank question as a second partner turn duplicated the
+ * opening — two questions before the learner could answer either
+ * (audit 6.6). Keep the greeting's introduction (sentences before
+ * its closing question/instruction) and ask the mode question once.
+ */
+export function partnerOpeningText(partner: SpeakingPartner, mode: PartnerMode): string {
+  const sentences = partner.greeting.match(/[^.!?]+[.!?]+/g)?.map((x) => x.trim()) || [partner.greeting];
+  const intro: string[] = [];
+  for (const sentence of sentences) {
+    const unquoted = sentence.replace(/"[^"]*"/g, '');
+    if (intro.length && (/\?/.test(unquoted) || /^(tell me|convince me|ready)\b/i.test(sentence))) break;
+    intro.push(sentence);
+  }
+  return `${intro.join(' ')} ${PARTNER_QUESTIONS[mode][0]}`;
+}
+
 export function startSession(partnerId: string, mode: PartnerMode, difficulty: Difficulty = 'standard'): PartnerSession {
   const partner = getPartner(partnerId);
   return {
     partnerId, mode, difficulty,
-    turns: [
-      { role: 'partner', text: partner.greeting },
-      { role: 'partner', text: PARTNER_QUESTIONS[mode][0] }
-    ],
+    turns: [{ role: 'partner', text: partnerOpeningText(partner, mode) }],
     questionIdx: 0, topicsMentioned: [], errorCounts: {}
   };
 }
@@ -1426,6 +1442,81 @@ function followUp(session: PartnerSession, answer: string): string {
   return anchored.find((q) => !alreadyAsked(q)) || anchored[0];
 }
 
+/**
+ * Spoken praise rotates by turn so consecutive replies do not read
+ * as the same template; the correction card keeps correctAnswer's
+ * praise (with word count), the spoken line never reads "(42 words)".
+ */
+function spokenPraise(
+  partner: SpeakingPartner,
+  answer: string,
+  userTurns: number,
+  cardPraise: string
+): string {
+  if (/^Hello! Lovely to meet you\./.test(cardPraise)) return cardPraise;
+  const words = answer.trim().split(/\s+/).filter(Boolean).length;
+  const long = words >= (partner.correctionStyle === 'strict' ? 60 : 40);
+  const variants: Record<SpeakingPartner['correctionStyle'], { long: string[]; short: string[] }> = {
+    gentle: {
+      long: ['Lovely, that flowed well.', 'That was clear and easy to follow.', 'Good — I could picture that as you spoke.'],
+      short: ["Good start — let's stretch it a little.", 'Nice beginning — one more detail will lift it.', 'Thank you, that was clear. Let\'s build on it.']
+    },
+    encouraging: {
+      long: ['Yes! That was a proper answer.', 'That had real detail in it — well done.', 'Strong answer, you kept it moving.'],
+      short: ["Nice try — now let's make it longer together.", 'Good effort — add a reason and it grows.', 'That works; now give me the story behind it.']
+    },
+    direct: {
+      long: ['Solid answer. Here is the upgrade.', 'Good structure. One upgrade now.', 'That covered it. Here is the sharper version.'],
+      short: ['Too short for a strong band — extend it.', 'Brief. An examiner needs more than that.', 'Extend it: answer, reason, example.']
+    },
+    strict: {
+      long: ['Acceptable length. Now precision.', 'Developed enough. Now we refine.', 'Adequate. Precision next.'],
+      short: ['Insufficient development. An examiner needs more.', 'Too brief. Develop the point.', 'More substance, please — reasons and examples.']
+    }
+  };
+  const pool = long ? variants[partner.correctionStyle].long : variants[partner.correctionStyle].short;
+  return pool[userTurns % pool.length];
+}
+
+/**
+ * The reply must reference what the learner actually said — a fix
+ * from their own sentence, or their topic — on every turn, including
+ * bank-question turns in Part modes. Praise + catchphrase + next
+ * bank question alone read as a generic template ignoring the user
+ * (audit 6.6).
+ */
+function contentAcknowledgement(
+  answer: string,
+  correction: PartnerCorrection,
+  nextQ: string,
+  userTurns: number
+): string {
+  const words = answer.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 6 && /^\s*(hi|hello|hey|assalamu alaikum|salam|good (morning|afternoon|evening))\b/i.test(answer)) {
+    return '';
+  }
+  if (correction.fixes.length && correction.betterSentence) {
+    const quoted = correction.betterSentence.match(/"([^"]+)"/)?.[1] || '';
+    if (quoted) {
+      const snippet = quoted.length > 110 ? `${quoted.slice(0, 107).trimEnd()}…` : quoted;
+      return `One fix from your answer: say “${snippet}”`;
+    }
+  }
+  const topic = topicPhrase(answer);
+  if (topic && !nextQ.toLowerCase().includes(topic.toLowerCase())) {
+    const acks = [
+      `Thanks for telling me about ${topic}.`,
+      `That detail about ${topic} helps me picture it.`,
+      `I liked hearing about ${topic}.`
+    ];
+    return acks[userTurns % acks.length];
+  }
+  if (!topic && words.length >= 4) {
+    return `You said “${words.slice(0, 8).join(' ')}…” — good, keep going.`;
+  }
+  return '';
+}
+
 /** One full exchange: user answer → correction + partner follow-up/next question. */
 export function partnerReply(
   session: PartnerSession,
@@ -1439,30 +1530,42 @@ export function partnerReply(
 
   const userTurns = session.turns.filter((t) => t.role === 'user').length;
   const bank = PARTNER_QUESTIONS[session.mode];
+  const greetingOnly =
+    answer.trim().split(/\s+/).filter(Boolean).length <= 6 &&
+    /^\s*(hi|hello|hey|assalamu alaikum|salam|good (morning|afternoon|evening))\b/i.test(answer) &&
+    !/\b(because|i think|i live|i am from|my name)\b/i.test(answer);
   // Alternate follow-up (memory of their answer) and next bank question.
-  const useFollowUp = session.mode === 'free' || userTurns % 2 === 0;
+  // A greeting-only reply re-asks the opening question once instead of
+  // advancing past a question the learner never answered.
+  const useFollowUp = !greetingOnly && (session.mode === 'free' || userTurns % 2 === 0);
   const nextIdx = Math.min(session.questionIdx + 1, bank.length - 1);
-  const nextQ = useFollowUp ? followUp(session, answer) : bank[nextIdx];
+  const nextQ = greetingOnly
+    ? `So — ${bank[session.questionIdx]}`
+    : useFollowUp ? followUp(session, answer) : bank[nextIdx];
   const difficultyNudge = session.difficulty === 'challenge'
     ? ' And no short answers — I want reasons.'
     : session.difficulty === 'gentle' ? ' Take your time.' : '';
-  // Catchphrase only when it does not repeat the praise: Clara's
-  // gentle praise ("Lovely, that flowed well." / "Hello! Lovely to
-  // meet you.") plus her catchphrase ("Lovely — let's polish that
-  // together.") read as a duplicated "Lovely… Lovely…" every reply.
+  const praise = spokenPraise(partner, answer, userTurns, correction.praise);
+  const acknowledgement = contentAcknowledgement(answer, correction, nextQ, userTurns);
+  // Catchphrase only on the first reply, and only when it does not
+  // repeat the praise: every-turn catchphrases made replies read as
+  // one template (Clara's "Lovely… Lovely…" duplication included).
   const firstWord = (text: string) =>
     (text.toLowerCase().match(/[a-z']+/) || [''])[0];
   const catchphraseRepeatsPraise =
     firstWord(partner.catchphrase).length > 2 &&
-    new RegExp(`\\b${firstWord(partner.catchphrase)}\\b`, 'i').test(correction.praise);
-  const partnerText = catchphraseRepeatsPraise
-    ? `${correction.praise} ${nextQ}${difficultyNudge}`
-    : `${correction.praise} ${partner.catchphrase} ${nextQ}${difficultyNudge}`;
+    new RegExp(`\\b${firstWord(partner.catchphrase)}\\b`, 'i').test(praise);
+  const catchphrase = userTurns === 0 && !catchphraseRepeatsPraise && !greetingOnly
+    ? ` ${partner.catchphrase}`
+    : '';
+  const partnerText =
+    `${praise}${acknowledgement ? ` ${acknowledgement}` : ''}${catchphrase} ${nextQ}${difficultyNudge}`;
 
   const next: PartnerSession = {
     ...session,
-    questionIdx: useFollowUp ? session.questionIdx : nextIdx,
+    questionIdx: useFollowUp || greetingOnly ? session.questionIdx : nextIdx,
     errorCounts,
+    topicsMentioned: [...new Set([...session.topicsMentioned, ...(topicPhrase(answer) ? [topicPhrase(answer)!] : [])])],
     turns: [
       ...session.turns,
       { role: 'user', text: answer, correction },
