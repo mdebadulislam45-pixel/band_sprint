@@ -2,7 +2,7 @@
  * Pure math for the 8-reel effects layer: segmented progress,
  * kinetic captions, easing graph, submit morph, sliding tabs,
  * swipe-to-delete, 3D flip, comparison panels, flow diagram,
- * progress rings, sparkle bursts and the cursor follower.
+ * progress rings and sparkle bursts.
  * Framework-free so every threshold/cap is unit-testable; the
  * components gate animation through premiumEffectsAllowed
  * (reduced motion / in-app toggle / touch / active exam = off,
@@ -132,18 +132,4 @@ export function sparkleParticles(seed: number, count = 10): Array<{ angleDeg: nu
     size: 3 + next() * 4,
     delayMs: Math.round(next() * 90)
   }));
-}
-
-/** Cursor follower smoothing: exponential approach, capped step so it never teleports. */
-export function cursorFollowStep(
-  current: { x: number; y: number },
-  target: { x: number; y: number },
-  factor = 0.18
-): { x: number; y: number } {
-  const f = clamp(factor, 0.02, 0.6);
-  const step = (from: number, to: number) => {
-    const delta = (to - from) * f;
-    return from + clamp(delta, -48, 48);
-  };
-  return { x: step(current.x, target.x), y: step(current.y, target.y) };
 }

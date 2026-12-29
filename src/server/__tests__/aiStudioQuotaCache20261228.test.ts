@@ -70,15 +70,21 @@ describe('AI Studio quota/cache hardening (2026-12-28)', () => {
     assert.doesNotMatch(routes, /Using client-side native speech fallback/);
   });
 
-  it('Edge rate-limit recovery records success and uses a per-voice 20s circuit', () => {
+  it('Edge rate-limit recovery records success and uses a per-voice circuit cooldown', () => {
     const server = read('server.ts');
-    // Per-voice (cc30f45): one persona's 429 must not circuit-break
-    // every persona into the single device voice.
-    assert.match(server, /edgeVoiceRateLimitedUntil\.set\(voiceName, Date\.now\(\) \+ 20_000\)/);
+    // Per-voice registry (audioScheduling.ts): one persona's 429 must
+    // not circuit-break every persona into the single device voice.
+    assert.match(server, /edgeVoiceCircuits\.markRateLimited\(voiceName\)/);
+    assert.match(server, /edgeAudioScheduler\.noteRateLimited\(\)/);
+    const scheduling = read('src/server/audioScheduling.ts');
+    assert.match(scheduling, /markRateLimited\(voice: string, cooldownMs = 45_000\)/);
+    assert.doesNotMatch(server, /edgeVoiceRateLimitedUntil/);
     assert.doesNotMatch(server, /edgeTtsCircuitBrokenUntil = Date\.now\(\) \+ 8_000/);
-    // Retry success is recorded before returning the buffer.
-    const retryBlock = server.slice(server.indexOf('const retriedBuf'));
-    assert.match(retryBlock.slice(0, 600), /recordVoiceProviderOutcome\('edge-neural', true, 'ok', voiceName\)/);
+    // Success is recorded and clears that voice's circuit.
+    assert.match(
+      server,
+      /recordVoiceProviderOutcome\('edge-neural', true, 'ok', voiceName\);\s*\n\s*edgeVoiceCircuits\.markSuccess\(voiceName\);/
+    );
   });
 
   it('health exposes interval, translate flag, and listeningLibrary truth', () => {
@@ -89,7 +95,7 @@ describe('AI Studio quota/cache hardening (2026-12-28)', () => {
     assert.match(server, /prewarmBudget:/);
   });
 
-  it('env docs cover quota, translate opt-in, and listening prewarm/cache', () => {
+  it('env docs cover quota, translate fallback on by default, and listening prewarm/cache', () => {
     const env = read('.env.example');
     for (const key of [
       'GEMINI_TTS_MODEL=',
@@ -103,7 +109,9 @@ describe('AI Studio quota/cache hardening (2026-12-28)', () => {
     }
     const yaml = read('render.yaml');
     assert.match(yaml, /- key: GEMINI_TTS_MIN_INTERVAL_MS\s*\n\s*value: "250"/);
-    assert.match(yaml, /- key: ENABLE_TRANSLATE_TTS_FALLBACK\s*\n\s*value: "false"/);
+    // Intentional: labelled degraded last resort is ON in production
+    // (voiceTruth.ts default); explicit false is the opt-out.
+    assert.match(yaml, /- key: ENABLE_TRANSLATE_TTS_FALLBACK\s*\n\s*value: "true"/);
     assert.match(yaml, /- key: LISTENING_AUDIO_PREWARM\s*\n\s*value: "1"/);
     const docs = read('docs/LISTENING-AUDIO-CACHE.md');
     assert.match(docs, /ENABLE_TRANSLATE_TTS_FALLBACK/);

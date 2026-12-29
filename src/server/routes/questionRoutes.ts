@@ -59,6 +59,43 @@ export function resolvePublishedVerification(isAdmin: boolean): {
     : { verificationStatus: 'community-unverified', qualityScoreCap: 0 };
 }
 
+/**
+ * Publication state for a submitted exam (takeover security
+ * 2026-12-29): only an admin submission is publicly listable. A
+ * non-admin submission is stored pending-review/private — visible to
+ * its owner (and admins) in the list, never to other users — until an
+ * admin republishes/approves it. Republishing edited content as a
+ * non-admin returns it to pending-review.
+ */
+export function resolveExamPublication(isAdmin: boolean): {
+  publicationStatus: 'published' | 'pending-review';
+  visibility: 'public' | 'private';
+} {
+  return isAdmin
+    ? { publicationStatus: 'published', visibility: 'public' }
+    : { publicationStatus: 'pending-review', visibility: 'private' };
+}
+
+/**
+ * Whether `exam` may appear in the public-exams list for this viewer.
+ * Published/public exams list for any authenticated viewer; pending or
+ * private exams list only for their owner or an admin. Legacy rows
+ * written before publication state existed list publicly only when
+ * they were admin blind-verified (the only reviewed legacy state);
+ * legacy community-unverified rows are treated as unreviewed.
+ */
+export function isPublicExamListable(
+  exam: { createdBy?: string; publicationStatus?: string; visibility?: string; verificationStatus?: string },
+  viewer: { userId: string; isAdmin: boolean }
+): boolean {
+  if (!exam) return false;
+  if (viewer.isAdmin) return true;
+  if (exam.createdBy && exam.createdBy === viewer.userId) return true;
+  if (exam.publicationStatus === 'published') return exam.visibility !== 'private';
+  if (!exam.publicationStatus && exam.verificationStatus === 'blind-verified') return true;
+  return false;
+}
+
 export function createQuestionRouter(deps: QuestionRouterDeps) {
   const router = express.Router();
   const {
@@ -74,14 +111,19 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
    */
   router.post('/generate-verified-drill', async (req, res) => {
     try {
+      // No guest AI generation (login-once; takeover security 2026-12-29):
+      // auth is required before rate-limit/quota/AI spend.
       const auth = extractAuthUser(req);
-      const rateKey = auth?.user?.id || req.ip || 'anonymous';
+      if (!auth) {
+        return res.status(401).json({ error: 'Please sign in to generate a drill.' });
+      }
+      const rateKey = auth.user.id;
       if (!checkRateLimit(`gen_verified_drill_${rateKey}`, evaluationRateLimitMap, 10, 60_000)) {
         return res.status(429).json({
           error: 'You have generated several fresh drills in the last minute. Please pause 60 seconds and try again.'
         });
       }
-      if (!enforceQuota(req, res, 'ai', { userId: auth?.user?.id ?? null, units: 3, scopes: ['ip', 'user'] })) return;
+      if (!enforceQuota(req, res, 'ai', { userId: auth.user.id, units: 3, scopes: ['ip', 'user'] })) return;
 
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {
@@ -510,13 +552,16 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
   router.post('/parse-private-pdf', async (req, res) => {
     try {
       const auth = extractAuthUser(req);
-      const rateKey = auth?.user?.id || req.ip || 'anonymous';
+      if (!auth) {
+        return res.status(401).json({ error: 'Please sign in to convert a PDF.' });
+      }
+      const rateKey = auth.user.id;
       if (!checkRateLimit(`parse_pdf_${rateKey}`, evaluationRateLimitMap, 12, 60_000)) {
         return res.status(429).json({
           error: 'Rate limit reached for PDF conversions. Please wait a minute and try again.'
         });
       }
-      if (!enforceQuota(req, res, 'ai', { userId: auth?.user?.id ?? null, units: 1, scopes: ['ip', 'user'] })) return;
+      if (!enforceQuota(req, res, 'ai', { userId: auth.user.id, units: 1, scopes: ['ip', 'user'] })) return;
 
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {
@@ -655,7 +700,24 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
    * Public Exam Importer: List & Publish extracted public PDF question sets
    */
   router.get('/public-exams', (req, res) => {
-    const all = serverDb.listPublicPdfExams();
+    // Auth + rate limit (takeover security 2026-12-29): the full exam
+    // sets (passages + answer keys) are not an anonymous dump, and
+    // pending/private submissions are never publicly listable.
+    const auth = extractAuthUser(req);
+    if (!auth) {
+      return res.status(401).json({ error: 'Please sign in to view shared exam sets.' });
+    }
+    if (!checkRateLimit(`list_public_exams_${auth.user.id}`, evaluationRateLimitMap, 60, 60_000)) {
+      return res.status(429).json({
+        error: 'Too many exam-library requests. Please wait a minute and try again.'
+      });
+    }
+    // createdBy is stored sanitized at publish time; match that form.
+    const viewer = {
+      userId: String(auth.user.id).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120),
+      isAdmin: isVerifiedAdminUser(auth.user)
+    };
+    const all = serverDb.listPublicPdfExams().filter((exam: any) => isPublicExamListable(exam, viewer));
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
     const offset = Math.max(0, Number(req.query.offset) || 0);
     // Paginated full sets (client plays them); never an unbounded dump.
@@ -703,6 +765,7 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
         });
       }
       const verification = resolvePublishedVerification(isAdmin);
+      const publication = resolveExamPublication(isAdmin);
 
       const sanitizedQuestions = Array.isArray(raw.questions)
         ? raw.questions.slice(0, 20).map((q: any, idx: number) => ({
@@ -750,9 +813,14 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           Math.min(verification.qualityScoreCap, Math.round(Number(raw.qualityScore) || 0))
         ),
         verificationStatus: verification.verificationStatus,
+        // Non-admin submissions are pending-review/private and are not
+        // publicly listable (see isPublicExamListable); client-supplied
+        // publication/visibility claims are never trusted.
+        publicationStatus: publication.publicationStatus,
+        visibility: publication.visibility,
         verificationNotes: isAdmin
           ? String(raw.verificationNotes || 'Reviewed and published by an administrator').slice(0, 1000)
-          : 'Community-submitted exam set. Not blind-verified; treat answer keys with care.',
+          : 'Community-submitted exam set, pending review. Not blind-verified; treat answer keys with care.',
         // Republishing must not reset the report count or rewrite history.
         reportCount: Math.max(0, Math.round(Number(existing?.reportCount) || 0)),
         createdAt: existing?.createdAt ? String(existing.createdAt).slice(0, 64) : nowIso,
@@ -775,13 +843,16 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
   router.post('/extract-public-pdf-exam', async (req, res) => {
     try {
       const auth = extractAuthUser(req);
-      const rateKey = auth?.user?.id || req.ip || 'anonymous';
+      if (!auth) {
+        return res.status(401).json({ error: 'Please sign in to extract a PDF exam.' });
+      }
+      const rateKey = auth.user.id;
       if (!checkRateLimit(`extract_pub_pdf_${rateKey}`, evaluationRateLimitMap, 12, 60_000)) {
         return res.status(429).json({
           error: 'Rate limit reached for public PDF extraction. Please wait a minute and try again.'
         });
       }
-      if (!enforceQuota(req, res, 'ai', { userId: auth?.user?.id ?? null, units: 1, scopes: ['ip', 'user'] })) return;
+      if (!enforceQuota(req, res, 'ai', { userId: auth.user.id, units: 1, scopes: ['ip', 'user'] })) return;
 
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { isSupabasePersistenceEnabled, hydrateStoreFromSupabase, syncStoreToSupabase, holdSupabaseSyncForHydrate, releaseSupabaseSyncAfterHydrate } from './supabaseSync.ts';
+import { isSupabasePersistenceEnabled, hydrateStoreFromSupabase, syncStoreToSupabase, holdSupabaseSyncForHydrate, releaseSupabaseSyncAfterHydrate, isSupabaseSyncHeld, hasUnsyncedSupabaseChanges } from './supabaseSync.ts';
 
 export interface ServerUser {
   id: string;
@@ -457,6 +457,12 @@ class DatabaseStore {
   };
 
   constructor() {
+    // Hold remote sync BEFORE init(): init() may persistSync() (empty
+    // store seed / backup restore), and that write must queue behind
+    // the hydrate instead of overwriting the remote store unread.
+    if (isSupabasePersistenceEnabled()) {
+      holdSupabaseSyncForHydrate();
+    }
     this.init();
     this.pruneExpiredSessions();
     const flushOnExit = () => {
@@ -469,25 +475,40 @@ class DatabaseStore {
     process.once('SIGTERM', flushOnExit);
     process.once('SIGINT', flushOnExit);
     if (isSupabasePersistenceEnabled()) {
-      holdSupabaseSyncForHydrate();
-      void hydrateStoreFromSupabase().then((remote) => {
-        try {
-          if (remote && typeof remote === 'object') {
-            // Remote is the base; anything written locally before hydrate
-            // settled wins per-record instead of being discarded.
-            const merged: Record<string, any> = { ...remote };
-            for (const [key, localVal] of Object.entries(this.data as Record<string, any>)) {
-              const remoteVal = (remote as Record<string, any>)[key];
-              merged[key] = (localVal && remoteVal && typeof localVal === 'object' && typeof remoteVal === 'object' && !Array.isArray(localVal))
-                ? { ...remoteVal, ...localVal } : localVal;
-            }
-            this.data = merged as typeof this.data;
-          }
-        } finally {
-          releaseSupabaseSyncAfterHydrate();
-          this.persistSync();
+      void hydrateStoreFromSupabase().then((result) => {
+        if (result.status === 'failed') {
+          // Fail-closed: remote state is unknown, so NEVER persist or
+          // overwrite it. Sync stays held for this process lifetime;
+          // the local file store keeps working and a later boot with a
+          // healthy read reconciles. Releasing here previously let a
+          // fresh local store clobber the real remote store.
+          console.error(
+            `[DB] Supabase hydrate failed (${result.reason}); remote sync held, remote store left untouched.`
+          );
+          return;
         }
-      }).catch(() => { releaseSupabaseSyncAfterHydrate(); });
+        if (result.status === 'found') {
+          const remote = result.payload;
+          // Remote is the base; anything written locally before hydrate
+          // settled wins per-record instead of being discarded.
+          const merged: Record<string, any> = { ...remote };
+          for (const [key, localVal] of Object.entries(this.data as Record<string, any>)) {
+            const remoteVal = (remote as Record<string, any>)[key];
+            merged[key] = (localVal && remoteVal && typeof localVal === 'object' && typeof remoteVal === 'object' && !Array.isArray(localVal))
+              ? { ...remoteVal, ...localVal } : localVal;
+          }
+          this.data = merged as typeof this.data;
+        }
+        // 'found' (merged) or 'not-found' (local is source of truth):
+        // persist while still held so the queued snapshot is the
+        // merged/newest one, then release to send exactly that.
+        this.persistSync();
+        releaseSupabaseSyncAfterHydrate();
+      }).catch((err) => {
+        // hydrate() already converts failures to {status:'failed'};
+        // anything escaping here is still fail-closed: keep held.
+        console.error('[DB] Supabase hydrate threw; remote sync held:', err);
+      });
     }
   }
 
@@ -495,7 +516,9 @@ class DatabaseStore {
     return {
       mode: isSupabasePersistenceEnabled() ? 'supabase_postgres_sync' : IS_EPHEMERAL_STORAGE ? 'ephemeral_json' : 'persistent_disk_json',
       dataDir: DATA_DIR,
-      dbFile: DB_FILE
+      dbFile: DB_FILE,
+      supabaseSyncHeld: isSupabaseSyncHeld(),
+      supabaseUnsyncedChanges: hasUnsyncedSupabaseChanges()
     };
   }
 

@@ -324,7 +324,10 @@ test('practice player: watchdog fallback + persistent error, no silent Ready', (
 test('partner Hear: persistent retry note, no unavailable dead-end toast', () => {
   const panel = read('../../components/coaches/SpeakingPartnersPanel.tsx');
   assert.doesNotMatch(panel, /Voice playback unavailable — read the text instead/);
-  assert.match(panel, /Tap Hear to retry/);
+  // Current copy: explicit Retry voice button beside the persistent
+  // note, and the note tells the student to tap it (studio retried).
+  assert.match(panel, /Tap Retry voice to try the studio voice again/);
+  assert.match(panel, /\{voiceRetry && \([\s\S]{0,400}?Retry voice/);
   assert.match(panel, /synthesisDeadlineMs: FAST_VOICE_SYNTHESIS_DEADLINE_MS/);
 });
 

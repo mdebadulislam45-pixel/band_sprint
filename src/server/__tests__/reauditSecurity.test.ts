@@ -32,7 +32,11 @@ test('async PBKDF2 round-trip; supabase latest-payload + hydrate hold', async ()
   assert.equal(await verifyPasswordAsync('correct horse', hash, salt, iterations), true);
   assert.equal(await verifyPasswordAsync('wrong', hash, salt, iterations), false);
   const sync = read('src/server/supabaseSync.ts');
-  assert.ok(sync.includes('latestPendingPayload'));
+  // Takeover security 2026-12-29: snapshot + dirty-version pending
+  // (supersedes the latestPendingPayload reference check, which dropped
+  // writes made through the same mutated store object).
+  assert.ok(sync.includes('versionCounter'));
+  assert.ok(sync.includes('pending'));
   assert.ok(sync.includes('holdSupabaseSyncForHydrate'));
 });
 

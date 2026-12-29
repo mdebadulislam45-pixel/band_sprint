@@ -8,6 +8,8 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Hind Siliguri', monospace;
 
   --color-pine: #0F4C45;
+  --color-midnight: #0B2522;
+  --color-ivory: #F7F9F8;
   --color-sunrise: #F4A62A;
   --color-ridge: #1F8A70;
   --color-ink: #0E1F1E;
@@ -1629,10 +1631,12 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 
-/* Reaudit pages: anchored/scrolled content clears the sticky header. */
-html { scroll-padding-top: calc(4.5rem + env(safe-area-inset-top)); }
-@media (max-width: 640px) { html { scroll-padding-top: calc(4rem + env(safe-area-inset-top)); } }
-[id] { scroll-margin-top: calc(4.5rem + env(safe-area-inset-top)); }
+/* Reaudit pages: anchored/scrolled content clears the sticky header
+   (landing header is 68px below sm, 76px at sm and up). */
+html { scroll-padding-top: calc(76px + env(safe-area-inset-top)); }
+@media (max-width: 639px) { html { scroll-padding-top: calc(68px + env(safe-area-inset-top)); } }
+[id] { scroll-margin-top: calc(76px + env(safe-area-inset-top)); }
+@media (max-width: 639px) { [id] { scroll-margin-top: calc(68px + env(safe-area-inset-top)); } }
 /* Sidebar sub-nav never clips its last item behind the footer. */
 .sidebar-scroll { scrollbar-gutter: stable; padding-bottom: 1rem; }
 /* Recharts tooltip: touch users can dismiss by tapping elsewhere; never
@@ -2331,7 +2335,7 @@ input[type="radio"]:focus-visible,
    8-reel effects layer: segmented progress, numbered step cards,
    kinetic captions, easing graph, submit morph, sliding tab, swipe
    delete, 3D flip, comparison panels, floating glass, flow diagram,
-   progress rings, sparkle, cursor follower. Transform/opacity only;
+   progress rings and sparkle. Transform/opacity only;
    stilled by reduced motion, in-app toggle and bs-exam-quiet.
    ===================================================================== */
 .bs-segment-track { flex:1; height:.45rem; border-radius:999px; background:rgba(127,160,152,.28); overflow:hidden; }
@@ -2370,7 +2374,7 @@ input[type="radio"]:focus-visible,
 .bs-sliding-tab-indicator { position:absolute; top:.25rem; bottom:.25rem; border-radius:999px; z-index:0;
   background:linear-gradient(120deg,#0F4C45,#1F8A70); box-shadow:0 8px 20px -10px var(--bs-glow-teal);
   transition:left .38s cubic-bezier(.34,1.3,.64,1), width .38s cubic-bezier(.22,1,.36,1); }
-.bs-sliding-tab { position:relative; z-index:1; flex:1; min-height:44px; border-radius:999px; font-size:.8rem; font-weight:700;
+.bs-sliding-tab { position:relative; z-index:1; flex:1; min-width:0; padding-inline:.25rem; overflow-wrap:break-word; min-height:44px; border-radius:999px; font-size:.8rem; font-weight:700;
   color:inherit; background:transparent; cursor:pointer; transition:color .25s ease; }
 .bs-sliding-tab.is-active { color:#fff; }
 .bs-swipe-row { position:relative; display:flex; align-items:stretch; overflow:hidden; border-radius:.9rem; }
@@ -2421,9 +2425,6 @@ input[type="radio"]:focus-visible,
 @keyframes bs-sparkle-pop { from{ transform:scale(.4) rotate(-24deg); opacity:.4;} to{ transform:scale(1) rotate(0); opacity:1;} }
 @keyframes bs-sparkle-fly { from{ transform:translate(-50%,-50%) scale(1); opacity:1;}
   to{ transform:translate(calc(-50% + var(--bs-sparkle-x)), calc(-50% + var(--bs-sparkle-y))) scale(.2); opacity:0;} }
-.bs-cursor-follower { position:fixed; left:0; top:0; z-index:70; width:2.1rem; height:2.1rem; border-radius:999px;
-  pointer-events:none; border:1.5px solid rgba(47,163,124,.65);
-  background:radial-gradient(circle,rgba(110,231,183,.18),transparent 68%); will-change:transform; }
 /* Still the 8-reel layer: reduced motion / in-app toggle / exam. */
 @media (prefers-reduced-motion: reduce) {
   .bs-segment-fill,.bs-step-card,.bs-kinetic-word,.bs-sliding-tab-indicator,.bs-swipe-content,
@@ -2431,7 +2432,6 @@ input[type="radio"]:focus-visible,
   .bs-glass-card--floating,.bs-flow-path,.bs-sparkle-core,.bs-sparkle-particle,.bs-submit-check { animation:none !important; }
   .bs-submit-check { stroke-dashoffset:0; }
   .bs-kinetic-word.is-active { transform:none; }
-  .bs-cursor-follower { display:none !important; }
 }
 .bandsprint-reduce-motion .bs-segment-fill,
 .bandsprint-reduce-motion .bs-step-card,
@@ -2445,7 +2445,5 @@ input[type="radio"]:focus-visible,
 .bandsprint-reduce-motion .bs-sparkle-particle,
 .bandsprint-reduce-motion .bs-submit-check { animation:none !important; }
 .bandsprint-reduce-motion .bs-submit-check { stroke-dashoffset:0; }
-.bandsprint-reduce-motion .bs-cursor-follower { display:none !important; }
-.bs-exam-quiet .bs-cursor-follower,
 .bs-exam-quiet .bs-sparkle-burst { display:none !important; }
 .bs-exam-quiet .bs-glass-card { backdrop-filter:none; -webkit-backdrop-filter:none; }

@@ -336,7 +336,13 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F9F8]';
 
   return (
-    <div className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] selection:text-white overflow-x-hidden">
+    <div id="top" className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] selection:text-white overflow-x-hidden">
+      <a
+        href="#main-content"
+        className={`sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-xl focus:bg-[#0F4C45] focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-white ${focusRing}`}
+      >
+        Skip to main content
+      </a>
       <LandingHeader
         focusRing={focusRing}
         mobileMenuOpen={mobileMenuOpen}
@@ -346,12 +352,12 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
         onStartFree={handleStartFreeClick}
       />
 
-      <main id="top">
+      <main id="main-content" tabIndex={-1} className="outline-none">
         {/* =====================================================================
             2. HERO SECTION + INTERACTIVE BAND-GAP PLANNER
         ===================================================================== */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-16 pb-16 sm:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+        <section className="relative isolate max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-16 pb-16 sm:pb-24">
+          <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-9 lg:gap-12 items-stretch">
             {/* Left Column: Value Proposition & Primary Actions */}
             <motion.div
               initial={{ opacity: 0, y: 14 }}
@@ -367,7 +373,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 className="font-display font-bold tracking-tight text-[#0E1F1E] leading-[1.08] max-w-2xl"
                 style={{ fontSize: 'clamp(2.25rem, 4.4vw, 3.65rem)', textWrap: 'balance' }}
               >
-                Aim for Band 9. Know what to fix next.
+                Prepare with a plan. Improve with proof.
               </h1>
 
               <p className="text-[#566664] text-base sm:text-lg leading-relaxed max-w-xl">
@@ -434,16 +440,19 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.46, delay: 0.1, ease: EASE_EDITORIAL }}
-              className="lg:col-span-5 flex"
+              className="lg:col-span-5 flex relative z-10"
             >
-              <div id="planner" className="w-full rounded-2xl bg-white border border-[#D3DDDA] p-5 sm:p-6 flex flex-col justify-between gap-5">
+              <div id="planner" className="w-full rounded-[1.6rem] bg-white border border-[#C7D8D2] p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_24px_70px_-36px_rgba(15,76,69,0.35)]">
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3 border-b border-[#EEF3F1] pb-4">
                     <div>
-                      <p className="text-xs font-medium text-[#566664]">Interactive Study Planner</p>
+                      <p className="text-xs font-medium text-[#566664]">Interactive Study Planner · Example preview</p>
                       <h2 className="font-display text-lg sm:text-xl font-bold text-[#0E1F1E] mt-0.5">
                         Preview your path to Band {studyBlueprint.effectiveTarget.toFixed(1)}
                       </h2>
+                      <p className="text-[11px] text-[#566664] mt-1">
+                        Example only — change the choices below to preview your own plan.
+                      </p>
                     </div>
                     <span className="font-mono text-xs font-semibold text-[#0F4C45] tabular-nums whitespace-nowrap pt-1">
                       +{studyBlueprint.bandGap.toFixed(1)} gap
@@ -452,17 +461,18 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
 
                   {/* Track Segmented Selector */}
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#566664]">Test Track</label>
-                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EEF3F1]">
+                    <span id="planner-track-label" className="block text-xs font-semibold text-[#566664]">Test Track</span>
+                    <div role="group" aria-labelledby="planner-track-label" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EEF3F1]">
                       {(['Academic', 'General Training'] as const).map((track) => (
                         <button
                           key={track}
                           type="button"
+                          aria-pressed={plannerTrack === track}
                           onClick={() => {
                             soundManager.playBeep(520, 0.02);
                             setPlannerTrack(track);
                           }}
-                          className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
+                          className={`min-h-[44px] min-w-0 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold leading-tight break-words transition-colors cursor-pointer ${focusRing} ${
                             plannerTrack === track
                               ? 'bg-white text-[#0E1F1E] shadow-2xs'
                               : 'text-[#566664] hover:text-[#0E1F1E]'
@@ -523,17 +533,18 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
 
                   {/* Daily Time Selector */}
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#566664]">Daily Study Time</label>
-                    <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#EEF3F1]">
+                    <span id="planner-daily-label" className="block text-xs font-semibold text-[#566664]">Daily Study Time</span>
+                    <div role="group" aria-labelledby="planner-daily-label" className="grid grid-cols-2 min-[420px]:grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#EEF3F1]">
                       {SURVEY_DAILY_MINUTES.map((mins) => (
                         <button
                           key={mins}
                           type="button"
+                          aria-pressed={dailyMinutes === mins}
                           onClick={() => {
                             soundManager.playBeep(520, 0.02);
                             setDailyMinutes(mins);
                           }}
-                          className={`min-h-[44px] px-2 py-1.5 rounded-lg text-xs font-semibold font-mono tabular-nums transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
+                          className={`min-h-[44px] min-w-0 px-1.5 sm:px-2 py-1.5 rounded-lg text-xs font-semibold font-mono tabular-nums leading-tight break-words transition-colors cursor-pointer ${focusRing} ${
                             dailyMinutes === mins
                               ? 'bg-white text-[#0E1F1E] shadow-2xs'
                               : 'text-[#566664] hover:text-[#0E1F1E]'
@@ -657,9 +668,12 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
               <div className="space-y-4">
                 <ComparisonPanels
-                  left={{ label: 'Sample draft', value: 6, display: 'Band 6.0' }}
-                  right={{ label: 'Revised sample', value: 8, display: 'Band 8.0' }}
+                  left={{ label: 'Illustrative sample draft', value: 6, display: 'Band 6.0' }}
+                  right={{ label: 'Illustrative revised sample', value: 8, display: 'Band 8.0' }}
                 />
+                <p className="text-xs text-[#566664] leading-relaxed">
+                  Illustrative example only — a sample Band 6.0 draft beside a revised Band 8.0 sample, not a promised or typical score improvement.
+                </p>
                 <div className="flex items-center gap-4">
                   <ProgressRing value={6} max={9} label="6.0" sublabel="of Band 9" />
                   <FlipCard3D
@@ -746,8 +760,8 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 </div>
                 <p data-testid="landing-counts-source" className="text-[11px] text-[#EEF3F1]/70">
                   {countsSource === 'live'
-                    ? 'Exact counts from the shipped content library, served live.'
-                    : 'Exact counts from the shipped content library.'}
+                    ? 'Exact counts from the shipped content library, served live. Categories can overlap, so don’t add the counts together.'
+                    : 'Exact counts from the shipped content library. Categories can overlap, so don’t add the counts together.'}
                 </p>
               </div>
 
@@ -831,11 +845,17 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     <div className="md:col-span-3 font-bold text-[#0E1F1E]">{row.factor}</div>
                     <div className="md:col-span-4 text-xs sm:text-sm text-[#566664] flex items-start gap-2 leading-relaxed">
                       <XCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                      <span>{row.coaching}</span>
+                      <span>
+                        <span className="md:hidden font-semibold text-[#0E1F1E]">Traditional coaching center: </span>
+                        {row.coaching}
+                      </span>
                     </div>
                     <div className="md:col-span-5 text-xs sm:text-sm text-[#0E1F1E] font-medium flex items-start gap-2 leading-relaxed">
                       <CheckCircle2 className="w-4 h-4 text-[#0F4C45] shrink-0 mt-0.5" />
-                      <span>{row.bandsprint}</span>
+                      <span>
+                        <span className="md:hidden font-semibold text-[#0F4C45]">BandSprint: </span>
+                        {row.bandsprint}
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -927,7 +947,9 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   <div key={item.question}>
                     <button
                       type="button"
+                      id={`faq-button-${idx}`}
                       aria-expanded={isOpen}
+                      aria-controls={`faq-panel-${idx}`}
                       onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                       className={`w-full min-h-[56px] py-4 text-left flex items-center justify-between gap-4 text-sm sm:text-base font-semibold text-[#0E1F1E] hover:text-[#0F4C45] transition-colors cursor-pointer ${focusRing}`}
                     >
@@ -941,6 +963,9 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                     <AnimatePresence initial={false}>
                       {isOpen && (
                         <motion.div
+                          id={`faq-panel-${idx}`}
+                          role="region"
+                          aria-labelledby={`faq-button-${idx}`}
                           initial={{ height: 0, opacity: 0 }}
                           animate={{ height: 'auto', opacity: 1 }}
                           exit={{ height: 0, opacity: 0 }}

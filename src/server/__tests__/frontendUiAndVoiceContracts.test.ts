@@ -148,7 +148,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     setPreferredVoiceGender('female');
     assert.equal(getPreferredVoiceGender(), 'female');
     assert.equal(getPreferredBanglaVoiceGender(), 'female');
-    assert.equal(getPreferredStudioSpeakerId(), 'speaker_05');
+    assert.equal(getPreferredStudioSpeakerId(), 'voice_v2_gb_f');
     assert.equal(localStorage.getItem('ielts_sprint_preferred_voice_gender_v2'), 'female');
     assert.equal(localStorage.getItem('ielts_selected_examiner_gender_v1'), 'female');
     assert.equal(localStorage.getItem('bandsprint_bangla_voice_gender_v2'), 'female');
@@ -157,7 +157,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     setPreferredVoiceGender('male');
     assert.equal(getPreferredVoiceGender(), 'male');
     assert.equal(getPreferredBanglaVoiceGender(), 'male');
-    assert.equal(getPreferredStudioSpeakerId(), 'speaker_04');
+    assert.equal(getPreferredStudioSpeakerId(), 'voice_v2_gb_m');
     assert.ok(
       dispatchedEvents.some(
         (ev) => ev.type === 'ielts_voice_gender_changed' && (ev.detail as any)?.gender === 'male'

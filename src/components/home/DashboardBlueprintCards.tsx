@@ -41,7 +41,7 @@ export const SkillReadinessBar: React.FC<{
           4-Skill Readiness
         </h2>
         <span className="text-[11px] text-[#566664] dark:text-slate-400">
-          Share of {targetIsDefault ? 'default ' : ''}target Band {targetBand.toFixed(1)} · estimated bands from your diagnostic/mocks
+          Gap to {targetIsDefault ? 'default ' : ''}target Band {targetBand.toFixed(1)} · estimated bands from your diagnostic/mocks
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
@@ -52,7 +52,7 @@ export const SkillReadinessBar: React.FC<{
             data-testid={`readiness-${row.skill}`}
             onClick={() => onNavigate(`/practice/${row.skill}`)}
             className="text-left space-y-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] cursor-pointer min-h-[44px]"
-            aria-label={`${row.label}: ${row.band === null ? 'not assessed' : `estimated Band ${row.band.toFixed(1)}, ${row.pctOfTarget}% of target`}. Practise ${row.label}.`}
+            aria-label={`${row.label}: ${row.band === null ? 'not assessed' : `estimated Band ${row.band.toFixed(1)}, ${row.gap === 0 ? 'at target' : `${(row.gap ?? 0).toFixed(1)} below target`}`}. Practise ${row.label}.`}
           >
             <span className="flex items-baseline justify-between gap-2 text-xs">
               <span className="font-bold text-[#0E1F1E] dark:text-[#EEF3F1] inline-flex items-center gap-1.5">
@@ -71,7 +71,7 @@ export const SkillReadinessBar: React.FC<{
               <span className="font-mono tabular-nums text-[#566664] dark:text-slate-400">
                 {row.band === null
                   ? 'Not assessed'
-                  : `est. ${row.band.toFixed(1)} · ${row.pctOfTarget}%`}
+                  : `est. ${row.band.toFixed(1)} · ${row.gap === 0 ? 'at target' : `${(row.gap ?? 0).toFixed(1)} gap`}`}
               </span>
             </span>
             <span
@@ -80,7 +80,8 @@ export const SkillReadinessBar: React.FC<{
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={row.pctOfTarget ?? 0}
-              aria-label={`${row.label} readiness`}
+              aria-valuetext={row.band === null ? 'Not assessed' : row.gap === 0 ? 'At target' : `${(row.gap ?? 0).toFixed(1)} below target`}
+              aria-label={`${row.label} progress toward target`}
             >
               <span
                 className="block h-full rounded-full transition-all duration-300"

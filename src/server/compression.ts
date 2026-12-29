@@ -160,14 +160,17 @@ export function createStaticCompressionMiddleware(
       }
       if (req.headers.range) return next();
       if (/\bno-transform\b/i.test(req.headers['cache-control'] || '')) return next();
-      // SPA routes (/, /practice, …) serve index.html via the fallback
-      // below; compress that shell too. This middleware is registered
-      // after every API route, and /api/ etc. are excluded above.
-      let effectivePath = urlPath;
-      if (!path.extname(urlPath)) {
-        if (!/text\/html/i.test(req.headers.accept || '')) return next();
-        effectivePath = '/index.html';
-      }
+      // Serve ONLY real files (takeover security 2026-12-29). This
+      // middleware previously synthesized '/index.html' for every
+      // extensionless path and answered 200 with the raw shell, which
+      // bypassed the SPA fallback entirely: unknown routes became
+      // soft-404 200s and known routes lost their per-route SEO shell
+      // (title/description/canonical/OG from renderSeoShell, compressed
+      // there via compressHtmlShell). Extensionless paths — including
+      // '/' and app routes — now fall through to express.static / the
+      // SPA fallback, which owns status + SEO. A literal '/index.html'
+      // request is a real file and is still compressed here.
+      const effectivePath = urlPath;
       if (!isCompressiblePath(effectivePath)) return next();
 
       let decoded: string;

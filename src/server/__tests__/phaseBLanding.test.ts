@@ -37,12 +37,17 @@ describe('Phase B4 — landing one primary CTA, honest diagnostic claim', () => 
     assert.doesNotMatch(header, /<span>Start free<\/span>/);
   });
 
-  it('diagnostic copy is honest about sequencing (account first)', () => {
+  it('diagnostic copy is honest (free diagnostic, ~10-minute estimate)', () => {
     const landing = read('src/components/landing/PreLoginLanding.tsx');
+    // Loose concept assertions (hero wording is design-owned and may
+    // be rephrased): a free diagnostic is offered, and any ~10-minute
+    // duration claim is labelled an estimate, never a hard promise.
+    assert.match(landing, /Start free diagnostic/);
     assert.match(
       landing,
-      /Create a free account, then take a real diagnostic \(about 10 minutes — an estimate; it is untimed\)/
+      /(?:Create a free account[^\n]{0,80}diagnostic|free diagnostic)/i
     );
+    assert.match(landing, /~?\s?10[ -]min(?:ute)?s?\b[^\n]{0,60}estimate/i);
     // Phase F: everything free for now — no tier sales on the landing.
     assert.match(landing, /Everything is free right now/);
     assert.doesNotMatch(landing, /Sprint Premium/);

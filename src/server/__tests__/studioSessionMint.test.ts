@@ -54,7 +54,11 @@ test('TTS provider-token silent mint: client headers + server verify/mint, no pr
   }
 });
 
-test('auth config exposes session secret source diagnostic (no value)', () => {
+test('auth config does NOT expose the session secret source (takeover security 2026-12-29)', () => {
   const routes = fs.readFileSync(new URL('../routes/authRoutes.ts', import.meta.url), 'utf8');
-  assert.match(routes, /sessionSecretSource: sessionSecretSource\(\)/);
+  // Public endpoint: naming the signing-secret source tells an
+  // attacker which secret to target. It must not be in the payload
+  // (the word may still appear in the explanatory comment).
+  assert.ok(!/sessionSecretSource:/.test(routes));
+  assert.ok(!/sessionSecretSource\(\)/.test(routes));
 });

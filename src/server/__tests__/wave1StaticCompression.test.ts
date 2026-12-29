@@ -136,23 +136,27 @@ describe('Wave 1 — static compression middleware', () => {
     assert.ok(Number(ex.headers.get('content-length')) > 0);
   });
 
-  it('compresses the SPA shell for extensionless HTML routes only', async () => {
+  it('never synthesizes index.html for extensionless routes (real 404/SEO preserved)', async () => {
+    // Takeover security 2026-12-29: extensionless paths fall through
+    // to express.static / the SPA fallback, which owns the per-route
+    // SEO shell and the real 404 status for unknown routes. Answering
+    // here with the raw shell made unknown routes soft-404 200s.
     const middleware = createStaticCompressionMiddleware(distDir);
-    const ex = mockExchange('/practice', {
-      'accept-encoding': 'gzip',
-      accept: 'text/html,application/xhtml+xml'
-    });
-    await middleware(ex.req, ex.res, ex.next);
-    assert.equal(ex.nextCalled, false);
-    assert.equal(ex.headers.get('content-encoding'), 'gzip');
-    assert.match(zlib.gunzipSync(ex.body).toString(), /shell/);
-
-    const json = mockExchange('/practice', {
-      'accept-encoding': 'gzip',
-      accept: 'application/json'
-    });
-    await middleware(json.req, json.res, json.next);
-    assert.equal(json.nextCalled, true);
+    for (const urlPath of ['/practice', '/definitely-not-a-page', '/']) {
+      const ex = mockExchange(urlPath, {
+        'accept-encoding': 'gzip',
+        accept: 'text/html,application/xhtml+xml'
+      });
+      await middleware(ex.req, ex.res, ex.next);
+      assert.equal(ex.nextCalled, true, `expected fall-through for ${urlPath}`);
+      assert.equal(ex.body, null);
+    }
+    // A literal /index.html request is a real file and still compresses.
+    const real = mockExchange('/index.html', { 'accept-encoding': 'gzip' });
+    await middleware(real.req, real.res, real.next);
+    assert.equal(real.nextCalled, false);
+    assert.equal(real.headers.get('content-encoding'), 'gzip');
+    assert.match(zlib.gunzipSync(real.body).toString(), /shell/);
   });
 
   it('immutable caching requires a hashed or versioned name (audit P2)', () => {

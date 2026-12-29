@@ -46,14 +46,23 @@ declare global {
  * invalidates sessions, which bridge/sign-in then restores. An
  * explicit SESSION_SECRET always wins.
  */
+// FIREBASE_API_KEY is deliberately NOT a derivation source: it is a
+// public client identifier shipped in firebase-applet-config.json /
+// the web bundle, so anyone could derive the session signing secret
+// from it and forge signed session tokens (takeover security
+// 2026-12-29). Only server-only secrets may anchor derivation.
 const DERIVATION_ENV_KEYS = [
   'GEMINI_API_KEY',
   'SUPABASE_SECRET_KEY',
   'SUPABASE_SERVICE_ROLE_KEY',
   'GOOGLE_API_KEY',
-  'FIREBASE_API_KEY',
 ] as const;
 
+/**
+ * Internal diagnostic only (which env source anchors signing — never
+ * the value). Must NOT be exposed in the public auth config: it tells
+ * an attacker exactly which secret to target/derive from.
+ */
 export function sessionSecretSource(env: NodeJS.ProcessEnv = process.env): string {
   if (env.SESSION_SECRET && env.SESSION_SECRET.length >= 32) return 'SESSION_SECRET';
   for (const key of DERIVATION_ENV_KEYS) {
@@ -65,6 +74,15 @@ export function sessionSecretSource(env: NodeJS.ProcessEnv = process.env): strin
 export function resolveSessionSecret(env: NodeJS.ProcessEnv = process.env): string {
   const secret = env.SESSION_SECRET;
   if (secret && secret.length >= 32) return secret;
+  // Require-flag fails closed: when the operator explicitly requires a
+  // persistent session secret, derivation from another env secret (or
+  // an ephemeral dev secret) must NOT silently satisfy it — only an
+  // explicit SESSION_SECRET of at least 32 characters does.
+  if (env.REQUIRE_PERSISTENT_SESSION_SECRET === 'true') {
+    throw new Error(
+      '[SECURITY FATAL] SESSION_SECRET must be set to at least 32 characters when REQUIRE_PERSISTENT_SESSION_SECRET=true (configure it in render.yaml / environment variables).'
+    );
+  }
   for (const key of DERIVATION_ENV_KEYS) {
     const material = env[key];
     if (material && String(material).length >= 16) {
@@ -73,11 +91,6 @@ export function resolveSessionSecret(env: NodeJS.ProcessEnv = process.env): stri
         .update('bandsprint-session-signing-v1')
         .digest('hex');
     }
-  }
-  if (env.NODE_ENV === 'production' && env.REQUIRE_PERSISTENT_SESSION_SECRET === 'true') {
-    throw new Error(
-      '[SECURITY FATAL] SESSION_SECRET must be set to at least 32 characters in production (configure it in render.yaml / environment variables).'
-    );
   }
   // Dev/test only: shared with auth.ts so all HMAC uses one secret.
   if (!globalThis.__DEV_SESSION_SECRET__) {

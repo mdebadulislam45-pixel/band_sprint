@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   comparisonDelta,
-  cursorFollowStep,
   easingPath,
   flipTransform,
   flowNodePositions,
@@ -73,11 +72,9 @@ describe('8-reel effects logic', () => {
     assert.equal(swipeRevealWidth(-999, 320), 192);
   });
 
-  it('sparkle is seeded-deterministic and cursor never teleports', () => {
+  it('sparkle is seeded-deterministic', () => {
     assert.deepEqual(sparkleParticles(7, 12), sparkleParticles(7, 12));
     assert.equal(sparkleParticles(7, 12).length, 12);
-    const step = cursorFollowStep({ x: 0, y: 0 }, { x: 10000, y: -10000 });
-    assert.ok(Math.abs(step.x) <= 48 && Math.abs(step.y) <= 48);
   });
 });
 
@@ -85,12 +82,12 @@ describe('8-reel effects wiring', () => {
   const css = read('src/index.css');
   const components = read('src/components/common/ReelEffects2.tsx');
 
-  it('all fourteen effects exist as components', () => {
+  it('all thirteen retained effects exist as components', () => {
     for (const name of [
       'SegmentedProgress', 'NumberedStepCards', 'KineticCaption', 'EasingGraph',
       'SubmitMorphButton', 'SlidingTabs', 'SwipeDeleteRow', 'FlipCard3D',
       'ComparisonPanels', 'FloatingGlassCard', 'FlowDiagram', 'ProgressRing',
-      'SparkleBurst', 'CursorFollower'
+      'SparkleBurst'
     ]) {
       assert.match(components, new RegExp(`export const ${name}`), name);
     }
@@ -107,12 +104,12 @@ describe('8-reel effects wiring', () => {
     assert.match(read('src/components/landing/LandingInteractiveSandbox.tsx'), /SlidingTabs/);
     assert.match(read('src/components/pages/SupportPage.tsx'), /SubmitMorphButton/);
     assert.match(read('src/components/pages/CommunityPage.tsx'), /SwipeDeleteRow/);
-    assert.match(read('src/App.tsx'), /CursorFollower/);
-    assert.match(read('src/App.tsx'), /!hideExamChrome && <CursorFollower/);
+    assert.doesNotMatch(read('src/App.tsx'), /CursorFollower|bs-cursor-follower/);
+    assert.doesNotMatch(components, /CursorFollower|cursorFollowStep/);
   });
 
   it('exam-quiet and reduced motion still the layer', () => {
-    assert.match(css, /bs-exam-quiet \.bs-cursor-follower/);
+    assert.doesNotMatch(css, /bs-cursor-follower/);
     assert.match(css, /bs-exam-quiet \.bs-sparkle-burst/);
     assert.match(css, /prefers-reduced-motion: reduce[\s\S]*\.bs-glass-card--floating/);
     assert.match(css, /bandsprint-reduce-motion \.bs-sliding-tab-indicator/);

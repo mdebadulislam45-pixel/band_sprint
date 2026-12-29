@@ -36,12 +36,15 @@ export const EXAM_SESSION_DEFAULT_GRACE_SEC = 120;
 /** Sanity cap: no single CD section runs longer than this. */
 export const EXAM_SESSION_MAX_DURATION_SEC = 3 * 60 * 60;
 
+// FIREBASE_API_KEY is deliberately NOT a derivation source: it is a
+// public client identifier shipped in the web bundle, so anyone could
+// derive the exam-session signing secret from it and forge deadline
+// tokens (takeover security 2026-12-29). Server-only secrets only.
 const DERIVATION_ENV_KEYS = [
   'GEMINI_API_KEY',
   'SUPABASE_SECRET_KEY',
   'SUPABASE_SERVICE_ROLE_KEY',
   'GOOGLE_API_KEY',
-  'FIREBASE_API_KEY',
 ] as const;
 
 declare global {
@@ -59,6 +62,14 @@ export function resolveExamSessionSecret(env: NodeJS.ProcessEnv = process.env): 
       .createHmac('sha256', env.SESSION_SECRET)
       .update('bandsprint-exam-session-v1')
       .digest('hex');
+  }
+  // Require-flag fails closed (mirrors sessionToken.ts): derivation
+  // from another env secret or an ephemeral dev secret must not
+  // silently satisfy an explicit persistent-secret requirement.
+  if (env.REQUIRE_PERSISTENT_SESSION_SECRET === 'true') {
+    throw new Error(
+      '[SECURITY FATAL] EXAM_SESSION_SECRET or SESSION_SECRET must be set to at least 32 characters when REQUIRE_PERSISTENT_SESSION_SECRET=true.'
+    );
   }
   for (const key of DERIVATION_ENV_KEYS) {
     const material = env[key];

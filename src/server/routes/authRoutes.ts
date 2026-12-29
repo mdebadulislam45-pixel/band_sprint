@@ -26,7 +26,7 @@ import {
   isVerifiedAdminUser
 } from '../auth.ts';
 import { isStripeConfigured } from '../billing.ts';
-import { issueSignedSessionToken, verifySignedSessionToken, sessionSecretSource } from '../sessionToken.ts';
+import { issueSignedSessionToken, verifySignedSessionToken } from '../sessionToken.ts';
 import { verifySupabaseAccessToken, findOrCreateSupabaseUser, isSupabaseAuthServerConfigured } from '../supabaseAuth.ts';
 
 export interface AuthRouterDeps {
@@ -146,7 +146,9 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       scopes: fbMeta.scopes,
       stripeConfigured: isStripeConfigured(),
       supabaseAuthConfigured: isSupabaseAuthServerConfigured(),
-      sessionSecretSource: sessionSecretSource(),
+      // sessionSecretSource is intentionally NOT exposed here: this is
+      // a public endpoint and naming the signing-secret source tells
+      // an attacker which secret to target (takeover security 2026-12-29).
       smsProviderConfigured: isSmsProviderConfigured()
     });
   });
@@ -565,6 +567,15 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
       }
 
       const { hash, salt, iterations } = await hashPasswordAsync(password);
+      // Recheck immediately before save (takeover security 2026-12-29):
+      // hashing is async, so a concurrent registration with the same
+      // email can pass the earlier existence check and save first.
+      // Without this recheck both requests create duplicate accounts
+      // for one email. No await between this check and saveUser, so
+      // the check-and-save is atomic within the event loop.
+      if (serverDb.findUserByEmail(cleanEmail)) {
+        return res.status(409).json({ error: 'This email already has an account — log in instead.', code: 'EMAIL_EXISTS' });
+      }
       const newUser: ServerUser = {
         id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
         email: cleanEmail,

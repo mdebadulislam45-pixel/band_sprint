@@ -156,7 +156,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     <span className="text-xs font-semibold text-[#566664]">
                       Prompt: Should public transport be free in major cities?
                     </span>
-                    <div className="inline-flex rounded-xl bg-[#EEF3F1] p-1 border border-[#D3DDDA]">
+                    <div role="group" aria-label="Writing draft mode" className="flex w-full flex-wrap rounded-xl bg-[#EEF3F1] p-1 border border-[#D3DDDA] sm:w-auto">
                       {[
                         { id: 'band6' as const, label: 'Simpler Draft' },
                         { id: 'band8' as const, label: 'Stronger Revision' },
@@ -165,11 +165,12 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                         <button
                           key={mode.id}
                           type="button"
+                          aria-pressed={writingDraftMode === mode.id}
                           onClick={() => {
                             setWritingAttempted(true);
                             onChangeWritingDraftMode(mode.id);
                           }}
-                          className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${focusRing} ${
+                          className={`min-h-[44px] min-w-0 flex-1 px-2 sm:flex-none sm:px-3 py-1.5 rounded-lg text-xs font-semibold leading-tight break-words transition-colors cursor-pointer ${focusRing} ${
                             writingDraftMode === mode.id
                               ? 'bg-white text-[#0E1F1E] shadow-2xs'
                               : 'text-[#566664] hover:text-[#0E1F1E]'
@@ -366,7 +367,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     </h3>
                   </div>
 
-                  <div className="space-y-2">
+                  <div role="group" aria-label="Listening answer choices" className="space-y-2">
                     {['9:30 AM', '10:15 AM', '11:00 AM'].map((option) => {
                       const shortVal = option;
                       const isSelected = selectedListeningAnswer === shortVal;
@@ -375,6 +376,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                         <button
                           key={option}
                           type="button"
+                          aria-pressed={isSelected}
                           onClick={() => {
                             soundManager.playBeep(520, 0.02);
                             onSelectListeningAnswer(shortVal);
@@ -431,6 +433,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     </span>
                     <button
                       type="button"
+                      aria-pressed={evidenceVisible}
                       disabled={!readingAttempted}
                       title={readingAttempted ? undefined : 'Answer the question first, then reveal the evidence'}
                       onClick={onToggleReadingEvidence}
@@ -472,18 +475,19 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div role="group" aria-label="Reading answer choices" className="grid grid-cols-3 gap-2">
                     {(['TRUE', 'FALSE', 'NOT GIVEN'] as const).map((choice) => {
                       const isSelected = selectedReadingAnswer === choice;
                       return (
                         <button
                           key={choice}
                           type="button"
+                          aria-pressed={isSelected}
                           onClick={() => {
                             soundManager.playBeep(520, 0.02);
                             onSelectReadingAnswer(choice);
                           }}
-                          className={`min-h-[44px] px-2.5 py-2 rounded-xl font-mono text-xs font-semibold border transition-colors cursor-pointer ${focusRing} ${
+                          className={`min-h-[44px] min-w-0 px-1.5 sm:px-2.5 py-2 rounded-xl font-mono text-xs font-semibold leading-tight break-words border transition-colors cursor-pointer ${focusRing} ${
                             isSelected
                               ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                               : 'bg-[#F7F9F8] text-[#0E1F1E] border-[#D3DDDA] hover:border-[#0F4C45]/50'
@@ -522,17 +526,18 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
             {activePreviewTab === 'speaking' && (
               <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-7 space-y-4">
-                  <div className="grid grid-cols-3 gap-2">
+                  <div role="group" aria-label="Speaking part" className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2">
                     {['Part 1 · Interview', 'Part 2 · Cue Card', 'Part 3 · Discussion'].map((label, idx) => (
                       <button
                         key={label}
                         type="button"
+                        aria-pressed={selectedSpeakingPartIndex === idx}
                         onClick={() => {
                           soundManager.playBeep(520, 0.02);
                           onStopAudio();
                           onSelectSpeakingPartIndex(idx);
                         }}
-                        className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${focusRing} ${
+                        className={`min-h-[44px] min-w-0 px-2 sm:px-3 py-2 rounded-xl text-xs font-semibold leading-tight break-words border transition-colors cursor-pointer ${focusRing} ${
                           selectedSpeakingPartIndex === idx
                             ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                             : 'bg-white text-[#566664] border-[#D3DDDA] hover:text-[#0E1F1E]'

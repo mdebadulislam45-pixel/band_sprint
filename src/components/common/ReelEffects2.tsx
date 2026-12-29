@@ -4,7 +4,6 @@ import { Check, Loader2, Sparkles, Trash2 } from 'lucide-react';
 import { usePremiumEffectsEnabled } from './PremiumEffects';
 import {
   comparisonDelta,
-  cursorFollowStep,
   easingPath,
   flipTransform,
   flowNodePositions,
@@ -25,7 +24,7 @@ import {
  * 8-reel effects layer: segmented progress, numbered step cards,
  * kinetic captions, easing graph, submit morph check, sliding tab,
  * swipe delete, 3D flip, comparison panels, floating glass cards,
- * flow diagram, progress rings, sparkle burst, cursor follower.
+ * flow diagram, progress rings and sparkle burst.
  * Decoration only — usePremiumEffectsEnabled gates animation off
  * for reduced motion (OS/in-app), touch, and active exams; the
  * information itself always renders. bs-exam-quiet CSS stills the
@@ -343,7 +342,7 @@ export const ComparisonPanels: React.FC<{
   return (
     <div className={`bs-compare ${className}`}>
       {panel('left', left)}
-      <div className="bs-compare-delta" aria-label={leader === 'tie' ? 'Equal' : `${leader === 'right' ? right.label : left.label} ahead by ${Math.abs(delta)}`}>
+      <div className="bs-compare-delta" role="img" aria-label={leader === 'tie' ? 'Equal' : `${leader === 'right' ? right.label : left.label} ahead by ${Math.abs(delta)}`}>
         {leader === 'tie' ? '=' : `${delta > 0 ? '+' : ''}${delta}`}
       </div>
       {panel('right', right)}
@@ -457,37 +456,4 @@ export const SparkleBurst: React.FC<{ active: boolean; seed?: number; className?
       ))}
     </span>
   );
-};
-
-/**
- * Cursor follower: soft trailing ring, fine pointers only, never
- * replaces the real cursor, pointer-events none, exam/reduced off.
- */
-export const CursorFollower: React.FC = () => {
-  const enabled = usePremiumEffectsEnabled();
-  const ref = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    let pos = { x: -100, y: -100 };
-    let target = { x: -100, y: -100 };
-    let raf = 0;
-    const onMove = (event: PointerEvent) => {
-      target = { x: event.clientX, y: event.clientY };
-    };
-    const tick = () => {
-      pos = cursorFollowStep(pos, target);
-      if (ref.current) {
-        ref.current.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) translate(-50%, -50%)`;
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    raf = requestAnimationFrame(tick);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      cancelAnimationFrame(raf);
-    };
-  }, [enabled]);
-  if (!enabled) return null;
-  return <span ref={ref} aria-hidden="true" className="bs-cursor-follower" />;
 };
