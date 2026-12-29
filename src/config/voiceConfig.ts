@@ -84,8 +84,10 @@ export const EXAMINER_VOICE_REGISTRY: Record<'arthur' | 'clara', ExaminerVoiceRe
     speakingRatePreference: 1.0,
     browserRatePreference: 0.95,
     // Device-fallback pitch: many phones expose ONE voice; without a
-    // gender pitch split male/female personas sound identical.
-    pitchPreference: 0.82,
+    // gender pitch split male/female personas sound identical. Kept
+    // near 1.0 — the old 0.82/1.12 split pitch-warped the device
+    // voice into robot speech (2026-12-29 ear verdict).
+    pitchPreference: 0.92,
     rate: 1.0,
     pitch: 1.0,
     fallbackPolicy: 'strict_distinct',
@@ -117,7 +119,7 @@ export const EXAMINER_VOICE_REGISTRY: Record<'arthur' | 'clara', ExaminerVoiceRe
     fundamentalFreqTargetHz: 210,
     speakingRatePreference: 1.0,
     browserRatePreference: 0.96,
-    pitchPreference: 1.12,
+    pitchPreference: 1.04,
     rate: 1.0,
     pitch: 1.0,
     fallbackPolicy: 'strict_distinct',
@@ -692,6 +694,35 @@ export const PREMIUM_VOICE_SIGNALS: RegExp =
   /natural|online|neural|enhanced|wavenet|studio|premium/i;
 
 /**
+ * Naturalness ranking inside a gender-verified pool (2026-12-29
+ * robotic verdict): neural/online voices first, then Google /
+ * Microsoft / Siri named voices, then network (non-local) voices —
+ * old local system voices (David, Zira, Pico, eSpeak) rank last.
+ * Quality never outranks gender/age truth; callers rank only
+ * within pools that already passed those checks.
+ */
+export function deviceVoiceQualityScore(voice: SpeechSynthesisVoice): number {
+  const name = voice.name || '';
+  let score = 0;
+  if (PREMIUM_VOICE_SIGNALS.test(name)) score += 40;
+  if (/google/i.test(name)) score += 25;
+  if (/microsoft/i.test(name)) score += 20;
+  if (/siri/i.test(name)) score += 20;
+  if (voice.localService === false) score += 10;
+  if (/espeak|pico|festival|flite/i.test(name)) score -= 40;
+  if (voice.default) score += 2;
+  return score;
+}
+
+export function sortDeviceVoicesByQuality(
+  voices: SpeechSynthesisVoice[]
+): SpeechSynthesisVoice[] {
+  return [...voices].sort(
+    (a, b) => deviceVoiceQualityScore(b) - deviceVoiceQualityScore(a)
+  );
+}
+
+/**
  * Premium (neural/online) voices sound professional, but premium quality must
  * never outrank gender or age truth: a premium child voice (e.g. Microsoft
  * Maisie) or a premium opposite-gender voice must not be locked for an adult
@@ -702,14 +733,15 @@ export function pickPremiumVoice(
   candidates: SpeechSynthesisVoice[],
   predicate?: (voice: SpeechSynthesisVoice) => boolean
 ): SpeechSynthesisVoice | null {
-  return (
-    candidates.find(
-      (v) =>
-        PREMIUM_VOICE_SIGNALS.test(v.name) &&
-        !isChildVoiceName(v.name) &&
-        (!predicate || predicate(v))
-    ) || null
+  const eligible = candidates.filter(
+    (v) => !isChildVoiceName(v.name) && (!predicate || predicate(v))
   );
+  const premium = eligible.filter((v) => PREMIUM_VOICE_SIGNALS.test(v.name));
+  if (premium.length > 0) return sortDeviceVoicesByQuality(premium)[0];
+  // No neural/online voice: still prefer a Google/Microsoft/network
+  // voice over an old local system voice in the same pool.
+  const natural = eligible.filter((v) => deviceVoiceQualityScore(v) >= 20);
+  return natural.length > 0 ? sortDeviceVoicesByQuality(natural)[0] : null;
 }
 
 /**
@@ -995,8 +1027,9 @@ export function selectBestDeviceVoice(
  * Device-fallback identity per persona. When studio providers are down
  * (Gemini quota + Edge rate-limit), every sample fell to ONE device
  * voice per gender with a ±0.14 hash pitch step — by ear, all the
- * same (2026-12-28 Voice Lab verdict). Each persona now gets a wide,
- * deterministic pitch+rate pair (unique within its gender) and, when
+ * same (2026-12-28 Voice Lab verdict). Each persona now gets a
+ * deterministic pitch+rate pair (unique within its gender, inside
+ * the natural pitch/rate band) and, when
  * the device offers several voices for the locale, a rotated voice.
  * Labelled device fallback — never claimed as studio.
  */
@@ -1012,12 +1045,16 @@ export function devicePersonaProsody(
     for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
     index = h % 8;
   }
-  // Formula spread: pitch steps 0.03 apart (audible), rate cycles on a
-  // coprime period so pitch+rate pairs stay unique past 12 personas.
-  const basePitch = gender === 'male' ? 0.66 : 0.98;
-  const pitchStep = gender === 'male' ? 0.07 : 0.09; // 6/gender roster: spread >=0.35 audible
-  const pitch = Math.round((basePitch + (index % 14) * pitchStep) * 100) / 100;
-  const rates = [0.92, 1.0, 0.96, 1.05, 0.94, 1.02, 0.98, 1.07, 0.9, 1.04, 0.95, 1.01, 0.93];
+  // Natural band (2026-12-29 "Audio is robotic" verdict): the old
+  // spread ran male pitch 0.66-1.15 and female 0.98-1.61, which
+  // pitch-warps a device voice into chipmunk/robot speech. Pitch now
+  // stays within 0.90-0.975 (male) / 1.00-1.075 (female) — gender
+  // bands still never overlap, pairs stay unique within gender, and
+  // rate identity stays within 0.95-1.03. Distinctness comes from
+  // the pitch+rate pair and voice rotation, not extreme pitch.
+  const basePitch = gender === 'male' ? 0.90 : 1.0;
+  const pitch = Math.round((basePitch + (index % 6) * 0.015) * 1000) / 1000;
+  const rates = [0.97, 1.0, 0.99, 1.02, 0.96, 1.01, 0.98, 1.03, 0.95, 1.0, 0.99, 1.02, 0.97];
   return { pitch, rate: rates[index % rates.length], variantIndex: index };
 }
 
@@ -1041,7 +1078,11 @@ export function selectDeviceVoiceForPersona(
   );
   if (pool.length < 2) return base;
   const { variantIndex } = devicePersonaProsody(speakerId, gender);
-  const chosen = pool[variantIndex % pool.length];
+  // Rotate only across the most natural voices in the pool: persona
+  // distinctness must not land anyone on a robotic local voice when
+  // the device offers better ones for the same locale+gender.
+  const ranked = sortDeviceVoicesByQuality(pool).slice(0, 4);
+  const chosen = ranked[variantIndex % ranked.length];
   return deviceSelection(chosen, gender, true);
 }
 
@@ -1190,7 +1231,7 @@ export const ACCENT_METADATA: Record<OfficialIELTSAccent, { flag: string; label:
     label: 'Australian',
     maleSpeaker: 'Jack (Sydney)',
     femaleSpeaker: 'Ruby (Melbourne)',
-    description: 'New 2026 roster: en-AU Edge voices with wide distinct prosody'
+    description: 'New 2026 roster: en-AU Edge voices with distinct natural prosody'
   },
   American: {
     flag: '🇺🇸',
@@ -1263,18 +1304,18 @@ export interface StudioVoicePersona {
 }
 
 export const PROFESSIONAL_STUDIO_VOICES: StudioVoicePersona[] = [
-  { speakerId: 'voice_v2_gb_m', name: 'Dr. Adrian Cole', role: 'British Examiner', accent: 'British', gender: 'male', locale: 'en-GB', styleTag: 'Calm London RP baritone', voiceCategory: 'examiner', sampleLine: 'Good afternoon, I am Adrian Cole. Let us begin with a few questions about your hometown.', edgeVoice: 'en-GB-OliverNeural', geminiVoice: 'Umbriel', edgeProsody: { pitchHz: -16, rateOffset: -5 } },
-  { speakerId: 'voice_v2_gb_f', name: 'Ms. Harriet Lane', role: 'British Examiner', accent: 'British', gender: 'female', locale: 'en-GB', styleTag: 'Bright Southern British clarity', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Harriet Lane. In Part One, I will ask about your daily routine.', edgeVoice: 'en-GB-HollieNeural', geminiVoice: 'Erinome', edgeProsody: { pitchHz: 10, rateOffset: -2 } },
-  { speakerId: 'voice_v2_au_m', name: 'Jack Morrison', role: 'Australian Tutor', accent: 'Australian', gender: 'male', locale: 'en-AU', styleTag: 'Relaxed Sydney cadence', voiceCategory: 'examiner', sampleLine: 'G\'day, I am Jack Morrison. Today we will practise listening for signpost words.', edgeVoice: 'en-AU-WilliamMultilingualNeural', geminiVoice: 'Alnilam', edgeProsody: { pitchHz: -6, rateOffset: 5 } },
-  { speakerId: 'voice_v2_au_f', name: 'Ruby Hartley', role: 'Australian Lecturer', accent: 'Australian', gender: 'female', locale: 'en-AU', styleTag: 'Warm Melbourne cadence', voiceCategory: 'examiner', sampleLine: 'Hello, I am Ruby Hartley. Listen carefully for the speaker\'s main argument.', edgeVoice: 'en-AU-NatashaNeural', geminiVoice: 'Leda', edgeProsody: { pitchHz: 14, rateOffset: 3 } },
-  { speakerId: 'voice_v2_us_m', name: 'Prof. Nathan Reed', role: 'American Professor', accent: 'American', gender: 'male', locale: 'en-US', styleTag: 'Measured General American', voiceCategory: 'examiner', sampleLine: 'Good morning, I am Nathan Reed. Notice how the lecturer signals a contrast.', edgeVoice: 'en-US-BrianNeural', geminiVoice: 'Fenrir', edgeProsody: { pitchHz: -12, rateOffset: -4 } },
-  { speakerId: 'voice_v2_us_f', name: 'Dr. Maya Brooks', role: 'American Moderator', accent: 'American', gender: 'female', locale: 'en-US', styleTag: 'Clear studio American', voiceCategory: 'examiner', sampleLine: 'Hi, I am Maya Brooks. In Part Three, we will discuss wider social questions.', edgeVoice: 'en-US-EmmaNeural', geminiVoice: 'Autonoe', edgeProsody: { pitchHz: 8, rateOffset: 0 } },
-  { speakerId: 'voice_v2_ca_m', name: 'Ethan Laurent', role: 'Canadian Field Director', accent: 'Canadian', gender: 'male', locale: 'en-CA', styleTag: 'Crisp Toronto diction', voiceCategory: 'examiner', sampleLine: 'Hello from Toronto, I am Ethan Laurent. Check the map before the recording starts.', edgeVoice: 'en-CA-LiamNeural', geminiVoice: 'Achird', edgeProsody: { pitchHz: -4, rateOffset: -3 } },
-  { speakerId: 'voice_v2_ca_f', name: 'Sophie Marchand', role: 'Canadian Registrar', accent: 'Canadian', gender: 'female', locale: 'en-CA', styleTag: 'Polished Canadian clarity', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Sophie Marchand. Please confirm your registration details.', edgeVoice: 'en-CA-ClaraNeural', geminiVoice: 'Despina', edgeProsody: { pitchHz: 6, rateOffset: -1 } },
-  { speakerId: 'voice_v2_nz_m', name: 'Liam Kaur', role: 'New Zealand Ecology Guide', accent: 'New Zealand', gender: 'male', locale: 'en-NZ', styleTag: 'Natural Kiwi intonation', voiceCategory: 'examiner', sampleLine: 'Kia ora, I am Liam Kaur. We will hear a briefing about island wildlife.', edgeVoice: 'en-NZ-MitchellNeural', geminiVoice: 'Algieba', edgeProsody: { pitchHz: 2, rateOffset: 2 } },
-  { speakerId: 'voice_v2_nz_f', name: 'Aroha Ngata', role: 'New Zealand Student Officer', accent: 'New Zealand', gender: 'female', locale: 'en-NZ', styleTag: 'Friendly Kiwi warmth', voiceCategory: 'examiner', sampleLine: 'Kia ora, I am Aroha Ngata. The workshop begins in the main lecture theatre.', edgeVoice: 'en-NZ-MollyNeural', geminiVoice: 'Pulcherrima', edgeProsody: { pitchHz: 16, rateOffset: 4 } },
-  { speakerId: 'voice_v2_ie_m', name: 'Declan Murphy', role: 'Irish Heritage Lecturer', accent: 'Irish', gender: 'male', locale: 'en-IE', styleTag: 'Melodious Dublin academic', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Declan Murphy. Today we trace a century of maritime trade.', edgeVoice: 'en-IE-ConnorNeural', geminiVoice: 'Schedar', edgeProsody: { pitchHz: -10, rateOffset: 6 } },
-  { speakerId: 'voice_v2_ie_f', name: 'Niamh O\'Connell', role: 'Irish Linguistics Scholar', accent: 'Irish', gender: 'female', locale: 'en-IE', styleTag: 'Expressive Irish clarity', voiceCategory: 'examiner', sampleLine: 'Hello, I am Niamh O\'Connell. Listen for connected speech and weak forms.', edgeVoice: 'en-IE-EmilyNeural', geminiVoice: 'Vindemiatrix', edgeProsody: { pitchHz: 12, rateOffset: -5 } },
+  { speakerId: 'voice_v2_gb_m', name: 'Dr. Adrian Cole', role: 'British Examiner', accent: 'British', gender: 'male', locale: 'en-GB', styleTag: 'Calm London RP baritone', voiceCategory: 'examiner', sampleLine: 'Good afternoon, I am Adrian Cole. Let us begin with a few questions about your hometown.', edgeVoice: 'en-GB-OliverNeural', geminiVoice: 'Umbriel', edgeProsody: { pitchHz: -8, rateOffset: -3 } },
+  { speakerId: 'voice_v2_gb_f', name: 'Ms. Harriet Lane', role: 'British Examiner', accent: 'British', gender: 'female', locale: 'en-GB', styleTag: 'Bright Southern British clarity', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Harriet Lane. In Part One, I will ask about your daily routine.', edgeVoice: 'en-GB-HollieNeural', geminiVoice: 'Erinome', edgeProsody: { pitchHz: 5, rateOffset: -1 } },
+  { speakerId: 'voice_v2_au_m', name: 'Jack Morrison', role: 'Australian Tutor', accent: 'Australian', gender: 'male', locale: 'en-AU', styleTag: 'Relaxed Sydney cadence', voiceCategory: 'examiner', sampleLine: 'G\'day, I am Jack Morrison. Today we will practise listening for signpost words.', edgeVoice: 'en-AU-WilliamMultilingualNeural', geminiVoice: 'Alnilam', edgeProsody: { pitchHz: -3, rateOffset: 3 } },
+  { speakerId: 'voice_v2_au_f', name: 'Ruby Hartley', role: 'Australian Lecturer', accent: 'Australian', gender: 'female', locale: 'en-AU', styleTag: 'Warm Melbourne cadence', voiceCategory: 'examiner', sampleLine: 'Hello, I am Ruby Hartley. Listen carefully for the speaker\'s main argument.', edgeVoice: 'en-AU-NatashaNeural', geminiVoice: 'Leda', edgeProsody: { pitchHz: 7, rateOffset: 3 } },
+  { speakerId: 'voice_v2_us_m', name: 'Prof. Nathan Reed', role: 'American Professor', accent: 'American', gender: 'male', locale: 'en-US', styleTag: 'Measured General American', voiceCategory: 'examiner', sampleLine: 'Good morning, I am Nathan Reed. Notice how the lecturer signals a contrast.', edgeVoice: 'en-US-BrianNeural', geminiVoice: 'Fenrir', edgeProsody: { pitchHz: -6, rateOffset: -2 } },
+  { speakerId: 'voice_v2_us_f', name: 'Dr. Maya Brooks', role: 'American Moderator', accent: 'American', gender: 'female', locale: 'en-US', styleTag: 'Clear studio American', voiceCategory: 'examiner', sampleLine: 'Hi, I am Maya Brooks. In Part Three, we will discuss wider social questions.', edgeVoice: 'en-US-EmmaNeural', geminiVoice: 'Autonoe', edgeProsody: { pitchHz: 4, rateOffset: 0 } },
+  { speakerId: 'voice_v2_ca_m', name: 'Ethan Laurent', role: 'Canadian Field Director', accent: 'Canadian', gender: 'male', locale: 'en-CA', styleTag: 'Crisp Toronto diction', voiceCategory: 'examiner', sampleLine: 'Hello from Toronto, I am Ethan Laurent. Check the map before the recording starts.', edgeVoice: 'en-CA-LiamNeural', geminiVoice: 'Achird', edgeProsody: { pitchHz: -2, rateOffset: -1 } },
+  { speakerId: 'voice_v2_ca_f', name: 'Sophie Marchand', role: 'Canadian Registrar', accent: 'Canadian', gender: 'female', locale: 'en-CA', styleTag: 'Polished Canadian clarity', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Sophie Marchand. Please confirm your registration details.', edgeVoice: 'en-CA-ClaraNeural', geminiVoice: 'Despina', edgeProsody: { pitchHz: 3, rateOffset: 0 } },
+  { speakerId: 'voice_v2_nz_m', name: 'Liam Kaur', role: 'New Zealand Ecology Guide', accent: 'New Zealand', gender: 'male', locale: 'en-NZ', styleTag: 'Natural Kiwi intonation', voiceCategory: 'examiner', sampleLine: 'Kia ora, I am Liam Kaur. We will hear a briefing about island wildlife.', edgeVoice: 'en-NZ-MitchellNeural', geminiVoice: 'Algieba', edgeProsody: { pitchHz: 1, rateOffset: 1 } },
+  { speakerId: 'voice_v2_nz_f', name: 'Aroha Ngata', role: 'New Zealand Student Officer', accent: 'New Zealand', gender: 'female', locale: 'en-NZ', styleTag: 'Friendly Kiwi warmth', voiceCategory: 'examiner', sampleLine: 'Kia ora, I am Aroha Ngata. The workshop begins in the main lecture theatre.', edgeVoice: 'en-NZ-MollyNeural', geminiVoice: 'Pulcherrima', edgeProsody: { pitchHz: 8, rateOffset: 2 } },
+  { speakerId: 'voice_v2_ie_m', name: 'Declan Murphy', role: 'Irish Heritage Lecturer', accent: 'Irish', gender: 'male', locale: 'en-IE', styleTag: 'Melodious Dublin academic', voiceCategory: 'examiner', sampleLine: 'Welcome, I am Declan Murphy. Today we trace a century of maritime trade.', edgeVoice: 'en-IE-ConnorNeural', geminiVoice: 'Schedar', edgeProsody: { pitchHz: -5, rateOffset: 4 } },
+  { speakerId: 'voice_v2_ie_f', name: 'Niamh O\'Connell', role: 'Irish Linguistics Scholar', accent: 'Irish', gender: 'female', locale: 'en-IE', styleTag: 'Expressive Irish clarity', voiceCategory: 'examiner', sampleLine: 'Hello, I am Niamh O\'Connell. Listen for connected speech and weak forms.', edgeVoice: 'en-IE-EmilyNeural', geminiVoice: 'Vindemiatrix', edgeProsody: { pitchHz: 6, rateOffset: -3 } },
 ];
 
 /**

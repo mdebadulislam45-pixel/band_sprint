@@ -4367,8 +4367,9 @@ class AudioService {
         return;
       }
 
-      // Avoid splitting prompts into small fragments; keep up to 320 chars per sentence group
-      const clauses = chunkTextIntoSafeClauses(text, 320);
+      // Sentence-group clauses up to 240 chars: longer single
+      // utterances flatten device prosody into a robotic monotone.
+      const clauses = chunkTextIntoSafeClauses(text, 240);
       if (clauses.length === 0) {
         settleOnce(() => {
           if (this.playbackGeneration === myGen) {
@@ -4465,12 +4466,15 @@ class AudioService {
       const personaProsody = isBarnaby
         ? null
         : devicePersonaProsody(options?.speakerId || this.state.currentSpeakerId, effectiveGender);
+      // Natural band: extreme device pitch is the biggest robotic
+      // tell (2026-12-29 verdict), so even explicit pitch requests
+      // clamp near 1.0 on the device voice.
       const safeBrowserPitch =
         typeof options?.pitch === 'number' && isFinite(options.pitch)
-          ? Math.max(0, Math.min(2.0, options.pitch))
+          ? Math.max(0.85, Math.min(1.12, options.pitch))
           : personaProsody
             ? personaProsody.pitch
-            : Math.max(0.5, Math.min(1.8, targetBrowserPitchPref));
+            : Math.max(0.85, Math.min(1.12, targetBrowserPitchPref));
       const effectiveBrowserRateFor = (rate: number) =>
         personaProsody
           ? Math.max(0.5, Math.min(2.0, rate * personaProsody.rate))

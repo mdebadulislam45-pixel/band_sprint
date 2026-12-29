@@ -34,6 +34,10 @@ export const MODAL_LAYER_Z = 90;
  * them as zero-tolerance: Barnaby never settles covering them.
  */
 export const EXTRA_OBSTACLE_SELECTOR = [
+  // Whole-card no-park zones (dashboard hero, Up Next): covering card
+  // body text/CTA corner is still covering content, even when the exact
+  // pixels under him are not a button/heading.
+  '[data-barnaby-avoid]',
   '[role="menu"]',
   '[role="listbox"]',
   '[role="dialog"]',

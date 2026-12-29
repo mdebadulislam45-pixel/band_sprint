@@ -364,7 +364,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
   }, []);
 
   const renderSkillsSection = () => (
-    <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6 space-y-5">
+    <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-6 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
@@ -419,7 +419,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                       <h3 className="font-display font-bold text-sm text-[#0E1F1E] dark:text-[#EEF3F1]">
                         {skill.name}
                       </h3>
@@ -439,7 +439,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
                   <div className="font-mono text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tabular-nums leading-none">
                     {skill.band !== null ? skill.band.toFixed(1) : '—'}
                   </div>
-                  <div className="text-[10px] text-[#566664] dark:text-slate-400 mt-1 break-words">
+                  <div className="max-w-[76px] text-[10px] text-[#566664] dark:text-slate-400 mt-1 break-words sm:max-w-none">
                     {skill.band === null && skill.savedDraft ? 'Draft saved' : skill.source}
                   </div>
                 </div>

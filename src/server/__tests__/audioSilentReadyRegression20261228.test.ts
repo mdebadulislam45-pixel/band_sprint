@@ -364,8 +364,8 @@ test('pace+chat+cache source contracts', () => {
   assert.match(svc, /rate: currentRate\(\)/);
   assert.match(svc, /elementRateMode === 'file'/);
   const client = read('../../services/listeningAudioClient.ts');
-  assert.match(client, /bandsprint-listening-audio-v4/);
+  assert.match(client, /bandsprint-listening-audio-v5/);
   const vite = read('../../../vite.config.ts');
-  assert.match(vite, /listening-audio-mp3-v2/);
-  assert.match(vite, /handler: 'NetworkFirst',[\s\S]{0,400}listening-audio-mp3-v2|listening-audio-mp3-v2/);
+  assert.match(vite, /listening-audio-mp3-v3/);
+  assert.match(vite, /handler: 'NetworkFirst',[\s\S]{0,400}listening-audio-mp3-v3|listening-audio-mp3-v3/);
 });

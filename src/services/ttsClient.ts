@@ -177,9 +177,9 @@ export function estimateSynthesisTimeoutMs(text: string): number {
  * in-memory / Cache-Storage identifier only — it is never sent to the
  * server, and it contains a hash, not the utterance text.
  */
-// v8 (2026-12-28 same-voice ear verdict): purge any same-voice
-// fallback clips cached under the old identity.
-export const TTS_CACHE_VERSION = 'tts-cache-v12-formant-distinct';
+// v13 (2026-12-29 robotic ear verdict): purge clips synthesized
+// under the old extreme prosody / formant chain.
+export const TTS_CACHE_VERSION = 'tts-cache-v13-natural-voice';
 export const TTS_DEFAULT_MODEL = 'gemini-neural-tts';
 export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
   const identity = JSON.stringify([
@@ -216,9 +216,11 @@ export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
 /** THE offline audio Cache Storage name — every writer/reader must use it. */
 // v4: v3 entries carry no provider stamp, so Edge-fallback clips cached
 // during a Gemini outage are indistinguishable from primary audio.
-// v6 (2026-12-28): same-voice purge, paired with TTS_CACHE_VERSION v8.
-export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v7';
+// v6 (2026-12-28): same-voice purge. v8 (2026-12-29 robotic
+// verdict): purge clips mastered under the old prosody/formant chain.
+export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v8';
 export const LEGACY_OFFLINE_AUDIO_CACHE_NAMES = [
+  'bandsprint-audio-pack-v7',
   'bandsprint-audio-pack-v6',
   'bandsprint-audio-pack-v5',
   'bandsprint-audio-pack-v4',

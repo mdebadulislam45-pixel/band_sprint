@@ -21,12 +21,14 @@ test('practice library tablists scroll instead of overflowing at 360px', () => {
 
 test('daily studio tabs and KPI cards fit a 360px viewport', () => {
   const daily = read('src/components/pages/DailySprintPage.tsx');
-  assert.match(daily, /flex flex-nowrap sm:flex-wrap[^"]*overflow-x-auto sm:overflow-visible snap-x/);
-  assert.match(daily, /shrink-0 snap-start sm:flex-1 min-w-\[132px\]/);
-  // 3 KPI cards: tighter mobile padding, cells may shrink and wrap
-  // (the "SR Queue (missed exam items)" label used to squeeze the row).
-  assert.match(daily, /grid grid-cols-3 gap-2 sm:gap-2\.5 min-w-0 \[\&>\*\]:min-w-0/);
-  assert.match(daily, /px-2\.5 sm:px-3\.5 py-3 rounded-xl bg-\[#0B3833\] break-words/);
+  assert.match(daily, /flex flex-nowrap items-stretch[^"]*overflow-x-auto overscroll-x-contain sm:overflow-visible sm:flex-wrap snap-x/);
+  assert.match(daily, /shrink-0 snap-start sm:flex-1 min-w-\[104px\]/);
+  // KPI cards: 2-col on phones with the SR tile spanning the full row
+  // (3 squeezed columns wrapped "SR Queue (missed exam items)" per word);
+  // short label + plain subtext, 3-col restored at sm:.
+  assert.match(daily, /grid w-full grid-cols-2 gap-2 min-w-0 \[&>\*\]:min-w-0 sm:grid-cols-3/);
+  assert.match(daily, /col-span-2 flex items-center justify-between gap-3 rounded-xl border border-white\/10 bg-\[#0B3833\]/);
+  assert.match(daily, /missed exam items · \{queuedQuestions\.length\} queued/);
 });
 
 test('learn and progress tab rows scroll with snap on mobile', () => {
@@ -66,7 +68,7 @@ test('vocabulary chip rows scroll, flip classes and phrase modal stay intact', (
 
 test('home cards shrink padding and dense grids may shrink on mobile', () => {
   const home = read('src/components/HomeDashboard.tsx');
-  assert.match(home, /border-\[#1F8A70\]\/40 p-4 sm:p-7/);
+  assert.match(home, /border-\[#A9C2BB\] dark:border-\[#1F8A70\]\/60 p-4 sm:p-5/);
   const heatmap = read('src/components/home/PracticeHeatmap.tsx');
   // The 480px heatmap stays, but only inside its own scroller.
   assert.match(heatmap, /max-w-full overflow-x-auto snap-x \[scrollbar-width:none\][^"]*">\s*\{viewMode === 'github'/);
@@ -93,5 +95,59 @@ test('no undefined scrollbar-none utility remains in the mobile slice', () => {
 
 test('daily reminder controls wrap inside the card at 360px', () => {
   const daily = read('src/components/pages/DailySprintPage.tsx');
-  assert.match(daily, /flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0/);
+  // Clean 2-col grid on phones: Pace full row, then time|toggle and
+  // Schedule|Test pairs — no orphan "Test" button; flex row returns at lg:.
+  assert.match(daily, /grid w-full min-w-0 grid-cols-2 gap-2 \[&>\*\]:min-w-0 lg:flex lg:w-auto/);
+  assert.match(daily, /col-span-2 inline-flex min-h-\[44px\] items-center justify-center/);
+  assert.match(daily, /min-h-\[44px\] w-full px-2\.5 py-2 rounded-lg bg-\[#0B3833\]/); // time input tap target
+});
+
+test('vocab sprint header stats are clean 2-col cards, tabs snap-scroll', () => {
+  const header = read('src/components/vocab/VocabSprintHeader.tsx');
+  // Short value + plain subtext per cell; the long honesty copy must not
+  // sit in a squeezed monospace column again.
+  assert.match(header, /grid grid-cols-2 gap-2 border-t border-indigo-800\/60 pt-4 text-left sm:grid-cols-4/);
+  assert.match(header, /text-\[11px\] leading-snug text-indigo-200">no due dates, review any time</);
+  assert.match(header, /vocabulary only, separate from your main study streak/);
+  assert.ok(!header.includes('cards · no due dates'), 'long mono stat line must stay split');
+  assert.ok(!header.includes("days'} · vocabulary only"), 'streak value/subtext must stay split');
+  // Tabs scroll-snap inside their container; flex-1 squeeze only at sm:+.
+  assert.match(header, /snap-x items-center gap-1 overflow-x-auto overscroll-x-contain/);
+  assert.match(header, /min-h-\[44px\] shrink-0 snap-start px-3\.5 py-2[^`]*sm:flex-1 sm:shrink/);
+  // Action buttons full width on phones.
+  assert.match(header, /flex w-full flex-col gap-2\.5 sm:flex-row md:w-auto/);
+});
+
+test('pomodoro hub controls stack without orphans at 360px', () => {
+  const hub = read('src/components/daily/PomodoroDailySprintHub.tsx');
+  // Header actions 2-col grid, quota segmented control full row.
+  assert.match(hub, /grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto/);
+  assert.match(hub, /order-4 col-span-2 grid w-full grid-cols-2 gap-1/);
+  // Timer controls: Start full, Reset|Complete, Full Screen full.
+  assert.match(hub, /grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap/);
+  assert.equal((hub.match(/col-span-2 flex min-h-\[4[48]px\] w-full items-center justify-center/g) || []).length, 2);
+  // Presets own 3-col row, phase/SFX buttons are 44px targets.
+  assert.match(hub, /grid w-full grid-cols-3 gap-1\.5 sm:flex sm:w-auto/);
+  assert.ok(!hub.includes('px-2.5 py-0.5 rounded-md text-[11px]'), 'phase buttons must stay 44px');
+  assert.ok(!hub.includes('px-2 py-0.5 rounded-md'), 'SFX button must stay 44px');
+  // Post-Sprint count on its own line under the title.
+  assert.match(hub, /block text-xs leading-snug text-\[#566664\][^"]*tabular-nums/);
+  // 5-target tabs: last spans the phone row, labels wrap instead of truncate.
+  assert.match(hub, /tabIndex === tabs\.length - 1 \? 'col-span-2 sm:col-span-1' : ''/);
+  assert.ok(!hub.includes('<span className="truncate">{tab.label}</span>'));
+  // Control bar stacks; view toggle is an equal 2-col segmented control.
+  assert.match(hub, /flex flex-col gap-2\.5 pt-1 sm:flex-row sm:flex-wrap/);
+  assert.match(hub, /grid w-full grid-cols-2 gap-0\.5 p-0\.5 rounded-xl/);
+  // Spelling lab tabs snap-scroll, flex-1 only at sm:+.
+  assert.match(hub, /shrink-0 snap-start min-h-\[44px\] px-3\.5 py-2[^`]*sm:flex-1 sm:shrink/);
+});
+
+test('daily studio tabs use short labels with stacked meta on phones', () => {
+  const daily = read('src/components/pages/DailySprintPage.tsx');
+  assert.match(daily, /shortLabel: 'Focus'/);
+  assert.match(daily, /<span className="sm:hidden">\{tab\.shortLabel\}<\/span>/);
+  assert.match(daily, /flex flex-col items-center gap-0\.5 whitespace-nowrap sm:flex-row/);
+  const mission = read('src/components/home/DailySprintMissionHub.tsx');
+  assert.match(mission, /flex w-full items-center justify-between gap-3 sm:w-auto/);
+  assert.match(mission, /min-h-\[44px\] w-full whitespace-nowrap px-3\.5 py-2/);
 });

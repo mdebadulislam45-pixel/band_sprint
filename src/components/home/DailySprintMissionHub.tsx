@@ -132,7 +132,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
   const progressPercent = Math.round((completedIds.length / DEFAULT_MISSIONS.length) * 100);
 
   return (
-    <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 sm:p-6 space-y-5">
+    <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-6 space-y-5">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25">
         <div>
@@ -144,7 +144,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:shrink-0 sm:justify-start">
           <div className="text-right">
             <div className="text-xs font-mono font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tabular-nums">
               {completedIds.length} / {DEFAULT_MISSIONS.length} done
@@ -254,7 +254,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
             soundManager.playBeep(640, 0.04);
             setIsChallengeOpen(true);
           }}
-          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#1F8A70]/20 text-[#0F4C45] dark:text-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/35 font-semibold text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          className="flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap px-4 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#1F8A70]/20 text-[#0F4C45] dark:text-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/35 font-semibold text-xs transition cursor-pointer sm:w-auto sm:shrink-0"
         >
           <Zap className="w-3.5 h-3.5 text-[#F4A62A]" />
           <span>Start 5-Min Blitz</span>
@@ -262,7 +262,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
       </div>
 
       {completedIds.length === DEFAULT_MISSIONS.length && (
-        <div className="p-3.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0F4C45]/30 border border-[#1F8A70]/40 flex flex-wrap items-center justify-between gap-3 text-xs text-[#0E1F1E] dark:text-[#EEF3F1]">
+        <div className="flex flex-col gap-3 rounded-xl border border-[#1F8A70]/40 bg-[#EEF3F1] p-3.5 text-xs text-[#0E1F1E] dark:bg-[#0F4C45]/30 dark:text-[#EEF3F1] sm:flex-row sm:items-center sm:justify-between">
           <div>
             <span className="font-bold">Daily Sprint completed.</span>{' '}
             <span className="text-[#566664] dark:text-slate-300">
@@ -272,7 +272,7 @@ export const DailySprintMissionHub: React.FC<DailySprintMissionHubProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('/practice/mock-tests')}
-            className="px-3.5 py-2 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs transition whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] w-full whitespace-nowrap px-3.5 py-2 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-xs transition cursor-pointer sm:w-auto"
           >
             Open Mock Tests
           </button>

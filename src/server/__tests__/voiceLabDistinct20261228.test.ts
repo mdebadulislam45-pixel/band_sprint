@@ -19,7 +19,12 @@ describe('Voice Lab samples distinct by ear', () => {
       });
       assert.equal(new Set(pairs).size, pairs.length, `${gender} pairs must be unique`);
       const pitches = personas.map((v) => devicePersonaProsody(v.speakerId, gender).pitch);
-      assert.ok(Math.max(...pitches) - Math.min(...pitches) >= 0.3, 'pitch spread must be audible');
+      // Natural band (robotic verdict): audible spread, but pitch
+      // stays near 1.0 — extreme device pitch is the robotic tell.
+      assert.ok(Math.max(...pitches) - Math.min(...pitches) >= 0.06, 'pitch spread must be audible');
+      assert.ok(pitches.every((p) => p >= 0.88 && p <= 1.1), `pitch natural band: ${pitches}`);
+      const rates = personas.map((v) => devicePersonaProsody(v.speakerId, gender).rate);
+      assert.ok(rates.every((r) => r >= 0.94 && r <= 1.04), `rate natural band: ${rates}`);
     }
   });
 
@@ -54,7 +59,7 @@ describe('Voice Lab samples distinct by ear', () => {
   });
 
   it('identical cached samples are purged by namespace bump', () => {
-    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v12-formant-distinct/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v33_formant_distinct/);
+    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v13-natural-voice/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v34_natural_voice/);
   });
 });

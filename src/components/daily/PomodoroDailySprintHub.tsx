@@ -918,7 +918,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto lg:shrink-0 lg:flex-wrap lg:items-center [&>*]:min-w-0">
           <button
             type="button"
             data-testid="bangla-voice-gender-btn"
@@ -934,7 +934,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 { speaker: next }
               );
             }}
-            className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer transition"
+            className="order-1 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] cursor-pointer transition lg:order-none lg:w-auto"
             title="Switch Bangladeshi Bangla Coach Voice (Nabanita / Pradeep)"
           >
             <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
@@ -946,7 +946,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             data-testid="save-offline-audio-pack-btn"
             onClick={handleSaveOfflineAudioPack}
             disabled={audioPackStatus === 'caching'}
-            className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
+            className={`order-3 col-span-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition lg:order-none lg:col-span-1 lg:w-auto ${
               audioPackStatus === 'ready' || offlineClipsCount > 0
                 ? 'bg-[#EEF3F1] dark:bg-[#0F4C45]/35 border-[#1F8A70]/45 text-[#0F4C45] dark:text-[#6EE7B7]'
                 : 'bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7]'
@@ -967,7 +967,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             type="button"
             data-testid="sprint-next-rotation-btn"
             onClick={handleNextCycle}
-            className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer transition"
+            className="order-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] hover:bg-[#EEF3F1] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] cursor-pointer transition lg:order-none lg:w-auto"
             title="Switch to next curated word/idiom set"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -977,13 +977,13 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           <div
             role="group"
             aria-label="Daily Sprint Quota Selector"
-            className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30"
+            className="order-4 col-span-2 grid w-full grid-cols-2 gap-1 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 lg:order-none lg:col-span-1 lg:inline-flex lg:w-auto"
           >
             <button
               type="button"
               data-testid="quota-standard-btn"
               onClick={() => handleQuotaChange('standard')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`min-h-[44px] whitespace-nowrap px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
                 quotaTier === 'standard'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
@@ -995,7 +995,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               type="button"
               data-testid="quota-light-btn"
               onClick={() => handleQuotaChange('light')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`min-h-[44px] whitespace-nowrap px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
                 quotaTier === 'light'
                   ? 'bg-[#0F4C45] text-white'
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
@@ -1015,7 +1015,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           data-testid="bandsprint-pomodoro-timer"
           className="lg:col-span-7 p-4 sm:p-5 rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 flex flex-col justify-between gap-4"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
             <div className="flex items-center gap-2.5 flex-wrap text-xs">
               <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#EEF3F1]">
                 <Clock className="w-4 h-4 text-[#F4A62A]" />
@@ -1029,7 +1029,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 type="button"
                 data-testid="pomodoro-sound-toggle-btn"
                 onClick={handleToggleUiSounds}
-                className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-[#EEF3F1] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition"
+                className="inline-flex min-h-[44px] items-center gap-1 px-2.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-[#EEF3F1] text-[11px] font-semibold cursor-pointer transition"
                 aria-label={uiSoundEnabled ? 'Mute subtle UI sounds' : 'Enable subtle UI sounds'}
               >
                 {uiSoundEnabled ? (
@@ -1041,14 +1041,14 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-1">
               {POMODORO_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
                   data-testid={`pomodoro-preset-${preset.id}`}
                   onClick={() => handleSelectPreset(preset)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer ${
+                  className={`min-h-[44px] whitespace-nowrap px-1 py-2 rounded-lg text-[10px] font-mono font-bold transition cursor-pointer sm:px-2.5 sm:text-[11px] ${
                     selectedPresetId === preset.id
                       ? 'bg-[#F4A62A] text-[#0E1F1E]'
                       : 'bg-white/10 hover:bg-white/20 text-[#EEF3F1]'
@@ -1066,7 +1066,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSwitchPhase('focus')}
-                  className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-lg text-[11px] font-bold cursor-pointer ${
                     pomodoroPhase === 'focus'
                       ? 'bg-[#1F8A70] text-white'
                       : 'bg-white/10 text-[#EEF3F1]/75'
@@ -1077,7 +1077,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSwitchPhase('break')}
-                  className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-lg text-[11px] font-bold cursor-pointer ${
                     pomodoroPhase === 'break'
                       ? 'bg-[#F4A62A] text-[#0E1F1E]'
                       : 'bg-white/10 text-[#EEF3F1]/75'
@@ -1094,12 +1094,12 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center [&>*]:min-w-0">
               <button
                 type="button"
                 data-testid="pomodoro-start-pause-btn"
                 onClick={handleToggleStartPause}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] font-bold text-xs flex items-center gap-1.5 cursor-pointer transition"
+                className="col-span-2 flex min-h-[48px] w-full items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] font-bold text-xs cursor-pointer transition sm:col-span-1 sm:w-auto"
               >
                 {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 <span>{isRunning ? 'Pause' : 'Start Timer'}</span>
@@ -1109,7 +1109,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 type="button"
                 data-testid="pomodoro-reset-btn"
                 onClick={handleResetTimer}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-xs flex items-center gap-1 cursor-pointer transition"
+                className="flex min-h-[44px] w-full items-center justify-center gap-1 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-xs cursor-pointer transition sm:w-auto"
                 title="Reset Timer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1120,7 +1120,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 type="button"
                 data-testid="pomodoro-complete-block-btn"
                 onClick={handlePomodoroBlockFinished}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-[#FDE68A] font-semibold text-xs flex items-center gap-1 cursor-pointer transition"
+                className="flex min-h-[44px] w-full items-center justify-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-[#FDE68A] font-semibold text-xs cursor-pointer transition sm:w-auto"
                 title="Log Pomodoro Block Now"
               >
                 <Check className="w-3.5 h-3.5" />
@@ -1132,7 +1132,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 data-testid="pomodoro-fullscreen-toggle-btn"
                 aria-pressed={isFullscreenFocus}
                 onClick={toggleFullscreenFocus}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
+                className="col-span-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-semibold text-xs cursor-pointer transition sm:col-span-1 sm:w-auto"
                 title={isFullscreenFocus ? 'Exit Full-Screen Focus View' : 'Enter Full-Screen Focus View'}
               >
                 {isFullscreenFocus ? (
@@ -1156,13 +1156,16 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
         {/* Right 5 Columns: Adaptive Post-Sprint Mastery Exam Card */}
         <div className="lg:col-span-5 p-4 sm:p-5 rounded-2xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 flex flex-col justify-between gap-4">
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] flex items-center gap-1.5">
-                <Flame className="w-4 h-4 text-[#F4A62A]" />
+            <div className="space-y-1">
+              <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7]">
+                <Flame className="w-4 h-4 shrink-0 text-[#F4A62A]" />
                 <span>Post-Sprint Mastery Exam</span>
               </span>
-              <span className="text-xs font-mono font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tabular-nums">
-                {totalDoneCount}/{totalTargetsCount} today ({overallSprintPct}% of today's sprint targets done)
+              <span className="block text-xs leading-snug text-[#566664] dark:text-slate-400 tabular-nums">
+                <strong className="text-sm font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
+                  {totalDoneCount}/{totalTargetsCount} today
+                </strong>{' '}
+                ({overallSprintPct}% of today's sprint targets done)
               </span>
             </div>
 
@@ -1242,7 +1245,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           aria-label="5 Daily IELTS Targets"
           className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"
         >
-          {tabs.map((tab) => {
+          {tabs.map((tab, tabIndex) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             const isRecommended = smartBrief.recommendedTab === tab.id;
@@ -1257,7 +1260,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   audioManager.playUiClick('tab');
                   setActiveTab(tab.id);
                 }}
-                className={`px-3 py-2.5 rounded-xl text-left transition flex items-center gap-2.5 cursor-pointer border min-h-[48px] ${
+                className={`px-3 py-2.5 rounded-xl text-left transition flex items-start gap-2.5 cursor-pointer border min-h-[52px] ${tabIndex === tabs.length - 1 ? 'col-span-2 sm:col-span-1' : ''} ${
                   isActive
                     ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                     : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45]'
@@ -1265,23 +1268,23 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold flex items-center justify-between gap-1">
-                    <span className="truncate">{tab.label}</span>
+                  <div className="whitespace-nowrap text-xs font-bold leading-tight">{tab.label}</div>
+                  <div
+                    className={`mt-0.5 flex items-baseline justify-between gap-1.5 text-[10px] leading-tight ${
+                      isActive ? 'text-[#EEF3F1]/80' : 'text-[#566664] dark:text-slate-400'
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      {tab.banglaSub}
+                      {isRecommended ? ' · Priority' : ''}
+                    </span>
                     <span
-                      className={`font-mono text-[11px] tabular-nums ${
+                      className={`shrink-0 font-mono text-[11px] font-bold tabular-nums ${
                         isActive ? 'text-[#FDE68A]' : 'text-[#566664] dark:text-slate-400'
                       }`}
                     >
                       {tab.done}/{tab.total}
                     </span>
-                  </div>
-                  <div
-                    className={`text-[10px] truncate ${
-                      isActive ? 'text-[#EEF3F1]/80' : 'text-[#566664] dark:text-slate-400'
-                    }`}
-                  >
-                    {tab.banglaSub}
-                    {isRecommended ? ' · Priority' : ''}
                   </div>
                 </div>
               </button>
@@ -1290,9 +1293,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
         </div>
 
         {/* Calm Control Bar: Search + Pending Filter + Flashcard/List Toggle + Mark All */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-          <div className="flex items-center gap-2 flex-1 min-w-0 sm:min-w-[210px]">
-            <div className="relative flex-1 max-w-xs">
+        <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1 sm:min-w-[210px]">
+            <div className="relative min-w-0 flex-1 sm:max-w-xs">
               <Search className="w-3.5 h-3.5 text-[#566664] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -1320,12 +1323,12 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             {activeTab !== 'spelling' && (
               <div
                 role="group"
                 aria-label="Study View Mode"
-                className="inline-flex p-0.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30"
+                className="grid w-full grid-cols-2 gap-0.5 p-0.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 sm:inline-flex sm:w-auto"
               >
                 <button
                   type="button"
@@ -1334,7 +1337,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                     audioManager.playUiClick('toggle');
                     setViewMode('flashcard');
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap px-2.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition ${
                     viewMode === 'flashcard'
                       ? 'bg-[#0F4C45] text-white'
                       : 'text-[#566664] dark:text-slate-300'
@@ -1350,7 +1353,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                     audioManager.playUiClick('toggle');
                     setViewMode('list');
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap px-2.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition ${
                     viewMode === 'list'
                       ? 'bg-[#0F4C45] text-white'
                       : 'text-[#566664] dark:text-slate-300'
@@ -1366,7 +1369,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               type="button"
               data-testid="mark-category-complete-btn"
               onClick={() => markCategoryAllDone(activeTab)}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold cursor-pointer sm:w-auto sm:shrink-0"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Mark All Reviewed</span>
@@ -1477,7 +1480,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           <div
             role="tablist"
             aria-label="Spelling and Dictation Power-Up Labs"
-            className="flex items-center gap-1.5 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex items-center gap-1.5 p-1 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/25 overflow-x-auto overscroll-x-contain max-w-full snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible"
           >
             {(
               [
@@ -1499,7 +1502,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                     audioManager.playUiClick('toggle');
                     setSpellingLabMode(lab.id);
                   }}
-                  className={`flex-1 min-w-[140px] min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
+                  className={`shrink-0 snap-start min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition sm:flex-1 sm:shrink ${
                     active
                       ? 'bg-[#0F4C45] text-white'
                       : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -1577,14 +1580,16 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                     <button
                       type="button"
                       onClick={() => stepCard('grammar', -1, filteredGrammarList.length)}
-                      className="p-2 rounded-lg bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
+                      aria-label="Previous grammar rule"
+                      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-lg bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => stepCard('grammar', 1, filteredGrammarList.length)}
-                      className="p-2 rounded-lg bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
+                      aria-label="Next grammar rule"
+                      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-lg bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -1646,7 +1651,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleItemMastered('masteredGrammarIds', rule.id)}
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition cursor-pointer ${
+                          aria-label={isDone ? 'Mark grammar rule not done' : 'Mark grammar rule done'}
+                          className={`grid min-h-[44px] min-w-[44px] place-items-center rounded-lg shrink-0 transition cursor-pointer ${
                             isDone
                               ? 'bg-[#0F4C45] text-white'
                               : 'border-2 border-[#D3DDDA] dark:border-[#1F8A70]/40 text-transparent hover:border-[#0F4C45]'
@@ -1667,7 +1673,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                               audioManager.playUiClick('soft');
                               speakBanglaCue(rule.banglaExplanation, rule.englishExplanation);
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 px-3 py-2 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold cursor-pointer"
                           >
                             <Volume2 className="w-3 h-3" />
                             <span>বাংলা ব্যাখ্যা শুনুন</span>
@@ -1722,7 +1728,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                                     audioManager.playPomodoroPause();
                                   }
                                 }}
-                                className={`p-2.5 rounded-lg border text-left text-xs transition cursor-pointer ${
+                                className={`min-h-[44px] p-3 rounded-lg border text-left text-xs leading-snug transition cursor-pointer ${
                                   isChosen
                                     ? isRightOption
                                       ? 'bg-emerald-600 text-white border-emerald-600 font-semibold'
@@ -1828,7 +1834,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSwitchPhase('focus')}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                  className={`min-h-[44px] whitespace-nowrap px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition ${
                     pomodoroPhase === 'focus'
                       ? 'bg-[#1F8A70] text-white'
                       : 'text-[#EEF3F1]/70 hover:text-white'
@@ -1839,7 +1845,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSwitchPhase('break')}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                  className={`min-h-[44px] whitespace-nowrap px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition ${
                     pomodoroPhase === 'break'
                       ? 'bg-[#F4A62A] text-[#0E1F1E]'
                       : 'text-[#EEF3F1]/70 hover:text-white'

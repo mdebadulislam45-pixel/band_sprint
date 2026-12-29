@@ -298,18 +298,21 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
   const studioTabs: Array<{
     id: StudioWorkspaceTab;
     label: string;
+    shortLabel: string;
     meta?: string;
     icon: React.FC<{ className?: string }>;
   }> = [
     {
       id: 'focus',
       label: 'Focus & 5 Targets',
+      shortLabel: 'Focus',
       meta: `${quotaCounts.pct}%`,
       icon: Flame
     },
     {
       id: 'review',
       label: 'Review queues',
+      shortLabel: 'Review',
       // Separate scopes, never summed: SR = missed Mastery Exam items,
       // Rescue = spelling traps + due vault fixes. They overlap by design.
       meta: `SR ${dueQueueItems.length} due · Rescue ${rescueQueueDueCount} due`,
@@ -318,12 +321,14 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     {
       id: 'missions',
       label: 'Daily Missions',
+      shortLabel: 'Missions',
       meta: smartBrief.weakestLabel,
       icon: ListChecks
     },
     {
       id: 'speaking',
       label: 'Speaking & Bangla Coach',
+      shortLabel: 'Speaking',
       icon: Mic
     }
   ];
@@ -346,7 +351,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                   audioManager.playUiClick('soft');
                   onNavigate('/');
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-[#EEF3F1] transition cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-[#EEF3F1] transition cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Home</span>
@@ -388,66 +393,70 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
           </div>
 
           {/* Clean Tabular KPI Readout */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5 min-w-0 [&>*]:min-w-0">
-            <div className="px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] break-words border border-white/10">
-              <div className="text-[11px] text-[#EEF3F1]/75 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-[#F4A62A]" />
-                <span>Focus Today</span>
+          <div className="grid w-full grid-cols-2 gap-2 min-w-0 [&>*]:min-w-0 sm:grid-cols-3 sm:gap-2.5 lg:w-auto lg:min-w-[420px]">
+            <div className="rounded-xl border border-white/10 bg-[#0B3833] px-3 py-3 sm:px-3.5">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-[#EEF3F1]/80">
+                <Clock className="w-3.5 h-3.5 shrink-0 text-[#F4A62A]" />
+                <span>Focus today</span>
               </div>
-              <div className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+              <div className="mt-0.5 text-xl font-bold tabular-nums text-white">
                 {sprintState.pomodoroFocusMinutesLogged}m
               </div>
-              <div className="text-[10px] text-[#EEF3F1]/65 font-mono">
+              <div className="text-[11px] tabular-nums text-[#EEF3F1]/70">
                 {sprintState.pomodoroBlocksCompleted} blocks
               </div>
             </div>
 
-            <div className="px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] break-words border border-white/10">
-              <div className="text-[11px] text-[#EEF3F1]/75 flex items-center gap-1">
-                <Flame className="w-3.5 h-3.5 text-[#F4A62A]" />
-                <span>5 Targets</span>
+            <div className="rounded-xl border border-white/10 bg-[#0B3833] px-3 py-3 sm:px-3.5">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-[#EEF3F1]/80">
+                <Flame className="w-3.5 h-3.5 shrink-0 text-[#F4A62A]" />
+                <span>5 targets</span>
               </div>
-              <div className="text-lg font-mono font-bold text-[#F4A62A] tabular-nums mt-0.5">
+              <div className="mt-0.5 text-xl font-bold tabular-nums text-[#F4A62A]">
                 {quotaCounts.pct}%
               </div>
-              <div className="text-[10px] text-[#EEF3F1]/65 font-mono tabular-nums">
+              <div className="text-[11px] tabular-nums text-[#EEF3F1]/70">
                 {quotaCounts.done}/{quotaCounts.total} done
               </div>
             </div>
 
-            <div className="px-2.5 sm:px-3.5 py-3 rounded-xl bg-[#0B3833] break-words border border-white/10">
-              <div className="text-[11px] text-[#EEF3F1]/75 flex items-center gap-1">
-                <Brain className="w-3.5 h-3.5 text-[#F4A62A]" />
-                <span>SR Queue (missed exam items)</span>
+            <div className="col-span-2 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0B3833] px-3 py-3 sm:col-span-1 sm:block sm:px-3.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1 text-[11px] font-semibold text-[#EEF3F1]/80">
+                  <Brain className="w-3.5 h-3.5 shrink-0 text-[#F4A62A]" />
+                  <span>SR queue</span>
+                </div>
+                <div className="text-[11px] leading-snug text-[#EEF3F1]/70">
+                  missed exam items · {queuedQuestions.length} queued
+                </div>
               </div>
-              <div className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+              <div className="shrink-0 text-xl font-bold tabular-nums text-white sm:mt-0.5">
                 {dueQueueItems.length}
-              </div>
-              <div className="text-[10px] text-[#EEF3F1]/65 font-mono tabular-nums">
-                {queuedQuestions.length} queued
+                <span className="ml-1 text-[11px] font-semibold text-[#EEF3F1]/70 sm:hidden">due</span>
               </div>
             </div>
           </div>
         </div>
 
         {/* Clean Single-Row Daily Streak Reminder Control */}
-        <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2 text-[#EEF3F1]/85">
+        <div className="flex flex-col gap-3 border-t border-white/10 pt-3 text-xs lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-start gap-2 text-[#EEF3F1]/85 sm:items-center">
             {reminderSettings.enabled ? (
-              <Bell className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
+              <Bell className="mt-0.5 w-4 h-4 text-[#F4A62A] shrink-0 sm:mt-0" />
             ) : (
-              <BellOff className="w-3.5 h-3.5 text-white/60 shrink-0" />
+              <BellOff className="mt-0.5 w-4 h-4 text-white/60 shrink-0 sm:mt-0" />
             )}
-            <span className="font-semibold">Daily Streak Reminder</span>
-            <span aria-hidden="true" className="text-white/30">·</span>
-            <span className="text-[#EEF3F1]/80 font-mono tabular-nums">
-              {reminderSettings.enabled
-                ? `${formatDaysSummary(reminderSettings.daysOfWeek)} · ${formatNextReminderLabel(reminderSettings)}`
-                : 'Protect your IELTS streak with a recurring daily alert'}
-            </span>
+            <div className="min-w-0 leading-snug">
+              <span className="font-semibold">Daily Streak Reminder</span>
+              <span className="block tabular-nums text-[#EEF3F1]/80 sm:ml-2 sm:inline">
+                {reminderSettings.enabled
+                  ? `${formatDaysSummary(reminderSettings.daysOfWeek)} · ${formatNextReminderLabel(reminderSettings)}`
+                  : 'Protect your IELTS streak with a recurring daily alert'}
+              </span>
+            </div>
           </div>
 
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 [&>*]:min-w-0">
+          <div className="grid w-full min-w-0 grid-cols-2 gap-2 [&>*]:min-w-0 lg:flex lg:w-auto lg:shrink-0 lg:flex-wrap lg:items-center lg:justify-end">
             <button
               type="button"
               data-testid="daily-sprint-intelligence-trigger"
@@ -455,7 +464,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                 audioManager.playUiClick('soft');
                 setIsIntelligenceOpen(true);
               }}
-              className="min-h-[44px] px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+              className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-center text-xs font-bold leading-snug text-white transition hover:bg-white/25 cursor-pointer lg:col-span-1"
             >
               <Brain className="w-3.5 h-3.5 text-[#F4A62A]" />
               <span>
@@ -467,13 +476,13 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
               value={reminderSettings.reminderTime}
               onChange={(e) => handleReminderTimeChange(e.target.value)}
               aria-label="Daily reminder time"
-              className="px-2.5 py-1.5 rounded-lg bg-[#0B3833] border border-white/15 text-xs font-mono text-white focus:outline-none focus:ring-2 focus:ring-[#F4A62A]"
+              className="min-h-[44px] w-full px-2.5 py-2 rounded-lg bg-[#0B3833] border border-white/15 text-xs font-mono text-white focus:outline-none focus:ring-2 focus:ring-[#F4A62A] lg:w-auto"
             />
             <button
               type="button"
               data-testid="daily-streak-reminder-toggle"
               onClick={handleToggleStreakReminder}
-              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`min-h-[44px] w-full px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer lg:w-auto ${
                 reminderSettings.enabled
                   ? 'bg-[#F4A62A] text-[#0E1F1E] hover:bg-[#d98f1d]'
                   : 'bg-white/15 text-white hover:bg-white/25'
@@ -484,14 +493,14 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
             <button
               type="button"
               onClick={() => setShowReminderDrawer((v) => !v)}
-              className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition cursor-pointer"
+              className="min-h-[44px] w-full px-2.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition cursor-pointer lg:w-auto"
             >
               {showReminderDrawer ? 'Hide Schedule' : 'Schedule'}
             </button>
             <button
               type="button"
               onClick={handleQuickTestReminder}
-              className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F4A62A] text-xs font-semibold transition cursor-pointer"
+              className="min-h-[44px] w-full px-2.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-[#F4A62A] text-xs font-semibold transition cursor-pointer lg:w-auto"
             >
               Test
             </button>
@@ -514,7 +523,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       <div
         role="tablist"
         aria-label="Daily Sprint Studio Sections"
-        className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 p-1.5 rounded-2xl max-w-full overflow-x-auto sm:overflow-visible snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30"
+        className="flex flex-nowrap items-stretch gap-1.5 p-1.5 rounded-2xl max-w-full overflow-x-auto overscroll-x-contain sm:overflow-visible sm:flex-wrap snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30"
       >
         {studioTabs.map((tab) => {
           const Icon = tab.icon;
@@ -530,7 +539,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                 audioManager.playUiClick('tab');
                 setActiveStudioTab(tab.id);
               }}
-              className={`relative shrink-0 snap-start sm:flex-1 min-w-[132px] sm:min-w-[140px] min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+              className={`relative shrink-0 snap-start sm:flex-1 min-w-[104px] sm:min-w-[140px] min-h-[52px] sm:min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center cursor-pointer ${
                 isActive
                   ? 'text-white'
                   : 'text-[#566664] dark:text-slate-300 hover:text-[#0E1F1E] dark:hover:text-white'
@@ -544,12 +553,15 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                   aria-hidden="true"
                 />
               )}
-              <span className="relative z-10 inline-flex items-center gap-1.5">
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
+              <span className="relative z-10 flex flex-col items-center gap-0.5 whitespace-nowrap sm:flex-row sm:gap-1.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </span>
                 {tab.meta && (
                   <span
-                    className={`font-mono text-[10px] tabular-nums ${
+                    className={`text-[10px] font-semibold tabular-nums ${
                       isActive ? 'text-[#FDE68A]' : 'text-[#566664] dark:text-slate-400'
                     }`}
                   >
@@ -679,7 +691,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                               speakEnglishTerm(q.targetTerm);
                             }}
                             title="Hear British pronunciation"
-                            className="p-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] cursor-pointer"
+                            className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] cursor-pointer"
                           >
                             <Volume2 className="w-4 h-4" />
                           </button>
@@ -706,7 +718,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                                 audioManager.playUiClick('soft');
                                 speakBanglaCue(q.explanationBangla, q.explanationEnglish);
                               }}
-                              className="mt-1 px-2.5 py-1 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              className="mt-1 inline-flex min-h-[44px] items-center gap-1 px-3 py-2 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold cursor-pointer"
                             >
                               <Volume2 className="w-3 h-3" />
                               <span>বাংলা ব্যাখ্যা শুনুন</span>
@@ -714,24 +726,24 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                           </div>
                         )}
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                           <button
                             type="button"
                             onClick={() => {
                               audioManager.playUiClick('soft');
                               setRevealedQueueIds((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
                             }}
-                            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] inline-flex items-center gap-1.5 cursor-pointer"
+                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] cursor-pointer sm:w-auto"
                           >
                             <Eye className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#F4A62A]" />
                             <span>{isRevealed ? 'Hide Answer' : 'Reveal Answer & Bangla'}</span>
                           </button>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleReviewAction(q, false)}
-                              className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer"
                             >
                               <RotateCcw className="w-3 h-3" />
                               <span>Still Tricky</span>
@@ -739,7 +751,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                             <button
                               type="button"
                               onClick={() => handleReviewAction(q, true)}
-                              className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold cursor-pointer"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>Got It</span>
@@ -803,7 +815,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                         audioManager.playUiClick('tab');
                         setActiveSpeakingIdx(idx);
                       }}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold transition border cursor-pointer ${
+                      className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition border cursor-pointer ${
                         isActive
                           ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
                           : 'bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] border-[#D3DDDA] dark:border-[#1F8A70]/30 hover:border-[#0F4C45]'
@@ -849,7 +861,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                           audioManager.playUiClick('soft');
                           speakEnglishTerm(activeSpeakingCard.band8OpenerEnglish, 0.92);
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1 px-3 py-2 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-[11px] font-bold cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
                         <span>Hear British Model</span>
@@ -875,7 +887,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                             activeSpeakingCard.englishTipFallback
                           );
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1 px-3 py-2 rounded-lg bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] text-[11px] font-bold cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                         <span>বাংলা অডিও টিপ শুনুন</span>

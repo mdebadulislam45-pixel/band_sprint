@@ -89,11 +89,15 @@ export function deviceFallbackProsody(persona: DeviceFallbackPersona): {
       ? persona.rate
       : 1;
   return {
+    // Natural band (2026-12-29 robotic verdict): even an explicit
+    // persona pitch is clamped near 1.0 — extreme device pitch is
+    // the single biggest robotic tell. Persona rate identity is
+    // 0.95-1.03; the learner's own pace still multiplies through.
     pitch:
       typeof persona.pitch === 'number' && isFinite(persona.pitch)
-        ? Math.max(0, Math.min(2, persona.pitch))
+        ? Math.max(0.85, Math.min(1.12, persona.pitch))
         : prosody.pitch,
-    rate: Math.max(0.5, Math.min(2, baseRate * prosody.rate)),
+    rate: Math.max(0.8, Math.min(1.3, baseRate * prosody.rate)),
     locale: persona.locale || accentToDeviceLocale(persona.accent),
   };
 }
@@ -141,7 +145,7 @@ function cancelDeviceSpeech(): void {
 }
 
 /** Sentence-ish chunks; long single utterances wedge/truncate on Android. */
-export function chunkDeviceFallbackText(text: string, maxChars = 240): string[] {
+export function chunkDeviceFallbackText(text: string, maxChars = 200): string[] {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) return [];
   if (clean.length <= maxChars) return [clean];
@@ -153,14 +157,33 @@ export function chunkDeviceFallbackText(text: string, maxChars = 240): string[] 
     if (!piece) continue;
     if (piece.length > maxChars) {
       if (current) { chunks.push(current); current = ''; }
-      let rest = piece;
-      while (rest.length > maxChars) {
-        const cut = rest.lastIndexOf(' ', maxChars);
-        const at = cut > maxChars * 0.4 ? cut : maxChars;
-        chunks.push(rest.slice(0, at).trim());
-        rest = rest.slice(at).trim();
+      // Split long sentences at clause punctuation first: one long
+      // utterance flattens device prosody into a robotic monotone,
+      // and a mid-word/space cut lands with no pause at all.
+      const clauses = piece.match(/[^,;:—–]+[,;:—–]+\s*|[^,;:—–]+$/g) || [piece];
+      let rest = '';
+      const pushRest = () => { if (rest.trim()) chunks.push(rest.trim()); rest = ''; };
+      for (const clause of clauses) {
+        const c = clause.trim();
+        if (!c) continue;
+        if (c.length > maxChars) {
+          pushRest();
+          let tail = c;
+          while (tail.length > maxChars) {
+            const cut = tail.lastIndexOf(' ', maxChars);
+            const at = cut > maxChars * 0.4 ? cut : maxChars;
+            chunks.push(tail.slice(0, at).trim());
+            tail = tail.slice(at).trim();
+          }
+          rest = tail;
+        } else if (rest && rest.length + 1 + c.length > maxChars) {
+          pushRest();
+          rest = c;
+        } else {
+          rest = rest ? `${rest} ${c}` : c;
+        }
       }
-      if (rest) current = rest;
+      if (rest.trim()) current = rest.trim();
       continue;
     }
     if (current && current.length + 1 + piece.length > maxChars) {

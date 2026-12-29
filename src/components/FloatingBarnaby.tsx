@@ -3231,7 +3231,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 style={{ touchAction: 'none' }}
                 aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions."
                 title="Ask Barnaby · Right-click for Quick Actions"
-                className={`pointer-events-auto relative ml-auto w-16 h-16 min-[413px]:w-[76px] min-[413px]:h-[76px] sm:w-[84px] sm:h-[84px] md:w-[88px] md:h-[88px] p-[6px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
+                className={`pointer-events-auto relative ml-auto w-14 h-14 min-[413px]:w-16 min-[413px]:h-16 sm:w-[76px] sm:h-[76px] md:w-[88px] md:h-[88px] p-[6px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
                   isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
               >
@@ -3318,7 +3318,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           gazeRef={gazeRef}
                           testId="floating-barnaby-rig"
                           className="relative w-full h-full bg-transparent"
-                          canvasClassName="w-16 h-16 min-[413px]:w-[76px] min-[413px]:h-[76px] sm:w-[84px] sm:h-[84px] md:w-[88px] md:h-[88px] pointer-events-none select-none bg-transparent"
+                          canvasClassName="w-14 h-14 min-[413px]:w-16 min-[413px]:h-16 sm:w-[76px] sm:h-[76px] md:w-[88px] md:h-[88px] pointer-events-none select-none bg-transparent"
                         />
                         </React.Suspense>
                       </div>

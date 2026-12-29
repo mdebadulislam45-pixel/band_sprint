@@ -57,8 +57,8 @@ describe('provider truth: one disclosure, per provider', () => {
     assert.match(d.geminiSummary, /shared with other BandSprint personas? not listed here as an elder persona/);
     assert.doesNotMatch(d.summary, /Alistair/);
     assert.ok(d.sharedGeminiVoiceWith.some((n) => n.includes('Alistair')), d.summary);
-    assert.doesNotMatch(d.geminiSummary, /-28Hz/);
-    assert.match(d.edgeSummary, /pitch-shifted elder persona: en-GB-OliverNeural shifted by -28Hz/);
+    assert.doesNotMatch(d.geminiSummary, /-12Hz/);
+    assert.match(d.edgeSummary, /pitch-shifted elder persona: en-GB-OliverNeural shifted by -12Hz/);
     // Graham's Orus is shared with non-studio Thomas (full-roster disclosure).
     const graham = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_25')!;
     const gd = getStudioVoiceDisclosure(graham);
@@ -109,7 +109,7 @@ describe('non-primary cache: short TTL, never persistent', () => {
   });
 
   it('persistent offline cache is v4 and provider-stamped primary only', async () => {
-    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v7');
+    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v8');
     const mk = (provider?: string) =>
       new Response(new Uint8Array(1024), {
         headers: {

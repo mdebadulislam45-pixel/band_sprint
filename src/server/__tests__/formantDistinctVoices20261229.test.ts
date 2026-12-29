@@ -24,12 +24,16 @@ test('12 roster formant profiles are unique, gender-banded, never raw base', () 
   assert.equal(signatures.size, 12, 'every roster voice has a distinct profile');
   for (const [id, p] of entries) {
     assert.notEqual(p.pitchRatio, 1, `${id} must never serve the raw base voice`);
-    if (id.endsWith('_m')) assert.ok(p.pitchRatio <= 0.86, `${id} male band`);
-    if (id.endsWith('_f')) assert.ok(p.pitchRatio >= 0.94, `${id} female band`);
+    // Natural band (robotic verdict): male 0.78-0.86, female
+    // 0.96-1.05 — deep/shrill ratios are what sounded robotic.
+    if (id.endsWith('_m')) assert.ok(p.pitchRatio >= 0.78 && p.pitchRatio <= 0.86, `${id} male band`);
+    if (id.endsWith('_f')) assert.ok(p.pitchRatio >= 0.96 && p.pitchRatio <= 1.05, `${id} female band`);
+    assert.ok(Math.abs(p.bassDb) <= 1.8 && Math.abs(p.trebleDb) <= 1.4, `${id} gentle EQ`);
+    assert.ok(p.tempo >= 0.98 && p.tempo <= 1.02, `${id} tempo near 1`);
   }
   const maleMax = Math.max(...entries.filter(([id]) => id.endsWith('_m')).map(([, p]) => p.pitchRatio));
   const femaleMin = Math.min(...entries.filter(([id]) => id.endsWith('_f')).map(([, p]) => p.pitchRatio));
-  assert.ok(femaleMin - maleMax >= 0.08, 'male/female bands audibly separated');
+  assert.ok(femaleMin - maleMax >= 0.10, 'male/female bands audibly separated');
 });
 
 test('generic personas derive deterministic distinct-band profiles', () => {
@@ -39,7 +43,19 @@ test('generic personas derive deterministic distinct-band profiles', () => {
     assert.notEqual(a.pitchRatio, 1);
     assert.equal(degradedTranslatePitchRatio('speaker_99', gender), a.pitchRatio);
   }
-  assert.ok(formantFilterFragment(formantVoiceProfile('voice_v2_gb_m', 'male')).includes('asetrate=17280'));
+  // Preferred chain: hybrid half-asetrate + rubberband, no atempo.
+  const gbMale = formantFilterFragment(formantVoiceProfile('voice_v2_gb_m', 'male'), {
+    rubberband: true,
+    soxr: true,
+  });
+  assert.ok(gbMale.includes('rubberband=pitch=0.89443'), gbMale);
+  assert.ok(gbMale.includes('formant=preserved'), gbMale);
+  assert.ok(gbMale.includes('resampler=soxr'), gbMale);
+  assert.ok(!gbMale.includes('atempo'), 'no WSOLA time-stretch in the natural chain');
+  // Fallback chain (no librubberband): milder full asetrate + atempo.
+  const fallback = formantFilterFragment(formantVoiceProfile('voice_v2_gb_m', 'male'));
+  assert.ok(fallback.includes('asetrate=19200'), fallback);
+  assert.ok(fallback.includes('atempo='), fallback);
 });
 
 test('formant fallback on by default, explicit false disables', () => {

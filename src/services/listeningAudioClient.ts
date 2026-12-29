@@ -6,11 +6,11 @@
  */
 import { withListeningPreflightBound } from '../utils/listeningPreflight';
 
-// v4 (reaudit 6.6/7.1): v3 offline entries could hold sections
-// generated before the Edge-retry/distinct-voice fixes under the
-// same unversioned URL; a new namespace abandons them instead of
-// replaying stale audio forever.
-export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v4';
+// v5 (2026-12-29 robotic verdict): v4 offline entries hold
+// sections mastered under the old extreme prosody/formant chain
+// under the same unversioned URL; a new namespace abandons them
+// instead of replaying robotic audio forever.
+export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v5';
 
 export function listeningAudioUrl(setId: string, section: number): string {
   return `/api/listening-audio/${encodeURIComponent(setId)}/${section}.mp3`;

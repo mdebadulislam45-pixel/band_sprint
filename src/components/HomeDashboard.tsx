@@ -305,7 +305,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       <section
         data-testid="daily-command-center-hero"
         data-barnaby-avoid="true"
-        className="rounded-lg bg-[#0F4C45] text-ivory border border-[#0B3A35] p-5 sm:p-8 text-left"
+        className="rounded-lg bg-[#0F4C45] text-ivory border border-[#0B3A35] p-4 sm:p-8 text-left"
       >
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
           {/* Left: Greeting + Next Best Action */}
@@ -365,14 +365,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onNavigate(diagnostic ? '/progress' : '/learn/diagnostic');
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-3 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="View Band Progress"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
                   <Award className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
                   <span className="min-w-0 break-words">Current Est.</span>
                 </div>
-                <div className="bs-numeric text-lg font-bold text-white font-mono tabular-nums mt-0.5">
+                <div className="bs-numeric text-base sm:text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                   {currentBandEstimate ? <AnimatedNumber value={currentBandEstimate.value} decimals={1} /> : '—'}
                 </div>
                 <div className="text-[10px] leading-tight text-[#EEF3F1]/85 break-words">
@@ -388,14 +388,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onOpenBandModal();
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-3 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Target Band"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
                   <Target className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
                   <span className="min-w-0 break-words">Target Band</span>
                 </div>
-                <div className="bs-numeric text-lg font-bold text-white font-mono tabular-nums mt-0.5">
+                <div className="bs-numeric text-base sm:text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                   <AnimatedNumber value={targetBand} decimals={1} />
                 </div>
                 <div className="text-[10px] leading-tight text-[#EEF3F1]/85 break-words">{targetSourceLabel} · tap to set</div>
@@ -409,7 +409,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onNavigate('/profile/details');
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-3 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Exam Date"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
@@ -418,7 +418,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 </div>
                 {examDateSnapshot.examDate && examDateSnapshot.daysRemaining !== null ? (
                   <>
-                    <div className="bs-numeric text-lg font-bold text-[#F4A62A] font-mono tabular-nums mt-0.5">
+                    <div className="bs-numeric text-base sm:text-lg font-bold text-[#F4A62A] font-mono tabular-nums mt-0.5">
                       <AnimatedNumber value={examDateSnapshot.daysRemaining} decimals={0} suffix="d" />
                     </div>
                     <div className="text-[10px] leading-tight text-[#EEF3F1]/85 break-words">

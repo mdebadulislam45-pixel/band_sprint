@@ -168,24 +168,24 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
 
   return (
     <GlowSpotlight className="bs-hover-lift rounded-2xl">
-    <SectionCard testId="smart-next-action-card" labelledBy="smart-next-action-title" className="space-y-4">
+    <SectionCard testId="smart-next-action-card" labelledBy="smart-next-action-title" className="space-y-4" barnabyAvoid>
       <div data-testid="up-next-hero" className="contents">
       <CardHeader
         eyebrow={`Up next · about ${estMinutes} min · your next best move`}
         title={action.label}
         titleId="smart-next-action-title"
         subtitle={action.reason}
-        action={<UiSoundToggle />}
+        action={<UiSoundToggle className="w-full justify-between sm:w-auto sm:justify-start" />}
       />
       </div>
 
       {budget !== undefined && onBudgetChange && (
-        <div className="flex flex-wrap items-center gap-2" data-testid="up-next-budget">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="up-next-budget">
           <span className="text-xs font-semibold text-[#566664] dark:text-slate-400">
             Time you have:
           </span>
           <div
-            className="inline-flex max-w-full flex-wrap rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-hidden"
+            className="grid w-full grid-cols-3 rounded-xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 overflow-hidden sm:inline-flex sm:w-auto sm:max-w-full"
             role="group"
             aria-label="Up next time budget in minutes"
           >
@@ -196,7 +196,7 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
                 data-testid={`up-next-budget-${minutes}`}
                 aria-pressed={budget === minutes}
                 onClick={() => onBudgetChange(minutes)}
-                className={`min-h-[44px] px-3.5 py-2 text-xs font-bold tabular-nums cursor-pointer transition ${
+                className={`min-h-[44px] min-w-0 px-2 py-2 text-xs font-bold tabular-nums whitespace-nowrap cursor-pointer transition sm:px-3.5 ${
                   budget === minutes
                     ? 'bg-[#0F4C45] text-white'
                     : 'bg-white dark:bg-[#0B1514] text-[#566664] dark:text-slate-300 hover:bg-[#EEF3F1] dark:hover:bg-[#17302C]'
@@ -206,7 +206,7 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-[#566664] dark:text-slate-400" data-testid="up-next-budget-fit">
+          <span className="min-w-0 text-[11px] leading-relaxed text-[#566664] dark:text-slate-400 sm:flex-1 sm:min-w-[220px]" data-testid="up-next-budget-fit">
             {estMinutes <= budget
               ? `Fits your ${budget}-minute budget (estimate). The plan below uses the same budget.`
               : `Longer than your ${budget}-minute budget — start it, or use the first item of the ${budget}-minute plan below.`}
@@ -214,13 +214,13 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Magnetic>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <Magnetic className="w-full sm:w-auto">
           <button
             type="button"
             data-testid="smart-next-action-btn"
             onClick={() => go(action.route)}
-            className="btn-primary bs-liquid-btn cursor-pointer min-h-[46px]"
+            className="btn-primary bs-liquid-btn cursor-pointer min-h-[46px] w-full sm:w-auto"
           >
             <span>{action.label}</span>
             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -241,14 +241,14 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
           const clickable = Boolean(signal.route) || isExamUnset;
           const body = (
             <>
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#566664] dark:text-slate-400">
+              <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-[#566664] dark:text-slate-400">
                 <Icon className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#6EE7B7] shrink-0" aria-hidden="true" />
                 {signal.label}
               </span>
-              <span className="block text-base sm:text-lg font-bold font-mono tabular-nums text-[#0E1F1E] dark:text-[#EEF3F1] mt-0.5">
+              <span className="block break-words text-base sm:text-lg font-bold font-mono tabular-nums text-[#0E1F1E] dark:text-[#EEF3F1] mt-0.5">
                 {signal.value}
               </span>
-              <span className="block text-[11px] leading-tight text-[#566664] dark:text-slate-400 mt-0.5">
+              <span className="block break-words text-[11px] leading-tight text-[#566664] dark:text-slate-400 mt-0.5">
                 {signal.detail}
                 {isExamUnset ? ' · tap to set' : ''}
               </span>
@@ -277,10 +277,10 @@ export const SmartNextActionCard: React.FC<SmartNextActionCardProps> = ({
       {!examActive && !tipDismissed && (
         <div
           data-testid="barnaby-adaptive-tip"
-          className="flex items-start gap-3 rounded-xl bg-[#F3EEFA] dark:bg-[#1D1830] border border-[#C9B8EC]/60 dark:border-[#7C5CBF]/40 px-3.5 py-3"
+          className="flex items-start gap-2.5 sm:gap-3 rounded-xl bg-[#F3EEFA] dark:bg-[#1D1830] border border-[#C9B8EC]/60 dark:border-[#7C5CBF]/40 px-3.5 py-3"
         >
-          <div className="shrink-0 w-14 h-14" aria-hidden="true">
-            <Suspense fallback={<SkeletonBlock className="w-14 h-14 rounded-full" />}>
+          <div className="shrink-0 w-11 h-11 sm:w-14 sm:h-14" aria-hidden="true">
+            <Suspense fallback={<SkeletonBlock className="w-11 h-11 sm:w-14 sm:h-14 rounded-full" />}>
               <BarnabyAvatar state={tip.avatarState} size="sm" framed="circle" />
             </Suspense>
           </div>

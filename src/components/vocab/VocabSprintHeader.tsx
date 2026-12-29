@@ -49,7 +49,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
   return (
     <div className="w-full space-y-4">
       {/* ================= HERO SPRINT BANNER ================= */}
-      <div className="w-full bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-3xl p-5 sm:p-7 shadow-md border border-indigo-800/60 relative overflow-hidden">
+      <div className="w-full bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-3xl p-4 sm:p-7 shadow-md border border-indigo-800/60 relative overflow-hidden">
         {/* Subtle decorative glow */}
         <div className="absolute -right-16 -top-16 w-56 h-56 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
 
@@ -76,15 +76,15 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
 
             {/* Weak Area Insight Pill */}
             {weakAreaNote && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 text-indigo-200 text-xs font-medium border border-white/10 mt-1">
-                <AlertCircle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span className="truncate">Focus: {weakAreaNote}</span>
+              <div className="flex w-full items-start gap-1.5 px-3 py-2 rounded-xl bg-white/10 text-indigo-200 text-xs font-medium border border-white/10 mt-1 sm:inline-flex sm:w-auto sm:items-center">
+                <AlertCircle className="mt-0.5 w-3.5 h-3.5 text-amber-300 shrink-0 sm:mt-0" />
+                <span className="min-w-0 break-words leading-snug">Focus: {weakAreaNote}</span>
               </div>
             )}
           </div>
 
           {/* Quick Action Box */}
-          <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0 min-w-[200px]">
+          <div className="flex w-full flex-col gap-2.5 sm:flex-row md:w-auto md:min-w-[220px] md:flex-col md:shrink-0 [&>*]:flex-1 md:[&>*]:flex-none">
             <button
               type="button"
               onClick={() => {
@@ -127,13 +127,14 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
         </div>
 
         {/* Today's Sprint Mini Telemetry Bar */}
-        <div className="mt-5 pt-4 border-t border-indigo-800/60 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center sm:text-left">
-          <div className="space-y-0.5">
-            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Today's vocabulary progress</div>
-            <div className="text-sm font-black text-white font-mono">
-              {todayCompleted} / {todayTarget} completed
+        <div className="mt-5 grid grid-cols-2 gap-2 border-t border-indigo-800/60 pt-4 text-left sm:grid-cols-4 sm:gap-3 [&>*]:min-w-0">
+          <div className="space-y-1 rounded-2xl bg-white/5 p-3 sm:bg-transparent sm:p-0">
+            <div className="text-[10px] font-bold uppercase leading-tight tracking-wide text-indigo-300">Today's vocabulary progress</div>
+            <div className="text-base font-black tabular-nums text-white">
+              {todayCompleted} / {todayTarget}
+              <span className="ml-1 text-[11px] font-semibold text-indigo-200">completed</span>
             </div>
-            <div className="w-full bg-indigo-950 rounded-full h-1.5 overflow-hidden mt-1 border border-indigo-800/40">
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full border border-indigo-800/40 bg-indigo-950">
               <div
                 className="bg-amber-400 h-1.5 rounded-full transition-all duration-500"
                 style={{ width: `${percentComplete}%` }}
@@ -141,32 +142,37 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
             </div>
           </div>
 
-          <div className="space-y-0.5">
-            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Total Mastered</div>
-            <div className="text-sm font-black text-emerald-400 font-mono">
-              {masteredCount} words ({Math.round((masteredCount / (totalCards || 1)) * 100)}%)
+          <div className="space-y-1 rounded-2xl bg-white/5 p-3 sm:bg-transparent sm:p-0">
+            <div className="text-[10px] font-bold uppercase leading-tight tracking-wide text-indigo-300">Total Mastered</div>
+            <div className="text-base font-black tabular-nums text-emerald-400">
+              {masteredCount.toLocaleString()} words
+            </div>
+            <div className="text-[11px] leading-snug text-indigo-200">
+              {Math.round((masteredCount / (totalCards || 1)) * 100)}% of {totalCards.toLocaleString()} cards
             </div>
           </div>
 
-          <div className="space-y-0.5">
-            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Not mastered yet</div>
-            <div className="text-sm font-black text-amber-300 font-mono">
-              {notMasteredCount.toLocaleString()} cards · no due dates, review any time
+          <div className="space-y-1 rounded-2xl bg-white/5 p-3 sm:bg-transparent sm:p-0">
+            <div className="text-[10px] font-bold uppercase leading-tight tracking-wide text-indigo-300">Not mastered yet</div>
+            <div className="text-base font-black tabular-nums text-amber-300">
+              {notMasteredCount.toLocaleString()} cards
             </div>
+            <div className="text-[11px] leading-snug text-indigo-200">no due dates, review any time</div>
           </div>
 
-          <div className="space-y-0.5">
-            <div className="text-[10px] uppercase font-mono text-indigo-300 font-bold">Vocabulary streak</div>
-            <div className="text-sm font-black text-white flex items-center justify-center sm:justify-start gap-1 font-mono">
-              <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span>{streakDays} {streakDays === 1 ? 'day' : 'days'} · vocabulary only, separate from your main study streak</span>
+          <div className="space-y-1 rounded-2xl bg-white/5 p-3 sm:bg-transparent sm:p-0">
+            <div className="text-[10px] font-bold uppercase leading-tight tracking-wide text-indigo-300">Vocabulary streak</div>
+            <div className="flex items-center gap-1 text-base font-black tabular-nums text-white">
+              <Flame className="w-4 h-4 shrink-0 fill-amber-400 text-amber-400" />
+              <span>{streakDays} {streakDays === 1 ? 'day' : 'days'}</span>
             </div>
+            <div className="text-[11px] leading-snug text-indigo-200">vocabulary only, separate from your main study streak</div>
           </div>
         </div>
       </div>
 
       {/* ================= PRIMARY NAVIGATION SEGMENT TABS ================= */}
-      <div className="w-full max-w-full bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200 flex items-center gap-1 overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200 bg-slate-100/90 p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
         {[
           { id: 'sprint' as const, label: "Today's Sprint", icon: Flame, badge: `${todayCompleted}/${todayTarget}` },
           { id: 'vocab' as const, label: 'Vocabulary', icon: BookOpen, badge: 'Words' },
@@ -186,7 +192,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
                 soundManager.playBeep(600, 0.04);
                 onSelectTab(tab.id);
               }}
-              className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 flex-1 justify-center ${
+              className={`min-h-[44px] shrink-0 snap-start px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 justify-center sm:flex-1 sm:shrink sm:px-4 ${
                 isActive
                   ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80 font-black'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
@@ -200,7 +206,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
               <span>{tab.label}</span>
               {tab.badge && (
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono shrink-0 ${
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono shrink-0 ${
                     isActive
                       ? 'bg-indigo-100 text-indigo-800 font-bold'
                       : tab.id === 'review' && reviewSessionCount > 0

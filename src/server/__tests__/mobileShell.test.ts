@@ -56,7 +56,7 @@ test('Barnaby blocks only his character, not the transparent footprint', () => {
   // Root footprint (76x124 incl. invisible utility strip) is click-through;
   // only the character (and its controls) receive pointer events.
   assert.match(barnaby, /fixed bg-transparent z-30 pointer-events-none/);
-  assert.match(barnaby, /pointer-events-auto relative ml-auto w-16 h-16 min-\[413px\]:w-\[76px\]/);
+  assert.match(barnaby, /pointer-events-auto relative ml-auto w-14 h-14 min-\[413px\]:w-16 min-\[413px\]:h-16 sm:w-\[76px\] sm:h-\[76px\] md:w-\[88px\]/);
   // Docked above the bottom nav (80px > ~61px nav), below header/nav z-40
   // and modals z-50; hidden entirely in CD exam / listening / modal open.
   assert.match(barnaby, /\[--barnaby-dock-bottom:80px\] md:\[--barnaby-dock-bottom:24px\]/);

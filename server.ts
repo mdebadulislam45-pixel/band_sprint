@@ -163,6 +163,39 @@ function resolveFfmpegBinary(): Promise<string> {
   }
   return ffmpegBinaryPromise;
 }
+// Natural-voice formant chain capability probe (formantVoice.ts):
+// the bundled ffmpeg-static build ships librubberband + libsoxr,
+// a system ffmpeg (FFMPEG_PATH / PATH) may not. Probed once; the
+// degraded fallback picks the hybrid rubberband chain only when
+// the binary actually supports it, never failing synthesis.
+let ffmpegCapsPromise: Promise<{ rubberband: boolean; soxr: boolean }> | null = null;
+function resolveFfmpegCaps(): Promise<{ rubberband: boolean; soxr: boolean }> {
+  if (!ffmpegCapsPromise) {
+    ffmpegCapsPromise = (async () => {
+      try {
+        const bin = await resolveFfmpegBinary();
+        const run = (args: string[]) =>
+          new Promise<string>((resolve) => {
+            execFile(bin, args, { timeout: 5000 }, (_err, stdout, stderr) =>
+              resolve(`${stdout || ''}\n${stderr || ''}`));
+          });
+        const filters = await run(['-hide_banner', '-filters']);
+        const rubberband = /\brubberband\b/.test(filters);
+        // soxr is a resampler, not a filter: prove it with a 10ms
+        // silent render instead of trusting the build banner.
+        const soxrProbe = await run([
+          '-hide_banner', '-loglevel', 'error',
+          '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', '0.01',
+          '-af', 'aresample=24000:resampler=soxr', '-f', 'null', '-',
+        ]);
+        return { rubberband, soxr: !/soxr|Error|Invalid/i.test(soxrProbe) };
+      } catch {
+        return { rubberband: false, soxr: false };
+      }
+    })();
+  }
+  return ffmpegCapsPromise;
+}
 import { buildProjectZipBuffer } from './src/services/sourceZipService.ts';
 import {
   questionFactory,
@@ -974,29 +1007,34 @@ export interface IELTSCharacterVoice {
  * Gemini is quota-exhausted, so Edge is the serving provider. Several
  * personas necessarily share a locale Edge base voice; identical
  * pitch+rate made them literally identical. Every persona therefore
- * gets a unique (pitchHz, rateOffset) pair — male personas spread
- * widest — applied to the primary AND any sibling fallback voice, so
- * no fallback path can collapse two personas into one sound.
+ * gets a unique (pitchHz, rateOffset) pair applied to the primary
+ * AND any sibling fallback voice, so no fallback path can collapse
+ * two personas into one sound. Natural-voice revision (2026-12-29
+ * "Audio is robotic" verdict): the first spread ran to -28Hz/-13%
+ * (elders stacked with defaultRateOffset to -21% rate), which Edge
+ * renders as slow, pitch-warped robot speech. Pitch is halved and
+ * rate compressed to 60% — every pair stays unique, but no persona
+ * leaves the natural band (pitch -13..+9Hz, rate -8..+5%).
  */
 export const EDGE_PERSONA_PROSODY: Record<string, { pitchHz: number; rateOffset: number }> = {
-  speaker_04: { pitchHz: -18, rateOffset: -6 }, speaker_01: { pitchHz: -6, rateOffset: 2 },
-  speaker_03: { pitchHz: -24, rateOffset: -10 }, speaker_06: { pitchHz: -10, rateOffset: 4 },
-  speaker_08: { pitchHz: 8, rateOffset: 6 }, speaker_09: { pitchHz: -12, rateOffset: -2 },
-  speaker_11: { pitchHz: -4, rateOffset: -4 }, speaker_13: { pitchHz: 4, rateOffset: 0 },
-  speaker_15: { pitchHz: -8, rateOffset: 8 }, speaker_barnaby: { pitchHz: 18, rateOffset: 5 },
-  speaker_uk_northern_m: { pitchHz: -20, rateOffset: 0 }, speaker_uk_scottish_m: { pitchHz: -16, rateOffset: -8 },
-  speaker_bn_m: { pitchHz: -14, rateOffset: -3 }, speaker_17: { pitchHz: 2, rateOffset: -5 },
-  speaker_19: { pitchHz: -22, rateOffset: -7 }, speaker_22: { pitchHz: 6, rateOffset: -1 },
-  speaker_23: { pitchHz: -28, rateOffset: -12 }, speaker_24: { pitchHz: -26, rateOffset: -11 },
-  speaker_25: { pitchHz: -25, rateOffset: -9 }, speaker_26: { pitchHz: -27, rateOffset: -13 },
-  speaker_05: { pitchHz: -8, rateOffset: -4 }, speaker_02: { pitchHz: 4, rateOffset: 2 },
-  speaker_07: { pitchHz: 8, rateOffset: 4 }, speaker_10: { pitchHz: 12, rateOffset: 6 },
-  speaker_12: { pitchHz: 0, rateOffset: -2 }, speaker_14: { pitchHz: 14, rateOffset: 3 },
-  speaker_16: { pitchHz: 6, rateOffset: -6 }, speaker_uk_northern_f: { pitchHz: -12, rateOffset: 0 },
-  speaker_uk_scottish_f: { pitchHz: -4, rateOffset: -8 }, speaker_bn_f: { pitchHz: 2, rateOffset: -3 },
-  speaker_18: { pitchHz: -14, rateOffset: -7 }, speaker_20: { pitchHz: 10, rateOffset: 0 },
-  speaker_21: { pitchHz: -2, rateOffset: -5 },
-  voice_v2_gb_m: { pitchHz: -16, rateOffset: -5 }, voice_v2_gb_f: { pitchHz: 10, rateOffset: -2 }, voice_v2_au_m: { pitchHz: -6, rateOffset: 5 }, voice_v2_au_f: { pitchHz: 14, rateOffset: 3 }, voice_v2_us_m: { pitchHz: -12, rateOffset: -4 }, voice_v2_us_f: { pitchHz: 8, rateOffset: 0 }, voice_v2_ca_m: { pitchHz: -4, rateOffset: -3 }, voice_v2_ca_f: { pitchHz: 6, rateOffset: -1 }, voice_v2_nz_m: { pitchHz: 2, rateOffset: 2 }, voice_v2_nz_f: { pitchHz: 16, rateOffset: 4 }, voice_v2_ie_m: { pitchHz: -10, rateOffset: 6 }, voice_v2_ie_f: { pitchHz: 12, rateOffset: -5 }
+  speaker_04: { pitchHz: -9, rateOffset: -4 }, speaker_01: { pitchHz: -3, rateOffset: 1 },
+  speaker_03: { pitchHz: -12, rateOffset: -6 }, speaker_06: { pitchHz: -5, rateOffset: 2 },
+  speaker_08: { pitchHz: 4, rateOffset: 4 }, speaker_09: { pitchHz: -6, rateOffset: -1 },
+  speaker_11: { pitchHz: -2, rateOffset: -2 }, speaker_13: { pitchHz: 2, rateOffset: 0 },
+  speaker_15: { pitchHz: -4, rateOffset: 5 }, speaker_barnaby: { pitchHz: 9, rateOffset: 3 },
+  speaker_uk_northern_m: { pitchHz: -10, rateOffset: 0 }, speaker_uk_scottish_m: { pitchHz: -8, rateOffset: -5 },
+  speaker_bn_m: { pitchHz: -7, rateOffset: -2 }, speaker_17: { pitchHz: 1, rateOffset: -3 },
+  speaker_19: { pitchHz: -11, rateOffset: -4 }, speaker_22: { pitchHz: 3, rateOffset: -1 },
+  speaker_23: { pitchHz: -12, rateOffset: -7 }, speaker_24: { pitchHz: -11, rateOffset: -7 },
+  speaker_25: { pitchHz: -12, rateOffset: -5 }, speaker_26: { pitchHz: -13, rateOffset: -8 },
+  speaker_05: { pitchHz: -4, rateOffset: -2 }, speaker_02: { pitchHz: 2, rateOffset: 1 },
+  speaker_07: { pitchHz: 4, rateOffset: 2 }, speaker_10: { pitchHz: 6, rateOffset: 4 },
+  speaker_12: { pitchHz: 0, rateOffset: -1 }, speaker_14: { pitchHz: 7, rateOffset: 2 },
+  speaker_16: { pitchHz: 3, rateOffset: -4 }, speaker_uk_northern_f: { pitchHz: -6, rateOffset: 0 },
+  speaker_uk_scottish_f: { pitchHz: -2, rateOffset: -5 }, speaker_bn_f: { pitchHz: 1, rateOffset: -2 },
+  speaker_18: { pitchHz: -7, rateOffset: -4 }, speaker_20: { pitchHz: 5, rateOffset: 0 },
+  speaker_21: { pitchHz: -1, rateOffset: -3 },
+  voice_v2_gb_m: { pitchHz: -8, rateOffset: -3 }, voice_v2_gb_f: { pitchHz: 5, rateOffset: -1 }, voice_v2_au_m: { pitchHz: -3, rateOffset: 3 }, voice_v2_au_f: { pitchHz: 7, rateOffset: 3 }, voice_v2_us_m: { pitchHz: -6, rateOffset: -2 }, voice_v2_us_f: { pitchHz: 4, rateOffset: 0 }, voice_v2_ca_m: { pitchHz: -2, rateOffset: -1 }, voice_v2_ca_f: { pitchHz: 3, rateOffset: 0 }, voice_v2_nz_m: { pitchHz: 1, rateOffset: 1 }, voice_v2_nz_f: { pitchHz: 8, rateOffset: 2 }, voice_v2_ie_m: { pitchHz: -5, rateOffset: 4 }, voice_v2_ie_f: { pitchHz: 6, rateOffset: -3 }
 };
 export function edgeProsodyForPersona(speakerId: string) {
   return EDGE_PERSONA_PROSODY[speakerId] || { pitchHz: 0, rateOffset: 0 };
@@ -2538,10 +2576,10 @@ async function fetchNativeUkNeuralMp3(
   return null;
 }
 
-// v25 (2026-12-28 same-voice ear verdict): bumped with the cache
-// namespaces so disk entries mastered/cached under the old identity
-// are purged instead of replayed as distinct studio personas.
-const STUDIO_MASTERING_VERSION = 'v27_formant_distinct';
+// v28 (2026-12-29 "Audio is robotic" verdict): bumped with the cache
+// namespaces so robotic clips mastered/cached under the old prosody
+// and formant chain are purged instead of replayed.
+const STUDIO_MASTERING_VERSION = 'v28_natural_voice';
 // Preview/partner/Barnaby clips as cached files (disk + memory) in
 // their own non-canonical namespace with truthful provider labels
 // (previewAudioCache.ts, audit 6.4). Only Gemini-primary audio
@@ -2551,9 +2589,9 @@ const previewClipCache = new PreviewClipCache(
   STUDIO_MASTERING_VERSION,
 );
 const STUDIO_VOICE_FILTER_CHAIN =
-  'highpass=f=70,equalizer=f=3000:t=q:w=1.4:g=1.4,loudnorm=I=-16:TP=-1.5:LRA=11:linear=false,afade=t=in:st=0:d=0.012,adelay=45|45,apad=pad_dur=0.11';
+  'highpass=f=65,equalizer=f=3000:t=q:w=1.4:g=0.7,loudnorm=I=-16:TP=-1.5:LRA=11:linear=false,afade=t=in:st=0:d=0.012,adelay=45|45,apad=pad_dur=0.11';
 const STUDIO_DEEP_ELDER_FILTER_CHAIN =
-  'highpass=f=60,equalizer=f=130:t=q:w=1.1:g=2.6,equalizer=f=2800:t=q:w=1.4:g=1.1,loudnorm=I=-16:TP=-1.5:LRA=11:linear=false,afade=t=in:st=0:d=0.014,adelay=45|45,apad=pad_dur=0.12';
+  'highpass=f=60,equalizer=f=130:t=q:w=1.1:g=1.6,equalizer=f=2800:t=q:w=1.4:g=0.6,loudnorm=I=-16:TP=-1.5:LRA=11:linear=false,afade=t=in:st=0:d=0.014,adelay=45|45,apad=pad_dur=0.12';
 
 /**
  * Studio-masters one or more neural MP3 chunks via ffmpeg:
@@ -2601,10 +2639,15 @@ async function stitchAndPreserveMp3Segments(
       validChunks.length === 1
         ? '[0:a]aresample=24000'
         : `${inputLabels}concat=n=${validChunks.length}:v=0:a=1,aresample=24000`;
+    const ffmpegCaps = formantProfile || needsPitchShift
+      ? await resolveFfmpegCaps()
+      : { rubberband: false, soxr: false };
     const pitchPart = formantProfile
-      ? `,${formantFilterFragment(formantProfile)}`
+      ? `,${formantFilterFragment(formantProfile, ffmpegCaps)}`
       : needsPitchShift
-        ? `,asetrate=${Math.round(24000 * pitchShiftRatio)},aresample=24000,atempo=${(1 / pitchShiftRatio).toFixed(4)}`
+        ? ffmpegCaps.rubberband
+          ? `,rubberband=pitch=${pitchShiftRatio.toFixed(5)}:tempo=1:formant=preserved:transients=mixed:detector=soft:smoothing=on:pitchq=quality`
+          : `,asetrate=${Math.round(24000 * pitchShiftRatio)},aresample=24000,atempo=${(1 / pitchShiftRatio).toFixed(4)}`
         : '';
     const speedPart = needsSpeedChange ? `,atempo=${clampedSpeed.toFixed(4)}` : '';
     const activeChain = isDeepElder ? STUDIO_DEEP_ELDER_FILTER_CHAIN : STUDIO_VOICE_FILTER_CHAIN;
@@ -3195,7 +3238,15 @@ async function synthesizeSingleEdgeStream(
       if (pitchStr && pitchStr !== '+0%' && pitchStr !== '+0Hz') {
         options.pitch = pitchStr;
       }
-      const { audioStream } = tts.toStream(chunkText, options);
+      // Plain text inside one prosody element — no SSML <break>
+      // tags (fixed-length breaks are a robotic tell; Edge's own
+      // punctuation pauses are natural). A segment with no terminal
+      // punctuation gets a full stop so the voice lands the sentence
+      // instead of trailing off flat at the chunk boundary.
+      const spokenText = /[.!?…]["'”’)]*$/.test(chunkText.trim())
+        ? chunkText
+        : `${chunkText.trim()}.`;
+      const { audioStream } = tts.toStream(spokenText, options);
       const chunks: Buffer[] = [];
       audioStream.on('data', (d) => chunks.push(Buffer.from(d)));
 
@@ -3350,16 +3401,20 @@ async function generateNativeNeuralEdgeMp3(
       : null;
 
   const edgeProsody = edgeProsodyForPersona(character.id);
-  const baseOffset = speakerRateOffset + edgeProsody.rateOffset;
-  const profileRateOffset = profile ? profile.rateOffsetPercent : 0;
-  const ratePercent = Math.round((speedClamped - 1.0) * 100) + baseOffset + profileRateOffset;
+  // Persona + character + delivery-profile offsets are identity, not
+  // user pace: clamp their stack to the natural band so elder
+  // personas cannot compound into slow robot speech. The learner's
+  // own speed choice still applies in full on top.
+  const baseOffset = Math.max(-8, Math.min(6,
+    speakerRateOffset + edgeProsody.rateOffset + (profile ? profile.rateOffsetPercent : 0)));
+  const ratePercent = Math.round((speedClamped - 1.0) * 100) + baseOffset;
   const rateStr = ratePercent >= 0 ? `+${ratePercent}%` : `${ratePercent}%`;
 
   const pitchNum = profile ? profile.pitchOffsetHz : 0;
   const basePitchVal = edgeProsody.pitchHz;
   const isDeepElder = ['speaker_23', 'speaker_24', 'speaker_25', 'speaker_26'].includes(character.id);
-  const maxPitch = 26;
-  const minPitch = -32;
+  const maxPitch = 10;
+  const minPitch = -14;
   const finalPitchHz = Math.max(minPitch, Math.min(maxPitch, basePitchVal + pitchNum));
   const pitchStr = finalPitchHz >= 0 ? `+${finalPitchHz}Hz` : `${finalPitchHz}Hz`;
 
@@ -4329,7 +4384,7 @@ export const listeningAudioLibrary = new ListeningAudioLibrary(
   async (text, speakerId, gender, deliveryProfile, opts) => {
     const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, {
       deliveryProfile,
-      contentVersion: 'listening-audio-v3-edge-distinct',
+      contentVersion: 'listening-audio-v4-natural-voice',
       forceProvider: opts?.forceProvider,
       synthesisPriority: opts?.priority || 'ondemand',
     });

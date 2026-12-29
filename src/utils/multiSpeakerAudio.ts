@@ -190,10 +190,12 @@ export function getSpeakerProfile(
     .slice(0, idx)
     .filter((name, position) => genderOf(name, position) === gender).length;
   return {
+    // Natural band (2026-12-29 robotic verdict): was female up to
+    // 1.16 / male down to 0.80, which pitch-warps the device voice.
     pitch:
       gender === 'female'
-        ? Math.min(1.16, 1.04 + voiceOffset * 0.04)
-        : Math.max(0.8, 0.92 - voiceOffset * 0.04),
+        ? Math.min(1.08, 1.02 + voiceOffset * 0.02)
+        : Math.max(0.89, 0.95 - voiceOffset * 0.02),
     rateDelta: gender === 'male' ? 0.01 : 0,
     voiceOffset,
     gender,

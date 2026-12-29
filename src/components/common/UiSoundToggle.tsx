@@ -10,7 +10,7 @@ export const UI_SOUND_CHANGED_EVENT = 'bandsprint_ui_sound_changed';
  * silences them during CD exams, on listening routes and over any
  * playing audio — the label says so plainly.
  */
-export const UiSoundToggle: React.FC<{ compact?: boolean; variant?: 'full' | 'header' }> = ({ compact = false, variant = 'full' }) => {
+export const UiSoundToggle: React.FC<{ compact?: boolean; variant?: 'full' | 'header'; className?: string }> = ({ compact = false, variant = 'full', className = '' }) => {
   const [enabled, setEnabled] = useState<boolean>(() => audioManager.isUiSoundEnabled());
 
   useEffect(() => {
@@ -54,10 +54,10 @@ export const UiSoundToggle: React.FC<{ compact?: boolean; variant?: 'full' | 'he
       aria-label={enabled ? 'UI sounds on. Turn off' : 'UI sounds off. Turn on'}
       data-testid="ui-sound-toggle"
       onClick={toggle}
-      className="inline-flex items-center gap-2 min-h-[44px] px-3 py-2 bs-rounded-control border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] hover:border-[#0F4C45]/50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A]"
+      className={`inline-flex items-center gap-2 min-h-[44px] px-3 py-2 bs-rounded-control ${className} border border-[#D3DDDA] dark:border-[#1F8A70]/40 bg-white dark:bg-[#0B1514] text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] hover:border-[#0F4C45]/50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A]`}
     >
       {enabled ? <Volume2 className="w-4 h-4 shrink-0" /> : <VolumeX className="w-4 h-4 shrink-0" />}
-      <span className="text-left leading-tight">
+      <span className="flex-1 text-left leading-tight">
         UI sounds {enabled ? 'on' : 'off'}
         {!compact && (
           <span className="block text-[10px] font-medium text-[#566664] dark:text-slate-400">

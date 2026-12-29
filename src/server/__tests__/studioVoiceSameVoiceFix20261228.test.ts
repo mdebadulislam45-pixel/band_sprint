@@ -102,9 +102,11 @@ describe('studio same-voice fix 2026-12-28', () => {
     const ratios = personas.map((p) => degradedTranslatePitchRatio(p.speakerId, p.gender));
     personas.forEach((p, i) => {
       assert.equal(ratios[i], degradedTranslatePitchRatio(p.speakerId, p.gender));
-      assert.ok(Math.abs(ratios[i] - 1) >= 0.04, `${p.speakerId} ratio ${ratios[i]} too flat`);
-      if (p.gender === 'male') assert.ok(ratios[i] < 0.9, `${p.speakerId} male ratio ${ratios[i]}`);
-      else assert.ok(ratios[i] >= 0.92 && ratios[i] <= 1.1, `${p.speakerId} female ratio ${ratios[i]}`);
+      // Natural band (2026-12-29 robotic verdict): distinct from
+      // the raw base, but no deep/shrill warp.
+      assert.ok(Math.abs(ratios[i] - 1) >= 0.015, `${p.speakerId} ratio ${ratios[i]} too flat`);
+      if (p.gender === 'male') assert.ok(ratios[i] >= 0.78 && ratios[i] <= 0.86, `${p.speakerId} male ratio ${ratios[i]}`);
+      else assert.ok(ratios[i] >= 0.96 && ratios[i] <= 1.05, `${p.speakerId} female ratio ${ratios[i]}`);
     });
     // Not one flat ratio for everyone: the same-voice failure shape.
     assert.ok(new Set(ratios).size >= 8, `distinct degraded ratios ${new Set(ratios).size}`);
@@ -116,7 +118,7 @@ describe('studio same-voice fix 2026-12-28', () => {
     const keys = personas.map((p) =>
       buildStudioTtsCacheKey({
         isBarnaby: false,
-        masteringVersion: 'v27_formant_distinct',
+        masteringVersion: 'v28_natural_voice',
         providerTag: 'gemini-studio-unique-v3',
         deliveryProfile: 'natural_conversation',
         contentVersion: 'v24',
@@ -135,7 +137,7 @@ describe('studio same-voice fix 2026-12-28', () => {
 
     const base = {
       isBarnaby: false,
-      masteringVersion: 'v27_formant_distinct',
+      masteringVersion: 'v28_natural_voice',
       providerTag: 'gemini-studio-unique-v3',
       deliveryProfile: 'natural_conversation',
       contentVersion: 'v24',
@@ -176,12 +178,12 @@ describe('studio same-voice fix 2026-12-28', () => {
   });
 
   it('cache namespaces bumped so stale same-voice audio is purged', () => {
-    assert.equal(STUDIO_CACHE_NAMESPACE, 'v33_formant_distinct');
-    assert.equal(BARNABY_CACHE_NAMESPACE, 'v11_barnaby_edge_distinct');
-    assert.equal(TTS_CACHE_VERSION, 'tts-cache-v12-formant-distinct');
-    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v7');
+    assert.equal(STUDIO_CACHE_NAMESPACE, 'v34_natural_voice');
+    assert.equal(BARNABY_CACHE_NAMESPACE, 'v12_barnaby_natural_voice');
+    assert.equal(TTS_CACHE_VERSION, 'tts-cache-v13-natural-voice');
+    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v8');
     assert.ok(LEGACY_OFFLINE_AUDIO_CACHE_NAMES.includes('bandsprint-audio-pack-v5' as never));
-    assert.match(server, /STUDIO_MASTERING_VERSION = 'v27_formant_distinct'/);
+    assert.match(server, /STUDIO_MASTERING_VERSION = 'v28_natural_voice'/);
     assert.match(server, /buildStudioTtsCacheKey\(/);
   });
 

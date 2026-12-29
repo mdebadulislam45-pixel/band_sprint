@@ -78,7 +78,7 @@ describe('VOICE WAVE2 — provider order', () => {
     assert.ok(!server.includes('gemini-3.8-flash'), 'invented Gemini model must never return');
     // Cache namespace changed so Edge-era audio is not served as Gemini-primary.
     assert.match(server, /STUDIO_CACHE_NAMESPACE/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v33_formant_distinct/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v34_natural_voice/);
   });
 
   it('style prompt is preserved on retry or labelled dropped, never silent', () => {
@@ -126,7 +126,7 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
     const rd = getStudioVoiceDisclosure(reginald);
     assert.equal(reginald.edgeVoice, 'en-GB-OliverNeural');
     assert.equal(rd.sharedEdgeVoiceWith.length, 0);
-    assert.match(rd.pitchShiftDisclosure || '', /-28Hz/);
+    assert.match(rd.pitchShiftDisclosure || '', /-12Hz/);
   });
 
   it('Gemini voices are distinct per studio persona', () => {

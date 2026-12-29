@@ -38,8 +38,8 @@ const claraConfig = EXAMINER_VOICE_REGISTRY.clara;
 assert.ok(claraConfig, 'Clara examiner configuration must exist');
 assert.equal(
   claraConfig.pitchPreference,
-  1.12,
-  `Clara device pitchPreference must be 1.12 (got ${claraConfig.pitchPreference})`
+  1.04,
+  `Clara device pitchPreference must be 1.04 natural band (got ${claraConfig.pitchPreference})`
 );
 assert.equal(
   claraConfig.pitch,
@@ -49,7 +49,7 @@ assert.equal(
 
 const arthurConfig = EXAMINER_VOICE_REGISTRY.arthur;
 assert.ok(arthurConfig, 'Arthur examiner configuration must exist');
-assert.equal(arthurConfig.pitchPreference, 0.82, 'Arthur device pitchPreference must be 0.82');
+assert.equal(arthurConfig.pitchPreference, 0.92, 'Arthur device pitchPreference must be 0.92 natural band');
 assert.equal(arthurConfig.pitch, 1.0, 'Arthur pitch must be 1.0');
 
 // 3. Regional Examiners Pitch Verification

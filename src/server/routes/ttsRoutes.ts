@@ -508,7 +508,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       const compositeHash = crypto
         .createHash('sha256')
         .update(
-          `${studioMasteringVersion}_${STUDIO_CACHE_NAMESPACE}_${BARNABY_CACHE_NAMESPACE}_dialogue_gender_distinct_v4_${contentVersion}_${examId || testId}_${gender || 'auto'}_` +
+          `${studioMasteringVersion}_${STUDIO_CACHE_NAMESPACE}_${BARNABY_CACHE_NAMESPACE}_dialogue_gender_distinct_v5_${contentVersion}_${examId || testId}_${gender || 'auto'}_` +
             JSON.stringify(dialogue)
         )
         .digest('hex');

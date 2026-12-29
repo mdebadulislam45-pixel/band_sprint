@@ -198,7 +198,7 @@ describe('live WS client and server guards', () => {
 
 describe('offline honesty and official audio', () => {
   it('one shared cache name across pack writer and playback reader', () => {
-    assert.equal(tts.OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v7');
+    assert.equal(tts.OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v8');
     assert.match(read('src/services/offlinePackService.ts'), /OFFLINE_AUDIO_CACHE_NAME/);
     assert.doesNotMatch(read('src/services/offlinePackService.ts'),
       /const AUDIO_CACHE_NAME = 'bandsprint-offline-study/);

@@ -89,7 +89,7 @@ describe('premium effects wiring', () => {
     assert.doesNotMatch(home, /AuroraBackdrop|ParallaxLayer|SparkleBurst/);
     const smart = read('src/components/home/SmartNextActionCard.tsx');
     assert.match(smart, /GlowSpotlight/);
-    assert.match(smart, /<Magnetic>/);
+    assert.match(smart, /<Magnetic( className=\"[^\"]*\")?>/);
   });
 
   it('reveal de-blurs and stagger honours reduced motion', () => {

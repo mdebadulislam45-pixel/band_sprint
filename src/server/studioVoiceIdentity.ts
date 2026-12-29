@@ -24,12 +24,13 @@ export {
 } from '../config/voiceTruth.ts';
 
 /**
- * Cache namespaces. Bumped 2026-12-28 (v28 -> v29, Barnaby v9 -> v10)
- * so any same-voice fallback audio cached under the old namespace can
- * never be replayed as a distinct studio persona.
+ * Cache namespaces. Bumped 2026-12-29 (v33 -> v34, Barnaby
+ * v11 -> v12) for the robotic-audio verdict: clips synthesized
+ * under the old extreme prosody / asetrate formant chain can never
+ * be replayed under the natural-voice identity.
  */
-export const STUDIO_CACHE_NAMESPACE = 'v33_formant_distinct';
-export const BARNABY_CACHE_NAMESPACE = 'v11_barnaby_edge_distinct';
+export const STUDIO_CACHE_NAMESPACE = 'v34_natural_voice';
+export const BARNABY_CACHE_NAMESPACE = 'v12_barnaby_natural_voice';
 
 export interface StudioCacheKeyInput {
   isBarnaby: boolean;

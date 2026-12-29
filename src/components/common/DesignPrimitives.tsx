@@ -12,9 +12,12 @@ export const SectionCard: React.FC<{
   className?: string;
   testId?: string;
   labelledBy?: string;
-}> = ({ children, className = '', testId, labelledBy }) => (
+  /** Floating Barnaby's guard treats this card as a no-park zone. */
+  barnabyAvoid?: boolean;
+}> = ({ children, className = '', testId, labelledBy, barnabyAvoid }) => (
   <section
     data-testid={testId}
+    data-barnaby-avoid={barnabyAvoid ? 'true' : undefined}
     aria-labelledby={labelledBy}
     className={`bs-card ${className}`}
   >
@@ -29,8 +32,12 @@ export const CardHeader: React.FC<{
   subtitle?: string;
   action?: React.ReactNode;
 }> = ({ eyebrow, title, titleId, subtitle, action }) => (
-  <div className="flex items-start justify-between gap-3 min-w-0">
-    <div className="min-w-0 space-y-1">
+  // Stack on mobile: a shrink-0 action (UI-sounds toggle ~170px) beside
+  // the title squeezed heading/subtitle into a narrow left column at
+  // 360-412px. Text gets full width; action drops below it. sm+ keeps
+  // the side-by-side desktop row.
+  <div className="flex flex-col gap-3 min-w-0 sm:flex-row sm:items-start sm:justify-between">
+    <div className="min-w-0 w-full space-y-1">
       {eyebrow && <p className="bs-eyebrow">{eyebrow}</p>}
       <h2 id={titleId} className="font-display text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1] leading-snug">
         {title}
@@ -41,7 +48,7 @@ export const CardHeader: React.FC<{
         </p>
       )}
     </div>
-    {action && <div className="shrink-0">{action}</div>}
+    {action && <div className="w-full shrink-0 sm:w-auto">{action}</div>}
   </div>
 );
 

@@ -70,10 +70,14 @@ describe('gender/accent distinct provider voices', () => {
   });
 
   it('device fallback pitch-splits male vs female (single-voice phones)', () => {
-    assert.ok(EXAMINER_VOICE_REGISTRY.arthur.pitchPreference <= 0.85);
-    assert.ok(EXAMINER_VOICE_REGISTRY.clara.pitchPreference >= 1.1);
+    // Natural band (robotic verdict): gender split without the old
+    // 0.82/1.12 pitch warp.
+    assert.ok(EXAMINER_VOICE_REGISTRY.arthur.pitchPreference >= 0.88);
+    assert.ok(EXAMINER_VOICE_REGISTRY.arthur.pitchPreference <= 0.94);
+    assert.ok(EXAMINER_VOICE_REGISTRY.clara.pitchPreference >= 1.02);
+    assert.ok(EXAMINER_VOICE_REGISTRY.clara.pitchPreference <= 1.08);
     assert.ok(
-      EXAMINER_VOICE_REGISTRY.clara.pitchPreference - EXAMINER_VOICE_REGISTRY.arthur.pitchPreference >= 0.25
+      EXAMINER_VOICE_REGISTRY.clara.pitchPreference - EXAMINER_VOICE_REGISTRY.arthur.pitchPreference >= 0.08
     );
   });
 
@@ -84,11 +88,11 @@ describe('gender/accent distinct provider voices', () => {
   });
 
   it('old same-audio caches busted by namespace bumps', () => {
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v33_formant_distinct/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v11_barnaby_edge_distinct/);
-    assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v4_/);
-    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v12-formant-distinct/);
-    assert.match(read('src/services/ttsClient.ts'), /OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v7'/);
-    assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v4/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v34_natural_voice/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v12_barnaby_natural_voice/);
+    assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v5_/);
+    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v13-natural-voice/);
+    assert.match(read('src/services/ttsClient.ts'), /OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v8'/);
+    assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v5/);
   });
 });

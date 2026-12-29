@@ -355,7 +355,7 @@ async function speakWithBrowserBangla(
         if (bnVoice) utter.voice = bnVoice;
         utter.lang = bnVoice?.lang || 'bn-BD';
         utter.rate = options?.speed ?? 0.94;
-        utter.pitch = preferredGender === 'male' ? (isExplicitMaleMatch ? 0.94 : 0.78) : 1.03;
+        utter.pitch = preferredGender === 'male' ? (isExplicitMaleMatch ? 0.94 : 0.86) : 1.03;
         utter.onend = () => speakChunkAt(index + 1);
         utter.onerror = () => {
           releaseSpeechLease(lease);
