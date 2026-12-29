@@ -96,10 +96,10 @@ describe('8-reel effects wiring', () => {
 
   it('wired into real surfaces', () => {
     assert.match(read('src/components/HomeDashboard.tsx'), /SegmentedProgress/);
-    assert.match(read('src/components/HomeDashboard.tsx'), /SparkleBurst/);
+    assert.doesNotMatch(read('src/components/HomeDashboard.tsx'), /SparkleBurst/);
     const landing = read('src/components/landing/PreLoginLanding.tsx');
     for (const name of ['NumberedStepCards', 'FlowDiagram', 'ComparisonPanels', 'FloatingGlassCard', 'KineticCaption', 'EasingGraph', 'FlipCard3D', 'ProgressRing']) {
-      assert.match(landing, new RegExp(name), name);
+      assert.doesNotMatch(landing, new RegExp(name), name);
     }
     assert.match(read('src/components/landing/LandingInteractiveSandbox.tsx'), /SlidingTabs/);
     assert.match(read('src/components/pages/SupportPage.tsx'), /SubmitMorphButton/);
@@ -114,6 +114,6 @@ describe('8-reel effects wiring', () => {
     assert.match(css, /prefers-reduced-motion: reduce[\s\S]*\.bs-glass-card--floating/);
     assert.match(css, /bandsprint-reduce-motion \.bs-sliding-tab-indicator/);
     assert.match(css, /\.bs-flip3d-scene \{ perspective:1100px/);
-    assert.match(css, /backdrop-filter:blur\(14px\)/);
+    assert.doesNotMatch(css, /backdrop-filter:blur\(14px\)/);
   });
 });

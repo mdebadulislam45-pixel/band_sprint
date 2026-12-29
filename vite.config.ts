@@ -6,6 +6,8 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { DEFAULT_SITE_URL, resolveSiteUrl } from './src/config/siteUrl';
+// @ts-ignore - plain .mjs build helper, no types needed here
+import { generateIcons } from './scripts/generateIcons.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -62,6 +64,15 @@ export default defineConfig({
   },
   plugins: [
     siteUrlPlugin,
+    {
+      // App icons are rasterised from the logo geometry at build time
+      // (scripts/generateIcons.mjs), so the PNGs in dist always match
+      // public/favicon.svg and no binary icons need to live in git.
+      name: 'bandsprint-icons',
+      writeBundle(options: { dir?: string }) {
+        if (options.dir) generateIcons(options.dir);
+      }
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -105,6 +116,12 @@ export default defineConfig({
         background_color: '#F7F9F8',
         theme_color: '#0F4C45',
         icons: [
+          {
+            src: '/favicon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+            purpose: 'any'
+          },
           {
             src: '/pwa-192x192.png',
             sizes: '192x192',

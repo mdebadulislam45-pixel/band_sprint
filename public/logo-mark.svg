@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>BandSprint mark</title>
+  <!-- B whose two bowls are forward arrows: Band = score, arrows = sprint.
+       Split stem, 8-unit gap, counters sized to survive 16px. Flat colour only. -->
+  <path d="M48 44h40v80H48Z" fill="#0F4C45"/>
+  <path fill-rule="evenodd" d="M88 44h62l48 40-48 40H88Z M106 72h32l22 12-22 12h-32Z" fill="#0F4C45"/>
+  <path d="M48 132h40v80H48Z" fill="#F4A62A"/>
+  <path fill-rule="evenodd" d="M88 132h70l50 40-50 40H88Z M106 160h40l24 12-24 12h-40Z" fill="#F4A62A"/>
+</svg>

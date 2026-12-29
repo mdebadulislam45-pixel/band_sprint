@@ -16,8 +16,7 @@ import { useExamDate } from '../services/examDateStore';
 import { loadOnboardingSurvey } from '../services/onboardingSurveyStore';
 import { HomeExtendedBlocks } from './home/HomeExtendedBlocks';
 import { AnimatedNumber, FadeInSection, StaggerGroup, StaggerItem } from './common/MotionPrimitives';
-import { AuroraBackdrop, Magnetic, ParallaxLayer } from './common/PremiumEffects';
-import { SegmentedProgress, SparkleBurst } from './common/ReelEffects2';
+import { SegmentedProgress } from './common/ReelEffects2';
 import { VaultFlashQuizModal } from './daily/VaultFlashQuizModal';
 import { aggregateExamHistory, validateOptionalHalfBand } from '../utils/historyAggregation';
 import { normalizeCompletedDiagnosticScores } from '../utils/scorePredictor';
@@ -299,25 +298,26 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   return (
     <div className="w-full min-w-0 space-y-6 pb-24 md:pb-16 animate-fade-in">
       {/* =====================================================================
-          1. FOCUSED COMMAND HEADER (Single Dominant Focal Anchor)
+          1. EDITORIAL HEADER — flat solid block, hairline rules,
+             left-aligned type, tabular figures. No gradient, glow,
+             glass, parallax or sparkle decoration.
       ===================================================================== */}
       <section
         data-testid="daily-command-center-hero"
         data-barnaby-avoid="true"
-        className="relative overflow-hidden rounded-[1.6rem] bg-[linear-gradient(125deg,var(--color-midnight)_0%,#0F4C45_100%)] text-ivory border border-[#1F8A70]/40 p-5 sm:p-8 shadow-[0_24px_65px_-38px_rgba(11,56,51,0.65)]"
+        className="rounded-lg bg-[#0F4C45] text-ivory border border-[#0B3A35] p-5 sm:p-8 text-left"
       >
-        {/* Premium layer: aurora gradient glow drifting on a subtle
-            parallax; decorative only, stilled by reduced motion and
-            never mounted in exam rooms. */}
-        <ParallaxLayer depth={10} className="absolute inset-0 pointer-events-none" >
-          <AuroraBackdrop />
-        </ParallaxLayer>
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
           {/* Left: Greeting + Next Best Action */}
           <div className="space-y-3 max-w-2xl min-w-0">
-            <p className="text-xs font-medium text-[#EEF3F1]/80">
-              {`${intendedFormat} Track · Today’s plan`}
-            </p>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-white/15 pb-3">
+              <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#EEF3F1]/80">
+                {`${intendedFormat} Track · Today’s plan`}
+              </p>
+              <p className="text-[11px] font-medium text-[#EEF3F1]/80 tabular-nums">
+                {`${smartBrief.todayReadinessPct}% of today done`}
+              </p>
+            </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white break-words">
               {`Welcome back, ${sanitizedFirstName}`}
             </h1>
@@ -326,7 +326,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
             </p>
 
             <div className="pt-1 flex flex-wrap items-center gap-3">
-              <Magnetic>
               <button
                 type="button"
                 onClick={() => {
@@ -337,7 +336,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('check');
                   onNavigate(primaryHeroAction.path);
                 }}
-                className="min-h-[46px] max-w-full px-5 py-2.5 rounded-xl bg-[#F4A62A] hover:bg-[#d98f1d] active:scale-[0.99] text-[#0E1F1E] font-bold text-sm text-left transition flex items-center gap-2 cursor-pointer"
+                className="min-h-[46px] max-w-full px-5 py-2.5 rounded-md bg-[#F4A62A] hover:bg-[#d98f1d] active:bg-[#c47f16] text-[#0E1F1E] font-bold text-sm text-left transition-colors flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 {primaryHeroAction.isResume ? (
                   <RotateCcw className="w-4 h-4 shrink-0" />
@@ -346,10 +345,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 )}
                 <span className="min-w-0 break-words">{primaryHeroAction.label}</span>
               </button>
-              </Magnetic>
-              <SparkleBurst active={smartBrief.todayReadinessPct >= 100} seed={7} />
             </div>
-            {/* 8-reel segmented progress: today's plan in story segments. */}
+            {/* Segmented progress: today's plan, flat segments. */}
             <SegmentedProgress
               value={smartBrief.todayReadinessPct}
               max={100}
@@ -368,14 +365,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onNavigate(diagnostic ? '/progress' : '/learn/diagnostic');
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-2xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="View Band Progress"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
                   <Award className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
                   <span className="min-w-0 break-words">Current Est.</span>
                 </div>
-                <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
+                <div className="bs-numeric text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                   {currentBandEstimate ? <AnimatedNumber value={currentBandEstimate.value} decimals={1} /> : '—'}
                 </div>
                 <div className="text-[10px] leading-tight text-[#EEF3F1]/85 break-words">
@@ -391,14 +388,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onOpenBandModal();
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-2xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Target Band"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
                   <Target className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
                   <span className="min-w-0 break-words">Target Band</span>
                 </div>
-                <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
+                <div className="bs-numeric text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                   <AnimatedNumber value={targetBand} decimals={1} />
                 </div>
                 <div className="text-[10px] leading-tight text-[#EEF3F1]/85 break-words">{targetSourceLabel} · tap to set</div>
@@ -412,7 +409,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onNavigate('/profile/details');
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-2xl bg-[#0B3833] hover:bg-[#082B27] border border-white/10 hover:border-[#F4A62A]/45 hover:shadow-md hover:shadow-black/20 text-left transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.015] motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2.5 sm:px-3.5 py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Exam Date"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
@@ -421,7 +418,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 </div>
                 {examDateSnapshot.examDate && examDateSnapshot.daysRemaining !== null ? (
                   <>
-                    <div className="text-lg font-bold text-[#F4A62A] font-mono tabular-nums mt-0.5">
+                    <div className="bs-numeric text-lg font-bold text-[#F4A62A] font-mono tabular-nums mt-0.5">
                       <AnimatedNumber value={examDateSnapshot.daysRemaining} decimals={0} suffix="d" />
                     </div>
                     <div className="text-[10px] leading-tight text-[#EEF3F1]/85 break-words">
@@ -496,7 +493,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   type="button"
                   data-testid="dashboard-resume-card"
                   onClick={() => resumeSavedSession(session)}
-                  className="p-4 text-left flex items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#11201E] border border-[#A9C2BB] dark:border-[#1F8A70]/60 shadow-sm hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 transition cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
+                  className="p-4 text-left flex items-center justify-between gap-3 rounded-lg bg-white dark:bg-[#11201E] border border-[#A9C2BB] dark:border-[#1F8A70]/60 hover:border-[#0F4C45] dark:hover:border-[#F4A62A]/75 transition-colors cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45]"
                 >
                   <span className="min-w-0 space-y-1">
                     <span className="block text-[11px] font-mono text-[#0F4C45] dark:text-[#F4A62A] font-semibold tabular-nums">
@@ -531,7 +528,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
         <FadeInSection immediate delay={0.08} y={10} className="lg:col-span-8 space-y-6">
           <section
             data-testid="home-daily-sprint-launcher"
-            className="rounded-[1.35rem] bg-white dark:bg-[#11201E] border border-[#A9C2BB] dark:border-[#1F8A70]/60 shadow-[0_12px_32px_-26px_rgba(15,76,69,0.45)] p-4 sm:p-5 flex flex-col gap-4"
+            className="rounded-lg bg-white dark:bg-[#11201E] border border-[#A9C2BB] dark:border-[#1F8A70]/60 p-4 sm:p-5 flex flex-col gap-4"
           >
             <div className="flex items-start gap-4 min-w-0 w-full">
               {/* Homescreen App Icon Shortcut for Daily Sprint */}
@@ -542,11 +539,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('check');
                   onNavigate('/learn/daily-sprint');
                 }}
-                className="group flex flex-col items-center gap-1 shrink-0 cursor-pointer rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] focus-visible:ring-offset-2"
+                className="group flex flex-col items-center gap-1 shrink-0 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] dark:focus-visible:ring-[#F4A62A] focus-visible:ring-offset-2"
                 title="Tap to practise Daily IELTS Sprint"
                 aria-label="Daily Sprint shortcut"
               >
-                <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-[#1F8A70]/40 bg-[#0F4C45] shadow-xs group-hover:-translate-y-0.5 group-hover:scale-[1.03] group-hover:shadow-md transition-all duration-200 motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100">
+                <div className="relative w-14 h-14 rounded-lg overflow-hidden border border-[#1F8A70]/40 bg-[#0F4C45]">
                   <img
                     src="/daily-sprint-icon.svg"
                     alt="Daily IELTS Sprint"
@@ -596,7 +593,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   setIsVaultQuizOpen(true);
                 }}
-                className="flex-1 sm:flex-none justify-center min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] text-[#0F4C45] dark:text-[#6EE7B7] font-bold text-xs sm:text-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+                className="flex-1 sm:flex-none justify-center min-h-[44px] px-3.5 py-2.5 rounded-md bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] dark:hover:bg-[#17302C] text-[#0F4C45] dark:text-[#6EE7B7] font-bold text-xs sm:text-sm transition inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Zap className="w-4 h-4 text-[#F4A62A]" />
                 <span>Mistake Flash Quiz</span>
@@ -609,7 +606,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('check');
                   onNavigate('/learn/daily-sprint');
                 }}
-                className="flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs sm:text-sm transition inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-md bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs sm:text-sm transition inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>Open Daily Sprint</span>
                 <ArrowRight className="w-4 h-4 text-[#F4A62A]" />

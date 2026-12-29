@@ -86,9 +86,7 @@ describe('premium effects wiring', () => {
 
   it('dashboard hero and smart-next card use the premium layer', () => {
     const home = read('src/components/HomeDashboard.tsx');
-    assert.match(home, /AuroraBackdrop/);
-    assert.match(home, /ParallaxLayer depth=\{10\}/);
-    assert.match(home, /<Magnetic>/);
+    assert.doesNotMatch(home, /AuroraBackdrop|ParallaxLayer|SparkleBurst/);
     const smart = read('src/components/home/SmartNextActionCard.tsx');
     assert.match(smart, /GlowSpotlight/);
     assert.match(smart, /<Magnetic>/);

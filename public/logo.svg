@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>BandSprint logo</title>
+  <!-- B whose two bowls are forward arrows: Band = score, arrows = sprint.
+       Split stem, 8-unit gap, counters sized to survive 16px. Flat colour only. -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#0F4C45"/>
+  <path d="M48 44h40v80H48Z" fill="#F7F9F8"/>
+  <path fill-rule="evenodd" d="M88 44h62l48 40-48 40H88Z M106 72h32l22 12-22 12h-32Z" fill="#F7F9F8"/>
+  <path d="M48 132h40v80H48Z" fill="#F4A62A"/>
+  <path fill-rule="evenodd" d="M88 132h70l50 40-50 40H88Z M106 160h40l24 12-24 12h-40Z" fill="#F4A62A"/>
+</svg>

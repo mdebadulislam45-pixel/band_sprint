@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "BandSprint \u2014 IELTS Preparation",
+  "name": "BandSprint — IELTS Preparation",
   "short_name": "BandSprint",
   "description": "IELTS practice with Daily Sprint, Bangla explanations and AI Speaking & Writing feedback. Pages and audio you have already opened can work offline; AI feedback and new audio need a connection and sign-in.",
   "start_url": "/",
@@ -10,6 +10,12 @@
   "theme_color": "#0F4C45",
   "orientation": "any",
   "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "/pwa-192x192.png",
       "sizes": "192x192",

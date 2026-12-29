@@ -158,8 +158,8 @@ export function evaluateWritingParagraphLive(text: string) {
 export const COACHING_COMPARISON_ROWS = [
   {
     factor: 'Course Fee & Risk',
-    coaching: 'A large fee can be due upfront for a fixed batch schedule.',
-    bandsprint: 'Everything is free right now (৳0): all features unlocked, full mocks and AI feedback included, no card needed.'
+    coaching: 'A course fee is usually paid in advance for a fixed batch schedule, before you know whether the class level suits you.',
+    bandsprint: 'Everything is free right now (৳0): full mocks and AI feedback included for every account, no bKash payment and no card needed.'
   },
   {
     factor: 'Writing Essay Checking',
@@ -169,17 +169,17 @@ export const COACHING_COMPARISON_ROWS = [
   {
     factor: 'Speaking Practice',
     coaching: 'Short speaking turns in front of a whole class, which can cause hesitation.',
-    bandsprint: 'Private in-app speaking practice (Parts 1–3) with a grammar HUD and pronunciation shadowing drills.'
+    bandsprint: 'Speaking practice on your own phone (Parts 1–3), at home, without an audience — useful if speaking English in front of a class is the hard part.'
   },
   {
     factor: 'Study Plan & Focus',
-    coaching: 'One-size-fits-all syllabus — lower- and higher-band students sit through the same slides.',
-    bandsprint: 'Adaptive roadmap built around your Aim Band, exam countdown, and #1 weakest module.'
+    coaching: 'One syllabus for the whole batch — a Band 5.5 student and a Band 7.5 student sit through the same lessons.',
+    bandsprint: 'Daily minutes divided by your target band, test date, and weakest skill from the diagnostic.'
   },
   {
     factor: 'Bilingual Trap Clarity',
     coaching: 'Fast English-only answer keys without explaining why distractors trick candidates.',
-    bandsprint: `Built-in English + বাংলা distractor explanations for Reading, Listening, and ${VOCAB_CEFR_RANGE_LABEL} vocabulary.`
+    bandsprint: `English + বাংলা explanations of why each wrong option is wrong, plus the article and preposition errors Bangla speakers make because Bangla has no a/the. Covers Reading, Listening, and ${VOCAB_CEFR_RANGE_LABEL} vocabulary.`
   }
 ];
 
@@ -187,7 +187,7 @@ export const FAQ_ITEMS = [
   {
     question: 'Is BandSprint really free?',
     answer:
-      'Yes — everything is free right now. Every account gets all features unlocked at ৳0 with no card: the ~10-minute (estimated) 4-skill diagnostic, a personalised daily study plan, full original mock tests, the full Learn library (Vocabulary with বাংলা meanings, Grammar, Idioms & Phrases, Collocations, Spelling, Bangla IELTS Guide, Beginner 101), and AI Speaking and Writing evaluations. Paid plans may come later; if they do, pricing will be announced in the app before anything is charged.'
+      'Yes — everything is free right now. Every account gets the same features at ৳0, with no bKash payment and no card: the ~10-minute (estimated) 4-skill diagnostic, a daily study plan based on your diagnostic, full original mock tests, the full Learn library (Vocabulary with বাংলা meanings, Grammar, Idioms & Phrases, Collocations, Spelling, Bangla IELTS Guide, Beginner 101), and AI Speaking and Writing evaluations. Paid plans may come later; if they do, pricing will be announced in the app before anything is charged.'
   },
   {
     question: 'Does BandSprint support both Academic and General Training formats?',
@@ -202,7 +202,17 @@ export const FAQ_ITEMS = [
   {
     question: 'How do the bilingual English and বাংলা explanations work?',
     answer:
-      `Reading and Listening practice sets include distractor analysis in both English and বাংলা so candidates in Bangladesh can quickly identify why a trap answer (such as a time reversal, negation shift, or qualifier mismatch) is wrong, alongside ${VOCAB_CEFR_RANGE_LABEL} vocabulary meanings.`
+      `Reading and Listening practice sets explain, in English and বাংলা, why a trap answer (a reversed time, a negation, a qualifier such as 'some' instead of 'all') is wrong. Grammar notes do the same for errors that come from Bangla itself: missing a/the, because Bangla has no articles, and prepositions translated word for word, such as 'discuss about'. Vocabulary meanings (${VOCAB_CEFR_RANGE_LABEL}) are given in বাংলা as well.`
+  },
+  {
+    question: 'I finished HSC recently. Is this the right level to start?',
+    answer:
+      'Yes. HSC English often rewards memorised paragraphs; IELTS rewards timed answers marked on four criteria, which is a different skill. The diagnostic shows where you stand now, and Beginner 101 explains the test format and band descriptors in plain language before you sit a full mock.'
+  },
+  {
+    question: 'Where do I sit the real test?',
+    answer:
+      'Not here. BandSprint is practice only: you book the official test yourself through the British Council or IDP, at a centre in Dhaka, Chattogram, or another city. Practise in the computer-delivered format here so the screen, timer and question types are familiar on the day.'
   },
   {
     question: 'Is BandSprint affiliated with Cambridge, the British Council, or IDP?',

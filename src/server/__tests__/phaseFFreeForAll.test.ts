@@ -101,7 +101,7 @@ describe('Phase F — free-for-now copy, no price sales in owned surfaces', () =
   it('landing pricing is one free section, disclaimer kept', () => {
     const landing = read('src/components/landing/PreLoginLanding.tsx');
     assert.match(landing, /Everything is free right now/);
-    assert.match(landing, /all features unlocked/);
+    assert.match(landing, /every account gets the same features/);
     assert.match(landing, /Paid plans may come later/);
     assert.match(landing, /not affiliated with Cambridge, British Council, or IDP/);
     assert.doesNotMatch(landing, /Sprint Premium|Sprint Master/);
