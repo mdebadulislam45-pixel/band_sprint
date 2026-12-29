@@ -345,11 +345,22 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
       />
 
       <main id="top">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 rounded-2xl border border-[#D7E4DF] bg-white/85 px-4 py-3 shadow-[0_8px_30px_-24px_rgba(15,76,69,0.25)]">
+            <p className="text-[11px] sm:text-xs font-semibold tracking-[0.12em] uppercase text-[#0F4C45]">A clearer way to prepare for IELTS</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] sm:text-xs text-[#566664]">
+              <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-[#0F8A70]" /> Four-skill practice</span>
+              <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-[#0F8A70]" /> Personal study planning</span>
+              <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-[#0F8A70]" /> English + বাংলা support</span>
+              <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-[#0F8A70]" /> Free to start</span>
+            </div>
+          </div>
+        </div>
         {/* =====================================================================
             2. HERO SECTION + INTERACTIVE BAND-GAP PLANNER
         ===================================================================== */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-16 pb-16 sm:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+        <section className="relative isolate max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-14 sm:pb-20">
+          <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-9 lg:gap-12 items-stretch">
             {/* Left Column: Value Proposition & Primary Actions */}
             <motion.div
               initial={{ opacity: 0, y: 14 }}
@@ -365,11 +376,11 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 className="font-display font-bold tracking-tight text-[#0E1F1E] leading-[1.08] max-w-2xl"
                 style={{ fontSize: 'clamp(2.25rem, 4.4vw, 3.65rem)', textWrap: 'balance' }}
               >
-                Aim for Band 9. Know what to fix next.
+                Prepare with a plan. Improve with proof.
               </h1>
 
               <p className="text-[#566664] text-base sm:text-lg leading-relaxed max-w-xl">
-                Create a free account, then take a real diagnostic (about 10 minutes — an estimate; it is untimed) across Listening, Reading, Writing, and Speaking. Get a study plan built around your weakest skill, then practise daily with rubric feedback and বাংলা trap explanations.
+                Start with a four-skill diagnostic, see where your practice is strongest and weakest, then follow a focused study plan. Build confidence with timed practice, clear rubric-based feedback and বাংলা explanations that make difficult IELTS traps easier to understand.
               </p>
 
               {/* Primary & Secondary CTAs */}
@@ -432,9 +443,9 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.46, delay: 0.1, ease: EASE_EDITORIAL }}
-              className="lg:col-span-5 flex"
+              className="lg:col-span-5 flex relative z-10"
             >
-              <div id="planner" className="w-full rounded-2xl bg-white border border-[#D3DDDA] p-5 sm:p-6 flex flex-col justify-between gap-5">
+              <div id="planner" className="w-full rounded-[1.6rem] bg-white border border-[#C7D8D2] p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_24px_70px_-36px_rgba(15,76,69,0.35)]">
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3 border-b border-[#EEF3F1] pb-4">
                     <div>
