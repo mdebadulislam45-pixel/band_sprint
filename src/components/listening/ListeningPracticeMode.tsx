@@ -645,7 +645,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
           ? { index, phase: 'error', message: 'This line did not start. Tap Play Line to retry.' }
           : prev
       );
-    }, 20000);
+    }, PRACTICE_FALLBACK_LINE_DEADLINE_MS + 10000);
     void audioService
       .speakText(line.text, line.speakerId || 'speaker_04', {
         gender: line.gender,
@@ -659,7 +659,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         // Cache Storage, same canonical request identity as section
         // synthesis — no providerHint, which would miss that cache)
         // or labelled device voice within this bound.
-        synthesisDeadlineMs: 8000,
+        synthesisDeadlineMs: PRACTICE_FALLBACK_LINE_DEADLINE_MS,
         primeDeviceVoice: true,
         // Caption moves when the line is actually audible
         // (onStart), not on click while synthesis is loading.

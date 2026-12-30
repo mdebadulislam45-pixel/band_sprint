@@ -64,6 +64,10 @@ export interface PriorityAudioSchedulerOptions {
   maxQueuedPrewarm?: number;
   /** Minimum gap between task starts (provider 429 pacing). */
   minStartIntervalMs?: number;
+  /** Per-priority start pacing: prewarm starts are spaced wider
+   *  than interactive starts so background work never bursts the
+   *  provider. Falls back to minStartIntervalMs per priority. */
+  minStartIntervalMsByPriority?: Partial<Record<AudioPriority, number>>;
   /** Do not admit prewarm while interactive work is active/queued. */
   pausePrewarmWhileOndemand?: boolean;
   /** Escalating prewarm pause after each provider 429. */
@@ -86,7 +90,7 @@ interface KeyedEntry {
 }
 
 export const DEFAULT_PREWARM_RATE_LIMIT_BACKOFF_MS = [
-  30_000, 60_000, 120_000, 240_000, 300_000,
+  60_000, 120_000, 240_000, 480_000, 600_000,
 ] as const;
 
 export class PriorityAudioScheduler {
@@ -94,13 +98,14 @@ export class PriorityAudioScheduler {
   private readonly prewarmLimit: number;
   private readonly maxQueued: Record<AudioPriority, number>;
   private readonly minStartIntervalMs: number;
+  private readonly minStartIntervalMsByPriority: Partial<Record<AudioPriority, number>>;
   private readonly pausePrewarmWhileOndemand: boolean;
   private readonly backoffSteps: readonly number[];
   private readonly now: () => number;
   private active: Record<AudioPriority, number> = { ondemand: 0, prewarm: 0 };
   private queue: Waiter[] = [];
   private keyed = new Map<string, KeyedEntry>();
-  private nextStartAt = 0;
+  private lastStartAt = 0;
   private prewarmPausedUntil = 0;
   private backoffIndex = 0;
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -116,6 +121,7 @@ export class PriorityAudioScheduler {
       prewarm: options.maxQueuedPrewarm ?? 24,
     };
     this.minStartIntervalMs = Math.max(0, options.minStartIntervalMs ?? 0);
+    this.minStartIntervalMsByPriority = options.minStartIntervalMsByPriority ?? {};
     this.pausePrewarmWhileOndemand = options.pausePrewarmWhileOndemand ?? true;
     this.backoffSteps = options.prewarmRateLimitBackoffMs?.length
       ? options.prewarmRateLimitBackoffMs
@@ -131,9 +137,14 @@ export class PriorityAudioScheduler {
     return this.queue.filter((w) => w.priority === priority).length;
   }
 
+  private startIntervalMs(priority: AudioPriority): number {
+    return Math.max(0, this.minStartIntervalMsByPriority[priority] ?? this.minStartIntervalMs);
+  }
+
   private canAdmit(waiter: Waiter): boolean {
     if (this.totalActive() >= this.concurrency) return false;
-    if (this.now() < this.nextStartAt) return false;
+    if (this.lastStartAt > 0
+      && this.now() < this.lastStartAt + this.startIntervalMs(waiter.priority)) return false;
     if (waiter.priority === 'ondemand') {
       // FIFO among interactive work: an earlier queued preview is
       // never jumped by a later one.
@@ -172,16 +183,21 @@ export class PriorityAudioScheduler {
       this.queue.splice(this.queue.indexOf(waiter), 1);
       waiter.admitted = true;
       this.active[waiter.priority] += 1;
-      if (this.minStartIntervalMs > 0) {
-        this.nextStartAt = this.now() + this.minStartIntervalMs;
-      }
+      this.lastStartAt = this.now();
       waiter.resolve();
     }
     // If work is queued only because of pacing / prewarm pause, wake
     // when the gate opens instead of waiting for the next arrival.
     if (this.queue.length > 0) {
       const gates: number[] = [];
-      if (this.now() < this.nextStartAt) gates.push(this.nextStartAt);
+      if (this.lastStartAt > 0) {
+        for (const priority of ['ondemand', 'prewarm'] as const) {
+          if (this.queuedCount(priority) > 0) {
+            const gate = this.lastStartAt + this.startIntervalMs(priority);
+            if (this.now() < gate) gates.push(gate);
+          }
+        }
+      }
       if (this.queuedCount('prewarm') > 0 && this.now() < this.prewarmPausedUntil) {
         gates.push(this.prewarmPausedUntil);
       }
@@ -311,6 +327,10 @@ export class PriorityAudioScheduler {
         prewarm: this.queuedCount('prewarm'),
       },
       maxQueued: { ...this.maxQueued },
+      minStartIntervalMs: {
+        ondemand: this.startIntervalMs('ondemand'),
+        prewarm: this.startIntervalMs('prewarm'),
+      },
       prewarmPausedUntil: this.prewarmPausedUntil > this.now()
         ? new Date(this.prewarmPausedUntil).toISOString()
         : null,
@@ -471,6 +491,14 @@ export class EdgeVoiceCircuitRegistry {
    *  the same dead endpoint per voice. */
   markNetworkWide(cooldownMs = 30_000): void {
     this.globalUntil = Math.max(this.globalUntil, this.now() + cooldownMs);
+  }
+
+  /** Epoch ms this voice leaves cooldown (0 = not cooling down;
+   *  unsupported voices report Infinity: never wait for them). */
+  cooldownUntilMs(voice: string): number {
+    if (this.unsupported.has(voice)) return Infinity;
+    const until = Math.max(this.cooldownUntil.get(voice) || 0, this.globalUntil);
+    return until > this.now() ? until : 0;
   }
 
   markSuccess(voice: string): void {

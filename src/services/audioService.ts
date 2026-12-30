@@ -42,6 +42,7 @@ import {
   selectBestDeviceMaleVoice,
   selectBestDeviceFemaleVoice,
   resolveExaminerVoiceProfile,
+  waitForDeviceVoices,
   BARNABY_VOICE_PROFILE,
   isBarnabyCompanionVoice
 } from '../config/voiceConfig';
@@ -1035,7 +1036,7 @@ class AudioService {
   public getCachedAudio(cacheKey: string): CachedAudioEntry | undefined {
     const entry = this.audioResponseCache.get(cacheKey);
     if (!entry) return undefined;
-    if (!isTtsCacheEntryFresh(entry.timestamp, Boolean(entry.degraded || entry.nonPrimary))) {
+    if (!isTtsCacheEntryFresh(entry.timestamp, entry)) {
       this.evictCachedAudio(cacheKey);
       return undefined;
     }
@@ -1919,36 +1920,6 @@ class AudioService {
         if (this.pausedDuringLoad || this.state.isPaused) {
           this.pendingAuthorizedPlay = { url, options };
           this.updateState({ isLoading: false, isPlaying: false, isPaused: true });
-          return;
-        }
-        // Fast readiness check: if the server reports HTTP 202 (still generating
-        // on a cold cache), fail fast so the caller starts live studio dialogue
-        // instead of stalling 6s into the 10s watchdog. Only an explicit 202
-        // short-circuits; warm 200 or probe failure proceeds to audio.src directly.
-        if (typeof fetch === 'function') {
-          try {
-            const statusUrl = url.includes('?') ? `${url}&status=1` : `${url}?status=1`;
-            const statusCtrl = new AbortController();
-            const statusTimer = setTimeout(() => statusCtrl.abort(), 1500);
-            (statusTimer as any)?.unref?.();
-            const statusRes = await fetch(statusUrl, {
-              credentials: 'include',
-              signal: statusCtrl.signal
-            }).finally(() => clearTimeout(statusTimer));
-            if (this.authorizedStartToken !== startToken) {
-              return;
-            }
-            if (statusRes.status === 202) {
-              this.releasePlaybackLease();
-              this.updateState({ isLoading: false, isPlaying: false, isPaused: false });
-              options?.onError?.(new Error('Studio section audio is preparing; switching to live studio dialogue.'));
-              return;
-            }
-          } catch {
-            // Probe unavailable or timed out — fall through to element load directly.
-          }
-        }
-        if (this.authorizedStartToken !== startToken) {
           return;
         }
         // Start directly, NOT via playAuthorizedAudioUrl: recursing
@@ -4341,7 +4312,7 @@ class AudioService {
   /**
    * Offline fallback using Web Speech API if server stream is unreachable
    */
-  private speakWithBrowserFallback(
+  private async speakWithBrowserFallback(
     text: string,
     gender: 'male' | 'female',
     myGen: number,
@@ -4349,6 +4320,11 @@ class AudioService {
     fromMediaError?: any,
     fallbackLabel?: string
   ): Promise<void> {
+    // Android voice list loads async: wait briefly for Google/network
+    // voices before choosing, or every persona gets the one local
+    // system-default voice. Bounded + settled-once (voiceConfig).
+    await waitForDeviceVoices().catch((): SpeechSynthesisVoice[] => []);
+    if (this.playbackGeneration !== myGen) return;
     return new Promise((resolve) => {
       let settled = false;
       let stopKeepAliveRef: (() => void) | null = null;
@@ -4501,10 +4477,14 @@ class AudioService {
       // clamp near 1.0 on the device voice.
       const safeBrowserPitch =
         typeof options?.pitch === 'number' && isFinite(options.pitch)
-          ? Math.max(0.85, Math.min(1.12, options.pitch))
+          ? effectiveGender === 'male'
+            ? Math.max(0.92, Math.min(0.98, options.pitch))
+            : Math.max(1.0, Math.min(1.06, options.pitch))
           : personaProsody
             ? personaProsody.pitch
-            : Math.max(0.85, Math.min(1.12, targetBrowserPitchPref));
+            : effectiveGender === 'male'
+              ? Math.max(0.92, Math.min(0.98, targetBrowserPitchPref))
+              : Math.max(1.0, Math.min(1.06, targetBrowserPitchPref));
       const effectiveBrowserRateFor = (rate: number) =>
         personaProsody
           ? Math.max(0.5, Math.min(2.0, rate * personaProsody.rate))

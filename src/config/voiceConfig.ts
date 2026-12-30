@@ -704,14 +704,82 @@ export const PREMIUM_VOICE_SIGNALS: RegExp =
 export function deviceVoiceQualityScore(voice: SpeechSynthesisVoice): number {
   const name = voice.name || '';
   let score = 0;
-  if (PREMIUM_VOICE_SIGNALS.test(name)) score += 40;
-  if (/google/i.test(name)) score += 25;
+  if (PREMIUM_VOICE_SIGNALS.test(name)) score += 50;
+  if (/google/i.test(name)) score += 35;
   if (/microsoft/i.test(name)) score += 20;
   if (/siri/i.test(name)) score += 20;
-  if (voice.localService === false) score += 10;
-  if (/espeak|pico|festival|flite/i.test(name)) score -= 40;
-  if (voice.default) score += 2;
+  // Network voices (Google TTS on Android) are the natural ones;
+  // the local system default is usually the robotic one.
+  if (voice.localService === false) score += 15;
+  if (/espeak|pico|festival|flite/i.test(name)) score -= 80;
+  // The system-default flag is a warning, not a bonus: on OPPO-class
+  // Android it marks the single locale voice every persona collapsed
+  // into. Only penalise it when it is also a local voice.
+  if (voice.default && voice.localService !== false) score -= 10;
   return score;
+}
+
+export interface DeviceVoiceListSource {
+  getVoices: () => SpeechSynthesisVoice[];
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
+}
+
+/** True when the list has no Google/network/neural English voice yet
+ *  — Android often reports one local default first, then the full
+ *  list via voiceschanged. Choosing from the first list is how every
+ *  persona landed on the same robotic voice. Pure. */
+export function deviceVoiceListNeedsWait(
+  voices: readonly SpeechSynthesisVoice[]
+): boolean {
+  return !voices.some(
+    (v) => v.lang?.toLowerCase().startsWith('en')
+      && deviceVoiceQualityScore(v) >= 25
+  );
+}
+
+let deviceVoicesSettledOnce = false;
+
+/**
+ * Wait (bounded) for the full Android voice list before choosing a
+ * device voice. Returns immediately when a good voice is already
+ * listed, or after the first settled wait in this page session.
+ */
+export async function waitForDeviceVoices(
+  timeoutMs = 1_200,
+  synth?: DeviceVoiceListSource | null
+): Promise<SpeechSynthesisVoice[]> {
+  const source = synth ?? (
+    typeof window !== 'undefined' && 'speechSynthesis' in window
+      ? window.speechSynthesis
+      : null
+  );
+  if (!source) return [];
+  const initial = source.getVoices() || [];
+  if (!deviceVoiceListNeedsWait(initial)) return initial;
+  if (!synth && deviceVoicesSettledOnce) return initial;
+  const voices = await new Promise<SpeechSynthesisVoice[]>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      try { source.removeEventListener?.('voiceschanged', check); } catch {}
+      resolve(source.getVoices() || []);
+    };
+    const check = () => {
+      const list = source.getVoices() || [];
+      if (!deviceVoiceListNeedsWait(list) || list.length > initial.length + 2) finish();
+    };
+    const timer = setTimeout(finish, Math.max(0, timeoutMs));
+    // Some Android WebViews never fire voiceschanged: poll too.
+    const poll = setInterval(check, 100);
+    try { source.addEventListener?.('voiceschanged', check); } catch {}
+    check();
+  });
+  if (!synth) deviceVoicesSettledOnce = true;
+  return voices;
 }
 
 export function sortDeviceVoicesByQuality(
@@ -870,10 +938,10 @@ export function selectBestDeviceMaleVoice(
   if (!chosen) {
     for (const pattern of MALE_VOICE_PRIORITY_PATTERNS) {
       chosen =
-        verifiedMale.find((v) => pattern.test(v.name) && isLocaleVoice(v) && v.localService) ||
-        verifiedMale.find((v) => pattern.test(v.name) && isLocaleVoice(v)) ||
-        verifiedMale.find((v) => pattern.test(v.name) && isEnglishVoice(v) && v.localService) ||
-        verifiedMale.find((v) => pattern.test(v.name) && isEnglishVoice(v)) ||
+        sortDeviceVoicesByQuality(
+          verifiedMale.filter((v) => pattern.test(v.name) && isLocaleVoice(v)))[0] ||
+        sortDeviceVoicesByQuality(
+          verifiedMale.filter((v) => pattern.test(v.name) && isEnglishVoice(v)))[0] ||
         null;
       if (chosen) break;
     }
@@ -887,7 +955,7 @@ export function selectBestDeviceMaleVoice(
     const pool = unknownGender.filter(isLocaleVoice).length > 0
       ? unknownGender.filter(isLocaleVoice)
       : unknownGender.filter(isEnglishVoice);
-    chosen = pickPremiumVoice(pool) || pool.find((v) => v.localService) || pool[0] || null;
+    chosen = pickPremiumVoice(pool) || sortDeviceVoicesByQuality(pool)[0] || null;
     genderVerified = false;
   }
 
@@ -983,7 +1051,7 @@ export function selectBestDeviceFemaleVoice(
     const pool = unknownGender.filter(isLocaleVoice).length > 0
       ? unknownGender.filter(isLocaleVoice)
       : unknownGender.filter(isEnglishVoice);
-    chosen = pickPremiumVoice(pool) || pool.find((v) => v.localService) || pool[0] || null;
+    chosen = pickPremiumVoice(pool) || sortDeviceVoicesByQuality(pool)[0] || null;
     genderVerified = false;
   }
 
@@ -1045,16 +1113,13 @@ export function devicePersonaProsody(
     for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
     index = h % 8;
   }
-  // Natural band (2026-12-29 "Audio is robotic" verdict): the old
-  // spread ran male pitch 0.66-1.15 and female 0.98-1.61, which
-  // pitch-warps a device voice into chipmunk/robot speech. Pitch now
-  // stays within 0.90-0.975 (male) / 1.00-1.075 (female) — gender
-  // bands still never overlap, pairs stay unique within gender, and
-  // rate identity stays within 0.95-1.03. Distinctness comes from
-  // the pitch+rate pair and voice rotation, not extreme pitch.
-  const basePitch = gender === 'male' ? 0.90 : 1.0;
-  const pitch = Math.round((basePitch + (index % 6) * 0.015) * 1000) / 1000;
-  const rates = [0.97, 1.0, 0.99, 1.02, 0.96, 1.01, 0.98, 1.03, 0.95, 1.0, 0.99, 1.02, 0.97];
+  // Natural band (mobile-voice verdict): pitch stays within
+  // 0.92-0.98 (male) / 1.00-1.06 (female), rate within 0.96-1.02 —
+  // gender bands never overlap, pairs stay unique within gender.
+  // Distinctness comes mainly from voice choice + rate, not pitch.
+  const basePitch = gender === 'male' ? 0.92 : 1.0;
+  const pitch = Math.round((basePitch + (index % 4) * 0.02) * 1000) / 1000;
+  const rates = [0.97, 1.0, 0.99, 1.02, 0.96, 1.01, 0.98, 1.0, 0.97, 1.02, 0.96, 0.99, 1.01];
   return { pitch, rate: rates[index % rates.length], variantIndex: index };
 }
 

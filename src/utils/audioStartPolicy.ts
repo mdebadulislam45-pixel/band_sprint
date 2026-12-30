@@ -36,11 +36,11 @@ export const PRACTICE_STUDIO_FALLBACK_AFTER_MS = STUDIO_PREPARE_TIMEOUT_MS + 5_0
 export const PRACTICE_FALLBACK_AUDIBLE_BOUND_MS = 18_000;
 /**
  * Per-line studio-synthesis deadline inside the practice fallback
- * dialogue: past it the labelled device voice starts, so first
- * audible sound is bounded by fallback start + this, not stacked
- * client timeouts.
+ * dialogue: 15s so the clean Edge sibling chain / auth recovery can
+ * finish before the labelled device voice starts (the old 6s bound
+ * guaranteed device voice on mobile). Preparing state shows meanwhile.
  */
-export const PRACTICE_FALLBACK_LINE_DEADLINE_MS = 6_000;
+export const PRACTICE_FALLBACK_LINE_DEADLINE_MS = 15_000;
 /** Default loadTimeoutMs in audioService; smaller values are test hooks. */
 export const DEFAULT_LOAD_TIMEOUT_MS = 25_000;
 

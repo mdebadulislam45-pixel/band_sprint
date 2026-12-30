@@ -287,7 +287,7 @@ export default defineConfig({
             urlPattern: /^(?!.*\/api\/tts\/).*\.mp3(?:\?.*)?$/i,
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'listening-audio-mp3-v3',
+              cacheName: 'listening-audio-mp3-v4',
               networkTimeoutSeconds: 4,
               expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },

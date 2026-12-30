@@ -32,7 +32,7 @@ const read = (rel: string) => fs.readFileSync(new URL(rel, import.meta.url), 'ut
 
 describe('fast voice client contract', () => {
   it('deadline is short and providerHint travels in the POST body', async () => {
-    assert.equal(FAST_VOICE_SYNTHESIS_DEADLINE_MS, 8000);
+    assert.equal(FAST_VOICE_SYNTHESIS_DEADLINE_MS, 17000);
     let seen: any;
     const fetchImpl = async (_u: any, init: any) => {
       seen = init;
@@ -157,14 +157,15 @@ describe('fast voice server route', () => {
     assert.ok(TTS_FAST_SYNTH_WAIT_MS < FAST_VOICE_SYNTHESIS_DEADLINE_MS);
   });
 
-  it('hinted request takes fast chain (Edge first, formant rescue), labelled fallback', async () => {
+  it('hinted request takes fast chain (Edge first, degraded refused), labelled fallback', async () => {
     seenContexts.length = 0;
     const res = await post({ text: 'Hello partner.', speakerId: 'speaker_05', providerHint: 'edge-primary' });
     assert.equal(res.status, 200);
     await res.arrayBuffer();
-    // Fast chain, NOT Edge-only: forcing Edge turned a rate limit
-    // into one identical device voice (2026-12-29 ear verdict).
+    // Fast chain, degraded refused: clean sibling chain or honest
+    // failure, never a robotic clip as the persona.
     assert.equal(seenContexts[0].fastVoicePath, true);
+    assert.equal(seenContexts[0].allowDegraded, false);
     assert.equal(seenContexts[0].forceProvider, undefined);
     assert.equal(res.headers.get('x-fast-voice-path'), 'edge-primary');
     assert.equal(res.headers.get('x-audio-provider'), 'edge-neural');

@@ -28,9 +28,11 @@ export const PREVIEW_CLIP_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Formant-degraded preview clips (Edge rate-limited, Gemini quota
  *  exhausted) ARE cached as labelled files — otherwise every Play
  *  Sample / partner Hear re-synthesizes against the rate limit and
- *  lands on the identical device voice — but only briefly, so a
- *  recovered Edge/Gemini replaces them within hours, not a week. */
-export const PREVIEW_DEGRADED_CLIP_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+ *  lands on the identical device voice — but only 30min max
+ *  (stale-revalidated after 15min), so a recovered Edge/Gemini
+ *  replaces them quickly. One-liners now refuse degraded outright,
+ *  so new degraded preview clips should not be produced at all. */
+export const PREVIEW_DEGRADED_CLIP_CACHE_TTL_MS = 30 * 60 * 1000;
 export function previewClipTtlMs(providerUsed: string, ttlMs: number): number {
   return providerUsed === 'translate-tts-fallback'
     ? Math.min(ttlMs, PREVIEW_DEGRADED_CLIP_CACHE_TTL_MS)

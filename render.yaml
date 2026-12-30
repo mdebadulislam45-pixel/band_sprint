@@ -114,10 +114,21 @@ services:
       # free tier is RPM-capped, 250 is the code default).
       - key: GEMINI_TTS_MIN_INTERVAL_MS
         value: "250"
+      # Edge is rate-limited on the shared egress: serial streams +
+      # capped listening fan-out stop self-inflicted 429s that used
+      # to push one-liners onto degraded/device voice.
+      - key: EDGE_TTS_CONCURRENCY
+        value: "1"
+      - key: LISTENING_SEGMENT_CONCURRENCY
+        value: "2"
+      - key: LISTENING_SECTION_CONCURRENCY
+        value: "1"
       # Translate TTS = one female base voice per locale, never served
-      # raw: per-persona formant/EQ profile (formantVoice.ts) makes
-      # male/female/accent distinct when Gemini quota + Edge rate
-      # limit leave nothing else. Labelled degraded.
+      # raw and never for one-line preview/partner/Barnaby/sample
+      # clips (clean voice or honest failure there). It remains only
+      # as the delayed, labelled degraded rescue for listening
+      # sections when Gemini quota + Edge rate limit leave nothing
+      # else. Set "false" to disable it everywhere.
       - key: ENABLE_TRANSLATE_TTS_FALLBACK
         value: "true"
       # Uncomment together with the `disk:` block above (Starter+ plan

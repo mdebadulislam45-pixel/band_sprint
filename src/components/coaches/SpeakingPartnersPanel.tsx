@@ -187,7 +187,7 @@ function usePartnerVoice(onShowToast: (m: string) => void) {
     const watchdog = setTimeout(() => {
       if (gen !== voiceGenRef.current || audible) return;
       failNote();
-    }, 15000);
+    }, FAST_VOICE_SYNTHESIS_DEADLINE_MS + 5000);
 
     try {
       await audioService.speakText(text, partner.speakerId, {

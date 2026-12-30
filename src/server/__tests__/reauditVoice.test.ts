@@ -20,7 +20,7 @@ describe('reaudit voice', () => {
     const base={text:'hi',speakerId:'speaker_04'};
     assert.notEqual(buildTtsCacheKey(base),buildTtsCacheKey({...base,model:'other'}));
     assert.notEqual(buildTtsCacheKey(base),buildTtsCacheKey({...base,style:'elder'}));
-    assert.match(TTS_CACHE_VERSION,/tts-cache-v13-natural-voice/);
+    assert.match(TTS_CACHE_VERSION,/tts-cache-v14-clean-voice-first/);
   });
   it('dialogue speakers distinct per label/gender pool', () => {
     const used=new Set<string>();

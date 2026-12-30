@@ -102,14 +102,16 @@ describe('non-primary cache: short TTL, never persistent', () => {
     assert.equal(isNonPrimaryCacheEntryFresh('edge-neural', now - 1000, now), true);
     assert.equal(isNonPrimaryCacheEntryFresh('edge-neural', now - NON_PRIMARY_AUDIO_CACHE_TTL_MS - 1, now), false);
     assert.equal(isNonPrimaryCacheEntryFresh('translate-tts-fallback', undefined, now), false);
-    assert.equal(ttsCacheTtlMs(true), TTS_NON_PRIMARY_CACHE_TTL_MS);
+    assert.equal(ttsCacheTtlMs(true), 30 * 60 * 1000, 'degraded: 30min max');
+    assert.equal(ttsCacheTtlMs({ nonPrimary: true }), TTS_NON_PRIMARY_CACHE_TTL_MS);
+    assert.equal(TTS_NON_PRIMARY_CACHE_TTL_MS, 2 * 60 * 60 * 1000, 'clean Edge kept 2h');
     assert.equal(isNonPrimaryTtsHeaders(new Headers({ 'x-audio-provider': 'edge-neural' })), true);
     assert.equal(isNonPrimaryTtsHeaders(new Headers({ 'x-audio-provider': 'gemini-neural-tts' })), false);
     assert.equal(isNonPrimaryTtsHeaders(new Headers()), true);
   });
 
   it('persistent offline cache is v4 and provider-stamped primary only', async () => {
-    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v8');
+    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v9');
     const mk = (provider?: string) =>
       new Response(new Uint8Array(1024), {
         headers: {

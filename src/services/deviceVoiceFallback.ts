@@ -1,6 +1,7 @@
 import {
   devicePersonaProsody,
   selectDeviceVoiceForPersona,
+  waitForDeviceVoices,
 } from '../config/voiceConfig';
 
 /**
@@ -95,7 +96,9 @@ export function deviceFallbackProsody(persona: DeviceFallbackPersona): {
     // 0.95-1.03; the learner's own pace still multiplies through.
     pitch:
       typeof persona.pitch === 'number' && isFinite(persona.pitch)
-        ? Math.max(0.85, Math.min(1.12, persona.pitch))
+        ? persona.gender === 'male'
+          ? Math.max(0.92, Math.min(0.98, persona.pitch))
+          : Math.max(1.0, Math.min(1.06, persona.pitch))
         : prosody.pitch,
     rate: Math.max(0.8, Math.min(1.3, baseRate * prosody.rate)),
     locale: persona.locale || accentToDeviceLocale(persona.accent),
@@ -222,18 +225,22 @@ export function speakDeviceFallback(
   const bangla = /[\u0980-\u09FF]/.test(text);
   const effectiveLocale = bangla ? 'bn-BD' : locale;
   let chosenVoice: SpeechSynthesisVoice | null = null;
-  try {
-    chosenVoice = selectDeviceVoiceForPersona(
-      persona.speakerId,
-      persona.gender,
-      effectiveLocale
-    ).voice;
-  } catch {
-    chosenVoice = null;
-  }
-  const label = chosenVoice?.name
-    ? `${DEVICE_FALLBACK_PLAYING_LABEL} — ${chosenVoice.name}`
-    : DEVICE_FALLBACK_PLAYING_LABEL;
+  let label = DEVICE_FALLBACK_PLAYING_LABEL;
+  const chooseVoice = (voices?: SpeechSynthesisVoice[]) => {
+    try {
+      chosenVoice = selectDeviceVoiceForPersona(
+        persona.speakerId,
+        persona.gender,
+        effectiveLocale,
+        voices
+      ).voice;
+    } catch {
+      chosenVoice = null;
+    }
+    label = chosenVoice?.name
+      ? `${DEVICE_FALLBACK_PLAYING_LABEL} — ${chosenVoice.name}`
+      : DEVICE_FALLBACK_PLAYING_LABEL;
+  };
 
   let stopped = false;
   let settled = false;
@@ -408,7 +415,14 @@ export function speakDeviceFallback(
   if ((synth.speaking || synth.pending) && !primePending) {
     cancelDeviceSpeech();
   }
-  speakChunk(0);
+  // Android loads the voice list async (often one local default
+  // first): wait briefly for Google/network voices before choosing,
+  // instead of collapsing every persona onto that default.
+  void waitForDeviceVoices().then((voices) => {
+    if (stopped || settled) return;
+    chooseVoice(voices.length ? voices : undefined);
+    speakChunk(0);
+  });
 
   return {
     stop: () => {

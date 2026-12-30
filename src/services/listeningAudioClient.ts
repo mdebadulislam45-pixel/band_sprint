@@ -10,7 +10,7 @@ import { withListeningPreflightBound } from '../utils/listeningPreflight';
 // sections mastered under the old extreme prosody/formant chain
 // under the same unversioned URL; a new namespace abandons them
 // instead of replaying robotic audio forever.
-export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v5';
+export const LISTENING_AUDIO_CACHE = 'bandsprint-listening-audio-v6';
 
 export function listeningAudioUrl(setId: string, section: number): string {
   return `/api/listening-audio/${encodeURIComponent(setId)}/${section}.mp3`;
@@ -45,7 +45,7 @@ export interface ListeningManifestSection {
 /** How long a cached degraded section may serve before the client
  *  revalidates against the server (which auto-upgrades its copy).
  *  Mirrors the server DEGRADED_SECTION_UPGRADE_AFTER_MS. */
-export const DEGRADED_SECTION_CLIENT_TTL_MS = 6 * 60 * 60 * 1000;
+export const DEGRADED_SECTION_CLIENT_TTL_MS = 30 * 60 * 1000;
 const OFFLINE_META_KEY = 'bandsprint-listening-offline-meta-v1';
 interface OfflineSectionMeta { degraded: boolean; storedAt: number }
 function readOfflineMeta(): Record<string, OfflineSectionMeta> {

@@ -111,7 +111,7 @@ describe('listening first Play resilience (audit 6.7)', () => {
       'only the Gemini segment is converted, Edge segments are not redone');
   });
 
-  it('Edge-serving prewarm is not capped by the Gemini-quota budget; budget 0 still disables', async () => {
+  it('Edge-serving prewarm is capped by the segment budget (no Infinity bypass); budget 0 disables', async () => {
     const plans = [plan('pw1'), plan('pw2')];
     const lib = new ListeningAudioLibrary(tmp(), async (_t, speakerId) => ok(speakerId),
       stitch, plans, {
@@ -120,8 +120,8 @@ describe('listening first Play resilience (audit 6.7)', () => {
       });
     const warmed = await lib.prewarm();
     assert.deepEqual(
-      { ready: warmed.ready, skipped: warmed.skipped }, { ready: 2, skipped: 0 },
-      'both sections warm on Edge despite a 3-segment Gemini budget');
+      { ready: warmed.ready, skipped: warmed.skipped }, { ready: 1, skipped: 1 },
+      'Edge prewarm charges the budget: 3 segments warms one 2-segment section, never starves interactive');
 
     const disabled = new ListeningAudioLibrary(tmp(), async (_t, speakerId) => ok(speakerId),
       stitch, [plan('pw3')], {
@@ -147,8 +147,10 @@ describe('listening first Play resilience (audit 6.7)', () => {
     const scheduling = fs.readFileSync(
       path.join(process.cwd(), 'src/server/audioScheduling.ts'), 'utf8');
     assert.match(scheduling, /KNOWN_UNSUPPORTED_EDGE_VOICES = \['en-GB-LibbyNeural'\]/);
-    assert.match(server, /'en-GB-LibbyNeural': \['en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'\]/);
-    assert.match(server, /mapWithConcurrency\(segments, 3/);
+    const policy = fs.readFileSync(
+      path.join(process.cwd(), 'src/server/edgeVoicePolicy.ts'), 'utf8');
+    assert.match(policy, /'en-GB-LibbyNeural': \['en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'\]/);
+    assert.match(server, /mapWithConcurrency\(segments, 2/);
     assert.match(server, /edgeStreamTimeoutMs\(segment\.length\)/);
     assert.match(server, /X-Listening-Fallback', 'labelled-device-voice'/);
     assert.match(server, /synthesisPriority: opts\?\.priority/);

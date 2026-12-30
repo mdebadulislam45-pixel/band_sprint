@@ -127,6 +127,20 @@ import {
 } from './src/server/studioAudioFastPath.ts';
 import { createQuestionRouter } from './src/server/routes/questionRoutes.ts';
 import { formantFilterFragment, formantVoiceProfile } from './src/server/formantVoice.ts';
+import {
+  EDGE_MIN_START_INTERVAL_MS,
+  EDGE_TTS_DEFAULT_CONCURRENCY,
+  FAST_VOICE_RETRY_BUDGET_MS,
+  FAST_VOICE_STREAM_TIMEOUT_MS,
+  LISTENING_SECTION_DEFAULT_CONCURRENCY,
+  LISTENING_SEGMENT_DEFAULT_CONCURRENCY,
+  countCleanVoiceSamples,
+  edgeVoiceCandidates,
+  isDegradedProvider,
+  planEdgeRetryWaitMs,
+  resolveAllowDegraded,
+  shouldRevalidateDegradedPreview,
+} from './src/server/edgeVoicePolicy.ts';
 import { handleGetPublicStats } from './src/server/publicStats.ts';
 import { logger } from './src/server/utils/logger.ts';
 import {
@@ -148,17 +162,6 @@ function loadMsEdgeTts() {
 // silently killed every pitch/formant stage and left the identical
 // base voice), then PATH 'ffmpeg' (Docker image / local dev).
 let ffmpegBinaryPromise: Promise<string> | null = null;
-let lastFfmpegFailureSlug: string | null = null;
-function classifyFfmpegErrorSlug(err: unknown): string {
-  const code = String((err as any)?.code || '').toLowerCase();
-  const msg = String((err as any)?.message || err || '').toLowerCase();
-  if (code === 'enoent') return 'enoent';
-  if (code === 'eacces' || code === 'eperm') return 'eacces';
-  if ((err as any)?.killed || msg.includes('timed out') || msg.includes('timeout')) return 'timeout';
-  if (msg.includes('limiter') || msg.includes('queue') || msg.includes('busy')) return 'limiter';
-  if (msg.includes('no such filter') || msg.includes('invalid argument') || msg.includes('filter')) return 'filter';
-  return 'exec';
-}
 function resolveFfmpegBinary(): Promise<string> {
   if (!ffmpegBinaryPromise) {
     ffmpegBinaryPromise = (async () => {
@@ -167,17 +170,7 @@ function resolveFfmpegBinary(): Promise<string> {
       try {
         const mod = await import('ffmpeg-static');
         const bundled = (mod as { default?: string }).default;
-        if (bundled && fs.existsSync(bundled)) {
-          try {
-            fs.accessSync(bundled, fs.constants.X_OK);
-            return bundled;
-          } catch {
-            try {
-              fs.chmodSync(bundled, 0o755);
-              return bundled;
-            } catch { /* fall through to PATH ffmpeg */ }
-          }
-        }
+        if (bundled && fs.existsSync(bundled)) return bundled;
       } catch {}
       return 'ffmpeg';
     })();
@@ -491,16 +484,7 @@ app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const rawForwardedHost =
-    (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || '';
-  const frameRequestHost = (rawForwardedHost || req.get('host') || '').toLowerCase();
-  const isAiStudioPreviewEmbed =
-    /(?:^|\.)ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9.-]+\.run\.app(?::\d+)?$/i.test(frameRequestHost);
-  if (isAiStudioPreviewEmbed) {
-    res.removeHeader('X-Frame-Options');
-  } else {
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  }
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Mic/camera stay available to the app itself (Speaking recording, avatar);
   // everything else sensitive is off. Payment is left unrestricted for the
@@ -514,18 +498,9 @@ app.use((req, res, next) => {
     ? 'Content-Security-Policy-Report-Only'
     : 'Content-Security-Policy';
   // Production-only: never force-upgrade localhost/http dev subresources.
-  const applyPreviewFrameAncestors = (policy: string) =>
-    isAiStudioPreviewEmbed
-      ? policy.replace(
-          "frame-ancestors 'self'",
-          "frame-ancestors 'self' https://aistudio.google.com https://makersuite.google.com"
-        )
-      : policy;
-  const cspPolicy = applyPreviewFrameAncestors(
-    isProductionCsp
-      ? `${buildCspPolicy(true)}; upgrade-insecure-requests`
-      : buildCspPolicy(false)
-  );
+  const cspPolicy = isProductionCsp
+    ? `${buildCspPolicy(true)}; upgrade-insecure-requests`
+    : buildCspPolicy(false);
   res.setHeader(cspHeaderName, cspPolicy);
   // Measure the next tightening step (hash-only style elements) without
   // enforcing it yet. Skipped when the enforcing policy itself is in
@@ -533,7 +508,7 @@ app.use((req, res, next) => {
   if (isProductionCsp && process.env.ENFORCE_CSP !== 'false') {
     res.setHeader(
       'Content-Security-Policy-Report-Only',
-      applyPreviewFrameAncestors(`${CSP_REPORT_ONLY_TARGET_POLICY}; upgrade-insecure-requests`)
+      `${CSP_REPORT_ONLY_TARGET_POLICY}; upgrade-insecure-requests`
     );
   }
 
@@ -1939,45 +1914,8 @@ function splitTextIntoSegments(text: string, maxLen = 350): string[] {
 
 const execFileAsync = promisify(execFile);
 
-/**
- * Sibling native voices for instant fallback in case Microsoft resets or throttles a specific voice socket.
- * Every voice ID listed here has been empirically verified against MsEdgeTTS.getVoices().
- */
-const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
-  'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural', 'en-US-SteffanNeural'],
-  'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural', 'en-US-SteffanNeural'],
-  // en-GB has only Sonia/Libby female neural voices; when Libby/Natasha/Emily/Jenny
-  // are unsupported live (Render 2026-12-29) and Sonia cools down, the chain must
-  // still reach healthy distinct female voices (Aria, Michelle, Clara, Molly, Hollie).
-  'en-GB-SoniaNeural': ['en-GB-LibbyNeural', 'en-GB-HollieNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
-  'en-GB-LibbyNeural': ['en-GB-SoniaNeural', 'en-GB-HollieNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
-  'en-AU-WilliamNeural': ['en-AU-WilliamMultilingualNeural', 'en-NZ-MitchellNeural', 'en-GB-RyanNeural', 'en-US-SteffanNeural'],
-  'en-AU-WilliamMultilingualNeural': ['en-AU-WilliamNeural', 'en-NZ-MitchellNeural', 'en-GB-RyanNeural', 'en-US-SteffanNeural'],
-  'en-AU-NatashaNeural': ['en-NZ-MollyNeural', 'en-CA-ClaraNeural', 'en-GB-SoniaNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-US-JennyNeural'],
-  'en-US-ChristopherNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural', 'en-CA-LiamNeural', 'en-GB-RyanNeural'],
-  'en-US-RogerNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural', 'en-CA-LiamNeural', 'en-GB-RyanNeural'],
-  'en-US-SteffanNeural': ['en-US-ChristopherNeural', 'en-US-GuyNeural', 'en-CA-LiamNeural', 'en-GB-RyanNeural'],
-  'en-US-GuyNeural': ['en-US-RogerNeural', 'en-US-ChristopherNeural', 'en-CA-LiamNeural', 'en-GB-RyanNeural'],
-  'en-US-JennyNeural': ['en-US-AriaNeural', 'en-US-MichelleNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural'],
-  'en-US-AriaNeural': ['en-US-MichelleNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-JennyNeural'],
-  'en-US-MichelleNeural': ['en-US-AriaNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-GB-SoniaNeural'],
-  'en-US-AndrewMultilingualNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-CA-LiamNeural'],
-  'en-US-AndrewNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-CA-LiamNeural'],
-  'en-CA-LiamNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-GB-RyanNeural'],
-  'en-CA-ClaraNeural': ['en-US-AriaNeural', 'en-US-MichelleNeural', 'en-NZ-MollyNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
-  'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-US-SteffanNeural'],
-  'en-NZ-MollyNeural': ['en-CA-ClaraNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
-  'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-AU-WilliamNeural', 'en-US-SteffanNeural'],
-  // Audit 6.4 distinct-voice primaries: if a catalogue voice is ever
-  // unsupported live, degrade to healthy distinct sibling voices,
-  // never to silence/device voice.
-  'en-IE-EmilyNeural': ['en-GB-SoniaNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-GB-LibbyNeural', 'en-AU-NatashaNeural'],
-  'en-GB-OliverNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural'],
-  'en-GB-HollieNeural': ['en-GB-SoniaNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-GB-LibbyNeural', 'en-AU-NatashaNeural'],
-  'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural', 'en-GB-RyanNeural', 'en-US-SteffanNeural'],
-  'bn-BD-NabanitaNeural': ['bn-IN-TanishaaNeural'],
-  'bn-BD-PradeepNeural': ['bn-IN-BashkarNeural']
-};
+// Sibling native voices live in edgeVoicePolicy.ts (every roster
+// voice has same-gender distinct siblings, incl. Brian/Emma).
 
 const SPOKEN_MONTH_NAMES = [
   'January',
@@ -2113,27 +2051,28 @@ export function humanizeTextForSpeech(rawText: string): string {
     .trim();
 }
 
-// Bounded-parallel MsEdgeTTS synthesis under the priority scheduler
-// (audioScheduling.ts, audit 6.4). Interactive preview/partner/Barnaby
-// and Play work preempts background listening prewarm: prewarm may
-// never occupy the reserved stream (at arrival or on promotion — the
-// old slot-transfer queue eroded the reserve in steady state), is not
-// admitted while interactive work is active/queued, fails fast when
-// its bounded queue is full, and yields with escalating backoff on a
-// provider 429 instead of hammering it. Starts are staggered 250ms
-// apart in priority order to avoid a connection burst (429 risk);
-// EDGE_TTS_CONCURRENCY=1 restores serial synthesis (interactive work
-// still jumps queued prewarm).
-const EDGE_TTS_CONCURRENCY = clampConcurrency(process.env.EDGE_TTS_CONCURRENCY, 3, 6);
-const MIN_EDGE_START_INTERVAL_MS = 250;
+// Serial-by-default MsEdgeTTS synthesis under the priority scheduler
+// (audioScheduling.ts). Live evidence: 3 parallel streams at 250ms
+// pacing rate-limited the shared egress (Edge 17 rate_limited while
+// degraded Translate served 182+), so Edge now runs ONE stream with
+// 500ms interactive / 1000ms prewarm start pacing. Interactive
+// preview/partner/Barnaby/Play preempts background prewarm (paused
+// while interactive work is active/queued, longer escalating yield
+// on 429). EDGE_TTS_CONCURRENCY overrides the default for a future
+// licensed/paid endpoint.
+const EDGE_TTS_CONCURRENCY = clampConcurrency(
+  process.env.EDGE_TTS_CONCURRENCY, EDGE_TTS_DEFAULT_CONCURRENCY, 6);
 const edgeAudioScheduler = new PriorityAudioScheduler({
   concurrency: EDGE_TTS_CONCURRENCY,
   reservedForOndemand: EDGE_TTS_CONCURRENCY > 1 ? 1 : 0,
   maxQueuedOndemand: 48,
   maxQueuedPrewarm: 24,
-  minStartIntervalMs: MIN_EDGE_START_INTERVAL_MS,
+  minStartIntervalMsByPriority: { ...EDGE_MIN_START_INTERVAL_MS },
   pausePrewarmWhileOndemand: true,
 });
+// Set once the listening library exists: a clean Edge success is the
+// recovery signal that upgrades degraded sections ahead of schedule.
+let onEdgeCleanSuccess: (() => void) | null = null;
 
 // Per-voice Edge circuit/cooldown registry (audioScheduling.ts):
 // rate limits and timeouts cool down only that voice (one voice's 429
@@ -2714,21 +2653,15 @@ async function stitchAndPreserveMp3Segments(
     try {
       const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
-        lastFfmpegFailureSlug = null;
         return stitched;
       }
-      lastFfmpegFailureSlug = 'empty';
     } catch (readErr: any) {
       if (readErr?.code !== 'ENOENT') {
-        lastFfmpegFailureSlug = 'read';
         logger.warn('TTSStitch', 'Failed reading stitched MP3 output', { readErr });
       }
     }
   } catch (err) {
-    lastFfmpegFailureSlug = classifyFfmpegErrorSlug(err);
-    logger.warn('TTSStitch', 'ffmpeg stitch failed, falling back to segment concat', {
-      slug: lastFfmpegFailureSlug
-    });
+    logger.warn('TTSStitch', 'ffmpeg stitch failed, falling back to segment concat', { err });
   } finally {
     await Promise.all([
       ...tmpInputs.map((p) => fs.promises.unlink(p).catch(() => {})),
@@ -3381,6 +3314,7 @@ async function synthesizeSingleEdgeStream(
   if (buf && buf.length > 128) {
     recordVoiceProviderOutcome('edge-neural', true, 'ok', voiceName);
     edgeVoiceCircuits.markSuccess(voiceName);
+    onEdgeCleanSuccess?.();
     if (priority === 'prewarm') edgeAudioScheduler.notePrewarmSuccess();
     return buf;
   }
@@ -3406,11 +3340,12 @@ async function synthesizeSingleEdgeStream(
  * 2. MsEdgeTTS locale voice fallback, labelled 'edge-fallback'
  *    ('sibling-neural-fallback' for a sibling voice).
  * 3. Opt-in community studio voices when explicitly enabled.
- * 4. Degraded Translate TTS ONLY when ENABLE_TRANSLATE_TTS_FALLBACK=true
- *    (off by default), labelled 'degraded-translate-fallback'; its
- *    female base voice is pitch-shifted for male personas and disclosed.
- *    Off (default): return null -> honest 503 + Retry, never the
- *    single same-voice fallback for every persona.
+ * 4. Degraded Translate TTS last resort (ENABLE_TRANSLATE_TTS_FALLBACK
+ *    !== 'false'), labelled 'degraded-translate-fallback' — but ONLY
+ *    when allowDegraded: one-line preview/partner/Barnaby/sample
+ *    synthesis refuses it outright and returns null -> honest 503 +
+ *    Retry / labelled device voice, never a robotic clip sold as
+ *    the persona. Long-form/listening rescue may still use it.
  * Partial segment audio is a failure (null), never served as complete.
  */
 async function generateNativeNeuralEdgeMp3(
@@ -3421,7 +3356,8 @@ async function generateNativeNeuralEdgeMp3(
   forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback',
   priority: AudioPriority = 'ondemand',
   synthesisKey?: string,
-  fastVoicePath: boolean = false
+  fastVoicePath: boolean = false,
+  allowDegraded: boolean = true
 ): Promise<{
   buffer: Buffer;
   providerUsed: ServerTtsProviderId;
@@ -3465,78 +3401,99 @@ async function generateNativeNeuralEdgeMp3(
   const pitchStr = finalPitchHz >= 0 ? `+${finalPitchHz}Hz` : `${finalPitchHz}Hz`;
 
   const runEdgeNeuralSynthesis = async () => {
-    if (forceProvider === 'translate-tts-fallback' || edgeVoiceCircuits.globalCircuitOpen()) {
+    if (forceProvider === 'translate-tts-fallback') {
       return null;
     }
     const segments = splitTextIntoSegments(humanizedText, 500);
-    // Fast chain: primary + one sibling only, short per-stream cap,
-    // so a rate-limited Edge fails in ~3.5s and the formant-distinct
-    // degraded fallback still lands inside the client deadline
-    // instead of the identical device voice.
-    const voiceCandidates = fastVoicePath
-      ? [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])].slice(0, 2)
-      : [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])];
+    // ALL siblings, always: the old fast chain (primary + 1 sibling,
+    // 3.5s/stream, cooldown voices instant-skipped) gave up on clean
+    // voice in seconds and landed on degraded Translate. One-liners
+    // now wait out cooldowns with jittered retries inside a bounded
+    // budget — clean voice outranks instant robotic voice.
+    const voiceCandidates = edgeVoiceCandidates(edgeVoice);
+    const retryBudgetMs = fastVoicePath || (!allowDegraded && priority === 'ondemand')
+      ? FAST_VOICE_RETRY_BUDGET_MS
+      : 0;
+    const retryStartedAt = Date.now();
+    for (let round = 0; ; round++) {
+      for (const candidateVoice of voiceCandidates) {
+        if (edgeVoiceCircuitOpen(candidateVoice)) {
+          continue;
+        }
+        // Chunks of one long segment synthesize in bounded parallel
+        // (max 2), order preserved; the serial Edge scheduler still
+        // bounds real streams / 429 risk.
+        let edgeSegmentBuffers: Buffer[] = [];
+        let candidateComplete = true;
+        try {
+          edgeSegmentBuffers = await mapWithConcurrency(segments, 2, async (segment) => {
+            const segmentBuf = await synthesizeSingleEdgeStream(
+              segment, candidateVoice, rateStr, pitchStr,
+              fastVoicePath
+                ? Math.min(edgeStreamTimeoutMs(segment.length), FAST_VOICE_STREAM_TIMEOUT_MS)
+                : edgeStreamTimeoutMs(segment.length),
+              priority, synthesisKey,
+            );
+            if (!segmentBuf || segmentBuf.length <= 128) {
+              throw new Error('edge chunk failed');
+            }
+            return segmentBuf;
+          });
+        } catch {
+          candidateComplete = false;
+        }
 
-    for (const candidateVoice of voiceCandidates) {
-      if (edgeVoiceCircuitOpen(candidateVoice)) {
-        continue;
+        if (candidateComplete && edgeSegmentBuffers.length === segments.length && edgeSegmentBuffers.length > 0) {
+          const isPrimary = candidateVoice === edgeVoice;
+          // Single Edge chunk is already a clean 24kHz MP3: the old
+          // per-segment ffmpeg loudnorm stitch duplicated the section
+          // mastering (library stitch masters the whole section) and
+          // queued previews behind library encodes on the ffmpeg
+          // limiter. Multi-chunk joins and deep-elder EQ still stitch.
+          const stitchedEdge =
+            edgeSegmentBuffers.length === 1 && !isDeepElder
+              ? edgeSegmentBuffers[0]
+              : await stitchAndPreserveMp3Segments(edgeSegmentBuffers, 1.0, isDeepElder, 1.0, priority);
+          return {
+            buffer: stitchedEdge,
+            providerUsed: 'edge-neural' as const,
+            actualVoiceId: `${candidateVoice}:pitch${finalPitchHz}Hz:rate${ratePercent}%${isPrimary ? '' : `:sibling-voice-for-${edgeVoice}`}`,
+            fallbackStatus: (isPrimary ? 'edge-fallback' : 'sibling-neural-fallback') as ServerTtsFallbackStatus,
+            failureCategory: (isPrimary ? 'provider_unavailable' : 'unsupported_voice') as
+              | 'none'
+              | 'network_error'
+              | 'provider_unavailable'
+              | 'unsupported_voice'
+              | 'timeout',
+            stylePromptStatus: 'not-applicable' as StylePromptStatus,
+            pitchShiftDisclosure:
+              finalPitchHz !== 0
+                ? `Pitch-shifted persona: ${candidateVoice} shifted by ${finalPitchHz}Hz; not a separate recorded voice.`
+                : undefined
+          };
+        }
       }
-      // Chunks of one long segment (Section 2/4 monologues run to
-      // ~5,000 chars = ~10 chunks) synthesize in bounded parallel,
-      // order preserved, instead of one-by-one: sequential chunks
-      // behind the Edge queue were the 33s first-Play failure. The
-      // global Edge queue still bounds total streams / 429 risk.
-      let edgeSegmentBuffers: Buffer[] = [];
-      let candidateComplete = true;
-      try {
-        edgeSegmentBuffers = await mapWithConcurrency(segments, 3, async (segment) => {
-          const segmentBuf = await synthesizeSingleEdgeStream(
-            segment, candidateVoice, rateStr, pitchStr,
-            fastVoicePath
-              ? Math.min(edgeStreamTimeoutMs(segment.length), 3_500)
-              : edgeStreamTimeoutMs(segment.length),
-            priority, synthesisKey,
-          );
-          if (!segmentBuf || segmentBuf.length <= 128) {
-            throw new Error('edge chunk failed');
-          }
-          return segmentBuf;
-        });
-      } catch {
-        candidateComplete = false;
-      }
-
-      if (candidateComplete && edgeSegmentBuffers.length === segments.length && edgeSegmentBuffers.length > 0) {
-        const isPrimary = candidateVoice === edgeVoice;
-        // Single Edge chunk is already a clean 24kHz MP3: the old
-        // per-segment ffmpeg loudnorm stitch duplicated the section
-        // mastering (library stitch masters the whole section) and
-        // queued previews behind library encodes on the ffmpeg
-        // limiter. Multi-chunk joins and deep-elder EQ still stitch.
-        const stitchedEdge =
-          edgeSegmentBuffers.length === 1 && !isDeepElder
-            ? edgeSegmentBuffers[0]
-            : await stitchAndPreserveMp3Segments(edgeSegmentBuffers, 1.0, isDeepElder, 1.0, priority);
-        return {
-          buffer: stitchedEdge,
-          providerUsed: 'edge-neural' as const,
-          actualVoiceId: `${candidateVoice}:pitch${finalPitchHz}Hz:rate${ratePercent}%${isPrimary ? '' : `:sibling-voice-for-${edgeVoice}`}`,
-          fallbackStatus: (isPrimary ? 'edge-fallback' : 'sibling-neural-fallback') as ServerTtsFallbackStatus,
-          failureCategory: (isPrimary ? 'provider_unavailable' : 'unsupported_voice') as
-            | 'none'
-            | 'network_error'
-            | 'provider_unavailable'
-            | 'unsupported_voice'
-            | 'timeout',
-          stylePromptStatus: 'not-applicable' as StylePromptStatus,
-          pitchShiftDisclosure:
-            finalPitchHz !== 0
-              ? `Pitch-shifted persona: ${candidateVoice} shifted by ${finalPitchHz}Hz; not a separate recorded voice.`
-              : undefined
-        };
-      }
+      // Whole chain failed this round. Wait out the earliest voice
+      // cooldown (jittered, budget-bounded) and retry the chain
+      // instead of instant-skipping into degraded/device voice.
+      const remainingMs = retryBudgetMs - (Date.now() - retryStartedAt);
+      if (remainingMs <= 0 || round >= 3) return null;
+      const cooldowns = voiceCandidates
+        .map((v) => edgeVoiceCircuits.cooldownUntilMs(v))
+        .filter((until) => Number.isFinite(until) && until > 0);
+      const anyRetryable = voiceCandidates.some(
+        (v) => edgeVoiceCircuits.cooldownUntilMs(v) !== Infinity);
+      if (!anyRetryable) return null;
+      const waitMs = planEdgeRetryWaitMs({
+        earliestCooldownUntilMs: cooldowns.length ? Math.min(...cooldowns) : 0,
+        nowMs: Date.now(),
+        remainingBudgetMs: remainingMs,
+        attempt: round,
+        jitterMs: Math.random() * 300,
+      });
+      if (waitMs <= 0) return null;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
-    return null;
   };
 
   // FAST PATH: Gemini known-unavailable (every model in quota
@@ -3659,9 +3616,16 @@ async function generateNativeNeuralEdgeMp3(
     return null; // forced Edge unavailable: fail, never silently downgrade
   }
 
-  // 4. Last-resort degraded fallback — OPT-IN ONLY. Translate serves
-  // one female base voice per locale (the "all voices same" failure),
-  // so by default we fail honestly (null -> 503 + Retry) instead.
+  // 4. Last-resort degraded fallback. One-liners refuse it outright
+  // (allowDegraded=false): honest null -> 503 + Retry / labelled
+  // device voice, never a degraded clip labelled as the persona.
+  if (!allowDegraded) {
+    recordVoiceProviderOutcome('translate-tts-fallback', false, 'fallback_disabled', character.accentCode);
+    logger.warn('TranslateTTS', 'Degraded fallback refused for one-line synthesis; returning honest unavailable', {
+      speakerId: character.id
+    });
+    return null;
+  }
   if (!isTranslateTtsFallbackEnabled(process.env)) {
     recordVoiceProviderOutcome('translate-tts-fallback', false, 'fallback_disabled', character.accentCode);
     logger.warn('TranslateTTS', 'Gemini+Edge unavailable and Translate fallback not opted in; returning honest unavailable', {
@@ -3698,13 +3662,9 @@ async function generateNativeNeuralEdgeMp3(
   // the client uses its gender-pitched device voice (labelled) instead.
   const rawConcat = rawChunks.length === 1 ? rawChunks[0] : Buffer.concat(rawChunks);
   if (cleanFallbackBuffer.equals(rawConcat)) {
-    const detail = lastFfmpegFailureSlug
-      ? `pitch-shift-unavailable:${lastFfmpegFailureSlug}`
-      : 'pitch-shift-unavailable';
-    recordVoiceProviderOutcome('translate-tts-fallback', false, 'unknown_error', detail);
+    recordVoiceProviderOutcome('translate-tts-fallback', false, 'unknown_error', 'pitch-shift-unavailable');
     logger.warn('TranslateTTS', 'Pitch-shift unavailable; refusing identical base voice', {
-      speakerId: character.id,
-      reason: detail
+      speakerId: character.id
     });
     return null;
   }
@@ -3840,6 +3800,9 @@ export async function getOrGenerateAudio(
     fastVoicePath?: boolean;
     synthesisPriority?: 'ondemand' | 'prewarm';
     previewClip?: boolean;
+    /** False refuses degraded Translate outright (one-liners). When
+     *  unset, preview/partner/Barnaby/sample paths refuse by policy. */
+    allowDegraded?: boolean;
   }
 ): Promise<GeneratedAudioArtifact | null> {
   let character = resolveCharacterVoice(speakerId, genderOverride, cacheContext?.accent);
@@ -3867,9 +3830,22 @@ export async function getOrGenerateAudio(
   const edgeProsody = edgeProsodyForPersona(character.id);
   const pitchTag = `edge-p${edgeProsody.pitchHz}Hz-r${edgeProsody.rateOffset}`;
   const profileKey = cacheContext?.deliveryProfile || 'default';
-  const providerTag = cacheContext?.forceProvider || (cacheContext?.fastVoicePath ? 'fast-voice-chain-v2' : 'gemini-studio-unique-v3');
-
   const isBarnaby = character.id === 'speaker_barnaby' || profileKey === 'barnaby_companion';
+  // One-liners (preview/partner Hear+reply/Barnaby/studio sample)
+  // refuse degraded outright; long-form/listening rescue may use it.
+  const allowDegraded = resolveAllowDegraded({
+    allowDegraded: cacheContext?.allowDegraded,
+    fastVoicePath: cacheContext?.fastVoicePath,
+    previewClip: cacheContext?.previewClip,
+    isBarnaby,
+    deliveryProfile: profileKey,
+  });
+  // Clean-only requests get their own cache identity so a degraded
+  // clip cached for a long-form request can never replay to a
+  // one-liner (and vice versa). Namespace bump busts legacy clips.
+  const providerTag = (cacheContext?.forceProvider
+    || (cacheContext?.fastVoicePath ? 'fast-voice-chain-v3-clean' : 'gemini-studio-unique-v3'))
+    + (allowDegraded ? '' : ':no-degraded');
 
   // Strict cache key isolation (studioVoiceIdentity.ts, unit-proven):
   // namespace + mastering + provider + style + version + persona +
@@ -3962,12 +3938,27 @@ export async function getOrGenerateAudio(
     && (cacheContext?.forceProvider === 'edge-neural'
       || cacheContext?.fastVoicePath
       || studioProviderDecision().edgePrimary);
+  // Stale degraded clip held only as a last-resort fallback while a
+  // clean revalidation attempt runs (stale-while-revalidate). It is
+  // served only if clean synthesis fails AND degraded is allowed.
+  let staleDegradedPreview: Awaited<ReturnType<typeof previewClipCache.get>> = null;
   if (previewCacheUsable) {
     const cachedPreview = await previewClipCache.get(hash);
     // A formant-degraded clip cached while the fallback was enabled
-    // must not replay after the owner disables it.
-    if (cachedPreview && !(cachedPreview.entry.providerUsed === 'translate-tts-fallback'
-      && !isTranslateTtsFallbackEnabled(process.env))) {
+    // must not replay after the owner disables it, and never replays
+    // to a clean-only one-liner.
+    if (cachedPreview && isDegradedProvider(cachedPreview.entry.providerUsed)
+      && shouldRevalidateDegradedPreview({
+        providerUsed: cachedPreview.entry.providerUsed,
+        storedAtMs: cachedPreview.entry.storedAt,
+        nowMs: Date.now(),
+        edgeCircuitOpen: edgeVoiceCircuits.globalCircuitOpen()
+          || edgeVoiceCircuitOpen(character.edgeVoice),
+        allowDegraded,
+      })) {
+      staleDegradedPreview = cachedPreview;
+    } else if (cachedPreview && !(cachedPreview.entry.providerUsed === 'translate-tts-fallback'
+      && (!allowDegraded || !isTranslateTtsFallbackEnabled(process.env)))) {
       return computeMeta(
         cachedPreview.entry.buffer,
         cachedPreview.source === 'memory' ? 'HIT-MEMORY' : 'HIT-DISK',
@@ -3993,7 +3984,7 @@ export async function getOrGenerateAudio(
     const nonPrimaryWithinTtl = isNonPrimaryCacheEntryFresh(hit.providerUsed, hit.storedAt);
     const translateOptedOut =
       hit.providerUsed === 'translate-tts-fallback' &&
-      !isTranslateTtsFallbackEnabled(process.env);
+      (!allowDegraded || !isTranslateTtsFallbackEnabled(process.env));
     if (nonPrimaryWithinTtl && !isLegacy && !translateOptedOut) {
       // Refresh LRU insertion order
       setAudioMemoryCache(hash, hit);
@@ -4112,10 +4103,31 @@ export async function getOrGenerateAudio(
         cacheContext?.forceProvider,
         synthesisPriority,
         hash,
-        Boolean(cacheContext?.fastVoicePath)
+        Boolean(cacheContext?.fastVoicePath),
+        allowDegraded
       );
 
-      if (!synthResult || !synthResult.buffer || synthResult.buffer.length < 256) {
+      if (!synthResult || !synthResult.buffer || synthResult.buffer.length < 256
+        || (!allowDegraded && isDegradedProvider(synthResult.providerUsed, synthResult.fallbackStatus))) {
+        // Clean revalidation failed: serve the stale degraded clip
+        // only where degraded is allowed at all, honestly labelled.
+        if (allowDegraded && staleDegradedPreview
+          && isTranslateTtsFallbackEnabled(process.env)) {
+          return computeMeta(
+            staleDegradedPreview.entry.buffer,
+            staleDegradedPreview.source === 'memory' ? 'HIT-MEMORY' : 'HIT-DISK',
+            staleDegradedPreview.entry.providerUsed as ServerTtsProviderId,
+            ensureSignatureInVoiceId(staleDegradedPreview.entry.actualVoiceId),
+            normalizeVoiceFallbackStatus(
+              staleDegradedPreview.entry.providerUsed as ServerTtsProviderId,
+              staleDegradedPreview.entry.fallbackStatus as ServerTtsFallbackStatus,
+            ),
+            (staleDegradedPreview.entry.failureCategory || 'provider_unavailable') as
+              'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout',
+            (staleDegradedPreview.entry.stylePromptStatus || 'not-applicable') as StylePromptStatus,
+            staleDegradedPreview.entry.pitchShiftDisclosure
+          );
+        }
         return null;
       }
 
@@ -4434,21 +4446,30 @@ export const listeningAudioLibrary = new ListeningAudioLibrary(
   async (text, speakerId, gender, deliveryProfile, opts) => {
     const art = await getOrGenerateAudio(text, speakerId, 1.0, gender, {
       deliveryProfile,
-      contentVersion: 'listening-audio-v4-natural-voice',
+      contentVersion: 'listening-audio-v5-clean-first',
       forceProvider: opts?.forceProvider,
       synthesisPriority: opts?.priority || 'ondemand',
+      // Clean attempts refuse degraded; only the library's delayed
+      // rescue pass may allow it.
+      allowDegraded: opts?.allowDegraded ?? false,
     });
     return art ? { buffer: art.buffer, providerUsed: art.providerUsed, actualVoiceId: art.actualVoiceId } : null;
   },
   stitchDialogueMp3Segments,
   undefined,
   {
-    segmentConcurrency: clampConcurrency(process.env.LISTENING_SEGMENT_CONCURRENCY, 4, 8),
+    segmentConcurrency: clampConcurrency(
+      process.env.LISTENING_SEGMENT_CONCURRENCY,
+      LISTENING_SEGMENT_DEFAULT_CONCURRENCY, LISTENING_SEGMENT_DEFAULT_CONCURRENCY),
+    sectionConcurrency: clampConcurrency(
+      process.env.LISTENING_SECTION_CONCURRENCY,
+      LISTENING_SECTION_DEFAULT_CONCURRENCY, LISTENING_SECTION_DEFAULT_CONCURRENCY),
     // Whole-section provider decision: Gemini in quota backoff =>
     // every segment Edge from the start (fast, never mixed).
     providerHint: () => (studioProviderDecision().edgePrimary ? 'edge-neural' : undefined),
   },
 );
+onEdgeCleanSuccess = () => listeningAudioLibrary.triggerDegradedUpgradeOnRecovery();
 app.get('/api/listening-audio/manifest', async (req, res) => {
   const auth = extractAuthUser(req);
   if (!auth) return res.status(401).json({ error: 'Sign in for listening audio.' });
@@ -4614,11 +4635,11 @@ if (
 }
 
 // Pre-generate the 12 Voice Lab sample clips at boot (sequential,
-// spaced, fast chain) so Play Sample is playing a cached file —
-// distinct Edge voice when Edge serves, formant-distinct degraded
-// clip when it is rate-limited — never live synthesis racing a
-// deadline into the identical device voice. Fixed public sample
-// lines only; no learner text. VOICE_SAMPLE_PREWARM=0 disables.
+// spaced, fast chain) so Play Sample is playing a cached CLEAN file
+// — degraded clips never count as ready and are never produced for
+// samples (allowDegraded=false); passes retry with backoff until
+// 12/12 clean. Fixed public sample lines only; no learner text.
+// VOICE_SAMPLE_PREWARM=0 disables.
 const VOICE_SAMPLE_LINES: Record<string, string> = {
   voice_v2_gb_m: 'Good afternoon, I am Adrian Cole. Let us begin with a few questions about your hometown.',
   voice_v2_gb_f: 'Welcome, I am Harriet Lane. In Part One, I will ask about your daily routine.',
@@ -4635,7 +4656,10 @@ const VOICE_SAMPLE_LINES: Record<string, string> = {
 };
 const voiceSamplePrewarmStatus = {
   running: false, passes: 0,
-  ready: 0, total: Object.keys(VOICE_SAMPLE_LINES).length,
+  // ready = readyClean (degraded never counts); degraded/missing
+  // reported beside it so health cannot overstate sample quality.
+  ready: 0, readyClean: 0, degraded: 0,
+  total: Object.keys(VOICE_SAMPLE_LINES).length,
   lastPassAt: null as string | null, nextRetryAt: null as string | null,
 };
 if (
@@ -4645,13 +4669,13 @@ if (
   setTimeout(() => {
     void (async () => {
       voiceSamplePrewarmStatus.running = true;
-      // Retry passes (5min doubling to 30min, max 8): one boot pass
-      // during an Edge rate-limit used to leave samples uncached
-      // for the whole process lifetime. Cached clips (Edge or
-      // short-TTL formant-degraded) make later passes cheap hits.
-      let retryMs = 5 * 60_000;
-      for (let pass = 0; pass < 8; pass++) {
-        let ready = 0;
+      // Retry passes (2min doubling to 30min) until 12/12 CLEAN:
+      // the old loop stopped after one pass counted 12/12 including
+      // degraded clips, locking robotic samples in. Cached clean
+      // clips make later passes cheap hits.
+      let retryMs = 2 * 60_000;
+      for (let pass = 0; ; pass++) {
+        const artifacts: Array<{ providerUsed: string; fallbackStatus: string } | null> = [];
         for (const [speakerId, line] of Object.entries(VOICE_SAMPLE_LINES)) {
           try {
             const artifact = await getOrGenerateAudio(line, speakerId, 1.0, undefined, {
@@ -4662,17 +4686,24 @@ if (
               // preempts it; explicit previewClip still file-caches.
               synthesisPriority: 'prewarm',
               previewClip: true,
+              allowDegraded: false,
             });
-            if (artifact && artifact.buffer.length > 256) ready += 1;
-          } catch {}
+            artifacts.push(artifact && artifact.buffer.length > 256
+              ? { providerUsed: artifact.providerUsed, fallbackStatus: artifact.fallbackStatus }
+              : null);
+          } catch { artifacts.push(null); }
           // Spaced sequential synthesis: never burst the free providers.
           await new Promise((resolve) => setTimeout(resolve, 1_200));
         }
+        const counts = countCleanVoiceSamples(artifacts);
         voiceSamplePrewarmStatus.passes += 1;
-        voiceSamplePrewarmStatus.ready = ready;
+        voiceSamplePrewarmStatus.ready = counts.readyClean;
+        voiceSamplePrewarmStatus.readyClean = counts.readyClean;
+        voiceSamplePrewarmStatus.degraded = counts.degraded;
         voiceSamplePrewarmStatus.lastPassAt = new Date().toISOString();
-        console.log(`[VoiceSamples] Pre-generated ${ready}/${voiceSamplePrewarmStatus.total} sample clips (pass ${pass + 1})`);
-        if (ready >= voiceSamplePrewarmStatus.total) break;
+        console.log(`[VoiceSamples] Pre-generated ${counts.readyClean}/${voiceSamplePrewarmStatus.total} clean sample clips ` +
+          `(${counts.degraded} degraded, ${counts.missing} missing, pass ${pass + 1})`);
+        if (counts.readyClean >= voiceSamplePrewarmStatus.total) break;
         voiceSamplePrewarmStatus.nextRetryAt = new Date(Date.now() + retryMs).toISOString();
         await new Promise((resolve) => setTimeout(resolve, retryMs));
         retryMs = Math.min(retryMs * 2, 30 * 60_000);

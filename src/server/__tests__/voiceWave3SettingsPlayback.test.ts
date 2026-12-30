@@ -206,12 +206,12 @@ describe('VOICE WAVE3 POST synthesis client', () => {
     );
   });
 
-  it('degraded detection + TTL: degraded 10m, normal 60m', () => {
+  it('degraded detection + TTL: degraded 30m, normal 120m', () => {
     const now = 1_000_000_000;
-    assert.equal(tts.isTtsCacheEntryFresh(now - 9 * 60_000, true, now), true);
-    assert.equal(tts.isTtsCacheEntryFresh(now - 11 * 60_000, true, now), false);
-    assert.equal(tts.isTtsCacheEntryFresh(now - 59 * 60_000, false, now), true);
-    assert.equal(tts.isTtsCacheEntryFresh(now - 61 * 60_000, false, now), false);
+    assert.equal(tts.isTtsCacheEntryFresh(now - 29 * 60_000, true, now), true);
+    assert.equal(tts.isTtsCacheEntryFresh(now - 31 * 60_000, true, now), false);
+    assert.equal(tts.isTtsCacheEntryFresh(now - 119 * 60_000, false, now), true);
+    assert.equal(tts.isTtsCacheEntryFresh(now - 121 * 60_000, false, now), false);
     assert.equal(
       tts.isDegradedTtsHeaders(new Headers({ 'x-audio-provider': 'translate-tts-fallback' })),
       true

@@ -178,7 +178,7 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
           ? { id: persona.id, phase: 'error', message: `Voice did not start for ${persona.name} — tap Retry greeting.` }
           : prev
       );
-    }, 15000);
+    }, FAST_VOICE_SYNTHESIS_DEADLINE_MS + 5000);
     speakBritish(persona.greeting, {
       speakerId: persona.speakerId,
       gender: persona.gender,

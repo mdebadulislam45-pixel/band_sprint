@@ -26,8 +26,10 @@
  *   voice per locale, NEVER served raw — every persona gets a distinct
  *   formant/EQ/tempo profile (formantVoice.ts) and the result is
  *   labelled degraded. Raw identical base audio is refused.
- * - Non-primary audio (Edge / community / Translate) is short-TTL cache
- *   only, so a transient Gemini outage never becomes the canonical voice.
+ * - Non-primary audio is never canonical disk cache. Clean Edge clips
+ *   keep a 2h memory TTL (discarding good audio after 10min while
+ *   degraded previews persisted 6h was backwards); degraded Translate
+ *   clips expire in 30min so a recovered Edge/Gemini replaces them.
  */
 
 export const VOICE_PROVIDER_ORDER = [
@@ -48,8 +50,10 @@ export const VOICE_PROVIDER_ORDER_LABEL =
  * applied (formantVoice.ts, bundled ffmpeg) it is the only free
  * provider that serves when Gemini quota is exhausted and Edge is
  * rate-limited, so it is ON by default as the labelled degraded
- * last resort. ENABLE_TRANSLATE_TTS_FALLBACK=false disables it
- * (honest 503 + device voice instead).
+ * last resort for long-form/listening rescue only — one-line
+ * preview/partner/Barnaby/sample synthesis refuses it outright
+ * (edgeVoicePolicy.resolveAllowDegraded). ENABLE_TRANSLATE_TTS_FALLBACK=false
+ * disables it everywhere (honest 503 + device voice instead).
  */
 export function isTranslateTtsFallbackEnabled(
   env: Record<string, string | undefined> = {}
@@ -107,8 +111,20 @@ export function normalizeVoiceFallbackStatus(
   return 'primary';
 }
 
-/** Short TTL for every non-primary provider's cached audio. */
-export const NON_PRIMARY_AUDIO_CACHE_TTL_MS = 10 * 60 * 1000;
+/** Memory TTL for clean non-primary (Edge/community) audio: long
+ *  enough that good clips are not discarded and re-synthesized
+ *  against the rate limit, short enough that Gemini recovery wins. */
+export const NON_PRIMARY_AUDIO_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+/** Degraded Translate audio: 30min max, never canonical. */
+export const DEGRADED_AUDIO_CACHE_TTL_MS = 30 * 60 * 1000;
+
+export function nonPrimaryAudioCacheTtlMs(
+  provider: string | undefined | null
+): number {
+  return provider === 'translate-tts-fallback'
+    ? DEGRADED_AUDIO_CACHE_TTL_MS
+    : NON_PRIMARY_AUDIO_CACHE_TTL_MS;
+}
 
 export function isNonPrimaryCacheEntryFresh(
   provider: string | undefined | null,
@@ -116,7 +132,8 @@ export function isNonPrimaryCacheEntryFresh(
   now: number = Date.now()
 ): boolean {
   if (isPrimaryVoiceProvider(provider)) return true;
-  return typeof storedAt === 'number' && now - storedAt < NON_PRIMARY_AUDIO_CACHE_TTL_MS;
+  return typeof storedAt === 'number'
+    && now - storedAt < nonPrimaryAudioCacheTtlMs(provider);
 }
 
 export function describeVoiceProvider(provider: string | undefined | null): string {

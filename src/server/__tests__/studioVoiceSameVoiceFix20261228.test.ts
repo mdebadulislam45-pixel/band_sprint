@@ -178,10 +178,10 @@ describe('studio same-voice fix 2026-12-28', () => {
   });
 
   it('cache namespaces bumped so stale same-voice audio is purged', () => {
-    assert.equal(STUDIO_CACHE_NAMESPACE, 'v34_natural_voice');
-    assert.equal(BARNABY_CACHE_NAMESPACE, 'v12_barnaby_natural_voice');
-    assert.equal(TTS_CACHE_VERSION, 'tts-cache-v13-natural-voice');
-    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v8');
+    assert.equal(STUDIO_CACHE_NAMESPACE, 'v35_clean_voice_first');
+    assert.equal(BARNABY_CACHE_NAMESPACE, 'v13_barnaby_clean_voice');
+    assert.equal(TTS_CACHE_VERSION, 'tts-cache-v14-clean-voice-first');
+    assert.equal(OFFLINE_AUDIO_CACHE_NAME, 'bandsprint-audio-pack-v9');
     assert.ok(LEGACY_OFFLINE_AUDIO_CACHE_NAMES.includes('bandsprint-audio-pack-v5' as never));
     assert.match(server, /STUDIO_MASTERING_VERSION = 'v28_natural_voice'/);
     assert.match(server, /buildStudioTtsCacheKey\(/);

@@ -29,7 +29,7 @@ describe('partner-level audio everywhere', () => {
   it('server style is natural human for every profile + cache bust', () => {
     const s = read('server.ts');
     assert.match(s, /STUDIO_CACHE_NAMESPACE/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v34_natural_voice/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v35_clean_voice_first/);
     assert.match(s, /never flat or robotic/);
     assert.match(s, /Partner-level live-call quality/);
   });

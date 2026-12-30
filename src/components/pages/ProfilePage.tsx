@@ -268,7 +268,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     if (barnabyVoiceTimerRef.current) window.clearTimeout(barnabyVoiceTimerRef.current);
     barnabyVoiceTimerRef.current = window.setTimeout(() => {
       if (gen === barnabyVoiceGenRef.current) failPreview();
-    }, 15000);
+    }, FAST_VOICE_SYNTHESIS_DEADLINE_MS + 5000);
 
     speakBritish(BARNABY_VOICE_SAMPLES[0], {
       speakerId: 'speaker_barnaby',

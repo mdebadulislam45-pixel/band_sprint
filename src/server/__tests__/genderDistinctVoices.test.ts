@@ -88,11 +88,11 @@ describe('gender/accent distinct provider voices', () => {
   });
 
   it('old same-audio caches busted by namespace bumps', () => {
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v34_natural_voice/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v12_barnaby_natural_voice/);
-    assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v5_/);
-    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v13-natural-voice/);
-    assert.match(read('src/services/ttsClient.ts'), /OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v8'/);
-    assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v5/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v35_clean_voice_first/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v13_barnaby_clean_voice/);
+    assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v6_clean_first_/);
+    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v14-clean-voice-first/);
+    assert.match(read('src/services/ttsClient.ts'), /OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v9'/);
+    assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v6/);
   });
 });

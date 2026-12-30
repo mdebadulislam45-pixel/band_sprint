@@ -24,13 +24,13 @@ export {
 } from '../config/voiceTruth.ts';
 
 /**
- * Cache namespaces. Bumped 2026-12-29 (v33 -> v34, Barnaby
- * v11 -> v12) for the robotic-audio verdict: clips synthesized
- * under the old extreme prosody / asetrate formant chain can never
- * be replayed under the natural-voice identity.
+ * Cache namespaces. Bumped 2026-12-30 (v34 -> v35, Barnaby
+ * v12 -> v13) for the mobile-voice verdict: degraded clips cached
+ * under the old fast-chain identity (6h preview TTL) can never
+ * replay; every clip re-synthesizes clean-first.
  */
-export const STUDIO_CACHE_NAMESPACE = 'v34_natural_voice';
-export const BARNABY_CACHE_NAMESPACE = 'v12_barnaby_natural_voice';
+export const STUDIO_CACHE_NAMESPACE = 'v35_clean_voice_first';
+export const BARNABY_CACHE_NAMESPACE = 'v13_barnaby_clean_voice';
 
 export interface StudioCacheKeyInput {
   isBarnaby: boolean;

@@ -177,7 +177,7 @@ describe('Full-screen workspace, voice profile sync, Barnaby, and modular server
     const serverSrc = fs.readFileSync(path.join(repoRoot, 'server.ts'), 'utf8');
     assert.match(serverSrc, /bn-BD-PradeepNeural/);
     assert.match(serverSrc, /bn-BD-NabanitaNeural/);
-    assert.match(serverSrc, /bn-IN-BashkarNeural/);
+    assert.match(fs.readFileSync(path.join(repoRoot, 'src/server/edgeVoicePolicy.ts'), 'utf8'), /bn-IN-BashkarNeural/);
   });
 
   it('tracks Barnaby personal high-score flair, Focus Mode, natural motion, and badge specs', () => {

@@ -142,13 +142,13 @@ test('formant fallback: milder ratios, hybrid rubberband chain, honest label kep
 });
 
 test('robotic-era caches busted at every layer', () => {
-  assert.equal(STUDIO_CACHE_NAMESPACE, 'v34_natural_voice');
-  assert.equal(BARNABY_CACHE_NAMESPACE, 'v12_barnaby_natural_voice');
-  assert.equal(LISTENING_AUDIO_VERSION, 'listening-audio-v4-natural-voice');
+  assert.equal(STUDIO_CACHE_NAMESPACE, 'v35_clean_voice_first');
+  assert.equal(BARNABY_CACHE_NAMESPACE, 'v13_barnaby_clean_voice');
+  assert.equal(LISTENING_AUDIO_VERSION, 'listening-audio-v5-clean-first');
   assert.match(read('server.ts'), /STUDIO_MASTERING_VERSION = 'v28_natural_voice'/);
-  assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v5_/);
-  assert.match(read('src/services/ttsClient.ts'), /tts-cache-v13-natural-voice/);
-  assert.match(read('src/services/ttsClient.ts'), /OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v8'/);
-  assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v5/);
-  assert.match(read('vite.config.ts'), /listening-audio-mp3-v3/);
+  assert.match(read('src/server/routes/ttsRoutes.ts'), /dialogue_gender_distinct_v6_clean_first_/);
+  assert.match(read('src/services/ttsClient.ts'), /tts-cache-v14-clean-voice-first/);
+  assert.match(read('src/services/ttsClient.ts'), /OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v9'/);
+  assert.match(read('src/services/listeningAudioClient.ts'), /bandsprint-listening-audio-v6/);
+  assert.match(read('vite.config.ts'), /listening-audio-mp3-v4/);
 });

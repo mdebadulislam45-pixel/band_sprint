@@ -33,10 +33,13 @@ const plan = (setId: string) => ({
 const stitch = async (turns: Array<{ buffer: Buffer }>) =>
   Buffer.concat(turns.map((t) => Buffer.concat([t.buffer, Buffer.alloc(3072, 9)])));
 const noSleep = async () => {};
-const degradedSynth = async (_t: string, speakerId: string) => ({
-  buffer: Buffer.alloc(1024, 3), providerUsed: 'translate-tts-fallback',
-  actualVoiceId: `translate:${speakerId}`,
-});
+const degradedSynth = async (_t: string, speakerId: string, _g?: any, _d?: any, opts?: any) =>
+  opts?.allowDegraded
+    ? {
+        buffer: Buffer.alloc(1024, 3), providerUsed: 'translate-tts-fallback',
+        actualVoiceId: `translate:${speakerId}`,
+      }
+    : null; // clean chain down; degraded only on delayed rescue
 const edgeSynth = async (_t: string, speakerId: string) => ({
   buffer: Buffer.alloc(1024, 1), providerUsed: 'edge-neural',
   actualVoiceId: `edge:${speakerId}`,
@@ -98,9 +101,11 @@ describe('persistent cache roots (audit 6.1)', () => {
 
 describe('degraded separated from ready (audit 6.1)', () => {
   it('readiness, manifest and section status never count degraded as clean', async () => {
-    const now = () => new Date('2026-12-30T00:00:00Z');
+    let nowMs = new Date('2026-12-30T00:00:00Z').getTime();
     const lib = new ListeningAudioLibrary(tmp('bs-sep-'), degradedSynth, stitch,
-      [plan('sep')], libOpts(now));
+      [plan('sep')], libOpts(() => new Date(nowMs)));
+    assert.equal((await lib.prewarm()).ready, 0, 'first pass pending, not degraded');
+    nowMs += 46_000;
     const prewarm = await lib.prewarm();
     assert.deepEqual(
       [prewarm.ready, prewarm.readyClean, prewarm.degraded], [1, 0, 1]);
@@ -138,11 +143,13 @@ describe('auto-upgrade (audit 6.1)', () => {
     let now = new Date('2026-12-30T00:00:00Z');
     let mode: 'degraded' | 'edge' = 'degraded';
     const lib = new ListeningAudioLibrary(tmp('bs-access-up-'),
-      async (...a: any[]) => (mode === 'edge' ? edgeSynth : degradedSynth)(...(a as [string, string])),
+      async (...a: any[]) => (mode === 'edge' ? edgeSynth : degradedSynth)(...(a as any)),
       stitch, [plan('access')], libOpts(() => now));
     await lib.prewarm();
+    now = new Date(now.getTime() + 46_000);
+    await lib.prewarm();
     assert.equal((await lib.readinessCounts()).degraded, 1);
-    now = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+    now = new Date(now.getTime() + 31 * 60 * 1000);
     mode = 'edge';
     const status = await lib.sectionStatus(plan('access'));
     assert.equal(status.upgradeDue, true);
@@ -189,12 +196,14 @@ describe('auto-upgrade (audit 6.1)', () => {
     const lib = new ListeningAudioLibrary(tmp('bs-still-'), degradedSynth, stitch,
       [plan('still')], libOpts(() => now));
     await lib.prewarm();
+    now = new Date(now.getTime() + 46_000);
+    await lib.prewarm();
     const generatedAt = (await lib.readyMeta(plan('still')))?.generatedAt;
-    now = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+    now = new Date(now.getTime() + 31 * 60 * 1000);
     const retry = await lib.prewarm();
     assert.deepEqual([retry.readyClean, retry.degraded], [0, 1]);
     assert.equal((await lib.readyMeta(plan('still')))?.generatedAt, generatedAt,
-      'failed upgrade must not restart the 6h clock');
+      'failed upgrade must not restart the 30min clock');
     assert.equal((await lib.sectionStatus(plan('still'))).upgradeDue, true);
   });
 });

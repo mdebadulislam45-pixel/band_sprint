@@ -69,7 +69,7 @@ test('preview fast path is a chain, never Edge-only into device voice', () => {
   assert.ok(routes.includes('fastVoicePath: Boolean(providerHint)'));
   assert.ok(!routes.includes("forceProvider: providerHint ? 'edge-neural' : undefined"));
   const server = read('server.ts');
-  assert.ok(server.includes("fast-voice-chain-v2"));
+  assert.ok(server.includes("fast-voice-chain-v3-clean"));
   assert.ok(server.includes('VOICE_SAMPLE_LINES'));
   assert.ok(server.includes('startBackgroundPrewarm(90_000)'));
   assert.ok(server.includes("import('ffmpeg-static')"));

@@ -212,7 +212,7 @@ describe('audit 6.9 — listening cold-cache prewarm', () => {
 
 describe('audit 6.9 — Edge distinct identity (v31) verified', () => {
   it('cache key separates personas differing only in Edge voice/pitch; Barnaby namespace separate', () => {
-    assert.equal(STUDIO_CACHE_NAMESPACE, 'v34_natural_voice');
+    assert.equal(STUDIO_CACHE_NAMESPACE, 'v35_clean_voice_first');
     const base = {
       isBarnaby: false, masteringVersion: 'v26', providerTag: 'edge-neural',
       deliveryProfile: 'partner_conversation', contentVersion: 'v15',
@@ -302,7 +302,7 @@ describe('audit 6.9 — TTS router integration (fake synthesis)', () => {
     const dialogue = [{ speakerId: 'speaker_04', text: 'Cached line.' }];
     const compositeHash = crypto.createHash('sha256').update(
       `${mastering}_${STUDIO_CACHE_NAMESPACE}_${BARNABY_CACHE_NAMESPACE}` +
-      `_dialogue_gender_distinct_v5_v24_test1_auto_` + JSON.stringify(dialogue)
+      `_dialogue_gender_distinct_v6_clean_first_v24_test1_auto_` + JSON.stringify(dialogue)
     ).digest('hex');
     memoryCache.set(compositeHash, {
       buffer: Buffer.alloc(4096, 5), mimeType: 'audio/mpeg',

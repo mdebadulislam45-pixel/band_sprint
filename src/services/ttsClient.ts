@@ -137,27 +137,38 @@ export function isNonPrimaryTtsTelemetry(telemetry?: {
 }
 
 /**
- * In-memory cache TTLs. Non-primary audio (any fallback provider, not
- * only degraded Translate) expires quickly so the Gemini primary voice
- * can recover; primary audio is session-scoped, never permanent.
- * The boolean is "short-TTL" (degraded OR non-primary).
+ * In-memory cache TTLs. Clean Edge clips keep 2h (discarding good
+ * audio after 10min while degraded persisted was backwards);
+ * degraded Translate clips expire in 30min so recovery replaces
+ * them. Primary audio is session-scoped, never permanent.
  */
-/** Short synthesis deadline for partner Hear/reply + voice preview:
- *  Edge clip or labelled device voice within this bound, never the
- *  12-25s stacked provider waits behind "voice unavailable". */
-export const FAST_VOICE_SYNTHESIS_DEADLINE_MS = 8000;
+/** Synthesis deadline for partner Hear/reply + voice preview +
+ *  Barnaby: just above the 15s server fast bound, so a cooldown
+ *  wait + sibling chain can land a clean clip and auth recovery /
+ *  cold start can finish before the labelled device voice wins.
+ *  The old 8s deadline fired first on mobile (OPPO verdict). */
+export const FAST_VOICE_SYNTHESIS_DEADLINE_MS = 17_000;
 
-export const TTS_DEGRADED_CACHE_TTL_MS = 10 * 60 * 1000;
-export const TTS_NON_PRIMARY_CACHE_TTL_MS = TTS_DEGRADED_CACHE_TTL_MS;
-export const TTS_AUDIO_CACHE_TTL_MS = 60 * 60 * 1000;
+export const TTS_DEGRADED_CACHE_TTL_MS = 30 * 60 * 1000;
+export const TTS_NON_PRIMARY_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+export const TTS_AUDIO_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
 
-export function ttsCacheTtlMs(shortTtl: boolean): number {
-  return shortTtl ? TTS_NON_PRIMARY_CACHE_TTL_MS : TTS_AUDIO_CACHE_TTL_MS;
+export function ttsCacheTtlMs(
+  shortTtl: boolean | { degraded?: boolean; nonPrimary?: boolean }
+): number {
+  if (typeof shortTtl === 'object') {
+    if (shortTtl.degraded) return TTS_DEGRADED_CACHE_TTL_MS;
+    if (shortTtl.nonPrimary) return TTS_NON_PRIMARY_CACHE_TTL_MS;
+    return TTS_AUDIO_CACHE_TTL_MS;
+  }
+  // Legacy boolean = "degraded or non-primary, unknown which":
+  // use the shorter degraded bound, never over-keep unknown audio.
+  return shortTtl ? TTS_DEGRADED_CACHE_TTL_MS : TTS_AUDIO_CACHE_TTL_MS;
 }
 
 export function isTtsCacheEntryFresh(
   storedAt: number,
-  shortTtl: boolean,
+  shortTtl: boolean | { degraded?: boolean; nonPrimary?: boolean },
   now: number = Date.now()
 ): boolean {
   return now - storedAt < ttsCacheTtlMs(shortTtl);
@@ -177,9 +188,9 @@ export function estimateSynthesisTimeoutMs(text: string): number {
  * in-memory / Cache-Storage identifier only — it is never sent to the
  * server, and it contains a hash, not the utterance text.
  */
-// v13 (2026-12-29 robotic ear verdict): purge clips synthesized
-// under the old extreme prosody / formant chain.
-export const TTS_CACHE_VERSION = 'tts-cache-v13-natural-voice';
+// v14 (2026-12-30 mobile-voice verdict): purge degraded clips
+// cached under the old fast chain; one-liners are clean-only now.
+export const TTS_CACHE_VERSION = 'tts-cache-v14-clean-voice-first';
 export const TTS_DEFAULT_MODEL = 'gemini-neural-tts';
 export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
   const identity = JSON.stringify([
@@ -218,8 +229,9 @@ export function buildTtsCacheKey(request: TtsSynthesisRequest): string {
 // during a Gemini outage are indistinguishable from primary audio.
 // v6 (2026-12-28): same-voice purge. v8 (2026-12-29 robotic
 // verdict): purge clips mastered under the old prosody/formant chain.
-export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v8';
+export const OFFLINE_AUDIO_CACHE_NAME = 'bandsprint-audio-pack-v9';
 export const LEGACY_OFFLINE_AUDIO_CACHE_NAMES = [
+  'bandsprint-audio-pack-v8',
   'bandsprint-audio-pack-v7',
   'bandsprint-audio-pack-v6',
   'bandsprint-audio-pack-v5',

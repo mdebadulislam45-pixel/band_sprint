@@ -47,9 +47,10 @@ describe('resolveAudioCacheDir: general audio cache persistence', () => {
   });
 });
 
-describe('listening degraded rescue: Edge rate-limited + Gemini quota', () => {
-  it('forced-Edge failure falls through to labelled formant rescue; section ready', async () => {
+describe('listening degraded rescue: delayed, Edge rate-limited + Gemini quota', () => {
+  it('first pass pending, delayed pass falls through to labelled formant rescue', async () => {
     let forcedCalls = 0; let rescueCalls = 0;
+    let now = new Date('2026-12-30T00:00:00Z');
     const lib = new ListeningAudioLibrary(tmp('bs-rescue-'),
       async (_t, speakerId, _g, _d, opts) => {
         if (opts?.forceProvider === 'edge-neural') { forcedCalls++; return null; }
@@ -61,7 +62,11 @@ describe('listening degraded rescue: Edge rate-limited + Gemini quota', () => {
       },
       stitch, [plan('rescue')],
       { env: {}, log: () => {}, ffmpegVersion: null, sleep: noSleep,
-        providerHint: () => 'edge-neural' });
+        providerHint: () => 'edge-neural', now: () => now });
+    // First-pass 429s: pending, never degraded-published.
+    assert.equal(await lib.generate(plan('rescue'), 'prewarm'), null);
+    assert.equal(rescueCalls, 0);
+    now = new Date(now.getTime() + 46_000);
     const meta = await lib.generate(plan('rescue'), 'prewarm');
     assert.ok(meta, 'section completes instead of staying 0/20');
     assert.deepEqual(meta!.providers, ['translate-tts-fallback']);
@@ -78,6 +83,7 @@ describe('listening degraded rescue: Edge rate-limited + Gemini quota', () => {
 
   it('mixed Edge+degraded section does not re-probe Edge for degraded segments', async () => {
     let edgeProbesForDegraded = 0;
+    let now = new Date('2026-12-30T00:00:00Z');
     const lib = new ListeningAudioLibrary(tmp('bs-mixed-'),
       async (text, speakerId, _g, _d, opts) => {
         const isSecond = text.endsWith(' 1');
@@ -91,14 +97,18 @@ describe('listening degraded rescue: Edge rate-limited + Gemini quota', () => {
       },
       stitch, [plan('mixed')],
       { env: {}, log: () => {}, ffmpegVersion: null, sleep: noSleep,
-        providerHint: () => 'edge-neural', segmentConcurrency: 1 });
+        providerHint: () => 'edge-neural', segmentConcurrency: 1, now: () => now });
+    assert.equal(await lib.generate(plan('mixed'), 'ondemand'), null,
+      'first pass: clean segment cached, section pending');
+    now = new Date(now.getTime() + 46_000);
     const meta = await lib.generate(plan('mixed'), 'ondemand');
     assert.ok(meta);
     assert.deepEqual(new Set(meta!.providers),
       new Set(['edge-neural', 'translate-tts-fallback']));
-    // Recovery attempts for segment 1: own, retry, substitute = 3
-    // forced probes; convert-to-Edge must add none.
-    assert.equal(edgeProbesForDegraded, 3);
+    // Recovery attempts for segment 1 per pass: own, retry,
+    // substitute = 3 forced probes x 2 passes; convert-to-Edge
+    // must add none for the degraded segment.
+    assert.equal(edgeProbesForDegraded, 6);
   });
 
   it('prewarm upgrades a stale degraded section; failed upgrade keeps it ready', async () => {
@@ -117,13 +127,17 @@ describe('listening degraded rescue: Edge rate-limited + Gemini quota', () => {
       stitch, [plan('upgrade')],
       { env: {}, log: () => {}, ffmpegVersion: null, sleep: noSleep,
         providerHint: () => 'edge-neural', now: () => now });
+    const pending = await lib.prewarm();
+    assert.deepEqual([pending.ready, pending.degraded], [0, 0],
+      'first pass never publishes degraded');
+    now = new Date(now.getTime() + 46_000);
     const first = await lib.prewarm();
     assert.deepEqual([first.ready, first.degraded], [1, 1]);
     // Fresh degraded: no upgrade churn.
     const fresh = await lib.prewarm();
     assert.deepEqual([fresh.ready, fresh.degraded], [1, 1]);
     // Stale + Edge recovered: upgraded, degraded cleared.
-    now = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+    now = new Date(now.getTime() + 31 * 60 * 1000);
     mode = 'edge';
     const upgraded = await lib.prewarm();
     assert.deepEqual([upgraded.ready, upgraded.degraded], [1, 0]);

@@ -71,7 +71,7 @@ describe('audit 6.6 — prewarm priority + background loop', () => {
     assert.ok(await lib.readAudio(plan('practice-16', 1, 1)), 'file ready for Play');
   });
 
-  it('Edge-served prewarm is not charged against the Gemini budget', async () => {
+  it('Edge-served prewarm is charged against the segment budget', async () => {
     const lib = new ListeningAudioLibrary(tmp(), async (_t, s) => ok(s),
       stitch, [plan('practice-16'), plan('practice-17')], {
         env: { LISTENING_AUDIO_PREWARM_BUDGET: '100' },
@@ -80,10 +80,10 @@ describe('audit 6.6 — prewarm priority + background loop', () => {
       });
     const result = await lib.prewarm();
     assert.equal(result.ready, 2);
-    assert.equal(result.budgetUsedToday, 0);
+    assert.equal(result.budgetUsedToday, 4);
   });
 
-  it('prewarm generates sections in parallel, not sequentially', async () => {
+  it('prewarm generates one section at a time (hard cap 1, anti-429)', async () => {
     let active = 0; let maxActive = 0;
     const lib = new ListeningAudioLibrary(tmp(), async (_t, s) => {
       active += 1; maxActive = Math.max(maxActive, active);
@@ -97,7 +97,7 @@ describe('audit 6.6 — prewarm priority + background loop', () => {
       providerHint: () => 'edge-neural',
     });
     assert.equal((await lib.prewarm()).ready, 4);
-    assert.equal(maxActive, 2, 'two sections synthesize at once');
+    assert.equal(maxActive, 1, 'sectionConcurrency 2 is hard-capped to 1');
   });
 });
 

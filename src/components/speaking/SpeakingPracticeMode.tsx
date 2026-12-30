@@ -544,7 +544,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
           : prev
       );
       setIsExaminerSpeaking(false);
-    }, 15000);
+    }, FAST_VOICE_SYNTHESIS_DEADLINE_MS + 5000);
     speakBritish(text, {
       owner: 'examiner',
       rate: 0.96,

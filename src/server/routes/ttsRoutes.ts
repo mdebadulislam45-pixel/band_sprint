@@ -23,17 +23,22 @@ import { audioOutcomeMiddleware } from '../reliabilityCounters.ts';
 import { BARNABY_CACHE_NAMESPACE, STUDIO_CACHE_NAMESPACE } from '../studioVoiceIdentity.ts';
 import { mapWithConcurrency, withWaitBound } from '../studioAudioFastPath.ts';
 import { parseByteRangeHeader } from '../listeningAudioLibrary.ts';
+import {
+  FAST_VOICE_SERVER_WAIT_MS,
+  planDialogueProviders,
+} from '../edgeVoicePolicy.ts';
 
 /** Single-utterance synthesis bound: past it, honest 503 + Retry so
  *  the client reaches its labelled device voice within its own
  *  deadline instead of stacking provider queues (partner Hear). */
 export const TTS_SINGLE_SYNTH_WAIT_MS = 25_000;
 
-/** Fast-path (partner Hear/reply, studio preview) synthesis bound:
- *  Edge-primary requested up front, so a one-line clip either lands
- *  quickly or the client reaches its labelled device voice + retry
- *  within its 8s deadline — never the 25s stacked wait. */
-export const TTS_FAST_SYNTH_WAIT_MS = 6_500;
+/** Fast-path (partner Hear/reply, studio preview, Barnaby) synthesis
+ *  bound: 15s so a cooldown wait + full sibling chain can land a
+ *  CLEAN clip — the old 6.5s bound fired first and degraded/device
+ *  voice won. Client deadline sits just above this. Degraded is
+ *  refused on this path; failure is honest 503 + Retry/device. */
+export const TTS_FAST_SYNTH_WAIT_MS = FAST_VOICE_SERVER_WAIT_MS;
 
 /** Only this exact client hint may reorder providers (Edge first).
  *  It can only choose the cheaper/faster provider, never bypass
@@ -83,7 +88,9 @@ export interface TtsAudioArtifact {
 export interface TtsAudioCacheEntry {
   buffer: Buffer;
   mimeType: string;
-  providerUsed?: TtsProviderId;
+  providerUsed?: TtsProviderId | 'mixed';
+  /** Dialogue only: every provider that served a turn (mixed label). */
+  providers?: string[];
   actualVoiceId?: string;
   fallbackStatus?: TtsFallbackStatus;
   failureCategory?: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout';
@@ -111,10 +118,11 @@ export interface TtsRouterDeps {
       accent?: string;
       deliveryProfile?: string;
       forceProvider?: 'gemini-neural-tts' | 'edge-neural' | 'translate-tts-fallback';
-      /** Preview/partner fast chain: Edge first, then formant-distinct
-       *  degraded fallback — never Edge-only (rate limit = same device
-       *  voice for everyone, 2026-12-29 ear verdict). */
+      /** Preview/partner fast chain: Edge first, full sibling chain,
+       *  cooldown waits, degraded REFUSED (clean voice or honest
+       *  failure — never a robotic clip as the persona). */
       fastVoicePath?: boolean;
+      allowDegraded?: boolean;
       /** Interactive request: preempts/pauses background prewarm. */
       synthesisPriority?: 'ondemand' | 'prewarm';
       /** Studio preview / partner Hear clip: file-cached for replay. */
@@ -357,35 +365,40 @@ export function createTtsRouter(deps: TtsRouterDeps) {
 
       const genderOverride =
         gender === 'female' ? 'female' : gender === 'male' ? 'male' : undefined;
+      const requestProfile = deliveryProfile || profile;
+      // Partner/Barnaby one-liners get the fast bound + no-degraded
+      // rule even without the Edge-primary hint (Barnaby keeps Gemini
+      // primary order; only the bound/refusal applies).
+      const oneLineVoice = Boolean(providerHint)
+        || requestProfile === 'partner_conversation'
+        || requestProfile === 'barnaby_companion';
       const bounded = await withWaitBound(
         getOrGenerateAudio(cleanText, speakerId, speed, genderOverride, {
           examId,
           recId,
           contentVersion,
           accent,
-          deliveryProfile: deliveryProfile || profile,
+          deliveryProfile: requestProfile,
           // Fast voice chain (preview/partner Hear): Edge first while
-          // Gemini is quota-backed-off, then the formant-distinct
-          // degraded fallback. NOT Edge-only: forcing Edge turned an
-          // Edge rate limit into a 503 and one identical device voice
-          // for every persona (2026-12-29 ear verdict). Own cache
-          // namespace, truthful non-primary labelling, never canonical.
-          // Preview/partner clips are file-cached (previewAudioCache)
-          // and every request here is interactive: it preempts and
-          // pauses background listening prewarm (audioScheduling).
+          // Gemini is quota-backed-off, full sibling chain with
+          // cooldown waits, degraded refused. Clean clip or honest
+          // 503 + Retry / labelled device voice — never degraded
+          // labelled as the persona. Preview/partner/Barnaby clips
+          // are file-cached (previewAudioCache) and interactive:
+          // they preempt/pause background prewarm (audioScheduling).
           fastVoicePath: Boolean(providerHint),
+          allowDegraded: oneLineVoice ? false : undefined,
           synthesisPriority: 'ondemand',
-          previewClip: Boolean(providerHint)
+          previewClip: oneLineVoice
         }),
-        providerHint ? TTS_FAST_SYNTH_WAIT_MS : TTS_SINGLE_SYNTH_WAIT_MS
+        oneLineVoice ? TTS_FAST_SYNTH_WAIT_MS : TTS_SINGLE_SYNTH_WAIT_MS
       );
       const result = bounded.completed ? bounded.value : null;
 
       if (!result) {
         // Honest 503 + Retry (client retries once, then labelled
-        // device voice). The degraded fallback is formant-distinct
-        // per persona and labelled; the raw identical base voice is
-        // never served.
+        // device voice). Degraded is refused for one-liners, so this
+        // failure — not a robotic clip — is the worst case.
         res.setHeader('Retry-After', providerHint ? '2' : '5');
         if (providerHint) res.setHeader('X-Fast-Voice-Path', 'edge-primary');
         return res.status(503).json({
@@ -508,7 +521,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       const compositeHash = crypto
         .createHash('sha256')
         .update(
-          `${studioMasteringVersion}_${STUDIO_CACHE_NAMESPACE}_${BARNABY_CACHE_NAMESPACE}_dialogue_gender_distinct_v5_${contentVersion}_${examId || testId}_${gender || 'auto'}_` +
+          `${studioMasteringVersion}_${STUDIO_CACHE_NAMESPACE}_${BARNABY_CACHE_NAMESPACE}_dialogue_gender_distinct_v6_clean_first_${contentVersion}_${examId || testId}_${gender || 'auto'}_` +
             JSON.stringify(dialogue)
         )
         .digest('hex');
@@ -516,9 +529,10 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       const applyDialogueHeaders = (
         cacheStatus: string,
         buf: Buffer,
-        providerUsed: TtsProviderId,
+        providerUsed: TtsProviderId | 'mixed',
         fallbackStatus: TtsFallbackStatus,
-        speakers: string[]
+        speakers: string[],
+        providers: string[] = [providerUsed]
       ) => {
         const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
         res.setHeader('Content-Type', buf.subarray(0, 4).toString('ascii') === 'RIFF' ? 'audio/wav' : 'audio/mpeg');
@@ -528,25 +542,31 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         res.setHeader('X-Audio-Provider', providerUsed);
         res.setHeader('X-Resolved-Provider', providerUsed);
         res.setHeader('X-Fallback-Status', fallbackStatus);
-        res.setHeader('X-Provider-Consistent', 'true');
+        res.setHeader('X-Provider-Consistent', providers.length <= 1 ? 'true' : 'false');
+        res.setHeader('X-Dialogue-Providers', providers.join(','));
         res.setHeader('X-Audio-Complete', 'true');
         res.setHeader('X-Studio-Mastered', studioMasteringVersion);
         res.setHeader('X-Dialogue-Turn-Count', String(dialogue.length));
         res.setHeader('X-Dialogue-Speakers', speakers.join(','));
         res.setHeader('X-Voice-Provider-Order', VOICE_PROVIDER_ORDER.join(' > '));
-        res.setHeader('X-Voice-Provider-Label', headerSafeDisclosure(describeVoiceProvider(providerUsed)));
-        if (providerUsed === 'translate-tts-fallback') {
+        res.setHeader('X-Voice-Provider-Label', headerSafeDisclosure(
+          providerUsed === 'mixed'
+            ? `Mixed providers (${providers.join(', ')}); clean turns were not downgraded`
+            : describeVoiceProvider(providerUsed)));
+        if (providers.includes('translate-tts-fallback')) {
           res.setHeader('X-Degraded-Fallback', 'translate-tts-female-base-voice');
         }
         res.setHeader(
           'X-Voice-Disclosure',
-          providerUsed === 'gemini-neural-tts'
-            ? fallbackStatus === 'gemini-shared-elder-voice'
-              ? 'Gemini studio voices (primary); an elder persona in this dialogue shares its Gemini base voice with a younger persona.'
-              : 'Gemini studio voices (primary), distinct per persona and accent-directed.'
-            : providerUsed === 'edge-neural'
-              ? 'Edge locale voices (fallback); regional personas may be accent approximations and elder personas are pitch-shifted.'
-              : 'Degraded Translate TTS fallback: single female base voice per locale; accent and persona identity are approximate.'
+          providerUsed === 'mixed'
+            ? `Mixed-provider dialogue (${providers.join(', ')}): clean turns kept their studio/Edge voices and were never downgraded to unify; any degraded turn is labelled degraded.`
+            : providerUsed === 'gemini-neural-tts'
+              ? fallbackStatus === 'gemini-shared-elder-voice'
+                ? 'Gemini studio voices (primary); an elder persona in this dialogue shares its Gemini base voice with a younger persona.'
+                : 'Gemini studio voices (primary), distinct per persona and accent-directed.'
+              : providerUsed === 'edge-neural'
+                ? 'Edge locale voices (fallback); regional personas may be accent approximations and elder personas are pitch-shifted.'
+                : 'Degraded Translate TTS fallback: single female base voice per locale; accent and persona identity are approximate.'
         );
         res.setHeader('X-Audio-SHA256', sha256);
         res.setHeader('X-Audio-Format', buf.subarray(0, 4).toString('ascii') === 'RIFF' ? 'audio/wav; rate=24000' : 'audio/mpeg; rate=24000; bitrate=128k');
@@ -560,14 +580,17 @@ export function createTtsRouter(deps: TtsRouterDeps) {
 
       if (audioMemoryCache.has(compositeHash)) {
         const cached = audioMemoryCache.get(compositeHash)!;
-        // Non-primary dialogue audio (Edge/community/Translate) is
-        // short-TTL only so the Gemini primary can recover.
+        // Clean non-primary dialogue: 2h memory TTL. Any degraded
+        // turn inside: 30min, so recovery replaces it quickly.
+        const cachedHasDegraded = cached.providerUsed === 'translate-tts-fallback'
+          || cached.fallbackStatus === 'degraded-translate-fallback'
+          || (cached.providers || []).includes('translate-tts-fallback');
         const nonPrimaryWithinTtl = isNonPrimaryCacheEntryFresh(
-          cached.providerUsed,
+          cachedHasDegraded ? 'translate-tts-fallback' : cached.providerUsed,
           cached.storedAt
         );
         const translateOptedOut =
-          cached.providerUsed === 'translate-tts-fallback' &&
+          cachedHasDegraded &&
           !isTranslateTtsFallbackEnabled(process.env);
         if (cached.vocalCalibrationVersion === studioMasteringVersion && nonPrimaryWithinTtl && !translateOptedOut) {
           setAudioMemoryCache(compositeHash, cached);
@@ -575,8 +598,11 @@ export function createTtsRouter(deps: TtsRouterDeps) {
             'HIT-MEMORY',
             cached.buffer,
             cached.providerUsed || 'edge-neural',
-            normalizeVoiceFallbackStatus(cached.providerUsed, cached.fallbackStatus),
-            (cached.actualVoiceId || '').split(',').filter(Boolean)
+            normalizeVoiceFallbackStatus(
+              cached.providerUsed === 'mixed' ? undefined : cached.providerUsed,
+              cached.fallbackStatus),
+            (cached.actualVoiceId || '').split(',').filter(Boolean),
+            cached.providers || [cached.providerUsed || 'edge-neural']
           );
           return res.send(cached.buffer);
         }
@@ -660,10 +686,13 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           accent: line.accent,
           deliveryProfile: line.deliveryProfile || 'listening_dialogue',
           forceProvider,
+          // Dialogue turns are clean-first: degraded only ever enters
+          // via the explicit retry below, never by default.
+          allowDegraded: false,
           synthesisPriority: 'ondemand'
         });
 
-      const synthesized = await mapWithConcurrency(dialogue, 4, async (line) => {
+      const synthesized = await mapWithConcurrency(dialogue, 2, async (line) => {
         const generated = await synthesizeTurn(line);
         return generated && generated.buffer.length > 128
           ? { line, artifact: generated }
@@ -688,13 +717,15 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         });
       }
 
-      // Single-provider consistency, upgrade-first: try to lift fallback
-      // turns to the Gemini primary; only if that fails, downgrade the
-      // whole dialogue to one fallback provider. Never stitch mixed.
+      // Upgrade-first, NEVER downgrade: lift fallback turns to the
+      // Gemini primary where possible; retry any degraded turn on
+      // Edge; whatever remains is served MIXED and honestly labelled.
+      // The old code re-synthesized EVERY turn on Translate when one
+      // turn was degraded, poisoning clean turns into robotic audio.
       const providersOf = () =>
         Array.from(new Set(audioResults.map((r) => r.artifact.providerUsed)));
       if (providersOf().length > 1) {
-        await mapWithConcurrency(audioResults, 4, async (entry, i) => {
+        await mapWithConcurrency(audioResults, 2, async (entry, i) => {
           if (entry.artifact.providerUsed !== 'gemini-neural-tts') {
             const upgraded = await synthesizeTurn(entry.line, 'gemini-neural-tts');
             if (upgraded && upgraded.buffer.length > 128 && upgraded.providerUsed === 'gemini-neural-tts') {
@@ -703,34 +734,18 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           }
         });
       }
-      if (providersOf().length > 1) {
-        // Translate unification only when explicitly opted in;
-        // otherwise unify on Edge (distinct locale voices).
-        const target: 'edge-neural' | 'translate-tts-fallback' =
-          providersOf().includes('translate-tts-fallback') &&
-          isTranslateTtsFallbackEnabled(process.env)
-            ? 'translate-tts-fallback'
-            : 'edge-neural';
-        await mapWithConcurrency(audioResults, 4, async (entry, i) => {
-          if (entry.artifact.providerUsed !== target) {
-            const downgraded = await synthesizeTurn(entry.line, target);
-            if (downgraded && downgraded.buffer.length > 128) {
-              audioResults[i] = { line: entry.line, artifact: downgraded };
-            }
+      const dialoguePlan = planDialogueProviders(
+        audioResults.map((r) => r.artifact.providerUsed));
+      if (dialoguePlan.retryDegradedIndexes.length > 0) {
+        await mapWithConcurrency(dialoguePlan.retryDegradedIndexes, 2, async (i) => {
+          const entry = audioResults[i];
+          const retried = await synthesizeTurn(entry.line, 'edge-neural');
+          if (retried && retried.buffer.length > 128
+            && retried.providerUsed !== 'translate-tts-fallback') {
+            audioResults[i] = { line: entry.line, artifact: retried };
           }
-        });
-      }
-      if (providersOf().length > 1) {
-        res.setHeader('X-Audio-Complete', 'false');
-        return res.json({
-          fallback: true,
-          partial: true,
-          failedTurns: 0,
-          totalTurns: dialogue.length,
-          message: 'Dialogue providers could not be unified; using client-side device speech.',
-          providerOrder: VOICE_PROVIDER_ORDER_LABEL,
-          voiceDisclosure:
-            'Mixed-provider dialogue audio was not served; device browser voices will be used and may not match persona accents.'
+          // Still degraded: keep that ONE turn, labelled; clean
+          // turns beside it stay clean (mixed serve below).
         });
       }
 
@@ -758,7 +773,10 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         return res.json({ fallback: true, partial: true, message: 'Dialogue segment was WAV, not MP3; using device speech rather than mislabelling the format.' });
       }
       const finalMp3 = await stitchDialogueMp3Segments(turnPayloads, 'ondemand');
-      const resolvedProvider: TtsProviderId = audioResults[0].artifact.providerUsed;
+      const distinctProviders = providersOf();
+      const resolvedProvider: TtsProviderId | 'mixed' = distinctProviders.length === 1
+        ? distinctProviders[0]
+        : 'mixed';
       const hasDegradedTurn = audioResults.some(
         (r) =>
           r.artifact.fallbackStatus === 'degraded-translate-fallback' ||
@@ -785,15 +803,17 @@ export function createTtsRouter(deps: TtsRouterDeps) {
                 ? 'gemini-shared-elder-voice'
                 : 'primary';
       const speakersUsed = Array.from(new Set(audioResults.map((r) => r.artifact.character.id)));
-      const isNonPrimaryDialogue = !isPrimaryVoiceProvider(resolvedProvider);
+      const isNonPrimaryDialogue = resolvedProvider === 'mixed'
+        || !isPrimaryVoiceProvider(resolvedProvider);
 
       if (isNonPrimaryDialogue) {
-        // Memory-only, short-TTL reuse; never written to the canonical
-        // disk cache, so the Gemini primary can recover.
+        // Memory-only reuse (clean 2h / degraded-containing 30min,
+        // enforced on read); never canonical disk, so Gemini recovers.
         setAudioMemoryCache(compositeHash, {
           buffer: finalMp3,
           mimeType: 'audio/mpeg',
           providerUsed: resolvedProvider,
+          providers: distinctProviders,
           fallbackStatus: resolvedFallbackStatus,
           actualVoiceId: speakersUsed.join(','),
           vocalCalibrationVersion: studioMasteringVersion,
@@ -832,7 +852,8 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         finalMp3,
         resolvedProvider,
         resolvedFallbackStatus,
-        speakersUsed
+        speakersUsed,
+        distinctProviders
       );
       return res.send(finalMp3);
     } catch (err: any) {

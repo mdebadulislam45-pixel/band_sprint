@@ -21,10 +21,11 @@ describe('Voice Lab samples distinct by ear', () => {
       const pitches = personas.map((v) => devicePersonaProsody(v.speakerId, gender).pitch);
       // Natural band (robotic verdict): audible spread, but pitch
       // stays near 1.0 — extreme device pitch is the robotic tell.
-      assert.ok(Math.max(...pitches) - Math.min(...pitches) >= 0.06, 'pitch spread must be audible');
-      assert.ok(pitches.every((p) => p >= 0.88 && p <= 1.1), `pitch natural band: ${pitches}`);
+      assert.ok(Math.max(...pitches) - Math.min(...pitches) >= 0.03, 'pitch spread audible within near-natural band');
+      const [lo, hi] = gender === 'male' ? [0.92, 0.98] : [1.0, 1.06];
+      assert.ok(pitches.every((p) => p >= lo && p <= hi), `pitch near-natural band: ${pitches}`);
       const rates = personas.map((v) => devicePersonaProsody(v.speakerId, gender).rate);
-      assert.ok(rates.every((r) => r >= 0.94 && r <= 1.04), `rate natural band: ${rates}`);
+      assert.ok(rates.every((r) => r >= 0.96 && r <= 1.02), `rate near-natural band: ${rates}`);
     }
   });
 
@@ -52,14 +53,16 @@ describe('Voice Lab samples distinct by ear', () => {
 
   it('Edge pacing is gentle enough to avoid self-inflicted 429s', () => {
     const server = read('server.ts');
-    // 3-wide / 250ms stagger (audit 6.7 first-Play fix): still paced
-    // against self-inflicted 429s, per-voice circuits absorb the rest.
-    assert.match(server, /EDGE_TTS_CONCURRENCY, 3, 6/);
-    assert.match(server, /MIN_EDGE_START_INTERVAL_MS = 250/);
+    // Serial Edge + 500ms interactive / 1000ms prewarm pacing:
+    // 3-wide at 250ms rate-limited the shared egress (2026-12-30).
+    assert.match(server, /EDGE_TTS_DEFAULT_CONCURRENCY, 6\)/);
+    const policy = read('src/server/edgeVoicePolicy.ts');
+    assert.match(policy, /EDGE_TTS_DEFAULT_CONCURRENCY = 1/);
+    assert.match(policy, /ondemand: 500,\s*prewarm: 1_000/);
   });
 
   it('identical cached samples are purged by namespace bump', () => {
-    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v13-natural-voice/);
-    assert.match(read('src/server/studioVoiceIdentity.ts'), /v34_natural_voice/);
+    assert.match(read('src/services/ttsClient.ts'), /tts-cache-v14-clean-voice-first/);
+    assert.match(read('src/server/studioVoiceIdentity.ts'), /v35_clean_voice_first/);
   });
 });

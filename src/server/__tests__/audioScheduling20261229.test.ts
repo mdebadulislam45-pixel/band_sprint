@@ -332,7 +332,7 @@ describe('listening library: reserved on-demand section slot', () => {
   const stitch = async (turns: Array<{ buffer: Buffer }>) =>
     Buffer.concat(turns.map((t) => Buffer.concat([t.buffer, Buffer.alloc(3072, 9)])));
 
-  it('Play is admitted into the reserved slot while both prewarm sections are stuck', async () => {
+  it('Play is admitted into the reserved slot while the prewarm section is stuck', async () => {
     const gate = deferred();
     const stitchPriorities: Array<string | undefined> = [];
     const lib = new ListeningAudioLibrary(
@@ -348,14 +348,15 @@ describe('listening library: reserved on-demand section slot', () => {
       [plan('a'), plan('b'), plan('c')],
       {
         env: {}, log: () => {}, ffmpegVersion: null,
-        sectionConcurrency: 2, segmentConcurrency: 1,
+        sectionConcurrency: 1, segmentConcurrency: 1,
         providerHint: () => 'edge-neural',
       },
     );
     const prewarmA = lib.generate(plan('a'), 'prewarm');
     const prewarmB = lib.generate(plan('b'), 'prewarm');
     await tick();
-    assert.deepEqual(lib.sectionSlotSnapshot().active, { ondemand: 0, prewarm: 2 });
+    assert.deepEqual(lib.sectionSlotSnapshot().active, { ondemand: 0, prewarm: 1 });
+    assert.equal(lib.sectionSlotSnapshot().queued.prewarm, 1, 'second prewarm section queues (cap 1)');
 
     const played = await Promise.race([
       lib.generate(plan('c'), 'ondemand'),

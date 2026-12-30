@@ -360,7 +360,7 @@ test('Play Line UI: Loading/Playing/error states with retry affordance', () => {
   assert.match(practice, /practice-play-line-error-\$\{i\}/);
   assert.match(practice, /Could not play this line\. Tap Play Line to retry\./);
   assert.match(practice, /preserveDisplayState: true/);
-  assert.match(practice, /synthesisDeadlineMs: 8000/);
+  assert.match(practice, /synthesisDeadlineMs: PRACTICE_FALLBACK_LINE_DEADLINE_MS/);
 });
 
 test('first Play: waits/polls for studio file, fallback only after generous bound (audit 6.6)', () => {
@@ -370,7 +370,7 @@ test('first Play: waits/polls for studio file, fallback only after generous boun
     PRACTICE_STUDIO_FALLBACK_AFTER_MS >= 60_000,
     `fallback bound ${PRACTICE_STUDIO_FALLBACK_AFTER_MS}ms covers cold generation`
   );
-  assert.ok(PRACTICE_FALLBACK_LINE_DEADLINE_MS <= 8000, 'first fallback line bounded');
+  assert.equal(PRACTICE_FALLBACK_LINE_DEADLINE_MS, 15000, 'clean chain can land before device voice');
   const practice = read('../../components/listening/ListeningPracticeMode.tsx');
   assert.match(practice, /PRACTICE_STUDIO_FALLBACK_AFTER_MS/);
   assert.match(practice, /waitForListeningSectionReady/);
