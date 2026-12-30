@@ -69,7 +69,7 @@ describe('listening degraded rescue: Edge rate-limited + Gemini quota', () => {
     assert.ok(forcedCalls > 0 && rescueCalls === 2);
     assert.equal(isDegradedSectionMeta(meta), true);
     const readiness = await lib.readinessCounts();
-    assert.deepEqual(readiness, { ready: 1, degraded: 1, total: 1, pending: 0 });
+    assert.deepEqual(readiness, { ready: 1, playable: 1, readyClean: 0, degraded: 1, total: 1, pending: 0 });
     // Play serves the cached degraded file, no re-synthesis.
     const before = forcedCalls + rescueCalls;
     assert.ok(await lib.readAudio(plan('rescue')));

@@ -41,14 +41,18 @@ function storageFrom(entries: Record<string, unknown>): BarnabyStorageLike {
 
 describe('Phase D — Barnaby position clamping', () => {
   it('character size matches rendered breakpoints; footprint includes utility strip', () => {
-    assert.equal(getBarnabyCharacterSize(390), 76);
-    assert.equal(getBarnabyCharacterSize(639), 76);
-    assert.equal(getBarnabyCharacterSize(640), 92);
-    assert.equal(getBarnabyCharacterSize(767), 92);
-    assert.equal(getBarnabyCharacterSize(768), 104);
-    assert.equal(getBarnabyCharacterSize(1440), 104);
-    assert.deepEqual(getBarnabyFootprint(390), { width: 76, height: 124 });
-    assert.deepEqual(getBarnabyFootprint(1440), { width: 104, height: 152 });
+    // Audit 6.1: sizes now match the rendered JSX exactly
+    // (52 / 60 / 72 / 84) instead of the old inflated 76/92/104.
+    assert.equal(getBarnabyCharacterSize(390), 52);
+    assert.equal(getBarnabyCharacterSize(412), 52);
+    assert.equal(getBarnabyCharacterSize(413), 60);
+    assert.equal(getBarnabyCharacterSize(639), 60);
+    assert.equal(getBarnabyCharacterSize(640), 72);
+    assert.equal(getBarnabyCharacterSize(767), 72);
+    assert.equal(getBarnabyCharacterSize(768), 84);
+    assert.equal(getBarnabyCharacterSize(1440), 84);
+    assert.deepEqual(getBarnabyFootprint(390), { width: 52, height: 100 });
+    assert.deepEqual(getBarnabyFootprint(1440), { width: 84, height: 132 });
   });
 
   it('clamps the full footprint inside the viewport on every edge', () => {
@@ -56,8 +60,8 @@ describe('Phase D — Barnaby position clamping', () => {
     const viewport = { width: 390, height: 844 };
     const opts = { size, viewport, edgeMargin: 10, minTop: 76, bottomClearance: 76 };
     assert.deepEqual(clampPosition({ x: 9999, y: 9999 }, opts), {
-      x: 390 - 10 - 76,
-      y: 844 - 76 - 124,
+      x: 390 - 10 - 52,
+      y: 844 - 76 - 100,
     });
     assert.deepEqual(clampPosition({ x: -500, y: -500 }, opts), { x: 10, y: 76 });
     // In-bounds positions pass through unchanged (rounded).
@@ -101,8 +105,8 @@ describe('Phase D — Barnaby position clamping', () => {
       bottomClearance: 76,
     };
     assert.deepEqual(clampPersistedPosition({ x: 1800, y: 1000 }, opts), {
-      x: 360 - 10 - 76,
-      y: 640 - 76 - 124,
+      x: 360 - 10 - 52,
+      y: 640 - 76 - 100,
     });
     assert.deepEqual(
       clampPersistedPosition(JSON.stringify({ x: 50, y: 100 }), opts),
@@ -156,8 +160,8 @@ describe('Phase D — Barnaby drag precision', () => {
       current: { x: 5000, y: 5000 },
       clamp,
     });
-    assert.equal(edge.x, 800 - 10 - 104);
-    assert.equal(edge.y, 600 - 12 - 152);
+    assert.equal(edge.x, 800 - 10 - 84);
+    assert.equal(edge.y, 600 - 12 - 132);
   });
 
   it('captures the pointer on press and limits touch-action to the handle', () => {

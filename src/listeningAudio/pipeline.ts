@@ -51,7 +51,13 @@ export interface ListeningAudioManifest {
   providerOrder: string[];
   loudness: typeof LISTENING_LOUDNESS;
   totals: { sets: number; sections: number; segments: number; speakers: number; estimatedMinutes: number };
-  sections: Array<Omit<ListeningSectionPlan, 'segments'> & { segmentCount: number; status: 'pending-generation' | 'ready' }>;
+  sections: Array<Omit<ListeningSectionPlan, 'segments'> & {
+    segmentCount: number; status: 'pending-generation' | 'ready';
+    /** True when the ready file is formant-degraded fallback audio:
+     *  playable, but never counted/displayed as studio-ready. */
+    degraded: boolean;
+    quality: 'studio' | 'degraded-fallback' | 'pending';
+  }>;
 }
 
 const QUESTION_RANGES: Record<number, string> = { 1: '1-10', 2: '11-20', 3: '21-30', 4: '31-40' };
@@ -156,6 +162,7 @@ export function buildListeningAudioPlans(sets: ListeningSetLike[]): ListeningSec
 
 export function buildListeningAudioManifest(
   plans: ListeningSectionPlan[], readyHashes = new Set<string>(),
+  degradedHashes = new Set<string>(),
 ): ListeningAudioManifest {
   return {
     version: LISTENING_AUDIO_VERSION,
@@ -169,9 +176,16 @@ export function buildListeningAudioManifest(
       speakers: plans.reduce((n, p) => n + p.speakers.length, 0),
       estimatedMinutes: Math.round(plans.reduce((n, p) => n + p.estimatedSeconds, 0) / 60),
     },
-    sections: plans.map(({ segments, ...rest }) => ({
-      ...rest, segmentCount: segments.length,
-      status: readyHashes.has(rest.planHash) ? 'ready' as const : 'pending-generation' as const,
-    })),
+    sections: plans.map(({ segments, ...rest }) => {
+      const ready = readyHashes.has(rest.planHash);
+      const degraded = ready && degradedHashes.has(rest.planHash);
+      return {
+        ...rest, segmentCount: segments.length,
+        status: ready ? 'ready' as const : 'pending-generation' as const,
+        degraded,
+        quality: !ready ? 'pending' as const
+          : degraded ? 'degraded-fallback' as const : 'studio' as const,
+      };
+    }),
   };
 }

@@ -52,7 +52,7 @@ export const LaunchSeoGuideModal: React.FC<LaunchSeoGuideModalProps> = ({
         {/* Header */}
         <div className="p-5 sm:p-6 pb-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md">
+            <div className="w-10 h-10 rounded-xl bg-[#0F4C45] text-white flex items-center justify-center shrink-0 shadow-md">
               <Rocket className="w-5 h-5" />
             </div>
             <div>

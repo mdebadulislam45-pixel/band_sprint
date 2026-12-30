@@ -70,7 +70,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         <button
           type="button"
           onClick={onCreateAccount}
-          className="w-full min-h-[52px] py-4 px-6 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm shadow-xl shadow-blue-600/30 flex items-center justify-center gap-2 transition active:scale-98"
+          className="w-full min-h-[52px] py-4 px-6 rounded-2xl bg-[#0F4C45] text-white font-bold text-sm shadow-xl shadow-blue-600/30 flex items-center justify-center gap-2 transition active:scale-98"
         >
           <span>Create Free Account</span>
           <ArrowRight className="w-4 h-4" />

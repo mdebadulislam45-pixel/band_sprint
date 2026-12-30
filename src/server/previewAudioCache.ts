@@ -94,6 +94,12 @@ export class PreviewClipCache {
   private readonly maxDiskFiles: number;
   private readonly now: () => number;
   private lastDiskPruneAt = 0;
+  /** Hashes known (this process) to hold degraded clips, memory or
+   *  disk. Snapshot used to count memory only, so after a restart
+   *  health reported 0 degraded while degraded files served from
+   *  disk. Unknown-until-accessed after restart is stated in the
+   *  snapshot field name consumers read. */
+  private knownDegraded = new Set<string>();
 
   constructor(
     private readonly dir: string,
@@ -170,6 +176,7 @@ export class PreviewClipCache {
         && typeof meta.actualVoiceId === 'string' && meta.actualVoiceId.length > 0
         && this.fresh(meta.createdAt, meta.providerUsed);
       if (!valid) {
+        this.knownDegraded.delete(hash);
         await Promise.all([
           fs.promises.unlink(this.fileFor(hash)).catch(() => {}),
           fs.promises.unlink(this.metaFor(hash)).catch(() => {}),
@@ -188,6 +195,7 @@ export class PreviewClipCache {
         pitchShiftDisclosure: meta.pitchShiftDisclosure,
         storedAt: meta.createdAt,
       };
+      if (entry.providerUsed === 'translate-tts-fallback') this.knownDegraded.add(hash);
       this.remember(hash, entry);
       return { entry, source: 'disk' };
     } catch {
@@ -205,6 +213,8 @@ export class PreviewClipCache {
     if (!isCacheablePreviewProvider(entry.providerUsed) || entry.buffer.length <= 256) {
       return false;
     }
+    if (entry.providerUsed === 'translate-tts-fallback') this.knownDegraded.add(hash);
+    else this.knownDegraded.delete(hash);
     this.remember(hash, entry);
     try {
       await fs.promises.mkdir(this.dir, { recursive: true });
@@ -257,14 +267,13 @@ export class PreviewClipCache {
   }
 
   snapshot() {
-    let degradedEntries = 0;
-    for (const entry of this.memory.values()) {
-      if (entry.providerUsed === 'translate-tts-fallback') degradedEntries++;
-    }
     return {
       memoryEntries: this.memory.size,
       memoryBytes: this.memoryBytes,
-      degradedEntries,
+      /** Degraded clips known to this process (memory + disk hits/
+       *  writes since boot); a cold restart undercounts until first
+       *  access, it never overstates clean. */
+      degradedEntries: this.knownDegraded.size,
       ttlMs: this.ttlMs,
       degradedTtlMs: previewClipTtlMs('translate-tts-fallback', this.ttlMs),
     };

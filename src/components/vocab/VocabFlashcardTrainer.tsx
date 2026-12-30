@@ -207,7 +207,7 @@ export const VocabFlashcardTrainer: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Banner */}
-      <div className="p-4 sm:p-6 rounded-3xl bg-linear-to-r from-slate-900 via-blue-950 to-indigo-950 text-white shadow-lg border border-slate-800 relative overflow-hidden">
+      <div className="p-4 sm:p-6 rounded-3xl bg-[#0E1F1E] text-white shadow-lg border border-slate-800 relative overflow-hidden">
         <div className="relative z-10 max-w-2xl space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-mono font-bold border border-emerald-400/30">
             <Sparkles className="w-3.5 h-3.5" />

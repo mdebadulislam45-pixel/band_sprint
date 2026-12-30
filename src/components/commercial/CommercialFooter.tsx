@@ -36,7 +36,7 @@ export const CommercialFooter: React.FC<CommercialFooterProps> = ({
           {/* Brand Info */}
           <div className="md:col-span-1 space-y-3">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-sm shadow-sm">
+              <div className="w-7 h-7 rounded-lg bg-[#0F4C45] text-white flex items-center justify-center font-black text-sm shadow-sm">
                 S
               </div>
               <span className="font-black text-slate-900 dark:text-white text-base tracking-tight">

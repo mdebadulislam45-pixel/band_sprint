@@ -212,10 +212,10 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
         {/* Practice scorecard (not a certificate) */}
         <div
           ref={printAreaRef}
-          className="p-5 sm:p-7 rounded-2xl bg-gradient-to-b from-slate-50/60 to-white border-2 border-slate-300 relative space-y-6 shadow-xs overflow-hidden"
+          className="p-5 sm:p-7 rounded-2xl bg-[#F7F9F8]/60 border-2 border-slate-300 relative space-y-6 shadow-xs overflow-hidden"
         >
           {/* Decorative corner wash */}
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-bl from-blue-600/10 via-transparent to-transparent pointer-events-none" />
+          <div className="absolute top-0 right-0 w-24 h-24 bg-[#0F4C45]/10 pointer-events-none" />
 
           {/* Scorecard header banner */}
           <div className="flex items-center justify-between border-b-2 border-slate-800 pb-4 gap-4">
@@ -260,7 +260,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
           </div>
 
           {/* Main Overall Band Score Display */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-950 to-slate-900 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
+          <div className="p-5 rounded-2xl bg-[#0F4C45] text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-300">
                 {scores.overall !== null ? 'Practice Band Estimate' : 'Diagnostic Status'}
@@ -275,7 +275,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
               </p>
             </div>
 
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-400 to-amber-500 text-slate-950 flex flex-col items-center justify-center shrink-0 shadow-lg border-2 border-white/20">
+            <div className="w-20 h-20 rounded-2xl bg-[#F4A62A] text-slate-950 flex flex-col items-center justify-center shrink-0 shadow-lg border-2 border-white/20">
               <span className="text-[10px] font-mono font-black uppercase tracking-wider">BAND</span>
               <span className="text-2xl font-black leading-none font-mono">
                 {scores.overall !== null ? scores.overall.toFixed(1) : '—'}

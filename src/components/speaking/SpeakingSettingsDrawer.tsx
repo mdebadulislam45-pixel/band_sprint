@@ -341,7 +341,7 @@ export const SpeakingSettingsDrawer: React.FC<SpeakingSettingsDrawerProps> = ({
 
             {/* 4. Interactive Exam Etiquette & Posture Guide */}
             {onOpenEtiquette && (
-              <div className="bg-gradient-to-r from-indigo-950/80 to-slate-900 p-4 rounded-2xl border border-indigo-500/30 space-y-2">
+              <div className="bg-[#0F4C45]/80 p-4 rounded-2xl border border-indigo-500/30 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-indigo-200 text-xs flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-cyan-400" />

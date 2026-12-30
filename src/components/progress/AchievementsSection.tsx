@@ -142,7 +142,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
         {/* Quick Anti-Boredom Blitz Button */}
         <button
           onClick={onOpenSpeedBlitz}
-          className="self-start sm:self-auto min-h-[44px] px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs shadow-xs transition active:scale-95 flex items-center gap-2 shrink-0"
+          className="self-start sm:self-auto min-h-[44px] px-4 py-2 rounded-2xl bg-[#F4A62A] hover:bg-[#D98F1D] text-slate-950 font-black text-xs shadow-xs transition active:scale-95 flex items-center gap-2 shrink-0"
         >
           <Zap className="w-4 h-4 fill-current" />
           <span>Speed Blitz Challenge (60s)</span>
@@ -150,7 +150,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
       </div>
 
       {/* Gamification Level Banner */}
-      <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-4 sm:p-5 rounded-2xl border border-slate-800 space-y-3 shadow-xs">
+      <div className="bg-[#0E1F1E] text-white p-4 sm:p-5 rounded-2xl border border-slate-800 space-y-3 shadow-xs">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-300 border border-amber-400/40 flex items-center justify-center font-mono font-black text-base shadow-2xs">
@@ -182,7 +182,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
           </div>
           <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-700"
+              className="h-full bg-[#F4A62A] rounded-full transition-all duration-700"
               style={{ width: `${gamification.levelProgressPercent}%` }}
             />
           </div>
@@ -235,7 +235,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
               {/* Subtle metallic corner glow for unlocked badges */}
               {badge.isUnlocked && (
                 <div
-                  className={`absolute -right-6 -bottom-6 w-20 h-20 rounded-full bg-gradient-to-br ${tierConfig.glow} blur-lg pointer-events-none`}
+                  className={`absolute -right-6 -bottom-6 w-20 h-20 rounded-full ${tierConfig.glow} blur-lg pointer-events-none`}
                 />
               )}
 

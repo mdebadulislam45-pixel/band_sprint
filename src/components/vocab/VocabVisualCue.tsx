@@ -29,7 +29,7 @@ import {
 
 export interface VisualAsset {
   theme: string;
-  gradient: string;
+  bgClass: string;
   bgTint: string;
   borderTint: string;
   iconBg: string;
@@ -61,7 +61,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Tech & Modernity',
-      gradient: 'from-blue-600 via-indigo-600 to-cyan-500',
+      bgClass: 'bg-[#0F4C45]',
       bgTint: 'bg-blue-50/80',
       borderTint: 'border-blue-200',
       iconBg: 'bg-blue-600 text-white',
@@ -87,7 +87,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Environment & Climate',
-      gradient: 'from-emerald-600 via-teal-600 to-green-500',
+      bgClass: 'bg-[#0F4C45]',
       bgTint: 'bg-emerald-50/80',
       borderTint: 'border-emerald-200',
       iconBg: 'bg-emerald-600 text-white',
@@ -113,7 +113,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Psychology & Mind',
-      gradient: 'from-violet-600 via-purple-600 to-fuchsia-500',
+      bgClass: 'bg-[#0F4C45]',
       bgTint: 'bg-purple-50/80',
       borderTint: 'border-purple-200',
       iconBg: 'bg-purple-600 text-white',
@@ -137,7 +137,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Urban Infrastructure',
-      gradient: 'from-amber-600 via-orange-600 to-yellow-500',
+      bgClass: 'bg-[#F4A62A]',
       bgTint: 'bg-amber-50/80',
       borderTint: 'border-amber-200',
       iconBg: 'bg-amber-600 text-white',
@@ -162,7 +162,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Academic Scholarship',
-      gradient: 'from-indigo-700 via-blue-700 to-sky-600',
+      bgClass: 'bg-[#0F4C45]',
       bgTint: 'bg-indigo-50/80',
       borderTint: 'border-indigo-200',
       iconBg: 'bg-indigo-700 text-white',
@@ -187,7 +187,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Global Economy',
-      gradient: 'from-teal-600 via-emerald-600 to-cyan-600',
+      bgClass: 'bg-[#0F4C45]',
       bgTint: 'bg-teal-50/80',
       borderTint: 'border-teal-200',
       iconBg: 'bg-teal-600 text-white',
@@ -211,7 +211,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Law & Governance',
-      gradient: 'from-slate-700 via-zinc-700 to-slate-900',
+      bgClass: 'bg-[#0E1F1E]',
       bgTint: 'bg-slate-50/80',
       borderTint: 'border-slate-300',
       iconBg: 'bg-slate-800 text-white',
@@ -236,7 +236,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Idiomatic Expression',
-      gradient: 'from-rose-600 via-pink-600 to-amber-500',
+      bgClass: 'bg-[#B3261E]',
       bgTint: 'bg-rose-50/80',
       borderTint: 'border-rose-200',
       iconBg: 'bg-rose-600 text-white',
@@ -260,7 +260,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   ) {
     return {
       theme: 'Discourse Marker',
-      gradient: 'from-sky-600 via-blue-600 to-indigo-600',
+      bgClass: 'bg-[#0F4C45]',
       bgTint: 'bg-sky-50/80',
       borderTint: 'border-sky-200',
       iconBg: 'bg-sky-600 text-white',
@@ -275,7 +275,7 @@ export function getVisualAssetForVocab(item: string, topic?: string, category?: 
   // Default Fallback
   return {
     theme: 'Band 8–9 Lexical Resource',
-    gradient: 'from-indigo-600 via-purple-600 to-blue-500',
+    bgClass: 'bg-[#0F4C45]',
     bgTint: 'bg-indigo-50/80',
     borderTint: 'border-indigo-200',
     iconBg: 'bg-indigo-600 text-white',
@@ -318,12 +318,12 @@ export const VocabVisualBanner: React.FC<{
     <div className={`relative overflow-hidden rounded-2xl border ${asset.bgTint} ${asset.borderTint} p-3 sm:p-3.5 transition-all`}>
       {/* Subtle background glow */}
       <div
-        className={`absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-gradient-to-br ${asset.gradient} opacity-15 blur-xl pointer-events-none`}
+        className={`absolute -right-6 -bottom-6 w-24 h-24 rounded-full ${asset.bgClass} opacity-15 blur-xl pointer-events-none`}
       />
 
       <div className="relative z-10 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br ${asset.gradient} text-white flex items-center justify-center shadow-xs shrink-0`}>
+          <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${asset.bgClass} text-white flex items-center justify-center shadow-xs shrink-0`}>
             <Icon className="w-5 h-5" />
           </div>
           <div>

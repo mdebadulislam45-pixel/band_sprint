@@ -72,8 +72,8 @@ describe('Barnaby living dock', () => {
     assert.match(badge, /absolute right-0 top-0/); // hide X inside footprint
     assert.doesNotMatch(badge, /-top-1 -right-1/);
     assert.match(badge, /origin-bottom-right/); // hover/enter scale grows inward
-    assert.match(badge, /h-16 w-16/);
-    assert.match(badge, /md:h-\[72px\] md:w-\[72px\]/);
+    assert.match(badge, /h-\[52px\] w-\[52px\]/); // audit 6.1: smaller dock, blocks less
+    assert.match(badge, /md:h-16 md:w-16/);
     // Real safe-area insets require viewport-fit=cover.
     assert.match(indexHtml, /viewport-fit=cover/);
     // Enter animation lives on the fixed element itself; a transformed

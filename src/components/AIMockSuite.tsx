@@ -928,7 +928,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
             onClick={() => setTestMode('task2')}
             className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
               testType === 'task2'
-                ? 'bg-[#0F4C45] text-white border-[#0F4C45]'
+                ? 'bg-[#0F4C45] hover:bg-[#0B3833] text-white border-[#0F4C45]'
                 : 'bg-[#F7F9F8] dark:bg-[#0B1514] border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0E1F1E] dark:text-slate-200'
             }`}
           >
@@ -1127,7 +1127,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
             <button
               onClick={handleEvaluate}
               disabled={isEvaluating}
-              className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs transition disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#0F4C45] text-white font-bold text-xs transition disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
             >
               {isEvaluating ? (
                 <>
@@ -1277,7 +1277,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
             </div>
           ) : (
             <>
-              <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+              <div className="bg-[#0F4C45] text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                 <div>
                   <span className="text-xs font-bold uppercase tracking-widest text-amber-400 font-mono">
                     AI Diagnostic Practice Scorecard
@@ -1574,7 +1574,7 @@ export const AIMockSuite: React.FC<AIMockSuiteProps> = ({
           {(evaluation.modelAnswerBand9 || evaluation.betterAnswerBand8) && (
             <div
               data-testid="aimock-band9-model-section"
-              className="bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl space-y-5 border border-indigo-800/40"
+              className="bg-[#0E1F1E] text-white rounded-3xl p-6 sm:p-8 shadow-xl space-y-5 border border-indigo-800/40"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
                 <div>

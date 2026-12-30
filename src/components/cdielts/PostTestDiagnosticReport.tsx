@@ -596,7 +596,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
       </div>
 
       {/* SECTION 1: ESTIMATED PRACTICE BAND SCORE CARD */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900/90 to-blue-950/80 border-2 border-blue-500/30 p-6 sm:p-8 shadow-2xl space-y-6">
+      <div className="relative overflow-hidden rounded-3xl bg-[#0E1F1E] border-2 border-blue-500/30 p-6 sm:p-8 shadow-2xl space-y-6">
         {/* Background Decorative Seals */}
         <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -637,7 +637,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
             <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest">
               {estimatedBand !== null ? 'Overall Estimated Band' : 'Objective Practice Score'}
             </span>
-            <div className="text-5xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-amber-300 font-mono">
+            <div className="text-5xl sm:text-6xl font-black text-[#F4A62A] font-mono">
               {(estimatedBand ?? objectiveBand) !== null
                 ? `Band ${(estimatedBand ?? objectiveBand)!.toFixed(1)}`
                 : 'Band N/A'}
@@ -1036,7 +1036,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
         {resolvedExemplarEssay && (
           <div
             data-testid="mock-writing-band9-model-section"
-            className="p-6 rounded-2xl bg-gradient-to-br from-slate-950 to-blue-950/40 border border-blue-500/30 space-y-4"
+            className="p-6 rounded-2xl bg-[#0E1F1E] border border-blue-500/30 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2">
@@ -1132,7 +1132,7 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
         </div>
 
         {/* Sprint Action Recommendation Card (1 col) */}
-        <div className="p-6 rounded-3xl bg-gradient-to-br from-slate-900 to-indigo-950/80 border border-indigo-500/30 space-y-4 shadow-xl flex flex-col justify-between">
+        <div className="p-6 rounded-3xl bg-[#0E1F1E] border border-indigo-500/30 space-y-4 shadow-xl flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-amber-400 text-xs font-mono font-bold uppercase tracking-wider">
               <Lightbulb className="w-4 h-4 fill-current" />

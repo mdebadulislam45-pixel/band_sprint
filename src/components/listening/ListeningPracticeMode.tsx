@@ -521,6 +521,11 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         timeoutMs: STUDIO_PREPARE_TIMEOUT_MS,
         pollMs: STUDIO_PREPARE_POLL_MS,
         isCancelled: () => playbackTokenRef.current !== token,
+        onReadyQuality: (degraded) => {
+          if (degraded && playbackTokenRef.current === token) {
+            onShowToast('Playing labelled degraded fallback audio for this part — not studio quality. It auto-upgrades when studio voices recover.');
+          }
+        },
         onProgress: ({ cachedSegments, segmentCount }) => {
           if (playbackTokenRef.current !== token) return;
           setIsPreparingStudioAudio(true);
@@ -1100,7 +1105,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
         <section className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-5 shadow-2xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#0F4C45] text-white flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white flex items-center justify-center shrink-0">
                 <Headphones className="w-5 h-5" />
               </div>
               <div className="min-w-0">
@@ -1225,7 +1230,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
                 data-testid="practice-play-pause-btn"
                 aria-busy={isAudioBuffering}
                 onClick={handlePlayOrPause}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus-visible:ring-offset-1 cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-bold flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus-visible:ring-offset-1 cursor-pointer"
               >
                 {isAudioBuffering ? (
                   <>

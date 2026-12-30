@@ -133,7 +133,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white p-6 sm:p-7 rounded-2xl shadow-md border border-blue-800/40">
+      <div className="bg-[#0F4C45] text-white p-6 sm:p-7 rounded-2xl shadow-md border border-blue-800/40">
         <div className="flex flex-wrap items-center gap-2 mb-2 text-xs font-mono">
           <span className="text-blue-300 font-bold uppercase tracking-wider">
             {ACADEMIC_COLLOCATIONS.length} PAIRINGS IN THIS LAB

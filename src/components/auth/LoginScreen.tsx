@@ -51,12 +51,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const BAND_DESCRIPTIONS: Record<number, { level: string; label: string; color: string }> = {
-    6.5: { level: 'B2 Competent', label: 'Solid foundation for undergraduate admissions', color: 'from-blue-500 to-cyan-500' },
-    7.0: { level: 'C1 Good User', label: 'Standard requirement for international universities', color: 'from-indigo-500 to-blue-500' },
-    7.5: { level: 'C1 Advanced', label: 'Top Tier UK, Canadian & Australian visas & scholarships', color: 'from-amber-400 to-orange-500' },
-    8.0: { level: 'C2 Very Good', label: 'Medical, legal & advanced post-graduate requirement', color: 'from-emerald-400 to-teal-500' },
-    8.5: { level: 'C2 Expert', label: 'Near-native fluency with sophisticated nuance', color: 'from-rose-500 to-purple-500' },
-    9.0: { level: 'C2 Master', label: 'Flawless academic precision & native naturalness', color: 'from-amber-300 via-rose-400 to-indigo-400' }
+    6.5: { level: 'B2 Competent', label: 'Solid foundation for undergraduate admissions', color: 'bg-[#1F8A70]' },
+    7.0: { level: 'C1 Good User', label: 'Standard requirement for international universities', color: 'bg-[#1F8A70]' },
+    7.5: { level: 'C1 Advanced', label: 'Top Tier UK, Canadian & Australian visas & scholarships', color: 'bg-[#F4A62A]' },
+    8.0: { level: 'C2 Very Good', label: 'Medical, legal & advanced post-graduate requirement', color: 'bg-[#1F8A70]' },
+    8.5: { level: 'C2 Expert', label: 'Near-native fluency with sophisticated nuance', color: 'bg-[#B3261E]' },
+    9.0: { level: 'C2 Master', label: 'Flawless academic precision & native naturalness', color: 'bg-[#F4A62A]' }
   };
 
   const identifierError =
@@ -137,7 +137,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         >
           {/* Headlines & Value Proposition Pill */}
           <div className="text-left space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-blue-500/10 to-indigo-500/10 border border-blue-500/20 text-blue-300 text-[11px] font-mono font-bold">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1F8A70]/10 border border-blue-500/20 text-blue-300 text-[11px] font-mono font-bold">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
               <span>Practice Band 9 Preparation</span>
             </div>
@@ -264,7 +264,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     }}
                     className={`py-1.5 text-xs font-mono font-black rounded-xl transition cursor-pointer ${
                       targetBand === b
-                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 scale-105'
+                        ? 'bg-[#0F4C45] text-white shadow-md shadow-blue-500/25 scale-105'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                     }`}
                   >
@@ -282,7 +282,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full min-h-[50px] py-3.5 px-6 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-50 text-white font-bold text-sm shadow-xl shadow-blue-600/30 flex items-center justify-center gap-2 transition active:scale-98 cursor-pointer"
+              className="w-full min-h-[50px] py-3.5 px-6 rounded-2xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-50 text-white font-bold text-sm shadow-xl shadow-blue-600/30 flex items-center justify-center gap-2 transition active:scale-98 cursor-pointer"
             >
               <span>{isSubmitting ? 'Verifying Credentials...' : 'Log In to BandSprint'}</span>
               {!isSubmitting && <ArrowRight className="w-4 h-4" />}
@@ -290,7 +290,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </form>
 
           {/* Live British Audio System Status */}
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-blue-950/60 via-slate-900/80 to-indigo-950/60 border border-blue-500/20 flex items-center justify-between gap-3">
+          <div className="p-3 rounded-2xl bg-[#0F4C45]/60 border border-blue-500/20 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
                 <Headphones className="w-4 h-4 animate-pulse" />

@@ -225,7 +225,7 @@ export const VocabCardView: React.FC<VocabCardViewProps> = ({
           </div>
         ) : (
           /* ================= CARD BACK (Progressive Disclosure - Clean, Bright, High Contrast) ================= */
-          <div className="relative w-full min-h-[380px] sm:min-h-[420px] bg-gradient-to-br from-white via-indigo-50/40 to-purple-50/40 text-slate-900 rounded-3xl border-2 border-purple-300 p-5 sm:p-7 flex flex-col justify-between shadow-md hover:shadow-xl transition-all overflow-y-auto animate-fade-in">
+          <div className="relative w-full min-h-[380px] sm:min-h-[420px] bg-white text-slate-900 rounded-3xl border-2 border-purple-300 p-5 sm:p-7 flex flex-col justify-between shadow-md hover:shadow-xl transition-all overflow-y-auto animate-fade-in">
             {/* Back Header */}
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-purple-200">
               <div className="flex items-center gap-2">

@@ -173,7 +173,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
     minTop: 76,
     bottomClearance: viewport.width < 768 ? 96 : 12,
     // Narrower on phones so the tip covers less content (390px audit).
-    preferredMaxWidth: viewport.width < 640 ? 208 : 248,
+    preferredMaxWidth: viewport.width < 640 ? 184 : 248,
   });
   const screenPos = { x: placed.x, y: placed.y };
 
@@ -342,7 +342,7 @@ export const BarnabyMicroBubble: React.FC<BarnabyMicroBubbleProps> = ({
         maxWidth: placed.maxWidth,
       }}
       data-barnaby-bubble-obstructing={isObstructing ? 'true' : 'false'}
-      className={`fixed left-0 top-0 max-w-[min(208px,calc(100vw-24px))] sm:max-w-[min(248px,calc(100vw-24px))] z-30 pointer-events-none motion-reduce:transition-none ${
+      className={`fixed left-0 top-0 max-w-[min(184px,calc(100vw-24px))] sm:max-w-[min(248px,calc(100vw-24px))] z-30 pointer-events-none motion-reduce:transition-none ${
         isDraggingBubble
           ? 'transition-opacity duration-200 ease-out'
           : 'transition-[opacity,transform] duration-200 ease-out'

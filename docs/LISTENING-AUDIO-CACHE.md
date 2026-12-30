@@ -59,13 +59,29 @@ Cache-dir resolution (`resolveListeningCacheDir`, in
 `src/server/listeningAudioLibrary.ts`):
 
 1. `LISTENING_AUDIO_CACHE_DIR` if set (use this for a persistent mount).
-2. `$DATA_DIR/listening-library` if `DATA_DIR` is set.
-3. Fallback passed by `server.ts`: `.audio_cache/listening-library`
+2. Sibling of `AUDIO_CACHE_DIR` (same mount as the general cache).
+3. `$DATA_DIR/listening-library` if `DATA_DIR` is set.
+4. `$RENDER_DISK_PATH/listening-library` if set.
+5. Fallback passed by `server.ts`: `.audio_cache/listening-library`
    (ephemeral — lost on every deploy/restart on Render free / Cloud Run).
 
-If the configured dir is not writable (e.g. env set before the disk is
-attached), the server logs a `WARNING ... falling back` line and uses
-the ephemeral dir instead of crashing.
+The general/preview cache (`resolveAudioCacheDir`) mirrors this, so
+any single persistent root persists both caches. Health reports
+`listeningLibrary.cachePersistent` / `audioCachePersistent`.
+
+If the configured dir is not writable (probe-written at startup, so a
+read-only mount is caught — e.g. env set before the disk is attached),
+the server logs a `WARNING ... falling back` line and uses the
+ephemeral dir instead of crashing.
+
+Readiness counts are separated everywhere (health, manifest,
+prewarm): `readyClean` = studio/Edge sections, `degraded` =
+formant-fallback sections awaiting auto-upgrade, `ready`/`playable`
+= both. Never headline `ready` alone. Degraded sections auto-upgrade
+after 6h via background prewarm or on learner access (status/Play),
+whichever comes first; the client offline pack labels degraded
+entries, re-downloads them once the server copy upgrades, and the
+service worker never caches a degraded section response.
 
 Consequence of ephemeral: after each deploy the manifest returns to
 `pending-generation`, the first learner per section pays full

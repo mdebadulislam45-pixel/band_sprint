@@ -1281,7 +1281,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   if (examState === 'intro') {
     return (
       <div className="space-y-6 animate-fadeIn">
-        <div className="bg-gradient-to-br from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-5 sm:p-10 shadow-xl relative overflow-hidden box-border">
+        <div className="bg-[#0F4C45] text-white rounded-3xl p-5 sm:p-10 shadow-xl relative overflow-hidden box-border">
           <div className="relative z-10 max-w-3xl space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-700/60 border border-blue-500/40 text-blue-200 text-xs font-bold font-mono">
@@ -1994,7 +1994,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
             {/* Instant Writing Feedback Card */}
             {showWritingFeedbackCard && writingInstantFeedback && (
-              <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-50/70 to-indigo-50/70 border border-purple-200 space-y-4 animate-fade-in">
+              <div className="p-5 rounded-2xl bg-[#EEF3F1]/70 border border-purple-200 space-y-4 animate-fade-in">
                 <div className="flex items-center justify-between border-b border-purple-200/60 pb-3">
                   <div>
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-purple-700">
@@ -2762,7 +2762,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
       {/* Review Submission Header Banner */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl">
+      <div className="bg-[#0F4C45] text-white rounded-3xl p-6 sm:p-8 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-b border-blue-800/60 pb-6">
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -3104,7 +3104,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                     </div>
 
                     {/* Right: Recommended Practice Model Answer */}
-                    <div className="p-4 rounded-2xl border bg-gradient-to-br from-blue-50/80 to-indigo-50/80 border-blue-200 text-slate-900 flex flex-col justify-between shadow-xs">
+                    <div className="p-4 rounded-2xl border bg-[#EEF3F1]/80 border-blue-200 text-slate-900 flex flex-col justify-between shadow-xs">
                       <div>
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 uppercase tracking-wide mb-1.5">
                           <span className="text-blue-900 flex items-center gap-1 font-bold">
@@ -3210,7 +3210,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
                 </div>
 
                 {task1ModelAnswer && (
-                  <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-50/70 to-indigo-50/70 border border-purple-200 space-y-3">
+                  <div className="p-5 rounded-2xl bg-[#EEF3F1]/70 border border-purple-200 space-y-3">
                     <div className="flex items-center justify-between border-b border-purple-200 pb-2">
                       <div>
                         <span className="text-xs font-bold text-purple-900 uppercase block">Recommended AI Model (Band 9 target)</span>
@@ -3302,7 +3302,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
               {/* Right Column: Task-Matched AI Model Essay (Band 9 target, not examiner-verified) (Hidden if absent or mismatched) */}
               {writingModelEssay && (
-                <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-50/70 to-blue-50/70 border border-indigo-200 space-y-3">
+                <div className="p-5 rounded-2xl bg-[#EEF3F1]/70 border border-indigo-200 space-y-3">
                   <div className="flex items-center justify-between border-b border-indigo-200 pb-2">
                     <div>
                       <span className="text-xs font-bold text-indigo-900 uppercase block">Recommended AI Model Essay (Band 9 target)</span>
@@ -3324,7 +3324,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
           </div>
 
           {/* Four-Criteria Writing Diagnostic Assessment Card */}
-          <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-50/80 via-indigo-50/50 to-slate-50 border border-purple-200/80 space-y-4 shadow-xs">
+          <div className="p-5 rounded-2xl bg-[#EEF3F1]/80 border border-purple-200/80 space-y-4 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-200/60 pb-3">
               <div>
                 <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-purple-700">
@@ -3652,7 +3652,7 @@ export const LiveMockTest: React.FC<LiveMockTestProps> = ({ onShowToast, onNavig
 
                       {/* Right: Band 8+ Better Answer */}
                       {fb?.betterAnswer && (
-                        <div className="p-4 rounded-xl bg-gradient-to-br from-indigo-50/70 to-blue-50/70 border border-indigo-200 space-y-2">
+                        <div className="p-4 rounded-xl bg-[#EEF3F1]/70 border border-indigo-200 space-y-2">
                           <div className="flex items-center justify-between text-[11px] font-bold text-indigo-900 border-b border-indigo-200/60 pb-1.5">
                             <span className="flex items-center gap-1">
                               <Sparkles className="w-3 h-3 text-amber-500" />

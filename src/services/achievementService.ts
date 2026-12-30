@@ -101,7 +101,7 @@ export const TIER_CONFIGS: Record<
     border: 'border-amber-700/30 dark:border-amber-500/40',
     ring: 'ring-amber-700/20 dark:ring-amber-500/25',
     accentText: 'text-amber-800 dark:text-amber-300',
-    glow: 'from-amber-700/15 to-orange-600/5'
+    glow: 'bg-[#66410B]/15'
   },
   silver: {
     label: 'Silver',
@@ -109,7 +109,7 @@ export const TIER_CONFIGS: Record<
     border: 'border-slate-300 dark:border-slate-600',
     ring: 'ring-slate-400/20 dark:ring-slate-500/25',
     accentText: 'text-slate-700 dark:text-slate-200',
-    glow: 'from-slate-300/25 to-zinc-400/10'
+    glow: 'bg-[#EEF3F1]/25'
   },
   gold: {
     label: 'Gold',
@@ -117,7 +117,7 @@ export const TIER_CONFIGS: Record<
     border: 'border-[#F4A62A]/50',
     ring: 'ring-[#F4A62A]/30',
     accentText: 'text-[#9A630B] dark:text-[#F4A62A]',
-    glow: 'from-[#F4A62A]/25 to-amber-300/10'
+    glow: 'bg-[#F4A62A]/25'
   },
   platinum: {
     label: 'Platinum',
@@ -125,7 +125,7 @@ export const TIER_CONFIGS: Record<
     border: 'border-[#0F4C45]/40 dark:border-[#1F8A70]/50',
     ring: 'ring-[#0F4C45]/25 dark:ring-[#1F8A70]/30',
     accentText: 'text-[#0F4C45] dark:text-[#6EE7B7]',
-    glow: 'from-[#0F4C45]/20 to-[#1F8A70]/10'
+    glow: 'bg-[#0F4C45]/20'
   },
   diamond: {
     label: 'Diamond',
@@ -133,7 +133,7 @@ export const TIER_CONFIGS: Record<
     border: 'border-indigo-400/50 dark:border-indigo-400/45',
     ring: 'ring-indigo-400/30',
     accentText: 'text-indigo-800 dark:text-indigo-200',
-    glow: 'from-indigo-500/20 to-teal-500/10'
+    glow: 'bg-[#1F8A70]/20'
   }
 };
 

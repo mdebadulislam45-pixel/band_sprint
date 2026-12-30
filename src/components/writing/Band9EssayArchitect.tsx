@@ -693,7 +693,7 @@ export const Band9EssayArchitect: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="p-6 rounded-3xl bg-linear-to-r from-blue-900 via-indigo-900 to-slate-900 text-white shadow-lg relative overflow-hidden border border-blue-800/40">
+      <div className="p-6 rounded-3xl bg-[#0F4C45] text-white shadow-lg relative overflow-hidden border border-blue-800/40">
         <div className="relative z-10 max-w-2xl space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-mono font-bold border border-blue-400/30">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
@@ -1047,7 +1047,7 @@ export const Band9EssayArchitect: React.FC = () => {
                       type="button"
                       onClick={handleBoostEssay}
                       disabled={wordCount < 20}
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-40 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] disabled:opacity-40 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition cursor-pointer"
                     >
                       <Zap className="w-3.5 h-3.5" />
                       <span>⚡ Boost Collocations (Draft Tool)</span>
@@ -1112,7 +1112,7 @@ export const Band9EssayArchitect: React.FC = () => {
                     </h3>
                   </div>
 
-                  <div className="text-center px-4 py-2 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md">
+                  <div className="text-center px-4 py-2 rounded-2xl bg-[#0F4C45] text-white shadow-md">
                     <div className="text-2xl font-black font-mono leading-none">
                       {aiEvalStatus === 'evaluating'
                         ? '...'
@@ -1358,7 +1358,7 @@ export const Band9EssayArchitect: React.FC = () => {
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
-                      className="h-full bg-linear-to-r from-blue-500 to-indigo-600 rounded-full transition-all duration-300"
+                      className="h-full bg-[#1F8A70] rounded-full transition-all duration-300"
                       style={{ width: `${Math.min(100, awlDensityPercent * 5)}%` }}
                     />
                   </div>

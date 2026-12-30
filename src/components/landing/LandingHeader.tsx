@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import { BandSprintMark } from '../common/BandSprintMark';
+import { BUILD_VERSION, formatBuildVersion } from '../../config/buildVersion';
 
 export interface LandingHeaderProps {
   focusRing: string;
@@ -19,7 +20,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
   onSignIn,
   onStartFree,
 }) => (
-  <header className="sticky top-0 z-40 border-b border-[#D8E3DF] bg-[#F7F9F8]/90 backdrop-blur-xl shadow-[0_8px_24px_-22px_rgba(15,76,69,0.5)]">
+  <header data-build-version={BUILD_VERSION} className="sticky top-0 z-40 border-b border-[#D8E3DF] bg-[#F7F9F8]/90 backdrop-blur-xl shadow-[0_8px_24px_-22px_rgba(15,76,69,0.5)]">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[68px] sm:h-[76px] flex items-center justify-between gap-2 sm:gap-8 min-w-0">
       <a
         href="#top"
@@ -27,8 +28,17 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         aria-label="BandSprint Home"
       >
         <BandSprintMark size={30} />
-        <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#0E1F1E] whitespace-nowrap">
-          BandSprint
+        <span className="flex min-w-0 flex-col items-start leading-none">
+          <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#0E1F1E] whitespace-nowrap">
+            BandSprint
+          </span>
+          <span
+            data-testid="landing-header-build-version"
+            title={`Build ${BUILD_VERSION}`}
+            className="mt-0.5 font-mono text-[9px] font-medium text-[#566664] whitespace-nowrap"
+          >
+            {formatBuildVersion()}
+          </span>
         </span>
       </a>
 

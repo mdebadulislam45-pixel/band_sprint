@@ -1747,7 +1747,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
       <div className="sticky top-0 z-30 bg-slate-900/95 text-white px-3 sm:px-6 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5 backdrop-blur-md shadow-xs">
         {/* Left: Branding & Pinned Topic Pill */}
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-md shrink-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-[#0F4C45] flex items-center justify-center shadow-md shrink-0">
             <Mic className="w-5 h-5 text-white" />
           </div>
           <div>

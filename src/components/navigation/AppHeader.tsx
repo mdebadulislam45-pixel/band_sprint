@@ -23,6 +23,7 @@ import { usePWAInstallState } from '../common/pwaInstall';
 import { PWAInstallModal } from '../common/PWAInstallModal';
 import { UiSoundToggle } from '../common/UiSoundToggle';
 import { Magnetic } from '../common/PremiumEffects';
+import { BUILD_VERSION, formatBuildVersion } from '../../config/buildVersion';
 
 export interface AppHeaderProps {
   currentPage: string;
@@ -229,7 +230,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const currentTitle = getPageTitle(currentPage);
 
   return (
-    <header className="sticky top-0 z-40 w-full min-h-14 sm:min-h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2 min-[413px]:px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
+    <header data-build-version={BUILD_VERSION} className="sticky top-0 z-40 w-full min-h-14 sm:min-h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2 min-[413px]:px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
       {/* ================= LEFT: BRANDING / HAMBURGER / BACK / BREADCRUMB ================= */}
       <div className="flex items-center gap-0.5 min-[413px]:gap-1 sm:gap-3 min-w-0 flex-1">
         <button
@@ -281,11 +282,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         >
           <BandSprintMark size={32} />
           <span
-            className={`font-display font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tracking-tight text-sm sm:text-base lg:text-lg truncate min-w-0 ${
-              canGoBack ? 'hidden min-[430px]:inline' : 'hidden min-[413px]:inline'
+            className={`min-w-0 flex-col items-start leading-none ${
+              canGoBack ? 'hidden min-[430px]:flex' : 'hidden min-[413px]:flex'
             }`}
           >
-            BandSprint
+            <span className="font-display font-bold text-[#0E1F1E] dark:text-[#EEF3F1] tracking-tight text-sm sm:text-base lg:text-lg truncate">
+              BandSprint
+            </span>
+            {/* Visible build stamp: a stale PWA shell must be
+                identifiable by eye, not only via a hidden attribute. */}
+            <span
+              data-testid="app-header-build-version"
+              title={`Build ${BUILD_VERSION}`}
+              className="mt-0.5 font-mono text-[9px] font-medium tracking-normal text-[#566664] dark:text-slate-400 whitespace-nowrap"
+            >
+              {formatBuildVersion()}
+            </span>
           </span>
         </button>
 
@@ -491,6 +503,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 </button>
               </div>
 
+              <div className="px-4 py-2 border-t border-[#EEF3F1] dark:border-[#1F8A70]/20 font-mono text-[10px] text-[#566664] dark:text-slate-400 break-all">
+                Build {BUILD_VERSION}
+              </div>
               {onSignOut && (
                 <div className="pt-1 border-t border-[#EEF3F1] dark:border-[#1F8A70]/20">
                   <button

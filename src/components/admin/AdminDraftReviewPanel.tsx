@@ -483,7 +483,7 @@ export const AdminDraftReviewPanel: React.FC<AdminDraftReviewPanelProps> = ({ on
           <button
             onClick={handleRunPilot}
             disabled={isGeneratingPilot}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-xs flex items-center gap-2 transition cursor-pointer disabled:opacity-60"
+            className="px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold shadow-xs flex items-center gap-2 transition cursor-pointer disabled:opacity-60"
           >
             {isGeneratingPilot ? (
               <RefreshCw className="w-4 h-4 animate-spin" />

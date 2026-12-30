@@ -764,7 +764,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.18 }}
-        className="fixed inset-0 z-50 bg-[radial-gradient(ellipse_at_top_left,_rgba(31,138,112,0.10),_transparent_38%),linear-gradient(135deg,var(--color-ivory)_0%,#EEF3F1_100%)] text-[#0E1F1E] overflow-y-auto flex flex-col select-none"
+        className="fixed inset-0 z-50 bg-[#F7F9F8] text-[#0E1F1E] overflow-y-auto flex flex-col select-none"
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-page-title"
@@ -805,7 +805,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
         <div className="flex-1 flex items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
           <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
             {/* Left Editorial Value Column (Desktop — Personalized Roadmap OR Why BandSprint vs Coaching Center) */}
-            <div className="hidden lg:flex lg:col-span-6 flex-col justify-between rounded-[1.6rem] bg-[linear-gradient(145deg,var(--color-midnight)_0%,#0F4C45_100%)] text-ivory p-8 xl:p-10 border border-[#1F8A70]/40 shadow-[0_28px_70px_-38px_rgba(11,56,51,0.65)]">
+            <div className="hidden lg:flex lg:col-span-6 flex-col justify-between rounded-[1.6rem] bg-[#0F4C45] hover:bg-[#0B3833] text-ivory p-8 xl:p-10 border border-[#1F8A70]/40 shadow-[0_28px_70px_-38px_rgba(11,56,51,0.65)]">
               {surveyData ? (
                 <div className="space-y-6">
                   <div className="flex items-center justify-between gap-2">
@@ -965,7 +965,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                 {step === 1 && (
                   <div className="lg:hidden">
                     {surveyData ? (
-                      <div className="p-3.5 rounded-xl bg-[#0F4C45] text-white flex items-center justify-between gap-3">
+                      <div className="p-3.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="text-[11px] text-[#F4A62A] font-semibold">
                             Your {surveyData.examTrack} Plan Ready
@@ -1403,7 +1403,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                         <button
                           type="submit"
                           disabled={isLoading}
-                          className="w-full min-h-[48px] rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                          className="w-full min-h-[48px] rounded-xl bg-[#0F4C45] text-white font-semibold text-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                         >
                           {isLoading ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -1488,7 +1488,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                         <button
                           type="submit"
                           disabled={isLoading}
-                          className="w-full min-h-[48px] rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                          className="w-full min-h-[48px] rounded-xl bg-[#0F4C45] text-white font-semibold text-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                         >
                           {isLoading ? (
                             <Loader2 className="w-4 h-4 animate-spin" />

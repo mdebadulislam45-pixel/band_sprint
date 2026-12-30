@@ -271,7 +271,7 @@ export const IELTSSpeedBlitzModal: React.FC<IELTSSpeedBlitzModalProps> = ({
 
                 <button
                   onClick={startRound}
-                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-sm shadow-md transition active:scale-98 flex items-center justify-center gap-2"
+                  className="w-full py-3.5 rounded-2xl bg-[#F4A62A] hover:bg-[#D98F1D] text-slate-950 font-black text-sm shadow-md transition active:scale-98 flex items-center justify-center gap-2"
                 >
                   <Zap className="w-4 h-4" />
                   <span>Start Blitz Round Now!</span>
@@ -402,7 +402,7 @@ export const IELTSSpeedBlitzModal: React.FC<IELTSSpeedBlitzModalProps> = ({
         {/* TAB 2: DAILY EXAMINER SECRET */}
         {activeTab === 'secret' && (
           <div className="space-y-4 py-2">
-            <div className="bg-gradient-to-br from-indigo-900 to-blue-900 text-white p-5 rounded-3xl shadow-sm border border-indigo-800/60 space-y-3">
+            <div className="bg-[#0F4C45] text-white p-5 rounded-3xl shadow-sm border border-indigo-800/60 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider bg-white/10 px-2.5 py-0.5 rounded-full text-blue-200">
                   Practice Examiner Insight #{secretIndex + 1}

@@ -454,7 +454,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         )}
 
         {/* Header Banner */}
-        <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-6 relative">
+        <div className="bg-[#0F4C45] text-white p-6 relative">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 p-2 rounded-2xl text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer"
@@ -463,7 +463,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
 
           <div className="flex items-center gap-3.5 mb-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-500 to-indigo-600 text-white font-black text-xl flex items-center justify-center shadow-lg border border-white/20">
+            <div className="w-12 h-12 rounded-2xl bg-[#1F8A70] text-white font-black text-xl flex items-center justify-center shadow-lg border border-white/20">
               {activeUser?.name ? activeUser.name.charAt(0).toUpperCase() : '🎓'}
             </div>
             <div>
@@ -624,7 +624,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
               <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full transition-all duration-500"
+                  className="h-full bg-[#0F4C45] rounded-full transition-all duration-500"
                   style={{ width: `${completionPercentage}%` }}
                 />
               </div>

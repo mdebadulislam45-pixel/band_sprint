@@ -121,10 +121,20 @@ services:
       - key: ENABLE_TRANSLATE_TTS_FALLBACK
         value: "true"
       # Uncomment together with the `disk:` block above (Starter+ plan
-      # only) so the listening-audio cache survives deploys. The code
-      # reads LISTENING_AUDIO_CACHE_DIR first, then $DATA_DIR/
-      # listening-library, then the ephemeral .audio_cache fallback.
+      # only) so ALL audio caches survive deploys/restarts. Code
+      # resolution (listeningAudioLibrary.ts): listening =
+      # LISTENING_AUDIO_CACHE_DIR > sibling of AUDIO_CACHE_DIR >
+      # $DATA_DIR/listening-library > $RENDER_DISK_PATH/listening-library;
+      # general/preview = AUDIO_CACHE_DIR > sibling of
+      # LISTENING_AUDIO_CACHE_DIR > $DATA_DIR/audio-cache >
+      # $RENDER_DISK_PATH/audio-cache. Any ONE persistent root below
+      # therefore persists both caches; none set = ephemeral fallback
+      # (health: listeningLibrary.cachePersistent=false).
       # - key: LISTENING_AUDIO_CACHE_DIR
       #   value: /var/data/listening-library
+      # - key: AUDIO_CACHE_DIR
+      #   value: /var/data/audio-cache
       # - key: DATA_DIR
+      #   value: /var/data
+      # - key: RENDER_DISK_PATH
       #   value: /var/data

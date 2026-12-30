@@ -199,12 +199,12 @@ export const ArgumentMatrix: React.FC<ArgumentMatrixProps> = ({ onTransferToMock
       {/* PESTLE Lenses Selector */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         {[
-          { id: 'P', label: 'Political', color: 'from-blue-600 to-blue-800' },
-          { id: 'E', label: 'Economic', color: 'from-emerald-600 to-emerald-800' },
-          { id: 'S', label: 'Social', color: 'from-amber-600 to-amber-800' },
-          { id: 'T', label: 'Technological', color: 'from-purple-600 to-purple-800' },
-          { id: 'L', label: 'Legal', color: 'from-indigo-600 to-indigo-800' },
-          { id: 'Env', label: 'Environmental', color: 'from-teal-600 to-teal-800' },
+          { id: 'P', label: 'Political', color: 'bg-[#0F4C45]' },
+          { id: 'E', label: 'Economic', color: 'bg-[#0F4C45]' },
+          { id: 'S', label: 'Social', color: 'bg-[#F4A62A]' },
+          { id: 'T', label: 'Technological', color: 'bg-[#0F4C45]' },
+          { id: 'L', label: 'Legal', color: 'bg-[#0F4C45]' },
+          { id: 'Env', label: 'Environmental', color: 'bg-[#0F4C45]' },
         ].map((lens) => (
           <button
             key={lens.id}

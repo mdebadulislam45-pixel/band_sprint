@@ -37,6 +37,42 @@ async function ensureListeningSession(): Promise<void> {
 
 export interface ListeningManifestSection {
   setId: string; section: number; planHash: string; status: string; audioUrl: string; estimatedSeconds: number;
+  /** Ready file is formant-degraded fallback: playable, not studio. */
+  degraded?: boolean;
+  quality?: 'studio' | 'degraded-fallback' | 'pending';
+}
+
+/** How long a cached degraded section may serve before the client
+ *  revalidates against the server (which auto-upgrades its copy).
+ *  Mirrors the server DEGRADED_SECTION_UPGRADE_AFTER_MS. */
+export const DEGRADED_SECTION_CLIENT_TTL_MS = 6 * 60 * 60 * 1000;
+const OFFLINE_META_KEY = 'bandsprint-listening-offline-meta-v1';
+interface OfflineSectionMeta { degraded: boolean; storedAt: number }
+function readOfflineMeta(): Record<string, OfflineSectionMeta> {
+  try { return JSON.parse(localStorage.getItem(OFFLINE_META_KEY) || '{}'); } catch { return {}; }
+}
+function writeOfflineMeta(url: string, meta: OfflineSectionMeta): void {
+  try {
+    const all = readOfflineMeta(); all[url] = meta;
+    localStorage.setItem(OFFLINE_META_KEY, JSON.stringify(all));
+  } catch { /* metadata is best-effort; audio itself is in Cache Storage */ }
+}
+export function offlineSectionMeta(
+  setId: string, section: number,
+): OfflineSectionMeta | null {
+  if (typeof localStorage === 'undefined') return null;
+  return readOfflineMeta()[listeningAudioUrl(setId, section)] || null;
+}
+/** Pure: a cached entry needs re-download when it is degraded (or of
+ *  unknown legacy quality) and the server now serves clean audio, or
+ *  when a degraded entry is past its TTL. Clean entries never churn. */
+export function offlineEntryNeedsUpgrade(
+  cached: OfflineSectionMeta | null, serverDegraded: boolean | null, nowMs: number,
+): boolean {
+  if (cached && !cached.degraded) return false;
+  if (serverDegraded === false) return true;
+  return Boolean(cached?.degraded
+    && nowMs - cached.storedAt >= DEGRADED_SECTION_CLIENT_TTL_MS);
 }
 export async function fetchListeningManifest(): Promise<ListeningManifestSection[]> {
   await ensureListeningSession();
@@ -45,30 +81,60 @@ export async function fetchListeningManifest(): Promise<ListeningManifestSection
   return (await res.json()).sections || [];
 }
 
-/** Download sections into Cache Storage for offline use. Returns honest counts. */
+/** Download sections into Cache Storage for offline use. Returns
+ *  honest counts: `downloaded` is playable, `degraded` the labelled
+ *  formant-fallback subset, `downloadedClean` the studio subset.
+ *  A degraded (or legacy unlabelled) cached entry is re-downloaded
+ *  once the server copy has auto-upgraded, instead of the offline
+ *  pack replaying degraded audio forever. */
 export async function downloadListeningOfflinePack(
-  sections: Array<{ setId: string; section: number }>,
+  sections: Array<{ setId: string; section: number; degraded?: boolean }>,
   onProgress?: (done: number, total: number) => void,
-): Promise<{ downloaded: number; failed: number; total: number }> {
-  if (typeof caches === 'undefined') return { downloaded: 0, failed: sections.length, total: sections.length };
+): Promise<{
+  downloaded: number; downloadedClean: number; degraded: number;
+  failed: number; total: number; persistent: boolean;
+}> {
+  const empty = { downloaded: 0, downloadedClean: 0, degraded: 0, failed: sections.length, total: sections.length, persistent: false };
+  if (typeof caches === 'undefined') return empty;
   await ensureListeningSession();
+  // Ask the browser not to evict the pack under storage pressure;
+  // without this the "persistent" offline cache is best-effort only.
+  let persistent = false;
+  try { persistent = await navigator.storage?.persist?.() ?? false; } catch { /* best effort */ }
   const cache = await caches.open(LISTENING_AUDIO_CACHE);
-  let downloaded = 0, failed = 0;
+  let downloaded = 0, degraded = 0, failed = 0;
   for (const [i, s] of sections.entries()) {
     try {
       const url = listeningAudioUrl(s.setId, s.section);
-      if (!(await cache.match(url))) {
+      const existing = await cache.match(url);
+      const meta = offlineSectionMeta(s.setId, s.section);
+      const serverDegraded = typeof s.degraded === 'boolean' ? s.degraded : null;
+      if (!existing || offlineEntryNeedsUpgrade(meta, serverDegraded, Date.now())) {
         const res = await fetch(url, { credentials: 'include' });
         // Only a full 200 body may enter the offline cache; a 206
         // partial would poison offline playback with a truncated file.
         if (res.status !== 200) throw new Error(String(res.status));
+        const isDegraded = Boolean(res.headers.get('x-listening-degraded'))
+          || (res.headers.get('x-listening-providers') || '').includes('translate-tts-fallback');
         await cache.put(url, res.clone());
+        writeOfflineMeta(url, { degraded: isDegraded, storedAt: Date.now() });
+        if (isDegraded) degraded++;
+      } else if (meta?.degraded) {
+        degraded++;
+      } else if (!meta && serverDegraded) {
+        // Legacy unlabelled entry, server says degraded: label it now
+        // so the next pack update can upgrade it.
+        writeOfflineMeta(url, { degraded: true, storedAt: Date.now() });
+        degraded++;
       }
       downloaded++;
     } catch { failed++; }
     onProgress?.(i + 1, sections.length);
   }
-  return { downloaded, failed, total: sections.length };
+  return {
+    downloaded, downloadedClean: downloaded - degraded, degraded,
+    failed, total: sections.length, persistent,
+  };
 }
 
 export async function cachedListeningBlob(setId: string, section: number): Promise<Blob | null> {
@@ -77,9 +143,29 @@ export async function cachedListeningBlob(setId: string, section: number): Promi
   return hit ? hit.blob() : null;
 }
 
+/** Cached section + its quality label. A stale degraded entry is
+ *  still returned (offline it beats the device voice); callers with
+ *  network should prefer the server copy, which auto-upgrades. */
+export async function cachedListeningSection(
+  setId: string, section: number,
+): Promise<{ blob: Blob; degraded: boolean; staleDegraded: boolean } | null> {
+  const blob = await cachedListeningBlob(setId, section);
+  if (!blob) return null;
+  const meta = offlineSectionMeta(setId, section);
+  const degraded = Boolean(meta?.degraded);
+  return {
+    blob, degraded,
+    staleDegraded: degraded
+      && Date.now() - (meta?.storedAt || 0) >= DEGRADED_SECTION_CLIENT_TTL_MS,
+  };
+}
+
 export interface PlaySectionOptions {
   mode: 'exam' | 'practice';
   onStart?: () => void; onComplete?: () => void; onError?: (e: Error) => void;
+  /** Fired when the section about to play is labelled degraded
+   *  fallback audio, so UI never presents it as studio-ready. */
+  onDegraded?: () => void;
 }
 const examPlayed = new Set<string>();
 let current: HTMLAudioElement | null = null;
@@ -94,7 +180,13 @@ export async function playListeningSection(
   const key = `${attemptKey}:${setId}:${section}`;
   if (opts.mode === 'exam' && examPlayed.has(key)) { opts.onError?.(new Error('Exam audio plays once only.')); return true; }
   try {
-    const blob = await cachedListeningBlob(setId, section);
+    const cached = await cachedListeningSection(setId, section);
+    // Stale degraded cache + network: play the server copy (it may
+    // have auto-upgraded; if not, it serves the same labelled file).
+    // Offline, the degraded file still beats the device voice.
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    const blob = cached && !(cached.staleDegraded && online) ? cached.blob : null;
+    if (blob && cached?.degraded) opts.onDegraded?.();
     if (!blob) await ensureListeningSession();
     const src = blob ? URL.createObjectURL(blob) : listeningAudioUrl(setId, section);
     const audio = new Audio(src);
@@ -150,6 +242,10 @@ export function stopListeningSection() { current?.pause(); current = null; }
 
 export interface StudioAudioPreflight {
   ready?: boolean;
+  readyClean?: boolean;
+  degraded?: boolean;
+  quality?: 'studio' | 'degraded-fallback' | 'pending';
+  upgradeDue?: boolean;
   generating?: boolean;
   cachedSegments?: number;
   segmentCount?: number;
@@ -215,6 +311,7 @@ export interface StudioPrepareProgress {
   segmentCount: number;
   generating: boolean;
   waitedMs: number;
+  degraded: boolean;
 }
 export interface WaitForSectionDeps {
   fetchStatus?: (setId: string, section: number) => Promise<StudioAudioPreflight | null>;
@@ -240,6 +337,9 @@ export async function waitForListeningSectionReady(
     timeoutMs?: number;
     pollMs?: number;
     onProgress?: (p: StudioPrepareProgress) => void;
+    /** Quality of the ready file, reported separately from readiness:
+     *  true = labelled degraded fallback, not studio audio. */
+    onReadyQuality?: (degraded: boolean) => void;
     isCancelled?: () => boolean;
   } = {},
   deps: WaitForSectionDeps = {},
@@ -260,7 +360,11 @@ export async function waitForListeningSectionReady(
     const waitedMs = now() - startedAt;
     const status = await fetchStatus(setId, section).catch((): null => null);
     if (opts.isCancelled?.()) return 'cancelled';
-    if (status?.ready) return 'ready';
+    if (status?.ready) {
+      opts.onReadyQuality?.(Boolean(status.degraded
+        || status.providers?.includes('translate-tts-fallback')));
+      return 'ready';
+    }
     if (!status) {
       statusFailures += 1;
       // ~4 failed polls: status and file share auth/transport, so
@@ -273,6 +377,7 @@ export async function waitForListeningSectionReady(
         segmentCount: status.segmentCount ?? 0,
         generating: Boolean(status.generating),
         waitedMs,
+        degraded: Boolean(status.degraded),
       });
       // Not ready and not generating = generation failed or never
       // started: re-trigger (resumes from segment cache), throttled.

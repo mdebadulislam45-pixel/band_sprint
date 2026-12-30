@@ -449,7 +449,7 @@ export const BandSprintAchievementsPanel: React.FC<BandSprintAchievementsPanelPr
                 data-testid={`achievement-card-${badge.id}`}
                 className={`rounded-xl p-4 border transition flex flex-col justify-between gap-4 ${
                   badge.isUnlocked
-                    ? `bg-gradient-to-br ${tierCfg.glow} bg-white dark:bg-[#0D1A18] ${tierCfg.border}`
+                    ? `${tierCfg.glow} bg-white dark:bg-[#0D1A18] ${tierCfg.border}`
                     : 'bg-[#FAFBFB] dark:bg-[#0B1514]/80 border-[#E2EAE8] dark:border-[#1F8A70]/20'
                 }`}
               >

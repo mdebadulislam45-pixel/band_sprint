@@ -4,6 +4,7 @@ import type {
 } from '../../types/barnaby';
 import type { BarnabyBadgeCssClass } from '../../utils/barnabyBadgeAnimations';
 import { placeBubble, readSafeAreaInsets } from '../../utils/barnabyPosition';
+import { BUILD_VERSION } from '../../config/buildVersion';
 
 export const MINIMIZED_STORAGE_KEY = 'bandsprint_barnaby_float_minimized_v4';
 export const SESSION_DISMISSED_STORAGE_KEY = 'bandsprint_barnaby_session_dismissed_v1';
@@ -19,9 +20,7 @@ export const BARNABY_AUTO_DOCK_IDLE_MS = 60_000;
  * identifiable, and used to reset the bubble-collapsed preference once
  * per deploy instead of silencing Barnaby forever.
  */
-export const BARNABY_BUILD_VERSION: string =
-  (import.meta as { env?: Record<string, string | undefined> }).env
-    ?.VITE_BUILD_VERSION || 'dev';
+export const BARNABY_BUILD_VERSION: string = BUILD_VERSION;
 
 /**
  * Legacy persisted positions are dead: the docked badge and expanded
@@ -455,9 +454,9 @@ export function computeSafePatrolBounds(dragDx: number, dragDy: number): {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const isMobile = vw < 768;
-  const effWidth = isMobile ? 96 : 120;
-  const effHeight = isMobile ? 96 : 120;
-  const rightInset = isMobile ? 10 : 12;
+  const effWidth = isMobile ? 60 : 84;
+  const effHeight = isMobile ? 60 : 84;
+  const rightInset = 20;
   const bottomInset = isMobile ? 76 : 12;
   const baseAnchorX = vw - effWidth - rightInset + dragDx;
   const barnabyTopY = vh - bottomInset - effHeight + dragDy;

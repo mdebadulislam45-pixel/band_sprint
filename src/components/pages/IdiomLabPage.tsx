@@ -320,7 +320,7 @@ export const IdiomLabPage: React.FC<IdiomLabPageProps> = ({ onBack, onShowToast 
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-amber-950 via-yellow-950 to-slate-900 text-white p-5 sm:p-6 rounded-2xl shadow-sm border border-amber-800/40">
+      <div className="bg-[#66410B] text-white p-5 sm:p-6 rounded-2xl shadow-sm border border-amber-800/40">
         <div className="flex items-center gap-2 mb-1 text-xs font-mono">
           <span className="text-amber-300 font-bold uppercase tracking-wider">
             IELTS SPEAKING HIGH-SCORE

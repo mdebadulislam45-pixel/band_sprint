@@ -372,7 +372,7 @@ export const PersonalizationFlow: React.FC<PersonalizationFlowProps> = ({ user, 
           <button
             type="button"
             onClick={handleFinish}
-            className="w-full min-h-[52px] py-4 px-6 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:opacity-95 text-white font-bold text-sm shadow-xl shadow-blue-600/30 flex items-center justify-center gap-2 transition active:scale-98"
+            className="w-full min-h-[52px] py-4 px-6 rounded-2xl bg-[#0F4C45] hover:opacity-95 text-white font-bold text-sm shadow-xl shadow-blue-600/30 flex items-center justify-center gap-2 transition active:scale-98"
           >
             <span>Start Practising</span>
             <ArrowRight className="w-4 h-4" />

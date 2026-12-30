@@ -70,7 +70,7 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
         </div>
 
         {/* Free Access Notice */}
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-blue-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+        <div className="p-4 rounded-2xl bg-[#1F8A70]/10 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-md">
               <Award className="w-5 h-5" />

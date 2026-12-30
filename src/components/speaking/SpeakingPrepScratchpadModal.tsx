@@ -468,7 +468,7 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
         {stepMode === 'speaking' && (
           <div className="space-y-4 animate-in fade-in duration-200">
             {/* 120-Second Countdown Banner */}
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-900 to-indigo-950 text-white flex items-center justify-between border border-blue-500/30 shadow-md">
+            <div className="p-4 rounded-2xl bg-[#0F4C45] text-white flex items-center justify-between border border-blue-500/30 shadow-md">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center animate-pulse">
                   <Mic className="w-5 h-5" />
@@ -527,7 +527,7 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
         {stepMode === 'evaluation' && (
           <div className="space-y-5 animate-in fade-in duration-200">
             {/* Overall Band Banner */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-950 text-white flex items-center justify-between border border-blue-500/30 shadow-md">
+            <div className="p-5 rounded-2xl bg-[#0F4C45] text-white flex items-center justify-between border border-blue-500/30 shadow-md">
               <div>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-300">
                   Practice Speaking Part 2 Diagnostic

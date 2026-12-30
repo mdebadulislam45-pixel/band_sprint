@@ -451,7 +451,7 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
         {/* Progress Track */}
         <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
           <div
-            className="h-full bg-linear-to-r from-amber-500 to-blue-600 transition-all duration-300"
+            className="h-full bg-[#F4A62A] transition-all duration-300"
             style={{ width: `${((currentIndex + 1) / 5) * 100}%` }}
           />
         </div>
@@ -629,7 +629,7 @@ export const DailySprintChallengeModal: React.FC<DailySprintChallengeModalProps>
           </div>
         ) : (
           /* Finished Screen */
-          <div className="p-6 rounded-3xl bg-linear-to-b from-blue-900/10 via-slate-50 to-white dark:from-blue-950/30 dark:via-slate-900 dark:to-[#0B1224] border border-blue-200 dark:border-blue-900 text-center space-y-4 animate-in zoom-in-95 duration-200">
+          <div className="p-6 rounded-3xl bg-[#0F4C45]/10 dark:bg-[#0F4C45]/30 border border-blue-200 dark:border-blue-900 text-center space-y-4 animate-in zoom-in-95 duration-200">
             <div className="w-16 h-16 rounded-3xl bg-amber-500/20 text-amber-600 flex items-center justify-center mx-auto shadow-md">
               <Award className="w-8 h-8" />
             </div>

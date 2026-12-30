@@ -287,7 +287,7 @@ export const DashboardBarnabyCompanion: React.FC<DashboardBarnabyCompanionProps>
             {/* Soft radial floor spotlight (open & seamless, no inner box frame) */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_54%,rgba(19,78,65,0.06),transparent_70%)] dark:bg-[radial-gradient(circle_at_50%_54%,rgba(31,138,112,0.12),transparent_70%)]"
+              className="pointer-events-none absolute inset-0 bg-[#0F4C45]/5 dark:bg-[#1F8A70]/10"
             />
             <BarnabyAvatar
               variant="full"

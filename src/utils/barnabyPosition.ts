@@ -56,12 +56,18 @@ export const BARNABY_MIN_TOP = 76;
 
 /**
  * Rendered character size, matching the JSX breakpoints exactly:
- * `w-[76px] sm:w-[92px] md:w-[104px]`.
+ * `w-[52px] min-[413px]:w-[60px] sm:w-[72px] md:w-[84px]`
+ * (FloatingBarnaby character + canvas). Audit 6.1: this helper used
+ * to claim 76/92/104px, so clamping, bubble anchoring and obstacle
+ * avoidance all reserved a footprint ~40% larger than the character
+ * on screen — Barnaby "blocked" content he was not even covering,
+ * and the bubble parked away from him. Keep in lockstep with JSX.
  */
 export function getBarnabyCharacterSize(viewportWidth: number): number {
-  if (!Number.isFinite(viewportWidth) || viewportWidth < 640) return 76;
-  if (viewportWidth < 768) return 92;
-  return 104;
+  if (!Number.isFinite(viewportWidth) || viewportWidth < 413) return 52;
+  if (viewportWidth < 640) return 60;
+  if (viewportWidth < 768) return 72;
+  return 84;
 }
 
 /**

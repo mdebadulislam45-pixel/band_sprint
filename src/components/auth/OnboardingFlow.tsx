@@ -181,10 +181,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete, onSk
  */
 function ModulesVisual() {
   const modules = [
-    { name: 'Listening', icon: Headphones, band: 'Band 8.0', color: 'from-blue-500/20 to-blue-600/10', border: 'border-blue-500/30', text: 'text-blue-400' },
-    { name: 'Reading', icon: BookOpen, band: 'Band 7.5', color: 'from-emerald-500/20 to-emerald-600/10', border: 'border-emerald-500/30', text: 'text-emerald-400' },
-    { name: 'Writing', icon: PenTool, band: 'Band 7.0', color: 'from-purple-500/20 to-purple-600/10', border: 'border-purple-500/30', text: 'text-purple-400' },
-    { name: 'Speaking', icon: Mic, band: 'Band 8.5', color: 'from-amber-500/20 to-amber-600/10', border: 'border-amber-500/30', text: 'text-amber-400' }
+    { name: 'Listening', icon: Headphones, band: 'Band 8.0', color: 'bg-[#1F8A70]/20', border: 'border-blue-500/30', text: 'text-blue-400' },
+    { name: 'Reading', icon: BookOpen, band: 'Band 7.5', color: 'bg-[#1F8A70]/20', border: 'border-emerald-500/30', text: 'text-emerald-400' },
+    { name: 'Writing', icon: PenTool, band: 'Band 7.0', color: 'bg-[#1F8A70]/20', border: 'border-purple-500/30', text: 'text-purple-400' },
+    { name: 'Speaking', icon: Mic, band: 'Band 8.5', color: 'bg-[#F4A62A]/20', border: 'border-amber-500/30', text: 'text-amber-400' }
   ];
 
   return (
@@ -205,7 +205,7 @@ function ModulesVisual() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 * idx, duration: 0.3 }}
-              className={`p-3 rounded-2xl bg-gradient-to-br ${m.color} border ${m.border} flex flex-col text-left`}
+              className={`p-3 rounded-2xl ${m.color} border ${m.border} flex flex-col text-left`}
             >
               <div className="flex items-center justify-between mb-2">
                 <div className={`p-1.5 rounded-lg bg-slate-900/80 ${m.text}`}>
@@ -232,7 +232,7 @@ function AnalyticsVisual() {
   return (
     <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-xl backdrop-blur-md text-left space-y-3">
       {/* Top Band Estimate Banner */}
-      <div className="flex items-center justify-between bg-gradient-to-r from-blue-900/40 via-indigo-900/40 to-slate-900 p-3 rounded-2xl border border-blue-500/30">
+      <div className="flex items-center justify-between bg-[#0F4C45]/40 p-3 rounded-2xl border border-blue-500/30">
         <div>
           <span className="text-[10px] uppercase font-mono font-bold tracking-wider text-blue-400">Estimated Band</span>
           <div className="flex items-baseline gap-1.5">

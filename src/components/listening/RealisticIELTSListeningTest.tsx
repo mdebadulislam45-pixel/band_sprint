@@ -1349,7 +1349,7 @@ export const RealisticIELTSListeningTest: React.FC<RealisticIELTSListeningTestPr
 
           {/* Scores Overview */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 text-white flex flex-col justify-between shadow-sm">
+            <div className="p-6 rounded-2xl bg-[#0E1F1E] text-white flex flex-col justify-between shadow-sm">
               <div className="text-xs font-mono uppercase tracking-wider text-slate-300">Listening Band Score</div>
               <div className="my-2">
                 <span className="text-5xl font-black text-white">{bandScore.toFixed(1)}</span>

@@ -631,6 +631,11 @@ export const ListeningExamMockMode: React.FC<ListeningExamMockModeProps> = ({
         timeoutMs: STUDIO_PREPARE_TIMEOUT_MS,
         pollMs: STUDIO_PREPARE_POLL_MS,
         isCancelled: () => playbackTokenRef.current !== token,
+        onReadyQuality: (degraded) => {
+          if (degraded && playbackTokenRef.current === token) {
+            onShowToast('Playing labelled degraded fallback audio for this part — not studio quality. It auto-upgrades when studio voices recover.');
+          }
+        },
         onProgress: ({ cachedSegments, segmentCount }) => {
           if (playbackTokenRef.current !== token) return;
           setIsPreparingStudioAudio(true);

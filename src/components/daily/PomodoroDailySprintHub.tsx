@@ -985,7 +985,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               onClick={() => handleQuotaChange('standard')}
               className={`min-h-[44px] whitespace-nowrap px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
                 quotaTier === 'standard'
-                  ? 'bg-[#0F4C45] text-white'
+                  ? 'bg-[#0F4C45] hover:bg-[#0B3833] text-white'
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
               }`}
             >
@@ -1207,7 +1207,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 cursor-pointer ${
               isMasteryExamHighlighted
                 ? 'bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E]'
-                : 'bg-[#0F4C45] hover:bg-[#0B3833] text-white'
+                : 'bg-[#0F4C45] text-white'
             }`}
           >
             <Award className="w-4 h-4 shrink-0" />
@@ -1785,8 +1785,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               style={{
                 background:
                   pomodoroPhase === 'focus'
-                    ? 'radial-gradient(circle at 50% 45%, rgba(31, 138, 112, 0.28) 0%, rgba(6, 21, 19, 0) 65%)'
-                    : 'radial-gradient(circle at 50% 45%, rgba(244, 166, 42, 0.18) 0%, rgba(6, 21, 19, 0) 65%)'
+                    ? 'rgba(31, 138, 112, 0.14)'
+                    : 'rgba(244, 166, 42, 0.12)'
               }}
               aria-hidden="true"
             />

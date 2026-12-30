@@ -328,10 +328,10 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C45] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F9F8]';
 
   return (
-    <div id="top" className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] selection:text-white overflow-x-hidden">
+    <div id="top" className="min-h-dvh bg-[#F7F9F8] text-[#0E1F1E] font-sans selection:bg-[#0F4C45] hover:bg-[#0B3833] selection:text-white overflow-x-hidden">
       <a
         href="#main-content"
-        className={`sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-[#0F4C45] focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-white ${focusRing}`}
+        className={`sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-[#0F4C45] hover:bg-[#0B3833] focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-white ${focusRing}`}
       >
         Skip to main content
       </a>
@@ -348,14 +348,14 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
         {/* =====================================================================
             2. HERO SECTION + INTERACTIVE BAND-GAP PLANNER
         ===================================================================== */}
-        <section className="relative isolate max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-16 pb-16 sm:pb-24">
-          <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-9 lg:gap-12 items-stretch">
+        <section className="relative isolate max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-16 pb-10 sm:pb-24">
+          <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-9 lg:gap-12 items-stretch">
             {/* Left Column: Value Proposition & Primary Actions */}
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.42, ease: EASE_EDITORIAL }}
-              className="lg:col-span-7 flex flex-col justify-center space-y-6"
+              className="lg:col-span-7 flex flex-col justify-center space-y-4 sm:space-y-6"
             >
               <p className="text-xs sm:text-sm font-medium text-[#0F4C45]">
                 IELTS Academic &amp; General Training · Computer-delivered practice · English with বাংলা explanations
@@ -363,12 +363,12 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
 
               <h1
                 className="font-display font-bold tracking-tight text-[#0E1F1E] leading-[1.08] max-w-2xl"
-                style={{ fontSize: 'clamp(2.25rem, 4.4vw, 3.65rem)', textWrap: 'balance' }}
+                style={{ fontSize: 'clamp(1.75rem, 4.4vw, 3.65rem)', textWrap: 'balance' }}
               >
                 IELTS practice for Bangladeshi students, with the mistakes explained in বাংলা.
               </h1>
 
-              <p className="text-[#566664] text-base sm:text-lg leading-relaxed max-w-xl">
+              <p className="text-[#566664] text-[15px] sm:text-lg leading-relaxed max-w-xl">
                 Most students here arrive after HSC, where English meant memorised paragraphs and grammar rules for the board exam — not timed Listening, or a Writing Task 2 marked on four criteria. BandSprint starts with a free diagnostic (about 10 minutes — an estimate; it is untimed) across Listening, Reading, Writing, and Speaking, then sets daily practice around your weakest skill. Whether you will sit the test in Dhaka or Chattogram, the format you practise here is the computer-delivered one.
               </p>
 
@@ -378,7 +378,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   type="button"
                   data-testid="landing-primary-cta"
                   onClick={() => handleStartFreeClick('/learn/diagnostic')}
-                  className={`min-h-[52px] px-6 py-3.5 rounded-md bg-[#0F4C45] hover:bg-[#0B3833] text-white font-semibold text-sm sm:text-base transition-colors flex items-center justify-center gap-2.5 whitespace-nowrap cursor-pointer ${focusRing}`}
+                  className={`min-h-[52px] px-6 py-3.5 rounded-md bg-[#0F4C45] text-white font-semibold text-sm sm:text-base transition-colors flex items-center justify-center gap-2.5 whitespace-nowrap cursor-pointer ${focusRing}`}
                 >
                   <span>Start free diagnostic</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
@@ -592,7 +592,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   <button
                     type="button"
                     onClick={handleLockPlannerAndStart}
-                    className={`min-h-[46px] w-full px-4 py-2.5 rounded-md bg-[#0F4C45] hover:bg-[#0B3833] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${focusRing}`}
+                    className={`min-h-[46px] w-full px-4 py-2.5 rounded-md bg-[#0F4C45] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${focusRing}`}
                   >
                     <span>Start free diagnostic with this plan</span>
                     <ArrowRight className="w-4 h-4 shrink-0" />

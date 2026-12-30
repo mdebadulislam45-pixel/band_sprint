@@ -266,7 +266,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-5 sm:p-6 rounded-2xl shadow-sm border border-blue-800/50">
+      <div className="bg-[#0F4C45] text-white p-5 sm:p-6 rounded-2xl shadow-sm border border-blue-800/50">
         <div className="flex items-center gap-2 mb-1 text-xs font-mono">
           <span className="text-blue-300 font-bold uppercase tracking-wider">
             BAND 7–9 DISCOURSE

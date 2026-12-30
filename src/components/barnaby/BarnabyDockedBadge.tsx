@@ -199,7 +199,7 @@ export const BarnabyDockedBadge: React.FC<BarnabyDockedBadgeProps> = ({
             : undefined,
         transition: prefersReducedMotion ? undefined : 'translate 300ms ease-out',
       }}
-      className={`barnaby-dock-in group pointer-events-none fixed z-30 h-16 w-16 origin-bottom-right select-none md:h-[72px] md:w-[72px] [--barnaby-dock-bottom:96px] md:[--barnaby-dock-bottom:24px] ${
+      className={`barnaby-dock-in group pointer-events-none fixed z-30 h-[52px] w-[52px] origin-bottom-right select-none sm:h-14 sm:w-14 md:h-16 md:w-16 [--barnaby-dock-bottom:96px] md:[--barnaby-dock-bottom:24px] ${
         reducedMotion ? 'barnaby-anim-paused' : ''
       }`}
     >

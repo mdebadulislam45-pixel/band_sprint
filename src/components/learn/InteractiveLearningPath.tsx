@@ -625,7 +625,7 @@ export const InteractiveLearningPath: React.FC<InteractiveLearningPathProps> = (
                 <div
                   className={`relative w-12 h-12 rounded-full flex items-center justify-center border-2 transition-colors ${
                     isCompleted
-                      ? 'bg-[#0F4C45] border-[#0F4C45] text-white'
+                      ? 'bg-[#0F4C45] hover:bg-[#0B3833] border-[#0F4C45] text-white'
                       : isInProgress
                       ? 'bg-white dark:bg-[#11201E] border-[#F4A62A] text-[#0F4C45] dark:text-[#F4A62A]'
                       : 'bg-white dark:bg-[#11201E] border-[#CBD8D4] dark:border-[#1F8A70]/45 text-[#566664] dark:text-slate-400'
@@ -675,7 +675,7 @@ export const InteractiveLearningPath: React.FC<InteractiveLearningPathProps> = (
         />
         <motion.div
           aria-hidden="true"
-          className="absolute left-2.5 top-3 bottom-3 w-0.5 bg-gradient-to-b from-[#0F4C45] via-[#1F8A70] to-[#F4A62A] rounded-full origin-top"
+          className="absolute left-2.5 top-3 bottom-3 w-0.5 bg-[#0F4C45] rounded-full origin-top"
           initial={{ scaleY: prefersReducedMotion ? lineProgress : 0 }}
           animate={{ scaleY: lineProgress }}
           transition={{ duration: prefersReducedMotion ? 0 : 0.9, ease: [0.16, 1, 0.3, 1] }}
@@ -788,7 +788,7 @@ export const InteractiveLearningPath: React.FC<InteractiveLearningPathProps> = (
                   audioManager.playUiClick('check');
                   onNavigate(selectedNode.path);
                 }}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F4C45] text-white text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <span>{selectedNode.actionLabel}</span>
                 <ArrowRight className="w-3.5 h-3.5 text-[#F4A62A]" />

@@ -348,7 +348,7 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] p-4 sm:p-6 space-y-6 pb-24">
       {/* 1. Header Banner */}
-      <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-md space-y-4">
+      <div className="bg-[#0E1F1E] text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-md space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-amber-400 font-mono text-xs font-bold uppercase tracking-wider">
             <Server className="w-4 h-4 animate-pulse" />

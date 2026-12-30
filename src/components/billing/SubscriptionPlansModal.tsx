@@ -81,7 +81,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
           className="relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden text-white my-8 max-h-[92vh] flex flex-col"
         >
           {/* Top Brand Accent Bar */}
-          <div className="h-1.5 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-amber-500" />
+          <div className="h-1.5 w-full bg-[#1F8A70]" />
 
           {/* Close button */}
           <button
@@ -147,7 +147,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                   }}
                   className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                     billingInterval === 'yearly'
-                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md'
+                      ? 'bg-[#0F4C45] text-white shadow-md'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -204,8 +204,8 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
               </div>
 
               {/* Plan 2: Sprint Premium (Featured) */}
-              <div className="relative p-5 rounded-3xl border-2 border-blue-500 bg-gradient-to-b from-blue-950/50 via-slate-900 to-indigo-950/40 flex flex-col justify-between shadow-xl shadow-blue-500/10">
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 text-white font-mono text-[10px] font-bold uppercase tracking-wider shadow-sm">
+              <div className="relative p-5 rounded-3xl border-2 border-blue-500 bg-[#0F4C45]/50 flex flex-col justify-between shadow-xl shadow-blue-500/10">
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-[#1F8A70] text-white font-mono text-[10px] font-bold uppercase tracking-wider shadow-sm">
                   Most Popular · Band 7.5+
                 </div>
 
@@ -280,7 +280,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
               </div>
 
               {/* Plan 3: Sprint Master & Intensive */}
-              <div className="p-5 rounded-3xl border border-amber-500/40 bg-gradient-to-b from-amber-950/20 via-slate-900 to-slate-950 flex flex-col justify-between shadow-lg">
+              <div className="p-5 rounded-3xl border border-amber-500/40 bg-[#66410B]/20 flex flex-col justify-between shadow-lg">
                 <div className="space-y-4">
                   <div>
                     <h3 className="text-base font-black text-amber-300 flex items-center gap-1.5">
@@ -333,7 +333,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                       type="button"
                       disabled={loadingPlan === 'master'}
                       onClick={() => handleSelectUpgrade('master')}
-                      className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-bold shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-98 cursor-pointer disabled:opacity-60"
+                      className="w-full py-3 px-4 rounded-xl bg-[#F4A62A] hover:bg-[#D98F1D] text-slate-950 text-xs font-bold shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-98 cursor-pointer disabled:opacity-60"
                     >
                       {loadingPlan === 'master' ? (
                         <>

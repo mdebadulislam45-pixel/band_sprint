@@ -306,13 +306,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       <section
         data-testid="daily-command-center-hero"
         data-barnaby-avoid="true"
-        className="relative overflow-hidden rounded-lg bg-[#0F4C45] text-ivory border border-[#0B3A35] p-3.5 sm:p-8 text-left"
+        className="relative overflow-hidden rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-ivory border border-[#0B3A35] p-3 sm:p-8 text-left"
       >
         <AuroraBackdrop />
-        <div className="relative flex flex-col lg:flex-row lg:items-start justify-between gap-3.5 sm:gap-6">
+        <div className="relative flex flex-col lg:flex-row lg:items-start justify-between gap-2.5 sm:gap-6">
           {/* Left: Greeting + Next Best Action */}
-          <div className="space-y-2 sm:space-y-3 max-w-2xl min-w-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-white/15 pb-3">
+          <div className="space-y-1.5 sm:space-y-3 max-w-2xl min-w-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-white/15 pb-1.5 sm:pb-3">
               <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#EEF3F1]/80">
                 {`${intendedFormat} Track · Today’s plan`}
               </p>
@@ -320,10 +320,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                 {`${smartBrief.todayReadinessPct}% of today done`}
               </p>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white break-words">
+            <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-white break-words">
               {`Welcome back, ${sanitizedFirstName}`}
             </h1>
-            <p className="text-xs sm:text-sm text-[#EEF3F1]/85 leading-relaxed max-w-xl">
+            <p className="text-xs sm:text-sm text-[#EEF3F1]/85 leading-snug sm:leading-relaxed max-w-xl">
               {primaryHeroAction.hint}
             </p>
 
@@ -339,7 +339,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('check');
                   onNavigate(primaryHeroAction.path);
                 }}
-                className="min-h-[46px] max-w-full px-5 py-2.5 rounded-md bg-[#F4A62A] hover:bg-[#d98f1d] active:bg-[#c47f16] text-[#0E1F1E] font-bold text-sm text-left transition-colors flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="min-h-[44px] max-w-full px-4 sm:px-5 py-2 sm:py-2.5 rounded-md bg-[#F4A62A] hover:bg-[#d98f1d] active:bg-[#c47f16] text-[#0E1F1E] font-bold text-sm text-left transition-colors flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 {primaryHeroAction.isResume ? (
                   <RotateCcw className="w-4 h-4 shrink-0" />
@@ -369,7 +369,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onNavigate(diagnostic ? '/progress' : '/learn/diagnostic');
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-2 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-1.5 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="View Band Progress"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
@@ -392,7 +392,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onOpenBandModal();
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-2 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-1.5 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Target Band"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
@@ -413,7 +413,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('soft');
                   onNavigate('/profile/details');
                 }}
-                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-2 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
+                className="h-full w-full min-w-0 max-w-full px-2 sm:px-3.5 py-1.5 sm:py-3.5 rounded-md bg-transparent hover:bg-[#0B3A35] border border-white/15 hover:border-white/35 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4A62A] cursor-pointer min-h-[44px]"
                 title="Click to edit Exam Date"
               >
                 <div className="flex items-start gap-1 text-[11px] leading-tight text-[#EEF3F1]/90 font-medium min-w-0">
@@ -610,7 +610,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
                   audioManager.playUiClick('check');
                   onNavigate('/learn/daily-sprint');
                 }}
-                className="flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-md bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs sm:text-sm transition inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-md bg-[#0F4C45] text-white font-bold text-xs sm:text-sm transition inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>Open Daily Sprint</span>
                 <ArrowRight className="w-4 h-4 text-[#F4A62A]" />

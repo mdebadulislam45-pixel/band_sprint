@@ -238,7 +238,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
+              <div className="p-4 rounded-2xl bg-[#1F8A70]/10 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
                     <MessageCircle className="w-5 h-5" />

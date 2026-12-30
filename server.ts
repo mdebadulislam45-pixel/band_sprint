@@ -103,8 +103,8 @@ import {
   STUDIO_CACHE_NAMESPACE
 } from './src/server/studioVoiceIdentity.ts';
 import {
-  ListeningAudioLibrary, isDegradedSectionMeta, parseByteRangeHeader,
-  resolveAudioCacheDir,
+  ListeningAudioLibrary, ensureWritableDir, isDegradedSectionMeta,
+  parseByteRangeHeader, resolveAudioCacheDir,
 } from './src/server/listeningAudioLibrary.ts';
 import {
   EdgeVoiceCircuitRegistry,
@@ -934,14 +934,14 @@ function setAudioMemoryCache(key: string, entry: AudioMemoryCacheEntry): void {
 const resolvedAudioCache = resolveAudioCacheDir(process.env, process.cwd());
 let CACHE_DIR = resolvedAudioCache.dir;
 let AUDIO_CACHE_DIR_SOURCE: string = resolvedAudioCache.source;
-try {
-  fs.mkdirSync(CACHE_DIR, { recursive: true });
-} catch (err) {
+if (!ensureWritableDir(CACHE_DIR)) {
+  // Probe-write: mkdir succeeds on an existing read-only mount, and
+  // the failure then surfaced as lost cache writes at Play time.
   console.warn(`[AudioCache] WARNING cache dir ${CACHE_DIR} (from ${AUDIO_CACHE_DIR_SOURCE}) ` +
-    `is not writable (${(err as Error)?.message || err}); falling back to ephemeral .audio_cache`);
+    'is not writable; falling back to ephemeral .audio_cache');
   CACHE_DIR = path.join(process.cwd(), '.audio_cache');
   AUDIO_CACHE_DIR_SOURCE = 'fallback';
-  try { fs.mkdirSync(CACHE_DIR, { recursive: true }); } catch {}
+  ensureWritableDir(CACHE_DIR);
 }
 console.info(`[AudioCache] cacheDir=${CACHE_DIR} source=${AUDIO_CACHE_DIR_SOURCE} ` +
   (AUDIO_CACHE_DIR_SOURCE === 'fallback'
@@ -4459,7 +4459,9 @@ app.post('/api/listening-audio/:setId/:section/prewarm', async (req, res) => {
   }
   return res.status(202).json({
     setId: plan.setId, section: plan.section,
-    ready: status.ready, generating: status.generating || !status.ready,
+    ready: status.ready, readyClean: status.readyClean,
+    degraded: status.degraded, quality: status.quality,
+    generating: status.generating || !status.ready,
     studio: studioPreflightStatus(),
   });
 });
@@ -4514,9 +4516,12 @@ app.get('/api/listening-audio/:setId/:section.mp3', audioOutcomeMiddleware('list
   res.setHeader('X-Listening-Providers', audio.meta.providers.join(','));
   res.setHeader('X-Studio-Serving', studioPreflightStatus().serving);
   if (isDegradedSectionMeta(audio.meta)) {
-    // Truthful quality label: file plays immediately, prewarm
-    // upgrades it when Edge/Gemini recovers.
+    // Truthful quality label: file plays immediately, prewarm/access
+    // auto-upgrades it when Edge/Gemini recovers. no-store so no
+    // HTTP/SW cache keeps replaying the degraded copy after upgrade
+    // (the explicit offline pack stores its own labelled copy).
     res.setHeader('X-Listening-Degraded', 'formant-translate-fallback');
+    res.setHeader('Cache-Control', 'private, no-store');
   }
   if (req.headers['if-none-match'] === etag && !req.headers.range) {
     return res.status(304).end();
@@ -8720,14 +8725,16 @@ app.get('/api/health', async (req, res) => {
     // persistent mount to change it. See docs/LISTENING-AUDIO-CACHE.md.
     listeningLibrary: {
       cacheDirSource: listeningAudioLibrary.cacheDirSource,
+      cachePersistent: listeningAudioLibrary.cacheDirSource !== 'fallback',
       // General audio cache (preview/sample/canonical) persistence:
       // 'fallback' = ephemeral, clips re-synthesize per deploy.
       audioCacheDirSource: AUDIO_CACHE_DIR_SOURCE,
       audioCachePersistent: AUDIO_CACHE_DIR_SOURCE !== 'fallback',
-      // Truthful first-Play readiness: ready sections start from a
-      // cached file; degraded subset is formant-fallback audio
-      // awaiting upgrade. Liveness stays 'ok' either way so the
-      // platform never kills a warming instance.
+      // Truthful first-Play readiness: headline readyClean, with
+      // degraded (formant fallback awaiting auto-upgrade) beside it;
+      // ready/playable include degraded and must not be read alone.
+      // Liveness stays 'ok' either way so the platform never kills a
+      // warming instance.
       readiness: await listeningAudioLibrary.readinessCounts(),
       backgroundPrewarm: listeningAudioLibrary.backgroundPrewarmStatus(),
       sectionSlots: listeningAudioLibrary.sectionSlotSnapshot(),

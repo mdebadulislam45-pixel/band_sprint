@@ -431,7 +431,7 @@ export const CueScratchpad: React.FC<CueScratchpadProps> = ({ onShowToast }) => 
       </div>
 
       {/* Cue Card Prompt Box & Timer Bar */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-md space-y-6 border border-blue-800/40">
+      <div className="bg-[#0F4C45] text-white rounded-3xl p-6 sm:p-8 shadow-md space-y-6 border border-blue-800/40">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 border-b border-blue-800/60 pb-6">
           <div className="max-w-xl space-y-2">
             <div className="flex items-center gap-2">

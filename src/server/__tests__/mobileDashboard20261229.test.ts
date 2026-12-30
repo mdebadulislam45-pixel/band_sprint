@@ -56,7 +56,7 @@ test('floating Barnaby: smaller on phones, docked above bottom nav, card is no-p
   const barnaby = read('src/components/FloatingBarnaby.tsx');
   assert.match(
     barnaby,
-    /pointer-events-auto relative ml-auto w-14 h-14 min-\[413px\]:w-16 min-\[413px\]:h-16 sm:w-\[76px\] sm:h-\[76px\] md:w-\[88px\] md:h-\[88px\]/
+    /pointer-events-auto relative ml-auto w-\[52px\] h-\[52px\] min-\[413px\]:w-\[60px\] min-\[413px\]:h-\[60px\] sm:w-\[72px\] sm:h-\[72px\] md:w-\[84px\] md:h-\[84px\]/
   );
   assert.match(barnaby, /\[--barnaby-dock-bottom:80px\] md:\[--barnaby-dock-bottom:24px\]/);
   // Guard treats whole tagged cards as critical obstacles, not just
@@ -93,7 +93,7 @@ test('header uses the B-arrow mark; no old triangle logo remains', () => {
 
 test('hero metric tiles tighten on mobile without dropping to one column', () => {
   const home = read('src/components/HomeDashboard.tsx');
-  assert.match(home, /p-4 sm:p-8 text-left/);
+  assert.match(home, /p-3 sm:p-8 text-left/); // audit 6.1 compact mobile hero
   assert.match(home, /grid grid-cols-3 lg:grid-cols-1 xl:grid-cols-3/);
-  assert.equal((home.match(/px-2 sm:px-3\.5 py-3 sm:py-3\.5/g) || []).length, 3);
+  assert.equal((home.match(/px-2 sm:px-3\.5 py-1\.5 sm:py-3\.5/g) || []).length, 3);
 });

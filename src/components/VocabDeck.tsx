@@ -1520,7 +1520,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
             {/* App Squircle Icon */}
-            <div className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-md shrink-0 border border-white/20">
+            <div className="w-13 h-13 rounded-2xl bg-[#0F4C45] hover:bg-[#0B3833] text-white flex items-center justify-center shadow-md shrink-0 border border-white/20">
               <Sparkles className="w-7 h-7 text-amber-300" />
             </div>
             <div>
@@ -2100,7 +2100,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               </div>
 
               {/* BACK OF CARD (Definition, Detailed Bangla Usage, Example) - Bright High-Contrast Styling */}
-              <div aria-hidden={!isFlipped} className={`vocab-flip-face vocab-flip-face--back absolute inset-0 w-full h-full bg-gradient-to-br from-white via-indigo-50/60 to-purple-50/60 text-slate-900 rounded-3xl border-2 border-indigo-300 p-4 sm:p-7 flex flex-col justify-between shadow-xl overflow-y-auto ${isFlipped ? '' : 'pointer-events-none'}`}>
+              <div aria-hidden={!isFlipped} className={`vocab-flip-face vocab-flip-face--back absolute inset-0 w-full h-full bg-white text-slate-900 rounded-3xl border-2 border-indigo-300 p-4 sm:p-7 flex flex-col justify-between shadow-xl overflow-y-auto ${isFlipped ? '' : 'pointer-events-none'}`}>
                 {/* Back Top Bar */}
                 <div className="flex items-center justify-between pb-2 border-b border-indigo-100">
                   <div className="flex items-center gap-2">
@@ -2483,7 +2483,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   soundManager.playBeep(620, 0.04);
                   setListVisibleCount((prev) => prev + VOCAB_LIST_PAGE_SIZE);
                 }}
-                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-sm transition active:scale-[0.99] cursor-pointer"
+                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#0F4C45] text-white font-bold text-sm transition active:scale-[0.99] cursor-pointer"
               >
                 Show more ({Math.min(VOCAB_LIST_PAGE_SIZE, filteredCards.length - visibleListCards.length)} more)
               </button>

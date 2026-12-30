@@ -310,7 +310,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
       <div className="w-full bg-white rounded-3xl border-2 border-indigo-200 p-6 sm:p-8 shadow-md space-y-6 animate-fade-in">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-blue-600 text-white flex items-center justify-center shadow-md shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-[#0F4C45] text-white flex items-center justify-center shadow-md shrink-0">
               <Trophy className="w-8 h-8 text-amber-300" />
             </div>
             <div>
@@ -481,7 +481,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
       <div className="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-10 h-10 rounded-2xl bg-[#0F4C45] text-white flex items-center justify-center shadow-xs">
               <Award className="w-5 h-5 text-amber-300" />
             </div>
             <div>
@@ -647,7 +647,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
           <div className="hidden sm:flex items-center gap-2 w-40">
             <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden border border-slate-200">
               <div
-                className="bg-gradient-to-r from-indigo-600 to-purple-600 h-full rounded-full transition-all duration-300"
+                className="bg-[#0F4C45] h-full rounded-full transition-all duration-300"
                 style={{
                   width: `${Math.min(100, Math.round(((currentIndex + (isAnswered ? 1 : 0)) / Math.max(1, quizDeck.length)) * 100))}%`
                 }}
@@ -658,7 +658,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
       </div>
 
       {/* ================= INTERACTIVE FLASHCARD PROMPT STAGE ================= */}
-      <div className="bg-gradient-to-br from-white via-slate-50/70 to-indigo-50/40 rounded-3xl border-2 border-indigo-200/80 p-5 sm:p-7 shadow-sm space-y-5 relative overflow-hidden">
+      <div className="bg-white rounded-3xl border-2 border-indigo-200/80 p-5 sm:p-7 shadow-sm space-y-5 relative overflow-hidden">
         {/* Card Header Metadata */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">

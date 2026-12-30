@@ -206,7 +206,7 @@ export const BandCalculatorModal: React.FC<BandCalculatorModalProps> = ({ isOpen
         {activeTab === 'calculator' && (
           <div className="space-y-5 animate-in fade-in duration-200">
             {/* Current Band Banner */}
-            <div className="bg-gradient-to-r from-[#0B1224] via-blue-900 to-indigo-950 text-white rounded-2xl p-4 sm:p-5 flex items-center justify-between border border-blue-500/20 shadow-md">
+            <div className="bg-[#0B2522] text-white rounded-2xl p-4 sm:p-5 flex items-center justify-between border border-blue-500/20 shadow-md">
               <div>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-300">
                   Practice Overall

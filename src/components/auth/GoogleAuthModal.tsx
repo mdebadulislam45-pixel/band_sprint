@@ -88,7 +88,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
           className="relative w-full max-w-md bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden text-slate-900 select-none"
         >
           {/* Top Brand Bar */}
-          <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-amber-400" />
+          <div className="h-1.5 w-full bg-[#0F4C45]" />
 
           {/* Close Button */}
           <button

@@ -122,11 +122,11 @@ export const ExamEtiquetteOverlay: React.FC<ExamEtiquetteOverlayProps> = ({
       aria-labelledby="etiquette-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-md animate-fade-in"
     >
-      <div className="relative w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-700/80 shadow-2xl shadow-cyan-950/40 text-slate-100 overflow-hidden">
+      <div className="relative w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl bg-[#0E1F1E] border border-slate-700/80 shadow-2xl shadow-cyan-950/40 text-slate-100 overflow-hidden">
         {/* Header Bar */}
         <div className="px-5 sm:px-6 py-4 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+            <div className="w-9 h-9 rounded-xl bg-[#1F8A70] flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
@@ -230,7 +230,7 @@ export const ExamEtiquetteOverlay: React.FC<ExamEtiquetteOverlayProps> = ({
           </div>
 
           {/* Quick Camera Booth Integration CTA */}
-          <div className="rounded-xl bg-gradient-to-r from-blue-950/40 to-slate-900/80 border border-blue-800/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="rounded-xl bg-[#0F4C45]/40 border border-blue-800/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2.5">
               <Camera className="w-4 h-4 text-cyan-400 shrink-0" />
               <div>
@@ -268,7 +268,7 @@ export const ExamEtiquetteOverlay: React.FC<ExamEtiquetteOverlayProps> = ({
             <button
               type="button"
               onClick={handleConfirmDismiss}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-md shadow-cyan-600/20 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-md shadow-cyan-600/20 cursor-pointer"
             >
               <span>I&apos;m Ready — Start Speaking</span>
               <ArrowRight className="w-4 h-4" />

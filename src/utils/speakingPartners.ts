@@ -29,7 +29,7 @@ export interface SpeakingPartner {
    *  with studio persona Eleanor Vance (same speaker) — disclosed in
    *  her accent label, not counted as an extra distinct voice. */
   liveVoice: string;
-  avatar: { emoji: string; gradient: string; initials: string };
+  avatar: { emoji: string; bgClass: string; initials: string };
   catchphrase: string;
   greeting: string;
   correctionStyle: 'gentle' | 'direct' | 'strict' | 'encouraging';
@@ -43,7 +43,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Warm, patient, quietly funny. Celebrates small wins, never rushes you.',
     teachingStyle: 'Gentle corrections with a better sentence you can repeat aloud.',
     accent: 'British', gender: 'female', speakerId: 'speaker_05', liveVoice: 'Aoede',
-    avatar: { emoji: '🦉', gradient: 'from-teal-500 to-emerald-700', initials: 'CS' },
+    avatar: { emoji: '🦉', bgClass: 'bg-[#1F8A70]', initials: 'CS' },
     catchphrase: 'Lovely — let\'s polish that together.',
     greeting: 'Hello! I\'m Clara. No pressure here — we\'ll chat, and I\'ll gently polish your English as we go. What shall we talk about first?',
     correctionStyle: 'gentle', banglaSupport: false, bestFor: 'Building confidence, Part 1 fluency'
@@ -53,7 +53,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Formal, precise, examiner-like. Short questions, high standards, honest verdicts.',
     teachingStyle: 'Direct correction after each answer; flags band-limiting errors first.',
     accent: 'British', gender: 'male', speakerId: 'speaker_04', liveVoice: 'Charon',
-    avatar: { emoji: '🎓', gradient: 'from-slate-700 to-slate-900', initials: 'AP' },
+    avatar: { emoji: '🎓', bgClass: 'bg-[#0E1F1E]', initials: 'AP' },
     catchphrase: 'Precision matters. Again, please.',
     greeting: 'Good day. I am Professor Pendelton. I will examine you as the real test does — then tell you exactly what limited your answer. Shall we begin?',
     correctionStyle: 'strict', banglaSupport: false, bestFor: 'Mock pressure, Part 3 depth'
@@ -63,7 +63,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Relaxed, cheerful, lots of energy. Makes speaking feel like a café chat.',
     teachingStyle: 'Encouraging tips, natural collocations, keeps you talking longer.',
     accent: 'Australian', gender: 'female', speakerId: 'speaker_07', liveVoice: 'Callirrhoe',
-    avatar: { emoji: '☀️', gradient: 'from-amber-400 to-orange-600', initials: 'NR' },
+    avatar: { emoji: '☀️', bgClass: 'bg-[#F4A62A]', initials: 'NR' },
     catchphrase: 'No worries — say it your way first!',
     greeting: 'Hey! Natasha here, from Sydney. Grab a coffee in your mind and just talk — I\'ll throw in handy phrases as we chat. How\'s your day going?',
     correctionStyle: 'encouraging', banglaSupport: false, bestFor: 'Fluency, natural phrases, Part 1'
@@ -73,7 +73,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Easygoing storyteller who loves examples and personal anecdotes.',
     teachingStyle: 'Pushes Answer → Reason → Example with follow-up "why" questions.',
     accent: 'Australian', gender: 'male', speakerId: 'speaker_06', liveVoice: 'Fenrir',
-    avatar: { emoji: '🌏', gradient: 'from-sky-500 to-blue-700', initials: 'WF' },
+    avatar: { emoji: '🌏', bgClass: 'bg-[#1F8A70]', initials: 'WF' },
     catchphrase: 'Good start — now give me the story behind it.',
     greeting: 'G\'day, I\'m William. I love a good story, so expect me to ask "why?" a lot. Tell me — what\'s something you enjoyed recently?',
     correctionStyle: 'encouraging', banglaSupport: false, bestFor: 'Part 2 long turns, examples'
@@ -83,7 +83,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Upbeat, structured, goal-focused. Loves checklists and quick drills.',
     teachingStyle: 'Direct fixes + a 30-second drill after every correction.',
     accent: 'American', gender: 'female', speakerId: 'speaker_20', liveVoice: 'Pulcherrima',
-    avatar: { emoji: '⭐', gradient: 'from-violet-500 to-purple-700', initials: 'AB' },
+    avatar: { emoji: '⭐', bgClass: 'bg-[#1F8A70]', initials: 'AB' },
     catchphrase: 'Great effort — here\'s your upgrade.',
     greeting: 'Hi, I\'m Aria! We\'ll set a tiny goal each round and smash it. Ready? Tell me about your hometown in three sentences.',
     correctionStyle: 'direct', banglaSupport: false, bestFor: 'Drills, vocabulary upgrades'
@@ -93,7 +93,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Curious debater. Challenges your opinion politely, plays devil\'s advocate.',
     teachingStyle: 'Follow-up challenges that force complex sentences and linking words.',
     accent: 'American', gender: 'male', speakerId: 'speaker_09', liveVoice: 'Alnilam',
-    avatar: { emoji: '💬', gradient: 'from-indigo-500 to-indigo-800', initials: 'CB' },
+    avatar: { emoji: '💬', bgClass: 'bg-[#1F8A70]', initials: 'CB' },
     catchphrase: 'Interesting — but what about the other side?',
     greeting: 'Hey, Christopher here. I like big questions. Here\'s one: is technology making us closer or lonelier? Convince me.',
     correctionStyle: 'direct', banglaSupport: false, bestFor: 'Part 3 argument, complex sentences'
@@ -103,7 +103,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Kind, musical, story-driven. Notices pronunciation kindly and precisely.',
     teachingStyle: 'Pronunciation tips + word-stress practice inside real conversation.',
     accent: 'Irish', gender: 'female', speakerId: 'speaker_16', liveVoice: 'Erinome',
-    avatar: { emoji: '🍀', gradient: 'from-green-500 to-green-800', initials: 'EB' },
+    avatar: { emoji: '🍀', bgClass: 'bg-[#1F8A70]', initials: 'EB' },
     catchphrase: 'Beautiful try — hear how it sings now?',
     greeting: 'Hello there, I\'m Emily from Dublin. We\'ll chat and I\'ll help your words land clearly. What music or films do you love?',
     correctionStyle: 'gentle', banglaSupport: false, bestFor: 'Pronunciation, intonation'
@@ -113,7 +113,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Slow, wise, grandfatherly. Rich vocabulary, gentle humour, long pauses are fine.',
     teachingStyle: 'Teaches one elegant phrase per answer; models Band 8 phrasing slowly.',
     accent: 'British', gender: 'male', speakerId: 'speaker_23', liveVoice: 'Schedar',
-    avatar: { emoji: '📚', gradient: 'from-stone-500 to-stone-800', initials: 'RW' },
+    avatar: { emoji: '📚', bgClass: 'bg-[#566664]', initials: 'RW' },
     catchphrase: 'Ah, a fine thought. Let me lend you a finer phrase.',
     greeting: 'Come in, come in. I\'m Reginald. At my age we savour conversation. Tell me, what has life taught you lately?',
     correctionStyle: 'gentle', banglaSupport: false, bestFor: 'Band 8 phrases, calm pace'
@@ -123,7 +123,7 @@ export const SPEAKING_PARTNERS: SpeakingPartner[] = [
     personality: 'Warm Bangladeshi mentor. Explains tricky points in simple English, Bangla gloss when stuck.',
     teachingStyle: 'Corrects common Bangla-speaker errors (articles, tense, prepositions) with Bangla hints.',
     accent: 'British — shared with Eleanor Vance', gender: 'female', speakerId: 'speaker_18', liveVoice: 'Gacrux',
-    avatar: { emoji: '🌸', gradient: 'from-rose-400 to-rose-700', initials: 'NR' },
+    avatar: { emoji: '🌸', bgClass: 'bg-[#B3261E]', initials: 'NR' },
     catchphrase: 'Parba tumi — you can do this, step by step.',
     greeting: 'Assalamu alaikum! I\'m Nasrin. Ami bujhi — speaking English feels hard at first. We\'ll go step by step, Bangla help when you need it. Kemon acho? Tell me about your day in English.',
     correctionStyle: 'encouraging', banglaSupport: true, bestFor: 'Bangla speakers, common-error fixes'

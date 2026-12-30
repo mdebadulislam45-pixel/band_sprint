@@ -166,7 +166,7 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
           </div>
 
           {/* Overall Band Banner */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white flex items-center justify-between shadow-md print:bg-black">
+          <div className="p-5 rounded-2xl bg-[#0F4C45] text-white flex items-center justify-between shadow-md print:bg-black">
             <div>
               <div className="text-xs font-mono font-bold uppercase tracking-wider text-blue-200">Overall Estimated Band</div>
               <div className="text-3xl sm:text-4xl font-mono font-black mt-1">

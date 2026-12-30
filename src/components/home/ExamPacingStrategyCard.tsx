@@ -201,7 +201,7 @@ export const ExamPacingStrategyCard: React.FC<ExamPacingStrategyCardProps> = ({
         </div>
 
         {/* Interactive Sprint Stopwatch / Timer (5 cols) */}
-        <div className="md:col-span-5 p-4 rounded-2xl bg-linear-to-b from-slate-50 to-indigo-50/30 dark:from-slate-900/40 dark:to-indigo-950/20 border border-slate-200/80 dark:border-slate-800 flex flex-col items-center justify-center text-center space-y-3">
+        <div className="md:col-span-5 p-4 rounded-2xl bg-[#F7F9F8] dark:bg-[#0E1F1E]/40 border border-slate-200/80 dark:border-slate-800 flex flex-col items-center justify-center text-center space-y-3">
           <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider font-mono">
             {selectedModule.toUpperCase()} Sprint Timer
           </span>

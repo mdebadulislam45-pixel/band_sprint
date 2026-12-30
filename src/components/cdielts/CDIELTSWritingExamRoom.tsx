@@ -3003,7 +3003,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
         <div data-exam-dialog role="dialog" aria-modal="true" aria-label="Writing diagnostic result" tabIndex={-1} className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in select-text">
           {diagnosticResult.assessmentStatus === 'insufficient_evidence' ? (
             <div className="w-full max-w-xl bg-white dark:bg-slate-900 border-2 border-rose-500/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-              <div className="p-6 bg-gradient-to-r from-rose-950 via-slate-900 to-slate-950 text-white border-b border-rose-500/30 flex items-center justify-between gap-4">
+              <div className="p-6 bg-[#8C1D18] text-white border-b border-rose-500/30 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0">
                     <AlertTriangle className="w-6 h-6" />
@@ -3056,7 +3056,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
           ) : (
             <div className="w-full max-w-6xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh]">
               {/* Modal Header: Band Score & Target Band Comparison */}
-              <div className="p-5 sm:p-6 bg-[#0F4C45] text-white border-b border-[#0B3833] flex flex-wrap items-center justify-between gap-4 shrink-0">
+              <div className="p-5 sm:p-6 bg-[#0F4C45] hover:bg-[#0B3833] text-white border-b border-[#0B3833] flex flex-wrap items-center justify-between gap-4 shrink-0">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 text-xs text-[#F4A62A] font-mono font-bold uppercase tracking-wider">
                     <Award className="w-4 h-4" />
@@ -3926,7 +3926,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                 </button>
                 <button
                   onClick={() => executeEvaluation(evaluatingTask, { viaSubmit: true })}
-                  className="min-h-11 px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-2 active:scale-95"
+                  className="min-h-11 px-5 py-2.5 rounded-xl bg-[#0F4C45] text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-2 active:scale-95"
                 >
                   <span>
                     {isPracticeMode

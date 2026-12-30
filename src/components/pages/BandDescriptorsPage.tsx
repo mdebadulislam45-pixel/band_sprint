@@ -93,7 +93,7 @@ export const BandDescriptorsPage: React.FC<BandDescriptorsPageProps> = ({ onBack
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-purple-950 via-slate-900 to-indigo-950 text-white p-6 sm:p-7 rounded-3xl shadow-md border border-purple-800/40">
+      <div className="bg-[#0F4C45] text-white p-6 sm:p-7 rounded-3xl shadow-md border border-purple-800/40">
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <span className="px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-mono font-bold uppercase tracking-wider border border-purple-400/30">
             OFFICIAL IDP & Coach CRITERIA
@@ -193,7 +193,7 @@ export const BandDescriptorsPage: React.FC<BandDescriptorsPageProps> = ({ onBack
         </div>
 
         {/* 🚀 How to Jump to Band 7.5+ Blueprint */}
-        <div className="p-5 bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl space-y-3">
+        <div className="p-5 bg-[#EEF3F1] border border-emerald-200 rounded-2xl space-y-3">
           <div className="flex items-center gap-2 font-bold text-emerald-950 text-xs sm:text-sm font-mono uppercase">
             <TrendingUp className="w-4 h-4 text-emerald-600" />
             <span>How to Jump from Band 6.5 to Band 7.5+ in {activeCriterion.criterionCode}</span>

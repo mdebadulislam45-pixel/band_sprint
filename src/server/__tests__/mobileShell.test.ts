@@ -12,7 +12,7 @@ const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'ut
 test('header fits 360px: wordmark hidden <=412, tight gaps, 44px targets kept', () => {
   const header = read('src/components/navigation/AppHeader.tsx');
   // Brand wordmark never competes with controls on small phones.
-  assert.match(header, /canGoBack \? 'hidden min-\[430px\]:inline' : 'hidden min-\[413px\]:inline'/);
+  assert.match(header, /canGoBack \? 'hidden min-\[430px\]:flex' : 'hidden min-\[413px\]:flex'/); // wordmark + build stamp stack
   assert.match(header, /px-2 min-\[413px\]:px-3/);
   assert.match(header, /gap-0\.5 min-\[413px\]:gap-1 sm:gap-3/);
   assert.match(header, /gap-0\.5 min-\[413px\]:gap-1 sm:gap-2/);
@@ -53,17 +53,20 @@ test('bottom nav stays above Barnaby, safe-area padded, labels truncate', () => 
 
 test('Barnaby blocks only his character, not the transparent footprint', () => {
   const barnaby = read('src/components/FloatingBarnaby.tsx');
-  // Root footprint (76x124 incl. invisible utility strip) is click-through;
+  // Root footprint (52x100 on phones incl. invisible utility strip) is click-through;
   // only the character (and its controls) receive pointer events.
   assert.match(barnaby, /fixed bg-transparent z-30 pointer-events-none/);
-  assert.match(barnaby, /pointer-events-auto relative ml-auto w-14 h-14 min-\[413px\]:w-16 min-\[413px\]:h-16 sm:w-\[76px\] sm:h-\[76px\] md:w-\[88px\]/);
+  assert.match(barnaby, /pointer-events-auto relative ml-auto w-\[52px\] h-\[52px\] min-\[413px\]:w-\[60px\] min-\[413px\]:h-\[60px\] sm:w-\[72px\] sm:h-\[72px\] md:w-\[84px\]/);
   // Docked above the bottom nav (80px > ~61px nav), below header/nav z-40
   // and modals z-50; hidden entirely in CD exam / listening / modal open.
   assert.match(barnaby, /\[--barnaby-dock-bottom:80px\] md:\[--barnaby-dock-bottom:24px\]/);
   assert.match(barnaby, /globalExamActive \|\|\s*\n\s*isCdExamRoute/);
   assert.match(barnaby, /isAppModalOpen \? null/);
-  // Dismiss: 28px visual, 44px hit area (28 + 2x8 pseudo-element).
-  assert.match(barnaby, /flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-2/);
+  // Dismiss: 28px visual chip inside a 44px hit area that stays
+  // within the character footprint (audit 6.1: no pseudo-element
+  // spill blocking content beside Barnaby).
+  assert.match(barnaby, /flex h-11 w-11 min-h-\[44px\] min-w-\[44px\] items-start justify-end/);
+  assert.doesNotMatch(barnaby, /after:-inset-2/);
 });
 
 test('global CSS guards overflow without breaking sticky header', () => {

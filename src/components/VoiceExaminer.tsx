@@ -1830,7 +1830,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-b border-slate-200 pb-6">
             <div className="flex items-center gap-4">
               <div className="relative">
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-slate-900 via-blue-950 to-indigo-900 text-white flex flex-col items-center justify-center font-black shadow-md border border-white/20">
+                <div className="w-16 h-16 rounded-2xl bg-[#0E1F1E] text-white flex flex-col items-center justify-center font-black shadow-md border border-white/20">
                   <UserCheck className="w-7 h-7 text-amber-300" />
                   <span className="text-[9px] font-mono tracking-tight text-slate-300 uppercase">EXAMINER</span>
                 </div>
@@ -2082,7 +2082,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
       return (
         <div className="w-full max-w-2xl mx-auto py-8 animate-fade-in">
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-800/80 shadow-xl overflow-hidden">
-            <div className="bg-gradient-to-r from-rose-950 via-rose-900 to-slate-900 text-white px-6 py-5 flex items-center gap-3.5">
+            <div className="bg-[#8C1D18] text-white px-6 py-5 flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-6 h-6 text-rose-300" />
               </div>
@@ -2567,7 +2567,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
 
                       {/* 3. Better Answer Band 8+ */}
                       {fb.band8Answer.modelAnswer && (
-                        <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/70 to-blue-50/70 border border-indigo-200 text-xs space-y-2.5">
+                        <div className="p-4 rounded-2xl bg-[#EEF3F1]/70 border border-indigo-200 text-xs space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 pb-2">
                             <span className="font-bold text-indigo-950 uppercase tracking-wide flex items-center gap-1">
                               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
@@ -3013,7 +3013,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
         <div className="w-full pb-3 border-b border-slate-100 shrink-0">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
             {/* Examiner Portrait Studio: Dynamic Max-Height to Prevent Collision */}
-            <div className="md:col-span-6 w-full max-h-[28vh] sm:max-h-[35vh] p-2.5 sm:p-3 rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950 text-white border border-slate-800 shadow-md ring-1 ring-white/5 flex flex-col justify-center items-center overflow-hidden shrink-0 relative">
+            <div className="md:col-span-6 w-full max-h-[28vh] sm:max-h-[35vh] p-2.5 sm:p-3 rounded-2xl bg-[#0E1F1E] text-white border border-slate-800 shadow-md ring-1 ring-white/5 flex flex-col justify-center items-center overflow-hidden shrink-0 relative">
               <ExaminerHumanoidCanvas
                 gender={examinerGender}
                 artStyle={examinerArtStyle}
@@ -3109,7 +3109,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                       key={idx}
                       className={`p-2.5 rounded-xl border text-xs transition ${
                         isCurrent
-                          ? 'bg-[#0F4C45] text-white border-[#0F4C45] shadow-sm'
+                          ? 'bg-[#0F4C45] hover:bg-[#0B3833] text-white border-[#0F4C45] shadow-sm'
                           : isPast
                           ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
                           : 'bg-slate-50 text-slate-500 border-slate-200'
@@ -3130,7 +3130,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
               </div>
 
               {/* Candidate Examination Desk Docket Card */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-[#F7F9F8] via-white to-[#EEF3F1]/60 border border-[#D3DDDA] shadow-2xs space-y-3">
+              <div className="p-4 rounded-2xl bg-[#F7F9F8] border border-[#D3DDDA] shadow-2xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D3DDDA] pb-2">
                   <div className="flex items-center gap-1.5">
                     <IdCard className="w-4 h-4 text-[#0F4C45]" />
@@ -3361,7 +3361,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
               <button
                 onClick={handleCandidateDoneSpeaking}
                 disabled={isLoadingTurnFeedback}
-                className="w-full sm:w-auto min-h-[48px] px-5 py-3 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-2 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto min-h-[48px] px-5 py-3 rounded-xl bg-[#0F4C45] text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-2 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
               >
                 {isIdCheck ? (
                   <>

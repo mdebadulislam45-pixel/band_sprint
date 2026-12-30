@@ -286,8 +286,8 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
           <div
             className={`text-white px-6 py-5 flex items-center justify-between gap-4 ${
               isUnavailable
-                ? 'bg-gradient-to-r from-amber-950 via-amber-900 to-slate-900'
-                : 'bg-gradient-to-r from-rose-950 via-rose-900 to-slate-900'
+                ? 'bg-[#66410B]'
+                : 'bg-[#8C1D18]'
             }`}
           >
             <div className="flex items-center gap-3">
@@ -441,7 +441,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in overflow-y-auto">
       <div className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-5 sm:p-6 shrink-0 relative">
+        <div className="bg-[#0E1F1E] text-white p-5 sm:p-6 shrink-0 relative">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -714,7 +714,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
           {activeTab === 'model' && (
             <div className="space-y-4 animate-fade-in">
               {/* Model Header & Audio Player */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/80 via-blue-50/60 to-purple-50/80 border border-indigo-200 space-y-3">
+              <div className="p-4 rounded-2xl bg-[#EEF3F1]/80 border border-indigo-200 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200/60 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded-full bg-indigo-700 text-white font-mono text-xs font-extrabold">

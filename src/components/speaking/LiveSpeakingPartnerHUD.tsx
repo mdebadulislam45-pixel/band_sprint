@@ -101,11 +101,7 @@ export const CanvasAudioWaveform: React.FC<{
         const x = startX + i * (barWidth + gap);
         const y = (canvas.height - barHeight) / 2;
 
-        const gradient = ctx.createLinearGradient(0, y, 0, y + barHeight);
-        gradient.addColorStop(0, '#34d399');
-        gradient.addColorStop(1, '#0284c7');
-
-        ctx.fillStyle = gradient;
+        ctx.fillStyle = '#1F8A70';
         ctx.beginPath();
         if (typeof ctx.roundRect === 'function') {
           ctx.roundRect(x, y, barWidth, barHeight, 2);

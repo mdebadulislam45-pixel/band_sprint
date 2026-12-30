@@ -130,7 +130,7 @@ export const SmartRecommendationBanner: React.FC<SmartRecommendationBannerProps>
   };
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-blue-500/30 bg-gradient-to-r from-blue-950/40 via-indigo-950/30 to-purple-950/40 p-4 sm:p-4.5 text-slate-900 dark:text-white shadow-sm">
+    <div className="relative overflow-hidden rounded-2xl border border-blue-500/30 bg-[#0F4C45]/40 p-4 sm:p-4.5 text-slate-900 dark:text-white shadow-sm">
       {/* Background ambient accents */}
       <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-blue-500/10 blur-2xl" />
       <div className="pointer-events-none absolute -left-10 -bottom-10 h-32 w-32 rounded-full bg-purple-500/10 blur-2xl" />
@@ -138,7 +138,7 @@ export const SmartRecommendationBanner: React.FC<SmartRecommendationBannerProps>
       <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         {/* Left: Indicator & Content */}
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md">
+          <div className="w-10 h-10 rounded-xl bg-[#0F4C45] text-white flex items-center justify-center shrink-0 shadow-md">
             <Sparkles className="w-5 h-5 animate-pulse" />
           </div>
           <div className="min-w-0 space-y-1">

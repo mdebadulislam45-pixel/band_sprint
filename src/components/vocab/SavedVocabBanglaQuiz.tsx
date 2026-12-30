@@ -336,7 +336,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             <button
               type="button"
               onClick={handleLoadC1C2Preset}
-              className="p-3.5 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+              className="p-3.5 rounded-2xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
             >
               <Award className="w-4 h-4 text-amber-300" />
               <span>C1/C2 Band 8+ শব্দ সেভ করুন (20 items)</span>
@@ -545,7 +545,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
         </div>
         <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200">
           <div
-            className="bg-gradient-to-r from-amber-400 via-purple-500 to-indigo-600 h-2 rounded-full transition-all duration-300"
+            className="bg-[#F4A62A] h-2 rounded-full transition-all duration-300"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -591,7 +591,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             বাংলা অর্থ দেখে ইংরেজি শব্দ বলুন/টাইপ করুন:
           </div>
 
-          <div className="p-5 rounded-2xl bg-gradient-to-br from-amber-50 via-amber-100/40 to-orange-50 border-2 border-amber-300 text-slate-900 shadow-xs space-y-2">
+          <div className="p-5 rounded-2xl bg-[#FEF6E8] border-2 border-amber-300 text-slate-900 shadow-xs space-y-2">
             <h2 className="text-2xl sm:text-3xl font-black text-slate-950 font-bengali tracking-tight leading-snug">
               "{currentCard.banglaMeaning}"
             </h2>

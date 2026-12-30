@@ -1963,7 +1963,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
         try {
           if (hasOpenAppModal()) return;
           const viewport = readVisualViewport();
-          const sizePx = viewport.width < 768 ? 64 : 72;
+          const sizePx = viewport.width < 768 ? 52 : 64;
           const size = { width: sizePx, height: sizePx };
           const base = {
             x: viewport.width - sizePx - 20,
@@ -2993,13 +2993,13 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               anchorPos={{
                 x: Math.max(
                   8,
-                  visualViewport.width - (visualViewport.width < 768 ? 64 : 72) - 20 + dockOffset.dx
+                  visualViewport.width - (visualViewport.width < 768 ? 52 : 64) - 20 + dockOffset.dx
                 ),
                 y: Math.max(
                   76,
                   visualViewport.height -
                     (visualViewport.width < 768 ? 96 : 24) -
-                    (visualViewport.width < 768 ? 64 : 72) +
+                    (visualViewport.width < 768 ? 52 : 64) +
                     dockOffset.dy
                 ),
                 size: visualViewport.width < 768 ? 64 : 72,
@@ -3231,7 +3231,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                 style={{ touchAction: 'none' }}
                 aria-label="Ask Barnaby IELTS mentor. Tap to chat, right-click for quick actions."
                 title="Ask Barnaby · Right-click for Quick Actions"
-                className={`pointer-events-auto relative ml-auto w-14 h-14 min-[413px]:w-16 min-[413px]:h-16 sm:w-[76px] sm:h-[76px] md:w-[88px] md:h-[88px] p-[6px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
+                className={`pointer-events-auto relative ml-auto w-[52px] h-[52px] min-[413px]:w-[60px] min-[413px]:h-[60px] sm:w-[72px] sm:h-[72px] md:w-[84px] md:h-[84px] p-[6px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/80 rounded-2xl bg-transparent border-0 shadow-none backdrop-blur-none transition-transform duration-200 hover:-translate-y-0.5 ${
                   isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
               >
@@ -3318,7 +3318,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                           gazeRef={gazeRef}
                           testId="floating-barnaby-rig"
                           className="relative w-full h-full bg-transparent"
-                          canvasClassName="w-14 h-14 min-[413px]:w-16 min-[413px]:h-16 sm:w-[76px] sm:h-[76px] md:w-[88px] md:h-[88px] pointer-events-none select-none bg-transparent"
+                          canvasClassName="w-[52px] h-[52px] min-[413px]:w-[60px] min-[413px]:h-[60px] sm:w-[72px] sm:h-[72px] md:w-[84px] md:h-[84px] pointer-events-none select-none bg-transparent"
                         />
                         </React.Suspense>
                       </div>
@@ -3368,9 +3368,11 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
                     e.stopPropagation();
                     dismissForSession();
                   }}
-                  className="absolute top-0 right-0 z-30 flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-2 after:content-[''] border border-[#134E41]/25 bg-white/95 text-[#566664] shadow-sm transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95 dark:text-[#EEF3F1] cursor-pointer"
+                  className="absolute top-0 right-0 z-30 flex h-11 w-11 min-h-[44px] min-w-[44px] items-start justify-end rounded-full bg-transparent text-[#566664] transition hover:text-[#0E1F1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] dark:text-[#EEF3F1] cursor-pointer"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#134E41]/25 bg-white/95 shadow-sm dark:border-[#1F8A70]/40 dark:bg-[#11201E]/95">
+                    <X className="h-3.5 w-3.5" />
+                  </span>
                 </button>
               </div>
 

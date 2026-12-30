@@ -291,7 +291,15 @@ export default defineConfig({
               networkTimeoutSeconds: 4,
               expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
-              rangeRequests: true
+              rangeRequests: true,
+              // Never SW-cache labelled degraded sections: a cached
+              // formant-fallback copy would replay for 30 days and
+              // defeat the server auto-upgrade. Self-contained
+              // (Workbox serializes this function into the SW).
+              plugins: [{
+                cacheWillUpdate: async ({ response }: { response: Response }) =>
+                  response.headers.get('x-listening-degraded') ? null : response,
+              }]
             }
           },
           {

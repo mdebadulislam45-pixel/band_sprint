@@ -534,12 +534,12 @@ export const CuteChubbyExaminerAvatar: React.FC<CuteChubbyExaminerAvatarProps> =
       data-expression={activeChar === 'barnaby' ? activeBarnabyExpression : activeExaminerExpression}
       className={`relative w-full h-full max-h-[35vh] flex flex-col items-center justify-end select-none overflow-hidden ${
         activeChar === 'barnaby'
-          ? 'bg-gradient-to-b from-[#1E3A8A] via-[#172554] to-[#0B132B] text-white'
+          ? 'bg-[#0B2522] text-white'
           : studioTheme === 'daylight'
-          ? 'bg-gradient-to-b from-[#DBEAFE] via-[#E2E8F0] to-[#CBD5E1] text-slate-900'
+          ? 'bg-[#EEF3F1] text-slate-900'
           : studioTheme === 'slate'
-          ? 'bg-gradient-to-b from-[#1E293B] via-[#152033] to-[#0B111E] text-white'
-          : 'bg-gradient-to-b from-[#162447] via-[#111C38] to-[#090F20] text-white'
+          ? 'bg-[#0E1F1E] text-white'
+          : 'bg-[#0B2522] text-white'
       }`}
     >
       {/* ================= ACADEMIC STUDY / OFFICE ARCHITECTURAL BACKDROP ================= */}

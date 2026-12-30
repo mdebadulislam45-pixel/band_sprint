@@ -126,7 +126,7 @@ export const SpeedReadingPage: React.FC<SpeedReadingPageProps> = ({ onBack, onSh
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-teal-950 via-slate-900 to-indigo-950 text-white p-6 sm:p-7 rounded-3xl shadow-md border border-teal-800/40">
+      <div className="bg-[#0F4C45] text-white p-6 sm:p-7 rounded-3xl shadow-md border border-teal-800/40">
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <span className="px-3 py-1 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-mono font-bold uppercase tracking-wider border border-teal-400/30">
             SOLVE 40 QUESTIONS IN 60 MINS
