@@ -148,6 +148,17 @@ function loadMsEdgeTts() {
 // silently killed every pitch/formant stage and left the identical
 // base voice), then PATH 'ffmpeg' (Docker image / local dev).
 let ffmpegBinaryPromise: Promise<string> | null = null;
+let lastFfmpegFailureSlug: string | null = null;
+function classifyFfmpegErrorSlug(err: unknown): string {
+  const code = String((err as any)?.code || '').toLowerCase();
+  const msg = String((err as any)?.message || err || '').toLowerCase();
+  if (code === 'enoent') return 'enoent';
+  if (code === 'eacces' || code === 'eperm') return 'eacces';
+  if ((err as any)?.killed || msg.includes('timed out') || msg.includes('timeout')) return 'timeout';
+  if (msg.includes('limiter') || msg.includes('queue') || msg.includes('busy')) return 'limiter';
+  if (msg.includes('no such filter') || msg.includes('invalid argument') || msg.includes('filter')) return 'filter';
+  return 'exec';
+}
 function resolveFfmpegBinary(): Promise<string> {
   if (!ffmpegBinaryPromise) {
     ffmpegBinaryPromise = (async () => {
@@ -156,7 +167,17 @@ function resolveFfmpegBinary(): Promise<string> {
       try {
         const mod = await import('ffmpeg-static');
         const bundled = (mod as { default?: string }).default;
-        if (bundled && fs.existsSync(bundled)) return bundled;
+        if (bundled && fs.existsSync(bundled)) {
+          try {
+            fs.accessSync(bundled, fs.constants.X_OK);
+            return bundled;
+          } catch {
+            try {
+              fs.chmodSync(bundled, 0o755);
+              return bundled;
+            } catch { /* fall through to PATH ffmpeg */ }
+          }
+        }
       } catch {}
       return 'ffmpeg';
     })();
@@ -470,7 +491,16 @@ app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  const rawForwardedHost =
+    (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || '';
+  const frameRequestHost = (rawForwardedHost || req.get('host') || '').toLowerCase();
+  const isAiStudioPreviewEmbed =
+    /(?:^|\.)ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9.-]+\.run\.app(?::\d+)?$/i.test(frameRequestHost);
+  if (isAiStudioPreviewEmbed) {
+    res.removeHeader('X-Frame-Options');
+  } else {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  }
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Mic/camera stay available to the app itself (Speaking recording, avatar);
   // everything else sensitive is off. Payment is left unrestricted for the
@@ -484,9 +514,18 @@ app.use((req, res, next) => {
     ? 'Content-Security-Policy-Report-Only'
     : 'Content-Security-Policy';
   // Production-only: never force-upgrade localhost/http dev subresources.
-  const cspPolicy = isProductionCsp
-    ? `${buildCspPolicy(true)}; upgrade-insecure-requests`
-    : buildCspPolicy(false);
+  const applyPreviewFrameAncestors = (policy: string) =>
+    isAiStudioPreviewEmbed
+      ? policy.replace(
+          "frame-ancestors 'self'",
+          "frame-ancestors 'self' https://aistudio.google.com https://makersuite.google.com"
+        )
+      : policy;
+  const cspPolicy = applyPreviewFrameAncestors(
+    isProductionCsp
+      ? `${buildCspPolicy(true)}; upgrade-insecure-requests`
+      : buildCspPolicy(false)
+  );
   res.setHeader(cspHeaderName, cspPolicy);
   // Measure the next tightening step (hash-only style elements) without
   // enforcing it yet. Skipped when the enforcing policy itself is in
@@ -494,7 +533,7 @@ app.use((req, res, next) => {
   if (isProductionCsp && process.env.ENFORCE_CSP !== 'false') {
     res.setHeader(
       'Content-Security-Policy-Report-Only',
-      `${CSP_REPORT_ONLY_TARGET_POLICY}; upgrade-insecure-requests`
+      applyPreviewFrameAncestors(`${CSP_REPORT_ONLY_TARGET_POLICY}; upgrade-insecure-requests`)
     );
   }
 
@@ -1905,36 +1944,37 @@ const execFileAsync = promisify(execFile);
  * Every voice ID listed here has been empirically verified against MsEdgeTTS.getVoices().
  */
 const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
-  'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural'],
-  'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural'],
-  // en-GB has only Sonia/Libby female neural voices; when one is
-  // unsupported/rate-limited live (Libby, audit 6.7) the chain must
-  // continue to another Commonwealth female, not dead-end the segment.
-  'en-GB-SoniaNeural': ['en-GB-LibbyNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
-  'en-GB-LibbyNeural': ['en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
-  'en-AU-WilliamNeural': ['en-AU-WilliamMultilingualNeural', 'en-NZ-MitchellNeural'],
-  'en-AU-WilliamMultilingualNeural': ['en-AU-WilliamNeural', 'en-NZ-MitchellNeural'],
-  'en-AU-NatashaNeural': ['en-NZ-MollyNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
-  'en-US-ChristopherNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural'],
-  'en-US-RogerNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural'],
-  'en-US-SteffanNeural': ['en-US-ChristopherNeural', 'en-US-GuyNeural'],
-  'en-US-GuyNeural': ['en-US-RogerNeural', 'en-US-ChristopherNeural'],
-  'en-US-JennyNeural': ['en-US-AriaNeural', 'en-US-MichelleNeural'],
-  'en-US-AriaNeural': ['en-US-JennyNeural', 'en-US-MichelleNeural'],
-  'en-US-AndrewMultilingualNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
-  'en-US-AndrewNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
-  'en-CA-LiamNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
-  'en-CA-ClaraNeural': ['en-US-JennyNeural', 'en-US-AriaNeural', 'en-GB-SoniaNeural'],
-  'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural'],
-  'en-NZ-MollyNeural': ['en-AU-NatashaNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
-  'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-AU-WilliamNeural'],
+  'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural', 'en-US-SteffanNeural'],
+  'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural', 'en-US-SteffanNeural'],
+  // en-GB has only Sonia/Libby female neural voices; when Libby/Natasha/Emily/Jenny
+  // are unsupported live (Render 2026-12-29) and Sonia cools down, the chain must
+  // still reach healthy distinct female voices (Aria, Michelle, Clara, Molly, Hollie).
+  'en-GB-SoniaNeural': ['en-GB-LibbyNeural', 'en-GB-HollieNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
+  'en-GB-LibbyNeural': ['en-GB-SoniaNeural', 'en-GB-HollieNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
+  'en-AU-WilliamNeural': ['en-AU-WilliamMultilingualNeural', 'en-NZ-MitchellNeural', 'en-GB-RyanNeural', 'en-US-SteffanNeural'],
+  'en-AU-WilliamMultilingualNeural': ['en-AU-WilliamNeural', 'en-NZ-MitchellNeural', 'en-GB-RyanNeural', 'en-US-SteffanNeural'],
+  'en-AU-NatashaNeural': ['en-NZ-MollyNeural', 'en-CA-ClaraNeural', 'en-GB-SoniaNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-US-JennyNeural'],
+  'en-US-ChristopherNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural', 'en-CA-LiamNeural', 'en-GB-RyanNeural'],
+  'en-US-RogerNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural', 'en-CA-LiamNeural', 'en-GB-RyanNeural'],
+  'en-US-SteffanNeural': ['en-US-ChristopherNeural', 'en-US-GuyNeural', 'en-CA-LiamNeural', 'en-GB-RyanNeural'],
+  'en-US-GuyNeural': ['en-US-RogerNeural', 'en-US-ChristopherNeural', 'en-CA-LiamNeural', 'en-GB-RyanNeural'],
+  'en-US-JennyNeural': ['en-US-AriaNeural', 'en-US-MichelleNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural'],
+  'en-US-AriaNeural': ['en-US-MichelleNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-JennyNeural'],
+  'en-US-MichelleNeural': ['en-US-AriaNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-GB-SoniaNeural'],
+  'en-US-AndrewMultilingualNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-CA-LiamNeural'],
+  'en-US-AndrewNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-CA-LiamNeural'],
+  'en-CA-LiamNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-GB-RyanNeural'],
+  'en-CA-ClaraNeural': ['en-US-AriaNeural', 'en-US-MichelleNeural', 'en-NZ-MollyNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
+  'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-US-SteffanNeural'],
+  'en-NZ-MollyNeural': ['en-CA-ClaraNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
+  'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-AU-WilliamNeural', 'en-US-SteffanNeural'],
   // Audit 6.4 distinct-voice primaries: if a catalogue voice is ever
-  // unsupported live, degrade to the persona's previous shared voice
-  // (labelled sibling-voice), never to silence/device voice.
-  'en-IE-EmilyNeural': ['en-GB-SoniaNeural', 'en-GB-LibbyNeural', 'en-AU-NatashaNeural'],
-  'en-GB-OliverNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
-  'en-GB-HollieNeural': ['en-GB-LibbyNeural', 'en-GB-SoniaNeural', 'en-AU-NatashaNeural'],
-  'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural', 'en-GB-RyanNeural'],
+  // unsupported live, degrade to healthy distinct sibling voices,
+  // never to silence/device voice.
+  'en-IE-EmilyNeural': ['en-GB-SoniaNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-GB-LibbyNeural', 'en-AU-NatashaNeural'],
+  'en-GB-OliverNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural'],
+  'en-GB-HollieNeural': ['en-GB-SoniaNeural', 'en-CA-ClaraNeural', 'en-NZ-MollyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-GB-LibbyNeural', 'en-AU-NatashaNeural'],
+  'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural', 'en-GB-RyanNeural', 'en-US-SteffanNeural'],
   'bn-BD-NabanitaNeural': ['bn-IN-TanishaaNeural'],
   'bn-BD-PradeepNeural': ['bn-IN-BashkarNeural']
 };
@@ -2674,15 +2714,21 @@ async function stitchAndPreserveMp3Segments(
     try {
       const stitched = await fs.promises.readFile(tmpOut);
       if (stitched.length > 256) {
+        lastFfmpegFailureSlug = null;
         return stitched;
       }
+      lastFfmpegFailureSlug = 'empty';
     } catch (readErr: any) {
       if (readErr?.code !== 'ENOENT') {
+        lastFfmpegFailureSlug = 'read';
         logger.warn('TTSStitch', 'Failed reading stitched MP3 output', { readErr });
       }
     }
   } catch (err) {
-    logger.warn('TTSStitch', 'ffmpeg stitch failed, falling back to segment concat', { err });
+    lastFfmpegFailureSlug = classifyFfmpegErrorSlug(err);
+    logger.warn('TTSStitch', 'ffmpeg stitch failed, falling back to segment concat', {
+      slug: lastFfmpegFailureSlug
+    });
   } finally {
     await Promise.all([
       ...tmpInputs.map((p) => fs.promises.unlink(p).catch(() => {})),
@@ -3652,9 +3698,13 @@ async function generateNativeNeuralEdgeMp3(
   // the client uses its gender-pitched device voice (labelled) instead.
   const rawConcat = rawChunks.length === 1 ? rawChunks[0] : Buffer.concat(rawChunks);
   if (cleanFallbackBuffer.equals(rawConcat)) {
-    recordVoiceProviderOutcome('translate-tts-fallback', false, 'unknown_error', 'pitch-shift-unavailable');
+    const detail = lastFfmpegFailureSlug
+      ? `pitch-shift-unavailable:${lastFfmpegFailureSlug}`
+      : 'pitch-shift-unavailable';
+    recordVoiceProviderOutcome('translate-tts-fallback', false, 'unknown_error', detail);
     logger.warn('TranslateTTS', 'Pitch-shift unavailable; refusing identical base voice', {
-      speakerId: character.id
+      speakerId: character.id,
+      reason: detail
     });
     return null;
   }

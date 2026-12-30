@@ -30,6 +30,7 @@ export type VoiceFailureReason =
   | 'bad_request'
   | 'quota_exhausted'
   | 'model_unavailable'
+  | 'bad_request'
   | 'timeout'
   | 'network_error'
   | 'rate_limited'

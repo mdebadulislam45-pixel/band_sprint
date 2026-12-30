@@ -1921,6 +1921,36 @@ class AudioService {
           this.updateState({ isLoading: false, isPlaying: false, isPaused: true });
           return;
         }
+        // Fast readiness check: if the server reports HTTP 202 (still generating
+        // on a cold cache), fail fast so the caller starts live studio dialogue
+        // instead of stalling 6s into the 10s watchdog. Only an explicit 202
+        // short-circuits; warm 200 or probe failure proceeds to audio.src directly.
+        if (typeof fetch === 'function') {
+          try {
+            const statusUrl = url.includes('?') ? `${url}&status=1` : `${url}?status=1`;
+            const statusCtrl = new AbortController();
+            const statusTimer = setTimeout(() => statusCtrl.abort(), 1500);
+            (statusTimer as any)?.unref?.();
+            const statusRes = await fetch(statusUrl, {
+              credentials: 'include',
+              signal: statusCtrl.signal
+            }).finally(() => clearTimeout(statusTimer));
+            if (this.authorizedStartToken !== startToken) {
+              return;
+            }
+            if (statusRes.status === 202) {
+              this.releasePlaybackLease();
+              this.updateState({ isLoading: false, isPlaying: false, isPaused: false });
+              options?.onError?.(new Error('Studio section audio is preparing; switching to live studio dialogue.'));
+              return;
+            }
+          } catch {
+            // Probe unavailable or timed out — fall through to element load directly.
+          }
+        }
+        if (this.authorizedStartToken !== startToken) {
+          return;
+        }
         // Start directly, NOT via playAuthorizedAudioUrl: recursing
         // re-acquired the arbiter lease, which preempted our own
         // lease and ran stopActiveSync() mid-start (state reset to
