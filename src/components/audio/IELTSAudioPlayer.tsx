@@ -150,7 +150,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
       zeroRepetitionEngine.registerAuthorizedOfficialAudio(
         questionId,
         objUrl,
-        `Authorized Official Recording (${file.name})`
+        `Your audio file: ${file.name} (not verified as official)`
       );
     }
     audioService.playAuthorizedAudioUrl(objUrl);
@@ -314,7 +314,7 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
               <span className="truncate">
                 {customOfficialFileName
-                  ? `Licensed Recording: ${customOfficialFileName}`
+                  ? `Your recording: ${customOfficialFileName}`
                   : subtitle}
               </span>
               <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
@@ -379,12 +379,12 @@ export const IELTSAudioPlayer: React.FC<IELTSAudioPlayerProps> = ({
             {customOfficialFileUrl ? (
               <>
                 <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                <span>Licensed Audio Active</span>
+                <span>Your Audio Active</span>
               </>
             ) : (
               <>
                 <Upload className="w-3 h-3 text-slate-500" />
-                <span>Load Licensed Audio</span>
+                <span>Load Your Audio</span>
               </>
             )}
           </button>

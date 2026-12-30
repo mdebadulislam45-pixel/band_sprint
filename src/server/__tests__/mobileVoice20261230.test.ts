@@ -19,6 +19,7 @@ import {
   LISTENING_SEGMENT_DEFAULT_CONCURRENCY,
   SIBLING_VOICE_FALLBACKS,
   countCleanVoiceSamples,
+  edgeCandidateProbeLimit,
   edgeVoiceCandidates,
   effectivePrewarmBudget,
   planDialogueProviders,
@@ -107,7 +108,10 @@ describe('Edge pacing/concurrency defaults stop self-inflicted 429s', () => {
     const lib = read('src/server/listeningAudioLibrary.ts');
     assert.doesNotMatch(lib, /effectiveBudget = edgeServing/);
     assert.match(lib, /effectivePrewarmBudget\(this\.prewarmBudget, edgeServing\)/);
-    assert.match(lib, /chargeBudget\(plan\.segments\.length\)/);
+    // Audit 6.9: charging is progress-based (new clean segments +
+    // failure toll), never the full section size up front.
+    assert.match(lib, /chargeForGeneration\(plan, missingSegments\)/);
+    assert.doesNotMatch(lib, /chargeBudget\(plan\.segments\.length\)/);
   });
 
   it('library hard-caps segment/section concurrency even if options ask for more', () => {
@@ -167,6 +171,35 @@ describe('one-liners never degraded', () => {
     // Full chain, never sliced to primary+1.
     assert.doesNotMatch(server, /slice\(0, 2\)/);
     assert.match(server, /edgeVoiceCandidates\(edgeVoice\)/);
+  });
+
+  it('audit 6.9: expanded chains, no dead Libby slot, prewarm probe cap', () => {
+    // Libby is proven unsupported and never re-probed: it must not
+    // occupy a sibling slot in any other voice's chain.
+    for (const [voice, siblings] of Object.entries(SIBLING_VOICE_FALLBACKS)) {
+      assert.ok(!siblings.includes('en-GB-LibbyNeural'),
+        `${voice} chain wastes a slot on unsupported Libby`);
+    }
+    // English chains deep enough that 2-3 cooling voices cannot
+    // exhaust them into degraded Translate (Gemini quota-dead live).
+    for (const [voice, siblings] of Object.entries(SIBLING_VOICE_FALLBACKS)) {
+      if (voice.startsWith('en-')) {
+        assert.ok(siblings.length >= 4, `${voice} chain only ${siblings.length} deep`);
+      }
+    }
+    assert.deepEqual(SIBLING_VOICE_FALLBACKS['en-GB-LibbyNeural'], [
+      'en-GB-SoniaNeural', 'en-GB-HollieNeural', 'en-IE-EmilyNeural',
+      'en-AU-NatashaNeural', 'en-NZ-MollyNeural', 'en-CA-ClaraNeural',
+      'en-US-JennyNeural',
+    ]);
+    // Background prewarm probes at most 3 voices per attempt so an
+    // egress 429 window cannot cool the whole roster; a waiting
+    // learner still gets the full chain.
+    assert.equal(edgeCandidateProbeLimit('prewarm'), 3);
+    assert.equal(edgeCandidateProbeLimit('ondemand'), Infinity);
+    const server = read('server.ts');
+    assert.match(server, /edgeCandidateProbeLimit\(priority\)/);
+    assert.match(server, /candidateProbes >= candidateProbeLimit/);
   });
 
   it('cooldown voices are waited out with jitter, budget-bounded', () => {

@@ -418,7 +418,7 @@ export const ListeningPracticeMode: React.FC<ListeningPracticeModeProps> = ({
           if (startWatchdogRef.current) clearTimeout(startWatchdogRef.current);
           setIsStartingAudio(false);
           setIsPreparingStudioAudio(false);
-          onShowToast(`Finished official Part ${activePart} recording. Press Replay anytime.`);
+          onShowToast(`Finished your attached Part ${activePart} practice recording. Press Replay anytime.`);
         },
         onError: () => {
           if (playbackTokenRef.current !== token) return;

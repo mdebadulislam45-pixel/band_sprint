@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Download, Smartphone } from 'lucide-react';
 import { decideInstallAction, usePWAInstallState } from './pwaInstall';
-import { PWAInstallModal } from './PWAInstallModal';
-import { soundManager } from '../../utils/audioEffects';
+// Install modal + beep load on click, not with the shell/landing.
+const PWAInstallModal = lazy(() => import('./PWAInstallModal').then(m => ({ default: m.PWAInstallModal })));
 
 interface PWAInstallButtonProps {
   /**
@@ -36,7 +36,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
 
   const handleClick = async () => {
     if (prompting) return;
-    soundManager.playBeep(620, 0.04);
+    void import('../../utils/audioEffects').then(m => m.soundManager.playBeep(620, 0.04)).catch(() => {});
     if (action === 'prompt') {
       setPrompting(true);
       try {
@@ -101,6 +101,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
         )}
       </button>
 
+      {modalOpen && (
+      <Suspense fallback={null}>
       <PWAInstallModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -109,6 +111,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
         isInstalled={isInstalled}
         isIOS={isIOS}
       />
+      </Suspense>
+      )}
     </>
   );
 };

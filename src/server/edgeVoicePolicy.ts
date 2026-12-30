@@ -59,40 +59,50 @@ export const LISTENING_DEGRADED_RESCUE_DELAY_MS = 45_000;
  * socket. EVERY roster Edge voice has same-gender distinct siblings
  * (en-US-BrianNeural / en-US-EmmaNeural previously had none, so a
  * single 429 dead-ended those personas into degraded/device voice).
+ *
+ * Audit 6.9 expansion: chains were 2-3 deep, so with Gemini quota-dead
+ * (everServed=false) and 2-3 Edge voices cooling down at once, a
+ * segment exhausted its whole chain and landed on degraded Translate
+ * even though other roster voices were healthy. English chains are
+ * now 5-7 deep (nearest accents first), drawn only from voices
+ * already used as roster primaries. en-GB-LibbyNeural appears in NO
+ * sibling list: it is proven unsupported_voice live and seeded
+ * never-re-probed (audioScheduling.ts), so listing it was a dead
+ * slot in the Sonia/Emily/Hollie chains. Its own primary chain is
+ * the deepest, since those personas always serve via a sibling.
+ * A deeper chain is not a licence to probe it all in background
+ * work — see edgeCandidateProbeLimit.
  */
 export const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
-  'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural'],
-  'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural'],
-  // en-GB has only Sonia/Libby female neural voices; when one is
-  // unsupported/rate-limited live (Libby, audit 6.7) the chain must
-  // continue to another Commonwealth female, not dead-end the segment.
-  'en-GB-SoniaNeural': ['en-GB-LibbyNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
-  'en-GB-LibbyNeural': ['en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'],
-  'en-AU-WilliamNeural': ['en-AU-WilliamMultilingualNeural', 'en-NZ-MitchellNeural'],
-  'en-AU-WilliamMultilingualNeural': ['en-AU-WilliamNeural', 'en-NZ-MitchellNeural'],
-  'en-AU-NatashaNeural': ['en-NZ-MollyNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
-  'en-US-ChristopherNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural'],
-  'en-US-RogerNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural'],
-  'en-US-SteffanNeural': ['en-US-ChristopherNeural', 'en-US-GuyNeural'],
-  'en-US-GuyNeural': ['en-US-RogerNeural', 'en-US-ChristopherNeural'],
-  'en-US-JennyNeural': ['en-US-AriaNeural', 'en-US-MichelleNeural'],
-  'en-US-AriaNeural': ['en-US-JennyNeural', 'en-US-MichelleNeural'],
-  'en-US-BrianNeural': ['en-US-ChristopherNeural', 'en-US-SteffanNeural', 'en-US-GuyNeural'],
-  'en-US-EmmaNeural': ['en-US-JennyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural'],
-  'en-US-AndrewMultilingualNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
-  'en-US-AndrewNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
-  'en-CA-LiamNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural'],
-  'en-CA-ClaraNeural': ['en-US-JennyNeural', 'en-US-AriaNeural', 'en-GB-SoniaNeural'],
-  'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural'],
-  'en-NZ-MollyNeural': ['en-AU-NatashaNeural', 'en-GB-SoniaNeural', 'en-US-JennyNeural'],
-  'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-AU-WilliamNeural'],
+  'en-GB-RyanNeural': ['en-GB-ThomasNeural', 'en-GB-OliverNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural', 'en-NZ-MitchellNeural'],
+  'en-GB-ThomasNeural': ['en-GB-RyanNeural', 'en-GB-OliverNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural', 'en-NZ-MitchellNeural'],
+  'en-GB-SoniaNeural': ['en-GB-HollieNeural', 'en-IE-EmilyNeural', 'en-AU-NatashaNeural', 'en-NZ-MollyNeural', 'en-CA-ClaraNeural', 'en-US-JennyNeural'],
+  'en-GB-LibbyNeural': ['en-GB-SoniaNeural', 'en-GB-HollieNeural', 'en-IE-EmilyNeural', 'en-AU-NatashaNeural', 'en-NZ-MollyNeural', 'en-CA-ClaraNeural', 'en-US-JennyNeural'],
+  'en-AU-WilliamNeural': ['en-AU-WilliamMultilingualNeural', 'en-NZ-MitchellNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
+  'en-AU-WilliamMultilingualNeural': ['en-AU-WilliamNeural', 'en-NZ-MitchellNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
+  'en-AU-NatashaNeural': ['en-NZ-MollyNeural', 'en-GB-SoniaNeural', 'en-GB-HollieNeural', 'en-IE-EmilyNeural', 'en-CA-ClaraNeural', 'en-US-JennyNeural'],
+  'en-US-ChristopherNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural', 'en-US-RogerNeural', 'en-US-BrianNeural', 'en-CA-LiamNeural'],
+  'en-US-RogerNeural': ['en-US-SteffanNeural', 'en-US-GuyNeural', 'en-US-ChristopherNeural', 'en-US-BrianNeural', 'en-CA-LiamNeural'],
+  'en-US-SteffanNeural': ['en-US-ChristopherNeural', 'en-US-GuyNeural', 'en-US-RogerNeural', 'en-US-BrianNeural', 'en-CA-LiamNeural'],
+  'en-US-GuyNeural': ['en-US-RogerNeural', 'en-US-ChristopherNeural', 'en-US-SteffanNeural', 'en-US-BrianNeural', 'en-CA-LiamNeural'],
+  'en-US-JennyNeural': ['en-US-AriaNeural', 'en-US-EmmaNeural', 'en-US-MichelleNeural', 'en-CA-ClaraNeural', 'en-GB-SoniaNeural'],
+  'en-US-AriaNeural': ['en-US-JennyNeural', 'en-US-EmmaNeural', 'en-US-MichelleNeural', 'en-CA-ClaraNeural', 'en-GB-SoniaNeural'],
+  'en-US-BrianNeural': ['en-US-ChristopherNeural', 'en-US-SteffanNeural', 'en-US-GuyNeural', 'en-US-RogerNeural', 'en-CA-LiamNeural'],
+  'en-US-EmmaNeural': ['en-US-JennyNeural', 'en-US-AriaNeural', 'en-US-MichelleNeural', 'en-CA-ClaraNeural', 'en-GB-SoniaNeural'],
+  'en-US-AndrewMultilingualNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-US-GuyNeural', 'en-US-BrianNeural'],
+  'en-US-AndrewNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-US-GuyNeural', 'en-US-BrianNeural'],
+  'en-CA-LiamNeural': ['en-US-SteffanNeural', 'en-US-ChristopherNeural', 'en-US-GuyNeural', 'en-US-BrianNeural'],
+  'en-CA-ClaraNeural': ['en-US-JennyNeural', 'en-US-AriaNeural', 'en-US-EmmaNeural', 'en-GB-SoniaNeural', 'en-GB-HollieNeural', 'en-AU-NatashaNeural'],
+  'en-NZ-MitchellNeural': ['en-AU-WilliamNeural', 'en-AU-WilliamMultilingualNeural', 'en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
+  'en-NZ-MollyNeural': ['en-AU-NatashaNeural', 'en-GB-SoniaNeural', 'en-GB-HollieNeural', 'en-IE-EmilyNeural', 'en-CA-ClaraNeural', 'en-US-JennyNeural'],
+  'en-IE-ConnorNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-GB-OliverNeural', 'en-AU-WilliamNeural', 'en-NZ-MitchellNeural'],
   // Audit 6.4 distinct-voice primaries: if a catalogue voice is ever
   // unsupported live, degrade to the persona's previous shared voice
   // (labelled sibling-voice), never to silence/device voice.
-  'en-IE-EmilyNeural': ['en-GB-SoniaNeural', 'en-GB-LibbyNeural', 'en-AU-NatashaNeural'],
-  'en-GB-OliverNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural'],
-  'en-GB-HollieNeural': ['en-GB-LibbyNeural', 'en-GB-SoniaNeural', 'en-AU-NatashaNeural'],
-  'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural', 'en-GB-RyanNeural'],
+  'en-IE-EmilyNeural': ['en-GB-HollieNeural', 'en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-NZ-MollyNeural', 'en-CA-ClaraNeural', 'en-US-JennyNeural'],
+  'en-GB-OliverNeural': ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-IE-ConnorNeural', 'en-AU-WilliamNeural', 'en-NZ-MitchellNeural'],
+  'en-GB-HollieNeural': ['en-GB-SoniaNeural', 'en-IE-EmilyNeural', 'en-AU-NatashaNeural', 'en-NZ-MollyNeural', 'en-CA-ClaraNeural', 'en-US-JennyNeural'],
+  'en-ZA-LukeNeural': ['en-AU-WilliamNeural', 'en-GB-ThomasNeural', 'en-GB-RyanNeural', 'en-IE-ConnorNeural', 'en-NZ-MitchellNeural'],
   'bn-BD-NabanitaNeural': ['bn-IN-TanishaaNeural'],
   'bn-BD-PradeepNeural': ['bn-IN-BashkarNeural'],
 };
@@ -101,6 +111,24 @@ export const SIBLING_VOICE_FALLBACKS: Record<string, string[]> = {
  *  (the fast path used to slice to primary+1). Pure. */
 export function edgeVoiceCandidates(edgeVoice: string): string[] {
   return [edgeVoice, ...(SIBLING_VOICE_FALLBACKS[edgeVoice] || [])];
+}
+
+/**
+ * How many candidate voices one synthesis attempt may actually PROBE
+ * (circuit-open voices are skipped free and do not count). A learner
+ * waiting on Play/preview gets the full expanded chain — clean voice
+ * outranks degraded. Background prewarm probes at most 3: during an
+ * egress-wide 429 window, walking a 6-deep chain per segment cools
+ * down the whole roster for everyone (the audit 6.9 storm: cooling
+ * voices -> degraded Translate), while the segment cache + background
+ * retry already guarantee a later attempt after cooldowns clear.
+ * Pure.
+ */
+export const EDGE_PREWARM_MAX_CANDIDATE_PROBES = 3;
+export function edgeCandidateProbeLimit(
+  priority: 'ondemand' | 'prewarm',
+): number {
+  return priority === 'prewarm' ? EDGE_PREWARM_MAX_CANDIDATE_PROBES : Infinity;
 }
 
 export interface DegradedPolicyInput {

@@ -39,9 +39,14 @@ describe('listening audio library pipeline', () => {
   it('generates, hash-caches and reuses mastered section; partial synth fails honestly', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-listening-'));
     let calls = 0;
+    // Instant sleep: segment-recovery backoffs are real timers, and
+    // the failing-synth half below otherwise exceeds the 30s test
+    // timeout on backoff alone (pre-existing timeout at HEAD).
+    const testOpts = { env: {}, log: () => {}, ffmpegVersion: null, sleep: async () => {} };
     const lib = new ListeningAudioLibrary(dir,
       async (_t, speakerId) => { calls++; return { buffer: Buffer.alloc(1024, 1), providerUsed: 'gemini-neural-tts', actualVoiceId: `gemini:${speakerId}` }; },
-      async (turns) => Buffer.concat(turns.map((t) => t.buffer)));
+      async (turns) => Buffer.concat(turns.map((t) => t.buffer)),
+      undefined, testOpts);
     const plan = buildListeningAudioPlans(MOCK_EXAM_SETS as any)[0];
     const first = await lib.readAudio(plan);
     assert.ok(first && first.meta.audioSha256.length === 64 && first.meta.providers[0] === 'gemini-neural-tts');
@@ -53,7 +58,7 @@ describe('listening audio library pipeline', () => {
     assert.equal(manifest.ready, 1);
 
     const failing = new ListeningAudioLibrary(fs.mkdtempSync(path.join(os.tmpdir(), 'bs-listening-fail-')),
-      async () => null, async () => Buffer.alloc(8192));
+      async () => null, async () => Buffer.alloc(8192), undefined, testOpts);
     assert.equal(await failing.readAudio(plan), null);
     assert.equal((await failing.manifest()).ready, 0);
   });

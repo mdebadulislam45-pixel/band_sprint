@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useState, useRef } from 'react';
 import {
   Menu,
   ArrowLeft,
@@ -15,12 +15,13 @@ import {
   Minimize2
 } from 'lucide-react';
 import { UserProfile } from '../../types';
-import { audioManager } from '../../services/AudioManager';
+import { audioShell as audioManager } from '../../services/audioShell';
 import { BandSprintMark } from '../common/BandSprintMark';
 import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { useTheme } from '../../context/ThemeContext';
 import { usePWAInstallState } from '../common/pwaInstall';
-import { PWAInstallModal } from '../common/PWAInstallModal';
+// Install modal loads on first open, not with the shell.
+const PWAInstallModal = lazy(() => import('../common/PWAInstallModal').then(m => ({ default: m.PWAInstallModal })));
 import { UiSoundToggle } from '../common/UiSoundToggle';
 import { Magnetic } from '../common/PremiumEffects';
 import { BUILD_VERSION, formatBuildVersion } from '../../config/buildVersion';
@@ -527,6 +528,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
       </div>
 
+      {showPwaModal && (
+      <Suspense fallback={null}>
       <PWAInstallModal
         isOpen={showPwaModal}
         onClose={() => setShowPwaModal(false)}
@@ -535,6 +538,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         isInstalled={isInstalled}
         isIOS={isIOS}
       />
+      </Suspense>
+      )}
     </header>
   );
 };

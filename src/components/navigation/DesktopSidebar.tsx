@@ -9,8 +9,11 @@ import {
   ChevronRight,
   LucideIcon
 } from 'lucide-react';
-import { AnimatePresence, LayoutGroup, motion, Transition, Variants } from 'framer-motion';
-import { audioManager } from '../../services/AudioManager';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import { ACTIVE_ACCENT_BAR_VARIANTS, ACTIVE_PILL_VARIANTS, SIDEBAR_LAYOUT_SPRING } from './sidebarMotion';
+
+export { ACTIVE_ACCENT_BAR_VARIANTS, ACTIVE_PILL_VARIANTS, SIDEBAR_LAYOUT_SPRING };
+import { audioShell as audioManager } from '../../services/audioShell';
 import { BandSprintMark } from '../common/BandSprintMark';
 import { MainDestination, prefetchRoute } from '../../router/useAppRouter';
 import { PWAInstallButton } from '../common/PWAInstallButton';
@@ -35,40 +38,6 @@ interface NavDestination {
   path: string;
   subItems?: SubNavItem[];
 }
-
-export const SIDEBAR_LAYOUT_SPRING: Transition = {
-  layout: { type: 'spring', stiffness: 420, damping: 34, mass: 0.8 },
-  opacity: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
-  scale: { type: 'spring', stiffness: 440, damping: 28 }
-};
-
-export const ACTIVE_PILL_VARIANTS: Variants = {
-  initial: { opacity: 0, scale: 0.92 },
-  animate: {
-    opacity: 1,
-    scale: 1,
-    transition: SIDEBAR_LAYOUT_SPRING
-  },
-  exit: {
-    opacity: 0,
-    scale: 0.94,
-    transition: { duration: 0.15, ease: 'easeOut' }
-  }
-};
-
-export const ACTIVE_ACCENT_BAR_VARIANTS: Variants = {
-  initial: { opacity: 0, scaleY: 0.25 },
-  animate: {
-    opacity: 1,
-    scaleY: 1,
-    transition: { type: 'spring', stiffness: 460, damping: 28 }
-  },
-  exit: {
-    opacity: 0,
-    scaleY: 0.25,
-    transition: { duration: 0.14 }
-  }
-};
 
 export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   activeHub,

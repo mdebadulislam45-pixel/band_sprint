@@ -217,6 +217,6 @@ export const FAQ_ITEMS = [
   {
     question: 'Is BandSprint affiliated with Cambridge, the British Council, or IDP?',
     answer:
-      'No. BandSprint is an independent exam preparation platform. All mocks are original Cambridge-style practice simulations — not the official IELTS test. BandSprint is not affiliated with Cambridge, British Council, or IDP.'
+      'No. BandSprint is an independent exam preparation platform. All mocks are original IELTS-style practice simulations — not the official IELTS test. BandSprint is not affiliated with Cambridge, British Council, or IDP.'
   }
 ];

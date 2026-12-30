@@ -149,7 +149,10 @@ describe('listening first Play resilience (audit 6.7)', () => {
     assert.match(scheduling, /KNOWN_UNSUPPORTED_EDGE_VOICES = \['en-GB-LibbyNeural'\]/);
     const policy = fs.readFileSync(
       path.join(process.cwd(), 'src/server/edgeVoicePolicy.ts'), 'utf8');
-    assert.match(policy, /'en-GB-LibbyNeural': \['en-GB-SoniaNeural', 'en-AU-NatashaNeural', 'en-US-JennyNeural'\]/);
+    // Audit 6.9 expanded chain (verified against edgeVoicePolicy.ts
+    // server truth): Libby personas always serve via a sibling, and
+    // 2-3 cooling voices must not exhaust the chain into degraded.
+    assert.match(policy, /'en-GB-LibbyNeural': \['en-GB-SoniaNeural', 'en-GB-HollieNeural', 'en-IE-EmilyNeural', 'en-AU-NatashaNeural', 'en-NZ-MollyNeural', 'en-CA-ClaraNeural', 'en-US-JennyNeural'\]/);
     assert.match(server, /mapWithConcurrency\(segments, 2/);
     assert.match(server, /edgeStreamTimeoutMs\(segment\.length\)/);
     assert.match(server, /X-Listening-Fallback', 'labelled-device-voice'/);

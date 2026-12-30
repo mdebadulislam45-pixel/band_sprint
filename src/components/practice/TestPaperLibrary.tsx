@@ -34,7 +34,7 @@ interface Props {
 
 /**
  * JumpInto-style library: track → set/test cards → skill sections.
- * Content is BandSprint's original Cambridge-style papers (honestly
+ * Content is BandSprint's original IELTS-style papers (honestly
  * counted from the real sets), never copied Cambridge book tests.
  */
 export const TestPaperLibrary: React.FC<Props> = ({
@@ -72,7 +72,7 @@ export const TestPaperLibrary: React.FC<Props> = ({
             Test Paper Library
           </h2>
           <p className="text-xs text-[#566664] dark:text-[#96B0AC] mt-1 max-w-xl">
-            {total} original BandSprint papers in Cambridge style — pick a paper, then a skill
+            {total} original BandSprint papers in IELTS style — pick a paper, then a skill
             or the full CD mock. Not copied Cambridge book tests.
           </p>
         </div>

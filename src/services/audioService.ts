@@ -1983,7 +1983,7 @@ class AudioService {
       isPlaying: true,
       isPaused: false,
       currentSpeakerId: options?.speakerId || 'speaker_04',
-      activeText: 'Authorized Official Audio Recording',
+      activeText: 'Practice Audio Recording',
       // Landing at a seek/resume position: show it, never flash 00:00.
       currentTime: preservedSeekSec ?? 0,
       // Never carry the previous track's duration/label into this one:

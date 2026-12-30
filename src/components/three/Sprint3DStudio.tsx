@@ -332,7 +332,7 @@ export const Sprint3DStudio: React.FC<Sprint3DStudioProps> = ({
     tabletFrame.rotation.x = -0.35;
     tabletFrame.userData = {
       hotspotId: 'cuecard',
-      title: `Official Part ${activeSpeakingPart} Cue Card & Timer Console`,
+      title: `IELTS-style Part ${activeSpeakingPart} Cue Card & Timer Console`,
       subtitle: 'Interactive Practice rubric prompts with 1-minute prep & 2-minute monologue pacing.',
       actionLabel: 'Cycle Speaking Part (1 / 2 / 3)'
     };

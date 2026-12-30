@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -19,13 +19,16 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { DailyMasteryExamQuestion } from '../../data/dailyBanglaSprintData';
-import { PomodoroDailySprintHub } from '../daily/PomodoroDailySprintHub';
-import { MistakeRescueSession } from '../daily/MistakeRescueSession';
-import { SpeakingShadowingDrill } from '../daily/SpeakingShadowingDrill';
-import { SmartSprintIntelligenceOverlay } from '../daily/SmartSprintIntelligenceOverlay';
+// Tab/overlay panels load only when their tab (or the overlay) opens:
+// statically importing all four made the Daily Sprint route download
+// every workspace before first paint.
+const PomodoroDailySprintHub = lazy(() => import('../daily/PomodoroDailySprintHub').then(m => ({ default: m.PomodoroDailySprintHub })));
+const MistakeRescueSession = lazy(() => import('../daily/MistakeRescueSession').then(m => ({ default: m.MistakeRescueSession })));
+const SpeakingShadowingDrill = lazy(() => import('../daily/SpeakingShadowingDrill').then(m => ({ default: m.SpeakingShadowingDrill })));
+const SmartSprintIntelligenceOverlay = lazy(() => import('../daily/SmartSprintIntelligenceOverlay').then(m => ({ default: m.SmartSprintIntelligenceOverlay })));
 import { DailySprintMissionHub } from '../home/DailySprintMissionHub';
 import { buildMistakeRescueQueue, MISTAKE_RESCUE_SYNCED_EVENT } from '../../utils/mistakeRescueQueue';
-import { audioManager } from '../../services/AudioManager';
+import { audioShell as audioManager } from '../../services/audioShell';
 import {
   completeReviewQueueItem,
   DailySprintProgressState,
@@ -47,7 +50,14 @@ import {
 } from '../../utils/adaptiveLearningPath';
 import { getStreakState } from '../../services/streakService';
 import { getDhakaDateKey } from '../../utils/dailySprintRotation';
-import { speakBanglaCue, speakEnglishTerm } from '../../utils/banglaSpeech';
+// Speech helpers load on the tap that speaks (they pull the audio
+// engine); call sites below are unchanged.
+const speakEnglishTerm = (text: string, rate?: number): void => {
+  void import('../../utils/banglaSpeech').then(m => m.speakEnglishTerm(text, rate)).catch(() => {});
+};
+const speakBanglaCue = (banglaText: string, englishFallback?: string): void => {
+  void import('../../utils/banglaSpeech').then(m => m.speakBanglaCue(banglaText, englishFallback)).catch(() => {});
+};
 import { getMistakes, recordSM2Review } from '../../utils/vaultStorage';
 import {
   formatDaysSummary,
@@ -60,7 +70,7 @@ import {
   STREAK_REMINDER_UPDATED_EVENT,
   StreakReminderSettings
 } from '../../utils/streakReminderService';
-import { DailyReminderSettingsPanel } from '../reminders/DailyReminderSettingsPanel';
+const DailyReminderSettingsPanel = lazy(() => import('../reminders/DailyReminderSettingsPanel').then(m => ({ default: m.DailyReminderSettingsPanel })));
 import { SPRING_SNAPPY, EASE_EDITORIAL } from '../common/MotionPrimitives';
 import { UserProfile } from '../../types';
 
@@ -110,6 +120,10 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
   const [streakState, setStreakState] = useState(() => getStreakState());
   const [vaultVersion, setVaultVersion] = useState<number>(0);
   const [isIntelligenceOpen, setIsIntelligenceOpen] = useState<boolean>(false);
+  const [intelligenceEverOpened, setIntelligenceEverOpened] = useState<boolean>(false);
+  useEffect(() => {
+    if (isIntelligenceOpen) setIntelligenceEverOpened(true);
+  }, [isIntelligenceOpen]);
 
   useEffect(() => {
     // Hydrate any unresolved Mistake Vault entries into the Smart Review Queue on load
@@ -509,12 +523,14 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       </section>
 
       {showReminderDrawer && (
+        <Suspense fallback={<div className="min-h-[240px] rounded-2xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 bg-white dark:bg-[#11201E] animate-pulse" aria-label="Loading panel" />}>
         <DailyReminderSettingsPanel
           compact
           onShowToast={onShowToast}
           onNavigate={onNavigate}
           targetBand={user?.progress?.targetBand}
         />
+        </Suspense>
       )}
 
       {/* =====================================================================
@@ -586,6 +602,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
           transition={{ duration: 0.18, ease: EASE_EDITORIAL }}
         >
           {activeStudioTab === 'focus' && (
+            <Suspense fallback={<div className="min-h-[240px] rounded-2xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 bg-white dark:bg-[#11201E] animate-pulse" aria-label="Loading panel" />}>
             <PomodoroDailySprintHub
               user={user}
               pools={pools}
@@ -595,11 +612,12 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
               onNavigate={onNavigate}
               onShowToast={onShowToast}
             />
+            </Suspense>
           )}
 
           {activeStudioTab === 'review' && (
             <div className="space-y-5">
-              <MistakeRescueSession onShowToast={onShowToast} onNavigate={onNavigate} />
+              <Suspense fallback={<div className="min-h-[240px] rounded-2xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 bg-white dark:bg-[#11201E] animate-pulse" aria-label="Loading panel" />}><MistakeRescueSession onShowToast={onShowToast} onNavigate={onNavigate} /></Suspense>
             <section
               data-testid="spaced-repetition-warmup-queue"
               className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/35 p-4 sm:p-6 space-y-5"
@@ -905,14 +923,18 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                 </div>
               </div>
 
+              <Suspense fallback={<div className="min-h-[240px] rounded-2xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 bg-white dark:bg-[#11201E] animate-pulse" aria-label="Loading panel" />}>
               <SpeakingShadowingDrill
                 card={activeSpeakingCard}
                 onShowToast={onShowToast}
               />
+              </Suspense>
             </section>
           )}
         </motion.div>
       </AnimatePresence>
+      {intelligenceEverOpened && (
+      <Suspense fallback={null}>
       <SmartSprintIntelligenceOverlay
         isOpen={isIntelligenceOpen}
         onClose={() => setIsIntelligenceOpen(false)}
@@ -923,6 +945,8 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
         onDifficultyApplied={(pref) => setDifficultyPref(pref)}
         onShowToast={onShowToast}
       />
+      </Suspense>
+      )}
     </div>
   );
 };

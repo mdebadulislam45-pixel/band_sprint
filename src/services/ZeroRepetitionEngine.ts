@@ -384,10 +384,10 @@ class ZeroRepetitionEngineService {
       const info = this.customOfficialAudioUrls.get(params.targetId);
       return {
         provenance: 'authorized_official',
-        badgeText: 'Authorized Official Audio',
-        sourceLabel: info?.licenseNote || 'Licensed IELTS Practice Audio',
+        badgeText: 'Your Attached Audio',
+        sourceLabel: info?.licenseNote || 'Your attached audio (not verified as official)',
         disclosureText:
-          'Playing verified licensed official audio recording attached to this session.',
+          'Playing audio you attached to this session. BandSprint has not verified it as an official or licensed recording.',
         isOfficialAuthorized: true,
         recordingId,
         scriptFingerprint: scriptFp,

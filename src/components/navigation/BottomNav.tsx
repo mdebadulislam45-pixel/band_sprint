@@ -8,7 +8,7 @@ import {
   LucideIcon
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { audioManager } from '../../services/AudioManager';
+import { audioShell as audioManager } from '../../services/audioShell';
 import { SPRING_SNAPPY } from '../common/MotionPrimitives';
 import { MainDestination, prefetchRoute } from '../../router/useAppRouter';
 

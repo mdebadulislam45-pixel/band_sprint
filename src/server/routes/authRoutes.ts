@@ -135,7 +135,12 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
     const baseUrl = resolveAuthBaseUrl(req);
     const clientId = getGoogleClientId();
     res.json({
+      // Legacy field: direct server Google OAuth only (optional, not
+      // required for Firebase Google sign-in). Clearer names below.
       configured: isGoogleOAuthConfigured(),
+      directServerGoogleOAuthConfigured: isGoogleOAuthConfigured(),
+      directServerGoogleOAuthRequiredForGoogleSignIn: false,
+      googleSignInProvider: 'firebase',
       firebaseConfigured: fbMeta.firebaseConfigured,
       clientId,
       oAuthClientId: fbMeta.oAuthClientId || clientId,

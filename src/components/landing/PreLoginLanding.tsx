@@ -877,7 +877,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
             </div>
 
             <p className="mt-10 border-t border-[#D3DDDA] pt-5 text-xs leading-relaxed text-[#566664]">
-              <strong className="text-[#0E1F1E]">Practice simulation notice:</strong> All mocks on BandSprint are original Cambridge-style practice simulations — not the official IELTS test. BandSprint is not affiliated with Cambridge, British Council, or IDP. You book the real test yourself, at a centre in Dhaka, Chattogram or elsewhere; band scores and AI evaluations here are practice estimates for self-study.
+              <strong className="text-[#0E1F1E]">Practice simulation notice:</strong> All mocks on BandSprint are original IELTS-style practice simulations — not the official IELTS test. BandSprint is not affiliated with Cambridge, British Council, or IDP. You book the real test yourself, at a centre in Dhaka, Chattogram or elsewhere; band scores and AI evaluations here are practice estimates for self-study.
             </p>
           </div>
         </section>

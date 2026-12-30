@@ -203,7 +203,7 @@ export const ListeningMapLab: React.FC = () => {
       {/* Transcript Accordion */}
       {showTranscript && (
         <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-serif space-y-2 animate-fade-in">
-          <div className="font-bold text-[11px] uppercase font-mono text-blue-600">Official Recording Transcript:</div>
+          <div className="font-bold text-[11px] uppercase font-mono text-blue-600">Practice Recording Transcript:</div>
           <p>{AUDIO_SCRIPT}</p>
         </div>
       )}

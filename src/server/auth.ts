@@ -165,8 +165,43 @@ export function consumeOAuthState(state?: string): PendingOAuthState | null {
   return entry;
 }
 
-export function isGoogleOAuthConfigured(): boolean {
-  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+/**
+ * Direct server-side Google OAuth (authorization-code exchange at
+ * /api/auth/google/url + /callback) ONLY. This is NOT the Google
+ * sign-in students use: the client signs in with Firebase
+ * (signInWithPopup/redirect, bridged via /api/auth/firebase-session),
+ * with Supabase as the dual-run email provider. Neither needs
+ * GOOGLE_CLIENT_SECRET, so `false` here is the expected production
+ * state (render.yaml does not declare these keys; .env.example marks
+ * them optional) and does not mean Google sign-in is broken. The
+ * direct flow's only client caller, initiateGoogleOAuthRedirect in
+ * authService, currently has no UI callers.
+ */
+export function isGoogleOAuthConfigured(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return Boolean(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim());
+}
+
+/**
+ * Honest auth-provider health for /api/health and /api/auth/config:
+ * names which provider actually serves Google sign-in so a bare
+ * `googleOAuthConfigured: false` is not read as "Google login down".
+ * Booleans/labels only — never ids, secrets or project credentials.
+ */
+export function getAuthProviderHealthMetadata(
+  env: NodeJS.ProcessEnv = process.env
+) {
+  const fbMeta = getFirebaseAuthMetadata();
+  return {
+    googleSignInProvider: 'firebase' as const,
+    firebaseGoogleSignInConfigured: fbMeta.firebaseConfigured,
+    // Legacy name kept for existing health consumers; see
+    // isGoogleOAuthConfigured — direct server OAuth only, optional.
+    googleOAuthConfigured: isGoogleOAuthConfigured(env),
+    directServerGoogleOAuthConfigured: isGoogleOAuthConfigured(env),
+    directServerGoogleOAuthRequiredForGoogleSignIn: false
+  };
 }
 
 export function getGoogleClientId(): string | null {

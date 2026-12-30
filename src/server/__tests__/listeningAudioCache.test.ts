@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import {
   DEFAULT_PREWARM_BUDGET_SEGMENTS_PER_DAY, ListeningAudioLibrary,
   budgetDayKey, detectFfmpegVersion, parsePrewarmBudget,
-  planPrewarmBudget, resolveListeningCacheDir,
+  planPrewarmBudget, planPrewarmCharge, resolveListeningCacheDir,
 } from '../listeningAudioLibrary.ts';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bs-listening-cache-'));
@@ -84,6 +84,15 @@ describe('listening audio cache dir resolution', () => {
       'ffmpeg version 7.1.1');
     assert.equal(detectFfmpegVersion(() => ({ status: 127, stderr: 'not found' })), null);
     assert.equal(detectFfmpegVersion(() => { throw new Error('ENOENT'); }), null);
+    // Bundled-binary candidate is probed before PATH: a missing
+    // system ffmpeg must not log MISSING when ffmpeg-static works.
+    assert.equal(
+      detectFfmpegVersion(
+        (cmd) => cmd === '/bundled/ffmpeg'
+          ? { status: 0, stdout: 'ffmpeg version 6.1 bundled' }
+          : { status: 127, stderr: 'not found' },
+        ['/bundled/ffmpeg', 'ffmpeg']),
+      'ffmpeg version 6.1 bundled');
   });
 });
 
@@ -154,6 +163,75 @@ describe('prewarm budget', () => {
     assert.deepEqual(
       { ready: third.ready, skipped: third.skipped, used: third.budgetUsedToday },
       { ready: 3, skipped: 0, used: 6 });
+  });
+
+  it('charge is progress-based: new clean segments + failure toll only (audit 6.9)', () => {
+    // Clean publish of a fully-missing section charges its segments.
+    assert.equal(planPrewarmCharge(
+      { newlySynthesizedCleanSegments: 27, failedSegments: 0, missingSegments: 27 }), 27);
+    // Failed pass with no progress: 1 toll, not the whole section
+    // (the 97/100-used, 1/24-ready burn).
+    assert.equal(planPrewarmCharge(
+      { newlySynthesizedCleanSegments: 0, failedSegments: 27, missingSegments: 27 }), 1);
+    // Partial progress charges the cached clean segments + toll.
+    assert.equal(planPrewarmCharge(
+      { newlySynthesizedCleanSegments: 20, failedSegments: 7, missingSegments: 27 }), 21);
+    // Degraded publish (0 new clean) charges nothing scarce, leaving
+    // budget for its clean upgrade; degraded is never readyClean.
+    assert.equal(planPrewarmCharge(
+      { newlySynthesizedCleanSegments: 0, failedSegments: 0, missingSegments: 27 }), 0);
+    // Resume: only the missing remainder can ever charge.
+    assert.equal(planPrewarmCharge(
+      { newlySynthesizedCleanSegments: 2, failedSegments: 0, missingSegments: 2 }), 2);
+  });
+
+  it('failed prewarm pass charges the toll, resume charges only missing segments', async () => {
+    let mode: 'partial' | 'ok' = 'partial';
+    const flaky = async (text: string, speakerId: string) => {
+      if (mode === 'partial' && (text === 'line 4' || text === 'line 5')) return null;
+      return {
+        buffer: Buffer.alloc(1024, 1), providerUsed: 'edge-neural',
+        actualVoiceId: `edge:${speakerId}`,
+      };
+    };
+    const plans = [plan('a', 1, 6)];
+    const lib = new ListeningAudioLibrary(tmp(), flaky as any, stitch, plans, {
+      env: { LISTENING_AUDIO_PREWARM_BUDGET: '7' },
+      log: silent, ffmpegVersion: null, sleep: async () => {},
+      providerHint: () => 'edge-neural',
+    });
+    const first = await lib.prewarm();
+    assert.equal(first.failed, 1);
+    // 4 clean segments cached + 1 toll = 5, NOT the full 6 up front
+    // and not 6 again on the retry.
+    assert.equal(first.budgetUsedToday, 5);
+    mode = 'ok';
+    const second = await lib.prewarm();
+    assert.equal(second.ready, 1);
+    assert.equal(second.readyClean, 1);
+    // Resume synthesized only the 2 missing segments: 5 + 2 = 7.
+    assert.equal(second.budgetUsedToday, 7);
+  });
+
+  it('prewarm segment recovery skips the duplicate same-voice retry', async () => {
+    const calls: string[] = [];
+    const failing = async (_t: string, speakerId: string) => {
+      calls.push(speakerId);
+      return null;
+    };
+    const plans = [plan('a', 1, 1)];
+    const lib = new ListeningAudioLibrary(tmp(), failing as any, stitch, plans, {
+      env: {}, log: silent, ffmpegVersion: null, sleep: async () => {},
+      providerHint: () => 'edge-neural',
+    });
+    await lib.prewarm();
+    // Own voice + substitute speaker; no 300ms same-voice re-probe
+    // inside a 429/cooldown window during background work.
+    assert.deepEqual(calls, ['speaker_04', 'speaker_01']);
+    calls.length = 0;
+    await lib.generate(plans[0], 'ondemand');
+    // A waiting learner keeps the plain transient retry.
+    assert.deepEqual(calls, ['speaker_04', 'speaker_04', 'speaker_01']);
   });
 
   it('budget 0 disables prewarm synthesis but on-demand still generates', async () => {

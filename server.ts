@@ -62,8 +62,8 @@ import {
   enforceBarnabyCompanionConstraints,
   scrubAnswerFromUnrevealedHint
 } from './src/prompts/barnabySystem.ts';
-import { isGoogleOAuthConfigured, enforceVerifiedAdmin, verifyFirebaseIdToken, findOrCreateFirebaseUser } from './src/server/auth.ts';
-import { verifySupabaseAccessToken, findOrCreateSupabaseUser } from './src/server/supabaseAuth.ts';
+import { getAuthProviderHealthMetadata, enforceVerifiedAdmin, verifyFirebaseIdToken, findOrCreateFirebaseUser } from './src/server/auth.ts';
+import { verifySupabaseAccessToken, findOrCreateSupabaseUser, isSupabaseAuthServerConfigured } from './src/server/supabaseAuth.ts';
 import { consumeQuota, ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quota.ts';
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
@@ -135,6 +135,7 @@ import {
   LISTENING_SECTION_DEFAULT_CONCURRENCY,
   LISTENING_SEGMENT_DEFAULT_CONCURRENCY,
   countCleanVoiceSamples,
+  edgeCandidateProbeLimit,
   edgeVoiceCandidates,
   isDegradedProvider,
   planEdgeRetryWaitMs,
@@ -3420,21 +3421,31 @@ async function generateNativeNeuralEdgeMp3(
       return null;
     }
     const segments = splitTextIntoSegments(humanizedText, 500);
-    // ALL siblings, always: the old fast chain (primary + 1 sibling,
-    // 3.5s/stream, cooldown voices instant-skipped) gave up on clean
-    // voice in seconds and landed on degraded Translate. One-liners
-    // now wait out cooldowns with jittered retries inside a bounded
-    // budget — clean voice outranks instant robotic voice.
+    // ALL siblings for a waiting learner: the old fast chain
+    // (primary + 1 sibling, 3.5s/stream, cooldown voices
+    // instant-skipped) gave up on clean voice in seconds and landed
+    // on degraded Translate. One-liners now wait out cooldowns with
+    // jittered retries inside a bounded budget — clean voice
+    // outranks instant robotic voice. Background prewarm instead
+    // probes at most edgeCandidateProbeLimit('prewarm') voices per
+    // attempt (circuit-open skips are free): walking the whole
+    // expanded chain per segment during an egress 429 window cools
+    // down the entire roster and manufactures the degraded fallback
+    // it was trying to avoid; segment cache + backoff retry later.
     const voiceCandidates = edgeVoiceCandidates(edgeVoice);
+    const candidateProbeLimit = edgeCandidateProbeLimit(priority);
     const retryBudgetMs = fastVoicePath || (!allowDegraded && priority === 'ondemand')
       ? FAST_VOICE_RETRY_BUDGET_MS
       : 0;
     const retryStartedAt = Date.now();
     for (let round = 0; ; round++) {
+      let candidateProbes = 0;
       for (const candidateVoice of voiceCandidates) {
         if (edgeVoiceCircuitOpen(candidateVoice)) {
           continue;
         }
+        if (candidateProbes >= candidateProbeLimit) break;
+        candidateProbes += 1;
         // Chunks of one long segment synthesize in bounded parallel
         // (max 2), order preserved; the serial Edge scheduler still
         // bounds real streams / 429 risk.
@@ -4559,7 +4570,9 @@ app.post('/api/listening-audio/prewarm', async (req, res) => {
   if (!checkRateLimit(`listening_prewarm_${auth.user.id}`, ttsRateLimitMap, 6, 60 * 60_000)) {
     return sendRateLimited(res, 'Listening audio is already warming up. Please try again later.', 3600);
   }
-  const limit = Math.max(1, Math.min(20, Number(req.body?.limit) || 20));
+  // Library is 24 sections (6 sets); the old clamp of 20 silently
+  // excluded the last set from an explicit full prewarm.
+  const limit = Math.max(1, Math.min(64, Number(req.body?.limit) || 64));
   void listeningAudioLibrary.prewarm(limit);
   return res.status(202).json({ status: 'generating', limit, note: 'Sections become ready in the manifest as each mastered MP3 completes.' });
 });
@@ -8769,7 +8782,11 @@ app.get('/api/health', async (req, res) => {
     status: 'ok',
     time: new Date().toISOString(),
     auth: {
-      googleOAuthConfigured: isGoogleOAuthConfigured(),
+      // googleOAuthConfigured=false is expected: it only reports the
+      // optional direct server OAuth code exchange. Student Google
+      // sign-in runs through Firebase (see getAuthProviderHealthMetadata).
+      ...getAuthProviderHealthMetadata(),
+      supabaseAuthConfigured: isSupabaseAuthServerConfigured(),
       // Provider-token session-mint counters + last exact outcome
       // (reason slug only — never tokens/emails). See x-session-mint.
       sessionMint: { ...sessionMintDiagnostics },
@@ -8838,6 +8855,17 @@ app.get('/api/health', async (req, res) => {
         listeningAudioLibrary.prewarmBudget === Infinity
           ? 'unlimited'
           : listeningAudioLibrary.prewarmBudget,
+      // Used/remaining today beside the cap: "97/100 used, 1/24
+      // ready" (audit 6.9) must be visible without a manifest call.
+      prewarmBudgetStatus: (() => {
+        const s = listeningAudioLibrary.prewarmBudgetStatus();
+        return {
+          date: s.date,
+          budget: s.budget === Infinity ? 'unlimited' : s.budget,
+          usedToday: s.usedToday,
+          remainingToday: s.remainingToday === Infinity ? 'unlimited' : s.remainingToday,
+        };
+      })(),
     }
   });
 });

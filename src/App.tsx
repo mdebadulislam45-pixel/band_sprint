@@ -33,14 +33,21 @@ import { loadChunkWithRetry } from './utils/lazyChunk';
 // Top-Level Navigation & Layout
 import { AppHeader } from './components/navigation/AppHeader';
 import { BottomNav } from './components/navigation/BottomNav';
-import { DesktopSidebar } from './components/navigation/DesktopSidebar';
-import { MobileSidebarDrawer } from './components/navigation/MobileSidebarDrawer';
+// DesktopSidebar / MobileSidebarDrawer are lazy below (performance):
+// the desktop sidebar is CSS-hidden on phones and the mobile drawer
+// starts closed, so neither belongs in the entry chunk.
 
 // Theme Provider
 import { ThemeProvider } from './context/ThemeContext';
-import { audioManager } from './services/AudioManager';
-import { TTS_AUTH_REQUIRED_EVENT } from './services/ttsClient';
-import { SessionReauthModal } from './components/auth/SessionReauthModal';
+// Shell audio facade: statically importing AudioManager dragged the
+// whole voice engine (audioService + voiceConfig) into the entry
+// chunk for one route-change kill call. audioShell loads it only
+// when sound can actually happen (see services/audioShell.ts).
+import { audioShell } from './services/audioShell';
+// Same event name ttsClient dispatches (services/ttsClient.ts
+// TTS_AUTH_REQUIRED_EVENT); importing the constant statically pulled
+// the TTS client into the entry chunk.
+const TTS_AUTH_REQUIRED_EVENT = 'bandsprint_tts_auth_required';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
@@ -125,6 +132,9 @@ const OnboardingDiagnosticFunnel = lazyWithRetry(() => import('./components/onbo
 const PreAuthOnboardingFunnel = lazyWithRetry(() => import('./components/onboarding/PreAuthOnboardingFunnel').then(m => ({ default: m.PreAuthOnboardingFunnel })));
 // Public pages also reachable by SPA navigation/popstate (not only the
 // pre-auth main.tsx render): legal + support must never fall to the 404.
+const SessionReauthModal = lazyWithRetry(() => import('./components/auth/SessionReauthModal').then(m => ({ default: m.SessionReauthModal })));
+const DesktopSidebar = lazyWithRetry(() => import('./components/navigation/DesktopSidebar').then(m => ({ default: m.DesktopSidebar })));
+const MobileSidebarDrawer = lazyWithRetry(() => import('./components/navigation/MobileSidebarDrawer').then(m => ({ default: m.MobileSidebarDrawer })));
 const LegalPage = lazyWithRetry(() => import('./components/pages/LegalPage').then(m => ({ default: m.LegalPage })));
 const SupportPage = lazyWithRetry(() => import('./components/pages/SupportPage').then(m => ({ default: m.SupportPage })));
 
@@ -341,6 +351,33 @@ function AppContent() {
 
   // Modal States
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // Performance: the mobile drawer chunk loads on first open (then
+  // stays mounted so close animation/state behave as before), and
+  // the desktop sidebar chunk only loads at md+ widths where it is
+  // actually visible — phones never download either at first paint.
+  const [drawerEverOpened, setDrawerEverOpened] = useState(false);
+  useEffect(() => {
+    if (isMobileMenuOpen) setDrawerEverOpened(true);
+  }, [isMobileMenuOpen]);
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() => {
+    try {
+      return window.matchMedia('(min-width: 768px)').matches;
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    let mq: MediaQueryList;
+    try {
+      mq = window.matchMedia('(min-width: 768px)');
+    } catch {
+      return;
+    }
+    const sync = () => setIsDesktopViewport(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
   // The nav drawer must never survive a navigation, whichever surface
   // triggered it (drawer item, bottom nav, back button, deep link,
   // Barnaby/search handoff). Drawer items also call onClose, but the
@@ -622,7 +659,7 @@ function AppContent() {
 
   // Stop audio and reset scroll position on path or pre-auth overlay change
   useEffect(() => {
-    audioManager.killAllAudio(null, { force: true });
+    audioShell.killAllAudioOnRouteChange();
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [currentPath]);
 
@@ -983,7 +1020,9 @@ function AppContent() {
           </Suspense>
         )}
         {isReauthOpen && (
-          <SessionReauthModal email={user?.email || getCurrentUser()?.email || ''} name={user?.name || getCurrentUser()?.name} onClose={() => setIsReauthOpen(false)} onShowToast={showToast} />
+          <Suspense fallback={<ModalLoadingFallback label="Loading sign-in…" />}>
+            <SessionReauthModal email={user?.email || getCurrentUser()?.email || ''} name={user?.name || getCurrentUser()?.name} onClose={() => setIsReauthOpen(false)} onShowToast={showToast} />
+          </Suspense>
         )}
 
       {isLegalOpen && (
@@ -1354,27 +1393,33 @@ function AppContent() {
         } bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] flex flex-col md:flex-row font-sans selection:bg-[#0F4C45] selection:text-white transition-colors`}
       >
       {/* 1. Desktop Sidebar (Hub pages only; dedicated sections open full-screen) */}
-      {!isFullScreenSection && (
-        <DesktopSidebar
-          activeHub={hub}
-          currentPath={currentPath}
-          onNavigate={navigate}
-          onSignOut={handleSignOut}
-        />
+      {!isFullScreenSection && isDesktopViewport && (
+        <Suspense fallback={null}>
+          <DesktopSidebar
+            activeHub={hub}
+            currentPath={currentPath}
+            onNavigate={navigate}
+            onSignOut={handleSignOut}
+          />
+        </Suspense>
       )}
 
-      {/* Slide-Over Navigation Drawer */}
-      <MobileSidebarDrawer
-        isOpen={isMobileMenuOpen}
-        onClose={() => setIsMobileMenuOpen(false)}
-        currentPage={currentPath}
-        onNavigate={navigate}
-        onOpenBandModal={() => setIsBandModalOpen(true)}
-        user={user}
-        examMode={examMode}
-        onExamModeChange={setExamMode}
-        onSignOut={handleSignOut}
-      />
+      {/* Slide-Over Navigation Drawer (chunk loads on first open) */}
+      {drawerEverOpened && (
+        <Suspense fallback={null}>
+          <MobileSidebarDrawer
+            isOpen={isMobileMenuOpen}
+            onClose={() => setIsMobileMenuOpen(false)}
+            currentPage={currentPath}
+            onNavigate={navigate}
+            onOpenBandModal={() => setIsBandModalOpen(true)}
+            user={user}
+            examMode={examMode}
+            onExamModeChange={setExamMode}
+            onSignOut={handleSignOut}
+          />
+        </Suspense>
+      )}
 
       {/* Main Viewport Workspace (full-screen edge-to-edge on dedicated sections) */}
       <div
@@ -1557,7 +1602,9 @@ function AppContent() {
       )}
 
       {isReauthOpen && (
-        <SessionReauthModal email={user?.email || getCurrentUser()?.email || ''} name={user?.name || getCurrentUser()?.name} onClose={() => setIsReauthOpen(false)} onShowToast={showToast} />
+        <Suspense fallback={<ModalLoadingFallback label="Loading sign-in…" />}>
+          <SessionReauthModal email={user?.email || getCurrentUser()?.email || ''} name={user?.name || getCurrentUser()?.name} onClose={() => setIsReauthOpen(false)} onShowToast={showToast} />
+        </Suspense>
       )}
 
       {/* Toast Notification Container */}

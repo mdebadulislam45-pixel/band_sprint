@@ -1,13 +1,13 @@
 services:
   - type: web
     name: bandsprint
-    # Native Node runtime: the Dockerfile (which now installs ffmpeg for
+    # Native Node runtime: the Dockerfile (which installs ffmpeg for
     # loudness-mastered listening-audio stitching) is NOT used here.
-    # Whether ffmpeg exists in Render's native environment is unverified;
-    # the server logs `ffmpeg=available|MISSING` at startup
-    # ([ListeningAudio] line). If MISSING, options are in
-    # docs/LISTENING-AUDIO-CACHE.md (switch this service to Docker
-    # runtime, or accept unmastered-concat fallback).
+    # The stitcher uses the bundled ffmpeg-static binary instead
+    # (FFMPEG_PATH > bundled > PATH); the startup log's
+    # `ffmpeg=available|MISSING` ([ListeningAudio] line) probes the
+    # same candidates. If MISSING, options are in
+    # docs/LISTENING-AUDIO-CACHE.md.
     runtime: node
     # Free plan honesty: the instance spins down after idle, so the
     # first load after a quiet period is slow (the /support FAQ says
@@ -100,12 +100,13 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
-      # Listening-audio prewarm quota cap: max segments synthesized by
-      # prewarm per UTC day (full library = 287 segments / 20 sections,
-      # so 100/day warms it in ~3 days; on-demand generation when a
-      # learner presses play is not capped). 0 disables prewarm
-      # synthesis; "unlimited" removes the cap. See
-      # docs/LISTENING-AUDIO-CACHE.md.
+      # Listening-audio prewarm quota cap: max scarce-provider
+      # segments charged to prewarm per UTC day (full library = 345
+      # segments / 24 sections, so 100/day warms it in ~4 successful
+      # days; charging is progress-based — new clean segments + a
+      # failure toll — and on-demand generation when a learner
+      # presses play is not capped). 0 disables prewarm synthesis;
+      # "unlimited" removes the cap. See docs/LISTENING-AUDIO-CACHE.md.
       - key: LISTENING_AUDIO_PREWARM
         value: "1"
       - key: LISTENING_AUDIO_PREWARM_BUDGET

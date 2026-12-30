@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { UserProfile } from '../../types';
-import { audioManager } from '../../services/AudioManager';
+import { audioShell as audioManager } from '../../services/audioShell';
 import { BandSprintLogo } from '../common/BandSprintLogo';
 import { EASE_EDITORIAL } from '../common/MotionPrimitives';
 import { StreakCounterBadge } from '../common/StreakCounterBadge';
@@ -27,7 +27,7 @@ import {
   ACTIVE_ACCENT_BAR_VARIANTS,
   ACTIVE_PILL_VARIANTS,
   SIDEBAR_LAYOUT_SPRING
-} from './DesktopSidebar';
+} from './sidebarMotion';
 
 interface MobileSidebarDrawerProps {
   isOpen: boolean;

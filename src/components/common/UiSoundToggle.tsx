@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
-import { audioManager } from '../../services/AudioManager';
+import { audioShell as audioManager } from '../../services/audioShell';
 
 export const UI_SOUND_CHANGED_EVENT = 'bandsprint_ui_sound_changed';
 

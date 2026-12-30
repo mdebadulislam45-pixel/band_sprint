@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import { LegalPage } from './components/pages/LegalPage';
+// Legal pages are rare first loads; keep their text out of the entry
+// chunk for everyone else. Still renders before App/auth below.
+const LegalPage = lazy(() =>
+  import('./components/pages/LegalPage').then((m) => ({ default: m.LegalPage }))
+);
 import { ThemeProvider } from './context/ThemeContext';
 import './index.css';
 import './styles/barnabyPhysics.css';
@@ -93,7 +97,13 @@ const legalTab = legalPath === '/privacy' ? 'privacy' : legalPath === '/terms' ?
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider>
-      {legalTab ? <LegalPage tab={legalTab} /> : <App />}
+      {legalTab ? (
+          <Suspense fallback={null}>
+            <LegalPage tab={legalTab} />
+          </Suspense>
+        ) : (
+          <App />
+        )}
     </ThemeProvider>
   </React.StrictMode>
 );
