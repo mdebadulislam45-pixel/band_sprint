@@ -2652,3 +2652,28 @@ main :focus-visible, header :focus-visible, nav :focus-visible {
 }
 .bs-exam-quiet .btn-primary { box-shadow: none !important; translate: none !important; }
 .bs-exam-quiet .bs-eyebrow { transform: none; }
+
+/* Mobile preview pass 2026-12-30: compact heroes, no clipped cards.
+   Reveal variant rules (.bs-reveal[data-bs-variant]) out-specified the
+   inview reset, leaving cards shifted ±22px forever — clipped at the
+   screen edge and 10px horizontal overflow on home/practice/learn. */
+.bs-reveal[data-bs-variant].bs-inview { transform: none; opacity: 1; }
+html, body { overflow-x: clip; }
+@media (max-width: 640px) {
+  /* No sideways reveal travel on phones — rise only. */
+  .bs-reveal[data-bs-variant="left"],
+  .bs-reveal[data-bs-variant="right"] { transform: translateY(12px); }
+  .bs-reveal[data-bs-variant].bs-inview { transform: none; }
+  /* Headings sized for a phone, not a billboard. */
+  main h1 { font-size: 1.25rem !important; line-height: 1.22 !important; }
+  main h2 { font-size: 1.0625rem !important; line-height: 1.28 !important; }
+  /* Marker underline under whole headings reads messy on mobile. */
+  .bs-reveal :is(h1, h2) { background-size: 0% 3px !important; }
+  .bs-eyebrow { transform: none; }
+  /* Tighter page rhythm. */
+  main .space-y-7 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+  main .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: .875rem; }
+  main .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: .75rem; }
+  /* Header controls: keep 44px targets, drop the chunky boxes. */
+  header button, header [role="status"] { border-radius: .625rem !important; }
+}

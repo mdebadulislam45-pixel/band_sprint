@@ -49,11 +49,11 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
   return (
     <div className="w-full space-y-4">
       {/* ================= HERO SPRINT BANNER ================= */}
-      <div className="w-full bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-3xl p-4 sm:p-7 shadow-md border border-indigo-800/60 relative overflow-hidden">
+      <div className="w-full bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 shadow-md border border-indigo-800/60 relative overflow-hidden">
         {/* Subtle decorative glow */}
         <div className="absolute -right-16 -top-16 w-56 h-56 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-5">
           <div className="space-y-2 max-w-xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-xs font-mono font-bold">
@@ -127,7 +127,7 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
         </div>
 
         {/* Today's Sprint Mini Telemetry Bar */}
-        <div className="mt-5 grid grid-cols-2 gap-2 border-t border-indigo-800/60 pt-4 text-left sm:grid-cols-4 sm:gap-3 [&>*]:min-w-0">
+        <div className="mt-3.5 sm:mt-5 grid grid-cols-2 gap-2 border-t border-indigo-800/60 pt-3 sm:pt-4 text-left sm:grid-cols-4 sm:gap-3 [&>*]:min-w-0">
           <div className="space-y-1 rounded-2xl bg-white/5 p-3 sm:bg-transparent sm:p-0">
             <div className="text-[10px] font-bold uppercase leading-tight tracking-wide text-indigo-300">Today's vocabulary progress</div>
             <div className="text-base font-black tabular-nums text-white">

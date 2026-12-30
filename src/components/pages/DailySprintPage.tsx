@@ -341,8 +341,8 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       {/* =====================================================================
           1. SMART DAILY SPRINT STUDIO HEADER
       ===================================================================== */}
-      <section className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-4 sm:p-7 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <section className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-3.5 sm:p-7 space-y-3.5 sm:space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#EEF3F1]/85">
               <button

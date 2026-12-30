@@ -163,8 +163,8 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
   return (
     <div className="w-full min-w-0 space-y-7 animate-fade-in pb-16">
       {/* Practice header */}
-      <section className="rounded-2xl bg-[#0F4C45] text-white p-4 sm:p-7 border border-[#0B3833] space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <section className="rounded-2xl bg-[#0F4C45] text-white p-3.5 sm:p-7 border border-[#0B3833] space-y-3.5 sm:space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
               Practice · {setup.examMode} Track
@@ -209,7 +209,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ onNavigate, onShowTo
         </div>
 
         {/* Clean Tabular Exam Setup Readout Strip */}
-        <div className="pt-4 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs min-w-0 [&>*]:min-w-0 [&>*]:break-words">
+        <div className="pt-3 sm:pt-4 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-xs min-w-0 [&>*]:min-w-0 [&>*]:break-words">
           <div>
             <div className="text-[10px] font-mono uppercase tracking-wider text-[#EEF3F1]/65">
               Target Band
