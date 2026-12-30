@@ -711,6 +711,9 @@ export function deviceVoiceQualityScore(voice: SpeechSynthesisVoice): number {
   // Network voices (Google TTS on Android) are the natural ones;
   // the local system default is usually the robotic one.
   if (voice.localService === false) score += 15;
+  // Android names cloud voices "... -network"; that suffix is the
+  // natural Google voice even when localService is unreported.
+  if (/-network\b|\bnetwork\b/i.test(name)) score += 25;
   if (/espeak|pico|festival|flite/i.test(name)) score -= 80;
   // The system-default flag is a warning, not a bonus: on OPPO-class
   // Android it marks the single locale voice every persona collapsed

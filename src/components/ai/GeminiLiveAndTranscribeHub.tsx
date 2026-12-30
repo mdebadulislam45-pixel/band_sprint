@@ -115,7 +115,9 @@ export const GeminiLiveAndTranscribeHub: React.FC<GeminiLiveAndTranscribeHubProp
         }
 
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        const ctx = new AudioCtx({ sampleRate });
+        let ctx: AudioContext;
+        try { ctx = new AudioCtx({ sampleRate }); }
+        catch { ctx = new AudioCtx(); }
         if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
         const buffer = ctx.createBuffer(1, float32.length, sampleRate);
         buffer.getChannelData(0).set(float32);

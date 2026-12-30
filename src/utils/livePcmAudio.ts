@@ -86,6 +86,16 @@ export function base64ToPcmFloat32(base64: string): Float32Array {
   return samples;
 }
 
+/** Mobile Safari/WebViews reject forced AudioContext sample rates.
+ *  Try the requested rate, fall back to the native rate — callers
+ *  already resample from ctx.sampleRate / declare buffer rates. */
+export function createAudioContextWithFallback(
+  AudioCtx: typeof AudioContext, sampleRate: number,
+): AudioContext {
+  try { return new AudioCtx({ sampleRate }); }
+  catch { return new AudioCtx(); }
+}
+
 export interface MicPcmController {
   stop: () => Promise<void>;
 }
@@ -115,7 +125,7 @@ export async function startMicPcmCapture(options: {
 
   let ctx: AudioContext;
   try {
-    ctx = new AudioCtx({ sampleRate: 16000 });
+    ctx = createAudioContextWithFallback(AudioCtx, 16000);
   } catch {
     stream.getTracks().forEach((t) => t.stop());
     throw new Error('Web Audio API could not start in this browser.');
@@ -205,7 +215,7 @@ export function createGaplessPcmPlayer(options?: {
 
   const ensureContext = () => {
     if (!ctx || ctx.state === 'closed') {
-      ctx = new AudioCtx({ sampleRate: 24000 });
+      ctx = createAudioContextWithFallback(AudioCtx, 24000);
       nextStartTime = 0;
     }
     if (ctx.state === 'suspended') {
@@ -247,7 +257,9 @@ export function createGaplessPcmPlayer(options?: {
       source.connect(audioCtx.destination);
 
       const now = audioCtx.currentTime;
-      const startAt = Math.max(now + 0.015, nextStartTime);
+      // 60ms idle cushion absorbs mobile jitter on the first chunk;
+      // contiguous chunks stay gapless via nextStartTime.
+      const startAt = Math.max(now + (nextStartTime > now ? 0.015 : 0.06), nextStartTime);
       nextStartTime = startAt + buffer.duration;
 
       activeSources.add(source);

@@ -1534,13 +1534,16 @@ class AudioService {
         !el.src &&
         typeof el.play === 'function'
       ) {
-        this.audioUnlocked = true;
         const silentWav =
           'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
         el.src = silentWav;
         const p = el.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
+            // Latch only after the unlock play actually resolves: a
+            // rejected first tap (iOS/Android) must leave later taps
+            // free to retry instead of dropping to device speech.
+            this.audioUnlocked = true;
             if (el.src === silentWav) {
               try {
                 el.pause();
@@ -1552,7 +1555,14 @@ class AudioService {
                 }
               } catch {}
             }
-          }).catch(() => {});
+          }).catch(() => {
+            this.audioUnlocked = false;
+            if (el.src === silentWav) {
+              try { el.removeAttribute('src'); } catch { el.src = ''; }
+            }
+          });
+        } else {
+          this.audioUnlocked = true;
         }
       }
     } catch {}
@@ -3061,7 +3071,7 @@ class AudioService {
                 : 'Audio load timeout'
             )
           );
-        }, maxCurrentTimeSec > 0.05 ? this.loadTimeoutMs : Math.min(this.loadTimeoutMs, 8000));
+        }, maxCurrentTimeSec > 0.05 ? this.loadTimeoutMs : Math.min(this.loadTimeoutMs, 12000));
       };
       armLoadTimer();
 
@@ -3448,7 +3458,7 @@ class AudioService {
                 : 'Dialogue line load timeout'
             )
           );
-        }, maxCurrentTimeSec > 0.05 ? this.loadTimeoutMs : Math.min(this.loadTimeoutMs, 8000));
+        }, maxCurrentTimeSec > 0.05 ? this.loadTimeoutMs : Math.min(this.loadTimeoutMs, 12000));
       };
       armLineLoadTimer();
 

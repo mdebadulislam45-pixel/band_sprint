@@ -377,6 +377,8 @@ export class MultiSpeakerAudioPlayer {
     if (!this.audioEl) {
       this.audioEl = new Audio();
       this.audioEl.preload = 'auto';
+      (this.audioEl as any).playsInline = true;
+      this.audioEl.setAttribute('webkit-playsinline', 'true');
       this.audioEl.muted = false;
       this.audioEl.volume = 1;
       (this.audioEl as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;

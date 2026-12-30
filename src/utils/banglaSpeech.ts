@@ -498,6 +498,8 @@ async function playSynthesized(
     if (!lease.isCurrent()) return;
 
     const audio = new Audio(playUrl);
+    (audio as any).playsInline = true;
+    audio.setAttribute('webkit-playsinline', 'true');
     activeHtmlAudio = audio;
     audio.onplay = () => callbacks?.onStart?.();
     audio.onended = () => {

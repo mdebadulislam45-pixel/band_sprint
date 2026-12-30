@@ -872,6 +872,8 @@ export function useBarnabyLipSync(
       if (!audio) {
         audio = new Audio();
         audio.crossOrigin = 'anonymous';
+        (audio as any).playsInline = true;
+        audio.setAttribute('webkit-playsinline', 'true');
         audioRef.current = audio;
       }
 

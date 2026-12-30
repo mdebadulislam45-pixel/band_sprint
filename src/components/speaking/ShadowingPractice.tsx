@@ -485,6 +485,8 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
     clearPlaybackHelpers();
 
     const audio = new Audio(recordedAudioUrl);
+    (audio as any).playsInline = true;
+    audio.setAttribute('webkit-playsinline', 'true');
     userAudioPlayerRef.current = audio;
     setIsPlayingUserRecording(true);
     audio.onended = () => setIsPlayingUserRecording(false);
@@ -532,6 +534,8 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
           setAbComparePhase('user');
           setIsPlayingUserRecording(true);
           const audio = new Audio(recordedAudioUrl);
+    (audio as any).playsInline = true;
+    audio.setAttribute('webkit-playsinline', 'true');
           userAudioPlayerRef.current = audio;
           audio.onended = () => {
             abActiveRef.current = false;

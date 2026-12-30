@@ -35,6 +35,18 @@ async function ensureListeningSession(): Promise<void> {
   }
 }
 
+/** Bearer fallback for mobile PWAs where the session cookie is
+ *  dropped/blocked: server extractAuthUser accepts either transport,
+ *  but cookie-only listening requests 401'd into robotic device
+ *  speech on OPPO-class installs. */
+export async function listeningAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    const auth = await import('./authService');
+    const token = auth.getStoredSessionToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch { return {}; }
+}
+
 export interface ListeningManifestSection {
   setId: string; section: number; planHash: string; status: string; audioUrl: string; estimatedSeconds: number;
   /** Ready file is formant-degraded fallback: playable, not studio. */
@@ -76,7 +88,7 @@ export function offlineEntryNeedsUpgrade(
 }
 export async function fetchListeningManifest(): Promise<ListeningManifestSection[]> {
   await ensureListeningSession();
-  const res = await fetch('/api/listening-audio/manifest', { credentials: 'include' });
+  const res = await fetch('/api/listening-audio/manifest', { credentials: 'include', headers: await listeningAuthHeaders() });
   if (!res.ok) throw new Error(`Listening manifest ${res.status}`);
   return (await res.json()).sections || [];
 }
@@ -110,7 +122,7 @@ export async function downloadListeningOfflinePack(
       const meta = offlineSectionMeta(s.setId, s.section);
       const serverDegraded = typeof s.degraded === 'boolean' ? s.degraded : null;
       if (!existing || offlineEntryNeedsUpgrade(meta, serverDegraded, Date.now())) {
-        const res = await fetch(url, { credentials: 'include' });
+        const res = await fetch(url, { credentials: 'include', headers: await listeningAuthHeaders() });
         // Only a full 200 body may enter the offline cache; a 206
         // partial would poison offline playback with a truncated file.
         if (res.status !== 200) throw new Error(String(res.status));
@@ -188,15 +200,19 @@ export async function playListeningSection(
     const blob = cached && !(cached.staleDegraded && online) ? cached.blob : null;
     if (blob && cached?.degraded) opts.onDegraded?.();
     if (!blob) await ensureListeningSession();
-    const src = blob ? URL.createObjectURL(blob) : listeningAudioUrl(setId, section);
+    let src = blob ? URL.createObjectURL(blob) : listeningAudioUrl(setId, section);
+    let objectUrl = blob ? src : null;
     const audio = new Audio(src);
     audio.preload = 'auto';
+    (audio as any).playsInline = true;
+    audio.setAttribute('playsinline', 'true');
+    audio.setAttribute('webkit-playsinline', 'true');
     // Exam once-only is enforced by examPlayed above and by never
     // exposing this element (no seek UI); a 'seeking' handler that
     // rewrote currentTime to itself locked nothing.
     current?.pause(); current = audio;
-    try {
-      await new Promise<void>((resolve, reject) => {
+    let playbackStarted = false;
+    const attemptPlay = () => new Promise<void>((resolve, reject) => {
         let settled = false;
         let started = false;
         // Bounded start: a generation-wait GET that never produces
@@ -216,6 +232,7 @@ export async function playListeningSection(
         };
         audio.onplaying = () => {
           started = true;
+          playbackStarted = true;
           clearTimeout(startTimer);
           if (opts.mode === 'exam') examPlayed.add(key);
           opts.onStart?.();
@@ -227,8 +244,33 @@ export async function playListeningSection(
           settle(() => reject(new Error('Pre-generated listening audio load interrupted')));
         audio.play().catch((err) => settle(() => reject(err)));
       });
+    try {
+      try {
+        await attemptPlay();
+      } catch (firstErr) {
+        // Direct <audio src> cannot send Authorization: on a mobile
+        // PWA with a dropped cookie it 401s. Retry once via an
+        // authenticated fetch -> Blob URL before giving up to the
+        // labelled device-voice fallback. Exam once-only is safe:
+        // examPlayed is only stamped on 'playing', which never fired.
+        if (blob || playbackStarted) throw firstErr;
+        const res = await fetch(listeningAudioUrl(setId, section), {
+          credentials: 'include', headers: await listeningAuthHeaders(),
+        });
+        if (!res.ok) throw firstErr;
+        if (res.headers.get('x-listening-degraded')
+          || (res.headers.get('x-listening-providers') || '').includes('translate-tts-fallback')) {
+          opts.onDegraded?.();
+        }
+        const retryBlob = await res.blob();
+        if (!retryBlob.size) throw firstErr;
+        src = URL.createObjectURL(retryBlob);
+        objectUrl = src;
+        audio.src = src;
+        await attemptPlay();
+      }
     } finally {
-      if (blob) { try { URL.revokeObjectURL(src); } catch {} }
+      if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch {} }
       if (current === audio) current = null;
     }
     return true;
@@ -270,7 +312,7 @@ export async function fetchListeningSectionStatus(
     await ensureListeningSession();
     const res = await fetch(
       `/api/listening-audio/${encodeURIComponent(setId)}/${section}/status`,
-      { credentials: 'include' },
+      { credentials: 'include', headers: await listeningAuthHeaders() },
     );
     if (!res.ok) return null;
     return (await res.json()) as StudioAudioPreflight;
@@ -295,7 +337,7 @@ export function prewarmListeningSection(setId: string, section: number, force = 
       await ensureListeningSession();
       await fetch(
         `/api/listening-audio/${encodeURIComponent(setId)}/${section}/prewarm`,
-        { method: 'POST', credentials: 'include' },
+        { method: 'POST', credentials: 'include', headers: await listeningAuthHeaders() },
       );
     } catch { /* warming is best-effort */ } finally {
       // Allow a later re-warm (e.g. after a failed generation) but

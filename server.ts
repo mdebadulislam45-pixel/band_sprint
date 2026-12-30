@@ -437,24 +437,35 @@ const CSP_SHARED_DIRECTIVES = [
   'report-uri /api/csp-report'
 ];
 
-function buildCspPolicy(isProduction: boolean): string {
+/** AI Studio preview hosts only (ais-dev / ais-pre .run.app):
+ *  their iframe embed was refused by SAMEORIGIN/frame-ancestors
+ *  'self'. Production/localhost stay strict. */
+export function isAiStudioPreviewHost(hostname: string | undefined): boolean {
+  return /^ais-(dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(hostname || '');
+}
+const AI_STUDIO_FRAME_ANCESTORS =
+  "frame-ancestors 'self' https://aistudio.google.com https://makersuite.google.com";
+
+function buildCspPolicy(isProduction: boolean, frameAncestors?: string): string {
   const scriptSrc = isProduction
     ? `script-src 'self' ${CSP_SCRIPT_HOSTS}${CSP_INLINE_HASHES.script.length ? ' ' + CSP_INLINE_HASHES.script.join(' ') : ''}`
     : `script-src 'self' 'unsafe-inline' ${CSP_SCRIPT_HOSTS}`;
   return [
     scriptSrc,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    ...CSP_SHARED_DIRECTIVES
+    ...CSP_SHARED_DIRECTIVES.map((d) =>
+      frameAncestors && d.startsWith('frame-ancestors') ? frameAncestors : d)
   ].join('; ');
 }
 
 /** Next-step policy, Report-Only in production: hash-only style elements. */
-function buildCspReportOnlyTargetPolicy(): string {
+function buildCspReportOnlyTargetPolicy(frameAncestors?: string): string {
   return [
     `script-src 'self' ${CSP_SCRIPT_HOSTS}${CSP_INLINE_HASHES.script.length ? ' ' + CSP_INLINE_HASHES.script.join(' ') : ''}`,
     `style-src-elem 'self' https://fonts.googleapis.com${CSP_INLINE_HASHES.style.length ? ' ' + CSP_INLINE_HASHES.style.join(' ') : ''}`,
     "style-src-attr 'unsafe-inline'",
-    ...CSP_SHARED_DIRECTIVES
+    ...CSP_SHARED_DIRECTIVES.map((d) =>
+      frameAncestors && d.startsWith('frame-ancestors') ? frameAncestors : d)
   ].join('; ');
 }
 
@@ -484,7 +495,10 @@ app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  const aiStudioPreview = isAiStudioPreviewHost(req.hostname);
+  if (!aiStudioPreview) {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  }
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Mic/camera stay available to the app itself (Speaking recording, avatar);
   // everything else sensitive is off. Payment is left unrestricted for the
@@ -498,9 +512,10 @@ app.use((req, res, next) => {
     ? 'Content-Security-Policy-Report-Only'
     : 'Content-Security-Policy';
   // Production-only: never force-upgrade localhost/http dev subresources.
+  const frameAncestors = aiStudioPreview ? AI_STUDIO_FRAME_ANCESTORS : undefined;
   const cspPolicy = isProductionCsp
-    ? `${buildCspPolicy(true)}; upgrade-insecure-requests`
-    : buildCspPolicy(false);
+    ? `${buildCspPolicy(true, frameAncestors)}; upgrade-insecure-requests`
+    : buildCspPolicy(false, frameAncestors);
   res.setHeader(cspHeaderName, cspPolicy);
   // Measure the next tightening step (hash-only style elements) without
   // enforcing it yet. Skipped when the enforcing policy itself is in
@@ -508,7 +523,7 @@ app.use((req, res, next) => {
   if (isProductionCsp && process.env.ENFORCE_CSP !== 'false') {
     res.setHeader(
       'Content-Security-Policy-Report-Only',
-      `${CSP_REPORT_ONLY_TARGET_POLICY}; upgrade-insecure-requests`
+      `${buildCspReportOnlyTargetPolicy(frameAncestors)}; upgrade-insecure-requests`
     );
   }
 
