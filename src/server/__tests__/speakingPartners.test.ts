@@ -21,8 +21,10 @@ test('conversation turn-taking with memory follow-up', () => {
   assert.equal(s.turns[0].role, 'partner');
   const r1 = partnerReply(s, 'Yesterday I go to Cox\'s Bazar with my family and it was very good because the sea was beautiful and we ate a lot of food together.', { hadAudio: true, durationSeconds: 30 });
   assert.equal(r1.session.turns.filter((t) => t.role === 'user').length, 1);
-  assert.match(r1.partnerText, /family|memorable|picture/i, 'follow-up remembers answer content');
-  const r2 = partnerReply(r1.session, 'We spent two days there and my mother cooked for everyone in the evening.', { hadAudio: true, durationSeconds: 12 });
+  assert.match(r1.partnerText, /Cox's Bazar|family|sea/i, 'model references answer content');
+  const drillDone = partnerReply(r1.session, r1.correction.drillSentence!, { hadAudio: true });
+  assert.match(drillDone.partnerText, /Exact â€” every word was there/);
+  const r2 = partnerReply(drillDone.session, 'We spent two days there and my mother cooked for everyone in the evening.', { hadAudio: true, durationSeconds: 12 });
   assert.ok(r2.session.turns.length > r1.session.turns.length);
 });
 
@@ -31,13 +33,13 @@ test('correction catches grammar, vocab, better sentence, drill', () => {
   assert.ok(c.fixes.length >= 2, JSON.stringify(c.fixes));
   assert.ok(c.betterSentence);
   assert.match(c.drill, /drill/i);
-  assert.match(c.bandNote, /No band claimed from typed text/);
+  assert.match(c.bandNote, /no band is claimed from typed text/);
 });
 
 test('audio answer gets band-relevant note, still no invented band', () => {
   const c = correctAnswer(getPartner('arthur'), 'In my view, public transport should be subsidised because it reduces congestion, although governments must balance the cost against other priorities such as healthcare and education.', true, 25);
   assert.match(c.bandNote, /scored mock/);
-  assert.doesNotMatch(c.bandNote, /Band [0-9]/);
+  assert.match(c.bandNote, /not a score for your answer/);
   assert.ok(c.pronunciationTip);
 });
 
@@ -50,7 +52,8 @@ test('part modes and summary', () => {
   }
   let s = startSession('natasha', 'part1');
   for (let i = 0; i < 3; i++) {
-    s = partnerReply(s, 'I am student and I study every day with my friends at the library near my home.', { hadAudio: false }).session;
+    const reply = partnerReply(s, 'I am student and I study every day with my friends at the library near my home.', { hadAudio: false });
+    s = partnerReply(reply.session, reply.correction.drillSentence!, { hadAudio: false }).session;
   }
   const summary = sessionSummary(s);
   assert.match(summary[0], /3 answers/);
@@ -102,7 +105,7 @@ test('tense agreement covers subordinate clauses and noun subjects (weather is â
     /Yesterday the students played cricket and the weather changed quickly\./);
   // Past-narrative carryover into the following state sentences.
   assert.match(better('Yesterday I go to the park. The weather is nice and people are friendly. I am very happy.'),
-    /Yesterday I went to the park\. The weather was nice and people were friendly\. I was very happy\./);
+    /Yesterday I went to the park\. The weather was nice and people were friendly\. I was delighted\./);
   // Explicit present/habitual contrast and general facts stay present.
   assert.match(better('Yesterday I go to school because I usually walk there every day.'),
     /Yesterday I went to school because I usually walk there every day\./);
@@ -168,7 +171,8 @@ test('correct sentences are not flagged (no false corrections)', () => {
   for (const sentence of correct) {
     const c = correctAnswer(getPartner('clara'), sentence, true, 30);
     assert.equal(c.fixes.length, 0, `${sentence} -> ${JSON.stringify(c.fixes)}`);
-    assert.equal(c.betterSentence, null, sentence);
+    assert.match(c.betterSentence || '', /Band 7\.5 target model/, sentence);
+    assert.ok(c.modelAnswer && c.drillSentence, sentence);
   }
 });
 
@@ -177,22 +181,28 @@ test('follow-up stays on the user topic and does not repeat itself', () => {
   const r1 = partnerReply(s, 'I love playing cricket with my friends every Friday.', { hadAudio: false });
   assert.match(r1.partnerText, /cricket|match|player/i);
   assert.doesNotMatch(r1.partnerText, /family|food|cook/i);
-  const r2 = partnerReply(r1.session, 'Cricket is my favourite sport and I watch every match.', { hadAudio: false });
+  const afterDrill1 = partnerReply(r1.session, r1.correction.drillSentence!, { hadAudio: false });
+  assert.match(afterDrill1.partnerText, /cricket|match|player/i, 'follow-up remembers answer content');
+  const r2 = partnerReply(afterDrill1.session, 'Cricket is my favourite sport and I watch every match.', { hadAudio: false });
   assert.match(r2.partnerText, /player|match|cricket/i);
   assert.notEqual(r2.partnerText, r1.partnerText);
-  const r3 = partnerReply(r2.session, 'I play cricket with my friends on Fridays.', { hadAudio: false });
+  const afterDrill2 = partnerReply(r2.session, r2.correction.drillSentence!, { hadAudio: false });
+  const r3 = partnerReply(afterDrill2.session, 'I play cricket with my friends on Fridays.', { hadAudio: false });
   assert.match(r3.partnerText, /cricket/i, 'third turn still on cricket, not drifting to friends');
 
-  const hometown = partnerReply(startSession('clara', 'free'),
+  const hometownAnswer = partnerReply(startSession('clara', 'free'),
     'My hometown is Satkhira and it is a small, quiet town.', { hadAudio: false });
+  const hometown = partnerReply(hometownAnswer.session, hometownAnswer.correction.drillSentence!, { hadAudio: false });
   assert.match(hometown.partnerText, /living there|visited/i);
 
-  const trip = partnerReply(startSession('clara', 'free'),
+  const tripAnswer = partnerReply(startSession('clara', 'free'),
     "Yesterday I go to Cox's Bazar with my family and we ate a lot of food together.", { hadAudio: false });
+  const trip = partnerReply(tripAnswer.session, tripAnswer.correction.drillSentence!, { hadAudio: false });
   assert.match(trip.partnerText, /memorable|picture|go back/i, 'trip topic, not the incidental food mention');
 
-  const anchored = partnerReply(startSession('clara', 'free'),
+  const anchoredAnswer = partnerReply(startSession('clara', 'free'),
     'I am learning photography these days and I take pictures of rivers.', { hadAudio: false });
+  const anchored = partnerReply(anchoredAnswer.session, anchoredAnswer.correction.drillSentence!, { hadAudio: false });
   assert.match(anchored.partnerText, /started|how often/i);
 
   const short = partnerReply(startSession('clara', 'part1'), 'Yes, I do.', { hadAudio: false });

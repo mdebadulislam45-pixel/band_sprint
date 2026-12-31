@@ -177,10 +177,13 @@ export function mergeTurnIntoTimeline<T extends { kind: string }>(
 export type CallStatus = 'idle' | 'connecting' | 'greeting' | 'live' | 'ended' | 'fallback';
 
 export function liveCallUrl(loc: { protocol: string; host: string }, opts: {
-  partnerId: string; mode: string; difficulty: string; lang?: string;
+  partnerId: string; mode: string; difficulty: string; lang?: string; targetBand?: number | null;
 }): string {
   const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
   const qs = new URLSearchParams({ partner: opts.partnerId, mode: opts.mode, difficulty: opts.difficulty, lang: opts.lang || 'auto' });
+  if (typeof opts.targetBand === 'number' && Number.isFinite(opts.targetBand)) {
+    qs.set('targetBand', String(opts.targetBand));
+  }
   return `${proto}//${loc.host}/ws/live-voice?${qs.toString()}`;
 }
 

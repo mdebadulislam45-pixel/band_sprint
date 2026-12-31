@@ -129,14 +129,14 @@ test('partner flow encoded: one question -> answer -> fix -> better answer -> dr
     assert.match(si, /TURN FLOW/);
     assert.match(si, /1\. ASK: ask ONE question only/);
     assert.match(si, /2\. ANSWER: let the student answer fully/);
-    assert.match(si, /3\. FIX: after their answer, fix ONE problem briefly/);
-    assert.match(si, /4\. BETTER ANSWER:.*Say it like this:/);
-    assert.match(si, /5\. DRILL: one quick drill only: "Now you try — repeat it"/);
-    assert.match(si, /6\. NEXT: ask the next ONE question/);
+    assert.match(si, /3\. FIX: after their answer, fix ONE highest-impact problem briefly/);
+    assert.match(si, /4\. BETTER ANSWER:.*target model — say it like this:/);
+    assert.match(si, /5\. DRILL:.*Now you try — repeat only this key sentence:/);
+    assert.match(si, /6\. JUDGE THE DRILL EXACTLY, then NEXT:/);
     assert.match(si, /never a lecture/);
     assert.match(si, /no grammar lecture, no list of errors/);
-    assert.match(si, /Never drill twice in a row/);
-    const order = ['1. ASK', '2. ANSWER', '3. FIX', '4. BETTER ANSWER', '5. DRILL', '6. NEXT']
+    assert.match(si, /After one repair attempt, move to the next ONE question/);
+    const order = ['1. ASK', '2. ANSWER', '3. FIX', '4. BETTER ANSWER', '5. DRILL', '6. JUDGE THE DRILL EXACTLY']
       .map((s) => si.indexOf(s));
     assert.deepEqual(order, [...order].sort((a, b) => a - b), 'flow steps in order');
   }
@@ -163,7 +163,7 @@ test('turn-taking state machine walks the exact loop', () => {
 test('correction cards render Fix / Better answer / Drill / Next in order (call + fallback)', () => {
   for (const rel of ['../../components/coaches/LivePartnerCall.tsx', '../../components/coaches/SpeakingPartnersPanel.tsx']) {
     const src = read(rel);
-    const idx = ['1 · Fix', '2 · Better answer', '3 · Drill', '4 · Next'].map((s) => src.indexOf(s));
+    const idx = ['1 · Fix', '2 · Band', '3 · Drill', '4 · Next'].map((s) => src.indexOf(s));
     assert.ok(idx.every((i) => i >= 0), `${rel} has all four sections`);
     assert.deepEqual(idx, [...idx].sort((a, b) => a - b), `${rel} sections in flow order`);
   }

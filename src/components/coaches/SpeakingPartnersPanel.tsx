@@ -18,6 +18,7 @@ import {
   type DeviceFallbackHandle,
 } from '../../services/deviceVoiceFallback';
 import { LivePartnerCall } from './LivePartnerCall';
+import { loadExamSetup } from '../../services/examSetupService';
 import { PartnerAvatar } from './PartnerAvatar';
 import { Breadcrumbs } from '../common/Breadcrumbs';
 
@@ -374,7 +375,8 @@ export const PartnerCallPage: React.FC<{
   const partner = getPartner(params.partner || SPEAKING_PARTNERS[0].id);
   const [mode, setMode] = useState<PartnerMode>((params.mode as PartnerMode) || 'free');
   const [difficulty, setDifficulty] = useState<Difficulty>((params.difficulty as Difficulty) || 'standard');
-  const [session, setSession] = useState<PartnerSession>(() => startSession(partner.id, mode, difficulty));
+  const [targetBand] = useState(() => loadExamSetup().targetBand);
+  const [session, setSession] = useState<PartnerSession>(() => startSession(partner.id, mode, difficulty, targetBand));
   const [draft, setDraft] = useState('');
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
@@ -409,7 +411,7 @@ export const PartnerCallPage: React.FC<{
     stopPartnerVoice();
     stopMicCapture();
     setVoiceNote(null);
-    setSession(startSession(partner.id, m, d));
+    setSession(startSession(partner.id, m, d, targetBand));
     setDraft('');
   };
 
@@ -432,7 +434,7 @@ export const PartnerCallPage: React.FC<{
     setVoiceNote(null);
     setMode(nextMode);
     setDifficulty(nextDifficulty);
-    setSession(startSession(partner.id, nextMode, nextDifficulty));
+    setSession(startSession(partner.id, nextMode, nextDifficulty, targetBand));
     setDraft('');
     setMicError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -442,7 +444,7 @@ export const PartnerCallPage: React.FC<{
   const submit = (text: string, hadAudio: boolean, secs?: number) => {
     const clean = text.trim();
     if (!clean) return;
-    const { session: next, partnerText } = partnerReply(session, clean, { hadAudio, durationSeconds: secs });
+    const { session: next, partnerText } = partnerReply(session, clean, { hadAudio, durationSeconds: secs, targetBand });
     setSession(next);
     setDraft('');
     void speakPartner(partner, partnerText, `turn-${next.turns.length - 1}`);
@@ -518,7 +520,7 @@ export const PartnerCallPage: React.FC<{
         <span className="min-w-0 break-words text-[11px] text-slate-400">{partner.teachingStyle}</span>
       </div>
 
-      <LivePartnerCall partner={partner} mode={mode} difficulty={difficulty} onShowToast={onShowToast} />
+      <LivePartnerCall partner={partner} mode={mode} difficulty={difficulty} targetBand={targetBand} onShowToast={onShowToast} />
       {voiceNote && (
         <p className="flex flex-wrap items-center gap-2 text-xs text-amber-600" role="alert">
           <span>{voiceNote}</span>
@@ -583,7 +585,7 @@ export const PartnerCallPage: React.FC<{
                   )) : <p>✏️ No grammar fix needed — nice.</p>}
                   {turn.correction.vocabUpgrade && <p>📚 Vocab upgrade: {turn.correction.vocabUpgrade}</p>}
                   {turn.correction.pronunciationTip && <p>🎙️ {turn.correction.pronunciationTip}</p>}
-                  <p className="font-bold">2 · Better answer</p>
+                  <p className="font-bold">2 · Band {turn.correction.modelBand.toFixed(1)} target model</p>
                   <p>⭐ {turn.correction.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
                   <p className="font-bold">3 · Drill</p>
                   <p>🏋️ {turn.correction.drill}</p>
@@ -619,12 +621,17 @@ export const PartnerCallPage: React.FC<{
       <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
         Or type your answer
         <textarea className={`${input} mt-1 min-h-[80px]`} value={draft} onChange={(e) => setDraft(e.target.value)}
-          placeholder={`Reply to ${partner.name}…`}
+          placeholder={`Reply to ${partner.name}… or ask for tips`}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(draft, false); }} />
       </label>
-      <button type="button" className={`${btn} w-full sm:w-auto`} disabled={!draft.trim()} onClick={() => submit(draft, false)}>
-        <Send className="w-4 h-4" aria-hidden /> Send answer
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={`${btn} w-full sm:w-auto`} disabled={!draft.trim()} onClick={() => submit(draft, false)}>
+          <Send className="w-4 h-4" aria-hidden /> Send answer
+        </button>
+        <button type="button" className={`${btnGhost} w-full sm:w-auto`} onClick={() => submit('Give me some tips for speaking', false)}>
+          <Sparkles className="w-4 h-4" aria-hidden /> Ask {first} for tips
+        </button>
+      </div>
       </div>
     </section>
   );

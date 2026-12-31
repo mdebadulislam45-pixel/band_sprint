@@ -8,7 +8,14 @@
  * Practice only — CD Exam Mock stays strict, no correction during exam.
  */
 import { analyzeSpeakingTranscript } from './coachTrainers';
-import { classifyPartnerUserTurn } from './partnerTurnIntent';
+import {
+  classifyPartnerUserTurn,
+  comparePartnerDrillAttempt,
+  parseRequestedModelBand,
+  parseTipTopic,
+  partnerDrillSentence,
+  type PartnerTipTopic,
+} from './partnerTurnIntent';
 
 export type PartnerMode = 'free' | 'part1' | 'part2' | 'part3';
 export type Difficulty = 'gentle' | 'standard' | 'challenge';
@@ -186,7 +193,14 @@ export interface PartnerCorrection {
   fixes: Array<{ issue: string; better: string; why: string }>;
   vocabUpgrade: string | null;
   pronunciationTip: string | null;
+  /** Labelled Band-target model in the learner's own first-person voice. */
   betterSentence: string | null;
+  /** The same model without its label, for exact drill comparison. */
+  modelAnswer: string | null;
+  /** Band level the model was calibrated to (7, 7.5, 8 or above). */
+  modelBand: number;
+  /** One repeatable key sentence — never the whole model at once. */
+  drillSentence: string | null;
   drill: string;
   bandNote: string;
 }
@@ -195,10 +209,26 @@ export interface PartnerSession {
   partnerId: string;
   mode: PartnerMode;
   difficulty: Difficulty;
+  /** Learner's saved/requested target; models calibrate to it. */
+  targetBand: number;
   turns: PartnerTurn[];
   questionIdx: number;
   topicsMentioned: string[];
   errorCounts: Record<string, number>;
+  /** Exact key sentence awaiting a drill repeat, if any. */
+  pendingDrill?: { sentence: string; repairSentence?: string; attempts: number; originalAnswer: string } | null;
+}
+
+/**
+ * Model calibration: every model is at least Band 7 quality, then it
+ * follows the learner's need — Band 7 target gets a clear Band 7
+ * model, 7.5 a 7.5 bridge model, 8+ a Band 8-or-above model. This is
+ * a practice target, never a claimed score for the learner.
+ */
+export function normalizePartnerModelBand(targetBand?: number | null): number {
+  if (typeof targetBand !== 'number' || !Number.isFinite(targetBand)) return 7.5;
+  const rounded = Math.round(Math.min(9, Math.max(4, targetBand)) * 2) / 2;
+  return Math.max(7, rounded);
 }
 
 /**
@@ -220,12 +250,18 @@ export function partnerOpeningText(partner: SpeakingPartner, mode: PartnerMode):
   return `${intro.join(' ')} ${PARTNER_QUESTIONS[mode][0]}`;
 }
 
-export function startSession(partnerId: string, mode: PartnerMode, difficulty: Difficulty = 'standard'): PartnerSession {
+export function startSession(
+  partnerId: string,
+  mode: PartnerMode,
+  difficulty: Difficulty = 'standard',
+  targetBand?: number | null
+): PartnerSession {
   const partner = getPartner(partnerId);
   return {
     partnerId, mode, difficulty,
+    targetBand: normalizePartnerModelBand(targetBand),
     turns: [{ role: 'partner', text: partnerOpeningText(partner, mode) }],
-    questionIdx: 0, topicsMentioned: [], errorCounts: {}
+    questionIdx: 0, topicsMentioned: [], errorCounts: {}, pendingDrill: null
   };
 }
 
@@ -780,6 +816,7 @@ function cleanAnswer(raw: string): { text: string; hits: FixHit[] } {
     [/\b(discuss|discusses|discussed|discussing) about\b/gi, '$1', '"Discuss about"', 'Discuss is transitive: discuss the topic (no "about").'],
     [/\b(describe|describes|described|mention|mentions|mentioned|emphasise|emphasize|emphasised|emphasized) about\b/gi, '$1', 'Extra "about"', 'Describe / mention / emphasise something — no "about".'],
     [/\bmarried with\b/gi, 'married to', '"Married with"', 'The collocation is married to someone.'],
+    [/\b(helpful|useful|important|essential|beneficial) to ([a-z]+ing)\b/gi, '$1 for $2', '"Helpful to achieving"', 'Use helpful/useful/important for + -ing: helpful for achieving fluency.'],
     [/\bdepend(s|ed|ing)? of\b/gi, 'depend$1 on', '"Depend of"', 'The collocation is depend on.'],
     [/\bafraid from\b/gi, 'afraid of', '"Afraid from"', 'The collocation is afraid of.'],
     [/\binterested about\b/gi, 'interested in', '"Interested about"', 'The collocation is interested in.'],
@@ -1253,24 +1290,67 @@ const VOCAB_UPGRADES: Array<{ re: RegExp; upgrade: string }> = [
   { re: /\bthings\b/i, upgrade: '"things" → name it precisely: "factors", "aspects", "items"' }
 ];
 
-/** First 1–2 corrected sentences, cut at a sentence/clause boundary — never mid-word. */
+/** First corrected sentences, cut at a sentence/clause boundary — never mid-word. */
 function betterSentenceFrom(cleaned: string): string {
   const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
   let out = '';
   for (const s of sentences) {
-    if (out && (out.length + 1 + s.length) > 360) break;
+    if (out && (out.length + 1 + s.length) > 560) break;
     out = out ? `${out} ${s}` : s;
-    if (out.length > 200) break;
+    if (out.length > 360) break;
   }
-  if (out.length > 360) {
-    const clause = out.slice(0, 360);
+  if (out.length > 560) {
+    const clause = out.slice(0, 560);
     const cut = Math.max(clause.lastIndexOf(';'), clause.lastIndexOf(','), clause.lastIndexOf(' and '), clause.lastIndexOf(' but '));
-    out = (cut > 120 ? clause.slice(0, cut) : clause.slice(0, clause.lastIndexOf(' '))).replace(/[,;:]$/, '') + '.';
+    out = (cut > 160 ? clause.slice(0, cut) : clause.slice(0, clause.lastIndexOf(' '))).replace(/[,;:]$/, '') + '.';
   }
   return out;
 }
 
-export function correctAnswer(partner: SpeakingPartner, answer: string, hadAudio: boolean, durationSeconds?: number): PartnerCorrection {
+const MODEL_LEXICAL_UPGRADES: Array<[RegExp, string]> = [
+  [/\bvery important\b/gi, 'crucial'],
+  [/\bvery good\b/gi, 'excellent'],
+  [/\bvery bad\b/gi, 'harmful'],
+  [/\bvery big\b/gi, 'significant'],
+  [/\bvery happy\b/gi, 'delighted'],
+  [/\bgood for\b/gi, 'beneficial for'],
+  [/\bbad for\b/gi, 'harmful to'],
+  [/\bget better\b/gi, 'improve'],
+  [/\ba lot of people\b/gi, 'a large proportion of people'],
+  [/\bmany people\b/gi, 'a large proportion of people'],
+  [/\bin my opinion,?\s+I think\b/gi, 'In my view,'],
+  [/\bI think that\b/gi, 'In my view,'],
+];
+
+/**
+ * Deterministic fallback model: the learner's own corrected answer,
+ * lexically upgraded and labelled for the requested Band 7–8 target.
+ * It never turns partner praise into the model, never switches to
+ * second person, and never invents a personal example the learner did
+ * not give. The live AI partner does the fuller semantic rewrite; this
+ * card must still be a usable first-person model when the call falls
+ * back to chat.
+ */
+function modelAnswerFrom(cleaned: string, _modelBand: number): string {
+  let model = betterSentenceFrom(cleaned);
+  for (const [re, replacement] of MODEL_LEXICAL_UPGRADES) {
+    model = model.replace(re, (match) =>
+      /^[A-Z]/.test(match)
+        ? replacement[0].toUpperCase() + replacement.slice(1)
+        : replacement
+    );
+  }
+  return model.replace(/\s+/g, ' ').trim();
+}
+
+export function correctAnswer(
+  partner: SpeakingPartner,
+  answer: string,
+  hadAudio: boolean,
+  durationSeconds?: number,
+  targetBand?: number | null
+): PartnerCorrection {
+  const modelBand = normalizePartnerModelBand(targetBand);
   const analysis = analyzeSpeakingTranscript(answer, durationSeconds);
   const { text: cleaned, hits } = cleanAnswer(answer);
   // Dedupe identical fixes; keep at most two examples per issue type, eight total.
@@ -1299,9 +1379,10 @@ export function correctAnswer(partner: SpeakingPartner, answer: string, hadAudio
     direct: analysis.wordCount >= 40 ? 'Solid answer. Here is the upgrade.' : 'Too short for a strong band — extend it.',
     strict: analysis.wordCount >= 60 ? 'Acceptable length. Now precision.' : 'Insufficient development. An examiner needs more.'
   };
-  const betterSentence = hits.length
-    ? `Try saying: "${betterSentenceFrom(cleaned)}"`
-    : null;
+  const modelAnswer = modelAnswerFrom(cleaned, modelBand);
+  const drillSentence = partnerDrillSentence(modelAnswer);
+  const betterSentence =
+    `Band ${modelBand.toFixed(1)} target model — say it like this: "${modelAnswer}"`;
   // A greeting ("hello", "hi, how are you") is not an exam answer: no
   // grammar lecture, no word-count scolding, no extension drill.
   const isGreetingOnly =
@@ -1318,6 +1399,9 @@ export function correctAnswer(partner: SpeakingPartner, answer: string, hadAudio
         ? 'Warm, clear greeting — keep that friendly tone.'
         : 'Tip: greetings sound best spoken aloud — try the call when you are ready.',
       betterSentence: null,
+      modelAnswer: null,
+      modelBand,
+      drillSentence: null,
       drill: 'No drill for a greeting — just answer my first question in two or three sentences.',
       bandNote: 'Greetings are not scored — your band-relevant feedback starts with your first real answer.'
     };
@@ -1333,14 +1417,13 @@ export function correctAnswer(partner: SpeakingPartner, answer: string, hadAudio
         : 'Stress the key words in each sentence and let your voice fall at full stops.')
       : 'Tip (typed answer, so no pronunciation judgement): read your better sentence aloud twice, stressing the key words.',
     betterSentence,
-    drill: hits.length
-      ? '30-second drill: say the corrected sentence 3 times, faster each time.'
-      : analysis.wordCount < 40
-        ? '30-second drill: extend it — your answer, then a reason with "because", then one example from your own life.'
-        : '30-second drill: retell your answer adding one collocation and one "although" sentence.',
+    modelAnswer,
+    modelBand,
+    drillSentence,
+    drill: `Drill: repeat only this key sentence exactly: “${drillSentence}”`,
     bandNote: hadAudio
-      ? 'Band-relevant: fluency, vocabulary range and grammar accuracy above are from your recorded answer; a full Speaking band needs the scored mock with validated audio.'
-      : 'No band claimed from typed text — record your voice for band-relevant feedback, or use CD Exam Mock for a scored result.'
+      ? `Model calibrated to your Band ${modelBand.toFixed(1)} target; it is not a score for your answer. A full Speaking band needs the scored mock with validated audio.`
+      : `Model calibrated to your Band ${modelBand.toFixed(1)} target; no band is claimed from typed text — record your voice for band-relevant feedback, or use CD Exam Mock for a scored result.`
   };
 }
 
@@ -1488,132 +1571,427 @@ function spokenPraise(
 }
 
 /**
- * The reply must reference what the learner actually said — a fix
- * from their own sentence, or their topic — on every turn, including
- * bank-question turns in Part modes. Praise + catchphrase + next
- * bank question alone read as a generic template ignoring the user
- * (audit 6.6).
+ * Tips on request. When the learner asks "give me some tips" or
+ * "how can I speak more fluently?", the partner stops the loop and
+ * actually helps: three concrete, do-it-today tips for that topic
+ * (rotated so asking twice does not repeat the same list), plus one
+ * sentence to try out loud right now. If their last answer had a
+ * fix, the first tip is that exact pattern — personal, not generic.
  */
-function contentAcknowledgement(
-  answer: string,
-  correction: PartnerCorrection,
-  nextQ: string,
-  userTurns: number
-): string {
-  const words = answer.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= 6 && /^\s*(hi|hello|hey|assalamu alaikum|salam|good (morning|afternoon|evening))\b/i.test(answer)) {
-    return '';
-  }
-  if (correction.fixes.length && correction.betterSentence) {
-    const quoted = correction.betterSentence.match(/"([^"]+)"/)?.[1] || '';
-    if (quoted) {
-      const snippet = quoted.length > 110 ? `${quoted.slice(0, 107).trimEnd()}…` : quoted;
-      return `One fix from your answer: say “${snippet}”`;
-    }
-  }
-  const topic = topicPhrase(answer);
-  if (topic && !nextQ.toLowerCase().includes(topic.toLowerCase())) {
-    const acks = [
-      `Thanks for telling me about ${topic}.`,
-      `That detail about ${topic} helps me picture it.`,
-      `I liked hearing about ${topic}.`
-    ];
-    return acks[userTurns % acks.length];
-  }
-  if (!topic && words.length >= 4) {
-    return `You said “${words.slice(0, 8).join(' ')}…” — good, keep going.`;
-  }
-  return '';
+const TIP_POOLS: Record<PartnerTipTopic, { tips: string[]; tryNow: string }> = {
+  general: {
+    tips: [
+      'Use answer → reason → example. One short answer, then "because…", then a real example from your life — that alone makes answers sound a band higher.',
+      'Do not memorise paragraphs. Examiners hear memorised answers instantly; your own ideas in simple, correct English score better.',
+      'Record yourself for one minute a day and listen once. You will catch your own repeated mistakes faster than any teacher can.',
+      'Steal the question\'s words, then paraphrase them: "Do you enjoy…?" → "Yes, I really enjoy it because…".',
+      'Speak a little every day rather than a lot once a week — ten minutes daily beats two hours on Friday.',
+    ],
+    tryNow: 'I enjoy learning English because it opens up more opportunities for my future.',
+  },
+  fluency: {
+    tips: [
+      'Do not stop to fix yourself mid-sentence. Keep going and fix it next time — fluency is flow first, accuracy second.',
+      'Buy thinking time like a native: "Well, let me think…", "That\'s a good question…" — silence feels longer to you than to the examiner.',
+      'Speak in chunks, not word by word: pause between ideas, not inside them.',
+      'If a word will not come, describe it: "the thing you use for…" — paraphrasing is a Band 7 skill, not a failure.',
+      'Link your ideas out loud: firstly, on top of that, having said that, in the end.',
+    ],
+    tryNow: 'Well, let me think — I would say technology has made learning much easier than before.',
+  },
+  grammar: {
+    tips: [
+      'Watch your verb tense with time words: yesterday/last week → past ("I went"), every day → present ("I go").',
+      'Bangla has no a/the, so articles need conscious effort: "I am a student", "the market near my home".',
+      'One sentence, one main verb. "Because I was tired, I went home" — not "Because I was tired, so I went home".',
+      'After "discuss" there is no "about": discuss the problem, talk about the problem.',
+      'Comparatives never double up: "easier" or "more difficult", never "more easier".',
+    ],
+    tryNow: 'Yesterday I went to the market because I needed some fresh vegetables for my family.',
+  },
+  vocabulary: {
+    tips: [
+      'Learn collocations, not single fancy words: "make a decision", "heavy traffic", "a wide range of" — that is what Band 7+ sounds like.',
+      'Build five phrases per topic (education, technology, environment) and reuse them until they feel automatic.',
+      'Replace "very good / very bad" with precise words: excellent, beneficial, harmful, challenging.',
+      'Paraphrase instead of repeating the question: "children" → "youngsters", "important" → "essential".',
+      'A natural common word beats a rare word used wrongly, every time.',
+    ],
+    tryNow: 'In my view, a wide range of skills is essential if you want to succeed in the modern workplace.',
+  },
+  pronunciation: {
+    tips: [
+      'Stress the content words and relax the small ones: "I WENT to the MARKET yesterday" — that rhythm is English.',
+      'Finish your word endings, especially -s and -ed: "students", "worked". Examiners listen for them.',
+      'Shadow a native speaker for 20 seconds a day: play, pause, copy the music of the sentence exactly.',
+      'Slow down on long words and break them into parts: en-vi-ron-ment, go-vern-ment.',
+      'Record one sentence, listen, re-record. Three takes of the same sentence fix more than an hour of theory.',
+    ],
+    tryNow: 'The environment is becoming a serious problem in many large cities around the world.',
+  },
+  ideas: {
+    tips: [
+      'Use opinion → reason → example → concession: "I think X, because Y. For example… Having said that…" — you will never run dry.',
+      'Your own life in Bangladesh is a goldmine of examples: traffic in Dhaka, coaching classes, Eid, cricket, the rainy season.',
+      'In Part 3, talk about society, not only yourself: "Many people…", "In general…", "Governments should…".',
+      'If you truly have no opinion, say so and explore both sides — that is still a developed answer.',
+      'Prepare idea banks, not scripts: three reasons for and against common topics like technology, education and cities.',
+    ],
+    tryNow: 'I think online learning is useful because students can study anywhere, although it can feel lonely at times.',
+  },
+  confidence: {
+    tips: [
+      'The examiner wants communication, not perfection. A clear answer with small mistakes beats a perfect sentence you never finish.',
+      'Make your first sentence slow and simple. A calm start settles your nerves for the whole answer.',
+      'Everyone gets stuck. Smile, say "Let me think…", and continue — examiners see it every day.',
+      'Practise out loud, not in your head. Your mouth needs the training, not just your brain.',
+      'You already speak Bangla fluently — you are not bad at languages, you are just building a second one.',
+    ],
+    tryNow: 'To be honest, I feel more confident when I practise speaking a little every day.',
+  },
+  band: {
+    tips: [
+      'Band 7 is clear, developed answers with some complex sentences and precise collocations — not rare words everywhere.',
+      'Band 8 adds flexibility: paraphrasing naturally, conceding a point ("although…"), and very few errors that block meaning.',
+      'Develop every answer: a one-sentence reply cannot show range, however correct it is.',
+      'Accuracy and range together. Ten complex sentences full of errors score lower than varied sentences you control.',
+      'Answer the exact question asked. A brilliant answer to a different question still loses marks.',
+    ],
+    tryNow: 'Although technology can be distracting, it has undoubtedly made education more accessible for students everywhere.',
+  },
+  part1: {
+    tips: [
+      'Part 1 wants two or three sentences: answer, then a reason or a small example. One word is too little, a speech is too much.',
+      'Talk about yourself naturally — your home, your studies, your routine. Personal detail sounds fluent.',
+      'Use present tenses for habits and past tenses for memories; Part 1 quietly tests both.',
+      'Smile in your voice. Part 1 is a friendly chat, and relaxed answers flow better.',
+      'If a question surprises you, buy a second: "Oh, let me think…" then answer simply.',
+    ],
+    tryNow: 'I live in a small town, and I like it because life there is calm and everyone knows each other.',
+  },
+  part2: {
+    tips: [
+      'Use your one minute for keywords only — who, where, when, why it mattered. Full sentences waste the minute.',
+      'Tell it like a story: background, what happened, how you felt, and why you still remember it.',
+      'Aim for the full two minutes. If you run dry, describe feelings, compare with now, or say what you would do differently.',
+      'Cover every bullet on the cue card, but spend longest on the last one — that is where depth shows.',
+      'Past tense for the story, present tense for your feelings now. That contrast sounds advanced.',
+    ],
+    tryNow: 'I would like to talk about a journey I took with my family, which I still remember very clearly.',
+  },
+  part3: {
+    tips: [
+      'Part 3 is a discussion: give a position, a reason, an example, and concede the other side — "Having said that…".',
+      'Speak about people in general and society, not only your own experience.',
+      'Compare past and future: "In the past…", "These days…", "In the future, I expect…".',
+      'Use hedging language: "tend to", "in many cases", "it depends on…" — that is Band 7+ thinking out loud.',
+      'If the examiner pushes back, stay calm and defend or adjust your view politely. That is the test working.',
+    ],
+    tryNow: 'In general, I think governments should invest more in education, although budgets are always limited.',
+  },
+};
+
+export interface PartnerTips {
+  topic: PartnerTipTopic;
+  tips: string[];
+  tryNow: string;
 }
 
-/** One full exchange: user answer → correction + partner follow-up/next question. */
+export function partnerTipsFor(opts: {
+  request: string;
+  mode?: PartnerMode;
+  targetBand?: number;
+  seed?: number;
+  lastFix?: { issue: string; better: string; why: string } | null;
+}): PartnerTips {
+  let topic = parseTipTopic(opts.request);
+  if (topic === 'general' && opts.mode && opts.mode !== 'free'
+    && /\b(part|exam|test|speaking)\b/i.test(opts.request)) {
+    topic = opts.mode;
+  }
+  const pool = TIP_POOLS[topic];
+  const seed = Math.abs(opts.seed ?? 0);
+  const tips = [0, 1, 2].map((i) => pool.tips[(seed + i) % pool.tips.length]);
+  if (opts.lastFix && (topic === 'general' || topic === 'grammar')) {
+    tips[0] = `From your own last answer, watch this one: say “${opts.lastFix.better}” — ${opts.lastFix.why}`;
+  }
+  if (topic === 'band' && opts.targetBand) {
+    tips[0] = `For your Band ${opts.targetBand.toFixed(1)} target: ${tips[0].charAt(0).toLowerCase()}${tips[0].slice(1)}`;
+  }
+  return { topic, tips, tryNow: pool.tryNow };
+}
+
+/**
+ * A short human reaction before the coaching, so replies sound like
+ * a person who listened — not a marking machine reading a template.
+ * Rotates by turn and matches the partner's correction style.
+ */
+function humanReaction(
+  partner: SpeakingPartner,
+  answer: string,
+  userTurns: number
+): string {
+  const lower = answer.trim().toLowerCase();
+  if (/^(no|nope|not really)\b/.test(lower)) return 'Fair enough — I see where you\'re coming from.';
+  if (/^(yes|yeah|yep|of course)\b/.test(lower)) return 'Yeah, I can see that.';
+  if (/\b(yesterday|last week|last year|when i was)\b/.test(lower)) {
+    return 'Oh nice — I can picture that.';
+  }
+  const variants: Record<SpeakingPartner['correctionStyle'], string[]> = {
+    gentle: ['Mm, I hear you.', 'Oh, that\'s a lovely way to put it.', 'Right — that makes sense to me.'],
+    encouraging: ['Yeah, exactly — I get that.', 'Oh, I like that thinking.', 'See, that\'s a real point.'],
+    direct: ['Fair point.', 'Right. Clear position.', 'Okay, that holds together.'],
+    strict: ['Understood.', 'A clear position.', 'Noted.'],
+  };
+  const pool = variants[partner.correctionStyle];
+  return pool[userTurns % pool.length];
+}
+
+/** One full exchange: user answer → fix → Band-target model → exact drill → next. */
 export function partnerReply(
   session: PartnerSession,
   answer: string,
-  opts: { hadAudio: boolean; durationSeconds?: number }
+  opts: { hadAudio: boolean; durationSeconds?: number; targetBand?: number | null }
 ): { session: PartnerSession; correction: PartnerCorrection; partnerText: string } {
   const partner = getPartner(session.partnerId);
-  const correction = correctAnswer(partner, answer, opts.hadAudio, opts.durationSeconds);
-  // Not every learner turn is an answer (2026-12-29: Clara guessed a
-  // completed answer when he said he didn't get the question, and
-  // corrected a sentence he had not finished).
-  //  - Repeat request: repeat the exact last question, nothing else.
-  //  - Incomplete: wait, quote his exact unfinished words back, and
-  //    let him finish. No correction card, no next question, and the
-  //    question index does not advance in either case.
+  const requestedBand = parseRequestedModelBand(answer);
+  const targetBand = normalizePartnerModelBand(
+    requestedBand ?? opts.targetBand ?? session.targetBand
+  );
+  const correction = correctAnswer(
+    partner, answer, opts.hadAudio, opts.durationSeconds, targetBand
+  );
   const intent = classifyPartnerUserTurn(answer);
-  if (intent !== 'answer') {
+  const lastCorrection = [...session.turns].reverse()
+    .find((turn) => turn.role === 'user' && turn.correction)?.correction;
+  const appendExchange = (
+    partnerText: string,
+    patch: Partial<PartnerSession> = {},
+    userCorrection?: PartnerCorrection
+  ): PartnerSession => ({
+    ...session,
+    targetBand,
+    ...patch,
+    turns: [
+      ...session.turns,
+      { role: 'user', text: answer, ...(userCorrection ? { correction: userCorrection } : {}) },
+      { role: 'partner', text: partnerText }
+    ]
+  });
+
+  // A complaint about the model is repaired, never corrected as an
+  // answer and never skipped past. Regenerate from the learner's
+  // previous idea at the requested/saved target band.
+  if (intent === 'model-complaint') {
+    const repaired = lastCorrection
+      ? correctAnswer(
+          partner,
+          lastCorrection.originalAnswer,
+          opts.hadAudio,
+          opts.durationSeconds,
+          targetBand
+        )
+      : correction;
+    const partnerText = repaired.modelAnswer && repaired.drillSentence
+      ? `You're right — sorry, that was my comment, not your model answer. Band ${repaired.modelBand.toFixed(1)} target model — say it like this: “${repaired.modelAnswer}” Now you try — repeat only this key sentence: “${repaired.drillSentence}”`
+      : `You're right — sorry. Give me your answer once more and I will turn your own idea into a Band ${targetBand.toFixed(1)} target model.`;
+    return {
+      session: appendExchange(partnerText, {
+        pendingDrill: repaired.drillSentence
+          ? { sentence: repaired.drillSentence, attempts: 0, originalAnswer: repaired.originalAnswer }
+          : null,
+      }),
+      correction: repaired,
+      partnerText,
+    };
+  }
+
+  if (intent === 'repeat-question') {
     const lastPartnerText = [...session.turns].reverse().find((t) => t.role === 'partner')?.text || '';
     const questions = lastPartnerText.match(/[^.!?]*\?/g)?.map((q) => q.trim()).filter(Boolean) || [];
     const lastQuestion = questions[questions.length - 1] || PARTNER_QUESTIONS[session.mode][session.questionIdx];
-    const partnerText = intent === 'repeat-question'
-      ? `Of course — here is the question again: ${lastQuestion}`
-      : `Take your time — finish your thought. You were saying: \u201c${answer.trim()}\u201d`;
+    const openers = [
+      'Of course — here is the question again:',
+      'No problem at all, let me ask that again:',
+      'Sure — same question, nice and clear:',
+    ];
+    const userTurns = session.turns.filter((t) => t.role === 'user').length;
+    const partnerText = `${openers[userTurns % openers.length]} ${lastQuestion}`;
+    return { session: appendExchange(partnerText), correction, partnerText };
+  }
+
+  // Tips on request: stop the loop, actually help, then resume
+  // exactly where the conversation left off. A tip request mid-drill
+  // is never judged as a drill attempt and never uses up the repair.
+  if (intent === 'tip-request') {
+    const userTurns = session.turns.filter((t) => t.role === 'user').length;
+    const { tips, tryNow } = partnerTipsFor({
+      request: answer,
+      mode: session.mode,
+      targetBand,
+      seed: userTurns,
+      lastFix: lastCorrection?.fixes[0] || null,
+    });
+    const banglaAsk = /[\u0980-\u09FF]/.test(answer)
+      || /\b(tips?\s+(dao|den)|kivabe|kibhabe|poramorsho)\b/i.test(answer);
+    const openers = banglaAsk
+      ? ['Thik ache, simple kore boli — here are three tips that actually help:']
+      : [
+          'Of course — happy to. Here are three tips that actually help:',
+          'Good question — three tips that will genuinely move you forward:',
+          'Sure, let\'s pause the questions for a second. Try these three tips:',
+        ];
+    const tipText = tips.map((tip, i) => `${i + 1}. ${tip}`).join(' ');
+    let resume: string;
+    if (session.pendingDrill) {
+      resume = `Want to try one out loud? Say this: “${tryNow}” Then back to your drill sentence: “${session.pendingDrill.sentence}”`;
+    } else {
+      const lastPartnerText = [...session.turns].reverse().find((t) => t.role === 'partner')?.text || '';
+      const questions = lastPartnerText.match(/[^.!?]*\?/g)?.map((q) => q.trim()).filter(Boolean) || [];
+      const lastQuestion = questions[questions.length - 1];
+      resume = lastQuestion
+        ? `Try one in your next answer — here is that question again: ${lastQuestion}`
+        : `Want to try one out loud? Say this: “${tryNow}”`;
+    }
+    const partnerText = `${openers[userTurns % openers.length]} ${tipText} ${resume}`;
     return {
-      session: {
-        ...session,
-        turns: [
-          ...session.turns,
-          { role: 'user', text: answer },
-          { role: 'partner', text: partnerText }
-        ]
-      },
-      correction,
-      partnerText
+      session: appendExchange(partnerText, {
+        pendingDrill: session.pendingDrill ?? null,
+      }),
+      correction: lastCorrection || correction,
+      partnerText,
     };
   }
+
+  const chooseNextQuestion = (originalAnswer: string) => {
+    const bank = PARTNER_QUESTIONS[session.mode];
+    const userTurns = session.turns.filter((t) => t.role === 'user').length;
+    const useFollowUp = session.mode === 'free' || userTurns % 2 === 0;
+    const nextIdx = Math.min(session.questionIdx + 1, bank.length - 1);
+    return {
+      question: useFollowUp ? followUp(session, originalAnswer) : bank[nextIdx],
+      questionIdx: useFollowUp ? session.questionIdx : nextIdx,
+    };
+  };
+
+  // Drill repeats are judged against the exact key sentence. A
+  // dropped tail is named word-for-word and repaired once; it is
+  // never praised as correct and never treated as a fresh answer.
+  if (session.pendingDrill) {
+    const pending = session.pendingDrill;
+    if (/^\s*(skip|next question|move on|let'?s move on)\b/i.test(answer)) {
+      const next = chooseNextQuestion(pending.originalAnswer);
+      const partnerText = `No problem at all — let's not get stuck on one sentence. ${next.question}`;
+      return {
+        session: appendExchange(partnerText, { pendingDrill: null, questionIdx: next.questionIdx }),
+        correction: lastCorrection || correction,
+        partnerText,
+      };
+    }
+    const comparison = comparePartnerDrillAttempt(pending.repairSentence || pending.sentence, answer);
+    if (comparison.status === 'exact') {
+      const next = chooseNextQuestion(pending.originalAnswer);
+      const bridges = [
+        'Exact — every word was there.',
+        'Exact — every word was there, nicely done.',
+        'Exact — every word was there. See, you\'ve got this.',
+      ];
+      const turns = session.turns.filter((t) => t.role === 'user').length;
+      const partnerText = `${bridges[turns % bridges.length]} Right, let's keep going — ${next.question}`;
+      return {
+        session: appendExchange(partnerText, { pendingDrill: null, questionIdx: next.questionIdx }),
+        correction: lastCorrection || correction,
+        partnerText,
+      };
+    }
+    if (pending.attempts < 1) {
+      const missing = comparison.missingWords.join(' ');
+      const extra = comparison.extraWords.join(' ');
+      const partnerText = comparison.status === 'incomplete'
+        ? `Almost — you stopped before “${missing}”. Say only the ending: “${missing}.”`
+        : `Not exact yet. You said: “${answer.trim()}”${missing ? ` Missing: “${missing}.”` : ''}${extra ? ` Extra: “${extra}.”` : ''} Repeat only this key sentence: “${pending.sentence}”`;
+      return {
+        session: appendExchange(partnerText, {
+          pendingDrill: {
+            ...pending,
+            attempts: pending.attempts + 1,
+            repairSentence: comparison.status === 'incomplete' ? missing : undefined,
+          },
+        }),
+        correction: lastCorrection || correction,
+        partnerText,
+      };
+    }
+    const next = chooseNextQuestion(pending.originalAnswer);
+    const partnerText = `Here is the exact key sentence once more: “${pending.sentence}” Don't worry about it — we'll come back to that pattern. ${next.question}`;
+    return {
+      session: appendExchange(partnerText, { pendingDrill: null, questionIdx: next.questionIdx }),
+      correction: lastCorrection || correction,
+      partnerText,
+    };
+  }
+
+  if (intent === 'incomplete') {
+    const partnerText = `No rush at all. Take your time — finish your thought. You were saying: “${answer.trim()}”`;
+    return { session: appendExchange(partnerText), correction, partnerText };
+  }
+
   const errorCounts = { ...session.errorCounts };
   for (const f of correction.fixes) errorCounts[f.issue] = (errorCounts[f.issue] || 0) + 1;
-
   const userTurns = session.turns.filter((t) => t.role === 'user').length;
-  const bank = PARTNER_QUESTIONS[session.mode];
   const greetingOnly =
     answer.trim().split(/\s+/).filter(Boolean).length <= 6 &&
     /^\s*(hi|hello|hey|assalamu alaikum|salam|good (morning|afternoon|evening))\b/i.test(answer) &&
     !/\b(because|i think|i live|i am from|my name)\b/i.test(answer);
-  // Alternate follow-up (memory of their answer) and next bank question.
-  // A greeting-only reply re-asks the opening question once instead of
-  // advancing past a question the learner never answered.
-  const useFollowUp = !greetingOnly && (session.mode === 'free' || userTurns % 2 === 0);
-  const nextIdx = Math.min(session.questionIdx + 1, bank.length - 1);
-  const nextQ = greetingOnly
-    ? `So — ${bank[session.questionIdx]}`
-    : useFollowUp ? followUp(session, answer) : bank[nextIdx];
-  const difficultyNudge = session.difficulty === 'challenge'
-    ? ' And no short answers — I want reasons.'
-    : session.difficulty === 'gentle' ? ' Take your time.' : '';
   const praise = spokenPraise(partner, answer, userTurns, correction.praise);
-  const acknowledgement = contentAcknowledgement(answer, correction, nextQ, userTurns);
-  // Catchphrase only on the first reply, and only when it does not
-  // repeat the praise: every-turn catchphrases made replies read as
-  // one template (Clara's "Lovely… Lovely…" duplication included).
-  const firstWord = (text: string) =>
-    (text.toLowerCase().match(/[a-z']+/) || [''])[0];
-  const catchphraseRepeatsPraise =
-    firstWord(partner.catchphrase).length > 2 &&
-    new RegExp(`\\b${firstWord(partner.catchphrase)}\\b`, 'i').test(praise);
-  const catchphrase = userTurns === 0 && !catchphraseRepeatsPraise && !greetingOnly
-    ? ` ${partner.catchphrase}`
-    : '';
-  const partnerText =
-    `${praise}${acknowledgement ? ` ${acknowledgement}` : ''}${catchphrase} ${nextQ}${difficultyNudge}`;
 
-  const next: PartnerSession = {
-    ...session,
-    questionIdx: useFollowUp || greetingOnly ? session.questionIdx : nextIdx,
-    errorCounts,
-    topicsMentioned: [...new Set([...session.topicsMentioned, ...(topicPhrase(answer) ? [topicPhrase(answer)!] : [])])],
-    turns: [
-      ...session.turns,
-      { role: 'user', text: answer, correction },
-      { role: 'partner', text: partnerText }
-    ]
+  if (greetingOnly) {
+    const bridges = ['So —', 'Right then —', 'Okay, let\'s start easy —'];
+    const partnerText = `${praise} ${bridges[userTurns % bridges.length]} ${PARTNER_QUESTIONS[session.mode][session.questionIdx]}`;
+    return {
+      session: appendExchange(partnerText, { errorCounts, pendingDrill: null }, correction),
+      correction,
+      partnerText,
+    };
+  }
+
+  const firstFix = correction.fixes[0];
+  const fixIntros = ['One fix:', 'Just one fix:', 'Okay, one fix:', 'And one fix:'];
+  const fixLine = firstFix
+    ? `${fixIntros[userTurns % fixIntros.length]} ${firstFix.issue.toLowerCase()} — say “${firstFix.better}”.`
+    : 'Honestly, your meaning was clear — here is a stronger version of your own answer.';
+  const modelIntros = [
+    `Band ${correction.modelBand.toFixed(1)} target model — say it like this:`,
+    `Here's a Band ${correction.modelBand.toFixed(1)} target model — say it like this:`,
+    `Try this Band ${correction.modelBand.toFixed(1)} target model — say it like this:`,
+  ];
+  const drillIntros = [
+    'Now you try — repeat only this key sentence:',
+    'Your turn — repeat only this key sentence:',
+    'Okay, over to you — repeat only this key sentence:',
+  ];
+  const partnerText =
+    `${humanReaction(partner, answer, userTurns)} ${praise} ${fixLine} ${modelIntros[userTurns % modelIntros.length]} “${correction.modelAnswer}” ` +
+    `${drillIntros[userTurns % drillIntros.length]} “${correction.drillSentence}”`;
+
+  return {
+    session: appendExchange(partnerText, {
+      errorCounts,
+      pendingDrill: correction.drillSentence
+        ? { sentence: correction.drillSentence, attempts: 0, originalAnswer: answer }
+        : null,
+      topicsMentioned: [...new Set([
+        ...session.topicsMentioned,
+        ...(topicPhrase(answer) ? [topicPhrase(answer)!] : []),
+      ])],
+    }, correction),
+    correction,
+    partnerText,
   };
-  return { session: next, correction, partnerText };
 }
 
 export function sessionSummary(session: PartnerSession): string[] {
-  const userTurns = session.turns.filter((t) => t.role === 'user');
+  const userTurns = session.turns.filter((t) => t.role === 'user' && t.correction);
   const totalWords = userTurns.reduce((a, t) => a + t.text.split(/\s+/).filter(Boolean).length, 0);
   const topErrors = Object.entries(session.errorCounts).sort((a, b) => b[1] - a[1]).slice(0, 3);
   return [

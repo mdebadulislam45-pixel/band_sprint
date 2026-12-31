@@ -26,7 +26,7 @@ test('partner live config: own voice, personality, answers questions, barge-in, 
     const cfg = buildLiveVoiceSessionConfig({ partner: p.id, mode: 'free', difficulty: 'standard' });
     assert.equal(cfg.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, p.liveVoice);
     assert.match(cfg.config.systemInstruction, new RegExp(p.name.replace('.', '\\.')));
-    assert.match(cfg.config.systemInstruction, /answer it briefly and helpfully/);
+    assert.match(cfg.config.systemInstruction, /TIPS AND QUESTIONS FROM THE STUDENT — always answer them/);
     assert.match(cfg.config.systemInstruction, /barge-in/);
     assert.match(cfg.config.systemInstruction, /Never interrupt mid-answer to correct/);
     assert.match(cfg.config.systemInstruction, /Bangla\/Banglish/);

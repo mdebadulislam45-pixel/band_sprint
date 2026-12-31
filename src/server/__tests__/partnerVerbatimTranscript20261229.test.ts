@@ -148,13 +148,14 @@ test('live config: VERBATIM transcription + silence wait; instruction forbids gu
   assert.match(si, /Never auto-complete, auto-correct, polish or invent/);
   assert.match(si, /WAIT in silence for them to finish/);
   assert.match(si, /repeat your exact last question word for word and nothing else/);
-  assert.match(si, /quote their exact wrong words first, then give the model sentence separately/);
+  assert.match(si, /quote their exact attempt, name the missing\/changed words/);
 });
 
 test('UI wiring: correction cards quote exact words; live turnComplete honours intent', () => {
   const call = readFileSync(new URL('../../components/coaches/LivePartnerCall.tsx', import.meta.url), 'utf8');
   assert.match(call, /classifyPartnerUserTurn\(pendingText\)/);
-  assert.match(call, /intent === 'repeat-question' \|\| intent === 'incomplete'/);
+  assert.match(call, /intent === 'model-complaint'/);
+  assert.match(call, /comparePartnerDrillAttempt\(expected, userText\)/);
   assert.match(call, /You said: “\{item\.correction\.originalAnswer\}”/);
   const panel = readFileSync(new URL('../../components/coaches/SpeakingPartnersPanel.tsx', import.meta.url), 'utf8');
   assert.match(panel, /You said: “\{turn\.correction\.originalAnswer\}”/);

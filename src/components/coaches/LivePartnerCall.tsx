@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff, Send, Sparkles, ChevronDown } from 'lucide-react';
 import { correctAnswer, type PartnerCorrection, type SpeakingPartner, type PartnerMode, type Difficulty } from '../../utils/speakingPartners';
-import { classifyPartnerUserTurn } from '../../utils/partnerTurnIntent';
+import { classifyPartnerUserTurn, comparePartnerDrillAttempt, extractPartnerModelAnswer, parseRequestedModelBand, partnerDrillSentence } from '../../utils/partnerTurnIntent';
 import { LiveTranscript, liveCallUrl, partnerKickoff, formatCallTimer, shouldCorrect, loadExplainLang, langSwitchInstruction, EXPLAIN_LANG_KEY, ensureLiveCallSession, kickoffAction, mergeTurnIntoTimeline, voiceMismatchWarning, nextPartnerPhase, partnerPhaseLabel, LIVE_CALL_READY_TIMEOUT_MS, type CallStatus, type LiveTurn, type ExplainLang, type PartnerTurnPhase } from '../../utils/livePartnerCall';
 import { createGaplessPcmPlayer, startMicPcmCapture, type GaplessPcmPlayer, type MicPcmController } from '../../utils/livePcmAudio';
 import { ensureServerSessionOnce } from '../../services/authService';
@@ -16,9 +16,9 @@ import { PartnerAvatar } from './PartnerAvatar';
  * back to the turn-based chat below — never a dead end.
  */
 export const LivePartnerCall: React.FC<{
-  partner: SpeakingPartner; mode: PartnerMode; difficulty: Difficulty;
+  partner: SpeakingPartner; mode: PartnerMode; difficulty: Difficulty; targetBand?: number | null;
   onShowToast: (m: string) => void;
-}> = ({ partner, mode, difficulty, onShowToast }) => {
+}> = ({ partner, mode, difficulty, targetBand, onShowToast }) => {
   const [status, setStatus] = useState<CallStatus>('idle');
   const [partnerSpeaking, setPartnerSpeaking] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -70,6 +70,9 @@ export const LivePartnerCall: React.FC<{
   const watchdogRef = useRef<number | null>(null);
   const heardPartnerRef = useRef(false);
   const phaseRef = useRef<PartnerTurnPhase>('partner-asking');
+  const targetBandRef = useRef<number | null>(targetBand ?? null);
+  const expectedDrillRef = useRef<string | null>(null);
+  const drillAttemptsRef = useRef(0);
   const setPhaseBoth = (ph: PartnerTurnPhase) => { phaseRef.current = ph; setPhase(ph); };
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); }, [timeline]);
@@ -79,7 +82,7 @@ export const LivePartnerCall: React.FC<{
     return () => window.clearInterval(t);
   }, [status]);
   // Switching partner/mode ends any live call — new call, new voice/personality.
-  useEffect(() => { void endCall(); setTimeline([]); transcriptRef.current = new LiveTranscript(); setSeconds(0); setError(null); setStatus('idle'); }, [partner.id, mode, difficulty]);
+  useEffect(() => { void endCall(); setTimeline([]); transcriptRef.current = new LiveTranscript(); expectedDrillRef.current = null; drillAttemptsRef.current = 0; targetBandRef.current = targetBand ?? null; setSeconds(0); setError(null); setStatus('idle'); }, [partner.id, mode, difficulty, targetBand]);
   useEffect(() => () => { void endCall(); }, []);
 
   // Mic/player/watchdog teardown WITHOUT a generation bump, so the
@@ -120,7 +123,7 @@ export const LivePartnerCall: React.FC<{
     audioService.stopOwner('barnaby');
     const generation = ++generationRef.current;
     setError(null); setVoiceNote(null); setStatus('connecting'); setSeconds(0);
-    heardPartnerRef.current = false; setPhaseBoth('partner-asking');
+    heardPartnerRef.current = false; expectedDrillRef.current = null; drillAttemptsRef.current = 0; targetBandRef.current = targetBand ?? null; setPhaseBoth('partner-asking');
     transcriptRef.current = new LiveTranscript(); setTimeline([]);
     // Unlock audio inside the tap handler, before any await, so the
     // partner's first greeting audio is not swallowed by autoplay policy.
@@ -140,7 +143,7 @@ export const LivePartnerCall: React.FC<{
       });
       if (generation !== generationRef.current) return;
       if (!preflight.ok) { failToFallback(preflight.reason || 'Sign-in could not be verified.'); return; }
-      const ws = new WebSocket(liveCallUrl(window.location, { partnerId: partner.id, mode, difficulty, lang: explainLang }));
+      const ws = new WebSocket(liveCallUrl(window.location, { partnerId: partner.id, mode, difficulty, lang: explainLang, targetBand }));
       wsRef.current = ws;
       let resolveReady: (() => void) | null = null;
       let rejectReady: ((e: Error) => void) | null = null;
@@ -195,6 +198,9 @@ export const LivePartnerCall: React.FC<{
         } else if (msg.type === 'outputTranscript' && msg.text) {
           heardPartnerRef.current = true; setStatus((s) => (s === 'greeting' ? 'live' : s));
           appendTurn(transcriptRef.current.append('partner', msg.text));
+          const latestPartner = [...transcriptRef.current.turns].reverse().find((turn) => turn.role === 'partner');
+          const model = latestPartner ? extractPartnerModelAnswer(latestPartner.text) : null;
+          if (model) expectedDrillRef.current = partnerDrillSentence(model);
         } else if (msg.type === 'interrupted') {
           player.interrupt(); setPartnerSpeaking(false); // barge-in: stop partner audio now
         } else if (msg.type === 'turnComplete') {
@@ -206,17 +212,54 @@ export const LivePartnerCall: React.FC<{
           // pending so the completion is corrected as ONE answer.
           // Repeat request: partner repeats the question; clear the
           // request so it never pollutes the next answer's correction.
-          const userText = intent === 'incomplete'
+          const requestedBand = pendingText ? parseRequestedModelBand(pendingText) : null;
+          if (requestedBand !== null) targetBandRef.current = requestedBand;
+          const drilling = phaseRef.current === 'user-drilling';
+          const userText = intent === 'incomplete' && !drilling
             ? ''
             : transcriptRef.current.takePendingUserText();
-          if (intent === 'repeat-question' || intent === 'incomplete') {
+          if (intent === 'tip-request') {
+            // Asked for tips: partner helps, then resumes. Never a
+            // correction card, never judged as a drill attempt, and
+            // the waiting drill sentence/attempts stay untouched.
+            setPhaseBoth(drilling ? 'user-drilling' : 'user-answering');
+          } else if (intent === 'model-complaint') {
+            // Partner must repair its own model, then drill the key
+            // sentence. The complaint itself is never corrected.
+            drillAttemptsRef.current = 0;
+            setPhaseBoth('partner-fixing');
+          } else if (intent === 'repeat-question' || (intent === 'incomplete' && !drilling)) {
             setPhaseBoth('user-answering');
+          } else if (userText && drilling) {
+            // Judge the repeat against the exact key sentence. First
+            // incomplete/wrong attempt stays in drill for one repair;
+            // no generic correction card guesses at the repeat.
+            const expected = expectedDrillRef.current;
+            const comparison = expected
+              ? comparePartnerDrillAttempt(expected, userText)
+              : null;
+            if (comparison?.status === 'exact' || drillAttemptsRef.current >= 1) {
+              expectedDrillRef.current = null;
+              drillAttemptsRef.current = 0;
+              setPhaseBoth(nextPartnerPhase(phaseRef.current, 'drill-turn-complete'));
+            } else {
+              drillAttemptsRef.current += 1;
+              // Partner asks for only the missing ending after an
+              // incomplete repeat; judge that ending next, not the
+              // full key sentence the learner was not asked to repeat.
+              if (comparison?.status === 'incomplete' && comparison.missingWords.length) {
+                expectedDrillRef.current = comparison.missingWords.join(' ');
+              }
+              setPhaseBoth('user-drilling');
+            }
           } else if (userText) {
-            // User answered (or drilled): partner fixes -> better answer -> drill.
-            setPhaseBoth(nextPartnerPhase(phaseRef.current,
-              phaseRef.current === 'user-drilling' ? 'drill-turn-complete' : 'user-turn-complete'));
+            setPhaseBoth(nextPartnerPhase(phaseRef.current, 'user-turn-complete'));
             if (shouldCorrect(userText)) {
-              setTimeline((prev) => [...prev, { kind: 'correction', id: ++correctionIdRef.current, correction: correctAnswer(partner, userText, true) }]);
+              setTimeline((prev) => [...prev, {
+                kind: 'correction',
+                id: ++correctionIdRef.current,
+                correction: correctAnswer(partner, userText, true, undefined, targetBandRef.current),
+              }]);
             }
           } else {
             setPhaseBoth(nextPartnerPhase(phaseRef.current, 'partner-turn-complete'));
@@ -262,12 +305,12 @@ export const LivePartnerCall: React.FC<{
     }
   };
 
-  const ask = () => {
-    const text = askText.trim();
+  const ask = (override?: string) => {
+    const text = (override ?? askText).trim();
     if (!text || wsRef.current?.readyState !== WebSocket.OPEN) return;
     wsRef.current.send(JSON.stringify({ text }));
     appendTurn(transcriptRef.current.append('you', text));
-    setAskText('');
+    if (!override) setAskText('');
   };
 
   const live = status === 'live' || status === 'greeting';
@@ -361,7 +404,7 @@ export const LivePartnerCall: React.FC<{
                 {item.correction.fixes.length ? item.correction.fixes.map((f, fi) => <p key={fi}>✏️ <strong>{f.issue}:</strong> say “{f.better}” — {f.why}</p>) : <p>✏️ No grammar fix needed — nice.</p>}
                 {item.correction.vocabUpgrade && <p>📚 {item.correction.vocabUpgrade}</p>}
                 {item.correction.pronunciationTip && <p>🎙️ {item.correction.pronunciationTip}</p>}
-                <p className="font-bold">2 · Better answer</p>
+                <p className="font-bold">2 · Band {item.correction.modelBand.toFixed(1)} target model</p>
                 <p>⭐ {item.correction.betterSentence || 'Your answer was already clear — say it once more, a little longer.'}</p>
                 <p className="font-bold">3 · Drill</p>
                 <p>🏋️ {item.correction.drill}</p>
@@ -383,7 +426,11 @@ export const LivePartnerCall: React.FC<{
             placeholder={`Ask ${partner.name.replace(/^(Dr\.?|Prof\.?|Professor|Mr\.?|Mrs\.?|Ms\.?)\s+/i,'').split(' ')[0]} anything — or just say it`}
             aria-label="Ask partner a question by text"
             className="min-w-0 flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 text-base sm:text-sm text-slate-900 dark:text-white" />
-          <button type="button" disabled={!askText.trim()} onClick={ask}
+          <button type="button" onClick={() => ask('Give me some tips for speaking')}
+            className="min-h-[44px] shrink-0 px-3 sm:px-4 rounded-xl border border-[#F4A62A] text-[#0F4C45] dark:text-[#F4A62A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+            <Sparkles className="w-4 h-4" /> Tips
+          </button>
+          <button type="button" disabled={!askText.trim()} onClick={() => ask()}
             className="min-h-[44px] shrink-0 px-3 sm:px-4 rounded-xl bg-[#0F4C45] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50">
             <Send className="w-4 h-4" /> Ask
           </button>

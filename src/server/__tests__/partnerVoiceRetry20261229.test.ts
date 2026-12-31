@@ -165,9 +165,10 @@ test('partner reply references user content on bank-question turns too', () => {
   // Second user turn in Part 1 takes the next bank question; the reply
   // must still reference what the user just said, not only praise +
   // catchphrase + bank question.
-  const r2 = partnerReply(r1.session, 'Yesterday I go to the market with my mother and we buyed fresh fish.', { hadAudio: false });
+  const afterDrill = partnerReply(r1.session, r1.correction.drillSentence!, { hadAudio: false });
+  const r2 = partnerReply(afterDrill.session, 'Yesterday I go to the market with my mother and we buyed fresh fish.', { hadAudio: false });
   assert.match(r2.partnerText, /went to the market|bought|mother|fish/i, r2.partnerText);
-  assert.match(r2.partnerText, /One fix from your answer/i, r2.partnerText);
+  assert.match(r2.partnerText, /One fix:/i, r2.partnerText);
 });
 
 test('partner replies are not one repeated template', () => {
@@ -181,7 +182,7 @@ test('partner replies are not one repeated template', () => {
   for (const a of answers) {
     const r = partnerReply(s, a, { hadAudio: false });
     replies.push(r.partnerText);
-    s = r.session;
+    s = partnerReply(r.session, r.correction.drillSentence!, { hadAudio: false }).session;
   }
   assert.equal(new Set(replies).size, replies.length, replies.join('\n'));
   const catchphraseCount = replies.filter((r) => r.includes("let's polish that together")).length;
