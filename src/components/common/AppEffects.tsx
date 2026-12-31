@@ -67,11 +67,58 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
         el.dataset.bsRevealSeen = '1';
         el.dataset.bsVariant = revealVariant(variantIdx++);
         el.classList.add('bs-reveal');
+        /* Spring stagger index for grid/flex children (capped). */
+        el.querySelectorAll<HTMLElement>(':scope .grid > *, :scope .flex > *')
+          .forEach((child, i) => child.style.setProperty('--bs-stagger-i', String(Math.min(i, 8))));
         io.observe(el);
       });
     };
     scan();
-    const mo = new MutationObserver(() => scan());
+    /* Kinetic typography (reel explainer style): plain-text page
+       headings split into words that rise/pop in sequence, one key
+       word carrying the amber highlight sweep. Screen readers get the
+       untouched heading via aria-label; word spans are aria-hidden.
+       Headings with nested markup (icons, links) are left alone. */
+    const kineticRestore: Array<{ el: HTMLElement; html: string }> = [];
+    const kineticize = (el: HTMLElement) => {
+      if (el.dataset.bsKinetic) return;
+      const text = (el.textContent || '').trim().replace(/\s+/g, ' ');
+      const words = text.split(' ');
+      if (words.length < 2 || words.length > 14) return;
+      if ([...el.childNodes].some((n) => n.nodeType !== Node.TEXT_NODE)) return;
+      el.dataset.bsKinetic = '1';
+      kineticRestore.push({ el, html: el.innerHTML });
+      el.setAttribute('aria-label', text);
+      /* Key word = longest word (the one a reel would colour). */
+      let keyIdx = 0;
+      words.forEach((w, i) => { if (w.length > words[keyIdx].length) keyIdx = i; });
+      el.innerHTML = words.map((w, i) =>
+        `<span class="bs-kinetic-head-word${i === keyIdx ? ' bs-kinetic-key' : ''}" aria-hidden="true" style="--bs-word-i:${i}">${w.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`
+      ).join(' ');
+      el.classList.add('bs-kinetic-head');
+    };
+    const scanKinetic = () => {
+      if (!motionAllowed()) return;
+      main.querySelectorAll<HTMLElement>('h1, h2').forEach(kineticize);
+      /* Table/list rows cascade like reel list rows. */
+      main.querySelectorAll<HTMLElement>('tbody tr').forEach((row, i) => {
+        row.style.setProperty('--bs-row-i', String(Math.min(i % 12, 11)));
+        row.classList.add('bs-row-cascade');
+      });
+    };
+    scanKinetic();
+    cleanups.push(() => {
+      kineticRestore.forEach(({ el, html }) => {
+        el.innerHTML = html;
+        el.classList.remove('bs-kinetic-head');
+        el.removeAttribute('aria-label');
+        delete el.dataset.bsKinetic;
+      });
+    });
+    /* Shared-element tags: page hero + header logo morph across routes. */
+    main.querySelector('h1')?.classList.add('bs-shared-hero');
+    document.querySelector('header img, header svg')?.classList.add('bs-shared-logo');
+    const mo = new MutationObserver(() => { scan(); scanKinetic(); });
     mo.observe(main, { childList: true, subtree: true });
     cleanups.push(() => { mo.disconnect(); io.disconnect(); });
 
