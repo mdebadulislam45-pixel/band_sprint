@@ -54,7 +54,7 @@ export const BanglaIELTSGuide: React.FC<BanglaIELTSGuideProps> = ({
   };
 
   return (
-    <div className="space-y-6 animate-fadeIn pb-12">
+    <div lang="bn" className="space-y-6 animate-fadeIn pb-12">
       {/* Hero Banner with Bangladeshi Flag Accent */}
       <div className="bg-[#0F4C45] text-white rounded-3xl p-6 sm:p-10 shadow-xl relative overflow-hidden">
         {/* Subtle background red circle mimicking the Bangladesh flag motif */}

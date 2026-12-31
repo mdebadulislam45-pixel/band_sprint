@@ -613,7 +613,8 @@ body.bandsprint-fullscreen-active {
   background: #0F4C45;
 }
 
-.font-bengali {
+.font-bengali,
+[lang="bn"] {
   font-family: 'Hind Siliguri', sans-serif;
   line-height: 1.65;
 }

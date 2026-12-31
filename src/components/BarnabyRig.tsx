@@ -27,7 +27,11 @@ import {
 } from '../utils/barnabyPerformanceFlair';
 import type { BarnabyGazeRefValue } from './Barnaby3DCanvas';
 import { BARNABY_AUDIO_RMS_EVENT } from '../utils/barnabyAudioEvents';
-import { BARNABY_POSE_WEBP_SRC } from './barnabyPoseImages';
+import {
+  getLoadedBarnabyPoseSrc,
+  loadBarnabyPoseImage,
+  preloadBarnabyPoseImages,
+} from './barnabyPoseImages';
 
 export type BarnabySpritePose = BarnabyCanonicalPose | 'floating';
 export type BarnabyLocomotion = 'walk' | 'stand' | 'hover';
@@ -61,11 +65,13 @@ type BarnabyPoseKey =
   | 'walk'
   | 'sleep';
 
-// Wave 1 speed: poses are 512px WebP (alpha preserved) inlined as
-// base64 data URIs in ./barnabyPoseImages, so they ride the lazy
-// Barnaby chunk. All eight together are ~288 KB raw, vs 7.54 MB for
-// the 1024px PNGs, which stay in public/ as the no-WebP fallback.
-const BARNABY_POSE_SRC: Record<BarnabyPoseKey, string> = BARNABY_POSE_WEBP_SRC;
+// Poses are 512px WebP (alpha preserved) base64 data URIs, split
+// per pose in ./barnabyPoses and loaded on demand (see
+// ./barnabyPoseImages): the Barnaby chunk no longer carries all
+// eight poses (~385 KB) up front. The 1024px PNGs in public/ stay
+// as the no-WebP / chunk-load-failure fallback.
+const TRANSPARENT_PIXEL =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 const BARNABY_POSE_FALLBACK_SRC: Record<BarnabyPoseKey, string> = {
   stand: '/assets/barnaby-3d/stand.png',
@@ -78,20 +84,16 @@ const BARNABY_POSE_FALLBACK_SRC: Record<BarnabyPoseKey, string> = {
   sleep: '/assets/barnaby-3d/sleep.png',
 };
 
-// Only the two poses Barnaby starts in are preloaded (~72 KB total).
-// Every other pose loads on demand the first time it becomes active
-// (and is then held by the browser/SW runtime cache).
+// Only the two poses Barnaby starts in are preloaded. Every other
+// pose loads on demand the first time it becomes active (and is then
+// held by the browser/SW runtime cache).
 const BARNABY_PRELOAD_POSES: readonly BarnabyPoseKey[] = ['stand', 'idle'];
 
 let didPreloadBarnabyPoses = false;
 function preloadBarnabyPosesOnce(): void {
   if (didPreloadBarnabyPoses || typeof window === 'undefined') return;
   didPreloadBarnabyPoses = true;
-  BARNABY_PRELOAD_POSES.forEach((pose) => {
-    const img = new window.Image();
-    img.decoding = 'async';
-    img.src = BARNABY_POSE_SRC[pose];
-  });
+  preloadBarnabyPoseImages(BARNABY_PRELOAD_POSES);
 }
 
 interface PoseEyeAnchor {
@@ -850,10 +852,22 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const [usePngFallback, setUsePngFallback] = useState(false);
+  const [loadedPoseSrcs, setLoadedPoseSrcs] = useState<
+    Partial<Record<BarnabyPoseKey, string>>
+  >({});
+  const lastLoadedPoseSrcRef = useRef<string>(TRANSPARENT_PIXEL);
   const poseSrc = useCallback(
-    (pose: BarnabyPoseKey) =>
-      usePngFallback ? BARNABY_POSE_FALLBACK_SRC[pose] : BARNABY_POSE_SRC[pose],
-    [usePngFallback]
+    (pose: BarnabyPoseKey) => {
+      if (usePngFallback) return BARNABY_POSE_FALLBACK_SRC[pose];
+      // Until this pose's chunk arrives keep showing the previous
+      // pose (no blank flash, no premature 700KB+ PNG download).
+      return (
+        loadedPoseSrcs[pose] ??
+        getLoadedBarnabyPoseSrc(pose) ??
+        lastLoadedPoseSrcRef.current
+      );
+    },
+    [usePngFallback, loadedPoseSrcs]
   );
   // WebP failed (old browser / missing file): retry once with the PNG
   // before giving up to the vector fallback.
@@ -1122,6 +1136,33 @@ export const BarnabyRig: React.FC<BarnabyRigProps> = ({
 
   const visualPose: BarnabyPoseKey = activePose;
   const isSleepingVisual = isSleepingState;
+
+  // Fetch this pose's chunk on first use; on failure (offline before
+  // first cache) fall back to the public PNG, then the vector rig.
+  useEffect(() => {
+    if (usePngFallback) return;
+    const already = getLoadedBarnabyPoseSrc(visualPose);
+    if (already) {
+      lastLoadedPoseSrcRef.current = already;
+      setLoadedPoseSrcs((prev) =>
+        prev[visualPose] === already ? prev : { ...prev, [visualPose]: already }
+      );
+      return;
+    }
+    let cancelled = false;
+    loadBarnabyPoseImage(visualPose)
+      .then((src) => {
+        if (cancelled) return;
+        lastLoadedPoseSrcRef.current = src;
+        setLoadedPoseSrcs((prev) => ({ ...prev, [visualPose]: src }));
+      })
+      .catch(() => {
+        if (!cancelled) setUsePngFallback(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visualPose, usePngFallback]);
 
   // Smooth cross-fade state between pose transitions (prevents hard visual snapping)
   const [outgoingPose, setOutgoingPose] = useState<BarnabyPoseKey | null>(null);

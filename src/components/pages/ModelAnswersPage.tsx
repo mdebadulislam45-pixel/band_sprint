@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  ArrowLeft,
   Search,
   Volume2,
   VolumeX,
@@ -92,16 +91,8 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
 
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-16">
-      {/* Top Bar with Back Button */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1E3330] hover:border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Learn</span>
-        </button>
+      {/* Top Bar */}
+      <div className="flex items-center justify-end gap-3">
 
         <div className="text-right">
           <div className="text-xs font-bold text-[#0E1F1E] dark:text-[#EEF3F1] font-mono">MODEL ANSWERS</div>

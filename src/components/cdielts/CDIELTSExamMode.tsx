@@ -116,6 +116,15 @@ import {
   type SpeakingOutcome
 } from '../../lib/cdExamSession';
 import {
+  adoptGrantDeadline,
+  deadlineSourceLabel,
+  mergeDeadlineGrant,
+  requestStageDeadline,
+  verifyStageSubmission,
+  type ExamDeadlineGrant,
+  type ExamDeadlineVerdict
+} from '../../services/examDeadlineClient';
+import {
   canAccessPracticeHelp,
   canSwitchToSection,
   CD_SECTION_INSTRUCTIONS,
@@ -417,6 +426,22 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       `cd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
   );
   const startedAtRef = useRef<number>(restoredSession?.startedAt || Date.now());
+  // Server-anchored deadline grants (strict CD only; Practice never
+  // requests or presents tokens). Restored grants survive refresh;
+  // re-requesting on stage entry is idempotent server-side, so the
+  // deadline can never move later.
+  const [deadlineGrants, setDeadlineGrants] = useState<Partial<Record<CdStage, ExamDeadlineGrant>>>(
+    () => restoredSession?.deadlineGrants ?? {}
+  );
+  const deadlineGrantsRef = useRef(deadlineGrants);
+  deadlineGrantsRef.current = deadlineGrants;
+  const stageDeadlinesRef = useRef(stageDeadlines);
+  stageDeadlinesRef.current = stageDeadlines;
+  const [deadlineVerdicts, setDeadlineVerdicts] = useState<Partial<Record<CdStage, ExamDeadlineVerdict>>>({});
+  const deadlineRequestedRef = useRef<Set<string>>(new Set());
+  const deadlineVerifiedRef = useRef<Set<string>>(new Set());
+  const deadlinePendingRef = useRef<Map<string, Promise<ExamDeadlineGrant>>>(new Map());
+  const [deadlineEpoch, setDeadlineEpoch] = useState(0);
   const [showSpeakingSuite, setShowSpeakingSuite] = useState(false);
   const [speakingSuiteReturned, setSpeakingSuiteReturned] = useState(false);
   const [showSkipSpeakingConfirm, setShowSkipSpeakingConfirm] = useState(false);
@@ -441,6 +466,79 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     setTimeRemainingSec(Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
     return deadlineAt;
   }, [stageDeadlines]);
+
+  const stageDurationSec = useCallback(
+    (stage: CdStage): number =>
+      stage === 'speaking'
+        ? CD_SPEAKING_STAGE_SEC
+        : getCDIELTSSkillDurationSec(stage, currentExamAudioDurations),
+    [currentExamAudioDurations]
+  );
+
+  // Present a stage's token to verify-submission (strict CD only).
+  // Fire-and-forget: scoring is local, but the verdict is recorded
+  // and labelled — offline/no-token is unverified, never on-time.
+  const verifyStageDeadline = useCallback(
+    (stage: CdStage) => {
+      if (!isStrictExam) return;
+      const key = `${sessionIdRef.current}:${stage}`;
+      if (deadlineVerifiedRef.current.has(key)) return;
+      deadlineVerifiedRef.current.add(key);
+      void (async () => {
+        const pending = deadlinePendingRef.current.get(key);
+        const grant = pending ? await pending.catch((): null => null) : deadlineGrantsRef.current[stage];
+        const verdict = await verifyStageSubmission({ grant: grant ?? null });
+        if (!key.startsWith(`${sessionIdRef.current}:`)) return;
+        setDeadlineVerdicts((prev) => ({ ...prev, [stage]: verdict }));
+        if (verdict.reason === 'past_deadline') {
+          onShowToast(
+            `${CD_STAGE_LABELS[stage]} was submitted past the server deadline${verdict.lateBySec ? ` (by ${verdict.lateBySec}s)` : ''}.`
+          );
+        }
+      })();
+    },
+    [isStrictExam, onShowToast]
+  );
+
+  // Stage entry (mount, refresh re-entry, and each advance): request
+  // the server-anchored deadline. Idempotent per sessionId+stage, so
+  // refresh returns the original deadline. Offline falls back to the
+  // persisted local deadline, labelled as such in the header.
+  useEffect(() => {
+    if (!isStrictExam || hasSubmittedRef.current) return;
+    const stage = examStage;
+    const key = `${sessionIdRef.current}:${stage}`;
+    if (deadlineRequestedRef.current.has(key)) return;
+    deadlineRequestedRef.current.add(key);
+    const pending = requestStageDeadline({
+      sessionId: sessionIdRef.current,
+      stage,
+      setId: currentSet?.id ?? null,
+      durationSec: stageDurationSec(stage),
+      localDeadlineAt: stageDeadlinesRef.current[stage] ?? null
+    });
+    deadlinePendingRef.current.set(key, pending);
+    void pending.then((grant) => {
+      if (grant.sessionId !== sessionIdRef.current) return;
+      setDeadlineGrants((prev) => ({
+        ...prev,
+        [stage]: mergeDeadlineGrant(prev[stage], grant)
+      }));
+      const effective = adoptGrantDeadline(stageDeadlinesRef.current[stage], grant);
+      if (effective !== null && effective < (stageDeadlinesRef.current[stage] ?? Infinity)) {
+        setStageDeadlines((prev) => ({
+          ...prev,
+          [stage]: Math.min(prev[stage] ?? Infinity, effective)
+        }));
+        if (examStageRef.current === stage && effective < endTimeRef.current) {
+          endTimeRef.current = effective;
+          setTimeRemainingSec(Math.max(0, Math.ceil((effective - Date.now()) / 1000)));
+        }
+      }
+    });
+    // currentSet identity is locked in strict CD; stage entry is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStrictExam, examStage, stageDurationSec, deadlineEpoch]);
 
   // Audio Playback & Live Stream State
   const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false);
@@ -666,6 +764,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       underlines,
       notes,
       deadlines: stageDeadlines,
+      deadlineGrants,
       startedAt: startedAtRef.current,
       sectionStartedAt,
       speakingOutcome,
@@ -697,6 +796,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     underlines,
     notes,
     stageDeadlines,
+    deadlineGrants,
     sectionStartedAt,
     speakingOutcome,
     speakingBand
@@ -1113,6 +1213,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
 
   // Module Progression Handlers
   const handleProceedToReading = useCallback(() => {
+    verifyStageDeadline('listening');
     markSectionCompleted('listening');
     stopSpeech();
     audioService.stop();
@@ -1130,9 +1231,10 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     setMobilePane('left');
     soundManager.playSuccess();
     onShowToast('Listening complete! Commencing 60-minute Academic Reading module.');
-  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted, isStrictExam, standaloneSkill, enterStageDeadline]);
+  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted, isStrictExam, standaloneSkill, enterStageDeadline, verifyStageDeadline]);
 
   const handleProceedToWriting = useCallback(() => {
+    verifyStageDeadline('reading');
     markSectionCompleted('reading');
     stopSpeech();
     audioService.stop();
@@ -1148,12 +1250,13 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     setMobilePane('left');
     soundManager.playSuccess();
     onShowToast('Reading complete! Commencing 60-minute Academic Writing module.');
-  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted, isStrictExam, standaloneSkill, enterStageDeadline]);
+  }, [onShowToast, bankAndRestoreSkillTime, markSectionCompleted, isStrictExam, standaloneSkill, enterStageDeadline, verifyStageDeadline]);
 
   // Stage 4: Speaking is part of the sequence, in-place. Writing locks,
   // the Speaking deadline is absolute, and completing/skipping returns
   // here for the overall result — the mock is never abandoned.
   const handleProceedToSpeaking = useCallback(() => {
+    verifyStageDeadline('writing');
     markSectionCompleted('writing');
     stopSpeech();
     audioService.stop();
@@ -1164,7 +1267,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     setSpeakingSuiteReturned(false);
     soundManager.playSuccess();
     onShowToast('Writing complete and locked. Final stage: Speaking interview.');
-  }, [onShowToast, markSectionCompleted, enterStageDeadline]);
+  }, [onShowToast, markSectionCompleted, enterStageDeadline, verifyStageDeadline]);
 
   // Mobile Pane Switcher — on small screens both panes stay visible (stacked split),
   // so these buttons are "jump to" shortcuts that scroll to the chosen pane.
@@ -1812,6 +1915,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   }) => {
     if (hasSubmittedRef.current) return;
     hasSubmittedRef.current = true;
+    // Present the current stage's token; earlier stages were verified
+    // on their transitions. Strict CD only (helper gates Practice).
+    verifyStageDeadline(examStageRef.current);
     setShowReviewModal(false);
     setShowExitConfirmModal(false);
     setShowSkipSpeakingConfirm(false);
@@ -2013,6 +2119,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       task1ModelCandidate: currentSet.task1Model,
       task2ModelCandidate: currentSet.modelEssay,
       sampleTextExcluded: { task1: task1IsSampleText, task2: task2IsSampleText },
+      deadlineSources: Object.fromEntries(
+        CD_STAGE_ORDER.map((stage) => [stage, deadlineGrantsRef.current[stage]?.source ?? null])
+      ),
       writingEvaluation,
       examType,
       completedSkills
@@ -2207,6 +2316,24 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                 )}
               </p>
             )}
+            {isStrictExam && (
+              <p className="text-[11px] font-bold text-slate-600" data-testid="cd-deadline-verification">
+                {CD_STAGE_ORDER.filter((stage) => deadlineGrants[stage] || deadlineVerdicts[stage])
+                  .map((stage) => {
+                    const verdict = deadlineVerdicts[stage];
+                    const source = deadlineGrants[stage]?.source;
+                    const verdictText = !verdict
+                      ? 'verification pending'
+                      : verdict.ok === null
+                        ? 'not server-verified (offline/no token)'
+                        : verdict.ok
+                          ? `server-verified ${verdict.reason.replace('_', ' ')}`
+                          : `past server deadline${verdict.lateBySec ? ` by ${verdict.lateBySec}s` : ''}`;
+                    return `${CD_STAGE_LABELS[stage]}: ${source === 'server' ? 'server-anchored' : 'offline fallback'} — ${verdictText}`;
+                  })
+                  .join(' · ') || 'Deadline: local clock (server check pending)'}
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               {moduleBands.map((m) => {
                 const gap = m.band === null ? null : Math.round((m.band - targetBand) * 2) / 2;
@@ -2303,6 +2430,12 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           setSpeakingSuiteReturned(false);
           sessionIdRef.current = `cd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
           startedAtRef.current = Date.now();
+          setDeadlineGrants({});
+          setDeadlineVerdicts({});
+          deadlineRequestedRef.current = new Set();
+          deadlineVerifiedRef.current = new Set();
+          deadlinePendingRef.current = new Map();
+          setDeadlineEpoch((e) => e + 1);
           const firstStage: CdStage = retakeFirstStage;
           setExamStage(firstStage);
           if (!standaloneSkill) setActiveSkill('listening');
@@ -2351,6 +2484,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
         <div className="max-w-2xl mx-auto px-4 py-8 space-y-4">
           <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">
             CD Exam Mock · Stage 4 of 4
+          </p>
+          <p className="text-[11px] font-bold text-slate-400" data-testid="cd-deadline-source-speaking">
+            {deadlineSourceLabel(deadlineGrants.speaking)}
           </p>
           <h2 className="text-2xl font-black">Speaking</h2>
           <p className="text-sm leading-relaxed text-slate-300">
@@ -2630,6 +2766,11 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                     ? '••:••'
                     : formatTimer(timeRemainingSec)}
                 </span>
+                {isStrictExam && (
+                  <span className="hidden text-[10px] font-bold opacity-70 min-[720px]:inline" data-testid="cd-deadline-source">
+                    {deadlineSourceLabel(deadlineGrants[examStage])}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => setIsTimeHidden(!isTimeHidden)}

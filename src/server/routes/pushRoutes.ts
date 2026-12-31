@@ -33,13 +33,21 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
       return res.status(400).json({ error: 'Invalid push subscription.' });
     }
     const now = Date.now();
-    serverDb.savePushSubscription({
+    const saved = serverDb.savePushSubscription({
       userId: auth.user.id,
       endpoint: sub.endpoint,
       keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth },
       createdAt: now,
       updatedAt: now
     });
+    if (!saved) {
+      // Endpoint already bound to another account (hijack attempt) or
+      // the per-account device cap is reached. Never rebind silently.
+      return res.status(409).json({
+        error: 'This push subscription cannot be registered to your account. Disable notifications on the other account first, or remove an old device.',
+        code: 'PUSH_SUBSCRIPTION_CONFLICT'
+      });
+    }
     res.json({ success: true, devices: serverDb.listPushSubscriptionsForUser(auth.user.id).length });
   });
 

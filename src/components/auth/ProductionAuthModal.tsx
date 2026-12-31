@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { BandSprintMark } from '../common/BandSprintMark';
+import { useModalDialog } from '../common/useModalDialog';
 import { getCurrentUser, createDefaultProgress, getAllUsers, saveUser, registerUser, ACTIVE_USER_KEY, hasLocalCredential, verifyLocalPassword, clearOwnerlessStudentContext, restoreOwnerScopedStudentData } from '../../utils/userStorage';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import {
@@ -112,6 +113,7 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
   const [resendCountdown, setResendCountdown] = useState(0);
 
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const dialogRef = useModalDialog({ isOpen, onClose, closeOnEscape: false });
   const hasCompletedAuthRef = useRef(false);
   const isHandlingExplicitAuthRef = useRef(false);
   const loadingSinceRef = useRef<number>(0);
@@ -764,6 +766,8 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.18 }}
+        ref={dialogRef}
+        tabIndex={-1}
         className="fixed inset-0 z-50 bg-[#F7F9F8] text-[#0E1F1E] overflow-y-auto flex flex-col select-none"
         role="dialog"
         aria-modal="true"

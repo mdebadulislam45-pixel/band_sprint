@@ -12,6 +12,7 @@ import {
   Building
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
+import { useModalDialog } from '../common/useModalDialog';
 
 export type LegalModalTab = 'privacy' | 'terms' | 'refund' | 'contact';
 
@@ -27,11 +28,17 @@ export const LegalModal: React.FC<LegalModalProps> = ({
   initialTab = 'terms'
 }) => {
   const [activeTab, setActiveTab] = useState<LegalModalTab>(initialTab);
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   if (!isOpen) return null;
 
   return (
     <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      tabIndex={-1}
+      aria-label="Legal and candidate protection"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

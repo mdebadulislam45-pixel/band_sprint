@@ -216,7 +216,7 @@ export function getBondStage(bondXp: number): BondStageInfo {
     title: current.title,
     currentXp: safeXp,
     nextLevelXp: next.minXp,
-    progressPct: Math.min(100, Math.max(5, Math.round((gained / span) * 100)))
+    progressPct: Math.min(100, Math.max(0, Math.round((gained / span) * 100)))
   };
 }
 

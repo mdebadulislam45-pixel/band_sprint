@@ -732,6 +732,9 @@ export interface CandidateAnalyticsEventLike {
     pronunciationObservable?: boolean;
     evidenceMode?: string;
     isFullMock?: boolean;
+    /** Sitting identity: the four skill events of one full mock share
+     *  one sessionId, so session counts count the sitting once. */
+    sessionId?: string;
   };
 }
 
@@ -742,7 +745,10 @@ export interface CriterionAveragesResult {
 }
 
 export interface AggregatedAnalyticsView {
+  /** Distinct sittings/sessions, NOT raw events: one full mock = 1. */
   totalRecorded: number;
+  /** Raw module events behind those sessions (full mock = 4). */
+  totalEvents: number;
   completedCount: number;
   evaluatedCount: number;
   exitedCount: number;
@@ -868,7 +874,8 @@ export function buildSafeHistoryFallbackEvents(
             completionStatus: 'completed',
             overallBandScore: b,
             questionCount: sk === 'listening' || sk === 'reading' ? rec.totalQuestions : undefined,
-            isFullMock: ev.isCompletedFullMock
+            isFullMock: ev.isCompletedFullMock,
+            sessionId: rec.id
           }
         });
       }
@@ -897,7 +904,8 @@ export function buildSafeHistoryFallbackEvents(
           format: recordExamFormat(rec, intendedFormat),
           completionStatus: ev.isIncompleteMock ? 'abandoned' : 'in_progress',
           overallBandScore: null,
-          assessmentStatus: 'not_assessed'
+          assessmentStatus: 'not_assessed',
+          sessionId: rec.id
         }
       });
     }
@@ -989,11 +997,24 @@ export function aggregateCandidateAnalyticsEvents(
 
   const chronological = [...filtered].sort((a, b) => a.serverTimestamp - b.serverTimestamp);
 
-  const totalRecorded = chronological.length;
-  let completedCount = 0;
-  let evaluatedCount = 0;
-  let exitedCount = 0;
-  let incompleteOrUnassessedCount = 0;
+  // Session identity: explicit sessionId wins; legacy fallback event
+  // ids are `<recordId>_<skill>` / `<recordId>_attempt`, so strip that
+  // suffix to regroup one sitting's skill events. Anything else is its
+  // own session. Session-level counts below count each sitting once —
+  // a full mock is ONE session with four module scores, not four
+  // sessions. Module attempt/evaluated counts stay per-module.
+  const sessionKeyOf = (e: CandidateAnalyticsEventLike): string => {
+    const sid = e.payload.sessionId;
+    if (typeof sid === 'string' && sid) return `s:${sid}`;
+    const legacy = /^(.*)_(listening|reading|writing|speaking|attempt)$/.exec(e.id || '');
+    if (legacy && e.payload.isFullMock) return `s:${legacy[1]}`;
+    return `e:${e.id}`;
+  };
+  const recordedSessions = new Set<string>();
+  const completedSessions = new Set<string>();
+  const evaluatedSessions = new Set<string>();
+  const exitedSessions = new Set<string>();
+  const incompleteSessions = new Set<string>();
 
   const moduleAttemptCounts: Record<IeltsSkillKey, number> = {
     listening: 0,
@@ -1031,11 +1052,13 @@ export function aggregateCandidateAnalyticsEvents(
         e.payload.completionStatus === 'completed' ||
         validBand !== null);
 
-    if (isExited) exitedCount++;
-    if (isCompleted) completedCount++;
+    const sessionKey = sessionKeyOf(e);
+    recordedSessions.add(sessionKey);
+    if (isExited) exitedSessions.add(sessionKey);
+    if (isCompleted) completedSessions.add(sessionKey);
 
     if (validBand !== null) {
-      evaluatedCount++;
+      evaluatedSessions.add(sessionKey);
       moduleScoredPoints[mod].push({ band: validBand, timestamp: e.serverTimestamp });
       scorePoints.push({
         index: scorePoints.length + 1,
@@ -1048,9 +1071,14 @@ export function aggregateCandidateAnalyticsEvents(
         format: e.payload.format || 'Academic'
       });
     } else {
-      incompleteOrUnassessedCount++;
+      incompleteSessions.add(sessionKey);
     }
   }
+  const totalRecorded = recordedSessions.size;
+  const completedCount = completedSessions.size;
+  const evaluatedCount = evaluatedSessions.size;
+  const exitedCount = exitedSessions.size;
+  const incompleteOrUnassessedCount = incompleteSessions.size;
 
   const listeningSum = computeSeriesSummary(moduleScoredPoints.listening);
   const readingSum = computeSeriesSummary(moduleScoredPoints.reading);
@@ -1166,6 +1194,7 @@ export function aggregateCandidateAnalyticsEvents(
 
   return {
     totalRecorded,
+    totalEvents: chronological.length,
     completedCount,
     evaluatedCount,
     exitedCount,

@@ -28,15 +28,6 @@ export const ReadingModeSelector: React.FC<ReadingModeSelectorProps> = ({
           <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
             IELTS Reading · Choose Your Mode
           </div>
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white cursor-pointer"
-            >
-              Back
-            </button>
-          )}
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
           Two separate Reading modes

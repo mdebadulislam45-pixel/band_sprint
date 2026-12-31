@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, ShieldCheck, FileText, Lock, Globe2, HelpCircle } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 import { LegalContent } from './legalContent';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface TermsAndPrivacyModalProps {
   isOpen: boolean;
@@ -15,6 +16,7 @@ export const TermsAndPrivacyModal: React.FC<TermsAndPrivacyModalProps> = ({
   initialTab = 'terms'
 }) => {
   const [activeTab, setActiveTab] = useState<'terms' | 'privacy'>(initialTab);
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   useEffect(() => {
     if (isOpen) {
@@ -26,8 +28,10 @@ export const TermsAndPrivacyModal: React.FC<TermsAndPrivacyModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
+      tabIndex={-1}
       aria-labelledby="legal-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
       onClick={onClose}

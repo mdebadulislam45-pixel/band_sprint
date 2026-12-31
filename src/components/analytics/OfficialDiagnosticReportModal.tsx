@@ -19,7 +19,13 @@ import { UserProfile } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { exportScorecardPdf } from '../../utils/pdfExport';
+import { useModalDialog } from '../common/useModalDialog';
 
+/**
+ * Unrouted legacy diagnostic report (no route imports this today).
+ * Kept only for compatibility; its copy must stay honest — this is a
+ * BandSprint practice estimate, never an official IELTS/TRF document.
+ */
 interface OfficialDiagnosticReportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -32,6 +38,7 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
   user
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   if (!isOpen) return null;
 
@@ -61,8 +68,8 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
     try {
       await exportScorecardPdf({
         reportTitle: 'Candidate Diagnostic Performance Profile',
-        subtitle: `Standardized Evaluation Protocol | Ref: TRF-${user.id.slice(0, 8).toUpperCase()}`,
-        referenceId: `TRF-${user.id.slice(0, 8).toUpperCase()}`,
+        subtitle: `BandSprint practice estimate (unofficial) | Ref: BS-${user.id.slice(0, 8).toUpperCase()}`,
+        referenceId: `BS-${user.id.slice(0, 8).toUpperCase()}`,
         candidateName: user.name,
         candidateEmailOrId: user.email,
         examMode: user.progress.intendedFormat || 'Academic',
@@ -71,8 +78,8 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
         cefrLabel: getCefrLevel(overallBand),
         summaryText:
           overallBand !== null
-            ? `Based on verified assessment history, your current trajectory is Band ${overallBand.toFixed(1)}. To achieve your target Band ${targetBand.toFixed(1)}+, focus on balancing all 4 test modules and reviewing recurring mistakes in the Mistake Vault.`
-            : 'Complete a verified mock exam or module test in Listening, Reading, Writing, or Speaking to generate your tailored practice assessment prescription.',
+            ? `Based on your BandSprint practice history, your current estimated trajectory is Band ${overallBand.toFixed(1)}. To achieve your target Band ${targetBand.toFixed(1)}+, focus on balancing all 4 test modules and reviewing recurring mistakes in the Mistake Vault.`
+            : 'Complete a practice mock exam or module test in Listening, Reading, Writing, or Speaking to generate your tailored practice feedback.',
         skills: [
           { label: 'Listening', band: listeningBand, allowZero: true, note: 'Section 1-4 Audio' },
           { label: 'Reading', band: readingBand, allowZero: true, note: 'Passage 1-3' },
@@ -86,14 +93,14 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in select-none">
+    <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="BandSprint diagnostic practice report (unofficial estimate)" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in select-none">
       <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#101B32] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-8 space-y-6 print:p-0 print:border-none print:shadow-none print:bg-white print:text-black">
         {/* Modal Top Actions (Hidden in Print) */}
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 print:hidden">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Diagnostic Verification
+              Practice Diagnostic (Unofficial)
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -135,12 +142,12 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
                 Candidate Diagnostic Performance Profile
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Standardized Evaluation Protocol · CEFR Equivalence Document
+                BandSprint practice estimate · Not an official IELTS result
               </p>
             </div>
 
             <div className="text-left sm:text-right font-mono text-xs">
-              <div className="font-bold text-slate-900 dark:text-white">Report ID: TRF-{user.id.slice(0, 8).toUpperCase()}</div>
+              <div className="font-bold text-slate-900 dark:text-white">Practice Ref: BS-{user.id.slice(0, 8).toUpperCase()}</div>
               <div className="text-slate-500 text-[11px] mt-0.5">Issued: {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
             </div>
           </div>
@@ -234,19 +241,19 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
             <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>Official Examiner Prescription for Band {targetBand.toFixed(1)}+</span>
+              <span>Practice Feedback for Band {targetBand.toFixed(1)}+</span>
             </div>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
               {overallBand !== null
-                ? `Based on verified assessment history, your current trajectory is Band ${overallBand.toFixed(1)}. To achieve your target Band ${targetBand.toFixed(1)}+, focus on balancing all 4 test modules with consistent practice drills and review common errors in the Mistake Vault.`
-                : `Complete a verified mock exam or module test in Listening, Reading, Writing, or Speaking to generate your tailored Practice assessment prescription.`}
+                ? `Based on your BandSprint practice history, your current estimated trajectory is Band ${overallBand.toFixed(1)}. To achieve your target Band ${targetBand.toFixed(1)}+, focus on balancing all 4 test modules with consistent practice drills and review common errors in the Mistake Vault.`
+                : `Complete a practice mock exam or module test in Listening, Reading, Writing, or Speaking to generate your tailored practice feedback.`}
             </p>
           </div>
         </div>
 
         {/* Footer Note */}
         <div className="text-center text-[10px] text-slate-400 dark:text-slate-500">
-          This diagnostic profile reflects authenticated performance telemetry calibrated against IELTS Band Descriptors.
+          Unofficial BandSprint practice estimate based on your practice history, mapped to public IELTS band descriptors. Not an official IELTS test result.
         </div>
       </div>
     </div>

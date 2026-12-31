@@ -382,6 +382,11 @@ export function createAuthRouter(deps: AuthRouterDeps): express.Router {
   async function resolvePhoneAuth(req: express.Request, res: express.Response): Promise<ServerUser | null> {
     const auth = extractAuthUser(req);
     if (auth) return auth.user;
+    // Provider-token minting here verifies with Firebase/Supabase;
+    // bound it per IP like the other session-mint endpoints.
+    if (!checkRateLimit(`phone_mint_ip_${req.ip || 'unknown'}`, authRateLimitMap, 30, 15 * 60 * 1000)) {
+      return null;
+    }
     const fb = req.get('x-firebase-id-token');
     if (fb) {
       try { const user = findOrCreateFirebaseUser(await verifyFirebaseIdToken(fb)); issueSession(req, res, user); return user; } catch {}

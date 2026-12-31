@@ -42,11 +42,27 @@ export interface DailyMasteryExamCompactSummary {
   estimatedBand: number;
 }
 
+/** One logged Pomodoro focus session. Sessions carry ids so cross-device
+ *  merge can UNION them; bare counters merged with Math.max undercount
+ *  whenever two devices each logged focus the other had not seen. */
+export interface PomodoroSessionRecord {
+  id: string;
+  /** Local YYYY-MM-DD the focus was logged. */
+  dateKey: string;
+  minutes: number;
+  /** True only when the session earned a full block (>=90% of preset). */
+  earnedBlock: boolean;
+  completedAt: number;
+}
+
 export interface DailySprintProgressState {
   dateKey: string;
   quotaTier: SprintQuotaTier;
   pomodoroBlocksCompleted: number;
   pomodoroFocusMinutesLogged: number;
+  /** Today's Pomodoro sessions (union-merged by id). Absent on legacy
+   *  records, whose counters merge as a shared baseline (see merge). */
+  pomodoroSessions?: PomodoroSessionRecord[];
   /** Permanent mastered-vocab union across all days. Never a "today" count. */
   masteredVocabIds: string[];
   /** Vocab mastered on masteredTodayDateKey only (subset of masteredVocabIds).
@@ -168,10 +184,13 @@ function sanitizeLastExamSummary(raw: unknown): DailyMasteryExamCompactSummary |
     typeof r.scorePct === 'number' && Number.isFinite(r.scorePct)
       ? Math.min(100, Math.max(0, Math.round(r.scorePct)))
       : Math.round((totalCorrect / totalQuestions) * 100);
-  const estimatedBand =
-    typeof r.estimatedBand === 'number' && Number.isFinite(r.estimatedBand)
-      ? Math.min(9.0, Math.max(4.0, Math.round(r.estimatedBand * 2) / 2))
-      : 6.5;
+  // No artificial floor and no invented default: a stored low estimate
+  // stays low, and a summary without a finite band is not evidence of a
+  // band at all, so it is dropped rather than shown as Band 6.5.
+  if (typeof r.estimatedBand !== 'number' || !Number.isFinite(r.estimatedBand)) {
+    return null;
+  }
+  const estimatedBand = Math.min(9.0, Math.max(0, Math.round(r.estimatedBand * 2) / 2));
   const completedAt =
     typeof r.completedAt === 'string' && r.completedAt.length <= 64
       ? r.completedAt
@@ -187,6 +206,63 @@ function sanitizeLastExamSummary(raw: unknown): DailyMasteryExamCompactSummary |
   };
 }
 
+export const MAX_POMODORO_SESSIONS_PER_DAY = 200;
+
+function sanitizePomodoroSessions(raw: unknown): PomodoroSessionRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const todayKey = getTodayDateKey();
+  const byId = new Map<string, PomodoroSessionRecord>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const s = item as Partial<PomodoroSessionRecord>;
+    const id = typeof s.id === 'string' ? s.id.trim().slice(0, 96) : '';
+    if (!id) continue;
+    // Sessions belong to their logged day; a stale day's sessions must
+    // never inflate today's counters after rollover.
+    const dateKey =
+      typeof s.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.dateKey) ? s.dateKey : '';
+    if (!isTodayDateKey(dateKey)) continue;
+    const minutes =
+      typeof s.minutes === 'number' && Number.isFinite(s.minutes)
+        ? Math.min(600, Math.max(0, Math.floor(s.minutes)))
+        : 0;
+    const completedAt =
+      typeof s.completedAt === 'number' && Number.isFinite(s.completedAt) && s.completedAt > 0
+        ? Math.floor(s.completedAt)
+        : 0;
+    const record: PomodoroSessionRecord = {
+      id,
+      dateKey: todayKey,
+      minutes,
+      earnedBlock: s.earnedBlock === true,
+      completedAt
+    };
+    const existing = byId.get(id);
+    // Same session seen twice: keep the fuller record, never double-count.
+    if (!existing || record.minutes > existing.minutes || record.completedAt > existing.completedAt) {
+      byId.set(id, record);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => a.completedAt - b.completedAt)
+    .slice(-MAX_POMODORO_SESSIONS_PER_DAY);
+}
+
+/**
+ * Counters for a state = legacy baseline + its own sessions. The baseline
+ * is whatever the counter holds beyond the sessions we can identify
+ * (pre-session records, or sessions pruned by the cap).
+ */
+function pomodoroBaseline(state: DailySprintProgressState): { blocks: number; minutes: number } {
+  const sessions = state.pomodoroSessions ?? [];
+  const sessionBlocks = sessions.filter((s) => s.earnedBlock).length;
+  const sessionMinutes = sessions.reduce((sum, s) => sum + s.minutes, 0);
+  return {
+    blocks: Math.max(0, state.pomodoroBlocksCompleted - sessionBlocks),
+    minutes: Math.max(0, state.pomodoroFocusMinutesLogged - sessionMinutes)
+  };
+}
+
 export function createDefaultDailySprintProgress(
   quotaTier: SprintQuotaTier = 'standard'
 ): DailySprintProgressState {
@@ -195,6 +271,7 @@ export function createDefaultDailySprintProgress(
     quotaTier,
     pomodoroBlocksCompleted: 0,
     pomodoroFocusMinutesLogged: 0,
+    pomodoroSessions: [],
     masteredVocabIds: [],
     masteredTodayIds: [],
     masteredTodayDateKey: getTodayDateKey(),
@@ -265,21 +342,37 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
     };
   }
 
+  const pomodoroSessions = sanitizePomodoroSessions(r.pomodoroSessions);
+  const sessionBlocks = pomodoroSessions.filter((s) => s.earnedBlock).length;
+  const sessionMinutes = pomodoroSessions.reduce((sum, s) => sum + s.minutes, 0);
   return {
     dateKey: todayKey,
     quotaTier,
-    pomodoroBlocksCompleted:
-      typeof r.pomodoroBlocksCompleted === 'number' &&
-      Number.isFinite(r.pomodoroBlocksCompleted) &&
-      r.pomodoroBlocksCompleted >= 0
-        ? Math.min(500, Math.floor(r.pomodoroBlocksCompleted))
-        : 0,
-    pomodoroFocusMinutesLogged:
-      typeof r.pomodoroFocusMinutesLogged === 'number' &&
-      Number.isFinite(r.pomodoroFocusMinutesLogged) &&
-      r.pomodoroFocusMinutesLogged >= 0
-        ? Math.min(5000, Math.floor(r.pomodoroFocusMinutesLogged))
-        : 0,
+    // Identified sessions are evidence: counters can never read below
+    // what today's own session records prove.
+    pomodoroBlocksCompleted: Math.min(
+      500,
+      Math.max(
+        sessionBlocks,
+        typeof r.pomodoroBlocksCompleted === 'number' &&
+          Number.isFinite(r.pomodoroBlocksCompleted) &&
+          r.pomodoroBlocksCompleted >= 0
+          ? Math.floor(r.pomodoroBlocksCompleted)
+          : 0
+      )
+    ),
+    pomodoroFocusMinutesLogged: Math.min(
+      5000,
+      Math.max(
+        sessionMinutes,
+        typeof r.pomodoroFocusMinutesLogged === 'number' &&
+          Number.isFinite(r.pomodoroFocusMinutesLogged) &&
+          r.pomodoroFocusMinutesLogged >= 0
+          ? Math.floor(r.pomodoroFocusMinutesLogged)
+          : 0
+      )
+    ),
+    pomodoroSessions,
     masteredVocabIds,
     masteredTodayIds,
     masteredTodayDateKey: todayKey,
@@ -371,16 +464,33 @@ export function mergeDailySprintProgress(
     }
   }
 
+  // Pomodoro: UNION sessions by id so focus logged on either device
+  // survives. Legacy counter excess (work logged before session ids
+  // existed) is a shared baseline both devices may hold copies of, so
+  // it merges by max — summing it would double-count the same work,
+  // while max-ing the whole counters (the old merge) dropped every
+  // session the other device had not yet seen.
+  const pomodoroSessions = sanitizePomodoroSessions([
+    ...(remote.pomodoroSessions ?? []),
+    ...(local.pomodoroSessions ?? [])
+  ]);
+  const localBaseline = pomodoroBaseline(local);
+  const remoteBaseline = pomodoroBaseline(remote);
+  const mergedBlocks =
+    Math.max(localBaseline.blocks, remoteBaseline.blocks) +
+    pomodoroSessions.filter((s) => s.earnedBlock).length;
+  const mergedMinutes =
+    Math.max(localBaseline.minutes, remoteBaseline.minutes) +
+    pomodoroSessions.reduce((sum, s) => sum + s.minutes, 0);
+
   return sanitizeDailySprintProgress({
     dateKey: getTodayDateKey(),
     quotaTier: local.quotaTier === 'light' || remote.quotaTier === 'light'
       ? (local.pomodoroBlocksCompleted >= remote.pomodoroBlocksCompleted ? local.quotaTier : remote.quotaTier)
       : 'standard',
-    pomodoroBlocksCompleted: Math.max(local.pomodoroBlocksCompleted, remote.pomodoroBlocksCompleted),
-    pomodoroFocusMinutesLogged: Math.max(
-      local.pomodoroFocusMinutesLogged,
-      remote.pomodoroFocusMinutesLogged
-    ),
+    pomodoroBlocksCompleted: mergedBlocks,
+    pomodoroFocusMinutesLogged: mergedMinutes,
+    pomodoroSessions,
     masteredVocabIds: unionIds(remote.masteredVocabIds, local.masteredVocabIds, MAX_DAILY_MASTERED_VOCAB_IDS),
     // Both sides were sanitized to today above, so unioning cannot resurrect
     // a previous day's mastered ids into today's count.
@@ -394,6 +504,95 @@ export function mergeDailySprintProgress(
     reviewSchedule: mergedSchedule,
     lastExamSummary: mergedExam
   });
+}
+
+/**
+ * Logs one Pomodoro focus session with a stable id and derives the
+ * counters from baseline + sessions. Re-logging the same session id
+ * (retry / double-fire) is a no-op, never a second block.
+ */
+export function recordPomodoroFocus(
+  state: DailySprintProgressState,
+  session: { minutes: number; earnedBlock: boolean; id?: string; completedAt?: number }
+): DailySprintProgressState {
+  const clean = sanitizeDailySprintProgress(state);
+  const minutes = Math.min(600, Math.max(0, Math.floor(Number(session.minutes) || 0)));
+  const id =
+    typeof session.id === 'string' && session.id.trim()
+      ? session.id.trim().slice(0, 96)
+      : `pomo_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  if ((clean.pomodoroSessions ?? []).some((s) => s.id === id)) return clean;
+  const baseline = pomodoroBaseline(clean);
+  const pomodoroSessions = sanitizePomodoroSessions([
+    ...(clean.pomodoroSessions ?? []),
+    {
+      id,
+      dateKey: getTodayDateKey(),
+      minutes,
+      earnedBlock: session.earnedBlock === true,
+      completedAt: session.completedAt ?? Date.now()
+    }
+  ]);
+  return sanitizeDailySprintProgress({
+    ...clean,
+    pomodoroSessions,
+    pomodoroBlocksCompleted:
+      baseline.blocks + pomodoroSessions.filter((s) => s.earnedBlock).length,
+    pomodoroFocusMinutesLogged:
+      baseline.minutes + pomodoroSessions.reduce((sum, s) => sum + s.minutes, 0)
+  });
+}
+
+export interface DailySprintTodayCounts {
+  vocabulary: number;
+  idioms: number;
+  phrases: number;
+  spelling: number;
+  grammar: number;
+  /** Sum of the per-category counts, each capped at its own quota. */
+  doneTotal: number;
+  quotaTotal: number;
+  focusMinutes: number;
+  /** Plan parts for derivePlanPercent: one part per category + focus,
+   *  so overdoing one category can never compensate for a missing one. */
+  planParts: Array<{ done: number; total: number }>;
+}
+
+/**
+ * THE today counts. Sanitizes first (a stale-date state reads as an
+ * empty today, never as today's work; the permanent mastered-vocab
+ * union is never a today count) and caps every category at its quota.
+ */
+export function deriveDailySprintTodayCounts(
+  state: DailySprintProgressState,
+  dailyGoalMinutes: number
+): DailySprintTodayCounts {
+  const clean = sanitizeDailySprintProgress(state);
+  const quota = DAILY_QUOTA_COUNTS[clean.quotaTier];
+  const capped = (ids: string[], total: number) => Math.min(total, new Set(ids).size);
+  const counts = {
+    vocabulary: capped(clean.masteredTodayIds, quota.vocabulary),
+    idioms: capped(clean.masteredIdiomIds, quota.idioms),
+    phrases: capped(clean.masteredPhraseIds, quota.phrases),
+    spelling: capped(clean.masteredSpellingIds, quota.spelling),
+    grammar: capped(clean.masteredGrammarIds, quota.grammar)
+  };
+  const focusGoal = Math.max(15, Math.floor(Number(dailyGoalMinutes) || 0));
+  return {
+    ...counts,
+    doneTotal:
+      counts.vocabulary + counts.idioms + counts.phrases + counts.spelling + counts.grammar,
+    quotaTotal: quota.total,
+    focusMinutes: clean.pomodoroFocusMinutesLogged,
+    planParts: [
+      { done: counts.vocabulary, total: quota.vocabulary },
+      { done: counts.idioms, total: quota.idioms },
+      { done: counts.phrases, total: quota.phrases },
+      { done: counts.spelling, total: quota.spelling },
+      { done: counts.grammar, total: quota.grammar },
+      { done: clean.pomodoroFocusMinutesLogged, total: focusGoal }
+    ]
+  };
 }
 
 /**

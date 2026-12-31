@@ -47,7 +47,7 @@ function getCefrMasteryLabel(mastered: number): { tier: string; bandEstimate: st
   if (mastered >= 40) return { tier: 'C2 Lexical Master', bandEstimate: 'Band 8.5+' };
   if (mastered >= 24) return { tier: 'C1 Advanced Scholar', bandEstimate: 'Band 7.5–8.0' };
   if (mastered >= 12) return { tier: 'B2 Upper-Intermediate', bandEstimate: 'Band 6.5–7.0' };
-  return { tier: 'Building Core Lexicon', bandEstimate: 'Band 6.0+' };
+  return { tier: 'Building Core Lexicon', bandEstimate: 'Not assessed yet — building' };
 }
 
 export const VocabLearnerBoard: React.FC<VocabLearnerBoardProps> = ({

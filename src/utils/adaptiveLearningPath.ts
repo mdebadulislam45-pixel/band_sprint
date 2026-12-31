@@ -6,9 +6,10 @@ import {
 import { MistakeItem, UserProfile } from '../types';
 import { getMistakes } from './vaultStorage';
 import {
-  DAILY_QUOTA_COUNTS,
   DailySprintProgressState,
-  getTodayDateKey
+  deriveDailySprintTodayCounts,
+  getTodayDateKey,
+  sanitizeDailySprintProgress
 } from './dailySprintProgressStore';
 import { getStreakState, localDateKey, StreakState } from '../services/streakService';
 import { deriveDailyMinutes } from './studentNumbers';
@@ -576,7 +577,7 @@ export function prioritizeDailyGrammar(
  * - 12-day Historical (7d) + Predictive (5d) Sprint Velocity Trend Series
  */
 export function computeSmartSprintIntelligence(
-  sprintState: DailySprintProgressState,
+  sprintStateRaw: DailySprintProgressState,
   options?: {
     user?: UserProfile | null;
     streakState?: StreakState;
@@ -585,6 +586,8 @@ export function computeSmartSprintIntelligence(
     now?: Date;
   }
 ): SmartSprintIntelligenceReport {
+  // Stale-date state is not today's work.
+  const sprintState = sanitizeDailySprintProgress(sprintStateRaw);
   const now = options?.now ?? new Date();
   const streak = options?.streakState ?? getStreakState();
   const pref = options?.difficultyPreference ?? loadDifficultyPreference();
@@ -599,13 +602,11 @@ export function computeSmartSprintIntelligence(
       surveyDailyMinutes: loadOnboardingSurvey()?.dailyMinutes
     })
   );
-  const totalTargetsToday = DAILY_QUOTA_COUNTS[sprintState.quotaTier].total;
-  const completedTargetsToday =
-    (sprintState.masteredTodayIds ?? []).length +
-    sprintState.masteredIdiomIds.length +
-    sprintState.masteredPhraseIds.length +
-    sprintState.masteredSpellingIds.length +
-    sprintState.masteredGrammarIds.length;
+  // Per-category capped counts: surplus in one category cannot
+  // compensate for untouched categories.
+  const todayCounts = deriveDailySprintTodayCounts(sprintState, dailyGoalMinutes);
+  const totalTargetsToday = todayCounts.quotaTotal;
+  const completedTargetsToday = todayCounts.doneTotal;
   const todayCompletionPct = Math.min(
     100,
     Math.round((completedTargetsToday / Math.max(1, totalTargetsToday)) * 100)

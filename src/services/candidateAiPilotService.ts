@@ -486,7 +486,10 @@ export async function generateCandidatePilotDraft(
     return {
       draftId: String(data.draftId),
       status: (data.status || 'PENDING_REVIEW') as CandidateDraftLifecycleStatus,
-      validationStatus: (data.validationStatus || 'PASSED') as CandidateDraftValidationStatus,
+      // Unknown/missing validation is NOT a pass.
+      validationStatus: (['PASSED', 'REPAIRED', 'FAILED'].includes(data.validationStatus)
+        ? data.validationStatus
+        : 'FAILED') as CandidateDraftValidationStatus,
       contentSummary: data.contentSummary,
     };
   })();

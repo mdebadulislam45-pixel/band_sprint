@@ -293,7 +293,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
 
   // Calculate Band Score
   const performanceBand = useMemo(() => {
-    if (quizPool.length === 0) return 'Band 6.0';
+    if (quizPool.length === 0) return 'Not assessed yet';
     const pct = (score / quizPool.length) * 100;
     if (pct >= 90) return 'Band 9.0';
     if (pct >= 80) return 'Band 8.5';

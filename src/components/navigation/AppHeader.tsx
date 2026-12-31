@@ -229,6 +229,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   const breadcrumbTrail = getBreadcrumbTrail(currentPage);
   const currentTitle = getPageTitle(currentPage);
+  // Single Back affordance: AppHeader owns it (in-page duplicates were
+  // removed); name the destination hub so it keeps the context the old
+  // in-page "Learn"/"Practice" buttons carried.
+  const backDestination = breadcrumbTrail[breadcrumbTrail.length - 1]?.label;
+  const backAriaLabel = backLabel || (backDestination ? `Back to ${backDestination}` : 'Go back');
 
   return (
     <header data-build-version={BUILD_VERSION} className="sticky top-0 z-40 w-full min-h-14 sm:min-h-16 bg-[#EEF3F1]/98 dark:bg-[#11201E]/98 border-b border-[#D3DDDA] dark:border-[#1F8A70]/35 px-2 min-[413px]:px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-2 overflow-x-clip transition-colors select-none pt-[env(safe-area-inset-top)]">
@@ -259,11 +264,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               onBack();
             }}
             className="min-w-[44px] min-h-[44px] px-2 sm:px-3 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
-            title="Go back"
-            aria-label="Go back"
+            title={backAriaLabel}
+            aria-label={backAriaLabel}
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline font-semibold">{backLabel || 'Back'}</span>
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span className="hidden sm:inline font-semibold">{backLabel || backDestination || 'Back'}</span>
           </button>
         )}
 
@@ -393,7 +398,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         )}
 
         {isInstalled ? (
-          <span role="status" className="min-w-[44px] min-h-[44px] px-0 sm:px-2.5 rounded-xl bg-[#0F4C45]/10 text-[#0F4C45] dark:text-[#EEF3F1] font-semibold text-xs flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap" title="BandSprint is installed on this device" aria-label="BandSprint app installed">
+          <span role="status" className="min-w-[44px] min-h-[44px] px-0 sm:px-2.5 rounded-xl bg-[#0F4C45]/10 text-[#0F4C45] dark:text-[#EEF3F1] font-semibold text-xs hidden min-[360px]:flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap" title="BandSprint is installed on this device" aria-label="BandSprint app installed">
             <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">Installed ✓</span>
           </span>
@@ -410,7 +415,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 if (outcome !== 'accepted') setShowPwaModal(true);
               } else setShowPwaModal(true);
             }}
-            className="bs-liquid-btn bs-hover-lift min-w-[44px] min-h-[44px] px-0 sm:px-2.5 rounded-xl bg-[#0F4C45] text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+            className="bs-liquid-btn bs-hover-lift min-w-[44px] min-h-[44px] px-0 sm:px-2.5 rounded-xl bg-[#0F4C45] text-white font-semibold text-xs hidden min-[360px]:flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
             title="Install BandSprint for Offline Study"
             aria-label="Install BandSprint app"
           >

@@ -28,6 +28,9 @@ export interface MistakeItem {
   easeFactor?: number;
   nextReviewAt?: number;
   lastReviewedAt?: number;
+  /** Last local mutation (epoch ms); per-record sync conflict key.
+   *  Absent on legacy records — merge falls back to lastReviewedAt/timestamp. */
+  updatedAt?: number;
 }
 
 export interface VocabCard {

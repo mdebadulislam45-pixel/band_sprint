@@ -20,6 +20,8 @@ export interface PredictedSkillEntry {
   targetBand: number;
   gapToTarget: number;
   sourceLabel: string;
+  /** Evidence points blended into estimatedBand (history + diagnostic). */
+  evidenceCount: number;
   isWeakest: boolean;
   unresolvedMistakeCount: number;
   nextDrill: SkillDrillRecommendation;
@@ -119,15 +121,12 @@ export function normalizeCompletedDiagnosticScores(
   if (evidencedSkills.length === 0) return null;
   const overall =
     evidencedSkills.length === 4
-      ? Math.max(
-          1.0,
-          roundOfficialIELTSBand(
-            ((scores.listening as number) +
-              (scores.reading as number) +
-              (scores.writing as number) +
-              (scores.speaking as number)) /
-              4
-          )
+      ? roundOfficialIELTSBand(
+          ((scores.listening as number) +
+            (scores.reading as number) +
+            (scores.writing as number) +
+            (scores.speaking as number)) /
+            4
         )
       : null;
   const validWeakest: DiagnosticSkill =
@@ -188,8 +187,51 @@ export function computeDashboardScorePredictor(params: {
   const hasDiagnostic = normDiag !== null;
   const hasFullMock = agg.overall.latest !== null;
   const completedFullMockCount = agg.completedFullMockCount;
+  const diagTs = normDiag?.createdAt ?? 0;
 
-  if (!hasDiagnostic && !hasFullMock) {
+  // ALL skill evidence is preserved and blended with recency weighting:
+  // older evaluated records are never dropped because a newer diagnostic
+  // (or a newer drill) exists, and a lone latest score never erases the
+  // history behind it. Evaluated history outweighs the diagnostic
+  // (self-rated/heuristic parts), and weight halves every 60 days
+  // relative to that skill's newest evidence.
+  const HALF_LIFE_MS = 60 * 24 * 60 * 60 * 1000;
+  const DIAGNOSTIC_WEIGHT = 0.35;
+  interface EvidencePoint {
+    band: number;
+    timestamp: number;
+    source: 'full_mock' | 'evaluated' | 'diagnostic';
+  }
+  const skillKeys: IeltsSkillKey[] = ['listening', 'reading', 'writing', 'speaking'];
+  const bandField: Record<IeltsSkillKey, 'listeningBand' | 'readingBand' | 'writingBand' | 'speakingBand'> = {
+    listening: 'listeningBand',
+    reading: 'readingBand',
+    writing: 'writingBand',
+    speaking: 'speakingBand'
+  };
+  const evidenceBySkill = new Map<DiagnosticSkill, EvidencePoint[]>();
+  for (const skill of skillKeys) {
+    const points: EvidencePoint[] = [];
+    for (const ev of agg.evaluatedRecords) {
+      const band = ev[bandField[skill]];
+      if (band === null) continue;
+      points.push({
+        band,
+        timestamp:
+          typeof ev.record.timestamp === 'number' && Number.isFinite(ev.record.timestamp)
+            ? ev.record.timestamp
+            : 0,
+        source: ev.isCompletedFullMock ? 'full_mock' : 'evaluated'
+      });
+    }
+    if (normDiag && normDiag.scores[skill] !== null) {
+      points.push({ band: normDiag.scores[skill] as number, timestamp: diagTs, source: 'diagnostic' });
+    }
+    evidenceBySkill.set(skill, points);
+  }
+  const hasAnyEvidence = skillKeys.some((skill) => (evidenceBySkill.get(skill) ?? []).length > 0);
+
+  if (!hasAnyEvidence) {
     return {
       status: 'awaiting_baseline',
       hasDiagnostic: false,
@@ -206,10 +248,6 @@ export function computeDashboardScorePredictor(params: {
   }
 
   const mistakeCounts = countMistakesBySkill(mistakes);
-  const diagTs = normDiag?.createdAt ?? 0;
-  const fullMockTs = agg.overall.latestTimestamp ?? 0;
-
-  const skillKeys: IeltsSkillKey[] = ['listening', 'reading', 'writing', 'speaking'];
   const entries: PredictedSkillEntry[] = [];
   const bandMap: Record<DiagnosticSkill, number> = {
     listening: 0,
@@ -217,49 +255,50 @@ export function computeDashboardScorePredictor(params: {
     writing: 0,
     speaking: 0
   };
-  let anyPostFullMockSkillUpdate = false;
 
   for (const skill of skillKeys) {
-    const hist = agg.skills[skill];
-    const histTs = hist.latestTimestamp ?? 0;
-    const useHistory = hist.latest !== null && (!hasDiagnostic || histTs >= diagTs);
-
-    let estimatedBand: number;
-    let sourceLabel: string;
-
-    if (!useHistory && (!normDiag || normDiag.scores[skill] === null)) {
-      // No evaluated record and no valid diagnostic score: not assessed.
-      continue;
+    const points = evidenceBySkill.get(skill) ?? [];
+    if (points.length === 0) continue; // not assessed — never invented
+    const newestTs = Math.max(...points.map((pt) => pt.timestamp));
+    let weightSum = 0;
+    let weightedBand = 0;
+    for (const pt of points) {
+      const ageMs = Math.max(0, newestTs - pt.timestamp);
+      const recency = Math.pow(0.5, ageMs / HALF_LIFE_MS);
+      const weight = recency * (pt.source === 'diagnostic' ? DIAGNOSTIC_WEIGHT : 1);
+      weightSum += weight;
+      weightedBand += pt.band * weight;
     }
-    if (useHistory && hist.latest !== null) {
-      estimatedBand = hist.latest;
-      if (hasFullMock && histTs <= fullMockTs) {
-        sourceLabel = 'Full Mock Test';
-      } else if (hasFullMock && histTs > fullMockTs) {
-        sourceLabel = 'Recent Mock Drill';
-        anyPostFullMockSkillUpdate = true;
-      } else {
-        sourceLabel = 'Evaluated Practice';
-      }
-    } else if (normDiag && normDiag.scores[skill] !== null) {
-      estimatedBand = normDiag.scores[skill] as number;
-      // Provenance must survive: Speaking diagnostic is self-rated sliders,
-      // Writing is a local heuristic — neither is an evaluated score.
+    const estimatedBand = roundOfficialIELTSBand(weightedBand / weightSum);
+    const sources = new Set(points.map((pt) => pt.source));
+    const diagLabel =
+      skill === 'speaking'
+        ? 'Diagnostic · self-rated'
+        : skill === 'writing'
+          ? 'Diagnostic · heuristic estimate'
+          : '10-Min Diagnostic';
+    let sourceLabel: string;
+    if (points.length === 1) {
       sourceLabel =
-        skill === 'speaking'
-          ? 'Diagnostic · self-rated'
-          : skill === 'writing'
-            ? 'Diagnostic · heuristic estimate'
-            : '10-Min Diagnostic';
+        points[0].source === 'diagnostic'
+          ? diagLabel
+          : points[0].source === 'full_mock'
+            ? 'Full Mock Test'
+            : 'Evaluated Practice';
+    } else if (sources.has('diagnostic') && (sources.has('full_mock') || sources.has('evaluated'))) {
+      sourceLabel = `Weighted · ${points.length} results (evaluated + diagnostic)`;
+    } else if (sources.has('full_mock') && sources.has('evaluated')) {
+      sourceLabel = `Weighted · ${points.length} evaluated results`;
+    } else if (sources.has('full_mock')) {
+      sourceLabel = `Weighted · ${points.length} full mocks`;
     } else {
-      continue;
+      sourceLabel = `Weighted · ${points.length} evaluated results`;
     }
 
     bandMap[skill] = estimatedBand;
     const gapToTarget = Number((safeTarget - estimatedBand).toFixed(1));
     const baseDrill = RECOMMENDED_DRILLS[skill];
     const unresolvedCount = mistakeCounts[skill];
-
     entries.push({
       skill,
       label: SKILL_DISPLAY_LABEL[skill],
@@ -267,6 +306,7 @@ export function computeDashboardScorePredictor(params: {
       targetBand: safeTarget,
       gapToTarget,
       sourceLabel,
+      evidenceCount: points.length,
       isWeakest: false,
       unresolvedMistakeCount: unresolvedCount,
       nextDrill: {
@@ -299,26 +339,30 @@ export function computeDashboardScorePredictor(params: {
     isWeakest: idx === 0
   }));
 
-  let overallEstimate: number | null;
-  if (hasFullMock && !anyPostFullMockSkillUpdate && (!hasDiagnostic || fullMockTs >= diagTs) && agg.overall.latest !== null) {
-    overallEstimate = agg.overall.latest;
-  } else if (entries.length === 4) {
-    overallEstimate = roundOfficialIELTSBand(
-      (bandMap.listening + bandMap.reading + bandMap.writing + bandMap.speaking) / 4
-    );
-  } else {
-    // Fewer than four evidenced skills: no overall band is inferred.
-    overallEstimate = null;
-  }
+  // Overall is the mean of the four blended skill estimates, and only
+  // exists when all four skills are evidenced.
+  const overallEstimate =
+    entries.length === 4
+      ? roundOfficialIELTSBand(
+          (bandMap.listening + bandMap.reading + bandMap.writing + bandMap.speaking) / 4
+        )
+      : null;
 
   let basisLabel = 'Based on 10-Min Diagnostic';
-  if (hasFullMock && (!hasDiagnostic || fullMockTs >= diagTs)) {
+  if (hasFullMock && hasDiagnostic) {
+    basisLabel =
+      completedFullMockCount > 1
+        ? `Weighted after Full Mock #${completedFullMockCount} + diagnostic`
+        : 'Weighted after Full Mock Test + diagnostic';
+  } else if (hasFullMock) {
     basisLabel =
       completedFullMockCount > 1
         ? `Updated after Full Mock #${completedFullMockCount}`
         : 'Updated after Full Mock Test';
   } else if (hasDiagnostic && agg.evaluatedAnySkillCount > 0) {
     basisLabel = 'Diagnostic + Recent Mock Practice';
+  } else if (!hasDiagnostic && agg.evaluatedAnySkillCount > 0) {
+    basisLabel = 'Evaluated Practice';
   }
 
   return {

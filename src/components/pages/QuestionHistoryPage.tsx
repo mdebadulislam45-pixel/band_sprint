@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  ArrowLeft,
   Search,
   Filter,
   CheckCircle2,
@@ -115,14 +114,7 @@ export const QuestionHistoryPage: React.FC<QuestionHistoryPageProps> = ({
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-16">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <button
-          onClick={onBack}
-          className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-xs font-bold transition inline-flex items-center gap-1.5 shadow-2xs self-start"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Dashboard</span>
-        </button>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-4">
 
         <div className="flex items-center gap-2">
           {attempts.length > 0 && !confirmClear && (

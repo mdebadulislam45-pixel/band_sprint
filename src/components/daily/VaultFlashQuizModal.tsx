@@ -4,6 +4,7 @@ import { getDueMistakes, getMistakes, recordSM2Review, seedHighYieldSampleMistak
 import { MistakeItem } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { recordDailyChallengeComplete } from '../../services/streakService';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface VaultFlashQuizModalProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ export const VaultFlashQuizModal: React.FC<VaultFlashQuizModalProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isRevealed, setIsRevealed] = useState(false);
   const [sessionXp, setSessionXp] = useState(0);
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   useEffect(() => {
     if (isOpen) {
@@ -60,7 +62,7 @@ export const VaultFlashQuizModal: React.FC<VaultFlashQuizModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+    <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="Mistake Vault flash drill" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
       <div className="relative w-full max-w-lg rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/40 p-6 shadow-2xl space-y-6">
         <div className="flex items-center justify-between pb-3 border-b border-[#D3DDDA] dark:border-[#1F8A70]/30">
           <div className="flex items-center gap-2">

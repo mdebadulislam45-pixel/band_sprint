@@ -46,6 +46,7 @@ import {
   DAILY_SPRINT_SYNCED_EVENT,
   loadDailySprintProgress,
   markVocabMasteredToday,
+  recordPomodoroFocus,
   saveDailySprintProgress,
   toggleMasteredVocab
 } from '../../utils/dailySprintProgressStore';
@@ -417,11 +418,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     setConfettiBurstCount((c) => c + 1);
     if (pomodoroPhase === 'focus') {
       const focusMins = activePreset.focusMinutes;
-      updateSprintState((prev) => ({
-        ...prev,
-        pomodoroBlocksCompleted: prev.pomodoroBlocksCompleted + 1,
-        pomodoroFocusMinutesLogged: prev.pomodoroFocusMinutesLogged + focusMins
-      }));
+      updateSprintState((prev) =>
+        recordPomodoroFocus(prev, { minutes: focusMins, earnedBlock: true })
+      );
       try {
         triggerBarnabyCelebration('pomodoro_sprint');
         window.dispatchEvent(
@@ -462,11 +461,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     }
     const elapsedMins = Math.floor(elapsedSec / 60);
     const earnedBlock = elapsedSec >= activePreset.focusMinutes * 60 * 0.9;
-    updateSprintState((prev) => ({
-      ...prev,
-      pomodoroBlocksCompleted: prev.pomodoroBlocksCompleted + (earnedBlock ? 1 : 0),
-      pomodoroFocusMinutesLogged: prev.pomodoroFocusMinutesLogged + elapsedMins
-    }));
+    updateSprintState((prev) =>
+      recordPomodoroFocus(prev, { minutes: elapsedMins, earnedBlock })
+    );
     onShowToast?.(
       earnedBlock
         ? `Focus block complete — ${elapsedMins}m logged.`

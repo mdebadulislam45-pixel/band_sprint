@@ -12,6 +12,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { VocabCard } from '../../types';
+import { BanglaText } from '../common/BanglaText';
 import { soundManager } from '../../utils/audioEffects';
 import { speakWithWebSpeech, stopSpeech } from '../../utils/britishVoice';
 import { audioService, AudioPlaybackState } from '../../services/audioService';
@@ -363,9 +364,9 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
               <div className="text-[11px] font-mono font-bold uppercase text-amber-800">
                 Meaning (অর্থ)
               </div>
-              <div className="text-base sm:text-lg font-bold text-slate-950 font-bengali leading-snug">
+              <BanglaText as="div" className="text-base sm:text-lg font-bold text-slate-950 font-bengali leading-snug">
                 {activeIdiom.banglaMeaning}
-              </div>
+              </BanglaText>
               <p className="text-xs text-slate-700 leading-relaxed pt-0.5 font-sans">
                 {activeIdiom.definition}
               </p>
@@ -475,9 +476,9 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
                       <div className="text-xs font-bold text-slate-900 truncate uppercase">
                         {item.item}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate font-bengali">
+                      <BanglaText as="div" className="text-[11px] text-slate-500 truncate font-bengali">
                         {item.banglaMeaning}
-                      </div>
+                      </BanglaText>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">

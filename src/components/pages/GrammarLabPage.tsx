@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Search,
   Volume2,
   VolumeX,
@@ -106,15 +105,8 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
 
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-16">
-      {/* Top Bar with Back Button & Breadcrumbs */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          onClick={onBack}
-          className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Learn</span>
-        </button>
+      {/* Top Bar & Breadcrumbs */}
+      <div className="flex items-center justify-end gap-3">
 
         <div className="text-right">
           <div className="text-xs font-bold text-slate-900 font-mono">GRAMMAR LAB</div>

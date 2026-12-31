@@ -18,6 +18,7 @@ import {
 import { roundIELTSBand } from '../../utils/cdieltsEvaluationEngine';
 import { calculateFourSkillOverallBand } from '../../utils/ieltsBandConversion';
 import { exportScorecardPdf } from '../../utils/pdfExport';
+import { useModalDialog } from '../common/useModalDialog';
 
 export interface TRFScoreData {
   candidateName: string;
@@ -60,6 +61,7 @@ export const SprintTRFModal: React.FC<SprintTRFModalProps> = ({
 }) => {
   const printRef = useRef<HTMLDivElement | null>(null);
   const [isExportingPdf, setIsExportingPdf] = React.useState(false);
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   if (!isOpen) return null;
 
@@ -208,7 +210,7 @@ export const SprintTRFModal: React.FC<SprintTRFModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static">
+    <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="BandSprint practice score report (unofficial)" className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static">
       <div className="bg-white text-slate-900 w-full max-w-4xl border-4 border-slate-900 shadow-2xl overflow-hidden flex flex-col my-auto print:border-none print:shadow-none print:max-w-none">
         {/* Modal Top Control Bar (Hidden on print) */}
         <div className="bg-[#002F6C] text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs print:hidden">

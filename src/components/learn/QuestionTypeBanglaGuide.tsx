@@ -193,6 +193,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
                   {/* Additive Toggleable Bangla Explanation Layer */}
                   {showBangla && (
                     <div
+                      lang="bn"
                       data-testid={`bangla-explanation-layer-${item.id}`}
                       className="rounded-xl bg-[#FEF6E8]/70 dark:bg-[#132925] border border-[#F4A62A]/45 dark:border-[#1F8A70]/45 p-3.5 space-y-2.5 text-xs leading-relaxed"
                     >

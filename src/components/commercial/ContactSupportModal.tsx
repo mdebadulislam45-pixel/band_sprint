@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, Mail, HelpCircle, FileText, Lock } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface ContactSupportModalProps {
   isOpen: boolean;
@@ -23,12 +24,15 @@ export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
   isOpen,
   onClose
 }) => {
+  const dialogRef = useModalDialog({ isOpen, onClose });
   if (!isOpen) return null;
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
+      tabIndex={-1}
       aria-labelledby="contact-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
       onClick={onClose}

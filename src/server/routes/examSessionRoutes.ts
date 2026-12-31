@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
+import { serverDb } from '../db.ts';
 
 /**
  * Signed CD exam-session deadline tokens (server-anchored timers).
@@ -21,13 +22,15 @@ import crypto from 'crypto';
  * within this process — fine for dev/test, never relied on in prod
  * where a persistent secret is configured).
  *
- * WIRING (parent, one line in server.ts — not done here because
- * server.ts is out of this change's scope):
- *   import { createExamSessionRouter } from './src/server/routes/examSessionRoutes.ts';
- *   app.use('/api', createExamSessionRouter({ extractAuthUser }));
+ * Mounted in server.ts as app.use('/api', createExamSessionRouter(
+ * { extractAuthUser })). Hardening (2026-12-31): the duration is
+ * server-controlled — a client may ask for less than the canonical
+ * stage length but never more — and issuance is idempotent per
+ * (user, sessionId, stage) in the persisted store, so re-requesting
+ * a token can never mint a later deadline for the same section.
  * Client adoption (request token on section entry, present it on
- * submit) should land with that mount; until then the client-side
- * absolute deadlines still prevent refresh/sleep extension locally.
+ * submit) is still pending; until then the client-side absolute
+ * deadlines prevent refresh/sleep extension locally.
  */
 
 export const EXAM_SESSION_TOKEN_PREFIX = 'cde1';
@@ -35,6 +38,24 @@ export const EXAM_SESSION_TOKEN_PREFIX = 'cde1';
 export const EXAM_SESSION_DEFAULT_GRACE_SEC = 120;
 /** Sanity cap: no single CD section runs longer than this. */
 export const EXAM_SESSION_MAX_DURATION_SEC = 3 * 60 * 60;
+
+/**
+ * Canonical server-side stage lengths (seconds). Listening covers the
+ * longest shipped audio total (~1854s) plus slack; Reading/Writing
+ * are 60m; Speaking stage window is 20m. A client-supplied
+ * durationSec above the stage cap is clamped, never honoured.
+ */
+export const EXAM_STAGE_MAX_DURATION_SEC: Record<ExamSessionStage, number> = {
+  listening: 35 * 60,
+  reading: 60 * 60,
+  writing: 60 * 60,
+  speaking: 20 * 60,
+};
+
+/** Max unexpired deadline issuances per user (session-id flood bound). */
+export const EXAM_SESSION_MAX_ACTIVE_PER_USER = 20;
+/** Issuance rows are kept this long past the deadline for verify/audit. */
+export const EXAM_SESSION_ISSUANCE_RETENTION_MS = 24 * 60 * 60_000;
 
 // FIREBASE_API_KEY is deliberately NOT a derivation source: it is a
 // public client identifier shipped in the web bundle, so anyone could
@@ -128,7 +149,11 @@ export function issueExamSessionToken(params: {
   const now = params.now ?? Date.now();
   const durationSec = Math.max(
     0,
-    Math.min(EXAM_SESSION_MAX_DURATION_SEC, Math.floor(params.durationSec))
+    Math.min(
+      EXAM_SESSION_MAX_DURATION_SEC,
+      EXAM_STAGE_MAX_DURATION_SEC[params.stage],
+      Math.floor(params.durationSec)
+    )
   );
   const claims: ExamSessionClaims = {
     sub: params.subject ? String(params.subject).slice(0, 255) : null,
@@ -185,6 +210,7 @@ export function verifyExamSessionToken(
     !Number.isFinite(claims.deadlineAt) ||
     claims.deadlineAt < claims.iat ||
     claims.deadlineAt - claims.iat > EXAM_SESSION_MAX_DURATION_SEC * 1000 ||
+    claims.deadlineAt - claims.iat > EXAM_STAGE_MAX_DURATION_SEC[claims.stage as ExamSessionStage] * 1000 ||
     typeof claims.jti !== 'string' ||
     !claims.jti
   ) {
@@ -236,10 +262,50 @@ export function verifySubmissionDeadline(
   return { ok: false, reason: 'past_deadline', claims, deadlineAt: claims.deadlineAt, lateBySec, graceSec };
 }
 
+export interface ExamDeadlineIssuance {
+  key: string;
+  sub: string | null;
+  sid: string;
+  stage: string;
+  token: string;
+  iat: number;
+  deadlineAt: number;
+}
+
+export interface ExamDeadlineStore {
+  get(key: string): ExamDeadlineIssuance | null;
+  save(rec: ExamDeadlineIssuance): void;
+  countActiveForUser(sub: string, now: number): number;
+  prune(now: number, retentionMs: number): void;
+}
+
+/** In-memory store for tests / anonymous pre-wiring use. */
+export function createMemoryExamDeadlineStore(): ExamDeadlineStore {
+  const rows = new Map<string, ExamDeadlineIssuance>();
+  return {
+    get: (key) => rows.get(key) ?? null,
+    save: (rec) => { rows.set(rec.key, rec); },
+    countActiveForUser: (sub, now) =>
+      [...rows.values()].filter((r) => r.sub === sub && r.deadlineAt > now).length,
+    prune: (now, retentionMs) => {
+      for (const [key, rec] of rows) {
+        if (now > rec.deadlineAt + retentionMs) rows.delete(key);
+      }
+    },
+  };
+}
+
+const dbExamDeadlineStore: ExamDeadlineStore = {
+  get: (key) => serverDb.getExamDeadlineIssuance(key),
+  save: (rec) => serverDb.saveExamDeadlineIssuance(rec),
+  countActiveForUser: (sub, now) => serverDb.countActiveExamDeadlineIssuances(sub, now),
+  prune: (now, retentionMs) => { serverDb.pruneExamDeadlineIssuances(now, retentionMs); },
+};
+
 export interface ExamSessionRouterDeps {
   /**
-   * Same shape as other route factories. When provided, issuing a
-   * token requires an authenticated user and binds `sub` to them;
+   * Same shape as other route factories. When provided, issuing and
+   * verifying require an authenticated user and bind `sub` to them;
    * when omitted (unit tests / pre-wiring), tokens issue anonymously.
    */
   extractAuthUser?: (
@@ -247,13 +313,16 @@ export interface ExamSessionRouterDeps {
   ) => { user: { id: string } } | null;
   /** Injectable clock for tests. */
   now?: () => number;
+  /** Injectable issuance store (defaults to the persisted serverDb). */
+  store?: ExamDeadlineStore;
 }
 
 export function createExamSessionRouter(deps: ExamSessionRouterDeps = {}) {
   const router = express.Router();
   const now = deps.now ?? (() => Date.now());
+  const store = deps.store ?? dbExamDeadlineStore;
 
-  // POST /api/exam-session — issue a signed deadline for one section.
+  // POST /api/exam-session — issue a signed, server-controlled deadline.
   router.post('/exam-session', (req, res) => {
     const auth = deps.extractAuthUser ? deps.extractAuthUser(req) : null;
     if (deps.extractAuthUser && !auth) {
@@ -262,44 +331,106 @@ export function createExamSessionRouter(deps: ExamSessionRouterDeps = {}) {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const stage = body.stage;
     const sessionId = body.sessionId;
-    const durationSec = body.durationSec;
     if (!isStage(stage)) {
       return res.status(400).json({ error: 'stage must be listening|reading|writing|speaking' });
     }
-    if (typeof sessionId !== 'string' || !sessionId.trim()) {
+    if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.trim().length > 128) {
       return res.status(400).json({ error: 'sessionId is required' });
     }
-    if (typeof durationSec !== 'number' || !Number.isFinite(durationSec) || durationSec <= 0) {
-      return res.status(400).json({ error: 'durationSec must be a positive number' });
+    // Server-controlled duration: omitted = canonical stage length;
+    // a shorter request is honoured (standalone/short sections), a
+    // longer one is clamped to the stage cap. The client can never
+    // extend a section by asking for more time.
+    const cap = EXAM_STAGE_MAX_DURATION_SEC[stage];
+    let durationSec = cap;
+    if (body.durationSec !== undefined) {
+      if (typeof body.durationSec !== 'number' || !Number.isFinite(body.durationSec) || body.durationSec <= 0) {
+        return res.status(400).json({ error: 'durationSec must be a positive number' });
+      }
+      durationSec = Math.min(cap, Math.floor(body.durationSec));
+    }
+    const subject = auth?.user?.id ?? null;
+    const sid = sessionId.trim();
+    const issuedAt = now();
+    store.prune(issuedAt, EXAM_SESSION_ISSUANCE_RETENTION_MS);
+    // Idempotent issuance: the first deadline for (user, session,
+    // stage) is final. Re-requests return the SAME token/deadline,
+    // so refresh/retry can never reset the clock.
+    const key = `${subject ?? 'anon'}:${sid}:${stage}`;
+    const existing = store.get(key);
+    if (existing) {
+      return res.json({
+        token: existing.token,
+        stage,
+        issuedAt: existing.iat,
+        deadlineAt: existing.deadlineAt,
+        serverNow: issuedAt,
+        reused: true,
+      });
+    }
+    if (
+      subject &&
+      store.countActiveForUser(subject, issuedAt) >= EXAM_SESSION_MAX_ACTIVE_PER_USER
+    ) {
+      return res.status(429).json({
+        error: 'Too many active exam sessions. Finish or let an existing session expire first.',
+        code: 'EXAM_SESSION_LIMIT',
+      });
     }
     const { token, claims } = issueExamSessionToken({
-      now: now(),
+      now: issuedAt,
       durationSec,
       stage,
-      sessionId: sessionId.trim(),
-      subject: auth?.user?.id ?? null,
+      sessionId: sid,
+      subject,
       setId: typeof body.setId === 'string' ? body.setId : null,
+    });
+    store.save({
+      key,
+      sub: subject,
+      sid,
+      stage,
+      token,
+      iat: claims.iat,
+      deadlineAt: claims.deadlineAt,
     });
     return res.json({
       token,
       stage: claims.stage,
       issuedAt: claims.iat,
       deadlineAt: claims.deadlineAt,
-      serverNow: now(),
+      serverNow: issuedAt,
+      reused: false,
     });
   });
 
   // POST /api/exam-session/verify-submission — judge lateness server-side.
   router.post('/exam-session/verify-submission', (req, res) => {
+    const auth = deps.extractAuthUser ? deps.extractAuthUser(req) : null;
+    if (deps.extractAuthUser && !auth) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
     const body = (req.body ?? {}) as Record<string, unknown>;
     const verdict = verifySubmissionDeadline(body.token, { now: now() });
-    if (verdict.reason === 'invalid_token') {
-      return res.status(400).json({ ok: false, reason: verdict.reason });
+    if (verdict.reason === 'invalid_token' || !verdict.claims) {
+      return res.status(400).json({ ok: false, reason: 'invalid_token' });
+    }
+    // Ownership binding, fail-closed: a token issued to another user
+    // (or anonymously) never verifies for this account, and a stated
+    // session/stage must match the signed claims.
+    if (auth && verdict.claims.sub !== auth.user.id) {
+      return res.status(403).json({ ok: false, reason: 'owner_mismatch' });
+    }
+    if (typeof body.sessionId === 'string' && body.sessionId.trim() !== verdict.claims.sid) {
+      return res.status(403).json({ ok: false, reason: 'session_mismatch' });
+    }
+    if (typeof body.stage === 'string' && body.stage !== verdict.claims.stage) {
+      return res.status(403).json({ ok: false, reason: 'stage_mismatch' });
     }
     return res.status(verdict.ok ? 200 : 422).json({
       ok: verdict.ok,
       reason: verdict.reason,
-      stage: verdict.claims?.stage ?? null,
+      stage: verdict.claims.stage,
       deadlineAt: verdict.deadlineAt,
       lateBySec: verdict.lateBySec,
       graceSec: verdict.graceSec,

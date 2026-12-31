@@ -11,6 +11,9 @@
  * Without them every function reports "not configured" and nothing is sent.
  */
 import crypto from 'crypto';
+import { isAllowedPushEndpoint } from './securityGuards.ts';
+
+export { isAllowedPushEndpoint };
 
 export interface PushSubscriptionRecord {
   userId: string;
@@ -136,12 +139,20 @@ export async function sendWebPush(
   payload: { title: string; body: string; url?: string; tag?: string },
   fetchImpl: typeof fetch = fetch
 ): Promise<SendPushResult> {
+  // SSRF defence in depth: never POST to a stored endpoint that is not
+  // a known push-service host, even if the row predates the allowlist
+  // or was written by another path.
+  if (!isAllowedPushEndpoint(subscription.endpoint)) {
+    return { ok: false, error: 'PUSH_ENDPOINT_NOT_ALLOWED' };
+  }
   const authorization = buildVapidAuthorization(subscription.endpoint);
   if (!authorization) return { ok: false, error: 'VAPID_NOT_CONFIGURED' };
   try {
     const body = encryptPushPayload(subscription, JSON.stringify(payload));
     const res = await fetchImpl(subscription.endpoint, {
       method: 'POST',
+      // A push service must not redirect us elsewhere (SSRF via 3xx).
+      redirect: 'error',
       signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: authorization,
@@ -160,7 +171,9 @@ export async function sendWebPush(
 
 export function isValidPushSubscription(raw: any): raw is { endpoint: string; keys: { p256dh: string; auth: string } } {
   if (!raw || typeof raw !== 'object') return false;
-  if (typeof raw.endpoint !== 'string' || !/^https:\/\//.test(raw.endpoint) || raw.endpoint.length > 2048) return false;
+  // Allowlist, not just https: arbitrary https endpoints are an SSRF
+  // primitive (server POSTs to a client-chosen URL on test/reminder).
+  if (!isAllowedPushEndpoint(raw.endpoint)) return false;
   const keys = raw.keys;
   if (!keys || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') return false;
   try {

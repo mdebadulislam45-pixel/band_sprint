@@ -459,10 +459,6 @@ export const DiagnosticTest: React.FC<DiagnosticTestProps> = ({ onBack, onNaviga
 
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 pb-16 animate-fade-in">
-      <button type="button" onClick={onBack} className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer">
-        <ArrowLeft className="w-4 h-4" /> Back
-      </button>
-
       <section className="rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 p-6 sm:p-8">
         <div className="flex items-center gap-2 text-xs font-semibold text-[#F4A62A]"><Target className="w-4 h-4" /> BandSprint Diagnostic · short 4-skill check</div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-2">Find your starting band</h1>

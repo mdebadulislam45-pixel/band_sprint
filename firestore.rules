@@ -76,7 +76,8 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'userId', 'module', 'item'])
         && data.keys().hasOnly([
           'id', 'userId', 'module', 'item', 'category', 'questionType',
-          'userAnswer', 'correctAnswer', 'notes', 'trapExplanationBn',
+          'userAnswer', 'correctAnswer', 'notes', 'prompt',
+          'trapExplanationEn', 'trapExplanationBn',
           'sourceContext', 'mastered', 'repetition', 'intervalDays',
           'easeFactor', 'nextReviewAt', 'lastReviewedAt', 'createdAt', 'updatedAt'
         ])
@@ -89,6 +90,8 @@ service cloud.firestore {
         && (!('userAnswer' in data) || (data.userAnswer is string && data.userAnswer.size() <= 2000))
         && (!('correctAnswer' in data) || (data.correctAnswer is string && data.correctAnswer.size() <= 2000))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 5000))
+        && (!('prompt' in data) || (data.prompt is string && data.prompt.size() <= 3000))
+        && (!('trapExplanationEn' in data) || (data.trapExplanationEn is string && data.trapExplanationEn.size() <= 3000))
         && (!('trapExplanationBn' in data) || (data.trapExplanationBn is string && data.trapExplanationBn.size() <= 3000))
         && (!('sourceContext' in data) || (data.sourceContext is string && data.sourceContext.size() <= 2000))
         && (!('mastered' in data) || data.mastered is bool)
@@ -138,16 +141,18 @@ service cloud.firestore {
         && payload.keys().size() <= 20
         && (
           (kind == 'examSetup'
-            && payload.keys().hasOnly(['targetBand', 'examDate', 'examMode', 'mockSetId', 'scope'])
+            && payload.keys().hasOnly(['targetBand', 'examDate', 'examMode', 'mockSetId', 'scope', 'updatedAt'])
             && (!('targetBand' in payload) || (payload.targetBand is number && payload.targetBand >= 4.0 && payload.targetBand <= 9.0))
             && (!('examDate' in payload) || payload.examDate == null || (payload.examDate is string && payload.examDate.size() <= 32))
             && (!('examMode' in payload) || payload.examMode in ['Academic', 'General Training'])
             && (!('mockSetId' in payload) || (payload.mockSetId is string && payload.mockSetId.size() <= 64))
-            && (!('scope' in payload) || payload.scope in ['full', 'listening', 'reading', 'writing', 'speaking']))
+            && (!('scope' in payload) || payload.scope in ['full', 'listening', 'reading', 'writing', 'speaking'])
+            && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
           || (kind == 'diagnostic'
             && payload.keys().hasOnly([
               'id', 'createdAt', 'targetBand', 'examDate', 'dailyMinutes',
-              'examType', 'scores', 'correct', 'weakest', 'writingWords', 'speakingRecorded'
+              'examType', 'scores', 'correct', 'weakest', 'writingWords', 'speakingRecorded',
+              'speakingSelfRated', 'speakingRatingsTouched', 'elapsedSeconds', 'attemptedCount'
             ])
             && (!('id' in payload) || (payload.id is string && payload.id.size() <= 128))
             && (!('createdAt' in payload) || payload.createdAt is number)
@@ -159,31 +164,40 @@ service cloud.firestore {
             && (!('correct' in payload) || payload.correct is map)
             && (!('weakest' in payload) || payload.weakest in ['listening', 'reading', 'writing', 'speaking'])
             && (!('writingWords' in payload) || (payload.writingWords is number && payload.writingWords >= 0 && payload.writingWords <= 5000))
-            && (!('speakingRecorded' in payload) || payload.speakingRecorded is bool))
+            && (!('speakingRecorded' in payload) || payload.speakingRecorded is bool)
+            && (!('speakingSelfRated' in payload) || payload.speakingSelfRated is bool)
+            && (!('speakingRatingsTouched' in payload) || (payload.speakingRatingsTouched is list && payload.speakingRatingsTouched.size() <= 4))
+            && (!('elapsedSeconds' in payload) || (payload.elapsedSeconds is number && payload.elapsedSeconds >= 0 && payload.elapsedSeconds <= 86400))
+            && (!('attemptedCount' in payload) || (payload.attemptedCount is number && payload.attemptedCount >= 0 && payload.attemptedCount <= 1000)))
           || (kind == 'spellingProgress'
-            && payload.keys().hasOnly(['correctCount', 'attemptedCount', 'masteredWords', 'wrongWords'])
+            && payload.keys().hasOnly(['correctCount', 'attemptedCount', 'masteredWords', 'wrongWords', 'updatedAt'])
             && (!('correctCount' in payload) || (payload.correctCount is number && payload.correctCount >= 0 && payload.correctCount <= 100000))
             && (!('attemptedCount' in payload) || (payload.attemptedCount is number && payload.attemptedCount >= 0 && payload.attemptedCount <= 100000))
             && (!('masteredWords' in payload) || isBoundedStringList(payload.masteredWords, 750))
-            && (!('wrongWords' in payload) || isBoundedStringList(payload.wrongWords, 750)))
+            && (!('wrongWords' in payload) || isBoundedStringList(payload.wrongWords, 750))
+            && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
           || (kind == 'dailySprintProgress'
             && payload.keys().hasOnly([
               'dateKey', 'quotaTier', 'pomodoroBlocksCompleted', 'pomodoroFocusMinutesLogged',
-              'masteredVocabIds', 'masteredIdiomIds', 'masteredPhraseIds',
+              'masteredVocabIds', 'masteredTodayIds', 'masteredTodayDateKey',
+              'masteredIdiomIds', 'masteredPhraseIds',
               'masteredSpellingIds', 'masteredGrammarIds', 'reviewQueueIds',
-              'reviewSchedule', 'lastExamSummary'
+              'reviewSchedule', 'lastExamSummary', 'pomodoroSessions'
             ])
             && (!('dateKey' in payload) || (payload.dateKey is string && payload.dateKey.size() <= 16))
             && (!('quotaTier' in payload) || payload.quotaTier in ['standard', 'light'])
             && (!('pomodoroBlocksCompleted' in payload) || (payload.pomodoroBlocksCompleted is number && payload.pomodoroBlocksCompleted >= 0 && payload.pomodoroBlocksCompleted <= 500))
             && (!('pomodoroFocusMinutesLogged' in payload) || (payload.pomodoroFocusMinutesLogged is number && payload.pomodoroFocusMinutesLogged >= 0 && payload.pomodoroFocusMinutesLogged <= 5000))
-            && (!('masteredVocabIds' in payload) || isBoundedStringList(payload.masteredVocabIds, 50))
+            && (!('masteredVocabIds' in payload) || isBoundedStringList(payload.masteredVocabIds, 1000))
             && (!('masteredIdiomIds' in payload) || isBoundedStringList(payload.masteredIdiomIds, 50))
             && (!('masteredPhraseIds' in payload) || isBoundedStringList(payload.masteredPhraseIds, 50))
             && (!('masteredSpellingIds' in payload) || isBoundedStringList(payload.masteredSpellingIds, 100))
             && (!('masteredGrammarIds' in payload) || isBoundedStringList(payload.masteredGrammarIds, 50))
             && (!('reviewQueueIds' in payload) || isBoundedStringList(payload.reviewQueueIds, 60))
             && (!('reviewSchedule' in payload) || (payload.reviewSchedule is map && payload.reviewSchedule.keys().size() <= 60))
+            && (!('masteredTodayIds' in payload) || isBoundedStringList(payload.masteredTodayIds, 1000))
+            && (!('masteredTodayDateKey' in payload) || (payload.masteredTodayDateKey is string && payload.masteredTodayDateKey.size() <= 16))
+            && (!('pomodoroSessions' in payload) || (payload.pomodoroSessions is list && payload.pomodoroSessions.size() <= 200))
             && (!('lastExamSummary' in payload) || payload.lastExamSummary == null || (payload.lastExamSummary is map && payload.lastExamSummary.keys().size() <= 8)))
           || (kind == 'adaptivePreferences'
             && payload.keys().hasOnly([
@@ -198,12 +212,20 @@ service cloud.firestore {
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
           || (kind == 'activeLabDrafts'
             && payload.keys().hasOnly([
-              'activeModule', 'writingTask1PromptId', 'writingTask1Draft',
-              'writingTask2Draft', 'readingPassageId', 'listeningSection', 'updatedAt'
+              'activeModule', 'writingTask1PromptId', 'writingTask1Prompt',
+              'writingTask1PromptVerified', 'writingTask1Draft',
+              'writingTask2PromptId', 'writingTask2Prompt',
+              'writingTask2PromptVerified', 'writingTask2Draft',
+              'readingPassageId', 'listeningSection', 'updatedAt'
             ])
             && (!('activeModule' in payload) || payload.activeModule in ['', 'writing', 'reading', 'listening', 'speaking'])
             && (!('writingTask1PromptId' in payload) || (payload.writingTask1PromptId is string && payload.writingTask1PromptId.size() <= 64))
+            && (!('writingTask1Prompt' in payload) || (payload.writingTask1Prompt is string && payload.writingTask1Prompt.size() <= 2000))
+            && (!('writingTask1PromptVerified' in payload) || payload.writingTask1PromptVerified is bool)
             && (!('writingTask1Draft' in payload) || (payload.writingTask1Draft is string && payload.writingTask1Draft.size() <= 20000))
+            && (!('writingTask2PromptId' in payload) || (payload.writingTask2PromptId is string && payload.writingTask2PromptId.size() <= 64))
+            && (!('writingTask2Prompt' in payload) || (payload.writingTask2Prompt is string && payload.writingTask2Prompt.size() <= 2000))
+            && (!('writingTask2PromptVerified' in payload) || payload.writingTask2PromptVerified is bool)
             && (!('writingTask2Draft' in payload) || (payload.writingTask2Draft is string && payload.writingTask2Draft.size() <= 20000))
             && (!('readingPassageId' in payload) || (payload.readingPassageId is string && payload.readingPassageId.size() <= 128))
             && (!('listeningSection' in payload) || (payload.listeningSection is number && payload.listeningSection >= 1 && payload.listeningSection <= 4))
@@ -214,10 +236,11 @@ service cloud.firestore {
             && (!('pinnedBadgeIds' in payload) || isBoundedStringList(payload.pinnedBadgeIds, 3))
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
           || (kind == 'vocabProgress'
-            && payload.keys().hasOnly(['masteredVocabIds', 'savedVocabIds', 'c1MasteredIds', 'updatedAt'])
+            && payload.keys().hasOnly(['masteredVocabIds', 'savedVocabIds', 'c1MasteredIds', 'masteredAtById', 'updatedAt'])
             && (!('masteredVocabIds' in payload) || isBoundedStringList(payload.masteredVocabIds, 750))
             && (!('savedVocabIds' in payload) || isBoundedStringList(payload.savedVocabIds, 300))
             && (!('c1MasteredIds' in payload) || isBoundedStringList(payload.c1MasteredIds, 500))
+            && (!('masteredAtById' in payload) || (payload.masteredAtById is map && payload.masteredAtById.keys().size() <= 750))
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
           || (kind == 'mistakeRescue'
             && payload.keys().hasOnly(['intervalDaysByKey', 'nextDueAtByKey', 'graduatedKeys', 'rescuedTodayCount', 'lastSessionDate', 'updatedAt'])
@@ -244,7 +267,8 @@ service cloud.firestore {
 
     function isValidStudyState(data, userId, stateId) {
       return data.keys().hasAll(['id', 'userId', 'kind', 'payload', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'kind', 'payload', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'kind', 'payload', 'createdAt', 'updatedAt', 'revision'])
+        && (!('revision' in data) || (data.revision is number && data.revision >= 0))
         && data.id is string && data.id == stateId && isValidStateId(data.id)
         && data.userId is string && data.userId == userId
         && data.kind is string && data.kind == stateId
@@ -318,7 +342,8 @@ service cloud.firestore {
           && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'module', 'item', 'category', 'questionType', 'userAnswer',
-            'correctAnswer', 'notes', 'trapExplanationBn', 'sourceContext',
+            'correctAnswer', 'notes', 'prompt', 'trapExplanationEn',
+            'trapExplanationBn', 'sourceContext',
             'mastered', 'repetition', 'intervalDays', 'easeFactor',
             'nextReviewAt', 'lastReviewedAt', 'updatedAt'
           ]);
@@ -355,7 +380,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().kind == existing().kind
           && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt', 'revision']);
         allow delete: if isOwner(userId) && isValidStateId(stateId);
       }
     }

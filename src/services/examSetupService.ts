@@ -20,6 +20,8 @@ export interface ExamSetup {
   examMode: ExamMode;
   mockSetId: string;
   scope: ExamScope;
+  /** Last local change (epoch ms); sync conflict key. Absent on legacy. */
+  updatedAt?: number;
 }
 
 export { EXAM_SETUP_STORAGE_KEY };
@@ -122,6 +124,10 @@ function sanitiseSetup(raw: unknown): ExamSetup {
     scope: ['full', 'listening', 'reading', 'writing', 'speaking'].includes(r.scope as string)
       ? (r.scope as ExamScope)
       : 'full',
+    updatedAt:
+      typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) && r.updatedAt > 0
+        ? Math.floor(r.updatedAt)
+        : undefined,
   };
 }
 
@@ -192,7 +198,12 @@ export function saveExamSetup(
   setup: ExamSetup,
   options?: { skipCloud?: boolean }
 ): void {
-  const clean = sanitiseSetup(setup);
+  const clean = sanitiseSetup({
+    ...setup,
+    // Local edits stamp now; cloud hydration (skipCloud) preserves the
+    // remote stamp so a stale snapshot cannot look freshly edited.
+    updatedAt: options?.skipCloud ? setup.updatedAt : Date.now()
+  });
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(EXAM_SETUP_STORAGE_KEY, JSON.stringify(clean));

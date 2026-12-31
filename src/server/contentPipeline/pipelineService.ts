@@ -67,6 +67,51 @@ export interface BankSizeDashboard {
   reportedProblemsCount: number;
 }
 
+
+/**
+ * Honest draft validation (2026-12-31): PASSED is derived, never
+ * hardcoded. A draft passes only when its structural checks found no
+ * errors, its model/sample material is present, its supporting
+ * evidence (chart data / arguments / vocabulary) is present, AND the
+ * independent second-pass solver passed. Anything else is FAILED
+ * (approval gates already require PASSED/REPAIRED, so FAILED fails
+ * closed) with the real errors recorded.
+ */
+export function derivePipelineValidation(params: {
+  structuralErrors: string[];
+  answersOk: boolean;
+  evidenceOk: boolean;
+  solverPassed: boolean;
+  solverSummary?: string;
+}): {
+  validationStatus: 'PASSED' | 'FAILED';
+  validationFindings: AIDraftExam['validationFindings'];
+} {
+  const structuralOk = params.structuralErrors.length === 0;
+  const passed = structuralOk && params.answersOk && params.evidenceOk && params.solverPassed;
+  const errors = [...params.structuralErrors];
+  if (!params.answersOk) errors.push('Model/sample answer material is missing or too short.');
+  if (!params.evidenceOk) errors.push('Supporting evidence material is missing.');
+  if (!params.solverPassed) {
+    errors.push(params.solverSummary || 'Second-pass solver did not pass this draft.');
+  }
+  return {
+    validationStatus: passed ? 'PASSED' : 'FAILED',
+    validationFindings: {
+      passed,
+      structuralOk,
+      answersOk: params.answersOk,
+      evidenceOk: params.evidenceOk,
+      qualityOk: params.solverPassed,
+      errors: passed ? [] : errors,
+      warnings: [],
+    },
+  };
+}
+
+const wordCountOf = (text: unknown): number =>
+  typeof text === 'string' && text.trim() ? text.trim().split(/\s+/).length : 0;
+
 export class ContentPipelineService {
   private ai: GoogleGenAI;
   private generatorModel: string;
@@ -369,7 +414,7 @@ ${jsonFormatInstructions}`;
         completionTokens: totalCandidatesTokens,
         totalTokens: totalTotalTokens
       },
-      validationStatus: validation.passed ? 'PASSED' : 'FAILED',
+      validationStatus: overallPassed ? 'PASSED' : 'FAILED', // solver+code+structural+dup, matches findings.passed
       repairAttempts: 0,
       validationFindings: {
         passed: overallPassed,
@@ -497,6 +542,21 @@ Provide:
       const totalTokens = resp.usage?.totalTokenCount || 0;
       const completionTokens = Math.max(0, totalTokens - promptTokens);
 
+      const t1StructuralErrors: string[] = [];
+      if (!String(parsed.prompt || '').trim()) t1StructuralErrors.push('Writing Task 1 prompt is missing.');
+      if (!parsed.table || !Array.isArray(parsed.table.headers) || parsed.table.headers.length < 2
+        || !Array.isArray(parsed.table.rows) || parsed.table.rows.length < 2) {
+        t1StructuralErrors.push('Writing Task 1 data table is missing or incomplete (fallback table is not validation).');
+      }
+      if (!String(chartSpec.svgCode || '').trim()) t1StructuralErrors.push('Writing Task 1 chart SVG was not rendered.');
+      const t1Validation = derivePipelineValidation({
+        structuralErrors: t1StructuralErrors,
+        answersOk: wordCountOf(parsed.modelReport) >= 150 && Boolean(String(parsed.overviewSummary || '').trim()),
+        evidenceOk: Boolean(parsed.table) && Array.isArray(parsed.table?.rows) && parsed.table.rows.length >= 2,
+        solverPassed: solverReport.passed,
+        solverSummary: solverReport.summary,
+      });
+
       const now = Date.now();
       const draftId = `draft_writing_t1_${now}_${i + 1}`;
 
@@ -508,7 +568,7 @@ Provide:
         model: resp.modelUsed,
         examType: 'writing',
         status: 'PENDING_REVIEW',
-        pipelineStatus: solverReport.passed ? 'checked' : 'draft',
+        pipelineStatus: t1Validation.validationFindings.passed ? 'checked' : 'draft',
         isLive: true,
         origin: {
           model: resp.modelUsed,
@@ -528,17 +588,9 @@ Provide:
           completionTokens,
           totalTokens
         },
-        validationStatus: 'PASSED',
+        validationStatus: t1Validation.validationStatus,
         repairAttempts: 0,
-        validationFindings: {
-          passed: true,
-          structuralOk: true,
-          answersOk: true,
-          evidenceOk: true,
-          qualityOk: true,
-          errors: [],
-          warnings: solverReport.passed ? [] : [solverReport.summary]
-        },
+        validationFindings: t1Validation.validationFindings,
         solverResult: solverReport,
         isBeta: true,
         content: fullDraftContent
@@ -632,6 +684,18 @@ Provide:
       const totalTokens = resp.usage?.totalTokenCount || 0;
       const completionTokens = Math.max(0, totalTokens - promptTokens);
 
+      const t2StructuralErrors: string[] = [];
+      if (!String(parsed.prompt || '').trim()) t2StructuralErrors.push('Writing Task 2 prompt is missing.');
+      const t2Validation = derivePipelineValidation({
+        structuralErrors: t2StructuralErrors,
+        answersOk: wordCountOf(parsed.modelEssay) >= 250,
+        evidenceOk:
+          (Array.isArray(parsed.keyArgumentsFor) && parsed.keyArgumentsFor.length > 0) ||
+          (Array.isArray(parsed.keyArgumentsAgainst) && parsed.keyArgumentsAgainst.length > 0),
+        solverPassed: solverReport.passed,
+        solverSummary: solverReport.summary,
+      });
+
       const now = Date.now();
       const draftId = `draft_writing_t2_${now}_${i + 1}`;
 
@@ -643,7 +707,7 @@ Provide:
         model: resp.modelUsed,
         examType: 'writing',
         status: 'PENDING_REVIEW',
-        pipelineStatus: solverReport.passed ? 'checked' : 'draft',
+        pipelineStatus: t2Validation.validationFindings.passed ? 'checked' : 'draft',
         isLive: true,
         origin: {
           model: resp.modelUsed,
@@ -663,17 +727,9 @@ Provide:
           completionTokens,
           totalTokens
         },
-        validationStatus: 'PASSED',
+        validationStatus: t2Validation.validationStatus,
         repairAttempts: 0,
-        validationFindings: {
-          passed: true,
-          structuralOk: true,
-          answersOk: true,
-          evidenceOk: true,
-          qualityOk: true,
-          errors: [],
-          warnings: solverReport.passed ? [] : [solverReport.summary]
-        },
+        validationFindings: t2Validation.validationFindings,
         solverResult: solverReport,
         isBeta: true,
         content: fullDraftContent
@@ -745,6 +801,22 @@ For each question, provide a natural Band 8.5 sample candidate response (2-3 spo
     };
 
     const solverReport = await secondPassSolver.solveSpeakingQuestionsQuality(fullDraftContent);
+    const speakingStructuralErrors: string[] = [];
+    if (rawQuestions.length < 10) {
+      speakingStructuralErrors.push(`Speaking Part 1 requires 10 questions; generated ${rawQuestions.length}.`);
+    }
+    if (rawQuestions.some((q: any) => !String(q?.question || '').trim())) {
+      speakingStructuralErrors.push('One or more Speaking Part 1 questions are blank.');
+    }
+    const speakingValidation = derivePipelineValidation({
+      structuralErrors: speakingStructuralErrors,
+      answersOk: rawQuestions.length > 0
+        && rawQuestions.every((q: any) => String(q?.sampleBand8Response || '').trim().length > 0),
+      evidenceOk: rawQuestions.length > 0
+        && rawQuestions.every((q: any) => Array.isArray(q?.usefulVocabulary) && q.usefulVocabulary.length > 0),
+      solverPassed: solverReport.passed,
+      solverSummary: solverReport.summary,
+    });
     const promptTokens = resp.usage?.promptTokenCount || 0;
     const totalTokens = resp.usage?.totalTokenCount || 0;
     const completionTokens = Math.max(0, totalTokens - promptTokens);
@@ -760,7 +832,7 @@ For each question, provide a natural Band 8.5 sample candidate response (2-3 spo
       model: resp.modelUsed,
       examType: 'speaking',
       status: 'PENDING_REVIEW',
-      pipelineStatus: solverReport.passed ? 'checked' : 'draft',
+      pipelineStatus: speakingValidation.validationFindings.passed ? 'checked' : 'draft',
       isLive: true,
       origin: {
         model: resp.modelUsed,
@@ -780,17 +852,9 @@ For each question, provide a natural Band 8.5 sample candidate response (2-3 spo
         completionTokens,
         totalTokens
       },
-      validationStatus: 'PASSED',
+      validationStatus: speakingValidation.validationStatus,
       repairAttempts: 0,
-      validationFindings: {
-        passed: true,
-        structuralOk: true,
-        answersOk: true,
-        evidenceOk: true,
-        qualityOk: true,
-        errors: [],
-        warnings: solverReport.passed ? [] : [solverReport.summary]
-      },
+      validationFindings: speakingValidation.validationFindings,
       solverResult: solverReport,
       isBeta: true,
       content: fullDraftContent

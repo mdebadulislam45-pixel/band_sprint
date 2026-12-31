@@ -422,6 +422,11 @@ class DatabaseStore {
     adminDailyGenerations?: Record<string, Record<string, number>>;
     publicPdfExams?: Record<string, any>;
     pushSubscriptions?: Record<string, import('./pushService.ts').PushSubscriptionRecord>;
+    /** Server-issued exam deadline tokens by issuance key (anti-extension). */
+    examDeadlineIssuances?: Record<string, {
+      key: string; sub: string | null; sid: string; stage: string;
+      token: string; iat: number; deadlineAt: number;
+    }>;
     reminderSchedules?: Record<string, import('./pushService.ts').ReminderScheduleRecord>;
     /** Denylist for logged-out signed-session jtis: jti -> token exp. */
     revokedSessionJtis?: Record<string, number>;
@@ -451,6 +456,7 @@ class DatabaseStore {
     adminDailyGenerations: {},
     publicPdfExams: {},
     pushSubscriptions: {},
+    examDeadlineIssuances: {},
     reminderSchedules: {},
     revokedSessionJtis: {},
     deletedAccounts: {}
@@ -548,6 +554,7 @@ class DatabaseStore {
         if (!this.data.analyticsEvents) this.data.analyticsEvents = {};
         if (!this.data.analyticsIdempotencyIndex) this.data.analyticsIdempotencyIndex = {};
         if (!this.data.pushSubscriptions) this.data.pushSubscriptions = {};
+        if (!isPlainStoreObject(this.data.examDeadlineIssuances)) this.data.examDeadlineIssuances = {};
         if (!isPlainStoreObject(this.data.revokedSessionJtis)) this.data.revokedSessionJtis = {};
         if (!isPlainStoreObject(this.data.deletedAccounts)) this.data.deletedAccounts = {};
         if (loaded.source === 'backup') {
@@ -653,10 +660,60 @@ class DatabaseStore {
     }
   }
 
-  public savePushSubscription(rec: import('./pushService.ts').PushSubscriptionRecord): void {
+  /**
+   * Bind a push subscription to its authenticated owner. Returns false
+   * (and writes nothing) when the endpoint already belongs to a
+   * DIFFERENT user — re-registering someone else's endpoint must not
+   * hijack their device row / redirect their reminders — or when the
+   * user already holds the per-account device cap.
+   */
+  public savePushSubscription(rec: import('./pushService.ts').PushSubscriptionRecord): boolean {
     if (!this.data.pushSubscriptions) this.data.pushSubscriptions = {};
-    this.data.pushSubscriptions[rec.endpoint] = rec;
+    const existing = this.data.pushSubscriptions[rec.endpoint];
+    if (existing && existing.userId !== rec.userId) return false;
+    if (!existing) {
+      const owned = Object.values(this.data.pushSubscriptions)
+        .filter((r) => r.userId === rec.userId).length;
+      if (owned >= 20) return false;
+    }
+    this.data.pushSubscriptions[rec.endpoint] = existing
+      ? { ...rec, createdAt: existing.createdAt }
+      : rec;
     this.scheduleSave();
+    return true;
+  }
+
+  public getExamDeadlineIssuance(key: string) {
+    return this.data.examDeadlineIssuances?.[key] ?? null;
+  }
+
+  public saveExamDeadlineIssuance(rec: {
+    key: string; sub: string | null; sid: string; stage: string;
+    token: string; iat: number; deadlineAt: number;
+  }): void {
+    if (!isPlainStoreObject(this.data.examDeadlineIssuances)) this.data.examDeadlineIssuances = {};
+    this.data.examDeadlineIssuances[rec.key] = rec;
+    this.scheduleSave();
+  }
+
+  /** Count unexpired issuances for one user (issuance-flood bound). */
+  public countActiveExamDeadlineIssuances(sub: string, now: number): number {
+    return Object.values(this.data.examDeadlineIssuances || {})
+      .filter((r) => r.sub === sub && r.deadlineAt > now).length;
+  }
+
+  /** Drop issuances past deadline + retention; returns rows removed. */
+  public pruneExamDeadlineIssuances(now: number, retentionMs: number): number {
+    if (!this.data.examDeadlineIssuances) return 0;
+    let removed = 0;
+    for (const [key, rec] of Object.entries(this.data.examDeadlineIssuances)) {
+      if (now > rec.deadlineAt + retentionMs) {
+        delete this.data.examDeadlineIssuances[key];
+        removed += 1;
+      }
+    }
+    if (removed > 0) this.scheduleSave();
+    return removed;
   }
 
   public deletePushSubscription(endpoint: string, userId?: string): boolean {
@@ -1526,6 +1583,11 @@ class DatabaseStore {
       if ((r as any)?.userId === userId) { delete this.data.pushSubscriptions![endpoint]; n += 1; }
     }
     drop('pushSubscriptions', n);
+    n = 0;
+    for (const [key, r] of Object.entries(this.data.examDeadlineIssuances || {})) {
+      if (r?.sub === userId) { delete this.data.examDeadlineIssuances![key]; n += 1; }
+    }
+    drop('examDeadlineIssuances', n);
     if (this.data.reminderSchedules?.[userId]) { delete this.data.reminderSchedules[userId]; drop('reminderSchedule', 1); } else drop('reminderSchedule', 0);
     if (this.data.otpChallenges?.[userId]) { delete this.data.otpChallenges[userId]; drop('phoneOtpChallenge', 1); } else drop('phoneOtpChallenge', 0);
     if (this.data.adminDailyGenerations) {

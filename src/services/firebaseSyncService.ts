@@ -8,7 +8,8 @@ import {
   query,
   where,
   onSnapshot,
-  deleteDoc
+  deleteDoc,
+  runTransaction
 } from 'firebase/firestore';
 import {
   signInWithPopup,
@@ -31,7 +32,7 @@ import {
 } from '../lib/firebase';
 import { ExamHistoryRecord, MistakeItem, UserProfile } from '../types';
 import { withAuthTimeout, AUTH_TIMEOUTS } from '../lib/authTimeout';
-import { getMistakes, saveMistakes } from '../utils/vaultStorage';
+import { getMistakes, saveMistakes, mergeMistakeItems, mistakeRecordTimestamp } from '../utils/vaultStorage';
 import {
   getCurrentUser,
   saveUser,
@@ -60,8 +61,14 @@ import {
   SpellingProgressState,
   loadSpellingProgress,
   saveSpellingProgress,
-  sanitizeSpellingProgress
+  sanitizeSpellingProgress,
+  mergeSpellingProgress
 } from '../utils/spellingProgressStore';
+import {
+  StudyStateKind,
+  mergeStudyStatePayload,
+  payloadsEqual
+} from '../utils/studyStateMerge';
 import {
   DailySprintProgressState,
   DAILY_SPRINT_SAVED_EVENT,
@@ -304,18 +311,6 @@ export function hydrateSubmissionDocToExamHistory(
     }
   };
 }
-
-type StudyStateKind =
-  | 'diagnostic'
-  | 'examSetup'
-  | 'spellingProgress'
-  | 'dailySprintProgress'
-  | 'adaptivePreferences'
-  | 'activeLabDrafts'
-  | 'achievements'
-  | 'vocabProgress'
-  | 'mistakeRescue'
-  | 'smartPracticeProgress';
 
 class FirebaseSyncService {
   private currentUser: FirebaseUser | null = null;
@@ -873,31 +868,23 @@ class FirebaseSyncService {
               this.saveStudyStateToFirestore(userId, 'diagnostic', localDiag).catch(() => {});
             }
           } else if (kind === 'examSetup') {
-            saveExamSetup(payload as ExamSetup, { skipCloud: true });
+            const localSetup = loadExamSetup();
+            const remoteUpdatedAt =
+              typeof payload.updatedAt === 'number' ? payload.updatedAt : 0;
+            if (remoteUpdatedAt >= (localSetup.updatedAt ?? 0)) {
+              saveExamSetup(payload as ExamSetup, { skipCloud: true });
+            } else {
+              this.saveStudyStateToFirestore(userId, 'examSetup', localSetup).catch(() => {});
+            }
           } else if (kind === 'spellingProgress') {
-            const localSp = loadSpellingProgress();
-            const remoteSp = sanitizeSpellingProgress(payload);
-            const mergedMastered = Array.from(
-              new Set([...remoteSp.masteredWords, ...localSp.masteredWords])
-            ).slice(0, 750);
-            const mergedWrong = Array.from(
-              new Set([...remoteSp.wrongWords, ...localSp.wrongWords])
-            )
-              .filter((w) => !mergedMastered.includes(w))
-              .slice(0, 750);
-            saveSpellingProgress(
-              {
-                correctCount: Math.max(remoteSp.correctCount, localSp.correctCount),
-                attemptedCount: Math.max(remoteSp.attemptedCount, localSp.attemptedCount),
-                masteredWords: mergedMastered,
-                wrongWords: mergedWrong
-              },
-              { skipCloud: true }
-            );
+            const mergedSp = mergeSpellingProgress(loadSpellingProgress(), payload);
+            saveSpellingProgress(mergedSp, { skipCloud: true });
+            this.pushMergedIfCloudStale(userId, 'spellingProgress', mergedSp, payload);
           } else if (kind === 'dailySprintProgress') {
             const localSprint = loadDailySprintProgress();
             const mergedSprint = mergeDailySprintProgress(localSprint, payload);
             saveDailySprintProgress(mergedSprint, { skipCloud: true });
+            this.pushMergedIfCloudStale(userId, 'dailySprintProgress', mergedSprint, payload);
           } else if (kind === 'adaptivePreferences') {
             const localPrefs = loadAdaptivePreferences();
             const remotePrefs = sanitizeAdaptivePreferences(payload);
@@ -910,18 +897,22 @@ class FirebaseSyncService {
             const localDrafts = loadActiveLabDrafts();
             const mergedDrafts = mergeActiveLabDrafts(localDrafts, payload);
             saveActiveLabDrafts(mergedDrafts, { skipCloud: true });
+            this.pushMergedIfCloudStale(userId, 'activeLabDrafts', mergedDrafts, payload);
           } else if (kind === 'achievements') {
             const localAch = loadAchievementsState();
             const mergedAch = mergeAchievementsState(localAch, payload);
             saveAchievementsState(mergedAch, { skipCloud: true });
+            this.pushMergedIfCloudStale(userId, 'achievements', mergedAch, payload);
           } else if (kind === 'vocabProgress') {
             const localVp = loadVocabProgress();
             const mergedVp = mergeVocabProgress(localVp, payload);
             saveVocabProgress(mergedVp, { skipCloud: true });
+            this.pushMergedIfCloudStale(userId, 'vocabProgress', mergedVp, payload);
           } else if (kind === 'mistakeRescue') {
             const localMr = loadMistakeRescueState();
             const mergedMr = mergeMistakeRescueState(localMr, payload);
             saveMistakeRescueState(mergedMr, { skipCloud: true });
+            this.pushMergedIfCloudStale(userId, 'mistakeRescue', mergedMr, payload);
           } else if (kind === 'smartPracticeProgress') {
             const localSmart = loadSmartPracticeState();
             const mergedSmart = mergeSmartPracticeState(localSmart, payload);
@@ -931,6 +922,7 @@ class FirebaseSyncService {
             } finally {
               this.isHydratingSmartPractice = false;
             }
+            this.pushMergedIfCloudStale(userId, 'smartPracticeProgress', mergedSmart, payload);
           }
         });
 
@@ -1039,27 +1031,37 @@ class FirebaseSyncService {
   }
 
   /**
-   * Persist diagnostic, examSetup, or spellingProgress to /users/{uid}/studyState/{kind}
+   * Anti-entropy: after merging a cloud snapshot into local state, if
+   * the merge holds records the cloud copy lacks (e.g. another device
+   * overwrote it while stale, or this device was offline), push the
+   * merged state back. updatedAt-only differences never trigger a push,
+   * and the transactional merge makes this converge instead of looping.
    */
-  public async saveStudyStateToFirestore(
+  private pushMergedIfCloudStale(
     userId: string,
     kind: StudyStateKind,
-    rawPayload:
-      | DiagnosticResult
-      | ExamSetup
-      | SpellingProgressState
-      | DailySprintProgressState
-      | AdaptivePreferencesState
-      | ActiveLabDraftsState
-      | AchievementsPersistenceState
-      | VocabProgressState
-      | MistakeRescueState
-      | SmartPracticeSyncState
-  ): Promise<void> {
-    const docRef = doc(db, 'users', userId, 'studyState', kind);
-    const path = `users/${userId}/studyState/${kind}`;
-    const nowIso = new Date().toISOString();
+    mergedState: Parameters<FirebaseSyncService['saveStudyStateToFirestore']>[2],
+    remotePayload: Record<string, unknown>
+  ): void {
+    try {
+      const mergedPayload = this.buildStudyStatePayload(kind, mergedState);
+      const strip = (payload: Record<string, unknown>) => {
+        const { updatedAt: _ignored, ...rest } = payload;
+        return rest;
+      };
+      if (!payloadsEqual(strip(mergedPayload), strip(remotePayload))) {
+        this.saveStudyStateToFirestore(userId, kind, mergedState).catch(() => {});
+      }
+    } catch {
+      // Anti-entropy is best-effort; the next local save re-pushes.
+    }
+  }
 
+  /** Firestore payload shape for one study-state kind. */
+  private buildStudyStatePayload(
+    kind: StudyStateKind,
+    rawPayload: Parameters<FirebaseSyncService['saveStudyStateToFirestore']>[2]
+  ): Record<string, unknown> {
     let payload: Record<string, unknown>;
     if (kind === 'examSetup') {
       const s = rawPayload as ExamSetup;
@@ -1070,7 +1072,8 @@ class FirebaseSyncService {
         mockSetId: String(s.mockSetId || 'practice-16').slice(0, 64),
         scope: ['full', 'listening', 'reading', 'writing', 'speaking'].includes(s.scope)
           ? s.scope
-          : 'full'
+          : 'full',
+        updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : 0
       };
     } else if (kind === 'diagnostic') {
       const d = rawPayload as DiagnosticResult;
@@ -1085,7 +1088,15 @@ class FirebaseSyncService {
         correct: d.correct,
         weakest: d.weakest,
         writingWords: Math.min(5000, Math.max(0, Number(d.writingWords) || 0)),
-        speakingRecorded: Boolean(d.speakingRecorded)
+        speakingRecorded: Boolean(d.speakingRecorded),
+        // Provenance must survive sync: untouched speaking sliders are
+        // not a self-rated baseline on any device.
+        speakingSelfRated: d.speakingSelfRated !== false,
+        speakingRatingsTouched: Array.isArray(d.speakingRatingsTouched)
+          ? d.speakingRatingsTouched.slice(0, 4)
+          : [],
+        elapsedSeconds: Math.min(86400, Math.max(0, Number(d.elapsedSeconds) || 0)),
+        attemptedCount: Math.min(1000, Math.max(0, Number(d.attemptedCount) || 0))
       };
     } else if (kind === 'dailySprintProgress') {
       const ds = sanitizeDailySprintProgress(rawPayload);
@@ -1103,7 +1114,8 @@ class FirebaseSyncService {
         masteredGrammarIds: ds.masteredGrammarIds,
         reviewQueueIds: ds.reviewQueueIds,
         reviewSchedule: ds.reviewSchedule,
-        lastExamSummary: ds.lastExamSummary
+        lastExamSummary: ds.lastExamSummary,
+        pomodoroSessions: ds.pomodoroSessions ?? []
       };
     } else if (kind === 'adaptivePreferences') {
       const ap = sanitizeAdaptivePreferences(rawPayload);
@@ -1120,7 +1132,12 @@ class FirebaseSyncService {
       payload = {
         activeModule: ld.activeModule,
         writingTask1PromptId: ld.writingTask1PromptId,
+        writingTask1Prompt: ld.writingTask1Prompt,
+        writingTask1PromptVerified: ld.writingTask1PromptVerified,
         writingTask1Draft: ld.writingTask1Draft,
+        writingTask2PromptId: ld.writingTask2PromptId,
+        writingTask2Prompt: ld.writingTask2Prompt,
+        writingTask2PromptVerified: ld.writingTask2PromptVerified,
         writingTask2Draft: ld.writingTask2Draft,
         readingPassageId: ld.readingPassageId,
         listeningSection: ld.listeningSection,
@@ -1139,6 +1156,7 @@ class FirebaseSyncService {
         masteredVocabIds: vp.masteredVocabIds,
         savedVocabIds: vp.savedVocabIds,
         c1MasteredIds: vp.c1MasteredIds,
+        masteredAtById: vp.masteredAtById,
         updatedAt: vp.updatedAt
       };
     } else if (kind === 'mistakeRescue') {
@@ -1168,27 +1186,87 @@ class FirebaseSyncService {
         correctCount: sp.correctCount,
         attemptedCount: sp.attemptedCount,
         masteredWords: sp.masteredWords,
-        wrongWords: sp.wrongWords
+        wrongWords: sp.wrongWords,
+        updatedAt: sp.updatedAt ?? 0
       };
     }
 
+    return payload;
+  }
+
+  /**
+   * Persist one study-state kind with per-record merge, never whole-store
+   * last-writer-wins: a transaction reads the current cloud payload,
+   * merges this device's payload into it record-by-record
+   * (studyStateMerge), and writes the merged result with a bumped
+   * revision. Two devices saving concurrently therefore union their
+   * records instead of the later save deleting the earlier one's.
+   * Offline, transactions cannot run, so the write falls back to the
+   * queued setDoc and snapshot anti-entropy repairs the cloud copy on
+   * reconnect (pushMergedIfCloudStale).
+   */
+  public async saveStudyStateToFirestore(
+    userId: string,
+    kind: StudyStateKind,
+    rawPayload:
+      | DiagnosticResult
+      | ExamSetup
+      | SpellingProgressState
+      | DailySprintProgressState
+      | AdaptivePreferencesState
+      | ActiveLabDraftsState
+      | AchievementsPersistenceState
+      | VocabProgressState
+      | MistakeRescueState
+      | SmartPracticeSyncState
+  ): Promise<void> {
+    const docRef = doc(db, 'users', userId, 'studyState', kind);
+    const path = `users/${userId}/studyState/${kind}`;
+    const payload = this.buildStudyStatePayload(kind, rawPayload);
+
     try {
-      // Use direct merge write instead of pre-flight getDoc so writes queue
-      // reliably even while Firestore is connecting or temporarily offline.
-      await setDoc(
-        docRef,
-        {
-          id: kind,
-          userId,
-          kind,
-          payload,
-          updatedAt: nowIso
-        },
-        { merge: true }
-      );
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const existing = snap.exists() ? snap.data() : null;
+        const existingPayload =
+          existing && typeof existing.payload === 'object' && existing.payload !== null
+            ? (existing.payload as Record<string, unknown>)
+            : null;
+        const merged = mergeStudyStatePayload(kind, payload, existingPayload);
+        if (existingPayload && payloadsEqual(merged, existingPayload)) {
+          return; // Nothing new: no write, no revision churn.
+        }
+        const revision =
+          existing && typeof existing.revision === 'number' && Number.isFinite(existing.revision)
+            ? Math.floor(existing.revision) + 1
+            : 1;
+        tx.set(
+          docRef,
+          {
+            id: kind,
+            userId,
+            kind,
+            payload: merged,
+            revision,
+            updatedAt: new Date().toISOString()
+          },
+          { merge: true }
+        );
+      });
     } catch (error) {
       const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
       if (msg.includes('client is offline') || msg.includes('unavailable') || msg.includes('cancelled')) {
+        // Offline fallback: queue the write as before; anti-entropy on
+        // the next snapshot merges back anything this overwrote.
+        try {
+          await setDoc(
+            docRef,
+            { id: kind, userId, kind, payload, updatedAt: new Date().toISOString() },
+            { merge: true }
+          );
+        } catch {
+          // Still offline — local state remains the source of truth.
+        }
         return;
       }
       handleFirestoreError(error, OperationType.WRITE, path);
@@ -1282,9 +1360,11 @@ class FirebaseSyncService {
             module: data.module || 'vocab',
             questionType: data.questionType || undefined,
             title: data.item || data.title || 'IELTS Question',
+            prompt: typeof data.prompt === 'string' && data.prompt ? data.prompt : undefined,
             userAnswer: data.userAnswer || '—',
             correctAnswer: data.correctAnswer || 'Correct answer required',
             explanation: data.notes || data.explanation || '',
+            trapExplanationEn: data.trapExplanationEn || undefined,
             trapExplanationBn: data.trapExplanationBn || undefined,
             sourceContext: data.sourceContext || undefined,
             mastered: Boolean(data.mastered),
@@ -1292,22 +1372,31 @@ class FirebaseSyncService {
             intervalDays: typeof data.intervalDays === 'number' ? data.intervalDays : 0,
             easeFactor: typeof data.easeFactor === 'number' ? data.easeFactor : 2.5,
             nextReviewAt: typeof data.nextReviewAt === 'number' ? data.nextReviewAt : Date.now(),
-            lastReviewedAt: typeof data.lastReviewedAt === 'number' ? data.lastReviewedAt : undefined
+            lastReviewedAt: typeof data.lastReviewedAt === 'number' ? data.lastReviewedAt : undefined,
+            updatedAt: (() => {
+              const parsed =
+                typeof data.updatedAt === 'string' ? Date.parse(data.updatedAt) : NaN;
+              return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+            })()
           });
         });
 
-        const local = getMistakes();
-        const combinedMap = new Map<string, MistakeItem>();
-        remoteMistakes.forEach((m) => combinedMap.set(m.id, m));
-        local.forEach((m) => {
-          if (!combinedMap.has(m.id)) {
-            combinedMap.set(m.id, m);
-            this.saveMistakeToFirestore(userId, m).catch(() => {});
+        // Per-record merge by id + normalized dedupe key, newest wins:
+        // a stale cloud snapshot cannot revert a newer local edit
+        // (mastered toggle, SM-2 review) or drop unseen local records.
+        const allLocal = getMistakes();
+        const local = allLocal.filter((m) => !m.isSample);
+        const samples = allLocal.filter((m) => m.isSample);
+        const merged = mergeMistakeItems(local, remoteMistakes);
+        const remoteById = new Map(remoteMistakes.map((m) => [m.id, m]));
+        for (const item of merged) {
+          const remote = remoteById.get(item.id);
+          if (!remote || mistakeRecordTimestamp(item) > mistakeRecordTimestamp(remote)) {
+            this.saveMistakeToFirestore(userId, item).catch(() => {});
           }
-        });
-
-        if (combinedMap.size > 0) {
-          saveMistakes(Array.from(combinedMap.values()));
+        }
+        if (merged.length > 0 || samples.length > 0) {
+          saveMistakes([...samples, ...merged]);
         }
       },
       (error) => {
@@ -1343,6 +1432,8 @@ class FirebaseSyncService {
       userAnswer: (mistake.userAnswer || '—').slice(0, 2000),
       correctAnswer: (mistake.correctAnswer || '').slice(0, 2000),
       notes: (mistake.explanation || '').slice(0, 5000),
+      prompt: (mistake.prompt || '').slice(0, 3000),
+      trapExplanationEn: (mistake.trapExplanationEn || '').slice(0, 3000),
       trapExplanationBn: (mistake.trapExplanationBn || '').slice(0, 3000),
       sourceContext: (mistake.sourceContext || '').slice(0, 2000),
       mastered: Boolean(mistake.mastered),
@@ -1351,7 +1442,9 @@ class FirebaseSyncService {
       easeFactor: Math.min(5.0, Math.max(1.0, mistake.easeFactor ?? 2.5)),
       nextReviewAt: mistake.nextReviewAt ?? Date.now(),
       lastReviewedAt: mistake.lastReviewedAt ?? Date.now(),
-      updatedAt: nowIso
+      // The record's own mutation stamp, not the push time, so conflict
+      // resolution compares edits rather than sync attempts.
+      updatedAt: mistake.updatedAt ? new Date(mistake.updatedAt).toISOString() : nowIso
     };
 
     try {

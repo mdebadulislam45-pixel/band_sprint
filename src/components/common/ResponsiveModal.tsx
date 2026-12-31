@@ -101,7 +101,14 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
       }
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      // Focus outside the dialog (initial-focus race, programmatic
+      // blur, browser chrome round-trip) must be pulled back in, not
+      // left to walk the page behind the modal.
+      const activeInside = dialog.contains(document.activeElement);
+      if (!activeInside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -114,7 +121,14 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
 
     return () => {
       window.clearTimeout(focusTimer);
-      previouslyFocused?.focus?.();
+      if (
+        previouslyFocused &&
+        document.contains(previouslyFocused) &&
+        (document.activeElement === document.body ||
+          dialogRef.current?.contains(document.activeElement))
+      ) {
+        previouslyFocused.focus?.();
+      }
       document.body.style.overflow = originalOverflow;
       document.body.style.paddingRight = originalPaddingRight;
       window.removeEventListener('keydown', handleKeyDown);

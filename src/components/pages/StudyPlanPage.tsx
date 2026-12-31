@@ -294,14 +294,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
   return (
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 animate-fade-in pb-20 print:p-0 print:max-w-none">
       {/* Top Header Bar */}
-      <div className="flex items-center justify-between gap-3 print:hidden">
-        <button
-          onClick={onBack}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
-        >
-          <ArrowLeft className="w-4 h-4 text-slate-600" />
-          <span>Learn</span>
-        </button>
+      <div className="flex items-center justify-end gap-3 print:hidden">
 
         <div className="flex items-center gap-2">
           <button
@@ -326,7 +319,7 @@ export const StudyPlanPage: React.FC<StudyPlanPageProps> = ({
 
       {/* Diagnostic result banner — your plan is built from your real starting band */}
       {diagnostic ? (
-        <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 p-5 flex flex-col sm:flex-row sm:items-center justify-end gap-4">
           <div>
             <div className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wide">Built from your diagnostic test</div>
             <p className="text-sm text-slate-700 dark:text-slate-200 mt-1">

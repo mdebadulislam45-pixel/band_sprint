@@ -4,7 +4,10 @@ import type {
   BarnabyFelineBehavior,
   BarnabyMoodState,
 } from '../types/barnaby';
-import type { DailySprintProgressState } from './dailySprintProgressStore';
+import {
+  sanitizeDailySprintProgress,
+  type DailySprintProgressState
+} from './dailySprintProgressStore';
 
 /** Exact 5-minute user inactivity threshold before Barnaby enters the 'encouraging' mood. */
 export const BARNABY_INACTIVITY_ENCOURAGE_MS = 5 * 60 * 1000;
@@ -100,23 +103,23 @@ export interface DailyGoalProgressEvaluation {
  * daily missions, Daily Sprint quotas, Pomodoro focus blocks, or Mastery Exam.
  */
 export function evaluateDailyGoalProgress(
-  sprint: DailySprintProgressState,
+  sprintRaw: DailySprintProgressState,
   completedMissionsToday: number
 ): DailyGoalProgressEvaluation {
+  const sprint = sanitizeDailySprintProgress(sprintRaw);
   const isStandard = sprint.quotaTier === 'standard';
   const vocabTarget = isStandard ? 20 : 10;
   const grammarTarget = isStandard ? 6 : 4;
   const phraseIdiomTarget = isStandard ? 20 : 10;
   const spellingTarget = isStandard ? 40 : 20;
 
-  const vocabRatio = Math.min(1, sprint.masteredVocabIds.length / vocabTarget);
+  const vocabRatio = Math.min(1, (sprint.masteredTodayIds ?? []).length / vocabTarget);
   const grammarRatio = Math.min(1, sprint.masteredGrammarIds.length / grammarTarget);
   const phraseRatio = Math.min(
     1,
     (sprint.masteredIdiomIds.length + sprint.masteredPhraseIds.length) / phraseIdiomTarget
   );
   const spellingRatio = Math.min(1, sprint.masteredSpellingIds.length / spellingTarget);
-  const missionRatio = Math.min(1, completedMissionsToday / 3);
 
   const hasMasteryExamToday = Boolean(
     sprint.lastExamSummary && sprint.lastExamSummary.dateKey === sprint.dateKey
@@ -124,11 +127,9 @@ export function evaluateDailyGoalProgress(
   const sprintCompletionPct = Math.round(
     ((vocabRatio + grammarRatio + phraseRatio + spellingRatio) / 4) * 100
   );
-  const completionPct = Math.max(
-    sprintCompletionPct,
-    Math.round(missionRatio * 100),
-    hasMasteryExamToday ? 100 : 0
-  );
+  // No compensation: missions or the mastery exam do not turn an
+  // untouched sprint quota into 100% sprint completion.
+  const completionPct = sprintCompletionPct;
 
   const isDailyGoalMet =
     completedMissionsToday >= 3 ||

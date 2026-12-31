@@ -273,7 +273,8 @@ export function mergeAchievementsState(
   return sanitizeAchievementsState({
     unlockedAtById: mergedUnlocked,
     pinnedBadgeIds: pinnedBadgeIds.slice(0, 3),
-    updatedAt: Math.max(local.updatedAt, remote.updatedAt, Date.now())
+    // No Date.now(): a merge must be idempotent or sync anti-entropy loops.
+    updatedAt: Math.max(local.updatedAt, remote.updatedAt)
   });
 }
 

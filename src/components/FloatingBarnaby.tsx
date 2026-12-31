@@ -42,6 +42,7 @@ import {
   saveBubbleCollapsedPreference,
   saveExpandedSessionPreference,
   shouldWakeOnInteraction,
+  isBarnabyOccludingPath,
   type AutonomousPhase,
   type BarnabyIdleMicroAction,
   type BarnabyNaturalMotion,
@@ -1097,6 +1098,18 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const [isAppModalOpen, setIsAppModalOpen] = useState<boolean>(() =>
     hasOpenAppModal()
   );
+  // Browser fullscreen (header toggle / exam room): Barnaby yields the
+  // whole screen — a floating companion over a fullscreen room is
+  // pure occlusion. His own tutor drawer, if open, stays.
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState<boolean>(
+    () => typeof document !== 'undefined' && Boolean(document.fullscreenElement)
+  );
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const sync = () => setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
   useEffect(() => {
     if (typeof document === 'undefined' || !document.body) return;
     let rafId: number | null = null;
@@ -2682,6 +2695,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
   const isListeningRoute = isListeningPath(normalizedPath);
   // Partner call: dock would cover the sticky call/composer bar (mobile).
   const isPartnerCallRoute = isPartnerCallPath(normalizedPath);
+  const isOccludingRoute = isBarnabyOccludingPath(normalizedPath);
 
   const showCollapsedCrest = isFocusModeActive || isMinimized || visibility === 'minimal_badge';
   // Corner-anchored: the drawer (z-[45]) simply covers Barnaby (z-30);
@@ -2703,6 +2717,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
     isCdExamRoute ||
     isListeningRoute ||
     isPartnerCallRoute ||
+    (isBrowserFullscreen && !isDrawerOpen) ||
     visibility === 'hidden_focus_only' ||
     isSessionDismissed
   ) {
@@ -2982,6 +2997,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
               text={microBubbleText}
               visible={Boolean(
                 microBubbleText &&
+                  !isOccludingRoute &&
                   bubbleMatchesRoute(microBubbleRoute, normalizedPath) &&
                   !isBubbleCollapsed &&
                   !isQuickMenuOpen
@@ -3067,7 +3083,7 @@ export const FloatingBarnaby: React.FC<FloatingBarnabyProps> = ({
             <BarnabyMicroBubble
               text={microBubbleText}
               visible={Boolean(
-                microBubbleText && bubbleMatchesRoute(microBubbleRoute, normalizedPath) &&
+                microBubbleText && !isOccludingRoute && bubbleMatchesRoute(microBubbleRoute, normalizedPath) &&
                 !isBubbleCollapsed && !isDragging && !isQuickMenuOpen &&
                 autonomousPhase !== 'walking_out' && autonomousPhase !== 'walking_back'
               )}

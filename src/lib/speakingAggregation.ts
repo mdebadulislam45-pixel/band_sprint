@@ -3,7 +3,9 @@
  *
  * Honesty rules enforced here, independent of any UI:
  * - An overall Speaking band exists ONLY when Parts 1, 2 and 3 were each
- *   assessed from recorded audio with all four criteria present.
+ *   assessed from recorded audio with all four criteria present AND with
+ *   enough evidence depth: a single short turn in Part 1 or Part 3 is
+ *   insufficient evidence for a complete assessment, however it scored.
  * - Anything else is a labelled partial/diagnostic result: overallBand is
  *   null and the missing parts are listed by number. A single part's band
  *   (e.g. the Part 2 long turn) is never promoted to an overall band.
@@ -45,14 +47,43 @@ export interface SpeakingPartResult {
   status: 'assessed' | 'partial' | 'unassessed' | 'unavailable';
   evidence: SpeakingEvidenceKind;
   criteria: SpeakingCriterionBands;
-  /** Mean of the part's assessed recorded-audio turns; null if none. */
+  /** Mean of the part's assessed recorded-audio turns; null if none.
+   *  Diagnostic only while evidenceSufficient is false. */
   partBand: number | null;
   assessedQuestionIds: string[];
   unassessedQuestionIds: string[];
+  /** Distinct assessed recorded-audio turns / their total words. */
+  assessedTurnCount: number;
+  assessedWordCount: number;
+  /** Minimum distinct turns + words this part needs (see constants). */
+  requiredTurnCount: number;
+  requiredWordCount: number;
+  /** True only when turn + word depth both meet the minimum. */
+  evidenceSufficient: boolean;
 }
+
+/**
+ * Minimum evidence depth per part. Real IELTS Speaking: Part 1 is
+ * several short answers, Part 2 one 1–2 minute long turn, Part 3
+ * several extended answers. One assessed turn in Part 1/3 (or a
+ * few-words Part 2) cannot support a complete band.
+ */
+export const SPEAKING_MIN_ASSESSED_TURNS: Record<SpeakingPartNumber, number> = {
+  1: 3,
+  2: 1,
+  3: 3
+};
+export const SPEAKING_MIN_ASSESSED_WORDS: Record<SpeakingPartNumber, number> = {
+  1: 60,
+  2: 80,
+  3: 90
+};
 
 export interface SpeakingAggregation {
   status: 'complete' | 'partial';
+  /** Parts assessed but below minimum evidence depth (insufficient
+   *  evidence — diagnostic only, blocks 'complete'). */
+  insufficientParts: SpeakingPartNumber[];
   /** Non-null ONLY when status is 'complete'. */
   overallBand: number | null;
   /** Criterion means across assessed parts; diagnostic when partial. */
@@ -142,7 +173,24 @@ export function buildSpeakingPartResult(
   expectedQuestionIds: readonly string[] = []
 ): SpeakingPartResult {
   const partTurns = turns.filter((turn) => turn.part === part);
-  const countable = partTurns.filter(isCountableTurn);
+  // Distinct questions only: re-assessing the same question replaces
+  // its turn, it never counts as extra evidence depth.
+  const countableByQuestion = new Map<string, SpeakingTurnResult>();
+  for (const turn of partTurns.filter(isCountableTurn)) {
+    countableByQuestion.set(turn.questionId, turn);
+  }
+  const countable = Array.from(countableByQuestion.values());
+  const assessedWordCount = countable.reduce(
+    (sum, turn) =>
+      sum + (typeof turn.wordCount === 'number' && Number.isFinite(turn.wordCount) && turn.wordCount > 0
+        ? Math.floor(turn.wordCount)
+        : 0),
+    0
+  );
+  const requiredTurnCount = SPEAKING_MIN_ASSESSED_TURNS[part];
+  const requiredWordCount = SPEAKING_MIN_ASSESSED_WORDS[part];
+  const evidenceSufficient =
+    countable.length >= requiredTurnCount && assessedWordCount >= requiredWordCount;
   const assessedQuestionIds = countable.map((turn) => turn.questionId);
   const seen = new Set(partTurns.map((turn) => turn.questionId));
   const unassessedQuestionIds = [
@@ -162,7 +210,12 @@ export function buildSpeakingPartResult(
       criteria: emptyCriteria(),
       partBand: null,
       assessedQuestionIds: [],
-      unassessedQuestionIds
+      unassessedQuestionIds,
+      assessedTurnCount: 0,
+      assessedWordCount: 0,
+      requiredTurnCount,
+      requiredWordCount,
+      evidenceSufficient: false
     };
   }
 
@@ -185,7 +238,12 @@ export function buildSpeakingPartResult(
     criteria,
     partBand: meanBand(turnBands),
     assessedQuestionIds,
-    unassessedQuestionIds
+    unassessedQuestionIds,
+    assessedTurnCount: countable.length,
+    assessedWordCount,
+    requiredTurnCount,
+    requiredWordCount,
+    evidenceSufficient
   };
 }
 
@@ -194,7 +252,12 @@ function isAssessedPart(result: SpeakingPartResult): boolean {
     result.status === 'assessed' &&
     result.evidence === 'recorded_audio' &&
     isValidBand(result.partBand) &&
-    hasAllCriteria(result.criteria)
+    hasAllCriteria(result.criteria) &&
+    // Depth gate, recomputed from the record itself so a hand-built or
+    // legacy part result with one turn cannot claim completeness.
+    result.evidenceSufficient === true &&
+    new Set(result.assessedQuestionIds).size >= SPEAKING_MIN_ASSESSED_TURNS[result.part] &&
+    (result.assessedWordCount ?? 0) >= SPEAKING_MIN_ASSESSED_WORDS[result.part]
   );
 }
 
@@ -219,13 +282,26 @@ export function aggregateSpeakingParts(
         criteria: emptyCriteria(),
         partBand: null,
         assessedQuestionIds: [],
-        unassessedQuestionIds: []
+        unassessedQuestionIds: [],
+        assessedTurnCount: 0,
+        assessedWordCount: 0,
+        requiredTurnCount: SPEAKING_MIN_ASSESSED_TURNS[part],
+        requiredWordCount: SPEAKING_MIN_ASSESSED_WORDS[part],
+        evidenceSufficient: false
       }
   );
 
   const assessed = parts.filter(isAssessedPart);
   const assessedParts = assessed.map((result) => result.part);
   const missingParts = SPEAKING_PARTS.filter((part) => !assessedParts.includes(part));
+  const insufficientParts = parts
+    .filter(
+      (result) =>
+        result.status === 'assessed' &&
+        result.evidence === 'recorded_audio' &&
+        !isAssessedPart(result)
+    )
+    .map((result) => result.part);
 
   const criteria = emptyCriteria();
   for (const key of CRITERION_KEYS) {
@@ -238,6 +314,7 @@ export function aggregateSpeakingParts(
     );
     return {
       status: 'complete',
+      insufficientParts: [],
       overallBand,
       criteria,
       parts,
@@ -252,8 +329,15 @@ export function aggregateSpeakingParts(
     assessed.map((result) => result.partBand as number)
   );
   const missingLabel = missingParts.map((part) => `Part ${part}`).join(', ');
+  const insufficientLabel =
+    insufficientParts.length > 0
+      ? ` Insufficient evidence in ${insufficientParts
+          .map((part) => `Part ${part}`)
+          .join(', ')} (too few assessed turns/words for a complete assessment).`
+      : '';
   return {
     status: 'partial',
+    insufficientParts,
     overallBand: null,
     criteria,
     parts,
@@ -262,10 +346,10 @@ export function aggregateSpeakingParts(
     diagnosticIndex,
     label:
       assessedParts.length === 0
-        ? `Partial / diagnostic only — no part assessed from recorded audio; missing ${missingLabel}. No overall Speaking band.`
+        ? `Partial / diagnostic only — no part fully assessed from recorded audio; missing ${missingLabel}.${insufficientLabel} No overall Speaking band.`
         : `Partial / diagnostic only — ${assessedParts
             .map((part) => `Part ${part}`)
-            .join(', ')} assessed; missing ${missingLabel}. No overall Speaking band.`
+            .join(', ')} assessed; missing ${missingLabel}.${insufficientLabel} No overall Speaking band.`
   };
 }
 

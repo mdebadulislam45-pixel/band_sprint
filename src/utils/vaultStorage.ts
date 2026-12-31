@@ -12,6 +12,77 @@ import {
 
 const getVaultKey = () => getUserScopedKey('ielts_sprint_mistake_vault_v1');
 
+/**
+ * Normalized dedupe key. The old title+module key collapsed DIFFERENT
+ * questions sharing a generic title (each new one overwrote the last)
+ * while missing true duplicates that differed only in case/punctuation.
+ * Identity is now module + question type + the actual prompt (falling
+ * back to title) + correct answer, all normalized.
+ */
+export function normalizeVaultKeyPart(value: unknown): string {
+  return String(value ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+export function mistakeDedupeKey(
+  item: Pick<MistakeItem, 'module' | 'title' | 'prompt' | 'questionType' | 'correctAnswer'>
+): string {
+  const promptPart = normalizeVaultKeyPart(item.prompt) || normalizeVaultKeyPart(item.title);
+  return [
+    normalizeVaultKeyPart(item.module),
+    normalizeVaultKeyPart(item.questionType),
+    promptPart,
+    normalizeVaultKeyPart(item.correctAnswer)
+  ].join('|');
+}
+
+/** Conflict timestamp for one record: explicit mutation stamp first. */
+export function mistakeRecordTimestamp(item: MistakeItem): number {
+  return item.updatedAt ?? item.lastReviewedAt ?? item.timestamp ?? 0;
+}
+
+function pickNewerMistake(a: MistakeItem, b: MistakeItem): MistakeItem {
+  const ta = mistakeRecordTimestamp(a);
+  const tb = mistakeRecordTimestamp(b);
+  if (ta !== tb) return ta > tb ? a : b;
+  // Tie: the record needing review wins over a mastered copy, then the
+  // one with more review progress — never silently drop either signal.
+  if (a.mastered !== b.mastered) return a.mastered ? b : a;
+  return (a.repetition ?? 0) >= (b.repetition ?? 0) ? a : b;
+}
+
+/**
+ * Per-record vault merge for cross-device sync: union by id, then by
+ * normalized dedupe key, keeping the newer record in each conflict.
+ * A stale whole-list snapshot can no longer revert a newer local edit
+ * (e.g. a mastered toggle) or drop records it had not seen.
+ */
+export function mergeMistakeItems(
+  local: readonly MistakeItem[],
+  remote: readonly MistakeItem[]
+): MistakeItem[] {
+  const byId = new Map<string, MistakeItem>();
+  for (const item of [...remote, ...local]) {
+    if (!item || !item.id) continue;
+    const existing = byId.get(item.id);
+    byId.set(item.id, existing ? pickNewerMistake(existing, item) : item);
+  }
+  const byKey = new Map<string, MistakeItem>();
+  for (const item of byId.values()) {
+    const key = mistakeDedupeKey(item);
+    const existing = byKey.get(key);
+    byKey.set(key, existing ? pickNewerMistake(existing, item) : item);
+  }
+  return Array.from(byKey.values()).sort(
+    (a, b) => mistakeRecordTimestamp(b) - mistakeRecordTimestamp(a)
+  );
+}
+
 
 /**
  * Sanitizes and validates a mistake item to prevent any undefined/null field rendering crashes
@@ -59,7 +130,11 @@ function sanitizeMistakeItem(raw: any, index: number): MistakeItem | null {
     intervalDays,
     easeFactor,
     nextReviewAt,
-    lastReviewedAt
+    lastReviewedAt,
+    updatedAt:
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
+        ? raw.updatedAt
+        : undefined
   };
   baseItem.rootCauseTag = classifyMistakeRootCause(baseItem);
   return baseItem;
@@ -87,11 +162,12 @@ export function getMistakes(): MistakeItem[] {
 
 export function saveMistakes(mistakes: MistakeItem[]): void {
   try {
-    const safeList = Array.isArray(mistakes)
+    const sanitized = Array.isArray(mistakes)
       ? mistakes
           .map((m, idx) => sanitizeMistakeItem(m, idx))
           .filter((m): m is MistakeItem => m !== null)
       : [];
+    const safeList = mergeMistakeItems(sanitized, []);
     localStorage.setItem(getVaultKey(), JSON.stringify(safeList));
     window.dispatchEvent(new CustomEvent('vault_updated', { detail: safeList }));
     window.dispatchEvent(new CustomEvent('ielts_mistakes_updated', { detail: safeList }));
@@ -107,7 +183,14 @@ export function addMistake(item: Omit<MistakeItem, 'id' | 'timestamp' | 'mastere
   const safeModule = item.module || 'vocab';
   const safeUserAnswer = typeof item.userAnswer === 'string' ? item.userAnswer : String(item.userAnswer || '—');
   
-  const existing = current.find(m => m.title === safeTitle && m.module === safeModule);
+  const candidateKey = mistakeDedupeKey({
+    module: safeModule,
+    title: safeTitle,
+    prompt: item.prompt,
+    questionType: item.questionType,
+    correctAnswer: typeof item.correctAnswer === 'string' ? item.correctAnswer : String(item.correctAnswer || '')
+  });
+  const existing = current.find((m) => mistakeDedupeKey(m) === candidateKey);
   if (existing) {
     existing.userAnswer = safeUserAnswer;
     existing.userWrongAnswer = item.userWrongAnswer || safeUserAnswer;
@@ -122,6 +205,7 @@ export function addMistake(item: Omit<MistakeItem, 'id' | 'timestamp' | 'mastere
     existing.repetition = 0;
     existing.intervalDays = 0;
     existing.nextReviewAt = Date.now();
+    existing.updatedAt = Date.now();
     saveMistakes(current);
     pushMistakeToDailySprint(existing.id);
     if (typeof window !== 'undefined') {
@@ -150,7 +234,8 @@ export function addMistake(item: Omit<MistakeItem, 'id' | 'timestamp' | 'mastere
     repetition: 0,
     intervalDays: 0,
     easeFactor: 2.5,
-    nextReviewAt: now
+    nextReviewAt: now,
+    updatedAt: now
   };
 
   saveMistakes([newMistake, ...current]);
@@ -205,7 +290,8 @@ export function recordSM2Review(id: string, quality: 1 | 3 | 4 | 5): MistakeItem
       lastReviewedAt: now,
       nextReviewAt,
       mastered: isGraduated,
-      status: isGraduated ? 'mastered' : 'unresolved'
+      status: isGraduated ? 'mastered' : 'unresolved',
+      updatedAt: now
     };
     return updatedItem;
   });
@@ -334,7 +420,8 @@ export function toggleMastery(id: string): void {
         mastered: nextMastered,
         status: nextMastered ? ('mastered' as const) : ('unresolved' as const),
         repetition: nextMastered ? Math.max(3, m.repetition ?? 3) : 0,
-        intervalDays: nextMastered ? Math.max(7, m.intervalDays ?? 7) : 0
+        intervalDays: nextMastered ? Math.max(7, m.intervalDays ?? 7) : 0,
+        updatedAt: Date.now()
       };
       return toggledItem;
     }
@@ -362,7 +449,7 @@ export function updateMistakeRootCause(id: string, tag: DistractorRootCauseId): 
   let updatedItem: MistakeItem | null = null;
   const next = current.map((m) => {
     if (m.id === id) {
-      updatedItem = { ...m, rootCauseTag: tag };
+      updatedItem = { ...m, rootCauseTag: tag, updatedAt: Date.now() };
       return updatedItem;
     }
     return m;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, ChevronRight, Home } from 'lucide-react';
+import { ChevronRight, Home } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
 
 interface BreadcrumbItem {
@@ -10,10 +10,11 @@ interface BreadcrumbItem {
 interface BreadcrumbsProps {
   items: BreadcrumbItem[];
   onNavigate: (path: string) => void;
-  onBack?: () => void;
+  // No onBack: AppHeader provides the single Back button; a second one
+  // here duplicated it on every page that rendered breadcrumbs.
 }
 
-export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items, onNavigate, onBack }) => {
+export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items, onNavigate }) => {
   return (
     <div className="flex items-center justify-between gap-3 pb-3 mb-2 border-b border-slate-200/80 dark:border-slate-800/80">
       <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 overflow-x-auto scrollbar-none">
@@ -56,20 +57,6 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items, onNavigate, onB
           );
         })}
       </div>
-
-      {onBack && (
-        <button
-          type="button"
-          onClick={() => {
-            soundManager.playBeep(520, 0.03);
-            onBack();
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition shrink-0 cursor-pointer min-h-[44px]"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back</span>
-        </button>
-      )}
     </div>
   );
 };

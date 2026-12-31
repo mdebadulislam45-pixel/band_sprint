@@ -20,6 +20,7 @@ import {
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { SpeechRecognitionService } from '../../services/SpeechRecognitionService';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface CueCardIdea {
   topic: string;
@@ -84,6 +85,7 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
   onShowToast
 }) => {
   const [stepMode, setStepMode] = useState<StepMode>('prep');
+  const dialogRef = useModalDialog({ isOpen, onClose });
   const [selectedTopicIndex, setSelectedTopicIndex] = useState(0);
 
   // 60-Second Prep Timer
@@ -270,7 +272,7 @@ export const SpeakingPrepScratchpadModal: React.FC<SpeakingPrepScratchpadModalPr
   const criteria = calculateCriteriaScores();
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-fade-in select-none">
+    <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="Speaking Part 2 preparation scratchpad" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-fade-in select-none">
       <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#101B32] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-7 space-y-5">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">

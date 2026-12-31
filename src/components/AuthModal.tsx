@@ -47,6 +47,7 @@ import { handleGoogleSignInAction } from '../utils/googleAuth';
 import { GoogleSignInModal } from './auth/GoogleSignInModal';
 import { firebaseSyncService } from '../services/firebaseSyncService';
 import { loginCandidateWithServer, registerCandidateWithServer, requestPasswordReset } from '../services/authService';
+import { useModalDialog } from './common/useModalDialog';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -91,6 +92,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [editingGoal, setEditingGoal] = useState(false);
   const [tempTargetBand, setTempTargetBand] = useState<number>(() => resolveTargetBand({ profile: activeUser?.progress.targetBand, survey: loadOnboardingSurvey()?.targetBand }).band);
   const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
+  const dialogRef = useModalDialog({ isOpen, onClose, closeOnEscape: false });
 
   useEffect(() => {
     const curr = getCurrentUser();
@@ -428,6 +430,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      tabIndex={-1}
+      aria-label="Candidate account"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isLoading) onClose();
       }}

@@ -29,7 +29,8 @@ import {
   DailySprintProgressState,
   getTodayDateKey,
   isReviewItemDueToday,
-  DAILY_QUOTA_COUNTS
+  deriveDailySprintTodayCounts,
+  sanitizeDailySprintProgress
 } from './dailySprintProgressStore';
 import { UserProfile } from '../types';
 
@@ -123,8 +124,10 @@ export interface SmartSprintBrief {
 
 export function computeSmartSprintBrief(
   user: UserProfile | null | undefined,
-  sprintState: DailySprintProgressState
+  sprintStateRaw: DailySprintProgressState
 ): SmartSprintBrief {
+  // A stale-date state is yesterday's work, never today's counts.
+  const sprintState = sanitizeDailySprintProgress(sprintStateRaw);
   const diagnostic = loadDiagnosticResult();
   const survey = loadOnboardingSurvey();
   const agg = aggregateExamHistory(user?.progress?.examHistory || []);
@@ -262,20 +265,11 @@ export function computeSmartSprintBrief(
       ? nextAction.dailySprintHeadline
       : `${nextAction.dailySprintHeadline} ${recommendedTabReason}`;
 
-  // Compute today's smart readiness percentage (Pomodoro + Targets + Clear SR Queue)
-  const quotaTargetCount = DAILY_QUOTA_COUNTS[sprintState.quotaTier].total;
-  const doneCount =
-    (sprintState.masteredTodayIds ?? []).length +
-    sprintState.masteredIdiomIds.length +
-    sprintState.masteredPhraseIds.length +
-    sprintState.masteredSpellingIds.length +
-    sprintState.masteredGrammarIds.length;
-  // One plan-% formula (studentNumbers.derivePlanPercent): finishing the
-  // day's items and focus goal reaches 100 — no optional-exam cap at 80.
-  const todayReadinessPct = derivePlanPercent([
-    { done: doneCount, total: quotaTargetCount },
-    { done: sprintState.pomodoroFocusMinutesLogged, total: Math.max(15, dailyGoalMinutes) }
-  ]);
+  // Today's readiness: one capped part per category + focus, so
+  // overdoing one category (e.g. 50 idioms) can never compensate for
+  // untouched vocabulary/spelling, and finishing every part is 100.
+  const todayCounts = deriveDailySprintTodayCounts(sprintState, dailyGoalMinutes);
+  const todayReadinessPct = derivePlanPercent(todayCounts.planParts);
 
   return {
     dateKey,

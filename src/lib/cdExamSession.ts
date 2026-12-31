@@ -42,6 +42,24 @@ export const CD_SPEAKING_STAGE_SEC = 20 * 60;
 
 export type SpeakingOutcome = 'pending' | 'completed' | 'skipped' | 'expired';
 
+/**
+ * Server-anchored deadline grant for a stage (see
+ * src/services/examDeadlineClient.ts). Persisted with the session so
+ * a refresh re-presents/re-requests the SAME idempotent issuance —
+ * it can never mint a later deadline. token is null only for the
+ * labelled offline fallback.
+ */
+export interface CdDeadlineGrant {
+  stage: CdStage;
+  sessionId: string;
+  token: string | null;
+  source: 'server' | 'offline-fallback';
+  deadlineAt: number;
+  clientDeadlineAt: number;
+  issuedAt: number | null;
+  reused: boolean;
+}
+
 export interface CdExamSessionState {
   version: 1;
   sessionId: string;
@@ -69,6 +87,8 @@ export interface CdExamSessionState {
   notes: unknown[];
   /** Absolute epoch-ms deadline per stage; minted once on entry. */
   deadlines: Partial<Record<CdStage, number>>;
+  /** Server deadline grants per stage (strict CD only). */
+  deadlineGrants?: Partial<Record<CdStage, CdDeadlineGrant>>;
   startedAt: number;
   sectionStartedAt: Partial<Record<CdStage, number>>;
   speakingOutcome: SpeakingOutcome;
@@ -162,6 +182,35 @@ export function parseCdExamSession(raw: unknown): CdExamSessionState | null {
     if (s !== null) sectionStartedAt[stage] = s;
   }
 
+  const deadlineGrants: Partial<Record<CdStage, CdDeadlineGrant>> = {};
+  const rawGrants =
+    r.deadlineGrants && typeof r.deadlineGrants === 'object'
+      ? (r.deadlineGrants as Record<string, unknown>)
+      : {};
+  for (const stage of CD_STAGE_ORDER) {
+    const g = rawGrants[stage] as Record<string, unknown> | null;
+    if (!g || typeof g !== 'object') continue;
+    // A grant is only honoured for its own session+stage; anything
+    // else is dropped rather than trusted.
+    if (g.stage !== stage || g.sessionId !== r.sessionId) continue;
+    const deadlineAt = finitePositive(g.deadlineAt);
+    const clientDeadlineAt = finitePositive(g.clientDeadlineAt);
+    if (deadlineAt === null || clientDeadlineAt === null) continue;
+    const source = g.source === 'server' && typeof g.token === 'string' && g.token
+      ? 'server' as const
+      : 'offline-fallback' as const;
+    deadlineGrants[stage] = {
+      stage,
+      sessionId: r.sessionId as string,
+      token: source === 'server' ? (g.token as string) : null,
+      source,
+      deadlineAt,
+      clientDeadlineAt,
+      issuedAt: finitePositive(g.issuedAt),
+      reused: g.reused === true,
+    };
+  }
+
   const answers: Record<string, string> = {};
   if (r.answers && typeof r.answers === 'object') {
     for (const [k, v] of Object.entries(r.answers as Record<string, unknown>)) {
@@ -209,6 +258,7 @@ export function parseCdExamSession(raw: unknown): CdExamSessionState | null {
     underlines: stringList(r.underlines),
     notes: Array.isArray(r.notes) ? r.notes : [],
     deadlines,
+    deadlineGrants,
     startedAt: finitePositive(r.startedAt) ?? finitePositive(r.updatedAt) ?? 0,
     sectionStartedAt,
     speakingOutcome,
@@ -260,6 +310,7 @@ export function createCdExamSession(params: {
     underlines: [],
     notes: [],
     deadlines: { [stage]: params.now + Math.max(0, params.firstStageDurationSec) * 1000 },
+    deadlineGrants: {},
     startedAt: params.now,
     sectionStartedAt: { [stage]: params.now },
     speakingOutcome: 'pending',

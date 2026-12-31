@@ -64,7 +64,12 @@ import {
 } from './src/prompts/barnabySystem.ts';
 import { getAuthProviderHealthMetadata, enforceVerifiedAdmin, verifyFirebaseIdToken, findOrCreateFirebaseUser } from './src/server/auth.ts';
 import { verifySupabaseAccessToken, findOrCreateSupabaseUser, isSupabaseAuthServerConfigured } from './src/server/supabaseAuth.ts';
-import { consumeQuota, ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quota.ts';
+import { consumeQuota, enforceQuota, ffmpegLimiter, FFMPEG_TIMEOUT_MS } from './src/server/quota.ts';
+import {
+  aiQuotaUnitsForPath,
+  parseTrustProxyHops,
+  ProviderMintRateLimiter
+} from './src/server/securityGuards.ts';
 import { isStripeConfigured, checkUserEntitlement } from './src/server/billing.ts';
 import { isDIDConfigured } from './src/server/did.ts';
 import { createAuthRouter } from './src/server/routes/authRoutes.ts';
@@ -259,7 +264,11 @@ function parseGeminiJsonSafe(rawText: string): any {
 }
 
 export const app = express();
-app.set('trust proxy', 1);
+// Trusted proxy hops (TRUST_PROXY_HOPS, default 1 for Render). Only
+// that many X-Forwarded-For entries are believed for req.ip; set 0
+// when directly internet-facing so XFF cannot be spoofed.
+export const TRUST_PROXY_HOPS = parseTrustProxyHops();
+app.set('trust proxy', TRUST_PROXY_HOPS === 0 ? false : TRUST_PROXY_HOPS);
 app.disable('x-powered-by');
 
 app.use(
@@ -882,6 +891,25 @@ function checkRateLimit(key: string, map: Map<string, number[]>, maxRequests: nu
   }
   return true;
 }
+
+/**
+ * Per-user daily AI quota (2026-12-31): every paid-AI POST endpoint
+ * consumes 'ai' quota units for the authenticated user (+ IP scopes)
+ * before its handler runs, so no endpoint relies only on a per-minute
+ * burst limit. Endpoints that already enforceQuota themselves
+ * (interactions-chat, decisions, /api/questions/*) and the separate
+ * TTS bucket are excluded from the classifier to avoid double-charging.
+ * Anonymous requests pass through untouched — handlers 401 them
+ * without burning anyone's quota. 429s are honest (QUOTA_EXCEEDED).
+ */
+app.use((req, res, next) => {
+  const units = aiQuotaUnitsForPath(req.method, req.path);
+  if (units === null) return next();
+  const auth = extractAuthUser(req);
+  if (!auth) return next();
+  if (!enforceQuota(req, res, 'ai', { userId: auth.user.id, units, scopes: ['ip', 'user'] })) return;
+  return next();
+});
 
 export type ServerTtsProviderId =
   | 'gemini-neural-tts'
@@ -4365,6 +4393,13 @@ function recordSessionMintOutcome(res: express.Response, outcome: string, reason
   try { res.setHeader('x-session-mint', outcome); } catch {}
 }
 
+// Rate-limit provider-token verification/minting per IP: generous
+// attempt ceiling for legitimate cookie-less audio clients, strict
+// failure lockout so invalid-token floods cannot hammer the
+// providers or session issuance. Already-authenticated requests
+// never touch the limiter.
+export const providerMintRateLimiter = new ProviderMintRateLimiter();
+
 async function providerTokenSessionMint(req: express.Request, res: express.Response, next: express.NextFunction) {
   sessionMintDiagnostics.checks += 1;
   try {
@@ -4379,6 +4414,14 @@ async function providerTokenSessionMint(req: express.Request, res: express.Respo
       sessionMintDiagnostics.noProviderToken += 1;
       recordSessionMintOutcome(res, 'no-provider-token');
       return next();
+    }
+    const mintIp = req.ip || req.socket?.remoteAddress || 'unknown';
+    if (!providerMintRateLimiter.tryAttempt(mintIp)) {
+      recordSessionMintOutcome(res, 'rate-limited', 'mint-rate-limit');
+      logger.warn('SessionMint', 'Provider-token mint rate-limited', {
+        path: req.originalUrl?.split('?')[0] || req.path,
+      });
+      return next(); // downstream auth 401s honestly; no verify call made
     }
     sessionMintDiagnostics.mintAttempts += 1;
     let user: ServerUser | null = null;
@@ -4423,6 +4466,7 @@ async function providerTokenSessionMint(req: express.Request, res: express.Respo
       recordSessionMintOutcome(res, `minted:${mintedVia}`);
       logger.info('SessionMint', 'Session minted from provider token', { provider: mintedVia, path: req.originalUrl?.split('?')[0] || req.path });
     } else {
+      providerMintRateLimiter.recordFailure(mintIp);
       const outcome = `rejected:${rejections.join('+') || 'unknown'}`;
       recordSessionMintOutcome(res, outcome, rejections.join('+') || 'unknown');
     }

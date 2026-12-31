@@ -14,6 +14,7 @@ import {
   Crown
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
+import { useModalDialog } from '../common/useModalDialog';
 import { ALL_FEATURES_FREE } from '../../config/accessPolicy';
 import {
   fetchPlans,
@@ -38,6 +39,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const [stripeConfigured, setStripeConfigured] = useState(false);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const dialogRef = useModalDialog({ isOpen: isOpen && !ALL_FEATURES_FREE, onClose });
 
   const activeSubscription = getCachedSubscription();
   const currentPlanId = activeSubscription?.status === 'active' ? activeSubscription.planId : 'free';
@@ -72,7 +74,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
+      <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="Subscription plans" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 15 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}

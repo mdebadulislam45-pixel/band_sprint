@@ -487,3 +487,27 @@ export function computeSafePatrolBounds(dragDx: number, dragDy: number): {
 
   return { isMobile, availableSpan, minRelDx };
 }
+
+/**
+ * Routes where Barnaby's tip bubble would sit over the work itself —
+ * the writing editor, speaking/reading practice answer areas, the
+ * mock-test picker and timed sprint drills. The docked badge stays
+ * (small, corner-anchored, obstacle-avoiding); only the unsolicited
+ * bubble is suppressed. Exam/listening/partner-call routes hide
+ * Barnaby entirely elsewhere. Pure + exported for tests.
+ */
+const BARNABY_OCCLUDING_PREFIXES = [
+  '/practice/writing',
+  '/practice/speaking/practice',
+  '/practice/reading/practice',
+  '/practice/mock-tests',
+  '/practice/sprint',
+  '/learn/daily-sprint',
+] as const;
+
+export function isBarnabyOccludingPath(path: string): boolean {
+  const clean = (path || '/').split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+  return BARNABY_OCCLUDING_PREFIXES.some(
+    (prefix) => clean === prefix || clean.startsWith(`${prefix}/`)
+  );
+}

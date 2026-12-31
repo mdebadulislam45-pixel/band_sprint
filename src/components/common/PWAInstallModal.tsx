@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Smartphone, CheckCircle2, X, Sparkles, WifiOff, Share } from 'lucide-react';
 import { BandSprintMark } from './BandSprintMark';
 import { soundManager } from '../../utils/audioEffects';
+import { useModalDialog } from './useModalDialog';
 
 interface PWAInstallModalProps {
   isOpen: boolean;
@@ -24,31 +25,8 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   isIOS = false
 }) => {
   const [installing, setInstalling] = useState(false);
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    previouslyFocusedRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeButtonRef.current?.focus();
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      previouslyFocusedRef.current?.focus();
-    };
-  }, [isOpen, onClose]);
+  // Escape, focus trap, initial + return focus, scroll lock.
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   if (!isOpen) return null;
 
@@ -70,6 +48,8 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   // overflow-hidden), which would otherwise confine/clip this fixed dialog.
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#071110]/70 backdrop-blur-xs animate-fade-in"
       role="dialog"
       aria-modal="true"
@@ -93,7 +73,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
             </div>
           </div>
           <button
-            ref={closeButtonRef}
+            data-autofocus
             type="button"
             onClick={() => {
               soundManager.playBeep(450, 0.04);

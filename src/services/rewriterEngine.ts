@@ -259,9 +259,10 @@ function estimateBand(
   corrections: number,
   linkingPresent: number
 ): number {
-  let band = 5.5;
+  // Base follows how much writing there is to judge — a two-sentence
+  // fragment must not start at Band 5.5 before any evidence.
+  let band = words >= 180 ? 5.5 : words >= 150 ? 5.0 : words >= 80 ? 4.5 : words >= 30 ? 4.0 : 3.0;
   if (words >= 250) band += 0.5;
-  else if (words >= 180) band += 0.25;
   if (linkingPresent >= 3) band += 0.5;
   else if (linkingPresent >= 2) band += 0.25;
   if (upgrades >= 3) band += 0.5;
@@ -269,7 +270,8 @@ function estimateBand(
   if (sentences >= 4 && avgSentenceLength >= 12 && avgSentenceLength <= 26) band += 0.5;
   if (corrections >= 6) band -= 0.5;
   else if (corrections >= 3) band -= 0.25;
-  return Math.max(4.5, Math.min(8.0, Math.round(band * 2) / 2));
+  // No artificial floor/ceiling: the heuristic estimate reads as computed.
+  return Math.max(0, Math.min(9.0, Math.round(band * 2) / 2));
 }
 
 /**

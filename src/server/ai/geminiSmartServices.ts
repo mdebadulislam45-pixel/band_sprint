@@ -12,6 +12,7 @@ import {
 } from '@google/genai';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { consumeQuota, enforceQuota } from '../quota.ts';
+import { parseTrustProxyHops, resolveTrustedClientIp } from '../securityGuards.ts';
 import { recordAudioOutcome } from '../reliabilityCounters.ts';
 import { SPEAKING_PARTNERS, normalizePartnerModelBand } from '../../utils/speakingPartners.ts';
 import { partnerVoiceConfigHash } from '../../utils/livePartnerCall.ts';
@@ -670,6 +671,33 @@ function defaultSmartRateCheck(key: string, map: Map<string, number[]>, maxReque
   return true;
 }
 
+/**
+ * Fail-closed interaction ownership: a client-supplied
+ * previousInteractionId is honoured ONLY when this process recorded
+ * it for the same authenticated user. Unknown ids (another user's,
+ * forged, pre-restart, or evicted) are dropped, never chained — the
+ * old check only dropped ids recorded for a DIFFERENT owner, so any
+ * unrecorded id passed through and could resume someone else's
+ * stored Gemini interaction. Continuity after a drop is preserved
+ * from the client-sent history instead (see handler).
+ */
+export function resolveVerifiedPreviousInteractionId(
+  previousInteractionId: unknown,
+  ownerKey: string,
+  owners: Map<string, { ownerKey: string; updatedAt: number }> = interactionOwnerMap
+): string | undefined {
+  if (typeof previousInteractionId !== 'string') return undefined;
+  const id = previousInteractionId.trim();
+  if (!id || id.length > 512) return undefined;
+  const recorded = owners.get(id);
+  return recorded && recorded.ownerKey === ownerKey ? id : undefined;
+}
+
+/** Test hook: seed/inspect interaction ownership without a live model. */
+export function recordInteractionOwnerForTests(interactionId: string, ownerKey: string): void {
+  recordInteractionOwner(interactionId, ownerKey);
+}
+
 function recordInteractionOwner(interactionId: string | null | undefined, ownerKey: string) {
   if (!interactionId) return;
   const now = Date.now();
@@ -717,16 +745,14 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
       return res.status(400).json({ error: 'Message text is required.' });
     }
 
-    let verifiedPrevInteractionId: string | undefined =
-      typeof previousInteractionId === 'string' && previousInteractionId.trim().length > 0
-        ? previousInteractionId.trim()
-        : undefined;
-    if (verifiedPrevInteractionId) {
-      const recordedOwner = interactionOwnerMap.get(verifiedPrevInteractionId);
-      if (recordedOwner && recordedOwner.ownerKey !== ownerKey) {
-        verifiedPrevInteractionId = undefined;
-      }
-    }
+    const verifiedPrevInteractionId = resolveVerifiedPreviousInteractionId(
+      previousInteractionId,
+      ownerKey
+    );
+    const droppedPrevInteractionId =
+      typeof previousInteractionId === 'string' &&
+      previousInteractionId.trim().length > 0 &&
+      !verifiedPrevInteractionId;
 
     const tierSpec = resolveChatTierSpec(typeof tier === 'string' ? tier : undefined);
     const personaSpec =
@@ -752,6 +778,14 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
           }))
       : [];
 
+    // When an unverified previous interaction was dropped, rebuild
+    // context from the client-sent history rather than chaining to a
+    // stored interaction we cannot prove this user owns.
+    const effectiveInput =
+      droppedPrevInteractionId && sanitizedHistory.length > 0
+        ? buildConversationFallbackPrompt(sanitizedHistory, trimmedMessage)
+        : trimmedMessage;
+
     const generationConfig: Record<string, any> = {
       thinking_level: tierSpec.thinkingLevel,
     };
@@ -762,7 +796,7 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
         try {
           interaction = await ai.interactions.create({
             model: tierSpec.model,
-            input: trimmedMessage,
+            input: effectiveInput,
             system_instruction: personaSpec.systemInstruction,
             generation_config: generationConfig,
             ...(verifiedPrevInteractionId ? { previous_interaction_id: verifiedPrevInteractionId } : {}),
@@ -839,7 +873,7 @@ export function registerGeminiSmartRoutes(app: express.Express, deps: GeminiSmar
       try {
         interactionStream = await ai.interactions.create({
           model: tierSpec.model,
-          input: trimmedMessage,
+          input: effectiveInput,
           system_instruction: personaSpec.systemInstruction,
           generation_config: generationConfig,
           ...(verifiedPrevInteractionId ? { previous_interaction_id: verifiedPrevInteractionId } : {}),
@@ -1157,6 +1191,8 @@ export interface LiveWsDeps {
   allowedOrigins?: string[];
   appUrl?: string;
   isProduction?: boolean;
+  /** Trusted proxy hops for X-Forwarded-For (default: TRUST_PROXY_HOPS env, else 1). */
+  trustProxyHops?: number;
 }
 
 export function isAllowedWsOrigin(opts: {
@@ -1371,11 +1407,18 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       return;
     }
 
+    const trustProxyHops = deps.trustProxyHops ?? parseTrustProxyHops();
     const originAllowed = isAllowedWsOrigin({
       origin: request.headers.origin,
       host: request.headers.host,
-      forwardedHost: request.headers['x-forwarded-host'] as string | undefined,
-      forwardedProto: (request.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim(),
+      // Forwarded host/proto are client-spoofable without a trusted
+      // proxy in front; only honour them when hops are configured.
+      forwardedHost: trustProxyHops > 0
+        ? (request.headers['x-forwarded-host'] as string | undefined)
+        : undefined,
+      forwardedProto: trustProxyHops > 0
+        ? (request.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim()
+        : undefined,
       allowedOrigins: deps.allowedOrigins,
       appUrl: deps.appUrl,
       isProduction: deps.isProduction ?? process.env.NODE_ENV === 'production',
@@ -1385,8 +1428,13 @@ export function attachGeminiLiveWebSockets(httpServer: HttpServer, deps: LiveWsD
       return;
     }
 
-    const forwardedFor = (request.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim();
-    const ip = forwardedFor || (socket as any).remoteAddress || 'unknown';
+    // Only trusted hops of X-Forwarded-For count; the leftmost entry
+    // is client-written and must never key the rate/concurrency gate.
+    const ip = resolveTrustedClientIp({
+      remoteAddress: (socket as any).remoteAddress,
+      forwardedFor: request.headers['x-forwarded-for'],
+      trustProxyHops,
+    });
     if (!gate.tryAcquireIp(ip)) {
       rejectWsUpgrade(socket, 429, 'Too Many Requests');
       return;

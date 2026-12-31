@@ -10,6 +10,7 @@ export interface SpellingProgressState {
   attemptedCount: number;
   masteredWords: string[];
   wrongWords: string[];
+  updatedAt?: number;
 }
 
 const getSpellingKey = () => getUserScopedKey('bandsprint_spelling_progress_v1');
@@ -50,7 +51,11 @@ export function sanitizeSpellingProgress(raw: unknown): SpellingProgressState {
         ? Math.min(100000, Math.floor(r.attemptedCount))
         : 0,
     masteredWords: sanitizeWordList(r.masteredWords),
-    wrongWords: sanitizeWordList(r.wrongWords)
+    wrongWords: sanitizeWordList(r.wrongWords),
+    updatedAt:
+      typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) && r.updatedAt > 0
+        ? Math.floor(r.updatedAt)
+        : undefined
   };
 }
 
@@ -68,7 +73,10 @@ export function saveSpellingProgress(
   state: SpellingProgressState,
   options?: { skipCloud?: boolean }
 ): SpellingProgressState {
-  const clean = sanitizeSpellingProgress(state);
+  const clean = sanitizeSpellingProgress({
+    ...state,
+    updatedAt: options?.skipCloud ? state.updatedAt : Date.now()
+  });
   try {
     localStorage.setItem(getSpellingKey(), JSON.stringify(clean));
   } catch {
@@ -98,5 +106,32 @@ export function recordSpellingAttempt(word: string, isCorrect: boolean): Spellin
     attemptedCount: current.attemptedCount + 1,
     masteredWords: nextMastered,
     wrongWords: nextWrong
+  });
+}
+
+/**
+ * Per-record spelling merge: mastered/wrong word sets union (a word
+ * mastered anywhere stays mastered and leaves the wrong set); aggregate
+ * counts merge by max so a stale device cannot rewind them.
+ */
+export function mergeSpellingProgress(
+  localRaw: unknown,
+  remoteRaw: unknown
+): SpellingProgressState {
+  const local = sanitizeSpellingProgress(localRaw);
+  const remote = sanitizeSpellingProgress(remoteRaw);
+  const masteredWords = Array.from(
+    new Set([...remote.masteredWords, ...local.masteredWords])
+  ).slice(0, 750);
+  const masteredLower = new Set(masteredWords.map((w) => w.toLowerCase()));
+  const wrongWords = Array.from(new Set([...remote.wrongWords, ...local.wrongWords]))
+    .filter((w) => !masteredLower.has(w.toLowerCase()))
+    .slice(0, 750);
+  return sanitizeSpellingProgress({
+    correctCount: Math.max(local.correctCount, remote.correctCount),
+    attemptedCount: Math.max(local.attemptedCount, remote.attemptedCount),
+    masteredWords,
+    wrongWords,
+    updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0) || undefined
   });
 }

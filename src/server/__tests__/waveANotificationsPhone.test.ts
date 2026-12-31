@@ -125,7 +125,9 @@ describe('Wave A web push crypto', () => {
     const uaPublic = ua.getPublicKey();
     const authSecret = crypto.randomBytes(16);
     const subscription = { keys: { p256dh: b64url(uaPublic), auth: b64url(authSecret) } };
-    assert.equal(isValidPushSubscription({ endpoint: 'https://push.example.com/1', ...subscription }), true);
+    assert.equal(isValidPushSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', ...subscription }), true);
+    // SSRF allowlist (2026-12-31): arbitrary https hosts are rejected.
+    assert.equal(isValidPushSubscription({ endpoint: 'https://push.example.com/1', ...subscription }), false);
     assert.equal(isValidPushSubscription({ endpoint: 'http://insecure.example.com', ...subscription }), false);
 
     const body = encryptPushPayload(subscription, JSON.stringify({ title: 'Barnaby', body: 'Sprint time' }));

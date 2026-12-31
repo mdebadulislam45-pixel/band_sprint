@@ -37,9 +37,17 @@ function turn(
 }
 
 function partResult(part: SpeakingPartNumber, band: number) {
-  return buildSpeakingPartResult(part, [turn(part, 0, band)], [
-    speakingQuestionId('set-x', part, 0)
-  ]);
+  // Sufficient evidence depth: Part 1/3 need >=3 distinct assessed
+  // turns, Part 2 one long turn (>=80 words).
+  const turns =
+    part === 2
+      ? [turn(part, 0, band, { wordCount: 140 })]
+      : [0, 1, 2].map((idx) => turn(part, idx, band, { wordCount: 45 }));
+  return buildSpeakingPartResult(
+    part,
+    turns,
+    turns.map((t) => t.questionId)
+  );
 }
 
 test('complete Parts 1+2+3 from recorded audio yields an overall band', () => {

@@ -31,6 +31,7 @@ import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { soundManager } from '../../utils/audioEffects';
 import { addMistake } from '../../utils/vaultStorage';
 import { notifyExaminerFeedbackSpeaking } from '../../utils/barnabyStateEngine';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface InstantSpeakingFeedbackModalProps {
   feedback: InstantSpeakingFeedback;
@@ -57,6 +58,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
   const [playingWord, setPlayingWord] = useState<string | null>(null);
   const [savedErrors, setSavedErrors] = useState<Record<string, boolean>>({});
   const [savedCollocations, setSavedCollocations] = useState<Record<string, boolean>>({});
+  const dialogRef = useModalDialog({ isOpen: isOpen && Boolean(feedback), onClose });
 
   const radarData = useMemo(() => {
     if (!feedback || !feedback.estimatedBands) return [];
@@ -273,7 +275,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
 
   if (!isValidAttempt) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
+      <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="Speaking feedback" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
         <div
           className={`bg-white dark:bg-slate-900 rounded-3xl border shadow-2xl w-full max-w-xl overflow-hidden flex flex-col ${
             isUnavailable
@@ -438,7 +440,7 @@ export const InstantSpeakingFeedbackModal: React.FC<InstantSpeakingFeedbackModal
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in overflow-y-auto">
+    <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="Speaking feedback" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in overflow-y-auto">
       <div className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Header */}
         <div className="bg-[#0E1F1E] text-white p-5 sm:p-6 shrink-0 relative">

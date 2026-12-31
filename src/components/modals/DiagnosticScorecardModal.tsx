@@ -20,6 +20,7 @@ import { sanitizeCandidateName } from '../../utils/nameSanitizer';
 import { soundManager } from '../../utils/audioEffects';
 import { aggregateExamHistory } from '../../utils/historyAggregation';
 import { exportScorecardPdf } from '../../utils/pdfExport';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface DiagnosticScorecardModalProps {
   isOpen: boolean;
@@ -39,6 +40,7 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
   const [copiedLink, setCopiedLink] = React.useState(false);
   const [isExportingPdf, setIsExportingPdf] = React.useState(false);
   const printAreaRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   const examHistory = user?.progress?.examHistory || [];
 
@@ -145,6 +147,11 @@ export const DiagnosticScorecardModal: React.FC<DiagnosticScorecardModalProps> =
 
   return (
     <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      tabIndex={-1}
+      aria-label="Diagnostic practice scorecard (unofficial estimate)"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

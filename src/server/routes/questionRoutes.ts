@@ -59,6 +59,30 @@ export function resolvePublishedVerification(isAdmin: boolean): {
     : { verificationStatus: 'community-unverified', qualityScoreCap: 0 };
 }
 
+
+/**
+ * Honest quality scores (2026-12-31): no artificial floors/defaults.
+ * Unaudited content is 0/unrated; an audit score is clamped 0-99 as
+ * reported (a missing/invalid audit score is 0, never a default like
+ * 88/90); repairs deduct without a floor; the structural-evidence
+ * fallback is proportional to anchored citations with no base floor.
+ */
+export function clampAuditQualityScore(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(99, Math.round(n)));
+}
+
+export function repairedQualityScore(baseAuditScore: number, repairedCount: number): number {
+  return Math.max(0, clampAuditQualityScore(baseAuditScore) - Math.max(0, repairedCount) * 3);
+}
+
+/** Proportional to verbatim-anchored citations; 0 anchored = 0. */
+export function anchoredEvidenceQualityScore(anchored: number, total: number): number {
+  if (!Number.isFinite(anchored) || !Number.isFinite(total) || total <= 0 || anchored <= 0) return 0;
+  return Math.max(0, Math.min(94, Math.round((anchored / total) * 94)));
+}
+
 /**
  * Publication state for a submitted exam (takeover security
  * 2026-12-29): only an admin submission is publicly listable. A
@@ -305,8 +329,9 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
 
       const rawQuestions = Array.isArray(generated.questions) ? generated.questions.slice(0, 10) : [];
 
-      let qualityScore = 88;
-      let verificationNotes = `Pass-2 blind examiner audit completed via ${pass1Outcome.modelUsed}.`;
+      // Unaudited until a pass-2 audit actually returns a score: 0/unrated.
+      let qualityScore = 0;
+      let verificationNotes = 'Not yet audited (quality unrated).';
       let finalQuestions = rawQuestions
         .map((q: any, idx: number) => ({
           number: Number(q?.number) || idx + 1,
@@ -416,8 +441,8 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
               return q;
             });
 
-            const baseAuditScore = Math.max(70, Math.min(99, Number(audit.qualityScore) || 88));
-            qualityScore = repairedCount > 0 ? Math.max(78, baseAuditScore - repairedCount * 3) : baseAuditScore;
+            const baseAuditScore = clampAuditQualityScore(audit.qualityScore);
+            qualityScore = repairedCount > 0 ? repairedQualityScore(baseAuditScore, repairedCount) : baseAuditScore;
             verificationNotes = `Pass-2 Blind Examiner matched ${matchedCount}/${finalQuestions.length} answers independently${
               repairedCount > 0 ? ` and auto-repaired ${repairedCount} item(s)` : ' with zero ambiguity'
             }. ${String(audit.verificationNotes || '').trim()}`.slice(0, 950);
@@ -428,8 +453,8 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
                 q.evidenceQuote.length >= 12 &&
                 lowerPassage.includes(q.evidenceQuote.toLowerCase().slice(0, 32))
             ).length;
-            qualityScore = Math.max(80, Math.min(94, 78 + anchored * 3));
-            verificationNotes = `Structural evidence verification confirmed ${anchored}/${finalQuestions.length} verbatim passage citations (AI Pass-2 JSON skipped).`;
+            qualityScore = anchoredEvidenceQualityScore(anchored, finalQuestions.length);
+            verificationNotes = `Structural evidence verification confirmed ${anchored}/${finalQuestions.length} verbatim passage citations (AI Pass-2 JSON skipped; score is proportional, no floor).`;
           }
         } else {
           const lowerPassage = String(generated.passageOrScript || '').toLowerCase();
@@ -438,14 +463,14 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
               q.evidenceQuote.length >= 12 &&
               lowerPassage.includes(q.evidenceQuote.toLowerCase().slice(0, 32))
           ).length;
-          qualityScore = Math.max(80, Math.min(94, 78 + anchored * 3));
-          verificationNotes = `Structural evidence verification confirmed ${anchored}/${finalQuestions.length} verbatim text citations while live Pass-2 verifier was busy.`;
+          qualityScore = anchoredEvidenceQualityScore(anchored, finalQuestions.length);
+          verificationNotes = `Structural evidence verification confirmed ${anchored}/${finalQuestions.length} verbatim text citations while live Pass-2 verifier was busy (score is proportional, no floor).`;
         }
       } else {
         const auditOutcome = await generateContentWithFallback({
           apiKey,
           contents: [
-            `Audit this IELTS ${validTrack} ${validModule.toUpperCase()} drill for rubric fidelity, exam authenticity, and internal consistency (including chart numbers vs model essay if chartData is present).`,
+            `Audit this IELTS ${validTrack} ${validModule.toUpperCase()} drill for rubric fidelity, exam authenticity, and internal consistency (including chart numbers vs model essay if chartData is present). Score qualityScore honestly 0-99 (low for weak material; never inflate).`,
             `Prompt: ${String(generated.prompt || '')}`,
             `ChartData: ${JSON.stringify(generated.chartData || null)}`,
             `Model Answer: ${String(generated.modelAnswer || '').slice(0, 4000)}`
@@ -469,14 +494,15 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
         if (auditOutcome.ok) {
           try {
             const audit = parseGeminiJsonSafe(auditOutcome.text);
-            qualityScore = Math.max(75, Math.min(99, Number(audit.qualityScore) || 90));
+            qualityScore = clampAuditQualityScore(audit.qualityScore);
             verificationNotes = String(audit.verificationNotes || verificationNotes).trim().slice(0, 950);
           } catch {
-            qualityScore = 88;
+            qualityScore = 0;
+            verificationNotes = 'Pass-2 audit returned unusable output — quality unrated (0), not defaulted.';
           }
         } else {
-          qualityScore = 88;
-          verificationNotes = 'Pass-1 rubric schema validation passed with model answer & collocations verified.';
+          qualityScore = 0;
+          verificationNotes = 'Pass-2 audit unavailable — quality unrated (0), not defaulted. Pass-1 schema shape only.';
         }
       }
 
@@ -886,7 +912,7 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           `Requirements:
 1. Clean any broken PDF line wraps and place the Reading passage, Listening transcript/notes, or Writing/Speaking task context into "passageOrScript" (under 17,500 chars).
 2. Extract ALL questions present in the text (up to 20 questions) with exact numbering, question type ("tfng", "ynng", "mcq", or "fill"), options (for MCQ), accurate "correctAnswer" and "acceptableAnswers", verbatim "evidenceQuote" from the passage, English explanation ("explanationEn"), and clear Bengali explanation ("explanationBn"). If no explicit questions exist in the excerpt, generate 6 faithful IELTS exam questions strictly grounded in the text.
-3. Provide a clear "title", concise "topic" (under 60 chars), "questionType" label (e.g. "Mixed Academic Reading Set" or "True/False/Not Given & Summary"), task "prompt", optional "modelAnswer" (for Writing/Speaking), 5–8 "keyVocab" phrases, realistic "suggestedMinutes" (1–180), and a self-audit "qualityScore" (70–98) + "verificationNotes".`,
+3. Provide a clear "title", concise "topic" (under 60 chars), "questionType" label (e.g. "Mixed Academic Reading Set" or "True/False/Not Given & Summary"), task "prompt", optional "modelAnswer" (for Writing/Speaking), 5–8 "keyVocab" phrases, realistic "suggestedMinutes" (1–180), and a self-audit "qualityScore" (0–99, honest: use low scores for weak/ambiguous material; never inflate) + "verificationNotes".`,
           `--- EXAM EXCERPT ---\n${truncatedText}\n--- END EXCERPT ---`
         ].join('\n\n'),
         config: {
@@ -1006,7 +1032,7 @@ export function createQuestionRouter(deps: QuestionRouterDeps) {
           questions,
           sourceType: 'public-pdf-import',
           suggestedMinutes: Math.max(1, Math.min(180, Number(parsed.suggestedMinutes) || 20)),
-          qualityScore: Math.max(60, Math.min(99, Number(parsed.qualityScore) || 88)),
+          qualityScore: clampAuditQualityScore(parsed.qualityScore),
           // Extraction is not blind verification: admin only.
           verificationStatus: resolvePublishedVerification(
             isVerifiedAdminUser(auth?.user)

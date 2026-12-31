@@ -490,7 +490,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
                 />
 
                 {/* Bangla Meaning Card */}
-                <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-xs sm:text-sm text-slate-900 font-medium font-bengali">
+                <div lang="bn" className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-xs sm:text-sm text-slate-900 font-medium font-bengali">
                   <span className="font-bold text-amber-900 mr-1.5 font-mono">বাংলা অর্থ:</span>
                   <span className="font-bold text-slate-950 font-bengali">{phrase.banglaMeaning}</span>
                   {phrase.banglaExplanation && (
@@ -664,7 +664,7 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
               />
 
               {/* Bangla Meaning Box */}
-              <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-300 text-slate-900 text-xs sm:text-sm font-medium shadow-2xs space-y-1">
+              <div lang="bn" className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-300 text-slate-900 text-xs sm:text-sm font-medium shadow-2xs space-y-1">
                 <div className="font-mono text-[11px] uppercase font-bold text-amber-900">
                   বাংলা অর্থ:
                 </div>
