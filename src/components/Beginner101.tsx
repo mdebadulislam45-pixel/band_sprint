@@ -97,7 +97,6 @@ export const Beginner101: React.FC<Beginner101Props> = ({ onNavigate }) => {
     <div className="w-full max-w-full space-y-6 sm:space-y-8 animate-fadeIn overflow-x-hidden">
       {/* Hero Onboarding Card */}
       <div className="w-full max-w-full bg-[#0F4C45] rounded-3xl p-5 sm:p-8 md:p-10 text-white shadow-xl relative overflow-hidden box-border">
-        <div className="absolute -right-10 -bottom-10 w-80 h-80 bg-blue-600/20 rounded-full blur-3xl pointer-events-none"></div>
         <div className="relative z-10 w-full min-w-0">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-700/60 border border-blue-500/30 text-blue-200 text-xs font-semibold mb-3 sm:mb-4">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>

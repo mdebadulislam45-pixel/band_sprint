@@ -2205,7 +2205,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
             <div className="bg-white rounded-3xl border border-slate-300 p-6 sm:p-8 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
-                  <h3 className="text-sm font-mono font-bold uppercase text-indigo-700 tracking-wider">
+                  <h3 className="text-sm font-mono font-bold uppercase text-[#0F4C45] tracking-wider">
                     Fluency vs. Coherence Spider Chart
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -2892,7 +2892,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 shrink-0 sm:gap-2">
             {isExaminerSpeaking ? (
               <span className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-950/90 border border-blue-600 text-blue-300 font-mono text-[11px]">
-                <Volume2 className="w-3 h-3 animate-bounce" />
+                <Volume2 className="w-3 h-3" />
                 <span>Examiner Speaking</span>
               </span>
             ) : isRecording ? (

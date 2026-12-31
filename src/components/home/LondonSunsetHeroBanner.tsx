@@ -25,18 +25,11 @@ export const LondonSunsetHeroBanner: React.FC<LondonSunsetHeroBannerProps> = ({
 }) => {
   return (
     <div className="relative overflow-hidden rounded-2xl bg-[#0F4C45] text-white border border-[#1F8A70]/40 shadow-sm p-6 sm:p-8 select-none">
-      <div className="absolute top-0 right-0 w-64 h-64 rounded-full bg-[#F4A62A]/10 blur-3xl pointer-events-none" />
 
       <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <BandSprintMark size={36} variant="dark" />
-            <div>
-              <span className="text-xs font-mono font-semibold tracking-wide text-[#F4A62A] uppercase">
-                BandSprint Education
-              </span>
-              <p className="text-sm font-medium text-[#EEF3F1]/90">Reach your band.</p>
-            </div>
           </div>
 
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">

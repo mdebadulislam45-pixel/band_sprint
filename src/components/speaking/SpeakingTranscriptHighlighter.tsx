@@ -365,7 +365,7 @@ export const SpeakingTranscriptHighlighter: React.FC<SpeakingTranscriptHighlight
                   <span
                     key={i}
                     title={tok.note}
-                    className="px-1 py-0.5 rounded bg-[#FDF2F2] dark:bg-rose-950/70 text-[#B3261E] dark:text-rose-200 border-b-2 border-[#CC3333] font-bold"
+                    className="px-1 py-0.5 rounded bg-[#FDF2F2] dark:bg-rose-950/70 text-[#B3261E] dark:text-rose-200 underline decoration-2 underline-offset-4 decoration-[#CC3333] font-bold"
                   >
                     {tok.text}
                   </span>
@@ -376,7 +376,7 @@ export const SpeakingTranscriptHighlighter: React.FC<SpeakingTranscriptHighlight
                   <span
                     key={i}
                     title={tok.note}
-                    className="px-1 py-0.5 rounded bg-[#FEF6E8] dark:bg-amber-950/60 text-[#9B6314] dark:text-amber-200 border-b-2 border-[#D0891F] font-semibold"
+                    className="px-1 py-0.5 rounded bg-[#FEF6E8] dark:bg-amber-950/60 text-[#9B6314] dark:text-amber-200 underline decoration-2 underline-offset-4 decoration-[#D0891F] font-semibold"
                   >
                     {tok.text}
                   </span>
@@ -387,7 +387,7 @@ export const SpeakingTranscriptHighlighter: React.FC<SpeakingTranscriptHighlight
                   <span
                     key={i}
                     title={tok.note}
-                    className="px-1 py-0.5 rounded bg-[#EEF3F1] dark:bg-[#0F4C45]/50 text-[#0F4C45] dark:text-emerald-200 border-b-2 border-[#1F8A70] font-bold"
+                    className="px-1 py-0.5 rounded bg-[#EEF3F1] dark:bg-[#0F4C45]/50 text-[#0F4C45] dark:text-emerald-200 underline decoration-2 underline-offset-4 decoration-[#1F8A70] font-bold"
                   >
                     {tok.text}
                   </span>

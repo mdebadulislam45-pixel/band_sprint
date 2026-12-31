@@ -124,7 +124,7 @@ export const QuestionProblemReportModal: React.FC<QuestionProblemReportModalProp
           <div className="p-6">
             {isSuccess ? (
               <div className="py-6 text-center space-y-2">
-                <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto animate-bounce" />
+                <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
                 <h4 className="font-bold text-base text-slate-900 dark:text-white">Report Received</h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Our quality audit team has queued Question {questionId} for second-pass review.

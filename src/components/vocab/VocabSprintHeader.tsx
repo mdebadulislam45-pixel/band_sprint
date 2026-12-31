@@ -51,7 +51,6 @@ export const VocabSprintHeader: React.FC<VocabSprintHeaderProps> = ({
       {/* ================= HERO SPRINT BANNER ================= */}
       <div className="w-full bg-[#0F4C45] text-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 shadow-md border border-indigo-800/60 relative overflow-hidden">
         {/* Subtle decorative glow */}
-        <div className="absolute -right-16 -top-16 w-56 h-56 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-5">
           <div className="space-y-2 max-w-xl">

@@ -35,8 +35,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ onBa
 
   return (
     <div className="min-h-dvh bg-slate-950 text-white flex flex-col justify-between p-5 sm:p-8 max-w-md mx-auto relative overflow-hidden">
-      {/* Background glow */}
-      <div className="absolute top-0 right-0 w-80 h-80 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
 
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between pb-3">

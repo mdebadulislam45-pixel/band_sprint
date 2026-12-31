@@ -15,7 +15,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
     >
       {/* Background ambient lighting */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-96 h-96 bg-[#F4A62A]/10 rounded-full blur-3xl" />
       </div>
 
       <motion.div

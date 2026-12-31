@@ -107,8 +107,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   return (
     <div className="min-h-dvh bg-slate-950 text-white flex flex-col justify-between p-4 sm:p-7 max-w-lg mx-auto relative overflow-hidden select-none">
       {/* Dynamic Animated Ambient Glow */}
-      <div className="absolute top-0 left-1/4 -mt-20 w-96 h-96 bg-blue-600/15 rounded-full blur-3xl pointer-events-none animate-pulse" />
-      <div className="absolute bottom-0 right-0 -mb-20 w-80 h-80 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
 
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between pb-2">

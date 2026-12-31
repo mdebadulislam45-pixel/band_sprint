@@ -43,7 +43,7 @@ export const AIRewriter: React.FC<AIRewriterProps> = ({ onShowToast }) => {
   return (
     <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#101B32] border border-slate-200/90 dark:border-slate-800 space-y-4 shadow-xs animate-fade-in">
       <div className="flex items-center gap-2">
-        <span className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-950/50 text-purple-600">
+        <span className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-950/50 text-[#0F4C45]">
           <RefreshCw className="w-4 h-4" />
         </span>
         <div>
@@ -60,7 +60,7 @@ export const AIRewriter: React.FC<AIRewriterProps> = ({ onShowToast }) => {
         <div className="flex items-center justify-between text-xs">
           <label className="font-bold text-slate-700 dark:text-slate-300">Your text:</label>
           <span className="font-mono text-slate-500">
-            Word Count: <span className="font-bold text-purple-600">{wordCount}</span> words
+            Word Count: <span className="font-bold text-[#0F4C45]">{wordCount}</span> words
           </span>
         </div>
         <textarea
@@ -94,7 +94,7 @@ export const AIRewriter: React.FC<AIRewriterProps> = ({ onShowToast }) => {
               <span className="text-[10px] font-mono font-bold text-purple-700 dark:text-purple-300 uppercase">
                 Estimated Band (after rewrite)
               </span>
-              <div className="text-2xl font-black text-purple-900 dark:text-purple-200">
+              <div className="text-2xl font-black text-[#0F4C45] dark:text-emerald-200">
                 Band {result.bandEstimate.toFixed(1)}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 max-w-md">
@@ -120,7 +120,7 @@ export const AIRewriter: React.FC<AIRewriterProps> = ({ onShowToast }) => {
           {/* Improved version */}
           <div className="p-4 rounded-2xl bg-white dark:bg-[#101B32] border border-purple-200 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-purple-700 dark:text-purple-400 font-mono">
+              <span className="text-xs font-bold text-purple-700 dark:text-emerald-300 font-mono">
                 Improved version:
               </span>
               <button
@@ -146,7 +146,7 @@ export const AIRewriter: React.FC<AIRewriterProps> = ({ onShowToast }) => {
               <ol className="space-y-2">
                 {result.topChanges.map((change, i) => (
                   <li key={i} className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    <span className="font-black text-purple-700 dark:text-purple-400 mr-1.5">{i + 1}.</span>
+                    <span className="font-black text-purple-700 dark:text-emerald-300 mr-1.5">{i + 1}.</span>
                     <span className="font-mono line-through text-rose-600">{change.original}</span>
                     <ArrowRight className="w-3 h-3 inline mx-1.5 text-slate-400" />
                     <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{change.replacement}</span>

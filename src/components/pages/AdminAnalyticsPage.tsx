@@ -453,7 +453,7 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
             {/* Avg Generation Latency */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-2xs space-y-1">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Avg Latency</span>
-              <span className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400">
+              <span className="text-2xl sm:text-3xl font-black text-[#0F4C45] dark:text-emerald-300">
                 {metrics.avgDurationMs !== null ? `${(metrics.avgDurationMs / 1000).toFixed(1)}s` : '—'}
               </span>
               <span className="text-[11px] text-slate-400 block truncate">
@@ -491,7 +491,7 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 rounded-3xl shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Cpu className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                <Cpu className="w-5 h-5 text-[#0F4C45] dark:text-emerald-300" />
                 <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                   Factory Instrumentation & Telemetry Coverage
                 </h2>
@@ -521,7 +521,7 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
                       >
                         {card.label}
                       </span>
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#0F4C45] dark:text-emerald-300">
                         {coverage.instrumentationBadge}
                       </span>
                     </div>
@@ -555,7 +555,7 @@ export const AdminAnalyticsPage: React.FC<AdminAnalyticsPageProps> = ({
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-3xl shadow-2xs space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <FileCheck2 className="w-5 h-5 text-indigo-600" />
+                  <FileCheck2 className="w-5 h-5 text-[#0F4C45]" />
                   <h3 className="font-bold text-slate-900 dark:text-white text-sm">Schema Validation Outcomes</h3>
                 </div>
                 <span className="text-xs text-slate-400 font-mono">

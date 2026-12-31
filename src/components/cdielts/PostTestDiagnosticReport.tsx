@@ -599,8 +599,6 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
       {/* SECTION 1: ESTIMATED PRACTICE BAND SCORE CARD */}
       <div className="relative overflow-hidden rounded-3xl bg-[#0E1F1E] border-2 border-blue-500/30 p-6 sm:p-8 shadow-2xl space-y-6">
         {/* Background Decorative Seals */}
-        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-wrap items-center justify-between gap-6 relative z-10">
           {/* Certificate Title & Candidate info */}

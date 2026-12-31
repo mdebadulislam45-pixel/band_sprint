@@ -125,7 +125,6 @@ export const ListeningMapLab: React.FC = () => {
     <div className="w-full min-h-[calc(100dvh-7rem)] space-y-6 sm:space-y-8 animate-fade-in select-none">
       {/* ================= HEADER ================= */}
       <div className="p-5 sm:p-7 rounded-2xl sm:rounded-3xl bg-[#101B32] text-white border border-slate-700/80 shadow-md relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 space-y-2 max-w-2xl">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-mono font-bold border border-emerald-400/30">

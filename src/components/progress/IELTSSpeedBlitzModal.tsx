@@ -288,7 +288,7 @@ export const IELTSSpeedBlitzModal: React.FC<IELTSSpeedBlitzModalProps> = ({
                       Q {currentIndex + 1} / {roundQuestions.length}
                     </span>
                     {combo > 1 && (
-                      <span className="text-[10px] font-bold text-amber-600 flex items-center gap-0.5 animate-bounce">
+                      <span className="text-[10px] font-bold text-amber-600 flex items-center gap-0.5">
                         <Flame className="w-3 h-3 text-orange-500" />
                         {combo}x Combo!
                       </span>

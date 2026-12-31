@@ -1051,7 +1051,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                       </div>
 
                       {q.evidenceQuote && (
-                        <div className="p-2.5 rounded-lg bg-white dark:bg-[#11201E] border-l-2 border-[#0F4C45] text-[#0E1F1E] dark:text-[#EEF3F1] italic">
+                        <div className="p-2.5 rounded-lg bg-white dark:bg-[#11201E] border border-[#0F4C45]/40 text-[#0E1F1E] dark:text-[#EEF3F1] italic">
                           "{q.evidenceQuote}"
                         </div>
                       )}

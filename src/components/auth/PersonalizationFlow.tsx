@@ -62,8 +62,6 @@ export const PersonalizationFlow: React.FC<PersonalizationFlowProps> = ({ user, 
 
   return (
     <div className="min-h-dvh bg-slate-950 text-white flex flex-col justify-between p-5 sm:p-8 max-w-md mx-auto relative overflow-hidden select-none">
-      {/* Background glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-80 h-80 bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
 
       {/* Top Header with Progress Bar */}
       <header className="relative z-10 pt-2 pb-4 space-y-3">

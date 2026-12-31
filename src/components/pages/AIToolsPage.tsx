@@ -1559,7 +1559,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                         <span className="text-[10px] font-mono font-bold text-purple-700 dark:text-purple-300 uppercase">
                           Unofficial Diagnostic Estimate
                         </span>
-                        <h3 className="text-lg font-black text-purple-900 dark:text-purple-200">
+                        <h3 className="text-lg font-black text-[#0F4C45] dark:text-emerald-200">
                           Overall Band{' '}
                           {typeof (writingResult.overallBand ?? writingResult.estimatedBands?.overall) === 'number'
                             ? (writingResult.overallBand ?? writingResult.estimatedBands?.overall).toFixed(1)

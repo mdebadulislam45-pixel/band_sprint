@@ -80,8 +80,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete, onSk
   return (
     <div className="min-h-dvh bg-slate-950 text-white flex flex-col justify-between p-5 sm:p-8 max-w-md mx-auto relative overflow-hidden select-none">
       {/* Ambient background glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-80 h-80 bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-10 right-0 w-72 h-72 bg-purple-600/15 rounded-full blur-3xl pointer-events-none" />
 
       {/* Top Header: Logo + Skip */}
       <header className="relative z-10 flex items-center justify-between pt-2">

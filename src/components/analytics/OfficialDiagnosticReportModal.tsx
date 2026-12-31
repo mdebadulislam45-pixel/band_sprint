@@ -218,7 +218,7 @@ export const OfficialDiagnosticReportModal: React.FC<OfficialDiagnosticReportMod
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-center">
                 <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Writing</div>
-                <div className="text-2xl font-mono font-black text-purple-600 dark:text-purple-400 mt-1">
+                <div className="text-2xl font-mono font-black text-[#0F4C45] dark:text-emerald-300 mt-1">
                   {writingBand !== null ? writingBand.toFixed(1) : '—'}
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">
