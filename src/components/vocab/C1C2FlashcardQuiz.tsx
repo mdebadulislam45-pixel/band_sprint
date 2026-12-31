@@ -259,8 +259,10 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
   }, [isQuizFinished, activeCard, selectedOptionIdx, handleSelectOption, handleNextCard]);
 
   const correctCount = attempts.filter((a) => a.isCorrect).length;
+  // Denominator is the whole deck: skipped cards are not correct, and
+  // zero attempts is 0% / not assessed — never a default 100%.
   const accuracyPercent =
-    attempts.length > 0 ? Math.round((correctCount / attempts.length) * 100) : 100;
+    quizDeck.length > 0 ? Math.round((correctCount / quizDeck.length) * 100) : 0;
   const missedAttempts = attempts.filter((a) => !a.isCorrect);
 
   const handleSaveCardToVault = (card: VocabCard, e?: React.MouseEvent) => {
@@ -298,13 +300,17 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
   // ==================== QUIZ SUMMARY VIEW ====================
   if (isQuizFinished) {
     const bandEstimate =
-      accuracyPercent >= 90
+      attempts.length === 0
+        ? 'Not assessed — no cards answered'
+        : accuracyPercent >= 90
         ? 'Band 8.5–9.0 (C2 Mastery)'
         : accuracyPercent >= 75
         ? 'Band 7.5–8.0 (Strong C1)'
         : accuracyPercent >= 60
         ? 'Band 7.0 (Developing C1)'
-        : 'Band 6.5 (Review Needed)';
+        : accuracyPercent >= 40
+        ? 'Band 6.0–6.5 (Review Needed)'
+        : 'Below Band 6.0 on this deck (Review Needed)';
 
     return (
       <div className="w-full bg-white rounded-3xl border-2 border-indigo-200 p-6 sm:p-8 shadow-md space-y-6 animate-fade-in">

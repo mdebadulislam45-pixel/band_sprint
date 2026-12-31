@@ -224,7 +224,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     {
       id: 'cmd_install',
       title: 'Install BandSprint App',
-      sub: 'Add to home screen for offline drills — install button in Profile settings',
+      sub: 'Add to home screen — install button in Profile settings',
       icon: Download,
       action: () => { onNavigate('/profile/settings'); onClose(); },
       category: 'Preferences',

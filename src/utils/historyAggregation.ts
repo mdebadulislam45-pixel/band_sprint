@@ -346,7 +346,15 @@ export function extractValidFullMockOverallBand(
     return null;
   }
 
-  return Math.round(rec.overallBand * 2) / 2;
+  // Never trust the stored overall: recompute from the four validated
+  // skill bands (IELTS: average, .25 rounds up to next half band) and
+  // reject records whose stored overall disagrees.
+  const avg = (l + r + w + s) / 4;
+  const recomputed = Math.floor(avg * 2 + 0.5) / 2;
+  if (Math.abs(recomputed - rec.overallBand) > 0.001) {
+    return null;
+  }
+  return recomputed;
 }
 
 /**

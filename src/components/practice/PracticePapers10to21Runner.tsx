@@ -32,7 +32,6 @@ import { soundManager } from '../../utils/audioEffects';
 import {
   clearPracticePaperDraft,
   getPracticePaperDraft,
-  getVolumeYear,
   loadSmartPaperAttempts,
   makePaperId,
   PRACTICE_10_21_ATTEMPTS_EVENT,
@@ -359,8 +358,14 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
     [allQuestions, checkedMap]
   );
 
-  const scaledRaw40 = Math.round((correctCount / Math.max(1, allQuestions.length)) * 40);
-  const estimatedBand = convertRawToIeltsBand(scaledRaw40, paper.bandModule);
+  // Band estimate only for a complete 40-question paper, fully checked.
+  // Scaling a partial check (1/1 correct) or a 12/24-Q short set to /40
+  // manufactures a band the learner has not earned evidence for.
+  const isCompleteFullPaper =
+    allQuestions.length >= 40 && checkedCount === allQuestions.length;
+  const estimatedBand = isCompleteFullPaper
+    ? convertRawToIeltsBand(correctCount, paper.bandModule)
+    : null;
 
   const speakSection = (startIndex = 0, rateOverride?: 0.8 | 1 | 1.15) => {
     if (isSpeaking && startIndex === 0 && !rateOverride) {
@@ -450,7 +455,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
 
     const record: SmartPaperAttempt = {
       paperId: paper.id,
-      label: `Vol ${volume} ${edition === 'Academic' ? 'Ac' : 'GT'} T${testNumber} (${skill === 'listening' ? 'L' : 'R'})`,
+      label: `Set ${volume} ${edition === 'Academic' ? 'Ac' : 'GT'} T${testNumber} (${skill === 'listening' ? 'L' : 'R'})`,
       correct: hits,
       total: allQuestions.length,
       band,
@@ -750,7 +755,10 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
               <>
                 <span aria-hidden="true">·</span>
                 <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">
-                  {correctCount}/{checkedCount} · Est. Band {estimatedBand.toFixed(1)}
+                  {correctCount}/{checkedCount}
+                  {estimatedBand !== null
+                    ? ` · Est. Band ${estimatedBand.toFixed(1)} (practice estimate, not official)`
+                    : ' correct so far'}
                 </span>
               </>
             )}
@@ -1160,7 +1168,7 @@ export const PracticePapers10to21Runner: React.FC<PracticePapers10to21RunnerProp
                 onClick={handleCheckFullPaper}
                 className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F4C45] hover:bg-[#0B3833] text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Check Full Paper &amp; Band Score
+                Check answers
               </button>
 
               {checkedCount > 0 && (

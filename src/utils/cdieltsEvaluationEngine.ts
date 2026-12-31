@@ -677,8 +677,13 @@ export function evaluateCDIELTSWritingSuite(
   });
 
   // IELTS Writing weighting: Task 2 carries twice the weight of Task 1 (1/3 Task 1 + 2/3 Task 2)
-  const hasT1 = task1Audit.wordCount > 0;
-  const hasT2 = task2Audit.wordCount > 0;
+  // Overall Writing band requires both tasks at IELTS minimum length
+  // (Task 1 >=150 words, Task 2 >=250). A 1-word Task 1 + 399-word
+  // Task 2 is partial evidence, not a complete Writing assessment.
+  const hasT1 = task1Audit.wordCount >= 150;
+  const hasT2 = task2Audit.wordCount >= 250;
+  const anyT1 = task1Audit.wordCount > 0;
+  const anyT2 = task2Audit.wordCount > 0;
 
   let weightedTA = 0;
   let weightedCC = 0;
@@ -692,13 +697,13 @@ export function evaluateCDIELTSWritingSuite(
     weightedLR = roundIELTSBand((task1Audit.criteria[2].band + task2Audit.criteria[2].band * 2) / 3);
     weightedGRA = roundIELTSBand((task1Audit.criteria[3].band + task2Audit.criteria[3].band * 2) / 3);
     overallWritingBand = roundIELTSBand((task1Audit.finalBand + task2Audit.finalBand * 2) / 3);
-  } else if (hasT2) {
+  } else if (anyT2) {
     weightedTA = task2Audit.criteria[0].band;
     weightedCC = task2Audit.criteria[1].band;
     weightedLR = task2Audit.criteria[2].band;
     weightedGRA = task2Audit.criteria[3].band;
     overallWritingBand = 0; // single task: no overall Writing band
-  } else if (hasT1) {
+  } else if (anyT1) {
     weightedTA = task1Audit.criteria[0].band;
     weightedCC = task1Audit.criteria[1].band;
     weightedLR = task1Audit.criteria[2].band;

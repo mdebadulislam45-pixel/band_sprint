@@ -2501,23 +2501,23 @@ main img { animation: bs-fade-in .45s ease both; }
   --bs-emerald: #0F4C45;
 }
 
-/* Route entrance: slide + settle-scale + de-blur, opacity floor .35. */
+/* Route entrance: slide + settle-scale, opacity/transform only (no blur —
+   filter animation taxes low-end phones and leaves content looking blurry). */
 @keyframes bs-genz-route {
-  from { opacity: .35; transform: translateY(18px) scale(.992); filter: blur(6px); }
-  to   { opacity: 1; transform: none; filter: blur(0); }
+  from { opacity: .35; transform: translateY(14px) scale(.994); }
+  to   { opacity: 1; transform: none; }
 }
-.bs-route-enter--premium { animation: bs-genz-route .44s var(--bs-spring-soft) both; }
+.bs-route-enter--premium { animation: bs-genz-route .3s var(--bs-spring-soft) both; }
 
 /* Reveal variants — pages never move in lockstep. */
-.bs-reveal { filter: blur(3px); }
+.bs-reveal { opacity: .35; }
 .bs-reveal[data-bs-variant="left"]  { transform: translateX(-22px); }
 .bs-reveal[data-bs-variant="right"] { transform: translateX(22px); }
 .bs-reveal[data-bs-variant="pop"]   { transform: translateY(10px) scale(.965); }
 .bs-reveal.bs-inview {
-  filter: blur(0);
-  transition: opacity .55s var(--bs-spring-soft) var(--bs-reveal-delay,0ms),
-              transform .55s var(--bs-spring) var(--bs-reveal-delay,0ms),
-              filter .45s ease var(--bs-reveal-delay,0ms);
+  opacity: 1;
+  transition: opacity .4s var(--bs-spring-soft) var(--bs-reveal-delay,0ms),
+              transform .45s var(--bs-spring) var(--bs-reveal-delay,0ms);
 }
 /* List cascade inside a revealed section. */
 .bs-reveal :is(ul, ol) > li { opacity: .4; transform: translateY(8px); }

@@ -228,12 +228,10 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
     const userVal = drillInput.trim().toLowerCase();
     const correctVal = activeDrillItem.correctAnswer.trim().toLowerCase();
 
-    if (
-      userVal.length > 0 &&
-      (userVal === correctVal ||
-        correctVal.includes(userVal) ||
-        userVal.replace(/\s+/g, '') === correctVal.replace(/\s+/g, ''))
-    ) {
+    // Exact normalized match only — a substring (even one letter) of the
+    // correct answer must never pass or advance spaced repetition.
+    const normalize = (s: string) => s.replace(/[^a-z0-9 ]/gi, '').replace(/\s+/g, ' ').trim();
+    if (userVal.length > 0 && normalize(userVal) === normalize(correctVal)) {
       soundManager.playSuccess();
       setDrillFeedback('correct');
       recordSM2Review(activeDrillItem.id, 5);
@@ -267,8 +265,10 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
 
     if (sm2WorkoutActive) {
       setSm2AnswerRevealed(false);
-      if (sm2Index + 1 < dueMistakes.length) {
-        setSm2Index((prev) => prev + 1);
+      // Rated item leaves the due queue, so the next item shifts into
+      // the current index — advancing would skip it.
+      if (dueMistakes.length > 1) {
+        setSm2Index((prev) => Math.min(prev, dueMistakes.length - 2));
       } else {
         setSm2WorkoutActive(false);
         setSm2Index(0);

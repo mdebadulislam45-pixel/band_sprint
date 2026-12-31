@@ -400,7 +400,7 @@ export function computeSmartNextPaper(
           mode: 'next',
           reason:
             vol >= 19
-              ? 'Newest contemporary test format for exam-day readiness'
+              ? 'Next rotation set for exam-day readiness'
               : `Next unattempted paper in Volume ${vol}`,
         };
       }

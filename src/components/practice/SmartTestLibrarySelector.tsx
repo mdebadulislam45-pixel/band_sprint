@@ -27,7 +27,6 @@ import {
   computeSmartNextPaper,
   getVolumeDifficultyTier,
   getVolumeTopicPreview,
-  getVolumeYear,
   indexProgressByPaperId,
   loadLastPaperSelection,
   loadPracticePaperDrafts,
@@ -129,7 +128,6 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
   const volumeCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return PRACTICE_VOLUME_LIST.map((vol) => {
-      const year = getVolumeYear(vol);
       const tier = getVolumeDifficultyTier(vol);
       const tests = ([1, 2, 3, 4] as const).map((t) => {
         const id = makePaperId(vol, selectedEdition, t, skill);
@@ -147,8 +145,8 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
         (acc, t) => (t.meta ? (acc === null ? t.meta.bestBand : Math.max(acc, t.meta.bestBand)) : acc),
         null
       );
-      const searchBlob = `volume ${vol} vol ${vol} ${year} ${tier} ${tests.map((t) => t.preview).join(' ')}`.toLowerCase();
-      return { vol, year, tier, tests, completedCount, inProgressCount, retryCount, bestBand, searchBlob };
+      const searchBlob = `set ${vol} rotation ${vol} ${tier} ${tests.map((t) => t.preview).join(' ')}`.toLowerCase();
+      return { vol, tier, tests, completedCount, inProgressCount, retryCount, bestBand, searchBlob };
     }).filter((card) => {
       if (tierFilter !== 'all' && card.tier !== tierFilter) return false;
       if (statusFilter === 'saved' && card.inProgressCount === 0) return false;
@@ -408,7 +406,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search volume, year, or topic (e.g. timber, 2025)..."
+            placeholder="Search set or topic (e.g. timber)..."
             aria-label="Search BandSprint practice sets and topics"
             className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs text-[#0E1F1E] dark:text-white focus:outline-none focus:border-[#0F4C45]"
           />
@@ -417,7 +415,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              { id: 'all', label: 'All Years' },
+              { id: 'all', label: 'All sets' },
               { id: 'contemporary', label: '19–21' },
               { id: 'standard', label: '15–18' },
               { id: 'foundation', label: '10–14' },
@@ -499,7 +497,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
               >
                 <div className="flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums">
                   <span className={isSelected ? 'text-[#F4A62A] font-bold' : 'text-[#566664] dark:text-slate-400'}>
-                    {v.year}
+                    Set {v.vol}
                   </span>
                   {v.bestBand !== null ? (
                     <span className={isSelected ? 'text-white font-bold' : 'text-[#0F4C45] dark:text-[#6EE7B7] font-bold'}>
@@ -513,7 +511,7 @@ export const SmartTestLibrarySelector: React.FC<SmartTestLibrarySelectorProps> =
                 </div>
 
                 <div className="font-display text-sm font-bold leading-tight">
-                  Vol {v.vol}
+                  Rotation set {v.vol}
                 </div>
 
                 <div className="space-y-1">

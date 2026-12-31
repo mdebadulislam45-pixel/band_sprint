@@ -55,7 +55,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
     setModalOpen(true);
   };
 
-  const label = variant === 'landing' ? 'Install BandSprint app' : 'Install Offline App';
+  const label = variant === 'landing' ? 'Install BandSprint app' : 'Install BandSprint App';
   const ariaLabel =
     action === 'ios-instructions'
       ? 'Install BandSprint app — shows Add to Home Screen steps'
@@ -77,7 +77,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
               ? `w-full px-3 py-2.5 rounded-lg bg-[#0F4C45] hover:bg-[#0B3833] text-white text-left text-xs font-semibold flex items-center justify-between transition disabled:opacity-60 cursor-pointer min-h-[44px] ${FOCUS_RING}`
               : `w-full p-2.5 rounded-xl bg-[#0F4C45]/10 dark:bg-[#1F8A70]/20 hover:bg-[#0F4C45] hover:text-white text-[#0F4C45] dark:text-[#EEF3F1] border border-[#0F4C45]/25 dark:border-[#1F8A70]/40 text-left text-xs font-semibold flex items-center justify-between transition disabled:opacity-60 cursor-pointer min-h-[44px] group ${FOCUS_RING}`
         }
-        title="Install BandSprint for offline drills and full-screen mock tests"
+        title="Install BandSprint on this device — already-opened pages may work offline"
       >
         <span className="flex items-center gap-2 min-w-0">
           {isIOS ? (

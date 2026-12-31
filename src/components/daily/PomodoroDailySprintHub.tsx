@@ -447,6 +447,36 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     }
   }, [activePreset, onShowToast, pomodoroPhase, updateSprintState]);
 
+  // Manual finish logs ACTUAL elapsed focus time only. The full preset
+  // minutes/block are earned solely by timer expiry — repeated Complete
+  // clicks must not manufacture focus blocks.
+  const handleManualPomodoroFinish = useCallback(() => {
+    if (pomodoroPhase !== 'focus') {
+      handlePomodoroBlockFinished();
+      return;
+    }
+    const elapsedSec = activePreset.focusMinutes * 60 - secondsLeft;
+    if (elapsedSec < 60) {
+      onShowToast?.('Focus for at least 1 minute before logging this block.');
+      return;
+    }
+    const elapsedMins = Math.floor(elapsedSec / 60);
+    const earnedBlock = elapsedSec >= activePreset.focusMinutes * 60 * 0.9;
+    updateSprintState((prev) => ({
+      ...prev,
+      pomodoroBlocksCompleted: prev.pomodoroBlocksCompleted + (earnedBlock ? 1 : 0),
+      pomodoroFocusMinutesLogged: prev.pomodoroFocusMinutesLogged + elapsedMins
+    }));
+    onShowToast?.(
+      earnedBlock
+        ? `Focus block complete — ${elapsedMins}m logged.`
+        : `${elapsedMins}m of focus logged (block needs the full ${activePreset.focusMinutes}m).`
+    );
+    setPomodoroPhase('break');
+    setSecondsLeft(activePreset.breakMinutes * 60);
+    setIsRunning(false);
+  }, [activePreset, handlePomodoroBlockFinished, onShowToast, pomodoroPhase, secondsLeft, updateSprintState]);
+
   useEffect(() => {
     if (!isRunning) return;
     const timer = window.setInterval(() => {
@@ -551,46 +581,6 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       const nextList = exists ? prev[field].filter((x) => x !== id) : [...prev[field], id];
       return { ...prev, [field]: nextList };
     });
-  };
-
-  const markCategoryAllDone = (tab: DailySprintTabId) => {
-    audioManager.playPomodoroComplete();
-    updateSprintState((prev) => {
-      if (tab === 'vocabulary') {
-        return markVocabMasteredToday(prev, activeVocabList.map((v) => v.id));
-      }
-      if (tab === 'idioms') {
-        return {
-          ...prev,
-          masteredIdiomIds: Array.from(
-            new Set([...prev.masteredIdiomIds, ...activeIdiomList.map((i) => i.id)])
-          )
-        };
-      }
-      if (tab === 'phrases') {
-        return {
-          ...prev,
-          masteredPhraseIds: Array.from(
-            new Set([...prev.masteredPhraseIds, ...activePhraseList.map((p) => p.id)])
-          )
-        };
-      }
-      if (tab === 'spelling') {
-        return {
-          ...prev,
-          masteredSpellingIds: Array.from(
-            new Set([...prev.masteredSpellingIds, ...activeSpellingList.map((s) => s.id)])
-          )
-        };
-      }
-      return {
-        ...prev,
-        masteredGrammarIds: Array.from(
-          new Set([...prev.masteredGrammarIds, ...activeGrammarList.map((g) => g.id)])
-        )
-      };
-    });
-    onShowToast?.(`Marked today's ${tab} targets complete!`);
   };
 
   const currentDrillSpellingItem =
@@ -1119,7 +1109,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               <button
                 type="button"
                 data-testid="pomodoro-complete-block-btn"
-                onClick={handlePomodoroBlockFinished}
+                onClick={handleManualPomodoroFinish}
                 className="flex min-h-[44px] w-full items-center justify-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-[#FDE68A] font-semibold text-xs cursor-pointer transition sm:w-auto"
                 title="Log Pomodoro Block Now"
               >
@@ -1365,15 +1355,6 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              data-testid="mark-category-complete-btn"
-              onClick={() => markCategoryAllDone(activeTab)}
-              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] hover:bg-[#D3DDDA] text-[#0F4C45] dark:text-[#6EE7B7] text-xs font-semibold cursor-pointer sm:w-auto sm:shrink-0"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Mark All Reviewed</span>
-            </button>
           </div>
         </div>
       </div>

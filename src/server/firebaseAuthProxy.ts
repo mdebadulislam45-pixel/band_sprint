@@ -74,7 +74,11 @@ export function createFirebaseAuthProxy(fetchFn: FetchFn = fetch) {
     const upstreamUrl = `https://${FIREBASE_AUTH_UPSTREAM_HOST}${req.originalUrl}`;
     try {
       const headers: Record<string, string> = {};
-      for (const name of ['accept', 'accept-language', 'content-type', 'cookie', 'user-agent', 'referer', 'origin']) {
+      // NEVER forward 'cookie': the browser sends our 180-day
+      // bandsprint_session to /__/auth/* on our host; relaying it would
+      // leak a session credential to the Firebase upstream. The auth
+      // helper needs no BandSprint cookies.
+      for (const name of ['accept', 'accept-language', 'content-type', 'user-agent', 'referer', 'origin']) {
         const value = req.headers[name];
         if (typeof value === 'string') headers[name] = value;
       }
@@ -83,7 +87,14 @@ export function createFirebaseAuthProxy(fetchFn: FetchFn = fetch) {
       let body: Buffer | undefined;
       if (req.method === 'POST') {
         const chunks: Buffer[] = [];
-        for await (const chunk of req as AsyncIterable<Buffer>) chunks.push(chunk as Buffer);
+        let total = 0;
+        for await (const chunk of req as AsyncIterable<Buffer>) {
+          total += (chunk as Buffer).length;
+          if (total > 64 * 1024) {
+            return res.status(413).json({ error: 'Request too large' });
+          }
+          chunks.push(chunk as Buffer);
+        }
         body = Buffer.concat(chunks);
       }
       const upstream = await fetchFn(upstreamUrl, {
@@ -102,6 +113,9 @@ export function createFirebaseAuthProxy(fetchFn: FetchFn = fetch) {
         return res.end();
       }
       const buffer = Buffer.from(await upstream.arrayBuffer());
+      if (buffer.length > 2 * 1024 * 1024) {
+        return res.status(502).json({ error: 'Sign-in helper unavailable. Please try again.' });
+      }
       return res.send(buffer);
     } catch (err) {
       console.error('[firebase-auth-proxy] upstream failed:', err instanceof Error ? err.message : err);

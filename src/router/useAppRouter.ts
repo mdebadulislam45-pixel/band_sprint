@@ -664,7 +664,12 @@ export function useAppRouter() {
       } else {
         window.history.pushState({}, '', resolved);
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      // Instant top on route change: smooth scroll fights the route
+      // entrance and ignores reduced-motion. Focus main for keyboard/SR.
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      requestAnimationFrame(() => {
+        document.getElementById('main-content')?.focus({ preventScroll: true });
+      });
     }
     setCurrentPath(path);
     setCurrentSearch(search);

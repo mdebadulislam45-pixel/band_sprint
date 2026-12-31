@@ -99,21 +99,22 @@ interface PostTestDiagnosticReportProps {
  * Practice band estimate from a raw score (approximate IELTS-style conversion).
  * This is an estimate only — never an official IELTS score.
  */
-export function calculateEstimatedPracticeBand(correct: number, total: number): { band: number | null; cefr: string } {
+export function calculateEstimatedPracticeBand(
+  correct: number,
+  total: number,
+  module: 'listening' | 'reading' = 'reading',
+  edition: 'Academic' | 'General Training' = 'Academic'
+): { band: number | null; cefr: string } {
   if (total <= 0 || typeof correct !== 'number' || isNaN(correct) || correct < 0) {
     return { band: null, cefr: 'N/A' };
   }
-
-  let band: number | null = null;
-  if (total === 40) {
-    const evalRes = evaluateRawScoreDetailed(correct, 'reading', { edition: 'Academic', isAttempted: true });
-    band = evalRes.band;
-  } else {
-    // Benchmark scaled ratio for non-40 question practice drills
-    const scaled = Math.min(40, Math.max(0, Math.round((correct / total) * 40)));
-    const evalRes = evaluateRawScoreDetailed(scaled, 'reading', { edition: 'Academic', isAttempted: true });
-    band = evalRes.band;
-  }
+  // Band conversion tables are defined for 40-question papers only.
+  // Scaling a smaller drill to /40 manufactures band precision, and
+  // Listening/GT Reading must use their own tables, not Academic Reading.
+  const band =
+    total === 40
+      ? evaluateRawScoreDetailed(correct, module, { edition, isAttempted: true }).band
+      : null;
 
   const cefr = band === null ? 'Not assessed' : cefrLabelFromBand(band);
 
@@ -423,10 +424,10 @@ export const PostTestDiagnosticReport: React.FC<PostTestDiagnosticReportProps> =
   // Per-skill bands averaged (never scale 80 L+R questions to /40).
   const skillBands = (['listening','reading'] as const).map((sk) => {
     const qs = questions.filter((q:any)=>q.section===sk);
-    return qs.length ? calculateEstimatedPracticeBand(qs.filter(checkQuestionCorrect).length, qs.length).band : null;
+    return qs.length ? calculateEstimatedPracticeBand(qs.filter(checkQuestionCorrect).length, qs.length, sk).band : null;
   }).filter((b): b is number => b !== null);
   const objectiveBand = skillBands.length ? Math.round((skillBands.reduce((a,b)=>a+b,0)/skillBands.length)*2)/2 : null;
-  const { cefr } = calculateEstimatedPracticeBand(correctCount, totalQuestions);
+  const cefr = objectiveBand === null ? 'Not assessed' : cefrLabelFromBand(objectiveBand);
   const estimatedBand =
     results.overallBand && results.overallBand > 0
       ? roundIELTSBand(results.overallBand)

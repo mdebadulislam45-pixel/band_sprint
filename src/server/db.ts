@@ -995,7 +995,10 @@ class DatabaseStore {
     const sub = this.getSubscription(userId);
 
     // Calculate period end: if user already has an active period, stack/extend; otherwise start from now
-    const baseStart = (sub.status === 'active' || sub.status === 'trialing') && sub.currentPeriodEnd > now
+    // Stack only on an existing PAID period. A fresh free subscription
+    // carries a 365-day period end; stacking on it would grant ~a year
+    // of paid plan for a 7-day promo.
+    const baseStart = sub.planId !== 'free' && (sub.status === 'active' || sub.status === 'trialing') && sub.currentPeriodEnd > now
       ? sub.currentPeriodEnd
       : now;
     const newPeriodEnd = baseStart + durationMs;
@@ -1202,7 +1205,7 @@ class DatabaseStore {
       const durationDays = order.billingInterval === 'yearly' ? 365 : 30;
       const sub = this.getSubscription(order.userId);
       const baseStart =
-        (sub.status === 'active' || sub.status === 'trialing') && sub.currentPeriodEnd > now
+        sub.planId !== 'free' && (sub.status === 'active' || sub.status === 'trialing') && sub.currentPeriodEnd > now
           ? sub.currentPeriodEnd
           : now;
 

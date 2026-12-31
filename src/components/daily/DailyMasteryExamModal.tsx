@@ -202,7 +202,9 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
         ? 6.0
         : scorePct >= 18
         ? 5.5
-        : 5.0;
+        : scorePct >= 8
+        ? 5.0
+        : null; // blank/near-blank: not assessed, never floored
 
     return {
       completedAt: new Date().toISOString(),
@@ -216,6 +218,8 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
 
   const handleSubmitExam = () => {
     if (isSubmitted) return;
+    // Blank submission is not completion: no summary, XP or SR changes.
+    if (Object.keys(answers).length === 0) return;
     setIsSubmitted(true);
     saveTodayMasteryExamSummary(summary);
     audioManager.playPomodoroComplete();
