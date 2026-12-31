@@ -2916,3 +2916,95 @@ main input:focus,main textarea:focus,main select:focus{ background-size:100% 2px
 }
 .bandsprint-reduce-motion .bs-kinetic-key{ background-size:100% 38% !important; animation:none !important; }
 @media (prefers-reduced-motion: reduce){ .bs-scroll-progress { display: none !important; } }
+
+/* =====================================================================
+   Reel responsive layer 2026-12-31: tables scroll instead of
+   crushing, cards/numbers fluid with clamp(), 16px inputs (no iOS
+   focus zoom), 44px touch targets, safe-area insets. Every page via
+   global rules; layout only, no motion, so exam pages stay usable
+   and still. Print restores real tables.
+   ===================================================================== */
+:root{
+  --bs-safe-top:env(safe-area-inset-top,0px);
+  --bs-safe-right:env(safe-area-inset-right,0px);
+  --bs-safe-bottom:env(safe-area-inset-bottom,0px);
+  --bs-safe-left:env(safe-area-inset-left,0px);
+}
+/* Notch / rounded corners: page content never under the cutout. */
+body{ padding-left:var(--bs-safe-left); padding-right:var(--bs-safe-right); }
+header,footer,nav{ padding-left:max(0px,var(--bs-safe-left)); padding-right:max(0px,var(--bs-safe-right)); }
+main{ padding-bottom:var(--bs-safe-bottom); }
+/* Dialogs/sheets fit the visible viewport incl. safe areas. */
+[role="dialog"]{
+  max-width:calc(100vw - var(--bs-safe-left) - var(--bs-safe-right) - 1.5rem);
+  max-height:calc(100dvh - var(--bs-safe-top) - var(--bs-safe-bottom) - 1.5rem);
+  overflow-y:auto; overscroll-behavior:contain;
+}
+/* Tables: wrapped tables scroll inside their card (columns stay
+   aligned, never crushed); unwrapped tables fit and wrap cells.
+   Never widen the page. Print shows the full table. */
+main .overflow-x-auto,[role="dialog"] .overflow-x-auto{
+  max-width:100%; -webkit-overflow-scrolling:touch; scrollbar-width:thin;
+  overscroll-behavior-x:contain;
+}
+main .overflow-x-auto > table,[role="dialog"] .overflow-x-auto > table{
+  min-width:min(34rem,160vw);
+}
+main table,[role="dialog"] table{ max-width:100%; }
+main :is(th,td),[role="dialog"] :is(th,td){
+  overflow-wrap:anywhere; font-size:clamp(.75rem,.7rem + .25vw,.875rem);
+}
+@media print{
+  main .overflow-x-auto > table{ min-width:0; }
+  main .overflow-x-auto{ overflow:visible; }
+}
+/* Cards/panels: shrink below content size, fluid padding, long
+   words/URLs wrap instead of overflowing. */
+main .bs-card,main .bs-panel{ min-width:0; overflow-wrap:break-word; }
+main :is(.grid,.flex) > *{ min-width:0; }
+main :is(img,video,canvas,iframe,svg){ max-width:100%; }
+main :is(img,video){ height:auto; }
+@media (max-width:640px){
+  main .bs-card,main .bs-panel{ padding:clamp(.75rem,4vw,1.25rem); }
+  main :is(th,td){ padding-inline:clamp(.375rem,2vw,.75rem); }
+}
+/* Numbers: tabular figures so stats/timers/tables don't jitter;
+   big display numbers scale fluidly instead of clipping. */
+main table,main time,main output,main [role="progressbar"],
+main [data-stat],main .bs-stat,main .tabular-nums{
+  font-variant-numeric:tabular-nums lining-nums;
+}
+main .text-3xl{ font-size:clamp(1.375rem,1rem + 2.5vw,1.875rem); }
+main .text-4xl{ font-size:clamp(1.625rem,1.1rem + 3.5vw,2.25rem); }
+main .text-5xl{ font-size:clamp(1.875rem,1.25rem + 4.5vw,3rem); }
+main .text-6xl{ font-size:clamp(2.125rem,1.4rem + 5.5vw,3.75rem); }
+main h1{ overflow-wrap:break-word; text-wrap:balance; }
+main h2,main h3{ overflow-wrap:break-word; text-wrap:balance; }
+/* Inputs 16px on touch/small screens: iOS Safari auto-zooms below
+   16px and shifts the whole layout. Every surface, incl. dialogs. */
+@media (max-width:767px), (pointer:coarse){
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,textarea{ font-size:16px; }
+}
+/* 44px touch targets on coarse pointers (buttons, tabs, switches,
+   nav/header/footer links); inline prose links keep text flow. */
+@media (pointer:coarse){
+  button,[role="button"],[role="tab"],[role="switch"],[role="menuitem"],
+  summary,header a,nav a,footer a{
+    min-height:44px; min-width:44px; touch-action:manipulation;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select{ min-height:44px; }
+  input[type="checkbox"],input[type="radio"]{
+    width:1.375rem; height:1.375rem; accent-color:#0F4C45;
+  }
+  label:has(> input[type="checkbox"]),label:has(> input[type="radio"]){
+    min-height:44px; display:inline-flex; align-items:center; gap:.5rem;
+  }
+}
+/* Smallest phones 320-359px: tighter gutters, nothing clips. */
+@media (max-width:359px){
+  main .bs-card,main .bs-panel{ padding:.75rem; border-radius:.875rem; }
+  main button,main [role="button"]{ padding-inline:.625rem; }
+  main .text-3xl,main .text-4xl,main .text-5xl,main .text-6xl{ line-height:1.1; }
+}
